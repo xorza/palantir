@@ -6,7 +6,6 @@ use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::cascade_key::{CascadeKey, CascadeReuse};
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::counters::CascadeCounters;
-use crate::cascade::paint::PaintRow;
 use crate::cascade::paint_rect::{self, PaintRectCtx};
 use crate::cascade::plane_cascade::PlaneCascade;
 use crate::cascade::rows::arrow_group_row::ArrowGroupRow;
@@ -286,9 +285,6 @@ struct Frame {
 #[derive(Debug, Default)]
 pub struct CascadeEngine {
     stack: Vec<Frame>,
-    /// One node's rows on the incremental path, cleared per node, so the buffer never holds more
-    /// than one node.
-    paint_rows: Vec<PaintRow>,
     pub counters: CascadeCounters,
 }
 
@@ -571,8 +567,6 @@ impl CascadeEngine {
                 let corners = tree.rounded_corners(id, layout_rect)?;
                 Some(parent.rounded_within(mask, corners))
             });
-            // Invisible nodes never paint; a `Rect::ZERO` rollup seed keeps a hidden subtree from
-            // inflating the ancestor's `subtree_paint_rect` and defeating the cull.
             let ctx = PaintRectCtx {
                 tree,
                 layout,
@@ -588,22 +582,15 @@ impl CascadeEngine {
                 has_children,
                 invisible,
             };
-            let paint_rect = if S::INCREMENTAL {
+            let subtree_seed = if S::INCREMENTAL {
                 self.counters.refreshed_node();
-                let old_span = plane_cascade.paint_arena.node_spans[idx];
-                self.paint_rows.clear();
-                let paint = ctx.compute_paint_rect(&mut self.paint_rows);
-                if old_span.len != paint.span.len {
-                    return false;
+                match ctx.patch(&mut plane_cascade.paint_arena) {
+                    Some(rect) => rect,
+                    None => return false,
                 }
-                plane_cascade.paint_arena.rows[old_span.range()].copy_from_slice(&self.paint_rows);
-                paint.rect
             } else {
-                let paint = ctx.compute_paint_rect(&mut plane_cascade.paint_arena.rows);
-                plane_cascade.paint_arena.node_spans[idx] = paint.span;
-                paint.rect
+                ctx.append(&mut plane_cascade.paint_arena)
             };
-            let subtree_seed = if invisible { Rect::ZERO } else { paint_rect };
             if S::INCREMENTAL {
                 plane_cascade.arena_hashes[idx] = subtree_hashes[idx];
             } else {
@@ -680,22 +667,12 @@ pub(crate) mod internals {
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::cascade::engine::CascadeEngine;
-    use crate::cascade::paint::PaintRow;
     use crate::internals::heap;
 
     impl CascadeEngine {
-        /// The last node's rows the incremental walk recomputed.
-        pub fn paint_rows(&self) -> &[PaintRow] {
-            &self.paint_rows
-        }
-
         pub const fn scratch_bytes(&self) -> usize {
-            let Self {
-                stack,
-                paint_rows,
-                counters: _,
-            } = self;
-            heap::vec_bytes(stack) + heap::vec_bytes(paint_rows)
+            let Self { stack, counters: _ } = self;
+            heap::vec_bytes(stack)
         }
     }
 }

@@ -5,9 +5,10 @@
 //! another raster, and a template with the old uv would draw that raster. A replay packs each `uv`
 //! from where the pool holds the raster now, so a grow or a move needs no re-encode.
 
+use hashbrown::HashMap;
+use hashbrown::hash_map::Entry;
 use palantir_core::parts::{BlockArena, ExpiryWheel, TestOnly, TicketSeq};
-use rustc_hash::FxHashMap;
-use std::collections::hash_map::Entry;
+use rustc_hash::FxBuildHasher;
 
 use crate::gpu::atlas::AtlasPool;
 use crate::gpu::atlas::atlas_handle::AtlasHandle;
@@ -26,22 +27,14 @@ struct EncodedEntry {
     /// The run's source text, in [`EncodedCache::texts`], so a hit replays only for its own
     /// text: the key carries a hash of it, which two texts can share.
     text: Span,
-    text_len: u32,
     last_use: u64,
     /// The row's ticket in [`EncodedCache::expiry`]: a row dropped as stale leaves its own behind,
     /// which fires under the key of the row encoded in its place and must not re-file.
     ticket_seq: TicketSeq,
 }
 
-/// Bytes of source text one [`TextChunk`] holds.
-const CHUNK_BYTES: usize = 8;
-
-/// Eight bytes of a cached run's source text, the slot its text is stored in.
-#[derive(Clone, Copy, Debug)]
-struct TextChunk([u8; CHUNK_BYTES]);
-
-/// 64-byte blocks: most labels fit one.
-type TextBlocks = BlockArena<TextChunk, 8>;
+/// A label usually fits one 64-byte block.
+type TextBlocks = BlockArena<u8, 64>;
 
 /// One glyph of a run's template, 20 bytes: where its quad sits from the run's pixel origin, and
 /// its raster, from whose placement and list a replay builds the quad as a miss does, in the run's
@@ -63,11 +56,9 @@ type GlyphBlocks = BlockArena<EncodedGlyph, 4>;
 /// rather than compaction: the arena's question.
 #[derive(Debug)]
 pub(crate) struct EncodedCache {
-    map: FxHashMap<EncodedKey, EncodedEntry>,
+    map: HashMap<EncodedKey, EncodedEntry, FxBuildHasher>,
     arena: GlyphBlocks,
     texts: TextBlocks,
-    /// Where [`Self::settle`] chunks a run's text before storing it.
-    text_scratch: Vec<TextChunk>,
     /// Where [`Self::stage`] accumulates a row's glyphs before its length is known, apart from the
     /// arena tail so the block is sized from the finished row (`block_class(span.len)` recovers
     /// capacity without storing it).
@@ -80,10 +71,9 @@ pub(crate) struct EncodedCache {
 impl Default for EncodedCache {
     fn default() -> Self {
         Self {
-            map: FxHashMap::default(),
+            map: HashMap::default(),
             arena: BlockArena::default(),
             texts: BlockArena::default(),
-            text_scratch: Vec::new(),
             pending: Vec::new(),
             expiry: ExpiryWheel::with_keep(
                 ENCODED_CACHE_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK,
@@ -179,11 +169,15 @@ impl EncodedCache {
         let texts = &mut self.texts;
         let probe = &mut self.counters;
         self.expiry.retire(cur_frame, |key, seq| {
-            // Gone already: `emit_cached` drops a row whose slot was reused, leaving its ticket,
-            // which fires on no row, or on the row encoded in its place, whose own ticket keeps it.
-            // `get`, not `entry`, which reserves on a vacant key and could rehash the map on a
-            // frame that encodes nothing.
-            let row = map.get(&key).filter(|row| row.ticket_seq == seq)?;
+            // A stale ticket may have no row. hashbrown's entry probes without reserving
+            // for a vacant key, so even a full cache does not grow to service a sweep.
+            let Entry::Occupied(slot) = map.entry(key) else {
+                return None;
+            };
+            let row = slot.get();
+            if row.ticket_seq != seq {
+                return None;
+            }
             // A hit files no ticket; re-read the real `last_use` and re-file a live row.
             let dies_at = dies_at(&key, row.last_use);
             if dies_at > cur_frame {
@@ -191,7 +185,7 @@ impl EncodedCache {
                 return Some(dies_at);
             }
             probe.edit(|counts| counts.expiries += 1);
-            let dead = map.remove(&key).expect("read above");
+            let dead = slot.remove();
             arena.release(dead.span);
             texts.release(dead.text);
             None
@@ -225,7 +219,6 @@ impl EncodedCache {
             map,
             arena,
             texts,
-            text_scratch,
             pending,
             expiry,
             ..
@@ -234,14 +227,6 @@ impl EncodedCache {
             pending.clear();
             return;
         }
-        text_scratch.clear();
-        text_scratch.extend(text.as_bytes().chunks(CHUNK_BYTES).map(|bytes| {
-            let mut chunk = [0; CHUNK_BYTES];
-            chunk[..bytes.len()].copy_from_slice(bytes);
-            TextChunk(chunk)
-        }));
-        let text_len =
-            u32::try_from(text.len()).expect("a run's text spans at most u32::MAX bytes");
         match map.entry(key) {
             // Release before allocating so a re-encode reclaims its own block, keeping a steady
             // gesture (a zoom or width drag re-encodes the same glyph count) from growing the
@@ -253,8 +238,7 @@ impl EncodedCache {
                 let ticket_seq = row.get().ticket_seq;
                 row.insert(EncodedEntry {
                     span: arena.store(pending),
-                    text: texts.store(text_scratch),
-                    text_len,
+                    text: texts.store(text.as_bytes()),
                     last_use: frame,
                     ticket_seq,
                 });
@@ -263,8 +247,7 @@ impl EncodedCache {
             Entry::Vacant(slot) => {
                 slot.insert(EncodedEntry {
                     span: arena.store(pending),
-                    text: texts.store(text_scratch),
-                    text_len,
+                    text: texts.store(text.as_bytes()),
                     last_use: frame,
                     ticket_seq: expiry.schedule(key, dies_at(&key, frame)),
                 });
@@ -276,11 +259,7 @@ impl EncodedCache {
 
 /// Whether `entry` was encoded from `text`, by its bytes.
 fn holds(texts: &TextBlocks, entry: &EncodedEntry, text: &str) -> bool {
-    entry.text_len as usize == text.len()
-        && texts.slots[entry.text.range()]
-            .iter()
-            .zip(text.as_bytes().chunks(CHUNK_BYTES))
-            .all(|(chunk, bytes)| chunk.0[..bytes.len()] == *bytes)
+    texts.slots[entry.text.range()] == *text.as_bytes()
 }
 
 /// What [`EncodedCache::emit_cached`] found.

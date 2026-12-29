@@ -10,8 +10,8 @@
 //! The cases:
 //!
 //! - `atomic/clip_pass/gpu/<arm>`: the device time of the main pass, a whole repaint a frame.
-//! - `atomic/clip_pass_batch/gpu/<kind>/<arm>`: one batch kind's share of it, from in-pass
-//!   timestamps; only where the adapter writes them.
+//! - `atomic/clip_pass_batch/gpu/<kind>/<arm>`: one batch kind drawn alone over the same cards,
+//!   from in-pass timestamps; only where the adapter writes them.
 //! - `integration/clip_frame/<backend>/<arm>/<frame>`: whole frames: `scrolling` moves the scene a
 //!   step a frame, a whole repaint; `partial` changes a counter, one small rect.
 
@@ -19,7 +19,7 @@ use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
 use crate::bench::fixture;
-use crate::bench::fixture::AlternatingClear;
+use crate::bench::fixture::{AlternatingClear, Draw};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::{
@@ -138,13 +138,14 @@ impl FrameArm {
 #[derive(Debug)]
 struct ClipScene {
     arm: ClipArm,
+    draw: Draw,
     thumb: ImageHandle,
     scroll: Vec2,
     tick: u32,
 }
 
 impl ClipScene {
-    fn new(mut assets: Assets, arm: ClipArm) -> Self {
+    fn new(mut assets: Assets, arm: ClipArm, draw: Draw) -> Self {
         let texels = (0..THUMB * THUMB)
             .flat_map(|i| {
                 let tone = (i * 7 % 256) as u8;
@@ -156,6 +157,7 @@ impl ClipScene {
             .expect("a bench thumbnail fits every supported GPU");
         Self {
             arm,
+            draw,
             thumb,
             scroll: Vec2::ZERO,
             tick: 0,
@@ -186,16 +188,18 @@ impl ClipScene {
                             self.nest(ui, card, 0);
                         }
                     });
-                Panel::canvas()
-                    .id_salt("clip-bench-counter")
-                    .size(SizeSpec::FILL)
-                    .show(ui, |ui| {
-                        Text::new(fmt!(ui, "Frame {:08}", self.tick))
-                            .id_salt("clip-bench-counter-text")
-                            .at(COUNTER_AT)
-                            .size((120.0, Sizing::HUG))
-                            .show(ui);
-                    });
+                if matches!(self.draw, Draw::All) {
+                    Panel::canvas()
+                        .id_salt("clip-bench-counter")
+                        .size(SizeSpec::FILL)
+                        .show(ui, |ui| {
+                            Text::new(fmt!(ui, "Frame {:08}", self.tick))
+                                .id_salt("clip-bench-counter-text")
+                                .at(COUNTER_AT)
+                                .size((120.0, Sizing::HUG))
+                                .show(ui);
+                        });
+                }
             });
     }
 
@@ -240,32 +244,40 @@ impl ClipScene {
                 list.size.w,
                 row_h,
             );
-            let fill = if r % 2 == 0 {
-                RgbaF32::srgb(0.18, 0.2, 0.24)
-            } else {
-                RgbaF32::srgb(0.24, 0.26, 0.3)
-            };
-            ui.add_shape(Shape::rect().at(row), fill);
-            let thumb = Rect::new(row.max().x - row_h, row.min.y, row_h, row_h);
-            ui.add_shape(
-                Shape::rect().at(thumb),
-                ImagePaint::new(self.thumb.clone()).fit(Fit::Fill),
-            );
-            let points = [
-                Vec2::new(0.0, row_h * 0.8),
-                Vec2::new(row.size.w * 0.3, row_h * 0.3),
-                Vec2::new(row.size.w * 0.6, row_h * 0.7),
-                Vec2::new(row.size.w, row_h * 0.2),
-            ];
-            ui.add_shape(
-                Shape::polyline(&points).at(row),
-                Stroke::new(RgbaF32::srgb(0.4, 0.7, 1.0), 1.5),
-            );
-            Text::new(label)
-                .id_salt(("clip-bench-label", r))
-                .at(row.min)
-                .size((row.size.w - row_h, Sizing::HUG))
-                .show(ui);
+            if self.draw.includes(BatchKind::Quads) {
+                let fill = if r % 2 == 0 {
+                    RgbaF32::srgb(0.18, 0.2, 0.24)
+                } else {
+                    RgbaF32::srgb(0.24, 0.26, 0.3)
+                };
+                ui.add_shape(Shape::rect().at(row), fill);
+            }
+            if self.draw.includes(BatchKind::Image) {
+                let thumb = Rect::new(row.max().x - row_h, row.min.y, row_h, row_h);
+                ui.add_shape(
+                    Shape::rect().at(thumb),
+                    ImagePaint::new(self.thumb.clone()).fit(Fit::Fill),
+                );
+            }
+            if self.draw.includes(BatchKind::Curve) {
+                let points = [
+                    Vec2::new(0.0, row_h * 0.8),
+                    Vec2::new(row.size.w * 0.3, row_h * 0.3),
+                    Vec2::new(row.size.w * 0.6, row_h * 0.7),
+                    Vec2::new(row.size.w, row_h * 0.2),
+                ];
+                ui.add_shape(
+                    Shape::polyline(&points).at(row),
+                    Stroke::new(RgbaF32::srgb(0.4, 0.7, 1.0), 1.5),
+                );
+            }
+            if self.draw.includes(BatchKind::Text) {
+                Text::new(label)
+                    .id_salt(("clip-bench-label", r))
+                    .at(row.min)
+                    .size((row.size.w - row_h, Sizing::HUG))
+                    .show(ui);
+            }
         }
     }
 }
@@ -327,7 +339,7 @@ fn clip_pass(c: &mut Criterion, backends: &Backends) {
         group.bench_function(backend.case(arm.label()), |b| {
             let gpu = backends.device(Timing::PassOnly);
             let mut frames = WholeFrames::new(gpu);
-            let scene = ClipScene::new(frames.window.assets(), arm);
+            let scene = ClipScene::new(frames.window.assets(), arm, Draw::All);
             let mut time = || {
                 frames.frame(gpu, &scene);
                 frames.window.ui().gpu_pass_stats().last_pass()
@@ -359,7 +371,7 @@ fn clip_pass_batch(c: &mut Criterion, backends: &Backends) {
             group.bench_function(backend.case(&case), |b| {
                 let gpu = backends.device(Timing::Instrumented);
                 let mut frames = WholeFrames::new(gpu);
-                let scene = ClipScene::new(frames.window.assets(), arm);
+                let scene = ClipScene::new(frames.window.assets(), arm, Draw::Only(kind));
                 let mut time = || {
                     frames.frame(gpu, &scene);
                     frames.window.ui().gpu_pass_stats().last_kind(kind)
@@ -400,7 +412,7 @@ fn cpu_frames(
 ) {
     group.bench_function(backend.case(case), |b| {
         let mut h = window(HarnessDepth::Compose, false);
-        let mut scene = ClipScene::new(h.assets(), arm);
+        let mut scene = ClipScene::new(h.assets(), arm, Draw::All);
         let mut step = || {
             scene.advance(frame);
             let paint = h.frame(|ui| scene.record(ui)).paint;
@@ -429,7 +441,7 @@ fn gpu_frames(
     group.bench_function(backend.case(case), |b| {
         let gpu = backends.device(Timing::PassOnly);
         let mut window = window(HarnessDepth::gpu(gpu.handles()), false);
-        let mut scene = ClipScene::new(window.assets(), arm);
+        let mut scene = ClipScene::new(window.assets(), arm, Draw::All);
         let mut step = || {
             scene.advance(frame);
             let paint = window.frame(|ui| scene.record(ui)).paint;

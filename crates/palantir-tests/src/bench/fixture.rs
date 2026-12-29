@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use glam::UVec2;
 
-use palantir_core::RgbaF32;
 use palantir_core::widget::Recorder;
+use palantir_core::{BatchKind, RgbaF32};
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::BenchGpu;
 
@@ -37,6 +37,23 @@ impl AlternatingClear {
         } else {
             RgbaF32::srgb(0.0, 0.0, 0.01)
         };
+    }
+}
+
+/// What of its scene a bench draws: the tracer publishes no kind of a frame that changes kinds more
+/// often than it has timestamps, so a scene that alternates them times each kind drawn alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Draw {
+    All,
+    Only(BatchKind),
+}
+
+impl Draw {
+    pub(crate) fn includes(self, kind: BatchKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(want) => want == kind,
+        }
     }
 }
 

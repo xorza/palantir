@@ -40,16 +40,6 @@ impl BitSet {
         idx < self.len && self.blocks[idx / BITS] & bit(idx) != 0
     }
 
-    /// Put `idx` in the set.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `idx` is not below its length.
-    #[track_caller]
-    pub(crate) fn insert(&mut self, idx: usize) {
-        self.put(idx);
-    }
-
     /// Put `idx` in the set, and say whether it was in already.
     ///
     /// # Panics
@@ -62,6 +52,18 @@ impl BitSet {
         let was = *block & bit(idx) != 0;
         *block |= bit(idx);
         was
+    }
+
+    /// Put `idx` in the set, or take it out, as `held` says.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `idx` is not below its length.
+    #[track_caller]
+    pub(crate) fn set(&mut self, idx: usize, held: bool) {
+        assert!(idx < self.len, "index {idx} past a set of {}", self.len);
+        let block = &mut self.blocks[idx / BITS];
+        *block = (*block & !bit(idx)) | (u64::from(held) << (idx % BITS));
     }
 
     /// Take every index of `range` out of the set.
@@ -139,16 +141,20 @@ mod tests {
     use crate::common::bit_set::BitSet;
 
     /// A set holds what goes in and hands it back ascending across block edges; `put` tells a
-    /// repeat; `remove_range` clears inside one block, across several and to the end; `clear`
-    /// keeps the length; a smaller `grow` changes nothing; an index past the length is out.
+    /// repeat; `set` takes one out and leaves its block's others; `remove_range` clears inside one
+    /// block, across several and to the end; `clear` keeps the length; a smaller `grow` changes
+    /// nothing; an index past the length is out.
     #[test]
     fn a_set_holds_its_indices_across_blocks() {
         let mut set = BitSet::new();
         assert_eq!(set.ones().next(), None);
         set.grow(200);
         for idx in [0, 1, 63, 64, 65, 127, 128, 199] {
-            set.insert(idx);
+            set.set(idx, true);
         }
+        set.set(66, true);
+        set.set(66, false);
+        set.set(66, false);
         assert!(!set.put(5), "5 was out");
         assert!(set.put(5), "5 is in now");
         assert_eq!(
@@ -173,22 +179,22 @@ mod tests {
         set.grow(100);
         set.clear();
         assert_eq!(set.ones().next(), None);
-        set.insert(199);
+        set.set(199, true);
         assert_eq!(
             set.ones().collect::<Vec<_>>(),
             [199],
             "a smaller grow and a clear keep 200"
         );
         set.grow(256);
-        set.insert(255);
+        set.set(255, true);
         assert_eq!(set.ones().collect::<Vec<_>>(), [199, 255]);
     }
 
     #[test]
     #[should_panic(expected = "index 8 past a set of 8")]
-    fn an_insert_past_the_length_is_refused() {
+    fn an_index_past_the_length_is_refused() {
         let mut set = BitSet::new();
         set.grow(8);
-        set.insert(8);
+        set.set(8, true);
     }
 }

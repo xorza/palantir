@@ -15,6 +15,7 @@ pub(crate) mod paint_animations;
 pub(crate) mod recording_scratch;
 pub(crate) mod resolved_scrollbars_def;
 mod rollup_inputs;
+mod rollup_pass;
 pub(crate) mod root_slot;
 mod subtree_end;
 mod subtree_rollups;
@@ -23,7 +24,6 @@ mod tree_fingerprint;
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
-use crate::common::hash::word::Word;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
 use crate::primitives::geometry::corners::Corners;
@@ -38,12 +38,11 @@ use crate::scene::layer::Layer;
 use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::node::node_cols::NodeCols;
-use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::backdrop_entry::BackdropEntry;
 use crate::scene::tree::extras_idx::ExtrasIdx;
 use crate::scene::tree::grid_def::GridDef;
-use crate::scene::tree::iter::{Child, ChildIter, TreeItem, TreeItems};
+use crate::scene::tree::iter::{Child, ChildIter, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::{NodeRecord, NodeRecords};
 use crate::scene::tree::paint_animations::PaintAnimations;
@@ -51,7 +50,8 @@ use crate::scene::tree::recording_scratch::{OpenFrame, RecordingScratch};
 use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
 #[cfg(debug_assertions)]
 use crate::scene::tree::rollup_inputs::RollupCheck;
-use crate::scene::tree::rollup_inputs::{RecordedCols, RollupInputs};
+use crate::scene::tree::rollup_inputs::{RecordedCols, RollupChange, RollupInputs};
+use crate::scene::tree::rollup_pass::RollupPass;
 use crate::scene::tree::root_slot::RootSlot;
 use crate::scene::tree::subtree_end::SubtreeEnd;
 use crate::scene::tree::subtree_rollups::SubtreeRollups;
@@ -61,7 +61,6 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::shapes::Shapes;
-use std::hash::{Hash, Hasher as _};
 
 /// A single plane's arena. Planes share no storage, so `Recorder::layer` records straight into its
 /// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
@@ -206,22 +205,13 @@ impl Tree {
         let n = self.records.len();
         self.fingerprint.paint_counts =
             paint_counts(self.shapes.records.len(), self.chrome_table.len(), n);
-        // Unchanged inputs keep their rollups: a compare instead of a hash per node.
-        if self.last_inputs.hold_for(self) {
-            #[cfg(debug_assertions)]
+        let change = self.last_inputs.change_to(self);
+        self.compute_rollups(change);
+        #[cfg(debug_assertions)]
+        if change != RollupChange::Structure {
             self.assert_rollups_hold();
-        } else {
-            self.roll_up();
         }
         self.last_inputs.note_rolled();
-    }
-
-    fn roll_up(&mut self) {
-        let n = self.records.len();
-        self.rollups.reset_for(n);
-        self.container_text.clear();
-        self.container_text.grow(n);
-        self.compute_rollups();
     }
 
     #[cfg(debug_assertions)]
@@ -230,7 +220,7 @@ impl Tree {
         std::mem::swap(&mut check.rollups, &mut self.rollups);
         std::mem::swap(&mut check.container_text, &mut self.container_text);
         let cascade_static = self.fingerprint.cascade_static;
-        self.roll_up();
+        self.compute_rollups(RollupChange::Structure);
         assert_eq!(self.rollups.node, check.rollups.node, "kept node hashes");
         assert_eq!(
             self.rollups.subtree, check.rollups.subtree,
@@ -252,171 +242,56 @@ impl Tree {
         self.rollup_check = check;
     }
 
-    /// Fused reverse-pre-order pass: computes the hash columns and discovers non-leaf
-    /// direct-text owners.
-    ///
-    /// The full hash derives from the layout half (what measure and arrange read) plus chrome and
-    /// shape paint hashes, so the measure cache (keyed on the layout half) and cascade/damage
-    /// (keyed on the full one) cannot drift. An input layout might read goes in the layout half:
-    /// an extra one costs a cache miss, a missing one is a stale layout.
-    fn compute_rollups(&mut self) {
+    /// Bring the rollups up to date after `change`: none of them, the changed nodes' and their
+    /// ancestors', or all.
+    fn compute_rollups(&mut self, change: RollupChange) {
         let n = self.records.len();
-        let layouts = self.records.layout();
-        let attrs = self.records.attrs();
-        let shape_hashes = self.shapes.hashes.as_slice();
-        let widget_ids = self.records.widget_id();
-        let subtree_ends = self.records.subtree_end();
-        let extras = self.records.extras();
-        let bounds_tab = self.bounds_table.as_slice();
-        let panel_tab = self.panel_table.as_slice();
-        let chrome_tab = self.chrome_table.as_slice();
-        let grid_tracks = &self.grid_tracks;
-        let grid_defs = &self.grid_defs;
-        let scrollbar_defs = &self.scrollbar_defs;
+        if change == RollupChange::Structure {
+            self.rollups.reset_for(n);
+            self.container_text.clear();
+            self.container_text.grow(n);
+        }
         let SubtreeRollups {
             node,
             subtree,
             layout_subtree,
         } = &mut self.rollups;
-        let container_text = &mut self.container_text;
-        let cascade_static = &mut self.fingerprint.cascade_static;
-        let node_out = node.as_mut_slice();
-        let subtree_out = subtree.as_mut_slice();
-        let layout_subtree_out = layout_subtree.as_mut_slice();
-        let mut cascade_static_hasher = Hasher::new();
-
-        for i in (0..n).rev() {
-            let mut layout_hasher = Hasher::new();
-            let mut paint_hasher = Hasher::new();
-            layouts[i].hash_with_flags(attrs[i], &mut layout_hasher);
-            let node_extras = extras[i];
-            // A row that layout reads as defaults hashes as no row, so a node that gains one for
-            // its transform or its Tab key keeps its ancestors' measure.
-            let tab_idx = if let Some(s) = node_extras.bounds {
-                let bounds = &bounds_tab[s.idx()];
-                if !bounds.is_layout_default() {
-                    bounds.hash_layout(&mut layout_hasher);
-                }
-                bounds.tab_idx
-            } else {
-                0
-            };
-            // The transform moves no rect, so it rides the paint half and the measure cache keeps
-            // hitting under a pan; it still dirties `node_hash` (pinned by
-            // `self_transform_change_flips_node_hash`).
-            let panel = node_extras.panel.map(|s| &panel_tab[s.idx()]);
-            if let Some(panel) = panel.filter(|panel| !panel.is_layout_default()) {
-                panel.hash_layout(&mut layout_hasher);
-            }
-            let transformed = panel.filter(|p| !p.transform.is_identity());
-            // What the cascade's structural tables are built from: identity, nesting, flag word,
-            // visibility and Tab key. The word's last bit says whether a Tab key follows.
-            const {
-                assert!(
-                    (Visibility::Collapsed as u8) < 4,
-                    "visibility outgrows its 2-bit field",
+        let mut pass = RollupPass {
+            records: &self.records,
+            shapes: &self.shapes,
+            bounds_table: &self.bounds_table,
+            panel_table: &self.panel_table,
+            chrome_table: &self.chrome_table,
+            grid_tracks: &self.grid_tracks,
+            grid_defs: &self.grid_defs,
+            scrollbar_defs: &self.scrollbar_defs,
+            node,
+            subtree,
+            layout_subtree,
+            container_text: &mut self.container_text,
+        };
+        match change {
+            RollupChange::Nothing => {}
+            RollupChange::Values => {
+                let changed = self.last_inputs.changed_nodes(
+                    &self.records,
+                    &self.panel_table,
+                    &self.chrome_table,
+                    &self.shapes.hashes,
                 );
-                assert!(
-                    NodeFlags::WIDTH <= 24,
-                    "the flag word outgrows its 24-bit field"
-                );
-            }
-            widget_ids[i].hash(&mut cascade_static_hasher);
-            cascade_static_hasher.write_u64(
-                Word::new()
-                    .u32(subtree_ends[i].end())
-                    .u24(attrs[i].bits())
-                    .u2(layouts[i].meta.visibility() as u8)
-                    .bit(tab_idx != 0)
-                    .get(),
-            );
-            if tab_idx != 0 {
-                cascade_static_hasher.write_u16(tab_idx.cast_unsigned());
-            }
-            // A leading byte says which optional payloads follow, so no stream reads as another's.
-            let chrome = node_extras.chrome.map(|s| chrome_tab[s.idx()].hash);
-            paint_hasher
-                .write_u8(u8::from(chrome.is_some()) | (u8::from(transformed.is_some()) << 1));
-            if let Some(hash) = chrome {
-                hash.hash(&mut paint_hasher);
-            }
-            if let Some(panel) = transformed {
-                panel.hash_transform(&mut paint_hasher);
-            }
-
-            // Walk direct shapes and child markers in record order via `TreeItems`, as the
-            // encoder does. A child marker carries the child's `WidgetId` behind a `0xFF`
-            // separator, so a reorder flips the hash. Re-keying a child also flips the parent
-            // chain, a one-frame cache miss accepted as rare. Children's finalized subtree
-            // rollups fold in as they are yielded (visited earlier in reverse pre-order).
-            let mut subtree_hasher = Hasher::new();
-            let mut layout_subtree_hasher = Hasher::new();
-            let mut has_children = false;
-            let mut has_direct_text = false;
-            for item in TreeItems::new(&self.records, &self.shapes.records, NodeId(i as u32)) {
-                match item {
-                    TreeItem::ShapeRecord(idx, shape) => {
-                        shape_hashes[idx as usize].hash(&mut paint_hasher);
-                        if shape.hash_layout_inputs(&mut layout_hasher) {
-                            has_direct_text = true;
-                        }
-                    }
-                    TreeItem::Child(c) => {
-                        for hasher in [&mut layout_hasher, &mut paint_hasher] {
-                            hasher.write_u8(0xFF);
-                            widget_ids[c.id.idx()].hash(hasher);
-                        }
-                        subtree_out[c.id.idx()].hash(&mut subtree_hasher);
-                        layout_subtree_out[c.id.idx()].hash(&mut layout_subtree_hasher);
-                        has_children = true;
-                    }
+                for i in changed {
+                    pass.roll_up(i);
                 }
             }
-            let meta = layouts[i].meta;
-            let mode = LayoutMode::from(meta);
-            if has_direct_text && mode != LayoutMode::Leaf {
-                container_text.insert(i);
-            }
-            // A container run is paint-only, so a node that paints nothing, and every node under
-            // it, has no run to shape. A hidden leaf still shapes, as the run gives its slot
-            // extent (`LayoutPass::measure` tests `is_collapsed`). Descendants' bits are already
-            // set in reverse pre-order.
-            if !meta.visibility().is_visible() {
-                container_text.remove_range(i..subtree_ends[i].end() as usize);
-            }
-            // Each mode's payload, which `LayoutCore::hash_with_flags` leaves out; exhaustive, so a
-            // new mode states what it hashes. A side-table id is a per-frame index, so its
-            // definition is hashed, not the id.
-            match mode {
-                LayoutMode::Leaf | LayoutMode::ZStack | LayoutMode::Canvas => {}
-                LayoutMode::Stack(axis) | LayoutMode::WrapStack(axis) => {
-                    axis.hash(&mut layout_hasher);
+            RollupChange::Structure => {
+                let mut cascade_static = Hasher::new();
+                for i in (0..n).rev() {
+                    pass.hash_cascade_static(i, &mut cascade_static);
+                    pass.roll_up(i);
                 }
-                LayoutMode::Scroll(axes) => axes.hash(&mut layout_hasher),
-                LayoutMode::Grid(id) => {
-                    grid_defs[id.idx()].hash_visual(grid_tracks, &mut layout_hasher);
-                }
-                LayoutMode::Scrollbars(id) => {
-                    scrollbar_defs[id.idx()].def.hash_visual(&mut layout_hasher);
-                }
-            }
-            let layout_hash = ContentHash::finish(&layout_hasher);
-            layout_hash.hash(&mut paint_hasher);
-            let node_hash = ContentHash::finish(&paint_hasher);
-            node_out[i] = node_hash;
-
-            // A childless subtree is the node alone: its hash is the rollup.
-            if has_children {
-                node_hash.hash(&mut subtree_hasher);
-                layout_hash.hash(&mut layout_subtree_hasher);
-                subtree_out[i] = ContentHash::finish(&subtree_hasher);
-                layout_subtree_out[i] = ContentHash::finish(&layout_subtree_hasher);
-            } else {
-                subtree_out[i] = node_hash;
-                layout_subtree_out[i] = layout_hash;
+                self.fingerprint.cascade_static = ContentHash::finish(&cascade_static);
             }
         }
-        *cascade_static = ContentHash::finish(&cascade_static_hasher);
     }
 
     pub(crate) fn push_scrollbars_def(&mut self, def: ResolvedScrollbarsDef) -> ScrollbarsDefId {
@@ -603,7 +478,7 @@ impl Tree {
     }
 
     /// This node's direct shapes interleaved with its immediate children, in record order.
-    /// `compute_rollups` and `close_node` use [`TreeItems::new`], holding a `&mut` on a field.
+    /// [`RollupPass`] and `close_node` use [`TreeItems::new`], holding a `&mut` on a field.
     pub fn tree_items(&self, node: NodeId) -> TreeItems<'_> {
         TreeItems::new(&self.records, &self.shapes.records, node)
     }
@@ -671,6 +546,7 @@ fn paint_counts(shapes: usize, chrome_rows: usize, nodes: usize) -> ContentHash 
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::scene::tree::iter::TreeItem;
     use crate::scene::tree::*;
 
     impl Tree {

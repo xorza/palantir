@@ -29,7 +29,9 @@ fn block_class<const GRANULE: u32>(len: u32) -> usize {
 
 #[inline]
 const fn block_capacity<const GRANULE: u32>(class: usize) -> u32 {
-    (class as u32 + 1) * GRANULE
+    (class as u32 + 1)
+        .checked_mul(GRANULE)
+        .expect("an arena block fits a span")
 }
 
 /// Where the link of the block at `start` lives in `free_links`.
@@ -85,7 +87,7 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
     /// Copies `items` into a block of their size class and returns the span. An empty `items` owns
     /// no block and never reaches the allocator.
     pub fn store(&mut self, items: &[T]) -> Span {
-        let len = items.len() as u32;
+        let len = u32::try_from(items.len()).expect("an arena block fits a span");
         if len == 0 {
             return Span::new(0, 0);
         }
@@ -147,11 +149,11 @@ impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
             return head.get();
         }
         self.counters.edit(|counts| counts.allocs += 1);
-        let start = self.slots.len() as u32;
-        self.slots.resize(
-            start as usize + block_capacity::<GRANULE>(class) as usize,
-            filler,
-        );
+        let start = u32::try_from(self.slots.len()).expect("an arena fits a span");
+        let end = start
+            .checked_add(block_capacity::<GRANULE>(class))
+            .expect("an arena fits a span");
+        self.slots.resize(end as usize, filler);
         self.free_links
             .resize(self.free_links.len() + class + 1, None);
         #[cfg(debug_assertions)]

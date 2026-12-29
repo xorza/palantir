@@ -29,6 +29,7 @@
 //! ([`Scene`]). Motion, transparency and power are pinned full, so no default that moves can
 //! change a number. The bench theme still snaps its state transitions, as [`bench_theme`] says.
 
+use std::hint::black_box;
 use std::rc::Rc;
 use std::slice;
 use std::time::{Duration, Instant};
@@ -38,7 +39,7 @@ use glam::UVec2;
 
 use crate::bench::fixture;
 use crate::bench::scene::{Scene, SceneFrame};
-use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
+use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE, Plane};
 use palantir_core::{
     AnimationSpec, App, Assets, BatchKind, ColorScheme, Easing, FramePaint, InputEvent, Key,
     Metrics, Palette, Preference, Reduction, RgbaF32, SpaceSteps, TextSteps, Theme, UiPreferences,
@@ -46,7 +47,6 @@ use palantir_core::{
 use palantir_host::internals::WindowFrames;
 use palantir_host::{Harness, HarnessDepth, OffscreenHost, OffscreenTime};
 use palantir_render::bench::backends::{Backend, Backends};
-use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_render::parts::OwnedTarget;
@@ -356,45 +356,83 @@ impl Arm {
             .collect()
     }
 
-    /// Measure this arm on `backend`: build its frame and what its scene loads through with `build`, run it through
-    /// [`SETTLE_FRAMES`], pin one cycle of [`Self::paints`], then time frames.
-    fn measure<S, F>(
+    /// Hand `time` this arm's next frame on `backend`, to be run as often as it likes: the scene is
+    /// open and settled, and one cycle of [`Self::paints`] was checked.
+    fn run<S: Scene>(
         self,
-        group: &mut CaseGroup<'_>,
         backend: Backend,
-        build: impl Fn() -> (F, Assets),
-    ) where
-        S: Scene,
-        F: FnMut(&mut SceneFrame<S>, u32) -> ArmFrame,
-    {
-        group.bench_function(backend.case(self.label()), |b| {
-            let (mut frame, assets) = build();
-            let mut state = SceneFrame::<S>::open(assets);
-            let mut n = 0u32;
-            let mut step = || {
-                self.advance(&mut state, n);
-                let ran = frame(&mut state, n);
-                n = n.wrapping_add(1);
-                ran
-            };
-            for _ in 0..SETTLE_FRAMES {
-                step();
+        backends: &Backends,
+        time: impl FnOnce(&mut dyn FnMut()),
+    ) {
+        match backend {
+            Backend::Cpu => {
+                let mut h = CpuHarness::new(self.clock());
+                let sizes = self.sizes();
+                let assets = h.h.assets();
+                self.settle::<S>(backend, assets, time, |state, n| {
+                    if self == Self::Resizing {
+                        h.h.resize(sizes[n as usize % sizes.len()]);
+                    }
+                    let harness = &mut h.h;
+                    self.prepare(harness.frames_mut(), n);
+                    if let Some(event) = self.input(state, harness.frames_mut(), n) {
+                        harness.on_input(event);
+                        release(event, |up| {
+                            harness.on_input(up);
+                        });
+                    }
+                    let paint = h.frame(state);
+                    ArmFrame {
+                        paint,
+                        field_len: state.field_len(h.h.frames().ui()),
+                    }
+                });
             }
-            // The typing arm's key reaches the field: a character after an even frame, none after
-            // an odd.
-            for (i, &want) in self.paints(backend).iter().enumerate() {
-                let ArmFrame { paint, field_len } = step();
-                let typed = self != Self::Typing || field_len == usize::from(i.is_multiple_of(2));
-                assert_eq!(
-                    paint,
-                    want,
-                    "the {}/{} frames plan another paint",
-                    backend.id(),
-                    self.label()
-                );
-                assert!(typed, "{}/typing: the key misses the field", backend.id());
+            Backend::Gpu => {
+                let g = backends.device(TIMING);
+                let mut run = GpuArm::new(self, g);
+                let assets = run.host.assets();
+                self.settle::<S>(backend, assets, time, |state, n| run.frame(g, state, n));
             }
-            b.iter(&mut step);
+        }
+    }
+
+    /// Run `frame` through [`SETTLE_FRAMES`] and one checked cycle of [`Self::paints`], then hand
+    /// it to `time`.
+    fn settle<S: Scene>(
+        self,
+        backend: Backend,
+        assets: Assets,
+        time: impl FnOnce(&mut dyn FnMut()),
+        mut frame: impl FnMut(&mut SceneFrame<S>, u32) -> ArmFrame,
+    ) {
+        let mut state = SceneFrame::<S>::open(assets);
+        let mut n = 0u32;
+        let mut step = || {
+            self.advance(&mut state, n);
+            let ran = frame(&mut state, n);
+            n = n.wrapping_add(1);
+            ran
+        };
+        for _ in 0..SETTLE_FRAMES {
+            step();
+        }
+        // The typing arm's key reaches the field: a character after an even frame, none after
+        // an odd.
+        for (i, &want) in self.paints(backend).iter().enumerate() {
+            let ArmFrame { paint, field_len } = step();
+            let typed = self != Self::Typing || field_len == usize::from(i.is_multiple_of(2));
+            assert_eq!(
+                paint,
+                want,
+                "the {}/{} frames plan another paint",
+                backend.id(),
+                self.label()
+            );
+            assert!(typed, "{}/typing: the key misses the field", backend.id());
+        }
+        time(&mut || {
+            black_box(step());
         });
     }
 }
@@ -541,43 +579,26 @@ pub(crate) fn drive_arms<S: Scene>(
     }
 }
 
+/// Hand `visit` each arm of `integration/frame` on each backend in turn, by both their names, with
+/// its next frame to run.
+pub(super) fn each_arm<S: Scene>(mut visit: impl FnMut(Backend, &str, &mut dyn FnMut())) {
+    let backends = Backends::probe();
+    for backend in backends.all() {
+        for arm in Arm::ALL {
+            arm.run::<S>(backend, &backends, |frame| {
+                visit(backend, arm.label(), frame);
+            });
+        }
+    }
+}
+
 pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
     let mut group = Kind::Integration.group(c, "frame", Scale::Frame);
     for backend in backends.all() {
         for arm in Arm::ALL {
-            match backend {
-                Backend::Cpu => arm.measure(&mut group, backend, || {
-                    let mut h = CpuHarness::new(arm.clock());
-                    let sizes = arm.sizes();
-                    let assets = h.h.assets();
-                    let frame = move |state: &mut SceneFrame<S>, n: u32| {
-                        if arm == Arm::Resizing {
-                            h.h.resize(sizes[n as usize % sizes.len()]);
-                        }
-                        let harness = &mut h.h;
-                        arm.prepare(harness.frames_mut(), n);
-                        if let Some(event) = arm.input(state, harness.frames_mut(), n) {
-                            harness.on_input(event);
-                            release(event, |up| {
-                                harness.on_input(up);
-                            });
-                        }
-                        let paint = h.frame(state);
-                        ArmFrame {
-                            paint,
-                            field_len: state.field_len(h.h.frames().ui()),
-                        }
-                    };
-                    (frame, assets)
-                }),
-                Backend::Gpu => arm.measure(&mut group, backend, || {
-                    let g = backends.device(TIMING);
-                    let mut run = GpuArm::new(arm, g);
-                    let assets = run.host.assets();
-                    let frame = move |state: &mut SceneFrame<S>, n: u32| run.frame(g, state, n);
-                    (frame, assets)
-                }),
-            }
+            group.bench_function(backend.case(arm.label()), |b| {
+                arm.run::<S>(backend, backends, |frame| b.iter(frame));
+            });
         }
     }
     group.finish();
@@ -591,23 +612,36 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
     main_pass_batch::<S>(c, backends);
 }
 
-/// `atomic/record/cpu/frame`: one record pass of the scene alone, its hashes finalized, without
-/// layout or what follows.
+/// `atomic/record/cpu/<case>`: one record pass of the scene alone, its hashes finalized, without
+/// layout or what follows: `frame` records it unchanged, `partial` with a counter's new text, which
+/// layout reads, and `scrolling` with a panel moved, which it does not.
 fn record<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "record", Scale::Sample);
-    group.bench_function(Backend::Cpu.case("frame"), |b| {
-        let mut h = Harness::builder(BENCH_SURFACE)
-            .system_scale(BENCH_DPR)
-            .actions()
-            .build();
-        let mut state = SceneFrame::<S>::open(h.assets());
-        h.frame_app(&mut state);
-        let mut pass = || {
-            h.frames_mut().record_alone(&state);
-        };
-        pass();
-        b.iter(&mut pass);
-    });
+    for (label, arm) in [
+        ("frame", Arm::Cached),
+        ("partial", Arm::Partial),
+        ("scrolling", Arm::Scrolling),
+    ] {
+        group.bench_function(Backend::Cpu.case(label), |b| {
+            let mut h = Harness::builder(BENCH_SURFACE)
+                .system_scale(BENCH_DPR)
+                .actions()
+                .build();
+            let mut state = SceneFrame::<S>::open(h.assets());
+            h.frame_app(&mut state);
+            let mut pass = || {
+                arm.advance(&mut state, 0);
+                h.frames_mut().record_alone(&state);
+                let rollups = &h.ui().forest().trees[Plane::MAIN].rollups;
+                (rollups.subtree[0], rollups.layout_subtree[0])
+            };
+            let (paint, layout) = pass();
+            let (next_paint, next_layout) = pass();
+            assert_eq!(paint != next_paint, arm != Arm::Cached);
+            assert_eq!(layout != next_layout, arm == Arm::Partial);
+            b.iter(&mut pass);
+        });
+    }
     group.finish();
 }
 

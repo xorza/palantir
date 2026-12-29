@@ -4,7 +4,7 @@
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::text::RENDERED_RUN_KEEP_FRAMES;
 use crate::text::cosmic::cache_entry::lines_hold;
-use crate::text::cosmic::shaped_buffer_cache::Recycled;
+use crate::text::cosmic::recycled::Recycled;
 use crate::text::key::{ShapeIdentity, TextShapeKey};
 use cosmic_text::BufferLine;
 use rustc_hash::FxHashMap;
@@ -69,7 +69,7 @@ impl ShapeStore {
         frame: u64,
     ) -> Option<&[BufferLine]> {
         let kept = self.kept.get_mut(&key.shape_identity())?;
-        let lines = kept.recycled.buffer.lines.as_slice();
+        let lines = kept.recycled.buffer().lines.as_slice();
         if (kept.key != key && kept.key.shares_metrics(key)) || !lines_hold(lines, text) {
             return None;
         }

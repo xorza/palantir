@@ -49,6 +49,8 @@ quarter made three frames in four a cache hit, so their older numbers do not com
   - mac: a larger Apple laptop, the damage sweep's. A macOS Local Network permission belongs to
     the app that started the `tmux` server: a server started before it gets `No route to host` to
     every LAN address until it restarts.
+- **The slowest frame is `cargo frame-times`'s**, frame by frame over the frame cases: a criterion
+  case divides a batch by its count and hides a stall.
 - **Noise floors** (ABBA A/A):
 
   | host | CPU cases | GPU cases |
@@ -276,10 +278,26 @@ do not compare.
   snapshot map filling all four slots of a node's memo, in place of one a slot.
   `integration/frame/cpu/resizing` −0.04 % (spread 2.4 %), `measure_cache/*/resizing` −0.2 to
   −0.3 % (0.6 to 2.6 %), but those three ask next to nothing past their first frame.
-- **A text probe that skips its second compare** (2026-12-23, apple, two ABBAs): each query of a
-  `TextProbe` compares the whole text with the buffer `layout` just compared. Without it, a caret
-  and a full selection over 2,000 lines of 50 bytes (`text_shape/cpu/probe/long_field`) take 183
-  against 195 µs, −6 %, under the 10 % asked for, and a field of a few lines has nothing to save.
+- **An index of a shaped buffer's rows for the text probe** (2026-12-29, board, ABBA): each row's
+  line, first byte, rect and baseline, kept with the buffer. A row selected whole takes its extent
+  from its two end glyphs instead (`text_row::extent`), with nothing kept, and a query takes the
+  buffer `layout` found without comparing the text again. By case, with neither the index nor these,
+  with these, and with the index, which another run measured:
+
+  | `text_shape/cpu/probe/` | neither | these | index |
+  | --- | --- | --- | --- |
+  | `long_field`, 2,000 lines | 1,946 µs | 255 µs | 37 µs |
+  | `last_line` | 262 µs | 209 µs | 28 µs |
+  | `last_hit` | 192 µs | 168 µs | 28 µs |
+  | `soft_wrap` | 516 µs | 292 µs | 507 µs |
+  | `edit` | 708 µs | 708 µs | 718 µs |
+
+  The index costs every edit of a multiline field, and a second path through each query for a text
+  of one line, which has none. Reopen with an app that edits texts of thousands of lines.
+- **Inlining forced on the color constructors and `Paint::is_valid`** (2026-12-28, three hosts):
+  −9 to +3 % on operations of 3 to 65 ns, one of them slower on two hosts, no frame case moved.
+- **An early exit from the pointer's hit test** (2026-12-28, three hosts): a move that stays on its
+  target −44 to −56 %, a miss over 8,192 targets up to 88 % slower on the handheld.
 - **Changes that only cut draws** (2026-11-14, by "Fewer draws buy no frame time on any host"):
   a draw's layer, the lowest it fits, which would turn the canvas fixture's 6 paint-order closes
   and their 56 later draws into runs of fewer layers, at a rect set kept a barrier's span and read
@@ -311,7 +329,7 @@ do not compare.
 
 - **Run 12, the board and the apple, ABBA:**
   - the chrome rows' hashes in a column of their own, compared as one slice where
-    `RollupInputs::hold_for` read 8 B of each 104 B row: every CPU frame within ±0.5 % on the
+    `RollupInputs::change_to` read 8 B of each 104 B row: every CPU frame within ±0.5 % on the
     board (floor 0.3 %), within ±1 % on the apple;
   - `DamageRegion::add` scanning its rects as branch-free lanes, bit for bit the fold
     (`theming` folds 126 to 146 rects into 8 a frame, 5 % of it on both hosts): `region_add`
@@ -436,6 +454,23 @@ do not compare.
 
 ## Decisions
 
+- **A tree whose shape held rolls up only what changed** (2026-12-29, board, ABBA, as are the three
+  below): the changed nodes and the nodes above them, in one reverse walk (`RollupChange`).
+  `atomic/record/cpu/partial` 105.0 to 98.9 µs, `scrolling` 105.4 to 99.4 µs, `frame` the same;
+  `integration/damage/cpu/single_button_change` 349 to 333 µs.
+- **The cascade writes a node's paint rows into the arena itself**, over the old ones while their
+  count holds, with no scratch between: `atomic/cascade/cpu/transform` 35.3 to 25.1 µs,
+  `integration/frame/cpu/scrolling` 195.8 to 184.8 µs.
+- **The widths that cut a label alike share one shaped buffer** (`Rc<ShapedBuffer>`), found through
+  the last cut of the whole text: `atomic/text_shape/cpu/resize_drag/frame` 23.0 to 4.0 µs. A text
+  shaped whole pays for the shared pointer: `reuse_layer/single_line_dispatch` 5.68 to 5.89 µs,
+  `wrap_dispatch` 10.94 to 11.40 µs.
+- **The encoded glyph cache looks a key up once an insert and keeps text as bytes**:
+  `atomic/encoded_cache/cpu/churn/8x12` 1.34 to 1.07 µs, `steady/512` 389 to 395 ns.
+- **Those and the text probe's row extent together** (2026-12-29, board, ABBA),
+  `integration/frame/cpu/*`: `scrolling` −7.8 %, `alternating` −5.9 %, `hovering` −4.5 %, `resizing`
+  −3.9 %, `partial` −3.7 %, `theming` −1.7 %, `typing` +0.1 %, `cached` +1.5 %, which is within what
+  code placement moves between two binaries.
 - **Large opaque fills draw their cores without blending** (2026-12-28, apple, one binary, forward
   and back). An unclipped solid box of full alpha of 65536 px² or more draws its template's interior
   through a pipeline with no blend, then its rim blended, in paint order (`QuadDraw::Core`), on the

@@ -7,14 +7,15 @@
 use crate::primitives::math::libm_ext::Libm as _;
 use crate::primitives::math::num::F32Px;
 use crate::primitives::paint::raster_image::RasterOutcome;
-use crate::text::cosmic::cache_entry::{CachedExtent, ShapedBuffer};
+use crate::text::cosmic::cache_entry::{CachedExtent, Measured};
 use crate::text::cosmic::cluster_glyph::ClusterGlyph;
 use crate::text::cosmic::ellipsis_memo::EllipsisMemo;
 use crate::text::cosmic::geometry::{SegmentScratch, ShapedGeometry, first_line_right};
 use crate::text::cosmic::glyph_face::GlyphFace;
 use crate::text::cosmic::glyph_ink::GlyphInk;
 use crate::text::cosmic::glyph_raster::{GlyphRaster, GlyphRequest};
-use crate::text::cosmic::shaped_buffer_cache::{Recycled, ShapedBufferCache, ShapedRun};
+use crate::text::cosmic::recycled::Recycled;
+use crate::text::cosmic::shaped_buffer_cache::{ShapedBufferCache, ShapedRun};
 use crate::text::cosmic::stem_darkening::StemDarkening;
 use crate::text::cosmic::text_cut::{CutSuffix, TextCut};
 use crate::text::error::FontLoadError;
@@ -41,6 +42,7 @@ use glam::{IVec2, Vec2};
 use skrifa::GlyphId;
 use std::borrow::Cow;
 use std::fmt;
+use std::rc::Rc;
 use std::sync::Arc;
 use tinyvec::ArrayVec;
 
@@ -56,6 +58,7 @@ mod glyph_face;
 mod glyph_ink;
 mod glyph_outline;
 mod glyph_raster;
+mod recycled;
 mod shape_store;
 pub(super) mod shaped_buffer_cache;
 mod stem_darkening;
@@ -344,9 +347,9 @@ impl CosmicMeasure {
         shaping_family(self.families.family(key.family()), present)
     }
 
-    /// The resident shaped run of `request`, or `None` when none holds its text.
-    pub(super) fn shaped_run(&self, request: TextShapeRequest<'_>) -> Option<ShapedRun<'_>> {
-        self.cache.shaped_run(request.key, request.text)
+    /// The run under `key`, which the caller just shaped or found through a checked lookup.
+    pub(super) fn probed_run(&self, key: TextShapeKey) -> ShapedRun<'_> {
+        self.cache.resident(key).run()
     }
 
     /// The run's unbounded shape, the root every wrap policy reasons from. `floor`
@@ -362,12 +365,11 @@ impl CosmicMeasure {
         // it to a policy that wants it. The resize-drag path.
         let breaks = &mut self.break_scratch;
         if let Some(entry) = self.cache.hit(key, request.text) {
-            let shaped = &mut entry.shaped;
-            let root = shaped.extent.root_mut();
+            let root = entry.measured.extent.root_mut();
             if floor == WrapFloor::Scan && root.intrinsic_min.is_none() {
-                root.intrinsic_min = Some(breaks.intrinsic_min_width(&shaped.buffer));
+                root.intrinsic_min = Some(breaks.intrinsic_min_width(&entry.shaped.buffer));
             }
-            return shaped.extent.root();
+            return *root;
         }
         self.shape_wrapped(request, floor).root()
     }
@@ -381,7 +383,7 @@ impl CosmicMeasure {
             "an unbounded request commits no width to resolve against",
         );
         if let Some(entry) = self.cache.hit(key, request.text) {
-            return entry.shaped.extent.extent();
+            return entry.measured.extent.extent();
         }
         match key.fit() {
             LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => {
@@ -394,7 +396,8 @@ impl CosmicMeasure {
     /// Shape `request` into a fresh buffer and file it under its key. The one wrapping shape path.
     fn shape_wrapped(&mut self, request: TextShapeRequest<'_>, floor: WrapFloor) -> CachedExtent {
         let key = request.key;
-        let Recycled { mut buffer, source } = self.acquire(metrics_of(key), key.max_width());
+        let mut recycled = self.acquire(metrics_of(key), key.max_width());
+        let buffer = recycled.buffer_mut();
         // Per-line alignment goes through `set_text`'s `alignment` slot (setting it afterwards
         // tends to no-op). It needs a finite wrap target, else we pass `None`.
         let alignment = key.max_width().and_then(|_| cosmic_align(key.line_align()));
@@ -431,27 +434,21 @@ impl CosmicMeasure {
             }
         }
         buffer.shape_until_scroll(&mut self.font_system, false);
-        rewrap_lost_text(&mut buffer, &mut self.font_system);
+        rewrap_lost_text(buffer, &mut self.font_system);
 
-        let geometry = ShapedGeometry::of(&buffer, floor, &mut self.break_scratch);
-        let ink = self
-            .glyph_ink
-            .ink(&buffer, &mut self.font_system, &geometry);
+        let geometry = ShapedGeometry::of(buffer, floor, &mut self.break_scratch);
+        let ink = self.glyph_ink.ink(buffer, &mut self.font_system, &geometry);
         let extent = match key.max_width() {
             None => CachedExtent::Root(geometry.root(ink.block)),
             Some(_) => CachedExtent::Bounded(geometry.extent(ink.block)),
         };
-        self.cache.insert(
-            key,
-            ShapedBuffer {
-                buffer,
-                extent,
-                left: geometry.left,
-                line_overhang: ink.line,
-                cut: None,
-                source,
-            },
-        );
+        let measured = Measured {
+            extent,
+            left: geometry.left,
+            line_overhang: ink.line,
+            cut: None,
+        };
+        self.cache.insert(key, recycled.whole(), measured);
         extent
     }
 
@@ -477,13 +474,15 @@ impl CosmicMeasure {
         let _ = self.cache.paint(key);
     }
 
-    /// A buffer at `metrics` and `width` with an empty source string, recycled from the pool.
+    /// A buffer at `metrics` and `width`, recycled from the pool.
     fn acquire(&mut self, metrics: Metrics, width: Option<f32>) -> Recycled {
-        let mut recycled = self.cache.take_recycled().unwrap_or_else(|| Recycled {
-            buffer: Buffer::new(&mut self.font_system, metrics),
-            source: String::new(),
-        });
-        recycled.buffer.set_metrics_and_size(metrics, width, None);
+        let mut recycled = self
+            .cache
+            .take_recycled()
+            .unwrap_or_else(|| Recycled::new(Buffer::new(&mut self.font_system, metrics)));
+        recycled
+            .buffer_mut()
+            .set_metrics_and_size(metrics, width, None);
         recycled
     }
 
@@ -655,10 +654,6 @@ impl CosmicMeasure {
             !fit.resolves_to_unbounded(&root, width),
             "a run that fits whole keeps its unbounded shape, as `TextWrap::commit` decides"
         );
-        let Recycled {
-            mut buffer,
-            mut source,
-        } = self.acquire(metrics_of(key), None);
         // The cut spends advances from the whole run's shaping, but the prefix reshapes
         // in its own context (a joining script's last letter takes a wider final form). So
         // verify and retire one more cluster while it overruns; `max_end` guarantees
@@ -666,7 +661,7 @@ impl CosmicMeasure {
         self.cut_glyphs.clear();
         if let Some(run) = self
             .cache
-            .probe(probe_key)
+            .resident(probe_key)
             .shaped
             .buffer
             .layout_runs()
@@ -680,8 +675,6 @@ impl CosmicMeasure {
                     advance: g.w,
                 }));
         }
-        // The buffer holds a cut, so the entry keeps what it was cut from.
-        source.push_str(request.text);
         // Without room for the marker a middle cut has nothing to join its ends with, so it
         // clips flush like the trailing one.
         let middle = append_ellipsis && matches!(fit, LineFit::EllipsisMiddle);
@@ -690,7 +683,9 @@ impl CosmicMeasure {
         let line_end = self.cut_glyphs.iter().map(|g| g.end).max().unwrap_or(0);
         let mut max_end = usize::MAX;
         let mut min_start = 0;
-        let (geometry, cut) = loop {
+        // Taken once a cut has to be shaped.
+        let mut recycled = None;
+        let (shaped, measured) = loop {
             let glyphs = &mut self.cut_glyphs;
             let (cut, tail) = if middle {
                 let cut = cluster_glyph::fitting_prefix(glyphs, avail * 0.5, max_end);
@@ -724,6 +719,19 @@ impl CosmicMeasure {
                 prefix_end: prefix.len(),
                 suffix,
             };
+            let is_last = cut == 0 && tail.is_none();
+            // A neighboring width usually cuts at the same place.
+            if let Some(last) = self.cache.last_cut(probe_key)
+                && last.is_cut(request.text, text_cut, &self.truncate_scratch)
+                && (is_last || last.measured.extent.extent().size.w <= width)
+            {
+                break (Rc::clone(&last.shaped), last.measured);
+            }
+            let mut fresh = match recycled.take() {
+                Some(fresh) => fresh,
+                None => self.acquire(metrics_of(key), None),
+            };
+            let buffer = fresh.buffer_mut();
             buffer.set_text(
                 self.truncate_scratch.as_str(),
                 &attrs,
@@ -731,10 +739,19 @@ impl CosmicMeasure {
                 None,
             );
             buffer.shape_until_scroll(&mut self.font_system, false);
-            let geometry = ShapedGeometry::of(&buffer, WrapFloor::Skip, &mut self.break_scratch);
-            if geometry.size.w <= width || (cut == 0 && tail.is_none()) {
-                break (geometry, Some(text_cut));
+            let geometry = ShapedGeometry::of(buffer, WrapFloor::Skip, &mut self.break_scratch);
+            if is_last || geometry.size.w <= width {
+                let ink = self.glyph_ink.ink(buffer, &mut self.font_system, &geometry);
+                let measured = Measured {
+                    extent: CachedExtent::Bounded(geometry.extent(ink.block)),
+                    left: geometry.left,
+                    line_overhang: ink.line,
+                    cut: Some(text_cut),
+                };
+                break (fresh.cut_from(request.text), measured);
             }
+            recycled = Some(fresh);
+            let glyphs = &self.cut_glyphs;
             match tail {
                 Some(tail)
                     if cut == 0
@@ -747,21 +764,12 @@ impl CosmicMeasure {
             }
         };
 
-        let ink = self
-            .glyph_ink
-            .ink(&buffer, &mut self.font_system, &geometry);
-        let extent = geometry.extent(ink.block);
-        self.cache.insert(
-            key,
-            ShapedBuffer {
-                buffer,
-                extent: CachedExtent::Bounded(extent),
-                left: geometry.left,
-                line_overhang: ink.line,
-                cut,
-                source,
-            },
-        );
+        // A shape a neighbor held was found on a later round.
+        if let Some(recycled) = recycled {
+            self.cache.recycle(recycled);
+        }
+        let extent = measured.extent.extent();
+        self.cache.insert_cut(probe_key, key, shaped, measured);
         extent
     }
 
@@ -775,13 +783,10 @@ impl CosmicMeasure {
         let family = self.family_of(key);
         let attrs = attrs_named(family.name(), key.weight(), key.slant());
         let mut recycled = self.acquire(metrics_of(key), None);
-        recycled
-            .buffer
-            .set_text("…", &attrs, Shaping::Advanced, None);
-        recycled
-            .buffer
-            .shape_until_scroll(&mut self.font_system, false);
-        let advance = first_line_right(&recycled.buffer);
+        let buffer = recycled.buffer_mut();
+        buffer.set_text("…", &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.font_system, false);
+        let advance = first_line_right(buffer);
         self.cache.recycle(recycled);
         self.cache
             .counters
@@ -889,6 +894,11 @@ pub(crate) mod test_internals {
     }
 
     impl CosmicMeasure {
+        /// The resident shaped run of `request`, or `None` when none holds its text.
+        pub fn shaped_run(&self, request: TextShapeRequest<'_>) -> Option<ShapedRun<'_>> {
+            self.cache.shaped_run(request.key, request.text)
+        }
+
         /// A load whose every family name `named` refuses, as a font whose names are all too
         /// long loads.
         pub fn load_font_unnamed(&mut self, bytes: Cow<'static, [u8]>) -> FontLoadError {

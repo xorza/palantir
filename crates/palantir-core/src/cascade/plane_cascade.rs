@@ -274,7 +274,7 @@ pub(crate) mod internals {
                 .anchored_transform(node, rect)
                 .map_or(transform, |own| transform.compose(own));
             let mut unclipped = Vec::new();
-            PaintRectCtx {
+            let _ = PaintRectCtx {
                 tree,
                 layout,
                 node,
@@ -289,7 +289,7 @@ pub(crate) mod internals {
                 has_children: true,
                 invisible: false,
             }
-            .compute_paint_rect(&mut unclipped);
+            .compute_paint_rect(|row| unclipped.push(row));
             assert_eq!(
                 unclipped.len(),
                 span.len as usize,

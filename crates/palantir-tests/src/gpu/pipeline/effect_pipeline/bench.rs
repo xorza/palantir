@@ -11,15 +11,14 @@
 //! The cases:
 //!
 //! - `atomic/effect_pass/gpu/<arm>`: the device time of the main pass, a whole repaint a frame.
-//! - `atomic/effect_pass_batch/gpu/<kind>/<arm>`: the glows' share of it, from in-pass
-//!   timestamps; only where the adapter writes them, and on a tiler each timestamp splits the
-//!   pass, so these do not sum to `effect_pass`.
+//! - `atomic/effect_pass_batch/gpu/<kind>/<arm>`: the glows, or the shadowed cards, drawn alone,
+//!   from in-pass timestamps; only where the adapter writes them.
 
 use criterion::Criterion;
 use glam::Vec2;
 
 use crate::bench::fixture;
-use crate::bench::fixture::AlternatingClear;
+use crate::bench::fixture::{AlternatingClear, Draw};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::parts::LoweredShadowGeometry;
@@ -169,7 +168,7 @@ fn card(i: usize) -> Rect {
     Rect::new(at.x, at.y, CARD.x, CARD.y)
 }
 
-fn record(ui: &mut Ui, arm: GlowArm) {
+fn record(ui: &mut Ui, arm: GlowArm, draw: Draw) {
     let fill = RgbaF32::srgb(0.2, 0.22, 0.26);
     let (color_a, color_b, falloff) = ([0.2, 0.5, 1.0, 1.0], [0.95, 0.35, 0.55, 1.0], 8.0);
     let glow = Glow {
@@ -201,23 +200,23 @@ fn record(ui: &mut Ui, arm: GlowArm) {
                 let card = card(i);
                 let shape = Shape::rect().at(card).corners(RADIUS);
                 match arm {
-                    GlowArm::None => {
-                        ui.add_shape(shape, fill);
-                    }
+                    GlowArm::None => {}
                     GlowArm::Rect => {
                         ui.add_shape(
                             Shape::rect().at(card.inflated(REACH)),
                             EffectPaint::new(GLOW, glow),
                         );
-                        ui.add_shape(shape, fill);
                     }
                     GlowArm::Halo => {
                         ui.add_shape(shape, EffectPaint::new(HALO_GLOW, halo).outside(REACH));
-                        ui.add_shape(shape, fill);
                     }
                     GlowArm::Shadow => {
                         ui.add_shape(shape, Paint::from(fill).with_shadow(shadow));
+                        continue;
                     }
+                }
+                if draw.includes(BatchKind::Quads) {
+                    ui.add_shape(shape, fill);
                 }
             }
         });
@@ -254,9 +253,9 @@ impl WholeFrames {
         }
     }
 
-    fn frame(&mut self, gpu: &BenchGpu, arm: GlowArm) {
+    fn frame(&mut self, gpu: &BenchGpu, arm: GlowArm, draw: Draw) {
         self.clear.turn(self.window.ui_mut());
-        let paint = self.window.frame(|ui| record(ui, arm)).paint;
+        let paint = self.window.frame(|ui| record(ui, arm, draw)).paint;
         assert_eq!(paint, FramePaint::Full, "effect scene {}", arm.label());
         let effects = self.window.render_buffer().effects.len();
         assert_eq!(
@@ -285,7 +284,7 @@ fn effect_pass(c: &mut Criterion, backends: &Backends) {
             let gpu = backends.device(Timing::PassOnly);
             let mut frames = WholeFrames::new(gpu);
             let mut time = || {
-                frames.frame(gpu, arm);
+                frames.frame(gpu, arm, Draw::All);
                 frames.window.ui().gpu_pass_stats().last_pass()
             };
             for _ in 0..SETTLE_FRAMES {
@@ -313,7 +312,7 @@ fn effect_pass_batch(c: &mut Criterion, backends: &Backends) {
             let gpu = backends.device(Timing::Instrumented);
             let mut frames = WholeFrames::new(gpu);
             let mut time = || {
-                frames.frame(gpu, arm);
+                frames.frame(gpu, arm, Draw::Only(kind));
                 frames.window.ui().gpu_pass_stats().last_kind(kind)
             };
             for _ in 0..SETTLE_FRAMES {

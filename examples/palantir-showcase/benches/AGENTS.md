@@ -1,11 +1,12 @@
 # Benches
 
 The one target `palantir` runs `bench::main`: every criterion case, or the study its first argument
-names, `damage-sweep` or `atlas-memory`, which `cargo bench-all` leaves out. Refused: a target per
-study, a release link each, which cargo runs in parallel. Each driver sits in a `bench.rs`: beside
-the code it measures where that is render's and needs no crate above, else in `palantir-tests`, at
-the place of that code. `src/bench/mod.rs` of `palantir-tests` states the rules, the kinds, the ids
-and one number a case, and `bench` of `palantir-render` holds what enforces them.
+names, `damage-sweep`, `atlas-memory` or `frame-times`, which `cargo bench-all` leaves out. Refused:
+a target per study, a release link each, which cargo runs in parallel. Each driver sits in a
+`bench.rs`: beside the code it measures where that is render's and needs no crate above, else in
+`palantir-tests`, at the place of that code. `src/bench/mod.rs` of `palantir-tests` states the
+rules, the kinds, the ids and one number a case, and `bench` of `palantir-render` holds what
+enforces them.
 
 **CI runs each CPU case once, on Linux** (`PALANTIR_BENCH_NO_GPU=1 cargo bench-once`): 14 s to build
 after the tests and 1.4 s to run on a laptop, so a premise that no longer holds is found in the
@@ -33,13 +34,16 @@ cargo bench-once                           # each case once, then each study, un
 - An id is `<kind>/<group>/<backend>/<rest…>`, and criterion's filter is a regex over it. A case
   builds its inputs in its own closure, so a filtered run pays only for what it times.
   `PALANTIR_BENCH_NO_GPU=1` skips the adapter probe and every GPU case; a host with no adapter
-  runs no GPU case. `bench-once` then leaves the studies out too, as each measures a device; a
-  study asked for by name fails.
+  runs no GPU case. `bench-once` then runs only the studies that need no device; another asked for
+  by name fails.
 - `--quick` while you iterate; report only a full run's numbers.
 - **The frame cases measure what the desktop pays**: they present as the winit host does, not
   through the screenshot path, which copies on every frame.
 - **No timestamp inside a pass**: on a tiler such as VideoCore each one splits the pass and slows
   the frame several times over.
+- **A batch case draws its kind alone** where the scene alternates kinds: the tracer publishes no
+  kind of a frame that changes kinds more often than it has timestamps. The pass and frame cases
+  draw the whole scene.
 
 ## Measuring
 
@@ -89,6 +93,13 @@ cargo damage-sweep -- --rounds 24 --csv tmp/damage-sweep
 - **A frame's time is its two halves added**, the host until its submit returns and the wait for
   the device; a policy that wins only one way favors what its host is short of.
 - **Compare scenarios that differ in one thing**: the draws, the pixels, the materials.
+
+## The frame times
+
+`cargo frame-times` runs the arms of `integration/frame` and prints per arm its percentiles and its
+slowest frame, with that frame's number. A criterion case divides a batch by its count, so a frame
+that stalls among a thousand reads there as a small rise. A frame that is slowest under the same
+number in several runs is the program's; one that moves is the host's.
 
 ## The atlas memory
 

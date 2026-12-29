@@ -491,9 +491,8 @@ fn drifting_run_lengths_strand_a_block_in_every_class_they_leave() {
     );
 }
 
-/// A row replays only for the text it was encoded from: the key carries a hash, which two texts
-/// can share. Twenty bytes span three chunks, so the last chunk's padding and the length both
-/// count; a re-encode under the same key stores the new text in the old text's block.
+/// The key carries a hash, which two texts can share. A shorter span must ignore its
+/// block's trailing bytes when a re-encode takes the longer text's place.
 #[test]
 fn a_row_holds_only_its_own_text() {
     const TEXT: &str = "twenty bytes of text";
@@ -503,7 +502,7 @@ fn a_row_holds_only_its_own_text() {
     }
     cache.settle(key(1), TEXT, 3, EncodeCoverage::Complete);
     let row = cache.map[&key(1)];
-    assert_eq!((row.text.len, row.text_len), (3, 20));
+    assert_eq!(row.text.len, 20);
     assert!(holds(&cache.texts, &row, TEXT));
     for other in [
         "twenty bytes of texT",
@@ -520,4 +519,27 @@ fn a_row_holds_only_its_own_text() {
     assert_eq!(row.text.start, 0, "the old text's block, reused");
     assert!(holds(&cache.texts, &row, "other"));
     assert!(!holds(&cache.texts, &row, TEXT));
+
+    for text in ["", &"A".repeat(64), &"A".repeat(65), &"字".repeat(43)] {
+        cache.settle(key(1), text, 5, EncodeCoverage::Complete);
+        let row = cache.map[&key(1)];
+        assert!(holds(&cache.texts, &row, text));
+        assert!(!holds(&cache.texts, &row, "other"));
+    }
+}
+
+#[test]
+fn a_dropped_row_cannot_expand_a_full_cache_on_expiry() {
+    let mut cache = EncodedCache::default();
+    cache.insert(key(0), 0..1, 0);
+    cache.drop_stale(&key(0));
+    let due = dies_at(&key(0), 0);
+    let room = cache.map.capacity();
+    for i in 0..room {
+        cache.insert(key(1 + i as u32), 0..1, 1);
+    }
+    assert_eq!(cache.map.len(), room);
+    cache.sweep(due);
+    assert_eq!(cache.map.capacity(), room);
+    assert_eq!(cache.map.len(), room);
 }

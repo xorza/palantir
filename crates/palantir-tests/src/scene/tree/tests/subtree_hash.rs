@@ -4,7 +4,9 @@ use crate::scene::tree::tests::support::{self, SURFACE};
 use palantir_core::internals::Ui;
 use palantir_core::parts::NodeId;
 use palantir_core::widget::domain::EPS;
-use palantir_core::{Chrome, Configure, Layer, RgbaF32, WidgetId};
+use palantir_core::{
+    Chrome, Configure, GlyphFont, Layer, Rect, RgbaF32, Shape, Visibility, WidgetId,
+};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel};
 
@@ -59,6 +61,76 @@ fn subtree_hash_changes_when_descendant_changes() {
         h1.node, h2.node,
         "a node's own hash covers its fields alone"
     );
+}
+
+/// A window that recorded other values before holds the hashes a fresh one computes: over a shape
+/// that changes its color, its kind and its text, recorded by a parent after a child closed, one of
+/// them after the last node of the tree, and over a leaf's chrome.
+#[test]
+fn changed_values_roll_up_as_a_fresh_tree() {
+    #[derive(Clone, Copy)]
+    enum Content {
+        Box(RgbaF32),
+        Text(&'static str),
+    }
+    impl Content {
+        fn record(self, ui: &mut Ui) {
+            match self {
+                Self::Box(fill) => {
+                    ui.add_shape(Shape::rect().at(Rect::new(1.0, 2.0, 10.0, 8.0)), fill);
+                }
+                Self::Text(text) => {
+                    ui.add_shape(Shape::text(text, GlyphFont::new(14.0)), RgbaF32::WHITE);
+                }
+            }
+        }
+    }
+
+    let dark = Content::Box(RgbaF32::BLACK);
+    let light = Content::Box(RgbaF32::WHITE);
+    let label = Content::Text("hi");
+    let long = Content::Text("hello");
+    for visibility in [Visibility::Visible, Visibility::Hidden] {
+        let mut kept = Harness::mono(SURFACE);
+        for (first, last, chrome) in [
+            (dark, dark, RgbaF32::BLACK),
+            (light, dark, RgbaF32::BLACK),
+            (light, label, RgbaF32::BLACK),
+            (label, long, RgbaF32::WHITE),
+            (dark, dark, RgbaF32::WHITE),
+            (dark, dark, RgbaF32::BLACK),
+        ] {
+            let record = |ui: &mut Ui| {
+                Panel::canvas()
+                    .id_salt("root")
+                    .visibility(visibility)
+                    .size(200.0)
+                    .show(ui, |ui| {
+                        Panel::canvas().id_salt("inner").size(100.0).show(ui, |ui| {
+                            Block::new()
+                                .id_salt("first")
+                                .size(20.0)
+                                .chrome(Chrome::new(chrome))
+                                .show(ui);
+                            first.record(ui);
+                            Block::new().id_salt("last").size(20.0).show(ui);
+                        });
+                        last.record(ui);
+                    });
+            };
+            kept.frame(record);
+            let mut fresh = Harness::mono(SURFACE);
+            fresh.frame(record);
+            let [kept, fresh] = [&kept, &fresh].map(|h| h.ui().tree(Layer::Main));
+            assert_eq!(kept.rollups.node, fresh.rollups.node);
+            assert_eq!(kept.rollups.subtree, fresh.rollups.subtree);
+            assert_eq!(kept.rollups.layout_subtree, fresh.rollups.layout_subtree);
+            assert_eq!(
+                kept.fingerprint.cascade_static,
+                fresh.fingerprint.cascade_static
+            );
+        }
+    }
 }
 
 #[test]

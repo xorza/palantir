@@ -5,6 +5,7 @@
 use crate::bench::scene::Scene;
 use crate::damage;
 use crate::gpu::atlas_memory;
+use crate::ui::frame_times;
 use palantir_render::bench::backends::Backend;
 use std::process::ExitCode;
 
@@ -15,15 +16,27 @@ pub(super) enum Study {
     DamageSweep,
     /// `cargo atlas-memory`: what each GPU atlas holds over the bench scenes.
     AtlasMemory,
+    /// `cargo frame-times`: the frames of each `integration/frame` case one by one, and so the
+    /// slowest.
+    FrameTimes,
 }
 
 impl Study {
-    const ALL: [Self; 2] = [Self::DamageSweep, Self::AtlasMemory];
+    const ALL: [Self; 3] = [Self::DamageSweep, Self::AtlasMemory, Self::FrameTimes];
 
     const fn name(self) -> &'static str {
         match self {
             Self::DamageSweep => "damage-sweep",
             Self::AtlasMemory => "atlas-memory",
+            Self::FrameTimes => "frame-times",
+        }
+    }
+
+    /// Whether it measures nothing without a device.
+    const fn needs_gpu(self) -> bool {
+        match self {
+            Self::DamageSweep | Self::AtlasMemory => true,
+            Self::FrameTimes => false,
         }
     }
 
@@ -32,23 +45,23 @@ impl Study {
         match self {
             Self::DamageSweep => damage::bench::sweep::run::<S>(args),
             Self::AtlasMemory => atlas_memory::bench::study::<S>(&args),
+            Self::FrameTimes => frame_times::study::<S>(&args),
         }
     }
 
-    /// Every study once through `run`, to the first that fails. Each measures a device, so a run
-    /// whose cases had no `gpu` leaves them out and says so on stderr, where one asked for by name
-    /// fails.
+    /// Every study once through `run`, to the first that fails. A run whose cases had no `gpu`
+    /// leaves out those that need one and says so on stderr, where one asked for by name fails.
     #[expect(
         clippy::print_stderr,
         reason = "the notice is what keeps missing studies from reading as a full run"
     )]
     pub(super) fn run_all(gpu: Option<Backend>, run: impl FnMut(Self) -> ExitCode) -> ExitCode {
         if gpu.is_none() {
-            eprintln!("palantir benches: no GPU, so no study");
-            return ExitCode::SUCCESS;
+            eprintln!("palantir benches: no GPU, so only the studies that need none");
         }
         Self::ALL
             .into_iter()
+            .filter(|study| gpu.is_some() || !study.needs_gpu())
             .map(run)
             .find(|&code| code != ExitCode::SUCCESS)
             .unwrap_or(ExitCode::SUCCESS)
@@ -62,8 +75,8 @@ pub(super) enum Invocation {
     Study(Study, Vec<String>),
     /// The criterion cases, which read the arguments themselves.
     Cases,
-    /// No argument at all, as `cargo test` runs the target: every case once, then every study once
-    /// where the run has a GPU.
+    /// No argument at all, as `cargo test` runs the target: every case once, then every study the
+    /// run's devices allow once.
     Everything,
 }
 
@@ -100,10 +113,10 @@ mod tests {
         Invocation::of(args.iter().map(|&arg| arg.to_owned()))
     }
 
-    /// With a GPU the studies run in order to the first failure; with none, none does and the run
-    /// succeeds.
+    /// The studies run in order to the first failure: all with a GPU, and without one those that
+    /// need none.
     #[test]
-    fn a_run_without_a_gpu_leaves_the_studies_out() {
+    fn a_run_without_a_gpu_leaves_out_the_studies_that_need_one() {
         const DONE: ExitCode = ExitCode::SUCCESS;
         const FAILED: ExitCode = ExitCode::FAILURE;
         let run = |gpu, code| {
@@ -119,7 +132,8 @@ mod tests {
             run(Some(Backend::Gpu), FAILED),
             (vec![Study::DamageSweep], FAILED)
         );
-        assert_eq!(run(None, FAILED), (Vec::new(), DONE));
+        assert_eq!(run(None, DONE), (vec![Study::FrameTimes], DONE));
+        assert_eq!(run(None, FAILED), (vec![Study::FrameTimes], FAILED));
     }
 
     /// A study's name, first past `--bench` and any `--`, selects it and leaves the rest:
@@ -140,6 +154,10 @@ mod tests {
         assert_eq!(
             of(&["atlas-memory"]),
             Invocation::Study(Study::AtlasMemory, Vec::new())
+        );
+        assert_eq!(
+            of(&["frame-times", "--bench"]),
+            Invocation::Study(Study::FrameTimes, owned(&["--bench"]))
         );
         assert_eq!(of(&["^atomic/", "--bench"]), Invocation::Cases);
         assert_eq!(

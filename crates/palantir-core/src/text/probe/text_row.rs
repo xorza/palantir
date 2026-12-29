@@ -167,6 +167,18 @@ fn glyph_bytes(run: &LayoutRun<'_>) -> Option<Range<usize>> {
         .reduce(|all, glyph| all.start.min(glyph.start)..all.end.max(glyph.end))
 }
 
+/// The x range the glyphs of `run` cover, empty without a glyph. The shaper lays a row from one
+/// edge to the other, whatever directions it mixes, so the first and the last glyph span it.
+pub(super) fn extent(run: &LayoutRun<'_>) -> Range<f32> {
+    let [first, .., last] = run.glyphs else {
+        return run
+            .glyphs
+            .first()
+            .map_or(0.0..0.0, |only| only.x..only.x + only.w);
+    };
+    first.x.min(last.x)..(first.x + first.w).max(last.x + last.w)
+}
+
 /// Visits the graphemes of `run` in the order it draws their clusters. The glyphs of one cluster
 /// share their bytes, and no caret stands between them, so they are one box, whose width its
 /// graphemes share in reading order, from the edge its direction starts on: an RTL cluster's first
@@ -216,11 +228,12 @@ pub(super) fn for_each_grapheme(run: &LayoutRun<'_>, mut visit: impl FnMut(Place
 
 #[cfg(test)]
 mod tests {
+    use crate::primitives::layout::align::HAlign;
     use crate::text::font_family::FontFamily;
     use crate::text::font_slant::FontSlant;
     use crate::text::font_weight::FontWeight;
     use crate::text::glyph_font::GlyphFont;
-    use crate::text::probe::text_row::TextRow;
+    use crate::text::probe::text_row::{self, TextRow};
     use crate::text::request::suite_internals::TestShape;
     use crate::text::shaper::TextShaper;
     use crate::text::text_pos::{TextAffinity, TextPos};
@@ -333,5 +346,51 @@ mod tests {
                 assert_eq!([0, 2, 3].map(|at| row.caret_x(at, side)), [2.0, 2.0, 6.0]);
             }
         });
+    }
+
+    /// The two end glyphs span every row, whatever its directions, its wrap and its alignment; a
+    /// row without a glyph spans nothing.
+    #[test]
+    fn a_row_spans_what_its_glyphs_cover() {
+        let shaper = TextShaper::new();
+        let font = GlyphFont::new(16.0);
+        let mut rows = [0; 2];
+        for text in [
+            "plain words that wrap",
+            "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}",
+            "abc \u{5e9}\u{5dc}\u{5d5}\u{5dd} def 12",
+            "\u{5e9}\u{5dc}\u{5d5}\u{5dd} abc 12 \u{5e2}\u{5d5}\u{5dc}\u{5dd}",
+            "\u{915}\u{93f} e\u{301}\ttab",
+            "a\n\nb",
+        ] {
+            for max_width in [None, Some(50.0)] {
+                for halign in [HAlign::Left, HAlign::Center, HAlign::Right] {
+                    let shape = TestShape {
+                        font,
+                        max_width,
+                        halign,
+                    };
+                    shaper.probe_layout(text, shape, |probe| {
+                        for run in probe.buffer_for_test().unwrap().layout_runs() {
+                            let covered = run
+                                .glyphs
+                                .iter()
+                                .map(|glyph| glyph.x..glyph.x + glyph.w)
+                                .reduce(|all, glyph| {
+                                    all.start.min(glyph.start)..all.end.max(glyph.end)
+                                });
+                            rows[usize::from(covered.is_some())] += 1;
+                            assert_eq!(
+                                text_row::extent(&run),
+                                covered.unwrap_or(0.0..0.0),
+                                "{text:?} {max_width:?} {halign:?}",
+                            );
+                        }
+                    });
+                }
+            }
+        }
+        assert!(rows[0] > 0, "premise: a row without a glyph");
+        assert!(rows[1] > 36, "premise: some text wrapped");
     }
 }

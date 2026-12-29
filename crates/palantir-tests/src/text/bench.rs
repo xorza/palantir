@@ -1,4 +1,5 @@
 use criterion::{Criterion, Throughput};
+use glam::Vec2;
 use palantir_core::internals::{
     FamilyKeys, LineFit, PROBATION_KEEP_FRAMES, RunBinding, ShapingFont, TextRunSlot, TextSystem,
     WrapBound, WrapFloor,
@@ -11,6 +12,7 @@ use palantir_core::{
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
+use std::fmt::Write as _;
 use std::hint::black_box;
 
 const TEXT: &str = "A long property label used to exercise character-precise truncation across many previously unseen widths.";
@@ -381,34 +383,90 @@ fn bench_ellipsis_churn(group: &mut CaseGroup<'_>) {
     });
 }
 
-/// What a frame of a focused multi-line field asks of the shaper: its layout, a hit in the cache,
-/// the caret at the end of the text, and the whole text selected, over 2,000 lines of 50 bytes,
-/// none of which wraps.
+/// A focused multiline field on a cache hit. A selection near the end and one over the
+/// whole field separate the cost of finding a row from that of selecting its graphemes.
 fn bench_probe(group: &mut CaseGroup<'_>) {
-    const PROBE_LINES: usize = 2_000;
-    const PROBE_LINE_LEN: usize = 50;
+    const LINES: usize = 2_000;
+    const STRIDE: usize = 50;
+    const LAST: usize = (LINES - 1) * STRIDE;
 
-    group.throughput(Throughput::Elements(1));
-    group.bench_function(Backend::Cpu.case("probe/long_field"), |b| {
-        let line = &TEXT[..PROBE_LINE_LEN - 1];
-        let text = vec![line; PROBE_LINES].join("\n");
-        let run = TextRun {
-            text: &text,
+    const fn field(text: &str) -> TextRun<'_> {
+        TextRun {
+            text,
             font: UI_FACE,
             wrap: TextWrap::Wrap,
             align: Align::new(HAlign::Left, VAlign::Auto),
             max_width: Some(800.0),
-        };
+        }
+    }
+
+    let document = |lines| vec![&TEXT[..STRIDE - 1]; lines].join("\n");
+    group.throughput(Throughput::Elements(1));
+    for (label, start, count) in [("long_field", 0, LINES), ("last_line", LAST, 1)] {
+        group.bench_function(Backend::Cpu.case(&format!("probe/{label}")), |b| {
+            let text = document(LINES);
+            let run = field(&text);
+            let shaper = TextShaper::new();
+            let mut rects = Vec::new();
+            let mut frame = || {
+                let probe = shaper.layout(&run);
+                let caret = probe.caret_at(text.len());
+                probe.selection_rects(start..text.len(), &mut rects);
+                (caret, rects.len())
+            };
+            assert_eq!(frame().1, count, "a line wrapped or has no rect");
+            b.iter(|| black_box(frame()));
+        });
+    }
+    group.bench_function(Backend::Cpu.case("probe/last_hit"), |b| {
+        let text = document(LINES);
+        let run = field(&text);
         let shaper = TextShaper::new();
-        let mut rects = Vec::new();
-        let mut frame = || {
-            let probe = shaper.layout(&run);
-            let caret = probe.caret_at(text.len());
-            probe.selection_rects(0..text.len(), &mut rects);
-            (caret, rects.len())
+        let caret = shaper.layout(&run).caret_at(LAST);
+        let point = Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5);
+        let hit = || shaper.layout(&run).byte_at(point);
+        assert_eq!(hit(), LAST);
+        b.iter(hit);
+    });
+    for (label, repeats) in [("single_line", 1), ("soft_wrap", 512)] {
+        group.bench_function(Backend::Cpu.case(&format!("probe/{label}")), |b| {
+            let text = vec![&TEXT[..STRIDE - 1]; repeats].join(" ");
+            let run = field(&text);
+            let shaper = TextShaper::new();
+            let mut rects = Vec::new();
+            let mut step = || {
+                let probe = shaper.layout(&run);
+                let caret = probe.caret_at(text.len());
+                let hit = probe.byte_at(Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5));
+                probe.selection_rects(0..text.len(), &mut rects);
+                (hit, rects.len())
+            };
+            let (hit, rows) = step();
+            assert_eq!(hit, text.len());
+            assert_eq!(rows == 1, repeats == 1, "whether the paragraph wrapped");
+            b.iter(&mut step);
+        });
+    }
+    group.bench_function(Backend::Cpu.case("probe/edit"), |b| {
+        let mut text = document(16);
+        let body = text.len();
+        text.reserve(10);
+        let shaper = TextShaper::new();
+        let mut tick = 0u32;
+        let mut edit = || {
+            text.truncate(body);
+            write!(text, "{tick:08}").unwrap();
+            tick = tick.wrapping_add(1);
+            shaper.tick_frame();
+            shaper.layout(&field(&text)).caret_at(text.len())
         };
-        assert_eq!(frame().1, PROBE_LINES, "a line wrapped or has no rect");
-        b.iter(|| black_box(frame()));
+        let caret = edit();
+        assert_eq!(
+            caret.y_top,
+            15.0 * caret.line_height,
+            "the last of 16 hard lines"
+        );
+        b.iter(&mut edit);
     });
 }
 

@@ -586,10 +586,10 @@ fn the_ellipsis_memo_survives_interleaved_faces() {
         }
     }
     let churn = c.cache_counts() - warm;
-    assert!(
-        churn.shapes >= 16,
-        "premise: each round reshaped, so the memo was actually consulted          ({} shapes)",
-        churn.shapes,
+    assert_eq!(
+        churn.shapes + churn.shared_cuts,
+        2 * 8,
+        "premise: two faces cut at eight new widths, each asking the memo",
     );
     assert_eq!(
         churn.ellipsis_misses, 0,
@@ -678,4 +678,56 @@ fn a_truncating_fit_paints_one_line_even_across_a_newline() {
         "premise: wrapped keeps every line, one word each at 90 px: \
          first / paragraph / here, then second / paragraph",
     );
+}
+
+/// A label at a run of widths measures, shows and places what a measurer with no neighbor to look
+/// at does, though the widths that cut it alike share one shape. `MMMM` at 20 and at 21 px has room
+/// for the 14 px marker and for no 13 px letter beside it, so the second width shapes nothing.
+#[test]
+fn neighboring_widths_share_the_shape_of_an_equal_cut() {
+    let mut kept = CosmicMeasure::default();
+    let mut fresh = CosmicMeasure::default();
+    for text in [
+        "Middling office label",
+        "a  b\nsecond line",
+        "a\u{301} \u{5d0}\u{5d1}\u{2067}end\u{2069}",
+        "a\u{2026}b\u{2026}c\u{2026}",
+    ] {
+        for fit in [LineFit::Clip, LineFit::Ellipsis, LineFit::EllipsisMiddle] {
+            let before = kept.cache_counts();
+            for width in 1_u16..=64 {
+                let params = shape(16.0).width(f32::from(width));
+                let want = fresh.measure_truncated(text, params, fit);
+                let got = kept.measure_truncated(text, params, fit);
+                let key = got.buffer_key();
+                let case = format!("{text:?} {fit:?} at {width}");
+                assert_eq!(key, want.buffer_key(), "{case}");
+                assert_eq!(kept.cached_extent(key), fresh.cached_extent(key), "{case}");
+                assert_eq!(shaped_text(&kept, key), shaped_text(&fresh, key), "{case}");
+                assert_eq!(glyph_poss(&kept, key), glyph_poss(&fresh, key), "{case}");
+                fresh.drop_all_buffers();
+            }
+            let counts = kept.cache_counts() - before;
+            assert!(counts.shared_cuts > counts.shapes, "{text:?} {fit:?}");
+            kept.drop_all_buffers();
+        }
+    }
+    assert_eq!(fresh.cache_counts().shared_cuts, 0, "premise: no neighbor");
+
+    let before = kept.cache_counts();
+    let mut at = |width| {
+        kept.measure_truncated("MMMM", shape(16.0).width(width), LineFit::Ellipsis)
+            .buffer_key()
+    };
+    let keys = [at(20.0), at(21.0)];
+    assert_ne!(keys[0], keys[1]);
+    let counts = kept.cache_counts() - before;
+    assert_eq!(
+        (counts.shapes, counts.shared_cuts),
+        (2, 1),
+        "the text, a cut"
+    );
+    for key in keys {
+        assert_eq!(shaped_text(&kept, key), "\u{2026}");
+    }
 }

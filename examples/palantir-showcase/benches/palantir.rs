@@ -1,6 +1,6 @@
 //! Every bench of palantir in one target, so one release link serves them all: the criterion
 //! cases (`cargo bench-all`) and the studies its first argument names (`cargo damage-sweep`,
-//! `cargo atlas-memory`).
+//! `cargo atlas-memory`, `cargo frame-times`).
 //!
 //! The drivers live in `palantir-tests` (`palantir_tests::bench`) and `palantir-render`, each in a
 //! `bench.rs` at the place of the code it measures. The frame-level ones run

@@ -1,6 +1,6 @@
 //! How much of the screen one node's paint can reach, and the damage that comes to.
 
-use crate::cascade::paint::PaintRow;
+use crate::cascade::paint::{PaintArena, PaintRow};
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
@@ -85,30 +85,30 @@ fn run_state(anchor: TextAnchor, padding: Spacing, shaped: ShapedText) -> Conten
     ContentHash::finish(&state)
 }
 
-/// One node's rows as they are pushed, and the screen union of those that produce pixels.
+/// One node's rows as they are emitted, and the screen union of those that produce pixels.
 #[derive(Debug)]
-struct PaintSpan<'a> {
-    rows: &'a mut Vec<PaintRow>,
+struct PaintSpan<E> {
+    emit: E,
     /// Seeded at `Rect::ZERO`, `Rect::union`'s identity: a node painting nothing folds to zero and
     /// a fully-clipped shape cannot drag the extent to the clip edge.
     union: Rect,
 }
 
-impl PaintSpan<'_> {
+impl<E: FnMut(PaintRow)> PaintSpan<E> {
     /// Push one paint row and fold its screen rect into the union in one step, so
     /// [`PaintRectCtx::compute_paint_rect`]'s invariant cannot desync. A paint-empty screen still
     /// pushes its row (damage matches by identity) but drops out of the union.
     #[inline]
     fn push(&mut self, screen: Rect, hash: ContentHash) {
         self.union = self.union.union(screen);
-        self.rows.push(PaintRow { screen, hash });
+        (self.emit)(PaintRow { screen, hash });
     }
 
     /// Push a row that produces no pixels of its own (an invisible chrome, a child marker) without
     /// touching the union.
     #[inline]
     fn push_unpainted(&mut self, hash: ContentHash) {
-        self.rows.push(PaintRow {
+        (self.emit)(PaintRow {
             screen: Rect::ZERO,
             hash,
         });
@@ -140,33 +140,52 @@ pub(super) struct PaintRectCtx<'a> {
     pub(super) invisible: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct NodePaint {
-    pub(super) span: Span,
-    /// The screen union of the pixel-producing rows, the `subtree_paint_rects` seed for the
-    /// encoder's cull.
-    pub(super) rect: Rect,
-}
-
 impl PaintRectCtx<'_> {
-    /// Append every paint row for `node` to `rows`: chrome at row 0 when present, then direct
-    /// shapes and child markers in record order.
+    /// Append the node's rows to `arena` as its span. Returns [`Self::compute_paint_rect`]'s rect.
+    pub(super) fn append(self, arena: &mut PaintArena) -> Rect {
+        let node = self.node.idx();
+        let start = arena.rows.len() as u32;
+        let rect = self.compute_paint_rect(|row| arena.rows.push(row));
+        arena.node_spans[node] = Span::new(start, arena.rows.len() as u32 - start);
+        rect
+    }
+
+    /// Overwrite the node's rows in `arena` in place. Returns [`Self::compute_paint_rect`]'s rect,
+    /// or `None` when the node now has another count of rows: its span is then half written, no
+    /// other one is touched, and the plane is to be repacked.
+    pub(super) fn patch(self, arena: &mut PaintArena) -> Option<Rect> {
+        let span = arena.node_spans[self.node.idx()];
+        let slots = &mut arena.rows[span.range()];
+        let mut count = 0;
+        let rect = self.compute_paint_rect(|row| {
+            if let Some(slot) = slots.get_mut(count) {
+                *slot = row;
+            }
+            count += 1;
+        });
+        (count == slots.len()).then_some(rect)
+    }
+
+    /// Emit every paint row for `node`: chrome at row 0 when present, then direct shapes and child
+    /// markers in record order. Returns the screen union of the rows that produce pixels, the
+    /// `subtree_paint_rects` seed for the encoder's cull.
     ///
     /// Chrome rides `parent_transform`; shapes ride `shape_transform`. Child markers are pushed raw
     /// (zero screen, child `WidgetId` as hash) so damage sees paint-order interleave.
     ///
-    /// An invisible node gets an empty span and `Rect::ZERO`. Damage reads the emptied span as a
+    /// An invisible node gets no row and `Rect::ZERO`, so a hidden subtree does not inflate its
+    /// ancestors' `subtree_paint_rects` and defeat the cull. Damage reads the emptied span as a
     /// rows-to-rowless transition. `Tree::container_text` uses the same reading, which [`TextRuns`]'
     /// text-record pairing depends on.
     ///
     /// # Invariant
     ///
-    /// [`NodePaint::rect`] is the union of the non-paint-empty rows in `rows[span.range()]` plus
-    /// the clip-only fold, so it equals `paint::union_screens` except for a chromeless
-    /// clip-only container, where it adds that container's visible rect: the encoder culls on it,
-    /// while damage must not invent pixels. [`PaintSpan::push`] keeps union and rows in lockstep;
-    /// child markers bypass it, and the clip-only branch is the one fold-without-push.
-    pub(super) fn compute_paint_rect(self, rows: &mut Vec<PaintRow>) -> NodePaint {
+    /// The returned rect is the union of the non-paint-empty rows plus the clip-only fold, so it
+    /// equals `paint::union_screens` except for a chromeless clip-only container, where it adds
+    /// that container's visible rect: the encoder culls on it, while damage must not invent pixels.
+    /// [`PaintSpan::push`] keeps union and rows in lockstep; child markers bypass it, and the
+    /// clip-only branch is the one fold-without-push.
+    pub(super) fn compute_paint_rect(self, emit: impl FnMut(PaintRow)) -> Rect {
         let Self {
             tree,
             layout,
@@ -182,16 +201,12 @@ impl PaintRectCtx<'_> {
             has_children,
             invisible,
         } = self;
-        let paints_start = rows.len() as u32;
         if invisible {
-            return NodePaint {
-                span: Span::new(paints_start, 0),
-                rect: Rect::ZERO,
-            };
+            return Rect::ZERO;
         }
         let layout_rect = layout.rect[node.idx()];
         let mut span = PaintSpan {
-            rows,
+            emit,
             union: Rect::ZERO,
         };
         let chrome = Lift {
@@ -434,10 +449,6 @@ impl PaintRectCtx<'_> {
             );
         }
 
-        let rect = span.union;
-        NodePaint {
-            span: Span::new(paints_start, rows.len() as u32 - paints_start),
-            rect,
-        }
+        span.union
     }
 }

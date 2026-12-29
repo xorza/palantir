@@ -1,6 +1,6 @@
 //! The benches, which `examples/palantir-showcase/benches/palantir.rs` runs through [`main`]: the criterion
 //! cases (`cargo bench-all`), or a study its first argument names (`cargo damage-sweep`,
-//! `cargo atlas-memory`). One target, so one release link serves them all.
+//! `cargo atlas-memory`, `cargo frame-times`). One target, so one release link serves them all.
 //!
 //! Two kinds, and every case is one. An `atomic` case times one stage, one widget or one
 //! operation on a made input. An `integration` case times palantir's frame, or a chain of its

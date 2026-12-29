@@ -330,6 +330,40 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
     assert_eq!(rows, 2, "the rebuilt cascade must carry both shape rows");
 }
 
+/// A shape that moves to another node leaves the plane's counts equal, so the patch runs and meets
+/// a node with a row too few or too many. It gives up, and the repacked rows are a fresh cascade's.
+#[test]
+fn a_moving_row_repacks_the_plane_in_both_directions() {
+    fn record(ui: &mut Ui, owner: usize) {
+        for slot in 0..2 {
+            Panel::canvas().id_salt(slot).size(80.0).show(ui, |ui| {
+                ui.add_shape(
+                    Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                    RgbaF32::WHITE,
+                );
+                if slot == owner {
+                    ui.add_shape(
+                        Shape::rect().at(Rect::new(8.0, 8.0, 8.0, 8.0)),
+                        RgbaF32::BLACK,
+                    );
+                }
+            });
+        }
+    }
+
+    let mut h = Harness::mono(UVec2::splat(200));
+    h.frame(|ui| record(ui, 0));
+    let initial = h.frames().cascade().counters.abandoned_incrementals();
+    for (owner, added) in [(1, 1), (0, 2)] {
+        h.frame(|ui| record(ui, owner));
+        assert_eq!(
+            h.frames().cascade().counters.abandoned_incrementals(),
+            initial + added
+        );
+        assert_cascades_match_full(h.ui(), "a paint row changed owners");
+    }
+}
+
 /// Every cascade input moves the key and takes the path its kind calls for. An equal key keeps
 /// last frame's `Cascade`; a key equal in structure refreshes in place. Both fail silently. The
 /// control case keeps this from passing vacuously.
@@ -553,12 +587,6 @@ fn refresh_recomputes_only_what_moved() {
             h.frames().cascade().counters.refreshed_nodes() - before,
             refreshed,
             "{label}: recomputed nodes",
-        );
-        // The last node recomputed is a block (`a2`, then `a0`), whose one row is its chrome.
-        assert_eq!(
-            h.frames().cascade().paint_rows().len(),
-            1,
-            "{label}: scratch holds one node's rows",
         );
         assert_cascades_match_full(h.ui(), label);
     }

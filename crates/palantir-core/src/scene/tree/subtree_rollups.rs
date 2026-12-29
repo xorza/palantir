@@ -21,7 +21,7 @@ pub struct SubtreeRollups {
 }
 
 impl SubtreeRollups {
-    /// Resize the columns for `n` records; `Tree::compute_rollups` overwrites every slot.
+    /// Resize the columns for `n` records, every one of which is to be rolled up.
     pub(crate) fn reset_for(&mut self, n: usize) {
         // Every slot is overwritten, so `resize` beats `clear` + `resize_with` when `n` is steady.
         self.node.resize(n, ContentHash::default());

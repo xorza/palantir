@@ -17,7 +17,6 @@ use crate::text::cosmic::text_cut::{CutSuffix, TextCut};
 use crate::text::hard_lines::leading_break;
 use crate::text::key::TextShapeKey;
 use crate::text::probe::text_row::{PlacedGrapheme, TextRow};
-use crate::text::request::TextShapeRequest;
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperInner;
 use crate::text::text_pos::{TextAffinity, TextPos};
@@ -84,8 +83,7 @@ impl<'a> TextProbe<'a> {
         if self.text.is_empty() || self.inner.is_mono() {
             return None;
         }
-        let request = TextShapeRequest::for_key(self.text, self.key?)?;
-        let run = self.inner.cosmic().shaped_run(request)?;
+        let run = self.inner.cosmic().probed_run(self.key?);
         Some(Shaped {
             left: run.left,
             lines: LineMap::new(run.buffer, self.text, run.cut),
@@ -247,7 +245,8 @@ impl<'a> TextProbe<'a> {
             rect.min.x -= left;
             out.push(rect);
         };
-        for run in buffer.layout_runs() {
+        let runs = buffer.layout_runs();
+        for run in runs.take_while(|run| run.line_i <= selection.end.line) {
             push_run_selection_rects(&run, &selection, &mut block_local);
         }
     }
@@ -290,15 +289,21 @@ fn push_run_selection_rects(
     if run.line_i < cursor_start.line || run.line_i > cursor_end.line {
         return;
     }
-    let mut selected: Option<(f32, f32)> = None;
-    let mut flush = |selected: &mut Option<(f32, f32)>| {
-        if let Some((min_x, max_x)) = selected.take() {
-            let width = max_x - min_x;
+    let from_its_start = run.line_i > cursor_start.line || cursor_start.index == 0;
+    let to_its_end = run.line_i < cursor_end.line || cursor_end.index >= run.text.len();
+    let mut flush = |selected: &mut Option<Range<f32>>| {
+        if let Some(Range { start, end }) = selected.take() {
+            let width = end - start;
             if width > 0.0 {
-                out(Rect::new(min_x, run.line_top, width, run.line_height));
+                out(Rect::new(start, run.line_top, width, run.line_height));
             }
         }
     };
+    if from_its_start && to_its_end {
+        flush(&mut Some(text_row::extent(run)));
+        return;
+    }
+    let mut selected: Option<Range<f32>> = None;
 
     text_row::for_each_grapheme(
         run,
@@ -308,9 +313,10 @@ fn push_run_selection_rects(
             let is_selected = (cursor_start.line != run.line_i || bytes.end > cursor_start.index)
                 && (cursor_end.line != run.line_i || bytes.start < cursor_end.index);
             if is_selected {
-                selected = Some(match selected {
-                    Some((min, max)) => (min.min(x), max.max(x + width)),
-                    None => (x, x + width),
+                let right = x + width;
+                selected = Some(match selected.take() {
+                    Some(so_far) => so_far.start.min(x)..so_far.end.max(right),
+                    None => x..right,
                 });
             } else {
                 flush(&mut selected);

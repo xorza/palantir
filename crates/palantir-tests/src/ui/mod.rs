@@ -1,4 +1,5 @@
 pub(crate) mod bench;
+pub(crate) mod frame_times;
 #[cfg(test)]
 mod inspected_widget;
 #[cfg(test)]

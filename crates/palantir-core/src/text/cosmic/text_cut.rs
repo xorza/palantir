@@ -2,7 +2,7 @@
 
 /// Which bytes of its source a truncating fit's buffer shows: a prefix, then, after its `…`, a
 /// middle cut's kept end. Recorded at shaping, as comparing texts is fooled by a `…` in the source.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TextCut {
     /// The source's bytes `..prefix_end`, which the buffer shows from its start.
     pub(crate) prefix_end: usize,
@@ -12,7 +12,7 @@ pub(crate) struct TextCut {
 
 /// The source's bytes `src_start..src_start + len`, which the buffer shows from its byte
 /// `buf_start` on.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CutSuffix {
     pub(crate) buf_start: usize,
     pub(crate) src_start: usize,

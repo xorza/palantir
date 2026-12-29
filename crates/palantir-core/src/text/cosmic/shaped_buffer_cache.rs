@@ -26,9 +26,10 @@
 
 use crate::common::counters::TestOnly;
 use crate::common::expiry_wheel::ExpiryWheel;
-use crate::text::cosmic::cache_entry::{CacheEntry, ShapedBuffer};
+use crate::text::cosmic::cache_entry::{CacheEntry, Measured, ShapedBuffer};
 use crate::text::cosmic::counters::CacheCounts;
 use crate::text::cosmic::glyph_ink::LineOverhang;
+use crate::text::cosmic::recycled::Recycled;
 use crate::text::cosmic::shape_store::ShapeStore;
 use crate::text::cosmic::text_cut::TextCut;
 use crate::text::key::TextShapeKey;
@@ -36,6 +37,7 @@ use crate::text::{PROBATION_KEEP_FRAMES, RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_
 use cosmic_text::{Buffer, BufferLine};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
+use std::rc::Rc;
 use std::thread;
 
 /// Frames a pooled buffer must sit untouched before the pool lets it go: long against the pauses
@@ -44,25 +46,6 @@ pub(crate) const POOL_TRIM_PERIOD_FRAMES: u64 = 600;
 
 /// The longest a rendered run waits to be retired: its keep plus the stagger.
 pub(crate) const KEEP_FRAMES: u64 = RENDERED_RUN_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK;
-
-#[derive(Debug)]
-pub(super) struct Recycled {
-    pub(super) buffer: Buffer,
-    pub(super) source: String,
-}
-
-impl Recycled {
-    fn of(entry: CacheEntry) -> Self {
-        let CacheEntry {
-            shaped: ShapedBuffer {
-                buffer, mut source, ..
-            },
-            ..
-        } = entry;
-        source.clear();
-        Self { buffer, source }
-    }
-}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ShapedRun<'a> {
@@ -131,16 +114,6 @@ impl ShapedBufferCache {
         self.frame
     }
 
-    /// The shaped run of `text` under `key`, `None` when none is resident. Does not promote,
-    /// unlike [`Self::hit`].
-    pub(super) fn shaped_run(&self, key: TextShapeKey, text: &str) -> Option<ShapedRun<'_>> {
-        self.entries
-            .get(&key)
-            .map(|entry| &entry.shaped)
-            .filter(|shaped| shaped.holds(text))
-            .map(ShapedBuffer::run)
-    }
-
     /// The resident entry of `text` under `key`, its deadline pushed to the protected window.
     /// Being asked for is the evidence of reuse over scan traffic. An entry shaped from other
     /// text under the same key is evicted, so the caller's miss files its own.
@@ -148,13 +121,15 @@ impl ShapedBufferCache {
         let Entry::Occupied(slot) = self.entries.entry(key) else {
             return None;
         };
-        if !slot.get().shaped.holds(text) {
+        if !slot.get().holds(text) {
             self.counters.edit(|counts| counts.collisions += 1);
             let entry = slot.remove();
-            if entry.shaped.cut.is_none() {
+            if entry.measured.cut.is_none() {
                 self.shapes.left(key);
             }
-            self.recycle_pool.push(Recycled::of(entry));
+            if let Some(recycled) = Recycled::of(entry.shaped) {
+                self.recycle_pool.push(recycled);
+            }
             return None;
         }
         let entry = slot.into_mut();
@@ -170,7 +145,7 @@ impl ShapedBufferCache {
         let entry = self.entries.get_mut(&key)?;
         entry.touch(key, self.frame);
         entry.painted = true;
-        Some(entry.shaped.run())
+        Some(entry.run())
     }
 
     /// A reuse row begins to answer through `key`.
@@ -202,11 +177,12 @@ impl ShapedBufferCache {
         }
     }
 
-    /// The cached unbounded shape a truncating fit cuts from; does not promote.
-    pub(super) fn probe(&self, key: TextShapeKey) -> &CacheEntry {
+    /// The entry under `key` of a caller that just shaped or found its text there; does not
+    /// promote.
+    pub(super) fn resident(&self, key: TextShapeKey) -> &CacheEntry {
         self.entries
             .get(&key)
-            .expect("truncation requires the cached unbounded shape")
+            .expect("the shape was looked up under this key just now")
     }
 
     /// The lines of a buffer that shaped `text` whole under `key`'s identity, to be laid out
@@ -216,28 +192,62 @@ impl ShapedBufferCache {
     pub(super) fn donor_lines(&mut self, key: TextShapeKey, text: &str) -> Option<&[BufferLine]> {
         if let Some(donor) = self.shapes.donor(key)
             && let Some(entry) = self.entries.get(&donor)
-            && entry.shaped.cut.is_none()
-            && entry.shaped.holds(text)
+            && entry.measured.cut.is_none()
+            && entry.holds(text)
         {
             return (!donor.shares_metrics(key)).then_some(entry.shaped.buffer.lines.as_slice());
         }
         self.shapes.kept_lines(key, text, self.frame)
     }
 
+    /// The shape the whole text resident under `root` was last cut to, while that is resident.
+    pub(super) fn last_cut(&self, root: TextShapeKey) -> Option<&CacheEntry> {
+        self.entries.get(&self.resident(root).last_cut?)
+    }
+
+    /// [`Self::insert`] a cut of the whole text resident under `root`, for [`Self::last_cut`].
+    pub(super) fn insert_cut(
+        &mut self,
+        root: TextShapeKey,
+        key: TextShapeKey,
+        shaped: Rc<ShapedBuffer>,
+        measured: Measured,
+    ) {
+        self.insert(key, shaped, measured);
+        self.entries
+            .get_mut(&root)
+            .expect("a cut is made from the resident whole text")
+            .last_cut = Some(key);
+    }
+
     /// File `shaped` under `key`, probationary until a [`Self::hit`] promotes it.
-    pub(super) fn insert(&mut self, key: TextShapeKey, shaped: ShapedBuffer) {
+    pub(super) fn insert(
+        &mut self,
+        key: TextShapeKey,
+        shaped: Rc<ShapedBuffer>,
+        measured: Measured,
+    ) {
         // Counted here, not per `shape_until_scroll`: one cached run is one tally even if the
         // truncation back-off reshapes. The ellipsis probe isn't counted.
-        self.counters.edit(|counts| counts.shapes += 1);
+        let shared = Rc::strong_count(&shaped) > 1;
+        self.counters.edit(|counts| {
+            if shared {
+                counts.shared_cuts += 1;
+            } else {
+                counts.shapes += 1;
+            }
+        });
         let dies_at = self.probation_dies_at();
         let ticket_seq = self.expiry.schedule(key, dies_at);
-        if shaped.cut.is_none() {
+        if measured.cut.is_none() {
             self.shapes.filed(key);
         }
         let displaced = self.entries.insert(
             key,
             CacheEntry {
                 shaped,
+                measured,
+                last_cut: None,
                 dies_at,
                 ticket_seq,
                 painted: false,
@@ -316,14 +326,17 @@ impl ShapedBufferCache {
             }
             counters.edit(|counts| counts.expiries += 1);
             let entry = entries.remove(&key).expect("read above");
-            let whole = entry.shaped.cut.is_none();
-            let recycled = Recycled::of(entry);
-            if !whole {
-                recycle_pool.push(recycled);
-                return None;
+            let whole = entry.measured.cut.is_none();
+            if whole {
+                shapes.left(key);
             }
-            shapes.left(key);
-            if let Some(recycled) = shapes.keep(key, recycled, frame) {
+            let recycled = Recycled::of(entry.shaped)?;
+            let surplus = if whole {
+                shapes.keep(key, recycled, frame)
+            } else {
+                Some(recycled)
+            };
+            if let Some(recycled) = surplus {
                 recycle_pool.push(recycled);
             }
             None
@@ -342,7 +355,9 @@ impl ShapedBufferCache {
             reason = "each buffer returns to the pool alone, so the order changes nothing"
         )]
         for (_, entry) in self.entries.drain() {
-            recycle_pool.push(Recycled::of(entry));
+            if let Some(recycled) = Recycled::of(entry.shaped) {
+                recycle_pool.push(recycled);
+            }
         }
         self.shapes.drain(|recycled| recycle_pool.push(recycled));
         self.expiry.clear();
@@ -424,7 +439,7 @@ pub(crate) mod suite_internals {
         /// The run resident under `key`, whatever text it holds, for a test that watches
         /// residency.
         pub fn resident_run(&self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
-            self.entries.get(&key).map(|entry| entry.shaped.run())
+            self.entries.get(&key).map(|entry| entry.run())
         }
 
         pub const fn counts(&self) -> CacheCounts {
@@ -434,7 +449,7 @@ pub(crate) mod suite_internals {
         pub fn extent(&self, key: TextShapeKey) -> Option<TextExtent> {
             self.entries
                 .get(&key)
-                .map(|entry| entry.shaped.extent.extent())
+                .map(|entry| entry.measured.extent.extent())
         }
     }
 }
@@ -444,6 +459,15 @@ pub(crate) mod test_internals {
     use super::*;
 
     impl ShapedBufferCache {
+        /// The shaped run of `text` under `key`, `None` when none is resident. Does not promote,
+        /// unlike [`Self::hit`].
+        pub fn shaped_run(&self, key: TextShapeKey, text: &str) -> Option<ShapedRun<'_>> {
+            self.entries
+                .get(&key)
+                .filter(|entry| entry.holds(text))
+                .map(CacheEntry::run)
+        }
+
         pub fn entries_capacity(&self) -> usize {
             self.entries.capacity()
         }

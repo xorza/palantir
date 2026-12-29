@@ -26,6 +26,12 @@ fn size_classes_round_up_to_the_granule() {
             "class {class} must hold the length that chose it",
         );
     }
+    // Rounding the last byte of a u32-sized request to 64 bytes would wrap to zero.
+    let last = block_class::<64>(u32::MAX);
+    assert_eq!(block_capacity::<64>(last - 1), u32::MAX - 63);
+    panic_probe::assert_panics_with("an arena block fits a span", || {
+        block_capacity::<64>(last);
+    });
     for class in [0usize, 1, 2, 9] {
         assert_eq!(block_capacity::<GRANULE>(class), 4 * (class as u32 + 1));
         assert_eq!(
