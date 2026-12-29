@@ -100,6 +100,7 @@ impl Paint {
     }
 
     /// The test [`Self::validate`] makes, without naming the rule a part breaks.
+    #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         self.fill.is_valid() & self.border.is_valid() & self.shadow.is_valid()
     }

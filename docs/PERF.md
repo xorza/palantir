@@ -454,6 +454,12 @@ do not compare.
 
 ## Decisions
 
+- **A literal color is a constant where it is written** (2026-12-29, board, ABBA): `RgbaF32::srgb`,
+  `srgba` and the test a `Paint` is checked by are `#[inline]`, so a color spelled in a record
+  closure costs no decode and no check. `integration/damage/cpu/skip` 322.8 to 208.3 µs,
+  `single_button_change` 334.0 to 219.8 µs, `full_repaint` 635.5 to 579.0 µs; the showcase's frames,
+  whose colors come from the theme, the same. Without the paint's test inlined `skip` takes
+  240.8 µs. `inline(always)` gains nothing over it.
 - **A tree whose shape held rolls up only what changed** (2026-12-29, board, ABBA, as are the four
   below): the changed nodes and the nodes above them, in one reverse walk (`RollupChange`).
   `atomic/record/cpu/partial` 105.0 to 98.9 µs, `scrolling` 105.4 to 99.4 µs, `frame` the same;

@@ -248,10 +248,14 @@ impl RgbaF32 {
     }
 
     /// `(r, g, b)` in 0..1 sRGB-encoded space, linearized on the way in.
+    #[inline]
     pub const fn srgb(r: f32, g: f32, b: f32) -> Self {
         Self::srgba(r, g, b, 1.0)
     }
+
     /// [`Self::srgb`] with an explicit straight alpha, which is not linearized.
+    // Inlined so that a literal color is a constant in the caller, not three decodes a call.
+    #[inline]
     pub const fn srgba(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self {
             r: srgb_transfer::decode(r as f64),
