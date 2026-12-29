@@ -21,8 +21,8 @@ name here is a proposal: the public API waits for a go-ahead.
   a pixel only below 2²⁴ px, about 800 000 lines of 20 px.
 - **Text reuse and damage are per node.** A reuse slot is a widget's id and an ordinal, a damage
   entry a widget's id: a paragraph that is a node of a stable id keeps both across a scroll.
-- **No worker.** Shaping is single-threaded behind `Rc<RefCell<…>>`; `Ui::waker` lets a thread ask
-  for a frame.
+- **No worker for text.** Shaping is single-threaded behind `Rc<RefCell<…>>`; `Ui::waker` lets a
+  thread ask for a frame, and `common::worker::Worker` is one thread that runs jobs in turn.
 - **cosmic-text 0.19 shapes spans** of differing family, weight, slant and size in one buffer
   (`Buffer::set_rich_text`), which palantir does not use. It has no inline object, no padding on a
   span and no hanging indent, and upstream holds an open report that a smaller span lowers its
@@ -324,8 +324,9 @@ Each step lands alone and leaves the gate green. A step with a public API change
 
 ### 7. Markdown (`palantir-markdown`)
 
-1. The worker: a snapshot in, a result out, one job in flight and one waiting per document. On
-   it, the parse over pulldown-cmark, events with source ranges, and the regex search of D8.
+1. The worker, a `Worker` of the editor's own: a snapshot in, a result out, one job in flight and
+   one waiting per document. On it, the parse over pulldown-cmark, events with source ranges, and
+   the regex search of D8.
 2. Source presentation; then live: replace and line decorations, reveal by construct.
 3. `Markdown`, the view: links with hover and click, task boxes, images through an app's
    resolver, tables, rules, alerts, footnotes, the outline.

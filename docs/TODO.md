@@ -16,7 +16,6 @@
 
 ## Rendering
 
-- background worker for shader builds ([proposal](proposals/background-worker.md))
 - material for texts and strokes?
 - optimal resolve strategies
 
@@ -28,7 +27,8 @@
 - hover card at a point
 - scroll by a finger's drag
 - rich text edit ([proposal](proposals/rich-text-editor.md))
-- Markdown viewer
+- Markdown viewer, and with it a PNG decoded on a worker: the size from its header at once, the
+  texels through `stream_image`
 
 ## Measure
 
