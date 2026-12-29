@@ -196,7 +196,7 @@ fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
         1,
         "expected one collision pair across Main + Popup",
     );
-    let pair = h.ui().forest.collisions[0];
+    let pair = h.ui().forest().collisions[0];
     assert_eq!(
         pair.first.plane.layer,
         Layer::Main,
@@ -215,7 +215,7 @@ fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
 fn cross_layer_duplicate_widget_ids_are_outlined_per_layer() {
     let mut h = Harness::mono(SURFACE);
     record_cross_layer_duplicate_ids(&mut h);
-    let pair = h.ui().forest.collisions[0];
+    let pair = h.ui().forest().collisions[0];
     let main_rect = h.ui().plane_layout(Plane::MAIN).rect[pair.first.node.idx()];
     let popup_rect = h.ui().plane_layout(Plane::base(Layer::Popup)).rect[pair.second.node.idx()];
     let outlines = collision_outlines(h.frames());
@@ -323,7 +323,9 @@ fn collisions_do_not_record_into_debug_layer() {
     });
     assert_eq!(h.shown().explicit_id_collision_count(), 1);
     assert_eq!(
-        h.ui().forest.trees[Plane::base(Layer::Debug)].records.len(),
+        h.ui().forest().trees[Plane::base(Layer::Debug)]
+            .records
+            .len(),
         0,
         "encoder-direct overlay path must not record nodes into Layer::Debug",
     );
@@ -344,7 +346,7 @@ fn auto_id_collisions_disambiguate() {
         });
     });
     // Synthetic viewport root + 1 panel + 3 chips = 5 distinct ids, no panic.
-    assert_eq!(h.ui().forest.trees[Plane::MAIN].records.len(), 5);
+    assert_eq!(h.ui().forest().trees[Plane::MAIN].records.len(), 5);
 }
 
 /// Siblings salted `(0, 1)` and `1` are two widgets: each keeps the id its salt derives, and no
@@ -428,7 +430,7 @@ fn two_widgets_resolved_before_recording_get_distinct_ids() {
                 assert!(h.layout_rect(id).is_some(), "{label}: {id:?} recorded");
             }
             assert_eq!(
-                h.ui().forest.collisions.len(),
+                h.ui().forest().collisions.len(),
                 usize::from(salted),
                 "{label}: collisions"
             );

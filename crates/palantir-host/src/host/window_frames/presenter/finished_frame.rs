@@ -1,6 +1,8 @@
 //! [`FinishedFrame`]: a recorded frame as the presenter reads it.
 
-use palantir_core::parts::{DirtyBackdrops, EffectRegistry, GpuSample, GpuViews, WindowParts};
+use palantir_core::parts::{
+    DirtyBackdrops, EffectRegistry, GpuSample, GpuViews, RecorderParts, WindowParts,
+};
 use palantir_core::widget::Recorder;
 use palantir_core::{DebugOverlayConfig, RgbaF32};
 use palantir_render::parts::FrameScene;
@@ -27,7 +29,7 @@ pub(crate) struct PresentParts<'a> {
 
 impl<'a> PresentParts<'a> {
     pub(crate) fn new(recorder: &'a mut Recorder, dirty: &'a DirtyBackdrops) -> Self {
-        let Recorder { window, forest, .. } = recorder;
+        let RecorderParts { window, forest, .. } = RecorderParts::of_mut(recorder);
         let window = WindowParts::of_mut(window);
         Self {
             frame: FinishedFrame {

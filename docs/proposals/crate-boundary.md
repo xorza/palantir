@@ -6,14 +6,9 @@ the owner's (2026-12-29).
 
 ## Today
 
-- **12 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
-  app holds: `Recorder` has 6, `Ui` 4, `Frame` and `ShownFrame` one each. The mark hides them from
-  the docs alone: each is `pub`, so `recorder.forest` compiles in an app.
-- **The check that would hold the boundary is blind to them.** `docs/API_SURFACE.md` ends in the
-  types that leak through an exported signature, `(none)`, and skips each hidden member, so it does
-  not list `Forest`, `OverlayStack` or `Routes`.
-- **The test that holds the widgets to the public API looks for hidden names in text**, so a name
-  something public has too, as `new`, passes unseen (`internals::widgets_public`).
+- **The check that holds the boundary has nothing to skip any more, but no test reads its list.**
+  `docs/API_SURFACE.md` ends in the types that leak through an exported signature, `(none)`: a
+  change that lets one leak regenerates the file and passes.
 
 ## Decisions
 
@@ -50,48 +45,10 @@ the owner's (2026-12-29).
 - **The surface check holds the boundary.** With no mark to skip, a type that leaks is in
   `docs/API_SURFACE.md`, which CI compares with the tree; a test holds that list empty.
 
-## Target
-
-```rust
-// palantir-core, exported by the facade
-pub struct Recorder { pub(crate) parts: RecorderParts }
-pub struct Ui<A> { pub(crate) parts: UiParts<A> }
-
-// palantir-core, listed in `parts` alone, each in a file beside its handle
-pub struct RecorderParts {
-    pub window: Window,
-    pub forest: Forest,
-    pub overlays: OverlayStack,
-    pub routes: Routes,
-    pub asks: FrameAsks,
-    pub(crate) layout_reads: LayoutReads,
-}
-pub struct UiParts<A> { pub recorder: Recorder, pub rows: RowStore<A> }
-
-// palantir-host
-let RecorderParts { window, forest, overlays, asks, .. } = RecorderParts::of_mut(recorder);
-let ended = self.dispatcher.end_record(window, overlays);
-let window = WindowParts::of_mut(window);
-window.memory.sweep(forest.ids.rollover(), window.clock.pass_stamp());
-```
-
-`of` and `of_mut` are on every parts type; the ones that make a handle are named as the table says.
-
-| App's type | Where its insides go |
-|---|---|
-| `Recorder`, `ShownFrame` | `RecorderParts`, with `note_arranged`; `shown(&Recorder) -> ShownFrame` |
-| `Ui`, `Frame` | `UiParts`, with `open(Window) -> Ui`, `record_pass`; `of_frame(Frame) -> &mut Ui` for `Frame::keep` |
-
-An accessor is one inlined field borrow, so a frame does the same work; `hot_struct_sizes` holds the
-sizes as they are.
-
 ## Plan
 
-Each batch leaves the build and the gate green, and regenerates the surface.
+The batch leaves the build and the gate green.
 
-1. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
-   `integration/frame/cpu` benches run on `1c4a5d713` and after this one: a case slower by more than
-   the 1 % the crate split moved them by is looked into before the batch lands.
-2. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
-   alone; a new test beside it refuses `doc(hidden)` anywhere and a leak in the surface. The
-   decisions of `AGENTS.md` on `parts` and hidden types become the ones above, and this file goes.
+1. **The rules.** A test beside `internals::widgets_public` holds the list of leaks in
+   `docs/API_SURFACE.md` empty. The decisions of `AGENTS.md` on `parts` become the ones above, and
+   this file goes.

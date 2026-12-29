@@ -326,8 +326,8 @@ What a window is made of, and which part answers for what.
    resolved_preferences, ui_preferences}
     → {end_event, frame_asks, frame_report, host_facts, resources, window_settings}
     → {window, assets} → {commands, value_event} → routing
-    → {recorder, added_shape, layer_scope, layout_reads, rows, handling, Ui, frame, app,
-       shown_frame, inspected_widget, frame_stats_readout}
+    → {recorder, recorder_parts, added_shape, layer_scope, layout_reads, rows, handling, Ui,
+       ui_parts, frame, app, shown_frame, inspected_widget, frame_stats_readout}
   ```
 
   What records is the one group whose files name each other: a recorder, its handles and its `Ui`

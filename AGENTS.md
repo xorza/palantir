@@ -100,10 +100,10 @@ and so do the submodules of `primitives`:
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
 - **What only render or a host names of core is under `parts`**, a module of core and of render that
-  the facade does not re-export, so an app cannot name it. A method or a field of an app's type that
-  they need is `#[doc(hidden)] pub`. Refused: plain `pub`, the frame's insides for an app to read
-  past; internal traits, one per type and an import at each use; the mark on an item the facade
-  leaves out, which says nothing the export list does not.
+  the facade does not re-export, so an app cannot name it. The insides of an app's handle are a type
+  there, as `WindowParts::of(&window)`, and no item is `#[doc(hidden)]`, which the compiler does not
+  hold (`internals::widgets_public`). Refused: plain `pub`, the frame's insides for an app to read
+  past; internal traits, one per type and an import at each use.
 - **`cargo surface` asks a doc of each exported item, field, variant and member**, through the
   re-exports that rustc's `missing_docs` does not follow, so the lint is on in the facade alone.
   Refused: the lint in core, render, host and widgets, which asks a doc of whatever `parts` lists; a

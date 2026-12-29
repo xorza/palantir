@@ -17,6 +17,7 @@ use glam::{UVec2, Vec2};
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
+use palantir_core::parts::UiParts;
 use palantir_core::suite_internals::{ONE_COLOR, TWO_COLORS, image_handle};
 use palantir_core::{
     App, Assets, Chrome, ClipMode, Commands, Configure, Corners, FontScope, Frame, FramePaint,
@@ -118,7 +119,7 @@ impl App for Scene {
     }
 
     fn record(&self, frame: Frame<'_, Infallible>) {
-        let ui = frame.keep();
+        let ui = UiParts::of_frame(frame);
         let mask = self.icons.by_name("mask").unwrap();
         let color = self.icons.by_name("color").unwrap();
         let image = self.handle.clone();
@@ -482,7 +483,7 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
         }
 
         fn record(&self, frame: Frame<'_, Infallible>) {
-            let ui = frame.keep();
+            let ui = UiParts::of_frame(frame);
             for (idx, handle) in self.handles.iter().enumerate() {
                 let at = Rect::new(8.0 * idx as f32, 0.0, 8.0, 8.0);
                 ui.add_shape(Shape::rect().at(at), ImagePaint::new(handle.clone()));

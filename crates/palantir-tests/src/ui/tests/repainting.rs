@@ -51,7 +51,7 @@ fn frame_stats_overlay_records_partial_damage() {
     };
     h.frame(&mut body);
     assert_eq!(WindowParts::of(h.ui()).clock.fps_ema(), 0.0);
-    let debug = &h.ui().forest.trees[Plane::base(Layer::Debug)];
+    let debug = &h.ui().forest().trees[Plane::base(Layer::Debug)];
     assert_eq!(debug.records.len(), 3, "row, chip and text leaf");
     assert_eq!(debug.chrome_table.len(), 1, "the chip's fill alone");
 
@@ -83,7 +83,7 @@ fn frame_stats_overlay_records_partial_damage() {
     });
     h.set_time(Duration::from_millis(32)).frame(&mut body);
     assert!(
-        h.ui().forest.trees[Plane::base(Layer::Debug)]
+        h.ui().forest().trees[Plane::base(Layer::Debug)]
             .records
             .is_empty(),
         "Debug layer must clear once frame_stats is turned off",
@@ -305,7 +305,7 @@ fn paint_only_preserves_record_store_for_retained_shapes() {
     let r0 = h.frame_recorded(|ui| body(ui, half));
     assert_eq!(r0.processing, FrameProcessing::SingleLayout);
     {
-        let store = &h.ui().forest.record_store;
+        let store = &h.ui().forest().record_store;
         assert_eq!(store.text.interned().all(), "retained 7");
     }
 
@@ -313,13 +313,13 @@ fn paint_only_preserves_record_store_for_retained_shapes() {
     assert_eq!(r1.processing, FrameProcessing::PaintOnly);
 
     assert_eq!(
-        h.ui().forest.record_store.gradients.records.len(),
+        h.ui().forest().record_store.gradients.records.len(),
         1,
         "PaintOnly must preserve gradient payloads so retained \
          LoweredBrush::Gradient indices remain valid",
     );
     {
-        let store = &h.ui().forest.record_store;
+        let store = &h.ui().forest().record_store;
         assert_eq!(
             store.text.interned().all(),
             "retained 7",

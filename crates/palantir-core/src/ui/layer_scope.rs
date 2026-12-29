@@ -68,9 +68,9 @@ impl<'a, U: Recording> LayerScope<'a, U> {
             layer,
             placement,
         } = self;
-        ui.recorder().forest.push_layer(layer, placement);
+        ui.recorder().parts.forest.push_layer(layer, placement);
         let result = body(ui);
-        ui.recorder().forest.pop_layer();
+        ui.recorder().parts.forest.pop_layer();
         result
     }
 }

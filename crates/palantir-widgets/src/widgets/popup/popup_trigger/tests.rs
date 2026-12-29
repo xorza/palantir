@@ -7,6 +7,7 @@ use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use palantir_core::internals::Ui;
+use palantir_core::parts::UiParts;
 use palantir_core::{Configure, Key, Rect, Sizing, UiCommands, WidgetId, Window};
 use palantir_host::Harness;
 
@@ -241,7 +242,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
             }
         }
         fn record(&self, frame: Frame<'_, ()>) {
-            let ui = frame.keep();
+            let ui = UiParts::of_frame(frame);
             let trigger = Button::new().id(trigger_id()).label("open").show(ui);
             Menu::below(&trigger).show(ui, |ui| {
                 let row = MenuItem::new("Move").id(WidgetId::from_hash("move-row"));

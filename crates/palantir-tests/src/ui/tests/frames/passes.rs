@@ -11,8 +11,8 @@ use glam::{UVec2, Vec2};
 use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{
-    FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, UiResources,
-    WindowParts,
+    FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, RecorderParts,
+    UiParts, UiResources, WindowParts,
 };
 use palantir_core::suite_internals::{
     Heard, NoopPaint, captured, image_handle, listen, panic_probe,
@@ -577,7 +577,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     image_handle::update(&handle, &image).unwrap();
                 }
                 if does == Does::Animates {
-                    ui.asks.ask_next(FrameCause::Driven);
+                    RecorderParts::of_mut(ui).asks.ask_next(FrameCause::Driven);
                 }
                 let above = line!();
                 match does {
@@ -704,7 +704,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |_| {});
-            ui.asks.ask_next(FrameCause::Driven);
+            RecorderParts::of_mut(ui).asks.ask_next(FrameCause::Driven);
         })
         .repaint_requested;
     assert!(
@@ -780,7 +780,7 @@ impl App for CountingApp {
 
     fn record(&self, frame: Frame<'_, Infallible>) {
         let win = frame.token();
-        let ui = frame.keep();
+        let ui = UiParts::of_frame(frame);
         assert_eq!(win, WindowToken(0));
         assert_eq!(ui.display().physical_size(), SURFACE);
         let pass = ui.running_pass();

@@ -26,22 +26,13 @@ use crate::ui::window_settings::WindowSettings;
 /// }
 /// ```
 #[derive(Debug)]
-pub struct Frame<'a, A>(&'a mut Ui<A>);
+pub struct Frame<'a, A>(pub(super) &'a mut Ui<A>);
 
 impl<'a, A> Frame<'a, A> {
-    pub(crate) const fn new(ui: &'a mut Ui<A>) -> Self {
-        Self(ui)
-    }
-
-    /// Open the record under the settings the window holds, for an app with none of its own.
-    #[doc(hidden)]
-    pub const fn keep(self) -> &'a mut Ui<A> {
-        self.0
-    }
-
     /// Take `settings` as the window's and open its record.
     pub fn begin(self, settings: WindowSettings) -> &'a mut Ui<A> {
-        self.0.recorder.window.parts.apply_settings(settings);
+        let window = &mut self.0.parts.recorder.parts.window;
+        window.parts.apply_settings(settings);
         self.0
     }
 }

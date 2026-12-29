@@ -61,7 +61,7 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
          before the cascade has seen it",
     );
     let endpoint = h.ui().cascade().endpoint(self_id).unwrap();
-    let chrome = h.ui().forest.trees[endpoint.plane]
+    let chrome = h.ui().forest().trees[endpoint.plane]
         .chrome(endpoint.node)
         .expect("disabled button chrome");
     let LoweredBrush::Solid(actual_fill) = chrome.fill else {

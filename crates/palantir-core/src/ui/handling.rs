@@ -41,7 +41,7 @@ impl<E: 'static> Response<E> {
         props: P,
         handler: Handler<P, S, E>,
     ) -> Self {
-        let at = ui.routes.handlers.hold_input(self.id, props, handler);
+        let at = ui.parts.routes.handlers.hold_input(self.id, props, handler);
         ui.route(on.into(), Taker::Handler(at));
         self
     }
@@ -61,7 +61,11 @@ impl<E: 'static> Response<E> {
         props: P,
         handler: EventHandler<P, S, V, E>,
     ) -> Self {
-        let at = ui.routes.handlers.hold_events(self.id, props, handler);
+        let at = ui
+            .parts
+            .routes
+            .handlers
+            .hold_events(self.id, props, handler);
         ui.route(
             Awaited::Event(EventSource::of::<V>(part.id)),
             Taker::Handler(at),

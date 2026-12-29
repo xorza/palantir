@@ -1206,7 +1206,7 @@ pub(crate) mod suite_internals {
     use glam::{UVec2, Vec2};
     use palantir_core::internals::Endpoint;
     use palantir_core::parts::{
-        Damage, DamageRegion, NodeId, RecordPass, RecordedFrame, RenderPlan, UiResources,
+        Damage, DamageRegion, NodeId, RecordPass, RecordedFrame, RenderPlan, UiParts, UiResources,
     };
     use palantir_core::suite_internals::Moves;
     use palantir_core::widget::Animatable;
@@ -1607,7 +1607,7 @@ pub(crate) mod suite_internals {
         }
 
         fn record(&self, frame: Frame<'_, A>) {
-            (self.record.borrow_mut())(frame.keep(), &self.state);
+            (self.record.borrow_mut())(UiParts::of_frame(frame), &self.state);
         }
     }
 

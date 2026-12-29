@@ -74,7 +74,7 @@ impl<K: PartialEq> TexelSurface<K> {
         key: K,
         fill: fn(&K, &mut Image),
     ) -> &ImageHandle {
-        let resources = &ui.window.parts.resources;
+        let resources = &ui.parts.window.parts.resources;
         let limit = resources
             .max_image_dimension()
             .map_or(u32::MAX, NonZeroU32::get);

@@ -48,7 +48,7 @@ impl<'u> AddedShape<'u> {
             Some(animation)
         };
         if let Some(animation) = animation {
-            ui.forest.animate(slot, animation);
+            ui.parts.forest.animate(slot, animation);
         }
     }
 }

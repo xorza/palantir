@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::vec;
 
+use palantir_core::parts::UiParts;
 use palantir_core::{App, Commands, Frame, Ui, Window};
 
 /// A closure as the app of a window whose rows give an `A`, whose `update` keeps the actions for the
@@ -30,6 +31,6 @@ impl<A: 'static, F: FnMut(&mut Ui<A>)> App for Recorded<F, A> {
     }
 
     fn record(&self, frame: Frame<'_, A>) {
-        (self.record.borrow_mut())(frame.keep());
+        (self.record.borrow_mut())(UiParts::of_frame(frame));
     }
 }

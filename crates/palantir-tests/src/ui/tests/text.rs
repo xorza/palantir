@@ -444,7 +444,7 @@ fn text_face_hatches_compose_on_the_lowered_record() {
             .show(ui);
     });
 
-    let faces: Vec<(FontWeight, FontSlant)> = h.ui().forest.trees[Plane::MAIN]
+    let faces: Vec<(FontWeight, FontSlant)> = h.ui().forest().trees[Plane::MAIN]
         .shapes
         .records
         .iter()
@@ -490,13 +490,13 @@ fn widget_text_inputs_lower_exact_bytes() {
             .show(ui);
     });
 
-    let store = &h.ui().forest.record_store;
+    let store = &h.ui().forest().record_store;
     let interned_text = store.text.interned();
     assert_eq!(
         interned_text.all(),
         "borrowedownedowned internedinternedformatted 7"
     );
-    let records = &h.ui().forest.trees[Plane::MAIN].shapes.records;
+    let records = &h.ui().forest().trees[Plane::MAIN].shapes.records;
     assert_eq!(records.len(), 5);
     for (record, expected) in records.iter().zip([
         "borrowed",
@@ -587,9 +587,9 @@ fn interning_per_pass_records_the_expected_bytes() {
     });
     assert_eq!(passes, 2, "cold first frame must record exactly twice");
 
-    let store = &h.ui().forest.record_store;
+    let store = &h.ui().forest().record_store;
     let interned_text = store.text.interned();
-    let records = &h.ui().forest.trees[Plane::MAIN].shapes.records;
+    let records = &h.ui().forest().trees[Plane::MAIN].shapes.records;
     let [ShapeRecord::Text { text, .. }] = records.as_slice() else {
         panic!("expected one text shape, got {records:?}");
     };

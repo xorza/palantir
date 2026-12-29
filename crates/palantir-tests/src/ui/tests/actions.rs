@@ -11,7 +11,7 @@ use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support;
 use palantir_core::internals::DRAG_THRESHOLD;
-use palantir_core::parts::FrameProcessing;
+use palantir_core::parts::{FrameProcessing, UiParts};
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{HandlerCtx, Widget, WidgetInput};
 use palantir_core::{
@@ -93,7 +93,7 @@ impl<A: 'static, R: Fn(&mut Ui<A>)> App for Scripted<A, R> {
 
     fn record(&self, frame: Frame<'_, A>) {
         self.records.set(self.records.get() + 1);
-        (self.record)(frame.keep());
+        (self.record)(UiParts::of_frame(frame));
     }
 }
 
@@ -967,9 +967,7 @@ impl App for Countdown {
         }
     }
 
-    fn record(&self, frame: Frame<'_, u32>) {
-        frame.keep();
-    }
+    fn record(&self, _: Frame<'_, u32>) {}
 }
 
 /// What a first frame's rounds leave has the next one go on, in a cold window as in a warm one,

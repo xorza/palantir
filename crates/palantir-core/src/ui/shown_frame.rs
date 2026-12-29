@@ -12,14 +12,9 @@ use crate::ui::window::Window;
 /// `read` or a `Locate` reads it between two: the
 /// [`Window`] it derefs to, and what only a whole frame answers, the widgets it holds.
 #[derive(Clone, Copy, Debug)]
-pub struct ShownFrame<'a>(&'a Recorder);
+pub struct ShownFrame<'a>(pub(super) &'a Recorder);
 
 impl<'a> ShownFrame<'a> {
-    #[doc(hidden)]
-    pub const fn new(recorder: &'a Recorder) -> Self {
-        Self(recorder)
-    }
-
     /// The window, for a borrow that outlives this.
     pub fn window(self) -> &'a Window {
         self.0
@@ -27,7 +22,7 @@ impl<'a> ShownFrame<'a> {
 
     /// The frame's interactive widgets, in paint order, into `out`.
     pub fn inspect(self, out: &mut Vec<InspectedWidget>) {
-        let recorder = self.0;
+        let recorder = &self.0.parts;
         InspectedWidget::collect(
             &recorder.forest,
             &recorder.window.parts.input.arranged.cascade,
@@ -56,7 +51,7 @@ pub(crate) mod internals {
     impl ShownFrame<'_> {
         /// How many explicit-id collisions the frame outlined in magenta, for a scene's own test.
         pub const fn explicit_id_collision_count(self) -> usize {
-            self.0.forest.collisions.len()
+            self.0.parts.forest.collisions.len()
         }
     }
 }

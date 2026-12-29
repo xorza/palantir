@@ -23,12 +23,14 @@ pub(crate) mod overlay_close;
 pub(crate) mod overlay_stack;
 pub(crate) mod record_pass;
 pub(crate) mod recorder;
+pub(crate) mod recorder_parts;
 pub(crate) mod resolved_preferences;
 pub(crate) mod resources;
 pub(crate) mod routing;
 mod rows;
 pub(crate) mod shown_frame;
 pub(crate) mod texel_surface;
+pub(crate) mod ui_parts;
 pub(crate) mod ui_preferences;
 pub(crate) mod value_event;
 pub(crate) mod window;
@@ -36,16 +38,8 @@ pub(crate) mod window_settings;
 
 use std::ops::{Deref, DerefMut};
 
-use crate::common::tracy;
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::scene::id_recipe::IdRecipe;
-use crate::scene::node::Node;
-use crate::ui::app::App;
-use crate::ui::frame::Frame;
-use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
-use crate::ui::routing::row_store::RowStore;
-use crate::ui::window::Window;
+use crate::ui::ui_parts::UiParts;
 
 /// A record in progress whose rows give an `A`, the app's [action](crate::App::Action). An app names
 /// the type once, in an alias:
@@ -60,51 +54,7 @@ use crate::ui::window::Window;
 /// ([`context.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app/context.rs)).
 #[derive(Debug)]
 pub struct Ui<A> {
-    #[doc(hidden)]
-    pub recorder: Recorder,
-    /// Of the running record; empty between two.
-    #[doc(hidden)]
-    pub rows: RowStore<A>,
-}
-
-impl<A> Ui<A> {
-    #[doc(hidden)]
-    pub fn new(window: Window) -> Self {
-        Self {
-            recorder: Recorder::new(window),
-            rows: RowStore::default(),
-        }
-    }
-}
-
-impl<A: 'static> Ui<A> {
-    /// One pass of `app`'s record: open it, run it under the viewport's node, and seal the tree.
-    #[doc(hidden)]
-    pub fn record_pass<T: App<Action = A>>(&mut self, app: &T, pass: RecordPass) {
-        tracy::zone!("Ui::record_pass");
-        self.rows.clear();
-        self.recorder.open_pass(pass);
-        // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
-        // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
-        let viewport_id = self.resolve_ident(IdRecipe::Verbatim(WidgetId::VIEWPORT));
-        self.open_node(viewport_id, &Node::viewport(), None);
-        {
-            tracy::zone!("App::record");
-            app.record(Frame::new(self));
-        }
-        if self
-            .recorder
-            .window
-            .parts
-            .settings()
-            .debug_overlay
-            .frame_stats
-        {
-            frame_stats_readout::record(self);
-        }
-        self.close_node();
-        self.recorder.forest.post_record();
-    }
+    pub(crate) parts: UiParts<A>,
 }
 
 impl<A> Deref for Ui<A> {
@@ -112,14 +62,14 @@ impl<A> Deref for Ui<A> {
 
     #[inline]
     fn deref(&self) -> &Recorder {
-        &self.recorder
+        &self.parts.recorder
     }
 }
 
 impl<A> DerefMut for Ui<A> {
     #[inline]
     fn deref_mut(&mut self) -> &mut Recorder {
-        &mut self.recorder
+        &mut self.parts.recorder
     }
 }
 

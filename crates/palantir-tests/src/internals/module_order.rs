@@ -104,7 +104,7 @@ const UI_ORDER: [&[&str]; 7] = [
 
 /// What records: the recorder, its handles and the `Ui` over it, which sits in the module root. One
 /// concept, so its files name each other.
-const UI_RECORDS: [&str; 13] = [
+const UI_RECORDS: [&str; 15] = [
     "added_shape",
     "app",
     "frame",
@@ -115,9 +115,11 @@ const UI_RECORDS: [&str; 13] = [
     "layout_reads",
     "mod",
     "recorder",
+    "recorder_parts",
     "rows",
     "shown_frame",
     "Ui",
+    "ui_parts",
 ];
 
 /// `host`'s submodules in order: a window's frames name no host that runs them.

@@ -50,7 +50,7 @@ fn prev_frame_captures_nodes_with_rows() {
     );
     assert_eq!(
         snap.hash,
-        h.ui().forest.trees[Plane::MAIN].rollups.node[frame_node.idx()],
+        h.ui().forest().trees[Plane::MAIN].rollups.node[frame_node.idx()],
     );
 }
 

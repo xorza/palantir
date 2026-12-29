@@ -10,6 +10,7 @@ use crate::widgets::text_edit::suite_internals;
 use crate::widgets::text_edit::suite_internals::Typed;
 use crate::widgets::text_edit::suite_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::text_event::TextEvent;
+use palantir_core::parts::UiParts;
 use palantir_core::{
     Align, App, Chrome, ColorScheme, Commands, Configure, EditEnd, Frame, HAlign, InputEvent, Key,
     KeyText, PointerButton, Response, Sizing, SlotDefaults, Spacing, Theme, Ui, WidgetId, Window,
@@ -546,7 +547,11 @@ fn an_editor_reopened_on_its_commit_starts_from_the_text() {
         }
 
         fn record(&self, frame: Frame<'_, Typed>) {
-            record(frame.keep(), WidgetId::from_hash("label-reopen"), true);
+            record(
+                UiParts::of_frame(frame),
+                WidgetId::from_hash("label-reopen"),
+                true,
+            );
         }
     }
 

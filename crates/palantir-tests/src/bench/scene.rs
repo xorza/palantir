@@ -9,6 +9,7 @@ use std::vec;
 use glam::Vec2;
 
 use palantir_core::internals::Plane;
+use palantir_core::parts::UiParts;
 use palantir_core::widget::Recorder;
 use palantir_core::{
     App, Assets, Commands, Configure, Frame, SizeSpec, Sizing, TranslateScale, Ui, WidgetId,
@@ -122,7 +123,7 @@ impl<S: Scene> App for SceneFrame<S> {
     }
 
     fn record(&self, frame: Frame<'_, S::Action>) {
-        Self::record(self, frame.keep());
+        Self::record(self, UiParts::of_frame(frame));
     }
 }
 
@@ -143,7 +144,7 @@ impl<S: Scene> App for Bare<'_, S> {
     }
 
     fn record(&self, frame: Frame<'_, S::Action>) {
-        self.0.record(frame.keep());
+        self.0.record(UiParts::of_frame(frame));
     }
 }
 
@@ -166,6 +167,6 @@ impl<S: Scene, F: Fn(&SceneFrame<S>, &mut Ui<S::Action>)> App for Drawn<'_, S, F
     }
 
     fn record(&self, frame: Frame<'_, S::Action>) {
-        (self.record)(self.frame, frame.keep());
+        (self.record)(self.frame, UiParts::of_frame(frame));
     }
 }

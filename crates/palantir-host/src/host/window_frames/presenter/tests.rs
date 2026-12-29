@@ -77,7 +77,7 @@ impl WindowFrames<Infallible> {
 
     fn build_with<'f>(&mut self, ctx: BuildCtx<'f, '_>, recorded: RecordedFrame) -> CpuFrame<'f> {
         let dirty = self.engines.dirty_backdrops();
-        let parts = PresentParts::new(&mut self.ui.recorder, dirty);
+        let parts = PresentParts::new(&mut self.ui, dirty);
         self.presenter.build_in(ctx, parts.frame, recorded)
     }
 
@@ -764,7 +764,7 @@ mod record_store_tests {
             config(PresentStrategy::DirectAdaptive, false),
         );
         assert_eq!(window.presenter.strategy, PresentStrategy::DirectAdaptive);
-        assert!(!WindowParts::of(&window.ui.window).facts.pixel_snap);
+        assert!(!WindowParts::of(&window.ui).facts.pixel_snap);
         let mut app = LifecycleApp::default();
 
         let _ = window.paint_at(&mut frontend, spec(UVec2::new(112, 112), 1.0), &mut app);
@@ -1403,7 +1403,7 @@ mod escalation_tests {
             display_frame: 0,
         };
         let dirty = frames.engines.dirty_backdrops();
-        let parts = PresentParts::new(&mut frames.ui.recorder, dirty);
+        let parts = PresentParts::new(&mut frames.ui, dirty);
         let path = facts.path(plan, || 1.0);
         let job = frames
             .presenter

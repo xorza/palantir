@@ -135,7 +135,10 @@ pub use crate::window::window_place::WindowPlace;
     clippy::module_name_repetitions,
     reason = "a handle's insides are its parts, as this module's are palantir's"
 )]
-pub use crate::{text::shaper::ShaperParts, ui::window::window_parts::WindowParts};
+pub use crate::{
+    text::shaper::ShaperParts,
+    ui::{recorder_parts::RecorderParts, ui_parts::UiParts, window::window_parts::WindowParts},
+};
 
 pub mod antialias {
     pub use crate::primitives::paint::antialias::turned_reach;

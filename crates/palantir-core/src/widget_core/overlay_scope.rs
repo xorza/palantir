@@ -113,7 +113,7 @@ impl OverlayScope {
         let dismissible = matches!(spec.barrier, Barrier::Surface(_, ClickOutside::Dismiss));
         let cancelled = dismissible && Self::is_cancelled(ui, owner);
         if dismissible && seen && shown && !cancelled {
-            ui.overlays.note_recorded(owner);
+            ui.parts.overlays.note_recorded(owner);
         }
         if cancelled {
             root.configure().visibility(Visibility::Collapsed);
@@ -127,7 +127,7 @@ impl OverlayScope {
             let sense = root.authored().sense().union(Barrier::SENSE);
             root.configure().sense(sense);
             if opened {
-                ui.overlays.arm_cancel(owner);
+                ui.parts.overlays.arm_cancel(owner);
             }
         }
         if let Some(asked) = spec.anchor {
@@ -144,7 +144,8 @@ impl OverlayScope {
 
     /// Whether the last pass showed the overlay `owner`: it recorded, and its root is visible.
     fn was_shown(ui: &Recorder, owner: WidgetId) -> bool {
-        ui.window
+        ui.parts
+            .window
             .parts
             .input
             .arranged
@@ -157,7 +158,7 @@ impl OverlayScope {
     /// this frame, and the modal did not open inside it. For what is drawn as open beside it, as the
     /// title of a menu.
     pub fn is_cancelled(ui: &Recorder, owner: WidgetId) -> bool {
-        Self::was_shown(ui, owner) && ui.overlays.cancels(owner)
+        Self::was_shown(ui, owner) && ui.parts.overlays.cancels(owner)
     }
 
     /// Whether the overlay opens this frame: it shows now, and did not in the last. For what it does
@@ -197,7 +198,7 @@ impl OverlayScope {
                     .record(ui, None, |_| {});
             });
         }
-        ui.recorder().overlays.enter(self.owner, self.opened);
+        ui.recorder().parts.overlays.enter(self.owner, self.opened);
         let scope = ui.layer(layer);
         let scope = match anchor {
             Some(anchor) => scope.anchor(anchor),
@@ -205,9 +206,9 @@ impl OverlayScope {
         };
         let inner = scope.show(body);
         let ui = ui.recorder();
-        ui.overlays.leave();
+        ui.parts.overlays.leave();
         if self.cancelled {
-            ui.overlays.note_cancelled(self.owner);
+            ui.parts.overlays.note_cancelled(self.owner);
         } else {
             match barrier {
                 Barrier::Root(ClickOutside::Dismiss) => ui.dismiss_by(self.owner, self.owner),

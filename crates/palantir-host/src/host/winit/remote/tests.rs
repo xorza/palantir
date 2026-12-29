@@ -27,6 +27,7 @@ use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::remote::{Remote, Until, WAIT};
 use crate::host::winit::user_event::UserEvent;
 use palantir_core::Key;
+use palantir_core::parts::UiParts;
 use palantir_core::parts::thread as threads;
 use palantir_core::{
     App, Commands, Configure, Drag, DragPhase, Frame, Modifiers, PointerButton, Rect, ScrollDelta,
@@ -109,7 +110,7 @@ impl App for Counter {
     }
 
     fn record(&self, frame: Frame<'_, Did>) {
-        let ui = frame.keep();
+        let ui = UiParts::of_frame(frame);
         if self.animating {
             ui.request_repaint();
         }

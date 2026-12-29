@@ -17,7 +17,7 @@ use crate::host::harness::suite_internals::Taking;
 use crate::host::harness::{Harness, device_answered};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, thread as threads};
+use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, UiParts, thread as threads};
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{DOUBLE_CLICK_INTERVAL, Recorder};
 use palantir_core::{
@@ -323,7 +323,7 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
         }
 
         fn record(&self, frame: Frame<'_, &'static str>) {
-            let ui = frame.keep();
+            let ui = UiParts::of_frame(frame);
             let now = ui.now();
             Panel::canvas()
                 .auto_id()
@@ -401,7 +401,7 @@ impl App for Board {
     }
 
     fn record(&self, frame: Frame<'_, Played>) {
-        let ui = frame.keep();
+        let ui = UiParts::of_frame(frame);
         Panel::canvas()
             .auto_id()
             .size(SizeSpec::FILL)
@@ -786,7 +786,7 @@ impl App for Inbox {
     }
 
     fn record(&self, frame: Frame<'_, Infallible>) {
-        tile(frame.keep());
+        tile(UiParts::of_frame(frame));
     }
 }
 
@@ -802,7 +802,7 @@ impl App for Stepping {
     fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {}
 
     fn record(&self, frame: Frame<'_, Infallible>) {
-        let ui = frame.keep();
+        let ui = UiParts::of_frame(frame);
         tile(ui);
         let left = self.steps_left.get();
         if left > 0 {

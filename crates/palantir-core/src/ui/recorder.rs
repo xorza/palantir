@@ -15,7 +15,6 @@ use crate::animation::animated::Animated;
 use crate::animation::animation_map_typed::AnimationClock;
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
-use crate::common::tracy;
 use crate::display::frame_pacing;
 use crate::gpu_paint::GpuPaint;
 use crate::gpu_paint::gpu_views::ViewContent;
@@ -49,23 +48,18 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
-use crate::text::shaper::ShaperParts;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
-use crate::ui::frame_asks::{FrameAsks, RecordWake};
+use crate::ui::frame_asks::RecordWake;
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::layer_scope::LayerScope;
-use crate::ui::layout_reads::LayoutReads;
 use crate::ui::overlay_close::OverlayClose;
-use crate::ui::overlay_stack::OverlayStack;
-use crate::ui::record_pass::RecordPass;
+use crate::ui::recorder_parts::RecorderParts;
 use crate::ui::routing::route::{Awaited, KeyMatch, Taker, WidgetEdge};
-use crate::ui::routing::routes::Routes;
 use crate::ui::window;
 use crate::ui::window::Window;
 use crate::window::cursor_icon::CursorIcon;
 use crate::window::ime_area::ImeRequest;
-use crate::window::record_levels::RecordLevels;
 
 /// A record in progress: the nodes, shapes and layers widgets author a frame through, over the
 /// [`Window`] it is for. Coordinates are logical pixels; `Display::scale_factor` converts to
@@ -76,19 +70,7 @@ use crate::window::record_levels::RecordLevels;
 /// ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)).
 #[derive(Debug)]
 pub struct Recorder {
-    #[doc(hidden)]
-    pub window: Window,
-    #[doc(hidden)]
-    pub forest: Forest,
-    #[doc(hidden)]
-    pub overlays: OverlayStack,
-    pub(super) layout_reads: LayoutReads,
-    /// Of the running record; empty between two.
-    #[doc(hidden)]
-    pub routes: Routes,
-    /// Of the running record; empty between two.
-    #[doc(hidden)]
-    pub asks: FrameAsks,
+    pub(crate) parts: RecorderParts,
 }
 
 impl Deref for Recorder {
@@ -96,66 +78,13 @@ impl Deref for Recorder {
 
     #[inline]
     fn deref(&self) -> &Window {
-        &self.window
+        &self.parts.window
     }
 }
 
 /// Widget-facing authoring API; mostly one-line delegations to sealed subsystems. The host's side
 /// is on `WindowFrames`.
 impl Recorder {
-    pub(super) fn new(window: Window) -> Self {
-        Self {
-            forest: Forest::new(ShaperParts::of(window.parts.resources.text()).family_keys()),
-            window,
-            overlays: OverlayStack::default(),
-            layout_reads: LayoutReads::default(),
-            routes: Routes::default(),
-            asks: FrameAsks::default(),
-        }
-    }
-
-    /// Open the pass: clear what the record is about to refill.
-    ///
-    /// Each reset is per *pass* because the record re-asserts it; a paint-only frame runs none and
-    /// must keep the previous values. State the record does not re-assert is swept once a frame.
-    pub(super) fn open_pass(&mut self, pass: RecordPass) {
-        tracy::zone!("Recorder::open_pass");
-        self.window.parts.clock.begin_pass(pass);
-        // A second pass keeps what the first asked, but for the relayout it is.
-        if pass == RecordPass::Second {
-            self.asks.relayout = false;
-        }
-        debug_assert!(
-            pass == RecordPass::Second || self.asks == FrameAsks::default(),
-            "asked outside a record, which no frame reads: {:?}",
-            self.asks,
-        );
-        self.routes.clear();
-        self.forest.pre_record();
-        self.overlays.begin_pass();
-        self.layout_reads.clear();
-        self.window.parts.levels = RecordLevels::default();
-        let input = &mut self.window.parts.input;
-        input.clear_level_reads();
-        if pass != RecordPass::First {
-            input.route_keys();
-        }
-        input.pre_record();
-    }
-
-    /// The layout of this pass stands: say the positions kept at the scale `kept_at` in its own, and
-    /// ask a relayout where a read of the last one was stale.
-    #[doc(hidden)]
-    pub fn note_arranged(&mut self, kept_at: f32) {
-        let scale = self.window.display().scale_factor();
-        if scale != kept_at {
-            self.window.parts.input.restate_scale(kept_at, scale);
-        }
-        if self.layout_reads.is_stale(&self.window) {
-            self.asks.relayout = true;
-        }
-    }
-
     // `peek_*` reads with no wake. A plain read declares "wake me when this changes"; forgetting
     // that freezes pointer-derived paint, while a peek that should have been a read only costs a
     // frame.
@@ -165,7 +94,7 @@ impl Recorder {
     /// is. A change of it asks for a frame.
     #[inline]
     pub fn is_key_held(&mut self, key: Key) -> bool {
-        self.window.parts.input.is_key_held(key)
+        self.parts.window.parts.input.is_key_held(key)
     }
 
     /// Close the overlay `overlay` on Escape and on a press on its barrier.
@@ -177,7 +106,7 @@ impl Recorder {
 
     /// Have a click of the widget `id` close the innermost overlay recording now, if there is one.
     pub(crate) fn close_on_click(&mut self, id: WidgetId) {
-        if let Some(overlay) = self.overlays.innermost() {
+        if let Some(overlay) = self.parts.overlays.innermost() {
             let click = WidgetEdge::Click(PointerButton::Left);
             let close = Taker::Close(overlay, OverlayClose::Requested);
             self.route(Awaited::Edge(id, click), close);
@@ -199,17 +128,17 @@ impl Recorder {
             _ => None,
         };
         let at = KeyReader {
-            plane: self.forest.cur_plane(),
-            parent: holder.or_else(|| self.forest.cur_parent_id()),
+            plane: self.parts.forest.cur_plane(),
+            parent: holder.or_else(|| self.parts.forest.cur_parent_id()),
         };
-        self.routes.push(on, at, to);
+        self.parts.routes.push(on, at, to);
     }
 
     /// Request the mouse cursor for this frame. Last writer wins; reset to
     /// [`CursorIcon::Default`] each record pass. Ignored headless.
     #[inline]
     pub const fn request_cursor(&mut self, cursor: CursorIcon) {
-        self.window.parts.levels.cursor = cursor;
+        self.parts.window.parts.levels.cursor = cursor;
     }
 
     /// Ask the host for another frame after this one. Cleared at the top of every `frame`. An app
@@ -217,7 +146,9 @@ impl Recorder {
     /// [`LoopPolicy`](crate::LoopPolicy) says.
     #[track_caller]
     pub const fn request_repaint(&mut self) {
-        self.asks.ask_next(FrameCause::Asked(Location::caller()));
+        self.parts
+            .asks
+            .ask_next(FrameCause::Asked(Location::caller()));
     }
 
     /// Ask for a frame at `now + after` that runs the app, though nothing else asks one. The
@@ -227,9 +158,9 @@ impl Recorder {
     /// [`Self::request_repaint`] does.
     #[track_caller]
     pub fn request_repaint_after(&mut self, after: Duration) {
-        let clock = &self.window.parts.clock;
+        let clock = &self.parts.window.parts.clock;
         let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz());
-        self.asks.ask_after(RecordWake {
+        self.parts.asks.ask_after(RecordWake {
             at: clock.time().saturating_add(after),
             cause: if after < refresh {
                 FrameCause::Asked(Location::caller())
@@ -281,11 +212,11 @@ impl Recorder {
         let draw = shape.draw(&paint);
         let reads_time = draw.reads_time();
         let resolve = Resolve {
-            effects: self.window.parts.resources.effects(),
-            reductions: self.window.parts.look.preferences.reductions,
+            effects: self.parts.window.parts.resources.effects(),
+            reductions: self.parts.window.parts.look.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
-        let slot = self.forest.add_draw(draw, resolve)?;
+        let slot = self.parts.forest.add_draw(draw, resolve)?;
         Some(AddedShape::new(self, slot, reads_time))
     }
 
@@ -299,15 +230,20 @@ impl Recorder {
     /// With no node open, and on a second view in one node.
     #[track_caller]
     pub fn gpu_view(&mut self, paint: Rc<RefCell<dyn GpuPaint>>, content: ViewContent) {
-        let node = self.forest.cur_parent_id().expect(Forest::NO_OPEN_NODE);
+        let node = self
+            .parts
+            .forest
+            .cur_parent_id()
+            .expect(Forest::NO_OPEN_NODE);
         let at = self.pass_stamp();
         let target = self
+            .parts
             .window
             .parts
             .memory
             .gpu_views
             .record(node, paint, content, at);
-        self.forest.add_gpu_view(target.id, target.epoch);
+        self.parts.forest.add_gpu_view(target.id, target.epoch);
     }
 
     /// Format `args` into the record-pass text storage and return an arena-backed
@@ -318,7 +254,7 @@ impl Recorder {
     #[must_use]
     #[inline]
     pub fn intern_fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
-        self.forest.record_store.text.intern_fmt(args)
+        self.parts.forest.record_store.text.intern_fmt(args)
     }
 
     /// Normalize borrowed, owned or interned text into an [`InternedStr`].
@@ -329,7 +265,7 @@ impl Recorder {
     #[must_use]
     #[track_caller]
     pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr {
-        self.forest.record_store.text.intern(text.into())
+        self.parts.forest.record_store.text.intern(text.into())
     }
 
     /// The characters of `text`, a handle this pass interned. The borrow holds `self`; copy to a
@@ -341,7 +277,7 @@ impl Recorder {
     #[must_use]
     #[track_caller]
     pub fn text(&self, text: InternedStr) -> &str {
-        self.forest.record_store.text.text(text)
+        self.parts.forest.record_store.text.text(text)
     }
 
     /// Resolve a widget's identity recipe against the open parent into its record
@@ -350,7 +286,7 @@ impl Recorder {
     /// [`Widget::resolve`]: crate::widget::Widget::resolve
     #[inline]
     pub(crate) fn resolve_ident(&mut self, recipe: IdRecipe) -> ResolvedId {
-        self.forest.widget_id(recipe)
+        self.parts.forest.widget_id(recipe)
     }
 
     /// Open `node` under `resolved`, painting `chrome` and, for keyboard-sourced
@@ -359,20 +295,21 @@ impl Recorder {
     #[inline]
     #[track_caller]
     pub(crate) fn open_node(&mut self, resolved: ResolvedId, node: &Node, chrome: Option<&Chrome>) {
-        let ring = if self.window.parts.input.focus() == Some(resolved.id())
-            && self.window.parts.input.focus_visible()
+        let ring = if self.parts.window.parts.input.focus() == Some(resolved.id())
+            && self.parts.window.parts.input.focus_visible()
         {
             self.theme().focus_ring.lowered()
         } else {
             LoweredRing::NONE
         };
-        self.forest
+        self.parts
+            .forest
             .open_node(resolved, node, NodeChrome { chrome, ring });
     }
 
     #[inline]
     pub(crate) fn close_node(&mut self) {
-        self.forest.close_node();
+        self.parts.forest.close_node();
     }
 
     /// Intern a grid's track definition into the current layer. Called by [`Widget::grid_tracks`].
@@ -380,7 +317,7 @@ impl Recorder {
     /// [`Widget::grid_tracks`]: crate::widget::Widget::grid_tracks
     #[inline]
     pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
-        self.forest.push_grid_def(rows, cols)
+        self.parts.forest.push_grid_def(rows, cols)
     }
 
     #[track_caller]
@@ -390,7 +327,7 @@ impl Recorder {
         props: P,
         place: Place<P>,
     ) -> PlacingId {
-        self.forest.push_placing(viewport, props, place)
+        self.parts.forest.push_placing(viewport, props, place)
     }
 
     /// The [`Response`] of the widget `id`, wherever it is recorded. `rect` and `disabled` are the
@@ -398,7 +335,12 @@ impl Recorder {
     /// and the presses are this frame's. A widget reads its own through
     /// [`Widget::response`](crate::widget::Widget::response), whose `disabled` is this frame's.
     pub fn response_for(&self, id: WidgetId) -> Response {
-        let mut response = self.window.parts.input.response(id, self.newest_pos());
+        let mut response = self
+            .parts
+            .window
+            .parts
+            .input
+            .response(id, self.newest_pos());
         response.settle_disabled(response.disabled || self.recording_inherited().disabled);
         response
     }
@@ -407,7 +349,12 @@ impl Recorder {
     /// its own flag or by the widget it is a part of: all this frame's, so one enabled now shows so
     /// at once.
     pub(crate) fn response_here(&self, id: WidgetId, disabled: bool) -> Response {
-        let mut response = self.window.parts.input.response(id, self.newest_pos());
+        let mut response = self
+            .parts
+            .window
+            .parts
+            .input
+            .response(id, self.newest_pos());
         response.settle_disabled(disabled || self.recording_inherited().disabled);
         response
     }
@@ -462,8 +409,8 @@ impl Recorder {
         props: P,
         read: fn(&P, &Window) -> T,
     ) -> T {
-        let value = read(&props, &self.window);
-        self.layout_reads.track(props, read, value);
+        let value = read(&props, &self.parts.window);
+        self.parts.layout_reads.track(props, read, value);
         value
     }
 
@@ -487,17 +434,17 @@ impl Recorder {
     /// # }
     /// ```
     pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>) {
-        self.layout_reads.center(id, within, center);
+        self.parts.layout_reads.center(id, within, center);
     }
 
     /// Where this pass resolved its newest id, which a read of a widget most often follows.
     const fn newest_pos(&self) -> usize {
-        self.forest.ids.resolved_count().wrapping_sub(1)
+        self.parts.forest.ids.resolved_count().wrapping_sub(1)
     }
 
     /// What the next node recorded inherits: whether the scope around it is disabled or invisible.
     pub(crate) fn recording_inherited(&self) -> Inherited {
-        self.forest.inherited()
+        self.parts.forest.inherited()
     }
 
     /// Store `value` as `id`'s row of `S`, in place of any it had: for a row that holds a value
@@ -509,7 +456,7 @@ impl Recorder {
     /// While the row is lent to a [`Self::with_state`] body.
     #[track_caller]
     pub(crate) fn set_state<S: 'static>(&mut self, id: WidgetId, value: S) {
-        self.window.parts.memory.state.set(id, value);
+        self.parts.window.parts.memory.state.set(id, value);
     }
 
     /// Drop `id`'s row of `S`, returning its value; `None` when it has none.
@@ -519,7 +466,7 @@ impl Recorder {
     /// While the row is lent to a [`Self::with_state`] body.
     #[track_caller]
     pub(crate) fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S> {
-        self.window.parts.memory.state.remove::<S>(id)
+        self.parts.window.parts.memory.state.remove::<S>(id)
     }
 
     /// Advance the animation row `request` names toward its target and return the current value,
@@ -559,27 +506,29 @@ impl Recorder {
         spec: AnimationSpec,
     ) -> bool {
         let spec = if self
+            .parts
             .window
             .parts
             .look
-            .motion_snaps(request.motion, &self.window.parts.clock)
+            .motion_snaps(request.motion, &self.parts.window.parts.clock)
         {
             AnimationSpec::SNAP
         } else {
             spec
         };
         let clock = AnimationClock {
-            dt: self.window.parts.clock.dt(),
+            dt: self.parts.window.parts.clock.dt(),
             stamp: self.pass_stamp(),
         };
         let settled = self
+            .parts
             .window
             .parts
             .memory
             .animation
             .animate(request, spec, clock);
         if !settled {
-            self.asks.ask_next(FrameCause::Driven);
+            self.parts.asks.ask_next(FrameCause::Driven);
         }
         settled
     }
@@ -587,7 +536,7 @@ impl Recorder {
     /// Whether the keys of this pass are the widget `id`'s to read: focus is within it, and was as
     /// the pass opened.
     fn holds_keys(&self, id: WidgetId) -> bool {
-        self.window.parts.input.holds_keys(id)
+        self.parts.window.parts.input.holds_keys(id)
     }
 
     /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
@@ -596,7 +545,7 @@ impl Recorder {
     /// also one that a layout made by moving what lies under a still pointer.
     #[inline]
     pub fn is_hover_within(&self, ancestor: WidgetId) -> bool {
-        self.window.parts.input.is_hover_within(ancestor)
+        self.parts.window.parts.input.is_hover_within(ancestor)
     }
 
     /// The topmost widget that senses the pointer where it is, a held press or not: what a carried
@@ -608,7 +557,7 @@ impl Recorder {
     /// change of it asks for a frame, as a change of the hover does.
     #[inline]
     pub const fn drop_target(&self) -> Option<WidgetId> {
-        self.window.parts.input.drop_target()
+        self.parts.window.parts.input.drop_target()
     }
 
     /// Shape `run` and return its geometry (caret positions, click-to-offset, selection rects).
@@ -625,7 +574,7 @@ impl Recorder {
                   holds the shaper's exclusive lease"
     )]
     pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a> {
-        self.window.probe_text(run)
+        self.parts.window.probe_text(run)
     }
 
     /// Move keyboard focus to `id` now, bypassing [`FocusPolicy`](crate::FocusPolicy). Key-class routing moves next
@@ -638,13 +587,13 @@ impl Recorder {
     /// an app and a handler ask it by [`UiCommands::focus`](crate::UiCommands::focus).
     #[inline]
     pub const fn set_focus(&mut self, id: WidgetId) {
-        self.window.parts.input.set_focus(id);
+        self.parts.window.parts.input.set_focus(id);
     }
 
     /// Move the focus to `id` where the last frame held no widget by it.
     pub(crate) fn focus_if_new(&mut self, id: WidgetId) {
-        if !self.forest.ids.was_shown(id) {
-            self.window.parts.input.set_focus(id);
+        if !self.parts.forest.ids.was_shown(id) {
+            self.parts.window.parts.input.set_focus(id);
         }
     }
 
@@ -667,9 +616,9 @@ impl Recorder {
         };
         // One no layout holds yet is told apart once this frame's does
         // (`WindowParts::placed_ime_area`).
-        if self.layout_rect(id).is_none() || self.window.parts.is_in(id, owner) {
+        if self.layout_rect(id).is_none() || self.parts.window.parts.is_in(id, owner) {
             let part = id;
-            self.window.parts.levels.ime = Some(ImeRequest { owner, part, caret });
+            self.parts.window.parts.levels.ime = Some(ImeRequest { owner, part, caret });
         }
     }
 
@@ -681,13 +630,17 @@ impl Recorder {
         if !self.holds_keys(id) {
             return None;
         }
-        self.window.parts.input.ime_preedit()
+        self.parts.window.parts.input.ime_preedit()
     }
 
     /// Move focus at the end of this frame to the Tab stop at `end` under `ancestor`: the first, or
     /// the last, as a list End opens lands on its last row.
     pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.window.parts.input.set_focus_within(ancestor, end);
+        self.parts
+            .window
+            .parts
+            .input
+            .set_focus_within(ancestor, end);
     }
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface. `&mut`, as each
@@ -695,13 +648,13 @@ impl Recorder {
     /// [`Self::is_hover_within`].
     #[inline]
     pub const fn pointer_pos(&mut self) -> Option<Vec2> {
-        self.window.parts.input.pointer_pos()
+        self.parts.window.parts.input.pointer_pos()
     }
 
     /// The modifier keys held now; a change of them asks for a frame.
     #[inline]
     pub const fn modifiers(&mut self) -> Modifiers {
-        self.window.parts.input.modifiers()
+        self.parts.window.parts.input.modifiers()
     }
 }
 
@@ -762,6 +715,7 @@ pub trait Recording: sealed::Sealed + Sized {
     ) -> R {
         let mut value = self
             .recorder()
+            .parts
             .window
             .parts
             .memory
@@ -770,7 +724,13 @@ pub trait Recording: sealed::Sealed + Sized {
             .unwrap_or_default();
         let out = body(self, &mut value);
         // Re-probed: `body` may have inserted rows of the same `S`, reallocating the store.
-        self.recorder().window.parts.memory.state.put(id, value);
+        self.recorder()
+            .parts
+            .window
+            .parts
+            .memory
+            .state
+            .put(id, value);
         out
     }
 
@@ -829,36 +789,36 @@ pub(crate) mod internals {
         /// Record this frame again after its layout, whether or not anything moved, for a scene
         /// that needs a second pass.
         pub const fn request_relayout(&mut self) {
-            self.asks.relayout = true;
+            self.parts.asks.relayout = true;
         }
 
         pub const fn forest(&self) -> &Forest {
-            &self.forest
+            &self.parts.forest
         }
 
         /// What the window's host loads, for a scene that loads as it first records.
         pub fn assets(&self) -> Assets {
-            assets::new(self.window.parts.resources.clone())
+            assets::new(self.parts.window.parts.resources.clone())
         }
 
         pub fn font_epoch(&self) -> u32 {
-            ShaperParts::of(self.window.parts.resources.text()).font_epoch()
+            ShaperParts::of(self.parts.window.parts.resources.text()).font_epoch()
         }
 
         pub const fn layout(&self) -> &Layout {
-            &self.window.parts.input.arranged.layout
+            &self.parts.window.parts.input.arranged.layout
         }
 
         /// The shaper the recorder measures and paints text with, for cache and measure probes.
         pub fn shaper(&self) -> &TextShaper {
-            self.window.parts.resources.text()
+            self.parts.window.parts.resources.text()
         }
 
         /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and
         /// [load](crate::Assets::load_theme) it. Copy-on-write, so a handle from [`Window::theme`](crate::Window::theme)
         /// keeps its values.
         pub fn theme_mut(&mut self) -> &mut Theme {
-            self.window.parts.look.theme.edit()
+            self.parts.window.parts.look.theme.edit()
         }
     }
 }
@@ -880,36 +840,38 @@ pub(crate) mod suite_internals {
 
     impl Recorder {
         pub const fn running_pass(&self) -> RecordPass {
-            self.window.parts.clock.record_pass()
+            self.parts.window.parts.clock.record_pass()
         }
 
         pub const fn clear_focus(&mut self) {
-            self.window
+            self.parts
+                .window
                 .parts
                 .input
                 .move_focus(None, FocusCause::Program);
         }
 
         pub const fn record_store(&self) -> &RecordStore {
-            &self.forest.record_store
+            &self.parts.forest.record_store
         }
 
         pub const fn input_mut(&mut self) -> &mut Input {
-            &mut self.window.parts.input
+            &mut self.parts.window.parts.input
         }
 
         pub fn tree(&self, plane: impl Into<Plane>) -> &Tree {
-            &self.forest.trees[plane.into()]
+            &self.parts.forest.trees[plane.into()]
         }
 
         /// One plane's arranged columns; a `Layer` names its base plane. For the whole table use
         /// [`Self::layout`].
         pub fn plane_layout(&self, plane: impl Into<Plane>) -> &PlaneLayout {
-            &self.window.parts.input.arranged.layout[plane.into()]
+            &self.parts.window.parts.input.arranged.layout[plane.into()]
         }
 
         pub fn arranged_rect(&self, plane: impl Into<Plane>, node: NodeId) -> Rect {
-            self.window
+            self.parts
+                .window
                 .parts
                 .input
                 .arranged
@@ -921,7 +883,7 @@ pub(crate) mod suite_internals {
         }
 
         pub const fn animation_mut(&mut self) -> &mut AnimationMap {
-            &mut self.window.parts.memory.animation
+            &mut self.parts.window.parts.memory.animation
         }
     }
 }

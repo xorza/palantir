@@ -1,85 +1,20 @@
-//! The widgets stand on core's public API alone, so an app can write any of them.
-//!
-//! What core shares with the other crates is under `parts`, or a member marked `#[doc(hidden)]`.
-//! The first is found by its path. The second is found by name, so a name that something public
-//! goes by too, as `new`, passes unseen: telling them apart takes the compiler.
+//! The boundary between an app and palantir's insides: no item hides behind a mark, and the widgets
+//! stand on core's public API alone, so an app can write any of them.
 
-use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::internals::module_order::{rust_files, shipped, ships, sources};
 
-/// What the standard library names too.
-const STD: [&str; 2] = ["is_finite", "next"];
-
-/// The identifier `text` starts with; empty where it starts with none.
-fn ident(text: &str) -> &str {
-    let end = text
-        .find(|c: char| !c.is_alphanumeric() && c != '_')
-        .unwrap_or(text.len());
-    &text[..end]
-}
-
-/// The name that the line `code` declares, its indent off: a function's, a constant's or a field's.
-fn declared(code: &str) -> Option<&str> {
-    let mut code = code;
-    if let Some(rest) = code.strip_prefix("pub") {
-        code = match rest.strip_prefix('(') {
-            Some(scoped) => scoped.split_once(") ")?.1,
-            None => rest.trim_start(),
-        };
-    }
-    let mut item = false;
-    for keyword in ["const ", "unsafe ", "fn "] {
-        if let Some(rest) = code.strip_prefix(keyword) {
-            code = rest;
-            item = true;
-        }
-    }
-    let name = ident(code);
-    let field = code[name.len()..].starts_with(": ");
-    (!name.is_empty() && (item || field)).then_some(name)
-}
-
-/// The public members in `text` marked `#[doc(hidden)]`, or in an `impl` that is.
-fn hidden_members(text: &str) -> BTreeSet<&str> {
-    let mut members = BTreeSet::new();
-    let (mut marked, mut block, mut attribute) = (false, false, false);
-    for line in shipped(text) {
-        let code = line.trim_start();
-        if attribute || code.starts_with("#[") {
-            marked |= code == "#[doc(hidden)]";
-            attribute = !code.ends_with(']');
-            continue;
-        }
-        block = line != "}" && (block || (marked && code.starts_with("impl")));
-        if (marked || block) && line.starts_with("    pub ") {
-            members.extend(declared(code));
-        }
-        marked = false;
-    }
-    members
-}
-
-/// The names `line` reaches by a path or on a value.
-fn reached(line: &str) -> impl Iterator<Item = &str> {
-    ["::", "."]
-        .into_iter()
-        .flat_map(|by| {
-            line.match_indices(by)
-                .map(|(at, by)| &line[at + by.len()..])
-        })
-        .map(ident)
-}
-
-/// What a shipped line of `text` takes that an app cannot: `parts`, or a name in `hidden`.
-fn private_uses<'a>(text: &'a str, hidden: &BTreeSet<&str>) -> Vec<&'a str> {
-    shipped(text)
-        .flat_map(reached)
-        .filter(|name| *name == "parts" || hidden.contains(name))
-        .collect()
-}
+/// The crates an app's `palantir` is made of.
+const SHIPPED: [&str; 6] = [
+    "palantir-derive",
+    "palantir-core",
+    "palantir-render",
+    "palantir-host",
+    "palantir-widgets",
+    "palantir",
+];
 
 /// A shipped file of a crate.
 #[derive(Debug)]
@@ -102,52 +37,79 @@ fn shipped_files(name: &str) -> Vec<Source> {
         .collect()
 }
 
+/// The shipped lines of `text` that name a module `parts`, which the facade does not export: in a
+/// path, or in an import, whose braces list it alone. A value may be named so.
+fn parts_uses(text: &str) -> Vec<&str> {
+    let mut uses = Vec::new();
+    let mut importing = false;
+    for line in shipped(text).map(str::trim) {
+        importing |=
+            line.starts_with("use ") || (line.starts_with("pub") && line.contains(" use "));
+        let names_it = line
+            .split(|c: char| !c.is_alphanumeric() && c != '_' && c != ':')
+            .filter(|path| importing || path.contains("::"))
+            .any(|path| path.split("::").any(|name| name == "parts"));
+        if names_it {
+            uses.push(line);
+        }
+        importing &= !line.ends_with(';');
+    }
+    uses
+}
+
+/// The lines of `text` that hide an item from the docs, which leaves it for an app to call.
+fn hiding_marks(text: &str) -> Vec<&str> {
+    shipped(text)
+        .filter(|line| line.contains("doc(hidden"))
+        .map(str::trim)
+        .collect()
+}
+
 #[test]
-fn a_hidden_member_is_found_by_its_mark_or_its_impl() {
-    let text = "pub struct Window {\n    #[doc(hidden)]\n    pub clock: Clock,\n    pub token: Token,\n}\n\
-                #[doc(hidden)]\nimpl Window {\n    pub const fn keep(&self) {}\n    fn private() {}\n}\n\
-                impl Window {\n    pub fn size(&self) {}\n\
-                \x20   #[doc(hidden)]\n    #[expect(\n        clippy::a,\n        reason = \"b\"\n    )]\n\
-                \x20   pub fn sweep(&self) {}\n    pub(crate) fn inner(&self) {}\n    pub const LAST: u8 = 0;\n}\n\
-                #[cfg(test)]\nmod tests {\n    #[doc(hidden)]\n    pub fn gated() {}\n}\n";
+fn a_use_of_parts_and_a_mark_are_found_in_shipped_code() {
+    let text = "use palantir_core::parts::NodeId;\n// palantir_core::parts\n\
+                pub(crate) use palantir_core::{Rect, parts};\n\
+                use palantir_core::{\n    Size,\n    parts as insides,\n};\n\
+                fn f(parts: Cut) -> parts::Tree { counterparts::g(parts.start) }\n\
+                fn h(parts: Cut) -> usize { parts.start }\n\
+                pub struct S {\n    #[doc(hidden)]\n    pub a: u8,\n\
+                \x20   #[doc(alias = \"b\")]\n    pub b: u8,\n\
+                \x20   #[doc(hidden, alias = \"c\")]\n    pub c: u8,\n}\n\
+                #[cfg(test)]\nmod tests {\n    use palantir_core::parts::Tree;\n\
+                \x20   #[doc(hidden)]\n    pub fn gated() {}\n}\n";
     assert_eq!(
-        hidden_members(text),
-        BTreeSet::from(["clock", "keep", "sweep"])
+        parts_uses(text),
+        [
+            "use palantir_core::parts::NodeId;",
+            "pub(crate) use palantir_core::{Rect, parts};",
+            "parts as insides,",
+            "fn f(parts: Cut) -> parts::Tree { counterparts::g(parts.start) }"
+        ]
+    );
+    assert_eq!(
+        hiding_marks(text),
+        ["#[doc(hidden)]", "#[doc(hidden, alias = \"c\")]"]
     );
 }
 
 #[test]
-fn a_private_use_is_found_in_shipped_code() {
-    let hidden = BTreeSet::from(["clock", "keep"]);
-    let text = "use palantir_core::parts::NodeId;\n// ui.window.clock\n\
-                fn f() { Window::keep(ui.window.clock, a.size()); clock(); }\n\
-                #[cfg(test)]\nmod tests {\n    use palantir_core::parts::Tree;\n}\n";
-    assert_eq!(private_uses(text, &hidden), ["parts", "keep", "clock"]);
+fn the_widgets_take_what_an_app_can_take() {
+    let widgets = shipped_files("palantir-widgets");
+    assert!(widgets.len() > 80, "{} files of the widgets", widgets.len());
+    for Source { path, text } in &widgets {
+        let uses = parts_uses(text);
+        assert!(uses.is_empty(), "{} takes {uses:?}", path.display());
+    }
 }
 
 #[test]
-fn the_widgets_take_what_an_app_can_take() {
-    let core = shipped_files("palantir-core");
-    let widgets = shipped_files("palantir-widgets");
-    let surface = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/API_SURFACE.md");
-    let surface = fs::read_to_string(surface).unwrap();
-    let public = surface.split(|c: char| !c.is_alphanumeric() && c != '_');
-    let own = widgets
-        .iter()
-        .flat_map(|file| shipped(&file.text))
-        .filter_map(|line| declared(line.trim_start()));
-    let open: BTreeSet<&str> = public.chain(own).chain(STD).collect();
-    let hidden: BTreeSet<&str> = core
-        .iter()
-        .flat_map(|file| hidden_members(&file.text))
-        .filter(|name| !open.contains(name))
-        .collect();
-    for known in ["forest", "overlays", "note_arranged"] {
-        assert!(hidden.contains(known), "the scan of core misses {known}");
-    }
-    assert!(widgets.len() > 80, "{} files of the widgets", widgets.len());
-    for Source { path, text } in &widgets {
-        let uses = private_uses(text, &hidden);
-        assert!(uses.is_empty(), "{} takes {uses:?}", path.display());
+fn no_item_is_hidden_from_the_docs() {
+    for name in SHIPPED {
+        let files = shipped_files(name);
+        assert!(!files.is_empty(), "no file of {name}");
+        for Source { path, text } in &files {
+            let marks = hiding_marks(text);
+            assert!(marks.is_empty(), "{name}: {} has {marks:?}", path.display());
+        }
     }
 }

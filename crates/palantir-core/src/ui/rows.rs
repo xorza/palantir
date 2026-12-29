@@ -228,8 +228,8 @@ impl<E: EndEvent> Response<E> {
 impl<A: 'static> Ui<A> {
     /// Have `row` take what `on` waits for, heard where the record stands.
     fn row(&mut self, on: Awaited, row: impl Fn(Came<'_>, &Window) -> Option<A> + 'static) {
-        let slot = self.rows.push(row);
-        self.recorder.route(on, Taker::Row(slot));
+        let slot = self.parts.rows.push(row);
+        self.parts.recorder.route(on, Taker::Row(slot));
     }
 
     fn key_row(&mut self, on: KeyMatch, map: impl ToAction<KeyPress, A>) {
