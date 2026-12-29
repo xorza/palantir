@@ -116,23 +116,15 @@ impl EffectDevice {
             "a halo is a color effect's"
         );
         let pinned = |on: bool| f64::from(u8::from(on));
-        let shape = [
+        let mut constants = vec![
             (TRIANGLE_OVERRIDE, pinned(form == ShapeForm::Triangle)),
             (HALO_OVERRIDE, pinned(cover == TemplateCover::Rim)),
         ];
-        let backdrop = [
-            shape[0],
-            shape[1],
-            (
-                "PALANTIR_DITHER_SRGB8",
-                pinned(format.has_srgb_suffix() && format.target_pixel_byte_cost() == Some(4)),
-            ),
-        ];
         // Only the material path, which a backdrop effect alone holds, declares the dither.
-        let constants: &[(&str, f64)] = match module.kind {
-            KindId::Color => &shape,
-            KindId::Backdrop => &backdrop,
-        };
+        if module.kind == KindId::Backdrop {
+            let srgb8 = format.has_srgb_suffix() && format.target_pixel_byte_cost() == Some(4);
+            constants.push(("PALANTIR_DITHER_SRGB8", pinned(srgb8)));
+        }
         let label = format!("palantir.effect.{}.{form:?}.{cover:?}", effect.0);
         let recipe = PipelineRecipe {
             vertex_entry: "palantir_vs",
@@ -141,9 +133,9 @@ impl EffectDevice {
             topology: wgpu::PrimitiveTopology::TriangleList,
             blend: Some(BLEND),
             constants,
-            ..PipelineRecipe::color(&label, shader, self.pipeline(module), format)
+            ..PipelineRecipe::color(label, shader, self.pipeline(module), format)
         };
-        clipping.build(gpu, &recipe)
+        clipping.half_of(recipe).build(gpu)
     }
 }
 

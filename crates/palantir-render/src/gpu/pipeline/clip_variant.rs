@@ -1,6 +1,5 @@
 //! A color pipeline and its twin that takes the rounded clips.
 
-use crate::device::gpu::Gpu;
 use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
 
 /// Whether a frame's draws name rounded clips; picks the half of a [`ClipVariant`] its passes bind.
@@ -15,25 +14,18 @@ pub enum Clipping {
 impl Clipping {
     pub(crate) const ALL: [Self; 2] = [Self::Off, Self::On];
 
-    /// The half of a [`ClipVariant`] this binds, built from `recipe`; the clipping half is labeled
-    /// `{label}.clipped`.
-    pub(crate) fn build(self, gpu: &Gpu, recipe: &PipelineRecipe<'_>) -> Pipeline {
-        let (clips, label) = match self {
-            Self::Off => (0.0, recipe.label.to_owned()),
-            Self::On => (1.0, format!("{}.clipped", recipe.label)),
+    /// The recipe of the half of a [`ClipVariant`] this binds, whose recipe is `recipe` but for the
+    /// clips; the clipping half is labeled `{label}.clipped`.
+    pub(crate) fn half_of(self, mut recipe: PipelineRecipe) -> PipelineRecipe {
+        let clips = match self {
+            Self::Off => 0.0,
+            Self::On => {
+                recipe.label.to_mut().push_str(".clipped");
+                1.0
+            }
         };
-        let constants: Vec<(&str, f64)> = recipe
-            .constants
-            .iter()
-            .copied()
-            .chain([(CLIPS, clips)])
-            .collect();
-        PipelineRecipe {
-            label: &label,
-            constants: &constants,
-            ..recipe.clone()
-        }
-        .build(gpu)
+        recipe.constants.push((CLIPS, clips));
+        recipe
     }
 }
 

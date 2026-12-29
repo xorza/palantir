@@ -278,79 +278,66 @@ impl QuadPipeline {
         }
     }
 
-    /// The half of `draw`'s pipeline `target` binds.
-    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget, draw: QuadDraw) -> Pipeline {
-        let VariantTarget { format, clipping } = target;
-        let instance = [Some(INSTANCE_LAYOUT)];
-        let label = draw_label(draw);
-        match draw {
-            QuadDraw::Fill(form) => clipping.build(
-                gpu,
-                &PipelineRecipe {
-                    vertex_entry: match self.shape_cells {
-                        ShapeCells::Template => "vs_template",
-                        #[cfg(feature = "internals")]
-                        ShapeCells::OneQuad => "vs",
-                    },
-                    fragment_entry: match self.shape_cells {
-                        ShapeCells::Template => "fs_template",
-                        #[cfg(feature = "internals")]
-                        ShapeCells::OneQuad => "fs",
-                    },
-                    constants: &[
-                        ("SHAPE_FORM", f64::from(form.shape() as u32)),
-                        ("FILL_BRUSH", f64::from(form.brush() as u32)),
-                    ],
-                    vertex_buffers: &instance,
-                    topology: self.shape_cells.topology(),
-                    ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
+    /// The recipe of the half of `draw`'s pipeline `target` binds.
+    pub(super) fn recipe(&self, target: VariantTarget, draw: QuadDraw) -> PipelineRecipe {
+        let color = PipelineRecipe {
+            vertex_buffers: &[Some(INSTANCE_LAYOUT)],
+            ..PipelineRecipe::color(draw_label(draw), &self.shader, &self.layout, target.format)
+        };
+        let shape = |form: FillForm| {
+            vec![
+                ("SHAPE_FORM", f64::from(form.shape() as u32)),
+                ("FILL_BRUSH", f64::from(form.brush() as u32)),
+            ]
+        };
+        target.clipping.half_of(match draw {
+            QuadDraw::Fill(form) => PipelineRecipe {
+                vertex_entry: match self.shape_cells {
+                    ShapeCells::Template => "vs_template",
+                    #[cfg(feature = "internals")]
+                    ShapeCells::OneQuad => "vs",
                 },
-            ),
-            QuadDraw::Core => {
-                let form = FillForm::BOX_SOLID;
-                clipping.build(
-                    gpu,
-                    &PipelineRecipe {
-                        vertex_entry: "vs_template",
-                        fragment_entry: "fs_core",
-                        constants: &[
-                            ("SHAPE_FORM", f64::from(form.shape() as u32)),
-                            ("FILL_BRUSH", f64::from(form.brush() as u32)),
-                        ],
-                        vertex_buffers: &instance,
-                        blend: None,
-                        ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
-                    },
-                )
-            }
+                fragment_entry: match self.shape_cells {
+                    ShapeCells::Template => "fs_template",
+                    #[cfg(feature = "internals")]
+                    ShapeCells::OneQuad => "fs",
+                },
+                constants: shape(form),
+                topology: self.shape_cells.topology(),
+                ..color
+            },
+            QuadDraw::Core => PipelineRecipe {
+                vertex_entry: "vs_template",
+                fragment_entry: "fs_core",
+                constants: shape(FillForm::BOX_SOLID),
+                blend: None,
+                ..color
+            },
             QuadDraw::Shadow(entry) => {
                 let (fragment_entry, series) = match entry {
                     ShadowEntry::General => ("fs_shadow", false),
                     ShadowEntry::Tables => ("fs_shadow_tables", false),
                     ShadowEntry::TablesWide => ("fs_shadow_tables", true),
                 };
-                clipping.build(
-                    gpu,
-                    &PipelineRecipe {
-                        vertex_entry: "vs_shadow",
-                        fragment_entry,
-                        constants: &[
-                            (
-                                "SHADOW_TEMPLATE",
-                                f64::from(u8::from(self.shadow_cells == ShapeCells::Template)),
-                            ),
-                            ("TABLES_SERIES", f64::from(u8::from(series))),
-                        ],
-                        vertex_buffers: &[
-                            Some(SHADOW_INSTANCE_LAYOUT),
-                            Some(CutoutTables::CORNER_LAYOUT),
-                        ],
-                        topology: self.shadow_cells.topology(),
-                        ..PipelineRecipe::color(label, &self.shader, &self.layout, format)
-                    },
-                )
+                PipelineRecipe {
+                    vertex_entry: "vs_shadow",
+                    fragment_entry,
+                    constants: vec![
+                        (
+                            "SHADOW_TEMPLATE",
+                            f64::from(u8::from(self.shadow_cells == ShapeCells::Template)),
+                        ),
+                        ("TABLES_SERIES", f64::from(u8::from(series))),
+                    ],
+                    vertex_buffers: &[
+                        Some(SHADOW_INSTANCE_LAYOUT),
+                        Some(CutoutTables::CORNER_LAYOUT),
+                    ],
+                    topology: self.shadow_cells.topology(),
+                    ..color
+                }
             }
-        }
+        })
     }
 
     pub(crate) fn upload(

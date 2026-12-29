@@ -50,6 +50,12 @@ const ATTRS: [wgpu::VertexAttribute; 4] = [
     ),
 ];
 
+const LAYOUT: wgpu::VertexBufferLayout<'static> = pipeline_recipe::vertex_layout(
+    size_of::<MoveRect>(),
+    wgpu::VertexStepMode::Instance,
+    &ATTRS,
+);
+
 /// A quad over each destination rectangle, whose fragments load the source texel at the same
 /// offset: a load and a store of the texel as stored, so a draw moves the bytes a copy would, as
 /// `atomic/atlas_move` checks on each device it runs.
@@ -188,11 +194,7 @@ impl MoveDraw {
             .expect("a recorded run was staged");
         let pipeline = self.pipelines[format].get_or_insert_with(|| {
             PipelineRecipe {
-                vertex_buffers: &[Some(pipeline_recipe::vertex_layout(
-                    size_of::<MoveRect>(),
-                    wgpu::VertexStepMode::Instance,
-                    &ATTRS,
-                ))],
+                vertex_buffers: &[Some(LAYOUT)],
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
                 blend: None,
                 ..PipelineRecipe::color(

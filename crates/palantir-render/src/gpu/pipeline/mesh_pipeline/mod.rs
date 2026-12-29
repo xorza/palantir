@@ -67,20 +67,17 @@ impl MeshPipeline {
         }
     }
 
-    /// The half of the color pipeline `target` binds, per format.
-    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget) -> Pipeline {
-        target.clipping.build(
-            gpu,
-            &PipelineRecipe {
-                vertex_buffers: &[Some(VERTEX_LAYOUT), Some(INSTANCE_LAYOUT)],
-                ..PipelineRecipe::color(
-                    "palantir.mesh.pipeline",
-                    &self.shader,
-                    &self.layout,
-                    target.format,
-                )
-            },
-        )
+    /// The recipe of the half `target` binds, per format.
+    pub(super) fn recipe(&self, target: VariantTarget) -> PipelineRecipe {
+        target.clipping.half_of(PipelineRecipe {
+            vertex_buffers: &[Some(VERTEX_LAYOUT), Some(INSTANCE_LAYOUT)],
+            ..PipelineRecipe::color(
+                "palantir.mesh.pipeline",
+                &self.shader,
+                &self.layout,
+                target.format,
+            )
+        })
     }
 
     /// Uploads the frame's meshes, on a frame with none too, so the buffers step down. A culled

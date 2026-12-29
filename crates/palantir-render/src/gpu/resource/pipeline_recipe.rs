@@ -2,20 +2,22 @@
 //! can't drift.
 
 use crate::device::gpu::Gpu;
+use std::borrow::Cow;
 
 /// Render-pipeline recipe. Callers supply what varies (label, shader, layout, entry points,
 /// override constants, vertex buffers, topology, color format, writes, blend); [`Self::build`]
 /// fills the project-wide defaults (single color target, no depth attachment, no MSAA, no
-/// multiview). The built [`wgpu::RenderPipeline`] outlives the recipe.
+/// multiview). It owns what it names, so any thread can build it; the shader and the layout are
+/// wgpu's handles.
 #[derive(Clone, Debug)]
-pub(crate) struct PipelineRecipe<'a> {
-    pub(crate) label: &'a str,
-    pub(crate) shader: &'a wgpu::ShaderModule,
-    pub(crate) layout: &'a wgpu::PipelineLayout,
+pub(crate) struct PipelineRecipe {
+    pub(crate) label: Cow<'static, str>,
+    pub(crate) shader: wgpu::ShaderModule,
+    pub(crate) layout: wgpu::PipelineLayout,
     pub(crate) vertex_entry: &'static str,
     /// Values for the shader's `override` constants, by name, in both stages; empty for defaults.
-    pub(crate) constants: &'a [(&'a str, f64)],
-    pub(crate) vertex_buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
+    pub(crate) constants: Vec<(&'static str, f64)>,
+    pub(crate) vertex_buffers: &'static [Option<wgpu::VertexBufferLayout<'static>>],
     pub(crate) topology: wgpu::PrimitiveTopology,
     pub(crate) color_format: wgpu::TextureFormat,
     pub(crate) fragment_entry: &'static str,
@@ -23,22 +25,22 @@ pub(crate) struct PipelineRecipe<'a> {
     pub(crate) blend: Option<wgpu::BlendState>,
 }
 
-impl<'a> PipelineRecipe<'a> {
+impl PipelineRecipe {
     /// A drawing family's color pipeline, the shape every one starts from: `vs` and `fs`, no
     /// override constants or vertex buffers, a triangle list, every channel written, premultiplied
     /// blending. A family overrides what it varies with struct update.
-    pub(crate) const fn color(
-        label: &'a str,
-        shader: &'a wgpu::ShaderModule,
-        layout: &'a wgpu::PipelineLayout,
+    pub(crate) fn color(
+        label: impl Into<Cow<'static, str>>,
+        shader: &wgpu::ShaderModule,
+        layout: &wgpu::PipelineLayout,
         color_format: wgpu::TextureFormat,
     ) -> Self {
         Self {
-            label,
-            shader,
-            layout,
+            label: label.into(),
+            shader: shader.clone(),
+            layout: layout.clone(),
             vertex_entry: "vs",
-            constants: &[],
+            constants: Vec::new(),
             vertex_buffers: &[],
             topology: wgpu::PrimitiveTopology::TriangleList,
             color_format,
@@ -50,26 +52,26 @@ impl<'a> PipelineRecipe<'a> {
 
     /// Build the pipeline, with the layout it is built over. Sole source of the descriptor fields
     /// pipelines don't vary (sample count, multiview mask).
-    pub(crate) fn build(self, gpu: &Gpu) -> Pipeline {
+    pub(crate) fn build(&self, gpu: &Gpu) -> Pipeline {
         let pipeline = gpu
             .device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(self.label),
-                layout: Some(self.layout),
+                label: Some(&self.label),
+                layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
-                    module: self.shader,
+                    module: &self.shader,
                     entry_point: Some(self.vertex_entry),
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: self.constants,
+                        constants: &self.constants,
                         ..Default::default()
                     },
                     buffers: self.vertex_buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: self.shader,
+                    module: &self.shader,
                     entry_point: Some(self.fragment_entry),
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: self.constants,
+                        constants: &self.constants,
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {

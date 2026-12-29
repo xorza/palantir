@@ -82,20 +82,17 @@ impl CurvePipeline {
         }
     }
 
-    /// The half of the color pipeline `target` binds, per format.
-    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget) -> Pipeline {
-        target.clipping.build(
-            gpu,
-            &PipelineRecipe {
-                vertex_buffers: &[Some(INSTANCE_LAYOUT)],
-                ..PipelineRecipe::color(
-                    "palantir.curve.pipeline",
-                    &self.shader,
-                    &self.layout,
-                    target.format,
-                )
-            },
-        )
+    /// The recipe of the half `target` binds, per format.
+    pub(super) fn recipe(&self, target: VariantTarget) -> PipelineRecipe {
+        target.clipping.half_of(PipelineRecipe {
+            vertex_buffers: &[Some(INSTANCE_LAYOUT)],
+            ..PipelineRecipe::color(
+                "palantir.curve.pipeline",
+                &self.shader,
+                &self.layout,
+                target.format,
+            )
+        })
     }
 
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, instances: &[CurveInstance]) {

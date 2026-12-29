@@ -15,7 +15,7 @@ use crate::gpu::pipeline::raster_pipeline::{
     RasterDraws, RasterForm, RasterPipeline, RasterPipelinePair, RasterVariants,
 };
 use crate::gpu::pipeline::shape_template::TemplateIdxs;
-use crate::gpu::resource::pipeline_recipe::Pipeline;
+use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
@@ -125,13 +125,13 @@ impl PipelineCensus {
 }
 
 impl Programs {
-    fn build(&self, gpu: &Gpu, target: VariantTarget, ask: PipelineAsk) -> Pipeline {
+    fn recipe(&self, target: VariantTarget, ask: PipelineAsk) -> PipelineRecipe {
         match ask {
-            PipelineAsk::Quad(draw) => self.quad.build(gpu, target, draw),
-            PipelineAsk::Mesh => self.mesh.build(gpu, target),
-            PipelineAsk::Image(form) => self.image.build(gpu, target, form),
-            PipelineAsk::Curve => self.curve.build(gpu, target),
-            PipelineAsk::Raster(form) => self.raster.build(gpu, target, form),
+            PipelineAsk::Quad(draw) => self.quad.recipe(target, draw),
+            PipelineAsk::Mesh => self.mesh.recipe(target),
+            PipelineAsk::Image(form) => self.image.recipe(target, form),
+            PipelineAsk::Curve => self.curve.recipe(target),
+            PipelineAsk::Raster(form) => self.raster.recipe(target, form),
         }
     }
 }
@@ -167,7 +167,9 @@ impl FormatPipelines {
         }
         let format = self.format;
         let build = |&(clipping, ask): &(Clipping, PipelineAsk)| {
-            programs.build(gpu, VariantTarget { format, clipping }, ask)
+            programs
+                .recipe(VariantTarget { format, clipping }, ask)
+                .build(gpu)
         };
         let built = gpu.pipeline_builds().run(&missing, build);
         for ((clipping, ask), pipeline) in missing.into_iter().zip(built) {

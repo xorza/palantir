@@ -347,7 +347,7 @@ impl BackdropBlur {
     }
 
     fn with_loop(gpu: &Gpu, sampler: &wgpu::Sampler, residual: ResidualLoop) -> Self {
-        let one_loop = [(
+        let one_loop = vec![(
             "ONE_LOOP",
             f64::from(u8::from(residual == ResidualLoop::One)),
         )];
@@ -399,30 +399,30 @@ impl BackdropBlur {
         let tent = "palantir.backdrop.blur.tent";
         let horizontal = "palantir.backdrop.blur.horizontal";
         let recipes = [
-            recipe(tent, &filtered_pipeline_layout, "fs_tent", &[]),
+            recipe(tent, &filtered_pipeline_layout, "fs_tent", Vec::new()),
             recipe(
                 horizontal,
                 &filtered_pipeline_layout,
                 "fs_horizontal",
-                &one_loop,
+                one_loop.clone(),
             ),
-            recipe(tent, &loaded_pipeline_layout, "fs_tent_loads", &[]),
+            recipe(tent, &loaded_pipeline_layout, "fs_tent_loads", Vec::new()),
             recipe(
                 horizontal,
                 &loaded_pipeline_layout,
                 "fs_horizontal",
-                &one_loop,
+                one_loop.clone(),
             ),
             recipe(
                 "palantir.backdrop.blur.vertical",
                 &filtered_pipeline_layout,
                 "fs_vertical",
-                &one_loop,
+                one_loop,
             ),
         ];
         let built = gpu
             .pipeline_builds()
-            .run(&recipes, |recipe| recipe.clone().build(gpu).pipeline);
+            .run(&recipes, |recipe| recipe.build(gpu).pipeline);
         let [
             filtered_tent,
             filtered_horizontal,

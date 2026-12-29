@@ -90,12 +90,11 @@ impl ImagePipeline {
         }
     }
 
-    /// The half of `form`'s color pipeline `target` binds, per format.
-    pub(super) fn build(&self, gpu: &Gpu, target: VariantTarget, form: ShapeForm) -> Pipeline {
-        let instance = [Some(INSTANCE_LAYOUT)];
+    /// The recipe of the half of `form`'s pipeline `target` binds, per format.
+    pub(super) fn recipe(&self, target: VariantTarget, form: ShapeForm) -> PipelineRecipe {
         let recipe = match form {
             ShapeForm::Rect => PipelineRecipe {
-                vertex_buffers: &instance,
+                vertex_buffers: &[Some(INSTANCE_LAYOUT)],
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
                 ..PipelineRecipe::color(
                     "palantir.image.pipeline",
@@ -107,7 +106,7 @@ impl ImagePipeline {
             ShapeForm::Box => PipelineRecipe {
                 vertex_entry: "vs_box",
                 fragment_entry: "fs_shaped",
-                vertex_buffers: &instance,
+                vertex_buffers: &[Some(INSTANCE_LAYOUT)],
                 ..PipelineRecipe::color(
                     "palantir.image.pipeline.box",
                     &self.shader,
@@ -118,7 +117,7 @@ impl ImagePipeline {
             ShapeForm::Triangle => PipelineRecipe {
                 vertex_entry: "vs_triangle",
                 fragment_entry: "fs_shaped",
-                vertex_buffers: &instance,
+                vertex_buffers: &[Some(INSTANCE_LAYOUT)],
                 ..PipelineRecipe::color(
                     "palantir.image.pipeline.triangle",
                     &self.shader,
@@ -127,7 +126,7 @@ impl ImagePipeline {
                 )
             },
         };
-        target.clipping.build(gpu, &recipe)
+        target.clipping.half_of(recipe)
     }
 
     pub(crate) fn upload(&mut self, ctx: &mut GpuCtx<'_>, instances: &[ImageInstance]) {

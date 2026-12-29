@@ -135,27 +135,27 @@ impl RasterPipeline {
         }
     }
 
-    /// The half of `form`'s pipeline `target` binds.
-    pub(crate) fn build(&self, gpu: &Gpu, target: VariantTarget, form: RasterForm) -> Pipeline {
-        let (label, vertex_buffer, vertex_entry, fragment_entry) = match form {
-            RasterForm::Flat => ("palantir.raster.pipeline", RasterQuad::LAYOUT, "vs", "fs"),
-            RasterForm::Spun => (
-                "palantir.raster.pipeline.spun",
-                SpunRasterQuad::LAYOUT,
-                "vs_spun",
-                "fs_spun",
-            ),
+    /// The recipe of the half of `form`'s pipeline `target` binds.
+    pub(crate) fn recipe(&self, target: VariantTarget, form: RasterForm) -> PipelineRecipe {
+        let color = |label| {
+            PipelineRecipe::color(label, &self.shader, &self.pipeline_layout, target.format)
         };
-        target.clipping.build(
-            gpu,
-            &PipelineRecipe {
-                vertex_buffers: &[Some(vertex_buffer)],
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                vertex_entry,
-                fragment_entry,
-                ..PipelineRecipe::color(label, &self.shader, &self.pipeline_layout, target.format)
+        let recipe = match form {
+            RasterForm::Flat => PipelineRecipe {
+                vertex_buffers: &[Some(RasterQuad::LAYOUT)],
+                ..color("palantir.raster.pipeline")
             },
-        )
+            RasterForm::Spun => PipelineRecipe {
+                vertex_buffers: &[Some(SpunRasterQuad::LAYOUT)],
+                vertex_entry: "vs_spun",
+                fragment_entry: "fs_spun",
+                ..color("palantir.raster.pipeline.spun")
+            },
+        };
+        target.clipping.half_of(PipelineRecipe {
+            topology: wgpu::PrimitiveTopology::TriangleStrip,
+            ..recipe
+        })
     }
 }
 
@@ -189,7 +189,7 @@ pub(crate) mod internals {
             for &form in draws.forms() {
                 let variant = variants.variant_mut(form);
                 if !variant.is_built(clipping) {
-                    variant.place(clipping, self.build(gpu, target, form));
+                    variant.place(clipping, self.recipe(target, form).build(gpu));
                 }
             }
         }
