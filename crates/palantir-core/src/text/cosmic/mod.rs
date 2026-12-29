@@ -7,17 +7,15 @@
 use crate::primitives::math::libm_ext::Libm as _;
 use crate::primitives::math::num::F32Px;
 use crate::primitives::paint::raster_image::RasterOutcome;
-use crate::text::cosmic::cache_entry::{CachedExtent, Measured};
+use crate::text::cosmic::cache_entry::{CachedExtent, ShapedBuffer};
 use crate::text::cosmic::cluster_glyph::ClusterGlyph;
 use crate::text::cosmic::ellipsis_memo::EllipsisMemo;
 use crate::text::cosmic::geometry::{SegmentScratch, ShapedGeometry, first_line_right};
 use crate::text::cosmic::glyph_face::GlyphFace;
 use crate::text::cosmic::glyph_ink::GlyphInk;
 use crate::text::cosmic::glyph_raster::{GlyphRaster, GlyphRequest};
-use crate::text::cosmic::recycled::Recycled;
 use crate::text::cosmic::shaped_buffer_cache::{ShapedBufferCache, ShapedRun};
 use crate::text::cosmic::stem_darkening::StemDarkening;
-use crate::text::cosmic::text_cut::{CutSuffix, TextCut};
 use crate::text::error::FontLoadError;
 use crate::text::extent::TextExtent;
 use crate::text::family_keys::{FamilyKey, FamilyKeys};
@@ -25,14 +23,16 @@ use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
-use crate::text::hard_lines::{hard_lines, is_hard_break};
-use crate::text::key::{LineAlign, TextShapeKey};
+use crate::text::hard_lines::{first_line, hard_lines, is_hard_break};
+use crate::text::key::{LineAlign, TextShapeKey, WrapBound};
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::request::TextShapeRequest;
+use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::run_placement::RunPlacement;
 use crate::text::subpixel_origin::SubpixelOrigin;
+use crate::text::text_cut::{CutEnd, ELLIPSIS, TextCut};
 use crate::text::wrap::{LineFit, WrapFloor};
 use cosmic_text::{
     Align as CosmicAlign, Attrs, AttrsList, Buffer, BufferLine, CacheKeyFlags, Family, FontSystem,
@@ -42,7 +42,6 @@ use glam::{IVec2, Vec2};
 use skrifa::GlyphId;
 use std::borrow::Cow;
 use std::fmt;
-use std::rc::Rc;
 use std::sync::Arc;
 use tinyvec::ArrayVec;
 
@@ -58,11 +57,10 @@ mod glyph_face;
 mod glyph_ink;
 mod glyph_outline;
 mod glyph_raster;
-mod recycled;
+pub(super) mod recycle_pool;
 mod shape_store;
 pub(super) mod shaped_buffer_cache;
 mod stem_darkening;
-pub(crate) mod text_cut;
 
 const ELLIPSIS_MEMO_SLOTS: usize = 4;
 
@@ -349,7 +347,7 @@ impl CosmicMeasure {
 
     /// The run under `key`, which the caller just shaped or found through a checked lookup.
     pub(super) fn probed_run(&self, key: TextShapeKey) -> ShapedRun<'_> {
-        self.cache.resident(key).run()
+        self.cache.resident(key).shaped.run()
     }
 
     /// The run's unbounded shape, the root every wrap policy reasons from. `floor`
@@ -358,49 +356,61 @@ impl CosmicMeasure {
     pub(super) fn root(&mut self, request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
         let key = request.key;
         debug_assert!(
-            key.max_width().is_none(),
+            key.is_unbounded(),
             "a committed width has no unbounded root to answer with",
         );
         // One lookup for the whole hit path: a resident entry shaped without the floor still owes
         // it to a policy that wants it. The resize-drag path.
         let breaks = &mut self.break_scratch;
         if let Some(entry) = self.cache.hit(key, request.text) {
-            let root = entry.measured.extent.root_mut();
+            let shaped = &mut entry.shaped;
+            let root = shaped.extent.root_mut();
             if floor == WrapFloor::Scan && root.intrinsic_min.is_none() {
-                root.intrinsic_min = Some(breaks.intrinsic_min_width(&entry.shaped.buffer));
+                root.intrinsic_min = Some(breaks.intrinsic_min_width(&shaped.buffer));
             }
-            return *root;
+            return shaped.extent.root();
         }
         self.shape_wrapped(request, floor).root()
     }
 
-    /// The extent this run resolves to at its key's committed width, routed by the key's fit.
-    /// Extent and ink only.
-    pub(super) fn resolve(&mut self, request: TextShapeRequest<'_>) -> TextExtent {
-        let key = request.key;
-        debug_assert!(
-            key.max_width().is_some(),
-            "an unbounded request commits no width to resolve against",
-        );
-        if let Some(entry) = self.cache.hit(key, request.text) {
-            return entry.measured.extent.extent();
-        }
-        match key.fit() {
+    /// The shape this unbounded run takes at `bound`, routed by its fit.
+    pub(super) fn resolve(
+        &mut self,
+        request: TextShapeRequest<'_>,
+        bound: WrapBound,
+    ) -> ResolvedShape {
+        debug_assert!(request.key.is_unbounded(), "a bound shape takes no other");
+        match bound.fit() {
             LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => {
-                self.shape_truncated(request)
+                self.resolve_cut(request, bound)
             }
-            LineFit::Wrap => self.shape_wrapped(request, WrapFloor::Skip).extent(),
+            LineFit::Wrap => {
+                let key = request.key.wrapped(bound);
+                let extent = self.shape(TextShapeRequest { key, ..request });
+                ResolvedShape { key, extent }
+            }
+        }
+    }
+
+    /// The extent of `request`'s shape, resident under its key or shaped into it.
+    fn shape(&mut self, request: TextShapeRequest<'_>) -> TextExtent {
+        let key = request.key;
+        if let Some(entry) = self.cache.hit(key, request.text) {
+            return entry.shaped.extent.extent();
+        }
+        match key.cut() {
+            None => self.shape_wrapped(request, WrapFloor::Skip).extent(),
+            Some(cut) => self.shape_cut(request, cut),
         }
     }
 
     /// Shape `request` into a fresh buffer and file it under its key. The one wrapping shape path.
     fn shape_wrapped(&mut self, request: TextShapeRequest<'_>, floor: WrapFloor) -> CachedExtent {
         let key = request.key;
-        let mut recycled = self.acquire(metrics_of(key), key.max_width());
-        let buffer = recycled.buffer_mut();
+        let mut buffer = self.acquire(metrics_of(key), key.wrap_width());
         // Per-line alignment goes through `set_text`'s `alignment` slot (setting it afterwards
-        // tends to no-op). It needs a finite wrap target, else we pass `None`.
-        let alignment = key.max_width().and_then(|_| cosmic_align(key.line_align()));
+        // tends to no-op). A run with no wrap target has none.
+        let alignment = cosmic_align(key.line_align());
         if let Some(lines) = self.cache.donor_lines(key, request.text) {
             // The metrics `acquire` set mark the buffer for a layout, which would lay the copied
             // lines out a second time: it settles on no lines first.
@@ -434,39 +444,68 @@ impl CosmicMeasure {
             }
         }
         buffer.shape_until_scroll(&mut self.font_system, false);
-        rewrap_lost_text(buffer, &mut self.font_system);
+        rewrap_lost_text(&mut buffer, &mut self.font_system);
 
-        let geometry = ShapedGeometry::of(buffer, floor, &mut self.break_scratch);
-        let ink = self.glyph_ink.ink(buffer, &mut self.font_system, &geometry);
-        let extent = match key.max_width() {
+        let geometry = ShapedGeometry::of(&buffer, floor, &mut self.break_scratch);
+        let ink = self
+            .glyph_ink
+            .ink(&buffer, &mut self.font_system, &geometry);
+        let extent = match key.wrap_width() {
             None => CachedExtent::Root(geometry.root(ink.block)),
             Some(_) => CachedExtent::Bounded(geometry.extent(ink.block)),
         };
-        let measured = Measured {
-            extent,
-            left: geometry.left,
-            line_overhang: ink.line,
-            cut: None,
-        };
-        self.cache.insert(key, recycled.whole(), measured);
+        self.cache.insert(
+            key,
+            ShapedBuffer {
+                buffer,
+                extent,
+                left: geometry.left,
+                line_overhang: ink.line,
+            },
+        );
+        extent
+    }
+
+    /// Shape what `cut` shows of `request` on one natural line with no per-line align, as the
+    /// encoder positions it, and file it under its key.
+    fn shape_cut(&mut self, request: TextShapeRequest<'_>, cut: TextCut) -> TextExtent {
+        let key = request.key;
+        self.truncate_scratch.clear();
+        cut.write_shown(request.text, &mut self.truncate_scratch);
+        let mut buffer = self.acquire(metrics_of(key), None);
+        let family = self.family_of(key);
+        let attrs = attrs_named(family.name(), key.weight(), key.slant());
+        buffer.set_text(
+            self.truncate_scratch.as_str(),
+            &attrs,
+            Shaping::Advanced,
+            None,
+        );
+        buffer.shape_until_scroll(&mut self.font_system, false);
+        let geometry = ShapedGeometry::of(&buffer, WrapFloor::Skip, &mut self.break_scratch);
+        let ink = self
+            .glyph_ink
+            .ink(&buffer, &mut self.font_system, &geometry);
+        let extent = geometry.extent(ink.block);
+        self.cache.insert(
+            key,
+            ShapedBuffer {
+                buffer,
+                extent: CachedExtent::Bounded(extent),
+                left: geometry.left,
+                line_overhang: ink.line,
+            },
+        );
         extent
     }
 
     /// The shaped buffer an encoder paints `request` from, restored from the retained source text
-    /// and `key`'s parameters where it is missing; truncated runs restore their unbounded probe
-    /// first.
+    /// and `key`'s parameters where it is missing.
     pub(super) fn ensure_buffer(&mut self, request: TextShapeRequest<'_>) -> ShapedRun<'_> {
-        match request.key.max_width() {
-            Some(_) => {
-                self.resolve(request);
-            }
-            None => {
-                self.root(request, WrapFloor::Skip);
-            }
-        }
+        self.shape(request);
         self.cache
             .paint(request.key)
-            .expect("restored text buffer did not land under its own TextShapeKey")
+            .expect("the shape was looked up under this key just now")
     }
 
     /// Mark the buffer under `key` painted, where one is resident.
@@ -475,15 +514,13 @@ impl CosmicMeasure {
     }
 
     /// A buffer at `metrics` and `width`, recycled from the pool.
-    fn acquire(&mut self, metrics: Metrics, width: Option<f32>) -> Recycled {
-        let mut recycled = self
+    fn acquire(&mut self, metrics: Metrics, width: Option<f32>) -> Buffer {
+        let mut buffer = self
             .cache
             .take_recycled()
-            .unwrap_or_else(|| Recycled::new(Buffer::new(&mut self.font_system, metrics)));
-        recycled
-            .buffer_mut()
-            .set_metrics_and_size(metrics, width, None);
-        recycled
+            .unwrap_or_else(|| Buffer::new(&mut self.font_system, metrics));
+        buffer.set_metrics_and_size(metrics, width, None);
+        buffer
     }
 
     pub(super) fn hold(&mut self, key: TextShapeKey) {
@@ -521,7 +558,6 @@ impl CosmicMeasure {
             buffer,
             left,
             line_overhang,
-            ..
         } = self.ensure_buffer(request);
 
         out.clear();
@@ -612,48 +648,44 @@ impl CosmicMeasure {
         )
     }
 
-    /// Shapes `text` as a single line truncated to fit `w`. The cached unbounded shape gives
-    /// per-glyph advances, [`cluster_glyph::fitting_prefix`] cuts after the last fully paid-for
-    /// cluster, and the prefix is shaped on one natural line with no per-line align (the encoder
-    /// positions it, so the extent is the glyph width, not `w`). `LineFit::Ellipsis` reserves
-    /// room for a trailing `…`; `LineFit::Clip` cuts flush. `LineFit::EllipsisMiddle` gives the
-    /// prefix half the budget and [`cluster_glyph::fitting_suffix`] the rest, then shapes
-    /// `prefix…suffix` as Pango's `ELLIPSIZE_MIDDLE` places the ellipsis.
+    /// The cut of `request`'s first line that fits `bound`. The cached unbounded shape gives
+    /// per-glyph advances and [`cluster_glyph::fitting_prefix`] cuts after the last fully paid-for
+    /// cluster; the extent is the width of the glyphs shown, not the bound's. `LineFit::Ellipsis`
+    /// reserves room for a trailing `…`; `LineFit::Clip` cuts flush. `LineFit::EllipsisMiddle`
+    /// gives the prefix half the budget and [`cluster_glyph::fitting_suffix`] the rest, as Pango's
+    /// `ELLIPSIZE_MIDDLE` places the ellipsis.
     ///
-    /// The shaped cut is verified against `w` and retires a further cluster until it fits, since
-    /// reshaping changes the shaping context.
+    /// The cut's own shape is verified against the bound and retires a further cluster until it
+    /// fits, since reshaping changes the shaping context. Each is looked up under its [`TextCut`],
+    /// so a width that cuts where another did shapes nothing.
     ///
     /// # Why not `Buffer::set_ellipsize`
     ///
     /// Measured and reverted: about 4.9x slower on `text_shape/resize_drag/frame`, since cosmic
     /// must see the whole string to cut and reshapes all of it at every new width. Here a drag
     /// pays the full-string shape once and reshapes only the short prefix.
-    fn shape_truncated(&mut self, request: TextShapeRequest<'_>) -> TextExtent {
-        let key = request.key;
-        let fit = key.fit();
-        let width = key
-            .max_width()
-            .expect("a truncating fit resolves against a committed width");
-        let unbounded = request.unbounded_version();
+    fn resolve_cut(&mut self, request: TextShapeRequest<'_>, bound: WrapBound) -> ResolvedShape {
+        let TextShapeRequest {
+            text,
+            key: root_key,
+        } = request;
+        let (fit, width) = (bound.fit(), bound.width());
         // Residency and the measure from one lookup; this is the resize-drag path.
-        let root = self.root(unbounded, WrapFloor::Skip);
-        let family = self.family_of(key);
-        let attrs = attrs_named(family.name(), key.weight(), key.slant());
+        let root = self.root(request, WrapFloor::Skip);
+        debug_assert!(
+            !fit.resolves_to_unbounded(&root, width),
+            "a run that fits whole keeps its unbounded shape, as `TextWrap::commit` decides"
+        );
         // Reserve the ellipsis width only when one will be appended; resolved before borrowing the
         // probe, since shaping "…" needs `&mut self`.
         let mut append_ellipsis = false;
         let avail = if matches!(fit, LineFit::Ellipsis | LineFit::EllipsisMiddle) {
-            let ellipsis_w = self.ellipsis_advance(key);
+            let ellipsis_w = self.ellipsis_advance(root_key);
             append_ellipsis = ellipsis_w <= width;
             (width - ellipsis_w).max(0.0)
         } else {
             width
         };
-        let probe_key = unbounded.key;
-        debug_assert!(
-            !fit.resolves_to_unbounded(&root, width),
-            "a run that fits whole keeps its unbounded shape, as `TextWrap::commit` decides"
-        );
         // The cut spends advances from the whole run's shaping, but the prefix reshapes
         // in its own context (a joining script's last letter takes a wider final form). So
         // verify and retire one more cluster while it overruns; `max_end` guarantees
@@ -661,7 +693,7 @@ impl CosmicMeasure {
         self.cut_glyphs.clear();
         if let Some(run) = self
             .cache
-            .resident(probe_key)
+            .resident(root_key)
             .shaped
             .buffer
             .layout_runs()
@@ -678,14 +710,10 @@ impl CosmicMeasure {
         // Without room for the marker a middle cut has nothing to join its ends with, so it
         // clips flush like the trailing one.
         let middle = append_ellipsis && matches!(fit, LineFit::EllipsisMiddle);
-        // The probe's first run is the line a truncating fit keeps, so a middle cut's suffix
-        // ends where that line does, not at the end of the text.
-        let line_end = self.cut_glyphs.iter().map(|g| g.end).max().unwrap_or(0);
+        let line_end = first_line(text).len();
         let mut max_end = usize::MAX;
         let mut min_start = 0;
-        // Taken once a cut has to be shaped.
-        let mut recycled = None;
-        let (shaped, measured) = loop {
+        loop {
             let glyphs = &mut self.cut_glyphs;
             let (cut, tail) = if middle {
                 let cut = cluster_glyph::fitting_prefix(glyphs, avail * 0.5, max_end);
@@ -702,55 +730,24 @@ impl CosmicMeasure {
             } else {
                 (cluster_glyph::fitting_prefix(glyphs, avail, max_end), None)
             };
-            self.truncate_scratch.clear();
-            let prefix = request.text[..cut].trim_end();
-            self.truncate_scratch.push_str(prefix);
-            if append_ellipsis {
-                self.truncate_scratch.push('…');
-            }
-            let kept = tail.map_or("", |tail| request.text[tail..line_end].trim_start());
-            let suffix = (!kept.is_empty()).then(|| CutSuffix {
-                buf_start: self.truncate_scratch.len(),
-                src_start: line_end - kept.len(),
-                len: kept.len(),
+            let suffix_len = tail.map_or(0, |tail| text[tail..line_end].trim_start().len());
+            let key = root_key.cut_to(TextCut {
+                prefix_end: byte_offset(text[..cut].trim_end().len()),
+                end: if !append_ellipsis {
+                    CutEnd::Flush
+                } else if suffix_len == 0 {
+                    CutEnd::Ellipsis
+                } else {
+                    CutEnd::Joined {
+                        suffix_start: byte_offset(line_end - suffix_len),
+                    }
+                },
             });
-            self.truncate_scratch.push_str(kept);
-            let text_cut = TextCut {
-                prefix_end: prefix.len(),
-                suffix,
-            };
+            let extent = self.shape(TextShapeRequest { text, key });
             let is_last = cut == 0 && tail.is_none();
-            // A neighboring width usually cuts at the same place.
-            if let Some(last) = self.cache.last_cut(probe_key)
-                && last.is_cut(request.text, text_cut, &self.truncate_scratch)
-                && (is_last || last.measured.extent.extent().size.w <= width)
-            {
-                break (Rc::clone(&last.shaped), last.measured);
+            if is_last || extent.size.w <= width {
+                return ResolvedShape { key, extent };
             }
-            let mut fresh = match recycled.take() {
-                Some(fresh) => fresh,
-                None => self.acquire(metrics_of(key), None),
-            };
-            let buffer = fresh.buffer_mut();
-            buffer.set_text(
-                self.truncate_scratch.as_str(),
-                &attrs,
-                Shaping::Advanced,
-                None,
-            );
-            buffer.shape_until_scroll(&mut self.font_system, false);
-            let geometry = ShapedGeometry::of(buffer, WrapFloor::Skip, &mut self.break_scratch);
-            if is_last || geometry.size.w <= width {
-                let ink = self.glyph_ink.ink(buffer, &mut self.font_system, &geometry);
-                let measured = Measured {
-                    extent: CachedExtent::Bounded(geometry.extent(ink.block)),
-                    left: geometry.left,
-                    line_overhang: ink.line,
-                    cut: Some(text_cut),
-                };
-                break (fresh.cut_from(request.text), measured);
-            }
-            recycled = Some(fresh);
             let glyphs = &self.cut_glyphs;
             match tail {
                 Some(tail)
@@ -762,18 +759,10 @@ impl CosmicMeasure {
                 }
                 _ => max_end = cut,
             }
-        };
-
-        // A shape a neighbor held was found on a later round.
-        if let Some(recycled) = recycled {
-            self.cache.recycle(recycled);
         }
-        let extent = measured.extent.extent();
-        self.cache.insert_cut(probe_key, key, shaped, measured);
-        extent
     }
 
-    /// Memoized trailing advance of "…". Only the opening budget: [`Self::shape_truncated`]
+    /// Memoized trailing advance of "…". Only the opening budget: [`Self::resolve_cut`]
     /// verifies the result, so an imprecise value costs retries, never correctness.
     fn ellipsis_advance(&mut self, key: TextShapeKey) -> f32 {
         let face = key.face();
@@ -782,12 +771,11 @@ impl CosmicMeasure {
         }
         let family = self.family_of(key);
         let attrs = attrs_named(family.name(), key.weight(), key.slant());
-        let mut recycled = self.acquire(metrics_of(key), None);
-        let buffer = recycled.buffer_mut();
-        buffer.set_text("…", &attrs, Shaping::Advanced, None);
+        let mut buffer = self.acquire(metrics_of(key), None);
+        buffer.set_text(ELLIPSIS, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.font_system, false);
-        let advance = first_line_right(buffer);
-        self.cache.recycle(recycled);
+        let advance = first_line_right(&buffer);
+        self.cache.recycle(buffer);
         self.cache
             .counters
             .edit(|counts| counts.ellipsis_misses += 1);
@@ -807,6 +795,10 @@ impl fmt::Debug for CosmicMeasure {
             .field("frame", &self.cache.frame())
             .finish_non_exhaustive()
     }
+}
+
+fn byte_offset(byte: usize) -> u32 {
+    u32::try_from(byte).expect("a shaped line is under 4 GiB")
 }
 
 /// The first of a loaded file's family `names` that `named` admits, skipping names that do not
@@ -911,19 +903,23 @@ pub(crate) mod test_internals {
         }
 
         pub fn measure(&mut self, text: &str, shape: TestShape) -> TestMeasure {
-            let request = shape.request_in(&self.families, text, LineFit::Wrap);
-            self.measure_with_fit_key(request)
+            let request = shape.unbounded_request_in(&self.families, text);
+            self.measure_bound(request, shape.bound(LineFit::Wrap))
         }
 
-        fn measure_with_fit_key(&mut self, request: TextShapeRequest<'_>) -> TestMeasure {
-            let key = request.key;
-            match key.max_width() {
-                Some(_) => TestMeasure {
-                    size: self.resolve(request).size,
-                    key: Some(key),
-                    intrinsic_min: None,
-                },
-                None => TestMeasure::new(self.root(request, WrapFloor::Scan), key),
+        fn measure_bound(
+            &mut self,
+            request: TextShapeRequest<'_>,
+            bound: Option<WrapBound>,
+        ) -> TestMeasure {
+            let Some(bound) = bound else {
+                return TestMeasure::new(self.root(request, WrapFloor::Scan), request.key);
+            };
+            let ResolvedShape { key, extent } = self.resolve(request, bound);
+            TestMeasure {
+                size: extent.size,
+                key: Some(key),
+                intrinsic_min: None,
             }
         }
 
@@ -942,7 +938,7 @@ pub(crate) mod test_internals {
                 "measure the unbounded probe first",
             );
             let Some(width) = shape.max_width else {
-                return self.measure_with_fit_key(unbounded);
+                return self.measure_bound(unbounded, None);
             };
             let wrap = match fit {
                 LineFit::Clip => TextWrap::Truncate,
@@ -953,8 +949,8 @@ pub(crate) mod test_internals {
             match wrap.commit(Some(width), shape.halign, || {
                 self.root(unbounded, WrapFloor::Skip)
             }) {
-                WrapCommit::Root { .. } => self.measure_with_fit_key(unbounded),
-                WrapCommit::Bound(bound) => self.measure_with_fit_key(unbounded.with_bound(bound)),
+                WrapCommit::Root { .. } => self.measure_bound(unbounded, None),
+                WrapCommit::Bound(bound) => self.measure_bound(unbounded, Some(bound)),
             }
         }
 

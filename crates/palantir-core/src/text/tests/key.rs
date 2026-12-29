@@ -68,16 +68,15 @@ fn cache_key_discriminates_every_shaping_axis() {
     );
 }
 
-/// A run with no key costs no more than one with a key, as the face bits hold the niche: without
-/// it `ShapedText` grows by eight bytes per run. Every hash a text can have is a key's, zero
-/// included.
+/// A run with no key costs no more than one with a key, in the tag of its layout. Every hash a text
+/// can have is a key's, zero included.
 #[test]
 fn an_absent_key_is_free_and_a_key_holds_any_text_hash() {
-    assert_eq!(size_of::<TextShapeKey>(), 24);
+    assert_eq!(size_of::<TextShapeKey>(), 32);
     assert_eq!(
         size_of::<Option<TextShapeKey>>(),
-        24,
-        "the non-zero face bits are what make an absent key cost nothing",
+        32,
+        "the layout's tag holds the absent key",
     );
     for face in [shape(16.0).font, shape(64.0).leading(90.0).font] {
         for raw in [0, 1, u64::MAX].map(ContentHash::from_u64) {
@@ -87,39 +86,62 @@ fn an_absent_key_is_free_and_a_key_holds_any_text_hash() {
     }
 }
 
-/// The lowest weight leaves only its bit 0 for the niche, and each slant and bound leaves it and
-/// the other fields as written. `WrapBound::new` folds the align of a truncating fit to `Auto`.
+/// Each layout of a key leaves its face as written and every other layout unequal: a wrap by its
+/// width and align, a cut by what it shows. A cut has no align and no width.
 #[test]
-fn the_face_bits_keep_every_field_at_the_lowest_weight() {
-    let lowest = FontWeight::new(1);
-    let haligns = [
-        (HAlign::Auto, LineAlign::Auto),
-        (HAlign::Left, LineAlign::Left),
-        (HAlign::Center, LineAlign::Center),
-        (HAlign::Right, LineAlign::Right),
-    ];
-    let fits = [
-        (LineFit::Wrap, true),
-        (LineFit::Clip, false),
-        (LineFit::Ellipsis, false),
-        (LineFit::EllipsisMiddle, false),
-    ];
+fn a_key_names_its_face_and_one_layout() {
+    let wrap = |width, halign| WrapBound::new(width, halign, LineFit::Wrap);
+    let cut = |prefix_end, end| TextCut { prefix_end, end };
     for slant in [FontSlant::Normal, FontSlant::Italic] {
-        let font = keyed(shape(16.0).weight(lowest).slant(slant).font);
-        let key = TextShapeKey::unbounded(ContentHash::default(), font);
-        assert_eq!(key.weight(), lowest);
-        assert_eq!(key.slant(), slant);
-        assert_eq!(key.line_align(), LineAlign::Auto);
-        assert_eq!(key.fit(), LineFit::Wrap);
-        for (halign, align) in haligns {
-            for (fit, keeps_align) in fits {
-                let bound = key.with_bound(WrapBound::new(100.0, halign, fit));
-                assert_eq!(bound.weight(), lowest);
-                assert_eq!(bound.slant(), slant);
-                assert_eq!(bound.fit(), fit);
-                let want = if keeps_align { align } else { LineAlign::Auto };
-                assert_eq!(bound.line_align(), want);
-                assert_eq!(bound.unbounded_version(), key);
+        for weight in [FontWeight::new(1), FontWeight::new(1000)] {
+            let font = keyed(shape(16.0).weight(weight).slant(slant).font);
+            let root = TextShapeKey::unbounded(ContentHash::default(), font);
+            let keys = [
+                (root, None, LineAlign::Auto),
+                (
+                    root.wrapped(wrap(100.0, HAlign::Auto)),
+                    Some(100.0),
+                    LineAlign::Auto,
+                ),
+                (
+                    root.wrapped(wrap(100.0, HAlign::Left)),
+                    Some(100.0),
+                    LineAlign::Left,
+                ),
+                (
+                    root.wrapped(wrap(100.0, HAlign::Center)),
+                    Some(100.0),
+                    LineAlign::Center,
+                ),
+                (
+                    root.wrapped(wrap(101.0, HAlign::Right)),
+                    Some(101.0),
+                    LineAlign::Right,
+                ),
+                (root.cut_to(cut(3, CutEnd::Flush)), None, LineAlign::Auto),
+                (root.cut_to(cut(3, CutEnd::Ellipsis)), None, LineAlign::Auto),
+                (root.cut_to(cut(4, CutEnd::Ellipsis)), None, LineAlign::Auto),
+                (
+                    root.cut_to(cut(3, CutEnd::Joined { suffix_start: 5 })),
+                    None,
+                    LineAlign::Auto,
+                ),
+                (
+                    root.cut_to(cut(3, CutEnd::Joined { suffix_start: 6 })),
+                    None,
+                    LineAlign::Auto,
+                ),
+            ];
+            for (at, &(key, width, align)) in keys.iter().enumerate() {
+                assert_eq!(key.weight(), weight);
+                assert_eq!(key.slant(), slant);
+                assert_eq!(key.wrap_width(), width);
+                assert_eq!(key.line_align(), align);
+                assert_eq!(key.is_unbounded(), at == 0);
+                assert_eq!(key.cut().is_some(), at >= 5);
+                for (other, _, _) in &keys[at + 1..] {
+                    assert_ne!(key, *other);
+                }
             }
         }
     }
@@ -207,11 +229,15 @@ fn bounded_width_canonicalizes_and_leaves_non_finite_values_unbound() {
     let natural = shaper.measure("hi", base);
     let unbounded = natural.buffer_key();
     assert!(
-        unbounded.max_width().is_none(),
+        unbounded.wrap_width().is_none(),
         "None is the unbounded form",
     );
     let zero = shaper.measure("hi", base.width(0.0)).buffer_key();
-    assert_eq!(zero.max_width(), Some(0.0), "zero is a valid bounded width");
+    assert_eq!(
+        zero.wrap_width(),
+        Some(0.0),
+        "zero is a valid bounded width"
+    );
     // Negative widths (over-constrained layouts) clamp to the zero-width key.
     let negative = shaper.measure("hi", base.width(-1.0)).buffer_key();
     assert_eq!(negative, zero);
@@ -503,16 +529,17 @@ fn a_hit_is_verified_against_the_bytes() {
         .fitted
         .buffer_key();
     let before = c.cache_counts();
-    c.resolve(TextShapeRequest { text: long, key });
+    c.ensure_buffer(TextShapeRequest { text: long, key });
     let genuine = c.cache_counts() - before;
     assert_eq!(
         (genuine.hits, genuine.collisions),
         (1, 0),
-        "the cut compares its source"
+        "the cut compares what it shows of its text"
     );
     let other = "another label too long for its slot";
-    let extent = c.resolve(TextShapeRequest { text: other, key });
-    assert!((c.cache_counts() - before).collisions >= 1);
-    let fresh = CosmicMeasure::default().measure_truncated(other, narrow, LineFit::Ellipsis);
-    assert_eq!(extent.size, fresh.size);
+    c.ensure_buffer(TextShapeRequest { text: other, key });
+    assert_eq!((c.cache_counts() - before).collisions, 1);
+    let cut = key.cut().unwrap();
+    assert!(cut.shows(&shaped_text(&c, key), other));
+    assert!(!cut.shows(&shaped_text(&c, key), long));
 }

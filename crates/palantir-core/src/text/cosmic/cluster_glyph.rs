@@ -1,6 +1,6 @@
 //! One shaped glyph as the truncation cut reads it, and the prefix and suffix scans that spend a
 //! width budget over them. The cut runs against the cached unbounded shape, not a reshape per
-//! width; [`CosmicMeasure::shape_truncated`](crate::text::cosmic::CosmicMeasure::shape_truncated)
+//! width; [`CosmicMeasure::resolve_cut`](crate::text::cosmic::CosmicMeasure::resolve_cut)
 //! records why cosmic's `set_ellipsize` was reverted.
 
 use std::ops::Range;
@@ -19,7 +19,7 @@ pub(crate) struct ClusterGlyph {
 ///
 /// The result is strictly below `max_end`, so feeding back the previous answer retires a cluster
 /// and the back-off in
-/// [`CosmicMeasure::shape_truncated`](crate::text::cosmic::CosmicMeasure::shape_truncated)
+/// [`CosmicMeasure::resolve_cut`](crate::text::cosmic::CosmicMeasure::resolve_cut)
 /// terminates.
 ///
 /// Glyphs arrive in visual order; summing advances in logical order makes `text[..cut]` the
@@ -56,7 +56,7 @@ pub(crate) fn fitting_prefix(glyphs: &mut [ClusterGlyph], avail: f32, max_end: u
 /// [`fitting_prefix`] leaves them.
 ///
 /// Feeding back the previous answer plus one retires a cluster, so the middle cut's back-off in
-/// [`CosmicMeasure::shape_truncated`](crate::text::cosmic::CosmicMeasure::shape_truncated)
+/// [`CosmicMeasure::resolve_cut`](crate::text::cosmic::CosmicMeasure::resolve_cut)
 /// terminates.
 pub(crate) fn fitting_suffix(
     glyphs: &[ClusterGlyph],

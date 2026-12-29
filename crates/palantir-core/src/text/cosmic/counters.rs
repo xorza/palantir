@@ -16,8 +16,6 @@ pub struct CacheCounts {
     pub shapes: u32,
     /// Of `shapes`, the runs laid out from another key's shaped lines, with no shaping.
     pub(crate) relayouts: u32,
-    /// Cuts filed with the shape a neighboring width's cut made, with no shaping.
-    pub(crate) shared_cuts: u32,
     /// Lookups answered from the cache, layout-side and render-side.
     pub(crate) hits: u32,
     /// Entries demoted to the probation window because their reuse slot moved to a different key.
@@ -43,7 +41,6 @@ mod suite_internals {
             Self {
                 shapes: self.shapes - before.shapes,
                 relayouts: self.relayouts - before.relayouts,
-                shared_cuts: self.shared_cuts - before.shared_cuts,
                 hits: self.hits - before.hits,
                 supersedes: self.supersedes - before.supersedes,
                 expiries: self.expiries - before.expiries,

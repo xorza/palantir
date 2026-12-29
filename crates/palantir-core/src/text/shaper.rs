@@ -7,14 +7,14 @@ use std::rc::Rc;
 use crate::primitives::geometry::size::Size;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::error::FontLoadError;
-use crate::text::extent::TextExtent;
 use crate::text::family_keys::FamilyKeys;
 use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
 use crate::text::glyphs::TextGlyphs;
-use crate::text::key::TextShapeKey;
+use crate::text::key::{TextShapeKey, WrapBound};
 use crate::text::probe::{ProbedShape, TextProbe};
 use crate::text::request::TextShapeRequest;
+use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::run::TextRun;
 use crate::text::wrap::{WrapCommit, WrapFloor};
@@ -90,7 +90,11 @@ impl ShaperInner {
         self.cosmic.root(request, floor)
     }
 
-    pub(super) fn resolve(&mut self, request: TextShapeRequest<'_>) -> TextExtent {
+    pub(super) fn resolve(
+        &mut self,
+        request: TextShapeRequest<'_>,
+        bound: WrapBound,
+    ) -> ResolvedShape {
         self.tally_dispatch();
         #[cfg(feature = "internals")]
         #[expect(
@@ -98,9 +102,12 @@ impl ShaperInner {
             reason = "a gated statement names the path inline instead of a cfg'd import"
         )]
         if self.mono {
-            return crate::text::mono::resolve(request);
+            return ResolvedShape {
+                key: request.key,
+                extent: crate::text::mono::resolve(request, bound),
+            };
         }
-        self.cosmic.resolve(request)
+        self.cosmic.resolve(request, bound)
     }
 
     /// Runs `body` where measuring shapes buffers.
@@ -228,10 +235,10 @@ impl TextShaper {
                 key: Some(unbounded.key),
             },
             WrapCommit::Bound(bound) => {
-                let bound = unbounded.with_bound(bound);
+                let ResolvedShape { key, extent } = inner.resolve(unbounded, bound);
                 ProbedShape {
-                    size: inner.resolve(bound).size,
-                    key: Some(bound.key),
+                    size: extent.size,
+                    key: Some(key),
                 }
             }
         };
@@ -247,10 +254,10 @@ impl TextShaper {
         self.shared.inner.borrow_mut().root(request, floor)
     }
 
-    /// The extent at the width its key commits, the bounded half of [`Self::root`].
+    /// The unbounded `request`'s shape at `bound`, the bounded half of [`Self::root`].
     #[doc(hidden)]
-    pub fn resolve(&self, request: TextShapeRequest<'_>) -> TextExtent {
-        self.shared.inner.borrow_mut().resolve(request)
+    pub fn resolve(&self, request: TextShapeRequest<'_>, bound: WrapBound) -> ResolvedShape {
+        self.shared.inner.borrow_mut().resolve(request, bound)
     }
 
     /// A reuse row begins to answer through `key`, which pairs with one [`Self::supersede`] or
@@ -325,6 +332,10 @@ pub(crate) mod internals {
     use super::*;
 
     impl TextShaper {
+        pub fn measure_calls(&self) -> u64 {
+            self.shared.inner.borrow().measure_calls
+        }
+
         /// Deterministic mono shaper for tests and headless tools: every glyph is
         /// `font_size * 0.5` wide. Only measurement is mono; font loading, family resolution and
         /// [`Self::glyphs`] are real.
@@ -353,6 +364,7 @@ pub(crate) mod suite_internals {
     use super::*;
     use crate::primitives::layout::align::Align;
     use crate::text::cosmic::counters::CacheCounts;
+    use crate::text::extent::TextExtent;
     use crate::text::probe::Caret;
     use crate::text::request::suite_internals::TestShape;
     use crate::text::shaped_text::ShapedText;
@@ -416,10 +428,6 @@ pub(crate) mod suite_internals {
 
         pub fn cache_counts(&self) -> CacheCounts {
             self.shared.inner.borrow().cosmic.cache_counts()
-        }
-
-        pub fn measure_calls(&self) -> u64 {
-            self.shared.inner.borrow().measure_calls
         }
 
         pub fn has_cosmic_buffer(&self, key: TextShapeKey) -> bool {

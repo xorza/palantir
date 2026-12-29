@@ -2,7 +2,7 @@
 //! sit, so a hit, a caret and a selection agree.
 
 use crate::text::text_pos::{TextAffinity, TextPos};
-use cosmic_text::{Buffer, LayoutRun};
+use cosmic_text::{Buffer, LayoutGlyph, LayoutRun};
 use std::iter;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
@@ -96,7 +96,7 @@ impl<'b> TextRow<'b> {
         let index = index.max(self.start.byte);
         let mut leading = None;
         let mut trailing: Option<PlacedGrapheme> = None;
-        for_each_grapheme(&self.run, |grapheme| {
+        for grapheme in graphemes(&self.run) {
             let start = grapheme.bytes.start;
             if start == index {
                 leading.get_or_insert_with(|| grapheme.leading_x());
@@ -107,7 +107,7 @@ impl<'b> TextRow<'b> {
             {
                 trailing = Some(grapheme);
             }
-        });
+        }
         let trailing = trailing.map(|grapheme| grapheme.trailing_x());
         match affinity {
             TextAffinity::Upstream => trailing.or(leading),
@@ -123,14 +123,14 @@ impl<'b> TextRow<'b> {
         let mut left = f32::INFINITY;
         let mut right = f32::NEG_INFINITY;
         let mut nearest: Option<(f32, PlacedGrapheme)> = None;
-        for_each_grapheme(&self.run, |grapheme| {
+        for grapheme in graphemes(&self.run) {
             left = left.min(grapheme.x);
             right = right.max(grapheme.x + grapheme.width);
             let distance = grapheme.distance(x);
             if nearest.as_ref().is_none_or(|(least, _)| distance < *least) {
                 nearest = Some((distance, grapheme));
             }
-        });
+        }
         let Some((_, grapheme)) = nearest else {
             return self.start;
         };
@@ -179,50 +179,105 @@ pub(super) fn extent(run: &LayoutRun<'_>) -> Range<f32> {
     first.x.min(last.x)..(first.x + first.w).max(last.x + last.w)
 }
 
-/// Visits the graphemes of `run` in the order it draws their clusters. The glyphs of one cluster
-/// share their bytes, and no caret stands between them, so they are one box, whose width its
-/// graphemes share in reading order, from the edge its direction starts on: an RTL cluster's first
-/// grapheme sits at its right edge.
-pub(super) fn for_each_grapheme(run: &LayoutRun<'_>, mut visit: impl FnMut(PlacedGrapheme)) {
-    let mut glyphs = run.glyphs.iter().peekable();
-    while let Some(first) = glyphs.next() {
-        let (mut x, mut width) = (first.x, first.w);
-        while let Some(next) =
-            glyphs.next_if(|next| next.start == first.start && next.end == first.end)
-        {
-            let right = (x + width).max(next.x + next.w);
-            x = x.min(next.x);
-            width = right - x;
-        }
-        let rtl = first.level.is_rtl();
-        let cluster = &run.text[first.start..first.end];
-        // One `char` is one grapheme, the usual cluster: no segmenter to build.
-        let mut chars = cluster.chars();
-        if chars.next().is_some() && chars.next().is_none() {
-            visit(PlacedGrapheme {
-                bytes: first.start..first.end,
+/// The graphemes of `run` in the order it draws their clusters. The glyphs of one cluster share
+/// their bytes, and no caret stands between them, so they are one box, whose width its graphemes
+/// share in reading order, from the edge its direction starts on: an RTL cluster's first grapheme
+/// sits at its right edge.
+pub(super) const fn graphemes<'r>(run: &'r LayoutRun<'_>) -> Graphemes<'r> {
+    Graphemes {
+        text: run.text,
+        glyphs: run.glyphs,
+        cluster: None,
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Graphemes<'r> {
+    text: &'r str,
+    glyphs: &'r [LayoutGlyph],
+    /// The cluster of several graphemes being handed out.
+    cluster: Option<Cluster>,
+}
+
+/// A cluster's graphemes still to hand out, `rest` of its hard line's bytes, the next one its
+/// `index`th. It holds no segmenter, which starts anew at any grapheme's start: this state is in
+/// the loop of every caller, and a text of one `char` a cluster never needs it.
+#[derive(Debug)]
+struct Cluster {
+    rest: Range<usize>,
+    index: usize,
+    x: f32,
+    width: f32,
+    share: f32,
+    rtl: bool,
+}
+
+impl Iterator for Graphemes<'_> {
+    type Item = PlacedGrapheme;
+
+    #[inline]
+    fn next(&mut self) -> Option<PlacedGrapheme> {
+        loop {
+            if let Some(cluster) = &mut self.cluster {
+                if let Some(grapheme) = cluster.next(self.text) {
+                    return Some(grapheme);
+                }
+                self.cluster = None;
+            }
+            let (first, mut glyphs) = self.glyphs.split_first()?;
+            let (mut x, mut width) = (first.x, first.w);
+            while let [next, after @ ..] = glyphs
+                && next.start == first.start
+                && next.end == first.end
+            {
+                let right = (x + width).max(next.x + next.w);
+                x = x.min(next.x);
+                width = right - x;
+                glyphs = after;
+            }
+            self.glyphs = glyphs;
+            let bytes = first.start..first.end;
+            let rtl = first.level.is_rtl();
+            // One `char` is one grapheme, the usual cluster: no segmenter to build.
+            let mut chars = self.text[bytes.clone()].chars();
+            if chars.next().is_some() && chars.next().is_none() {
+                return Some(PlacedGrapheme {
+                    bytes,
+                    x,
+                    width,
+                    rtl,
+                });
+            }
+            let count = self.text[bytes.clone()].graphemes(true).count().max(1);
+            self.cluster = Some(Cluster {
+                rest: bytes,
+                index: 0,
                 x,
                 width,
-                rtl,
-            });
-            continue;
-        }
-        let count = cluster.graphemes(true).count().max(1);
-        let share = width / count as f32;
-        for (k, (at, grapheme)) in cluster.grapheme_indices(true).enumerate() {
-            let step = k as f32 * share;
-            let start = first.start + at;
-            visit(PlacedGrapheme {
-                bytes: start..start + grapheme.len(),
-                x: if rtl {
-                    x + width - step - share
-                } else {
-                    x + step
-                },
-                width: share,
+                share: width / count as f32,
                 rtl,
             });
         }
+    }
+}
+
+impl Cluster {
+    fn next(&mut self, text: &str) -> Option<PlacedGrapheme> {
+        let start = self.rest.start;
+        let len = text[self.rest.clone()].graphemes(true).next()?.len();
+        let step = self.index as f32 * self.share;
+        self.rest.start += len;
+        self.index += 1;
+        Some(PlacedGrapheme {
+            bytes: start..start + len,
+            x: if self.rtl {
+                self.x + self.width - step - self.share
+            } else {
+                self.x + step
+            },
+            width: self.share,
+            rtl: self.rtl,
+        })
     }
 }
 
@@ -326,6 +381,42 @@ mod tests {
                     TextPos::upstream(6),
                 ]
             );
+        });
+    }
+
+    /// A cluster's graphemes are those of its text from the first on, though each is found from the
+    /// end of the one before: flags, which pair by their count from the start, an emoji joined of
+    /// three, a Devanagari conjunct, a Hangul syllable of jamo, a combining mark and a line break.
+    /// They share its 12 px alike.
+    #[test]
+    fn a_cluster_is_cut_where_its_whole_text_is() {
+        let text = "\u{1f1fa}\u{1f1e6}\u{1f1ef}\u{1f1f5}\u{1f1fa}\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}\
+                    \u{915}\u{94d}\u{937}\u{93f}\u{1112}\u{1161}\u{11ab}e\u{301}\r\nx";
+        // Two flags, half a flag, the family, the conjunct, the syllable, é, the break and x.
+        let ends = [8, 16, 20, 38, 50, 59, 62, 64, 65];
+        with_cluster("x", 0..1, &[(0.0, 12.0)], |row| {
+            let glyphs = [LayoutGlyph {
+                end: text.len(),
+                ..row.run.glyphs[0].clone()
+            }];
+            let run = LayoutRun {
+                text,
+                glyphs: &glyphs,
+                ..row.run
+            };
+            let share = 12.0 / 9.0;
+            let mut start = 0;
+            let want: Vec<_> = (0..9)
+                .map(|k| {
+                    let bytes = start..ends[k];
+                    start = ends[k];
+                    (bytes, k as f32 * share, share)
+                })
+                .collect();
+            let got: Vec<_> = text_row::graphemes(&run)
+                .map(|grapheme| (grapheme.bytes, grapheme.x, grapheme.width))
+                .collect();
+            assert_eq!(got, want);
         });
     }
 

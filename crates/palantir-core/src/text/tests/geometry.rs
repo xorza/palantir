@@ -251,6 +251,35 @@ fn selection_rects_match_cosmic_highlight_spans() {
     }
 }
 
+/// A selection reports from the block's left edge as the carets do, though an aligned line lies
+/// further right in its buffer: 100 px less the width of `hi`, or half of that.
+#[test]
+fn a_selection_of_an_aligned_line_starts_at_the_block() {
+    let m = TextShaper::new();
+    for (halign, share) in [
+        (HAlign::Left, 0.0),
+        (HAlign::Center, 0.5),
+        (HAlign::Right, 1.0),
+    ] {
+        let mut rects = Vec::new();
+        m.probe_layout("hi", ui_shape(16.0).width(100.0).halign(halign), |layout| {
+            let run = layout
+                .buffer_for_test()
+                .unwrap()
+                .layout_runs()
+                .next()
+                .unwrap();
+            let glyphs_w: f32 = run.glyphs.iter().map(|glyph| glyph.w).sum();
+            assert_eq!(run.glyphs[0].x, (100.0 - glyphs_w) * share, "{halign:?}");
+            layout.selection_rects(0..2, &mut rects);
+            let ends = [0, 2].map(|at| layout.caret_at(at).x);
+            assert_eq!(rects.len(), 1, "{halign:?}");
+            assert_eq!(rects[0].min.x, 0.0, "{halign:?}");
+            assert_eq!([rects[0].min.x, rects[0].max().x], ends, "{halign:?}");
+        });
+    }
+}
+
 /// A selection inside one glyph of several graphemes splits the glyph in reading order, as the
 /// carets inside it fall: from the right edge for a right-to-left glyph. No test face shapes an
 /// RTL ligature, so the glyph is lam-alef's two Arabic glyphs merged into one over both
@@ -288,12 +317,10 @@ fn a_selection_inside_an_rtl_ligature_follows_its_carets() {
         for (bytes, want) in [(0..2, (half, w)), (2..4, (0.0, half))] {
             let selection =
                 cosmic_text::Cursor::new(0, bytes.start)..cosmic_text::Cursor::new(0, bytes.end);
-            let mut spans = Vec::new();
-            probe::run_selection_rects(&ligature, &selection, &mut |rect: Rect| {
-                spans.push((rect.min.x, rect.max().x));
-            });
-            assert_eq!(spans.len(), 1, "{bytes:?}: one rect");
-            assert_eq!(spans.first(), Some(&want), "{bytes:?}");
+            let mut rects = Vec::new();
+            probe::run_selection_rects(&ligature, &selection, &mut rects);
+            let spans: Vec<_> = rects.iter().map(|r| (r.min.x, r.max().x)).collect();
+            assert_eq!(spans, [want], "{bytes:?}");
         }
     });
 }

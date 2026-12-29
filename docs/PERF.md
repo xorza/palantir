@@ -454,23 +454,32 @@ do not compare.
 
 ## Decisions
 
-- **A tree whose shape held rolls up only what changed** (2026-12-29, board, ABBA, as are the three
+- **A tree whose shape held rolls up only what changed** (2026-12-29, board, ABBA, as are the four
   below): the changed nodes and the nodes above them, in one reverse walk (`RollupChange`).
   `atomic/record/cpu/partial` 105.0 to 98.9 µs, `scrolling` 105.4 to 99.4 µs, `frame` the same;
   `integration/damage/cpu/single_button_change` 349 to 333 µs.
 - **The cascade writes a node's paint rows into the arena itself**, over the old ones while their
-  count holds, with no scratch between: `atomic/cascade/cpu/transform` 35.3 to 25.1 µs,
-  `integration/frame/cpu/scrolling` 195.8 to 184.8 µs.
-- **The widths that cut a label alike share one shaped buffer** (`Rc<ShapedBuffer>`), found through
-  the last cut of the whole text: `atomic/text_shape/cpu/resize_drag/frame` 23.0 to 4.0 µs. A text
-  shaped whole pays for the shared pointer: `reuse_layer/single_line_dispatch` 5.68 to 5.89 µs,
-  `wrap_dispatch` 10.94 to 11.40 µs.
+  count holds, through an enum of the two ways, append and patch: `atomic/cascade/cpu/transform`
+  35.3 to 34.0 µs, `paint_only` 685 to 651 ns, `full_rebuild` 36.0 to 36.9 µs. Refused, for code a
+  person follows from top to bottom: a closure for the store, so each way compiles apart
+  (`transform` 25.1 µs, `integration/frame/cpu/scrolling` 184.8 µs of 195.8); rows appended to the
+  arena's end and copied back, slower than either.
+- **A cut label's shape is keyed by what it shows** (`TextCut`), not by the width that came to it, so
+  every width and fit that cut alike are one buffer, one encoded run and no damage:
+  `atomic/text_shape/cpu/resize_drag/frame` 23.0 to 3.8 µs. The key grows from 24 to 32 bytes.
+  Refused: a shared pointer to the buffer in an entry for each width, which has no owner, and beside
+  which the key takes 3 to 23 % less over `reuse_layer/*`; the key of the width that cut alike before, which made a key
+  depend on the frames before it.
+- **The graphemes of a row are an iterator its callers loop over**, its state a cluster's remaining
+  bytes. Refused, for code a person follows from top to bottom: a callback for each grapheme, with
+  which `atomic/text_shape/cpu/probe/single_line` takes 1.38 µs, not 1.65 (1.77 before the row
+  extent); a segmenter in the iterator's state, 1.85 µs.
 - **The encoded glyph cache looks a key up once an insert and keeps text as bytes**:
   `atomic/encoded_cache/cpu/churn/8x12` 1.34 to 1.07 µs, `steady/512` 389 to 395 ns.
 - **Those and the text probe's row extent together** (2026-12-29, board, ABBA),
-  `integration/frame/cpu/*`: `scrolling` −7.8 %, `alternating` −5.9 %, `hovering` −4.5 %, `resizing`
-  −3.9 %, `partial` −3.7 %, `theming` −1.7 %, `typing` +0.1 %, `cached` +1.5 %, which is within what
-  code placement moves between two binaries.
+  `integration/frame/cpu/*`: `hovering` −4.8 %, `partial` −3.9 %, `scrolling` −3.3 %, `alternating`
+  −3.2 %, `resizing` −0.1 %, `theming` +0.1 %, `cached` +0.7 %, `typing` +0.8 %, the last four within
+  what code placement moves between two binaries.
 - **Large opaque fills draw their cores without blending** (2026-12-28, apple, one binary, forward
   and back). An unclipped solid box of full alpha of 65536 px² or more draws its template's interior
   through a pipeline with no blend, then its rim blended, in paint order (`QuadDraw::Core`), on the

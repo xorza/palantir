@@ -159,7 +159,7 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
         key.line_align(),
     );
     assert!(
-        key.max_width().is_some(),
+        key.wrap_width().is_some(),
         "rendered buffer must have a finite wrap target so cosmic per-line align fires",
     );
 }
@@ -250,7 +250,7 @@ fn placeholder_per_line_aligns_under_wrap() {
         "placeholder buffer must carry the user's halign in its cache key",
     );
     assert!(
-        key.max_width().is_some(),
+        key.wrap_width().is_some(),
         "placeholder buffer must have a finite wrap target so cosmic per-line align fires",
     );
 }

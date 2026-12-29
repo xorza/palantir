@@ -236,7 +236,7 @@ fn after_children(tree: &Tree, cascade: &PlaneCascade, entry: &BackdropEntry) ->
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::cascade::internals::OwnedPaint;
-    use crate::cascade::paint_rect::PaintRectCtx;
+    use crate::cascade::paint_rect::{PaintRectCtx, Rows};
     use crate::cascade::plane_cascade::PlaneCascade;
     use crate::common::content_hash::ContentHash;
     use crate::common::hash::Hasher;
@@ -289,7 +289,7 @@ pub(crate) mod internals {
                 has_children: true,
                 invisible: false,
             }
-            .compute_paint_rect(|row| unclipped.push(row));
+            .compute_paint_rect(Rows::Append(&mut unclipped));
             assert_eq!(
                 unclipped.len(),
                 span.len as usize,

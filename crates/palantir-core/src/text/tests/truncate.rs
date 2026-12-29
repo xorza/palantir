@@ -8,14 +8,14 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
 
     // `capped_w` is the run's Inter width once cut to the 20 px bound. Ellipsis is narrower than
     // Truncate because its "…" must fit inside the same bound.
-    for (ordinal, wrap, capped_w) in [
-        (0u16, TextWrap::Truncate, 17.0),
-        (1, TextWrap::Ellipsis, 14.0),
+    for (ordinal, wrap, capped_w, end) in [
+        (0u16, TextWrap::Truncate, 17.0, CutEnd::Flush),
+        (1, TextWrap::Ellipsis, 14.0, CutEnd::Ellipsis),
     ] {
         let run_slot = slot_at(widget_id, ordinal);
-        let fit = wrap.line_fit().unwrap();
         let natural = text.shape_run(run_slot, "ok", fitting.unbounded(), wrap);
         let calls = text.shaper().measure_calls();
+        let resident = text.shaper().cosmic_cache_len();
 
         let fitted = text.shape_run(run_slot, "ok", fitting, wrap);
         assert_eq!(
@@ -29,28 +29,26 @@ fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
             calls,
             "a fitting {wrap:?} must not dispatch a second shape",
         );
-        let bounded_key = fitting.request("ok", fit).key;
-        assert!(
-            !text.shaper().has_cosmic_buffer(bounded_key),
+        assert_eq!(
+            text.shaper().cosmic_cache_len(),
+            resident,
             "a fitting {wrap:?} must not mint a bounded cache entry",
         );
 
         let truncated = text.shape_run(run_slot, "wider than twenty", fitting.width(20.0), wrap);
-        assert_ne!(
-            truncated.buffer_key(),
-            truncated.buffer_key().unbounded_version()
-        );
-        assert_eq!(truncated.buffer_key().fit(), fit);
+        assert_eq!(truncated.buffer_key().cut().unwrap().end, end);
         assert_eq!(truncated.size.w, capped_w, "{wrap:?} caps inside 20 px");
     }
 
     // A multi-line source collapses to its first line under Clip/Ellipsis, so the unbounded root
     // can't stand in even when its widest line fits.
     let multiline = text.shape_run(slot_at(widget_id, 2), "a\nb", fitting, TextWrap::Ellipsis);
-    let bounded_key = fitting.request("a\nb", LineFit::Ellipsis).key();
     assert_eq!(
-        multiline.buffer_key(),
-        bounded_key,
+        multiline.buffer_key().cut(),
+        Some(TextCut {
+            prefix_end: 1,
+            end: CutEnd::Ellipsis
+        }),
         "multi-line text must resolve through the truncating path",
     );
     // One line at the 16 px leading `fitting` carries; the collapse makes a two-line source
@@ -102,7 +100,14 @@ fn a_truncating_fit_cuts_an_overflowing_label_to_one_fitting_line() {
     );
 
     let mut keys = Vec::new();
-    for fit in [LineFit::Clip, LineFit::Ellipsis, LineFit::EllipsisMiddle] {
+    // "Screenshot 20", "Screenshot 2…" and "Scree….25.png".
+    let cut_at = |prefix_end, end| TextCut { prefix_end, end };
+    let joined = CutEnd::Joined { suffix_start: 30 };
+    for (fit, shown) in [
+        (LineFit::Clip, cut_at(13, CutEnd::Flush)),
+        (LineFit::Ellipsis, cut_at(12, CutEnd::Ellipsis)),
+        (LineFit::EllipsisMiddle, cut_at(5, joined)),
+    ] {
         let cut = c.measure_truncated(long, params, fit);
         assert!(
             cut.size.w <= w,
@@ -119,7 +124,7 @@ fn a_truncating_fit_cuts_an_overflowing_label_to_one_fitting_line() {
             "{fit:?} is a bounded resolve, which has no wrapping floor to \
              report — the floor belongs to the unbounded root",
         );
-        assert_eq!(cut.buffer_key().fit(), fit);
+        assert_eq!(cut.buffer_key().cut(), Some(shown), "{fit:?}");
         assert_eq!(
             cut.buffer_key().text_hash,
             full.buffer_key().text_hash,
@@ -134,19 +139,13 @@ fn a_truncating_fit_cuts_an_overflowing_label_to_one_fitting_line() {
         keys.push(cut.buffer_key());
     }
 
-    // Each fit and wrap bake a different string at one width, so each keys a distinct cache slot.
+    // Each fit and wrap show a different string at one width, so each keys a distinct cache slot.
     let wrapped = c.measure(long, params);
-    assert_eq!(wrapped.buffer_key().fit(), LineFit::Wrap);
+    assert_eq!(wrapped.buffer_key().wrap_width(), Some(120.0));
     keys.push(wrapped.buffer_key());
     for (pos, key) in keys.iter().enumerate() {
         for other in &keys[pos + 1..] {
-            assert_ne!(
-                key,
-                other,
-                "{:?} and {:?} must key distinctly",
-                key.fit(),
-                other.fit()
-            );
+            assert_ne!(key, other);
         }
     }
 }
@@ -586,11 +585,7 @@ fn the_ellipsis_memo_survives_interleaved_faces() {
         }
     }
     let churn = c.cache_counts() - warm;
-    assert_eq!(
-        churn.shapes + churn.shared_cuts,
-        2 * 8,
-        "premise: two faces cut at eight new widths, each asking the memo",
-    );
+    assert_eq!(churn.shapes, 2, "premise: the drag comes to new cuts");
     assert_eq!(
         churn.ellipsis_misses, 0,
         "an interleaved second face must not evict the first",
@@ -680,11 +675,11 @@ fn a_truncating_fit_paints_one_line_even_across_a_newline() {
     );
 }
 
-/// A label at a run of widths measures, shows and places what a measurer with no neighbor to look
-/// at does, though the widths that cut it alike share one shape. `MMMM` at 20 and at 21 px has room
-/// for the 14 px marker and for no 13 px letter beside it, so the second width shapes nothing.
+/// A label at a run of widths, up and back down, each fit after the others, is keyed, measures,
+/// shows and is placed as by a measurer that shaped nothing before: a cut's key names what it
+/// shows, not the widths that came to it.
 #[test]
-fn neighboring_widths_share_the_shape_of_an_equal_cut() {
+fn a_cut_is_keyed_by_what_it_shows() {
     let mut kept = CosmicMeasure::default();
     let mut fresh = CosmicMeasure::default();
     for text in [
@@ -692,42 +687,51 @@ fn neighboring_widths_share_the_shape_of_an_equal_cut() {
         "a  b\nsecond line",
         "a\u{301} \u{5d0}\u{5d1}\u{2067}end\u{2069}",
         "a\u{2026}b\u{2026}c\u{2026}",
+        // An `A` cut off from its `V` loses the kerning and takes more room than it did.
+        "AVAVAVAV",
     ] {
-        for fit in [LineFit::Clip, LineFit::Ellipsis, LineFit::EllipsisMiddle] {
-            let before = kept.cache_counts();
-            for width in 1_u16..=64 {
-                let params = shape(16.0).width(f32::from(width));
-                let want = fresh.measure_truncated(text, params, fit);
-                let got = kept.measure_truncated(text, params, fit);
-                let key = got.buffer_key();
-                let case = format!("{text:?} {fit:?} at {width}");
-                assert_eq!(key, want.buffer_key(), "{case}");
-                assert_eq!(kept.cached_extent(key), fresh.cached_extent(key), "{case}");
-                assert_eq!(shaped_text(&kept, key), shaped_text(&fresh, key), "{case}");
-                assert_eq!(glyph_poss(&kept, key), glyph_poss(&fresh, key), "{case}");
-                fresh.drop_all_buffers();
-            }
-            let counts = kept.cache_counts() - before;
-            assert!(counts.shared_cuts > counts.shapes, "{text:?} {fit:?}");
-            kept.drop_all_buffers();
+        let fits = [LineFit::Clip, LineFit::Ellipsis, LineFit::EllipsisMiddle];
+        for (width, fit) in (1_u16..=64)
+            .chain((1..64).rev())
+            .flat_map(|width| fits.map(|fit| (width, fit)))
+        {
+            let params = shape(16.0).width(f32::from(width));
+            let want = fresh.measure_truncated(text, params, fit);
+            let got = kept.measure_truncated(text, params, fit);
+            let key = got.buffer_key();
+            let case = format!("{text:?} {fit:?} at {width}");
+            assert_eq!(key, want.buffer_key(), "{case}");
+            assert_eq!(got.size, want.size, "{case}");
+            assert_eq!(kept.cached_extent(key), fresh.cached_extent(key), "{case}");
+            assert_eq!(shaped_text(&kept, key), shaped_text(&fresh, key), "{case}");
+            assert_eq!(glyph_poss(&kept, key), glyph_poss(&fresh, key), "{case}");
+            fresh.drop_all_buffers();
         }
     }
-    assert_eq!(fresh.cache_counts().shared_cuts, 0, "premise: no neighbor");
+    let collisions = kept.cache_counts().collisions;
+    assert_eq!(collisions, 0, "a cut is found again under its key");
+}
 
-    let before = kept.cache_counts();
-    let mut at = |width| {
-        kept.measure_truncated("MMMM", shape(16.0).width(width), LineFit::Ellipsis)
+/// `MMMM` at 20 and at 21 px has room for the 14 px marker and for no 13 px letter beside it,
+/// under either ellipsis, and at 40 px for one letter: three cuts asked for, two shaped. Each is
+/// painted again from its key and text alone.
+#[test]
+fn widths_and_fits_that_cut_alike_are_one_shape() {
+    let mut c = CosmicMeasure::default();
+    let mut at = |width, fit| {
+        c.measure_truncated("MMMM", shape(16.0).width(width), fit)
             .buffer_key()
     };
-    let keys = [at(20.0), at(21.0)];
-    assert_ne!(keys[0], keys[1]);
-    let counts = kept.cache_counts() - before;
-    assert_eq!(
-        (counts.shapes, counts.shared_cuts),
-        (2, 1),
-        "the text, a cut"
-    );
-    for key in keys {
-        assert_eq!(shaped_text(&kept, key), "\u{2026}");
+    let marker = at(20.0, LineFit::Ellipsis);
+    assert_eq!(at(21.0, LineFit::Ellipsis), marker);
+    assert_eq!(at(20.0, LineFit::EllipsisMiddle), marker);
+    let letter = at(40.0, LineFit::Ellipsis);
+    assert_eq!(c.cache_counts().shapes, 3, "the text and two cuts of it");
+
+    c.drop_all_buffers();
+    for (key, shown) in [(marker, "\u{2026}"), (letter, "M\u{2026}")] {
+        c.ensure_buffer(TextShapeRequest::for_key("MMMM", key).unwrap());
+        assert_eq!(shaped_text(&c, key), shown);
     }
+    assert_eq!(c.cache_len(), 2);
 }

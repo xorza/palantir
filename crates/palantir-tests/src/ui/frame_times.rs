@@ -2,8 +2,9 @@
 //! a batch by its count, so one frame that stalls among a thousand reads as a small rise.
 
 use crate::bench::scene::Scene;
-use crate::ui::bench;
-use palantir_render::bench::backends::Backend;
+use crate::ui::bench::{Arm, ArmRun};
+use palantir_render::bench::backends::Backends;
+use std::hint::black_box;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -23,24 +24,28 @@ pub(crate) fn study<S: Scene>(args: &[String]) -> ExitCode {
         "{:<20} {:>10} {:>10} {:>10} {:>10}  at frame",
         "case", "p50", "p99", "p99.9", "slowest"
     );
-    bench::each_arm::<S>(|backend: Backend, arm, frame| {
-        for time in &mut times {
-            let start = Instant::now();
-            frame();
-            *time = start.elapsed();
+    let backends = Backends::probe();
+    for backend in backends.all() {
+        for arm in Arm::ALL {
+            let mut run = ArmRun::<S>::open(arm, backend, &backends);
+            for time in &mut times {
+                let start = Instant::now();
+                black_box(run.step());
+                *time = start.elapsed();
+            }
+            let FrameTimes {
+                p50,
+                p99,
+                p999,
+                slowest,
+                slowest_number,
+            } = FrameTimes::of(&mut times);
+            let case = format!("{}/{}", backend.id(), arm.label());
+            println!(
+                "{case:<20} {p50:>10.1?} {p99:>10.1?} {p999:>10.1?} {slowest:>10.1?}  {slowest_number}"
+            );
         }
-        let FrameTimes {
-            p50,
-            p99,
-            p999,
-            slowest,
-            slowest_number,
-        } = FrameTimes::of(&mut times);
-        let case = format!("{}/{arm}", backend.id());
-        println!(
-            "{case:<20} {p50:>10.1?} {p99:>10.1?} {p999:>10.1?} {slowest:>10.1?}  {slowest_number}"
-        );
-    });
+    }
     ExitCode::SUCCESS
 }
 

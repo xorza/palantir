@@ -31,7 +31,7 @@ fn ensure_buffer_exactly_restores_wrap_and_truncation() {
     assert_eq!(restored.intrinsic_min, original.intrinsic_min);
     assert_eq!(glyph_poss(&wrap, restored.buffer_key()), original_glyphs);
 
-    for fit in [LineFit::Clip, LineFit::Ellipsis] {
+    for fit in [LineFit::Clip, LineFit::Ellipsis, LineFit::EllipsisMiddle] {
         let mut truncated = CosmicMeasure::default();
         let params = wrap_params.width(84.003);
         let cut = truncated.truncate(text, params, fit);
@@ -49,10 +49,10 @@ fn ensure_buffer_exactly_restores_wrap_and_truncation() {
 
         truncated.ensure_buffer(TextShapeRequest::for_key(text, original.buffer_key()).unwrap());
         assert!(
-            truncated.resident_run(unbounded.buffer_key()).is_some(),
-            "truncation restoration must rebuild its unbounded probe for {fit:?}",
+            truncated.resident_run(unbounded.buffer_key()).is_none(),
+            "a cut is restored from its key, without its unbounded probe, for {fit:?}",
         );
-        let restored = truncated.measure_with_fit(text, params, fit);
+        let restored = truncated.measure_truncated(text, params, fit);
         assert_eq!(restored.size, original.size, "fit: {fit:?}");
         assert_eq!(
             restored.intrinsic_min, original.intrinsic_min,
@@ -112,7 +112,7 @@ fn recycle_pool_keeps_its_peak_and_trims_what_goes_cold() {
     idle_frames(&mut c, 1);
     c.measure(BODY, distinct_width_shape(n));
     assert_eq!(c.recycle_pool_len(), 199);
-    idle_frames(&mut c, shaped_buffer_cache::POOL_TRIM_PERIOD_FRAMES - 1);
+    idle_frames(&mut c, recycle_pool::POOL_TRIM_PERIOD_FRAMES - 1);
     assert_eq!(
         c.recycle_pool_len(),
         200,

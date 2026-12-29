@@ -4,24 +4,16 @@ use crate::common::expiry_wheel::TicketSeq;
 use crate::text::RENDERED_RUN_KEEP_FRAMES;
 use crate::text::cosmic::glyph_ink::LineOverhang;
 use crate::text::cosmic::shaped_buffer_cache::ShapedRun;
-use crate::text::cosmic::text_cut::TextCut;
 use crate::text::extent::TextExtent;
 use crate::text::hard_lines::leading_break;
 use crate::text::key::TextShapeKey;
 use crate::text::root::TextRoot;
 use cosmic_text::{Buffer, BufferLine};
-use std::rc::Rc;
 
 /// A shaped buffer in the cache, looked up by its [`TextShapeKey`], and how long it stays.
 #[derive(Debug)]
 pub(super) struct CacheEntry {
-    /// Shared by the widths that cut a text alike, whose shapes are one; a whole text's is held
-    /// here alone.
-    pub(super) shaped: Rc<ShapedBuffer>,
-    pub(super) measured: Measured,
-    /// The bounded key a truncating fit last cut this whole text under, where the next width looks
-    /// for its own cut.
-    pub(super) last_cut: Option<TextShapeKey>,
+    pub(super) shaped: ShapedBuffer,
     /// First frame on which this entry is dead: one probation window out on insertion, a
     /// protected window out on each lookup, so the deadline is the tier. Matches
     /// [`ExpiryWheel::schedule`](crate::common::expiry_wheel::ExpiryWheel::schedule).
@@ -45,45 +37,11 @@ impl CacheEntry {
     pub(super) const fn touch(&mut self, key: TextShapeKey, frame: u64) {
         self.dies_at = frame + RENDERED_RUN_KEEP_FRAMES + key.keep_spread() + 1;
     }
-
-    pub(super) fn run(&self) -> ShapedRun<'_> {
-        ShapedRun {
-            buffer: &self.shaped.buffer,
-            left: self.measured.left,
-            line_overhang: self.measured.line_overhang,
-            cut: self.measured.cut,
-        }
-    }
-
-    /// Whether this entry was shaped from `text`; the bytes decide, as two texts can share a hash.
-    /// An untruncated buffer holds its source as its hard lines, each without its break: two texts
-    /// that differ in the kind of a break alone shape alike.
-    pub(super) fn holds(&self, text: &str) -> bool {
-        if self.measured.cut.is_some() {
-            return self.shaped.source == text;
-        }
-        lines_hold(&self.shaped.buffer.lines, text)
-    }
-
-    /// Whether this is the shape a `cut` of `source` that shows `shown` takes, at one face.
-    pub(super) fn is_cut(&self, source: &str, cut: TextCut, shown: &str) -> bool {
-        self.measured.cut == Some(cut)
-            && matches!(self.shaped.buffer.lines.as_slice(), [line] if line.text() == shown)
-            && self.shaped.source == source
-    }
 }
 
 #[derive(Debug)]
 pub(super) struct ShapedBuffer {
     pub(super) buffer: Buffer,
-    /// The source a truncated buffer was cut from, as the buffer holds only the kept part around
-    /// a `…`; empty for a buffer that shows its whole text. Recycled with the buffer.
-    pub(super) source: String,
-}
-
-/// What a shaped buffer measured to.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Measured {
     pub(super) extent: CachedExtent,
     /// x of the block's left edge in buffer space, subtracted by readers. Cosmic offsets
     /// non-left-aligned lines and any RTL run in a bounded buffer; measuring from 0 would count
@@ -91,8 +49,28 @@ pub(super) struct Measured {
     /// buffers.
     pub(super) left: f32,
     pub(super) line_overhang: LineOverhang,
-    /// `None` for a buffer that shows its whole source.
-    pub(super) cut: Option<TextCut>,
+}
+
+impl ShapedBuffer {
+    pub(super) const fn run(&self) -> ShapedRun<'_> {
+        ShapedRun {
+            buffer: &self.buffer,
+            left: self.left,
+            line_overhang: self.line_overhang,
+        }
+    }
+
+    /// Whether this buffer, filed under `key`, is the shape of `text` there; the bytes decide, as
+    /// two texts can share a hash. A whole text is held as its hard lines, each without its break:
+    /// two texts that differ in the kind of a break alone shape alike. A cut one compares what it
+    /// shows, so two texts of one hash that a cut shows alike share its shape.
+    pub(super) fn holds(&self, key: TextShapeKey, text: &str) -> bool {
+        let lines = self.buffer.lines.as_slice();
+        match key.cut() {
+            None => lines_hold(lines, text),
+            Some(cut) => matches!(lines, [line] if cut.shows(line.text(), text)),
+        }
+    }
 }
 
 /// Whether `lines` are the hard lines of `text`.

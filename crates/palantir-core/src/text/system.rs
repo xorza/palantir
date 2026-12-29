@@ -29,6 +29,7 @@ use crate::primitives::layout::offer;
 use crate::text::extent::TextExtent;
 use crate::text::key::{TextShapeKey, WrapBound};
 use crate::text::request::TextShapeRequest;
+use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::TextShaper;
@@ -155,7 +156,7 @@ impl TextSystem {
         request: TextShapeRequest<'_>,
         wrap_policy: TextWrap,
     ) -> TextRoot {
-        debug_assert!(request.key.max_width().is_none(), "{UNBOUND_REQUEST}");
+        debug_assert!(request.key.is_unbounded(), "{UNBOUND_REQUEST}");
         let row = ReuseRow {
             slot,
             request,
@@ -168,7 +169,7 @@ impl TextSystem {
         match wrap_policy.commit(None, HAlign::Auto, || entry.root) {
             WrapCommit::Root { .. } => entry.root,
             WrapCommit::Bound(bound) => TextRoot {
-                extent: entry.natural.resolve(&self.shaper, request, bound),
+                extent: entry.natural.resolve(&self.shaper, request, bound).extent,
                 intrinsic_min: None,
                 single_line: true,
             },
@@ -184,7 +185,7 @@ impl TextSystem {
         request: TextShapeRequest<'_>,
         binding: RunBinding,
     ) -> RunMeasure {
-        debug_assert!(request.key.max_width().is_none(), "{UNBOUND_REQUEST}");
+        debug_assert!(request.key.is_unbounded(), "{UNBOUND_REQUEST}");
         let RunBinding {
             wrap: wrap_policy,
             halign,
@@ -208,7 +209,7 @@ impl TextSystem {
         };
         let entry = Self::refresh(entries, shaper, row, *run);
         if !wrap_policy.truncates() {
-            entry.natural.supersede(shaper, request.key);
+            entry.natural.supersede(shaper);
         }
 
         let stable_from_w = if wrap_policy.line_fit().is_some() {
@@ -218,7 +219,7 @@ impl TextSystem {
         };
         let bound = match wrap_policy.commit(available_width, halign, || entry.root) {
             WrapCommit::Root { extent } => {
-                entry.wrap.supersede(shaper, request.key);
+                entry.wrap.supersede(shaper);
                 let stable_from_w = if wrap_policy.truncates() {
                     // The fit test is monotone in width.
                     extent.size.w.min(available_width.unwrap_or(f32::INFINITY))
@@ -238,9 +239,9 @@ impl TextSystem {
         } else {
             &mut entry.wrap
         };
-        let extent = slot.resolve(shaper, request, bound);
+        let ResolvedShape { key, extent } = slot.resolve(shaper, request, bound);
         RunMeasure {
-            shaped: shaped(shapes_buffers, request.key.with_bound(bound), extent),
+            shaped: shaped(shapes_buffers, key, extent),
             stable_from_w,
         }
     }
@@ -338,16 +339,16 @@ struct TextReuseEntry {
 impl TextReuseEntry {
     /// Give up every key, as this row moves to another run.
     fn retire(&mut self, shaper: &TextShaper) {
-        self.natural.supersede(shaper, self.key);
-        self.wrap.supersede(shaper, self.key);
+        self.natural.supersede(shaper);
+        self.wrap.supersede(shaper);
         shaper.supersede(self.key);
     }
 
     /// Give up every key, as this row's widget left.
     fn release(self, shaper: &TextShaper) {
-        for BoundSlot(shape) in [self.natural, self.wrap] {
-            if let Some(shape) = shape {
-                shaper.release(self.key.with_bound(shape.bound));
+        for BoundSlot(answer) in [self.natural, self.wrap] {
+            if let Some(answer) = answer {
+                shaper.release(answer.shape.key);
             }
         }
         shaper.release(self.key);
@@ -358,42 +359,43 @@ impl TextReuseEntry {
     }
 }
 
-/// The last bounded shape a row answered one question with; `None` until it has. An `Option`, not a
-/// reserved bound: an "empty" bound re-attached via [`TextShapeKey::with_bound`] becomes the row's
-/// root key, and `supersede` would demote the unbounded probe a drag re-reads every frame.
+/// The last bounded shape a row answered one question with; `None` until it has.
 #[derive(Debug, Default)]
-struct BoundSlot(Option<BoundShape>);
+struct BoundSlot(Option<BoundAnswer>);
 
+/// The bound a row was asked for, and the shape that answers it, whose key the row holds.
 #[derive(Clone, Copy, Debug)]
-struct BoundShape {
+struct BoundAnswer {
     bound: WrapBound,
-    extent: TextExtent,
+    shape: ResolvedShape,
 }
 
 impl BoundSlot {
-    /// `request`'s extent at `bound`, from this slot where it holds that bound, else shaped, with
+    /// `request`'s shape at `bound`, from this slot where it holds that bound, else shaped, with
     /// the key it held before given up.
     fn resolve(
         &mut self,
         shaper: &TextShaper,
         request: TextShapeRequest<'_>,
         bound: WrapBound,
-    ) -> TextExtent {
-        if let Some(shape) = self.0.filter(|shape| shape.bound == bound) {
-            return shape.extent;
+    ) -> ResolvedShape {
+        if let Some(answer) = &self.0
+            && answer.bound == bound
+        {
+            return answer.shape;
         }
-        let bounded = request.with_bound(bound);
-        let extent = shaper.resolve(bounded);
-        shaper.hold(bounded.key);
-        self.supersede(shaper, request.key);
-        self.0 = Some(BoundShape { bound, extent });
-        extent
+        let shape = shaper.resolve(request, bound);
+        // Held before the old one is given up, as the two can be one key.
+        shaper.hold(shape.key);
+        self.supersede(shaper);
+        self.0 = Some(BoundAnswer { bound, shape });
+        shape
     }
 
-    /// Gives up the shape of the row under `key`, as the row moves on from it.
-    fn supersede(&mut self, shaper: &TextShaper, key: TextShapeKey) {
-        if let Some(shape) = self.0.take() {
-            shaper.supersede(key.with_bound(shape.bound));
+    /// Gives up the shape the slot answers with, as the row moves on from it.
+    fn supersede(&mut self, shaper: &TextShaper) {
+        if let Some(answer) = self.0.take() {
+            shaper.supersede(answer.shape.key);
         }
     }
 }

@@ -10,7 +10,7 @@ use crate::primitives::layout::align::{Align, HAlign};
 use crate::shape::record_store::RecordStore;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::cosmic::cluster_glyph::{self, ClusterGlyph};
-use crate::text::cosmic::shaped_buffer_cache;
+use crate::text::cosmic::recycle_pool;
 use crate::text::family_keys::{FamilyKey, FamilyKeys};
 use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
@@ -29,6 +29,7 @@ use crate::text::shaped_ref::ShapedTextRef;
 use crate::text::shaper::TextShaper;
 use crate::text::shaping_font::ShapingFont;
 use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
+use crate::text::text_cut::{CutEnd, TextCut};
 use crate::text::text_pos::TextPos;
 use crate::text::wrap::{LineFit, TextWrap, WrapFloor};
 use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK};
@@ -84,10 +85,10 @@ fn slot_at(widget_id: WidgetId, ordinal: u16) -> TextRunSlot {
 /// The mono metric's extent for `text`: unbounded where `shape` commits no width, else its bounded
 /// resolve under `fit`. The wrap floor and line count come from [`mono_root`].
 fn mono_extent(text: &str, shape: TestShape, fit: LineFit) -> Size {
-    let request = shape.request(text, fit);
-    match request.max_width() {
+    let request = shape.unbounded_request(text);
+    match shape.bound(fit) {
         None => mono::root(request, WrapFloor::Skip).extent.size,
-        Some(_) => mono::resolve(request).size,
+        Some(bound) => mono::resolve(request, bound).size,
     }
 }
 

@@ -255,7 +255,6 @@ fn the_key_carries_any_family_key() {
         assert_eq!(key.weight(), FontWeight::REGULAR);
         assert_eq!(key.slant(), FontSlant::Normal);
         assert_eq!(key.line_align(), LineAlign::Auto);
-        assert_eq!(key.fit(), LineFit::Wrap);
     }
 }
 
@@ -270,7 +269,7 @@ fn the_packed_face_word_keeps_every_axis_apart() {
         ..GlyphFont::new(16.0)
     };
     let unbounded = TextShapeKey::for_text("hi", keyed(face)).expect("a fixture face is usable");
-    let bound = unbounded.with_bound(WrapBound::new(120.0, HAlign::Right, LineFit::Wrap));
+    let bound = unbounded.wrapped(WrapBound::new(120.0, HAlign::Right, LineFit::Wrap));
 
     for (label, key) in [("unbounded", unbounded), ("bound", bound)] {
         assert_eq!(key.family(), FamilyKey::from_raw(1), "{label}");
@@ -278,14 +277,9 @@ fn the_packed_face_word_keeps_every_axis_apart() {
         assert_eq!(key.slant(), FontSlant::Italic, "{label}");
     }
     assert_eq!(unbounded.line_align(), LineAlign::Auto);
-    assert_eq!(unbounded.fit(), LineFit::Wrap);
+    assert_eq!(unbounded.wrap_width(), None);
     assert_eq!(bound.line_align(), LineAlign::Right);
-    assert_eq!(bound.fit(), LineFit::Wrap);
-    assert_eq!(
-        bound.unbounded_version(),
-        unbounded,
-        "dropping the bound must restore the key the face alone mints",
-    );
+    assert_eq!(bound.wrap_width(), Some(120.0));
 }
 
 /// A load reports its failure by what the file named: no names is no face; names

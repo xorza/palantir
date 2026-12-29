@@ -1,7 +1,7 @@
 //! Source text paired with the canonical parameters it shapes under.
 
 use crate::common::hash;
-use crate::text::key::{TextShapeKey, WrapBound};
+use crate::text::key::TextShapeKey;
 use crate::text::shaping_font::ShapingFont;
 
 /// Source text paired with its canonical shaping parameters.
@@ -41,21 +41,6 @@ impl<'a> TextShapeRequest<'a> {
     pub const fn text(self) -> &'a str {
         self.text
     }
-
-    #[must_use]
-    pub const fn with_bound(self, bound: WrapBound) -> Self {
-        Self {
-            key: self.key.with_bound(bound),
-            ..self
-        }
-    }
-
-    pub(super) const fn unbounded_version(self) -> Self {
-        Self {
-            key: self.key.unbounded_version(),
-            ..self
-        }
-    }
 }
 
 #[doc(hidden)]
@@ -68,6 +53,7 @@ pub(crate) mod suite_internals {
     use crate::text::font_slant::FontSlant;
     use crate::text::font_weight::FontWeight;
     use crate::text::glyph_font::GlyphFont;
+    use crate::text::key::WrapBound;
     use crate::text::wrap::LineFit;
 
     /// A request's parameters without its text, so a test describes a face once.
@@ -81,10 +67,6 @@ pub(crate) mod suite_internals {
     impl TextShapeRequest<'_> {
         pub const fn key(self) -> TextShapeKey {
             self.key
-        }
-
-        pub fn max_width(self) -> Option<f32> {
-            self.key.max_width()
         }
     }
 
@@ -196,26 +178,12 @@ pub(crate) mod suite_internals {
             }
         }
 
-        /// Bound to this shape's width under `fit`, or unbounded where it has none. Takes the
-        /// [`LineFit`] rather than a [`TextWrap`](crate::TextWrap), as this is a shaper-level
-        /// fixture gated on a width alone where `TextShaper::layout` gates on
-        /// `(width, wrap.line_fit())`. Both bind through [`WrapBound::new`].
-        pub fn request_in<'a>(
-            self,
-            keys: &FamilyKeys,
-            text: &'a str,
-            fit: LineFit,
-        ) -> TextShapeRequest<'a> {
-            let request = self.unbounded_request_in(keys, text);
-            match self.max_width {
-                Some(width) => request.with_bound(WrapBound::new(width, self.halign, fit)),
-                None => request,
-            }
-        }
-
-        /// [`Self::request_in`] for a bundled family.
-        pub fn request(self, text: &str, fit: LineFit) -> TextShapeRequest<'_> {
-            self.request_in(&self.bundled_keys(), text, fit)
+        /// This shape's width under `fit`, `None` where it has none. Takes the [`LineFit`] rather
+        /// than a [`TextWrap`](crate::TextWrap), as this is a shaper-level fixture gated on a width
+        /// alone where `TextShaper::layout` gates on `(width, wrap.line_fit())`.
+        pub fn bound(self, fit: LineFit) -> Option<WrapBound> {
+            self.max_width
+                .map(|width| WrapBound::new(width, self.halign, fit))
         }
     }
 }

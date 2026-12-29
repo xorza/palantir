@@ -31,19 +31,17 @@ pub enum WrapFloor {
     Scan,
 }
 
-/// How a width-bounded text run handles overflow. Derived by `TextWrap::line_fit`; part of the
-/// shape cache key.
-#[repr(u8)]
+/// How a width-bounded text run handles overflow. Derived by `TextWrap::line_fit`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineFit {
     /// Multi-line reflow at the target width.
-    Wrap = 0,
+    Wrap,
     /// One line, hard-cut to the target width with no marker.
-    Clip = 1,
+    Clip,
     /// One line, cut to the target width with a trailing `…`.
-    Ellipsis = 2,
+    Ellipsis,
     /// One line, cut to the target width with a `…` in the middle, keeping both ends.
-    EllipsisMiddle = 3,
+    EllipsisMiddle,
 }
 
 impl LineFit {

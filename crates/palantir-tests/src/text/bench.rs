@@ -127,14 +127,16 @@ const fn drag_width(step: u32) -> f32 {
     (40 + step % DRAG_WIDTHS) as f32
 }
 
-/// Check that `run` is a new key at every step of a drag, so no step is a hit on the last's.
+/// Check that `run` asks the shaper once at every step of a drag, so none is answered by the row
+/// the last one left.
 fn assert_each_step_misses(run: TruncatedRun) {
-    let mut text = TextSystem::new(TextShaper::new());
-    let keys: Vec<_> = (0..=DRAG_WIDTHS)
-        .map(|step| run.measure(&mut text, drag_width(step)).key)
-        .collect();
-    for pair in keys.windows(2) {
-        assert_ne!(pair[0], pair[1], "a step kept the last one's width");
+    let shaper = TextShaper::new();
+    let mut text = TextSystem::new(shaper.clone());
+    run.measure(&mut text, drag_width(0));
+    for step in 1..=DRAG_WIDTHS {
+        let before = shaper.measure_calls();
+        run.measure(&mut text, drag_width(step));
+        assert_eq!(shaper.measure_calls() - before, 1, "step {step}");
     }
 }
 
@@ -213,20 +215,17 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
 
     group.bench_function(Backend::Cpu.case("reuse_layer/wrap_dispatch"), |b| {
         let shaper = TextShaper::new();
+        let bound = WrapBound::new(WRAP_W, HAlign::Left, LineFit::Wrap);
         for text in &labels {
             let request = request_for(text);
             shaper.root(request, WrapFloor::Skip);
-            shaper.resolve(request.with_bound(WrapBound::new(WRAP_W, HAlign::Left, LineFit::Wrap)));
+            shaper.resolve(request, bound);
         }
         b.iter(|| {
             for text in &labels {
                 let request = request_for(text);
                 black_box(shaper.root(request, WrapFloor::Skip));
-                black_box(shaper.resolve(request.with_bound(WrapBound::new(
-                    WRAP_W,
-                    HAlign::Left,
-                    LineFit::Wrap,
-                ))));
+                black_box(shaper.resolve(request, bound));
             }
             shaper.tick_frame();
         });
@@ -240,7 +239,7 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
 /// would collapse 64 rows into one. `contended_width` measures it at two widths, which
 /// per-widget rows hold in separate wrap slots and a shared row cannot. Content-keying
 /// prototyped at 46% and 170% slower on these and 37-43% on the plain hit paths, since a
-/// 24-byte `TextShapeKey` hash costs more than the dedup saves.
+/// `TextShapeKey` hash costs more than the dedup saves.
 fn bench_shared_content(group: &mut CaseGroup<'_>) {
     const REPEATED: &str = "Enabled";
     let face = keyed(UI_FACE);
@@ -337,7 +336,7 @@ fn bench_resize_drag(group: &mut CaseGroup<'_>) {
 /// `two_faces` alternates a body style with a heavier heading, the order record traversal
 /// produces, which a single-slot memo misses on every call. The label is long enough that the
 /// cut keeps a short prefix: the string is shaped once into the cached unbounded probe and only
-/// the prefix is reshaped per width.
+/// the prefix is reshaped, at a width that moves the cut.
 fn bench_ellipsis_churn(group: &mut CaseGroup<'_>) {
     const HEADING_PX: f32 = 20.0;
     group.throughput(Throughput::Elements(1));

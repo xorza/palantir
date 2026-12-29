@@ -4,9 +4,9 @@
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::text::RENDERED_RUN_KEEP_FRAMES;
 use crate::text::cosmic::cache_entry::lines_hold;
-use crate::text::cosmic::recycled::Recycled;
+use crate::text::cosmic::recycle_pool::RecyclePool;
 use crate::text::key::{ShapeIdentity, TextShapeKey};
-use cosmic_text::BufferLine;
+use cosmic_text::{Buffer, BufferLine};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
 
@@ -27,7 +27,7 @@ pub(super) struct ShapeStore {
 #[derive(Debug)]
 struct KeptShape {
     key: TextShapeKey,
-    recycled: Recycled,
+    buffer: Buffer,
     dies_at: u64,
 }
 
@@ -69,7 +69,7 @@ impl ShapeStore {
         frame: u64,
     ) -> Option<&[BufferLine]> {
         let kept = self.kept.get_mut(&key.shape_identity())?;
-        let lines = kept.recycled.buffer().lines.as_slice();
+        let lines = kept.buffer.lines.as_slice();
         if (kept.key != key && kept.key.shares_metrics(key)) || !lines_hold(lines, text) {
             return None;
         }
@@ -78,26 +78,27 @@ impl ShapeStore {
     }
 
     /// Keep the buffer of `key`'s expired whole-text entry, unless one of its identity is kept:
-    /// then it comes back, for the pool.
+    /// then it goes to `pool`.
     #[cold]
     pub(super) fn keep(
         &mut self,
         key: TextShapeKey,
-        recycled: Recycled,
+        buffer: Buffer,
         frame: u64,
-    ) -> Option<Recycled> {
+        pool: &mut RecyclePool,
+    ) {
         let identity = key.shape_identity();
         let Entry::Vacant(slot) = self.kept.entry(identity) else {
-            return Some(recycled);
+            pool.push(buffer);
+            return;
         };
         let dies_at = frame + RENDERED_RUN_KEEP_FRAMES + 1;
         slot.insert(KeptShape {
             key,
-            recycled,
+            buffer,
             dies_at,
         });
         self.expiry.schedule(identity, dies_at);
-        None
     }
 
     pub(super) fn reserve_kept(&mut self, leaving: usize) {
@@ -108,8 +109,8 @@ impl ShapeStore {
         self.kept.len()
     }
 
-    /// Hand `release` every kept buffer whose window passed by `frame`.
-    pub(super) fn tick(&mut self, frame: u64, mut release: impl FnMut(Recycled)) {
+    /// Move every kept buffer whose window passed by `frame` to `pool`.
+    pub(super) fn tick(&mut self, frame: u64, pool: &mut RecyclePool) {
         let kept = &mut self.kept;
         self.expiry.retire(frame, |identity, _| {
             // `get`, not `entry`, which reserves on a vacant key and could rehash the map on a
@@ -118,19 +119,20 @@ impl ShapeStore {
             if shape.dies_at > frame {
                 return Some(shape.dies_at);
             }
-            release(kept.remove(&identity).expect("read above").recycled);
+            pool.push(kept.remove(&identity).expect("read above").buffer);
             None
         });
     }
 
-    pub(super) fn drain(&mut self, mut release: impl FnMut(Recycled)) {
+    /// Move every kept buffer to `pool`.
+    pub(super) fn drain(&mut self, pool: &mut RecyclePool) {
         self.donors.clear();
         #[expect(
             clippy::iter_over_hash_type,
             reason = "each buffer returns to the pool alone, so the order changes nothing"
         )]
         for (_, kept) in self.kept.drain() {
-            release(kept.recycled);
+            pool.push(kept.buffer);
         }
         self.expiry.clear();
     }

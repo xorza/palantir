@@ -110,14 +110,6 @@ impl NonMaxU32 {
     pub const fn idx(self) -> usize {
         self.get() as usize
     }
-
-    #[inline]
-    pub(crate) const fn saturating(value: u32) -> Self {
-        match Self::new(value) {
-            Some(idx) => idx,
-            None => Self(NonZeroU32::MIN),
-        }
-    }
 }
 
 #[cold]
@@ -140,8 +132,6 @@ mod tests {
         assert_eq!(zero.get(), 0);
         assert_eq!(last.get(), u32::MAX - 1);
         assert_eq!(NonMaxU32::new(u32::MAX), None);
-        assert_eq!(NonMaxU32::saturating(u32::MAX), last);
-        assert_eq!(NonMaxU32::saturating(7).get(), 7);
         assert_eq!(NonMaxU32::from_idx(41).idx(), 41);
         assert_eq!(size_of::<Option<NonMaxU32>>(), 4);
 

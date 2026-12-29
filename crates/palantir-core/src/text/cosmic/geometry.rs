@@ -17,7 +17,7 @@ pub(super) struct ShapedGeometry {
     /// ([`TextRoot::intrinsic_min`]).
     pub(super) intrinsic_min: Option<f32>,
     pub(super) single_line: bool,
-    /// See [`Measured::left`](crate::text::cosmic::cache_entry::Measured::left).
+    /// See [`ShapedBuffer::left`](crate::text::cosmic::cache_entry::ShapedBuffer::left).
     pub(super) left: f32,
 }
 

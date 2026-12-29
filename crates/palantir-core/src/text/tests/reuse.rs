@@ -231,14 +231,14 @@ fn a_run_that_stops_binding_demotes_the_buffer_its_bound_named() {
         text.shaper()
             .render_ensure(TextShapeRequest::for_key(BODY, bounded).unwrap());
         assert!(
-            bounded.max_width().is_some(),
+            bounded.cut().is_some(),
             "{label}: premise — the narrow box binds a width",
         );
 
         let before = text.shaper().cache_counts();
         let after = text.shape_run(s, BODY, second_shape, second_wrap);
         assert!(
-            after.buffer_key().max_width().is_none(),
+            after.buffer_key().is_unbounded(),
             "{label}: premise — the second measure answers unbounded",
         );
         assert_eq!(
@@ -253,6 +253,33 @@ fn a_run_that_stops_binding_demotes_the_buffer_its_bound_named() {
             "{label}: a demoted buffer must not outlive the probation window",
         );
     }
+}
+
+/// A drag between two widths that cut alike keeps the row's key, so its buffer is neither demoted
+/// nor shaped again. `MMMM` shows its marker alone at 20 and at 21 px, and one letter at 40.
+#[test]
+fn a_width_that_cuts_alike_keeps_the_buffer_of_its_row() {
+    let mut text = TextSystem::cosmic();
+    let s = slot(WidgetId::from_hash("row"));
+    let at = |text: &mut TextSystem, width| {
+        text.shape_run(s, "MMMM", ui_shape(16.0).width(width), TextWrap::Ellipsis)
+            .buffer_key()
+    };
+    let first = at(&mut text, 20.0);
+    text.shaper()
+        .render_ensure(TextShapeRequest::for_key("MMMM", first).unwrap());
+
+    let before = text.shaper().cache_counts();
+    assert_eq!(at(&mut text, 21.0), first);
+    let counts = text.shaper().cache_counts() - before;
+    assert_eq!((counts.shapes, counts.supersedes), (0, 0));
+    idle(&mut text, PROBATION_KEEP_FRAMES + 2);
+    assert!(text.shaper().has_cosmic_buffer(first));
+
+    let before = text.shaper().cache_counts();
+    assert_ne!(at(&mut text, 40.0), first);
+    let counts = text.shaper().cache_counts() - before;
+    assert_eq!((counts.shapes, counts.supersedes), (1, 1));
 }
 
 #[test]

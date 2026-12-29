@@ -13,12 +13,12 @@ use glam::Vec2;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::HAlign;
-use crate::text::cosmic::text_cut::{CutSuffix, TextCut};
 use crate::text::hard_lines::leading_break;
 use crate::text::key::TextShapeKey;
 use crate::text::probe::text_row::{PlacedGrapheme, TextRow};
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperInner;
+use crate::text::text_cut::{CutEnd, ELLIPSIS, TextCut};
 use crate::text::text_pos::{TextAffinity, TextPos};
 
 /// Geometry queries over one shaped run, minted by [`Recorder::probe_text`](crate::widget::Recorder::probe_text).
@@ -83,10 +83,11 @@ impl<'a> TextProbe<'a> {
         if self.text.is_empty() || self.inner.is_mono() {
             return None;
         }
-        let run = self.inner.cosmic().probed_run(self.key?);
+        let key = self.key?;
+        let run = self.inner.cosmic().probed_run(key);
         Some(Shaped {
             left: run.left,
-            lines: LineMap::new(run.buffer, self.text, run.cut),
+            lines: LineMap::new(run.buffer, self.text, key.cut()),
         })
     }
 
@@ -240,14 +241,13 @@ impl<'a> TextProbe<'a> {
         };
         let buffer = lines.buffer;
         let selection = lines.cursor(range.start)..lines.cursor(range.end);
-        // Back from buffer space to block-local, as `caret_at` reports.
-        let mut block_local = |mut rect: Rect| {
-            rect.min.x -= left;
-            out.push(rect);
-        };
         let runs = buffer.layout_runs();
         for run in runs.take_while(|run| run.line_i <= selection.end.line) {
-            push_run_selection_rects(&run, &selection, &mut block_local);
+            push_run_selection_rects(&run, &selection, out);
+        }
+        // Back from buffer space to block-local, as `caret_at` reports.
+        for rect in out {
+            rect.min.x -= left;
         }
     }
 }
@@ -277,7 +277,7 @@ fn empty_line_x(block_w: f32, halign: HAlign) -> f32 {
 fn push_run_selection_rects(
     run: &cosmic_text::LayoutRun<'_>,
     selection: &Range<cosmic_text::Cursor>,
-    out: &mut impl FnMut(Rect),
+    out: &mut Vec<Rect>,
 ) {
     let Range {
         start: cursor_start,
@@ -291,39 +291,39 @@ fn push_run_selection_rects(
     }
     let from_its_start = run.line_i > cursor_start.line || cursor_start.index == 0;
     let to_its_end = run.line_i < cursor_end.line || cursor_end.index >= run.text.len();
-    let mut flush = |selected: &mut Option<Range<f32>>| {
-        if let Some(Range { start, end }) = selected.take() {
-            let width = end - start;
-            if width > 0.0 {
-                out(Rect::new(start, run.line_top, width, run.line_height));
-            }
-        }
-    };
     if from_its_start && to_its_end {
-        flush(&mut Some(text_row::extent(run)));
+        push_band(run, text_row::extent(run), out);
         return;
     }
-    let mut selected: Option<Range<f32>> = None;
+    let mut band: Option<Range<f32>> = None;
+    for PlacedGrapheme {
+        bytes, x, width, ..
+    } in text_row::graphemes(run)
+    {
+        let is_selected = (cursor_start.line != run.line_i || bytes.end > cursor_start.index)
+            && (cursor_end.line != run.line_i || bytes.start < cursor_end.index);
+        let so_far = band.take();
+        if is_selected {
+            let right = x + width;
+            band = Some(match so_far {
+                Some(so_far) => so_far.start.min(x)..so_far.end.max(right),
+                None => x..right,
+            });
+        } else if let Some(ended) = so_far {
+            push_band(run, ended, out);
+        }
+    }
+    if let Some(ended) = band {
+        push_band(run, ended, out);
+    }
+}
 
-    text_row::for_each_grapheme(
-        run,
-        |PlacedGrapheme {
-             bytes, x, width, ..
-         }| {
-            let is_selected = (cursor_start.line != run.line_i || bytes.end > cursor_start.index)
-                && (cursor_end.line != run.line_i || bytes.start < cursor_end.index);
-            if is_selected {
-                let right = x + width;
-                selected = Some(match selected.take() {
-                    Some(so_far) => so_far.start.min(x)..so_far.end.max(right),
-                    None => x..right,
-                });
-            } else {
-                flush(&mut selected);
-            }
-        },
-    );
-    flush(&mut selected);
+/// The rect of `run`'s line over `band`, its x range, unless it is empty.
+fn push_band(run: &cosmic_text::LayoutRun<'_>, band: Range<f32>, out: &mut Vec<Rect>) {
+    let width = band.end - band.start;
+    if width > 0.0 {
+        out.push(Rect::new(band.start, run.line_top, width, run.line_height));
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -348,14 +348,38 @@ struct LineMap<'a> {
     suffix: Option<CutSuffix>,
 }
 
+/// The source's bytes `src_start..src_start + len`, which the buffer shows from its byte
+/// `buf_start` on.
+#[derive(Clone, Copy, Debug)]
+struct CutSuffix {
+    buf_start: usize,
+    src_start: usize,
+    len: usize,
+}
+
 impl<'a> LineMap<'a> {
     /// The map over `buffer`, whose truncating fit kept `cut` of `text`; with no cut the
     /// buffer was set from `text` whole.
     fn new(buffer: &'a cosmic_text::Buffer, text: &'a str, cut: Option<TextCut>) -> Self {
-        if cut.is_some() {
-            debug_assert_eq!(buffer.lines.len(), 1, "a cut keeps one line");
-        }
-        let (shown, suffix) = cut.map_or((text.len(), None), |cut| (cut.prefix_end, cut.suffix));
+        let (shown, suffix) = match cut {
+            None => (text.len(), None),
+            Some(TextCut { prefix_end, end }) => {
+                debug_assert_eq!(buffer.lines.len(), 1, "a cut keeps one line");
+                let prefix_end = prefix_end as usize;
+                let suffix = match end {
+                    CutEnd::Flush | CutEnd::Ellipsis => None,
+                    CutEnd::Joined { suffix_start } => {
+                        let buf_start = prefix_end + ELLIPSIS.len();
+                        Some(CutSuffix {
+                            buf_start,
+                            src_start: suffix_start as usize,
+                            len: buffer.lines[0].text().len() - buf_start,
+                        })
+                    }
+                };
+                (prefix_end, suffix)
+            }
+        };
         Self {
             buffer,
             text,
@@ -471,7 +495,7 @@ pub(crate) mod test_internals {
     pub fn run_selection_rects(
         run: &cosmic_text::LayoutRun<'_>,
         selection: &Range<cosmic_text::Cursor>,
-        out: &mut impl FnMut(Rect),
+        out: &mut Vec<Rect>,
     ) {
         push_run_selection_rects(run, selection, out);
     }

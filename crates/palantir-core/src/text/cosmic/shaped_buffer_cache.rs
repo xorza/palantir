@@ -26,23 +26,17 @@
 
 use crate::common::counters::TestOnly;
 use crate::common::expiry_wheel::ExpiryWheel;
-use crate::text::cosmic::cache_entry::{CacheEntry, Measured, ShapedBuffer};
+use crate::text::cosmic::cache_entry::{CacheEntry, ShapedBuffer};
 use crate::text::cosmic::counters::CacheCounts;
 use crate::text::cosmic::glyph_ink::LineOverhang;
-use crate::text::cosmic::recycled::Recycled;
+use crate::text::cosmic::recycle_pool::RecyclePool;
 use crate::text::cosmic::shape_store::ShapeStore;
-use crate::text::cosmic::text_cut::TextCut;
 use crate::text::key::TextShapeKey;
 use crate::text::{PROBATION_KEEP_FRAMES, RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK};
 use cosmic_text::{Buffer, BufferLine};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
-use std::rc::Rc;
 use std::thread;
-
-/// Frames a pooled buffer must sit untouched before the pool lets it go: long against the pauses
-/// in a resize drag, short against a session.
-pub(crate) const POOL_TRIM_PERIOD_FRAMES: u64 = 600;
 
 /// The longest a rendered run waits to be retired: its keep plus the stagger.
 pub(crate) const KEEP_FRAMES: u64 = RENDERED_RUN_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK;
@@ -52,7 +46,6 @@ pub(crate) struct ShapedRun<'a> {
     pub(crate) buffer: &'a Buffer,
     pub(crate) left: f32,
     pub(crate) line_overhang: LineOverhang,
-    pub(crate) cut: Option<TextCut>,
 }
 
 /// One shaped `Buffer` per [`TextShapeKey`], on a two-tier age window: protected is
@@ -121,15 +114,13 @@ impl ShapedBufferCache {
         let Entry::Occupied(slot) = self.entries.entry(key) else {
             return None;
         };
-        if !slot.get().holds(text) {
+        if !slot.get().shaped.holds(key, text) {
             self.counters.edit(|counts| counts.collisions += 1);
             let entry = slot.remove();
-            if entry.measured.cut.is_none() {
+            if key.cut().is_none() {
                 self.shapes.left(key);
             }
-            if let Some(recycled) = Recycled::of(entry.shaped) {
-                self.recycle_pool.push(recycled);
-            }
+            self.recycle_pool.push(entry.shaped.buffer);
             return None;
         }
         let entry = slot.into_mut();
@@ -145,7 +136,7 @@ impl ShapedBufferCache {
         let entry = self.entries.get_mut(&key)?;
         entry.touch(key, self.frame);
         entry.painted = true;
-        Some(entry.run())
+        Some(entry.shaped.run())
     }
 
     /// A reuse row begins to answer through `key`.
@@ -192,62 +183,27 @@ impl ShapedBufferCache {
     pub(super) fn donor_lines(&mut self, key: TextShapeKey, text: &str) -> Option<&[BufferLine]> {
         if let Some(donor) = self.shapes.donor(key)
             && let Some(entry) = self.entries.get(&donor)
-            && entry.measured.cut.is_none()
-            && entry.holds(text)
+            && entry.shaped.holds(donor, text)
         {
             return (!donor.shares_metrics(key)).then_some(entry.shaped.buffer.lines.as_slice());
         }
         self.shapes.kept_lines(key, text, self.frame)
     }
 
-    /// The shape the whole text resident under `root` was last cut to, while that is resident.
-    pub(super) fn last_cut(&self, root: TextShapeKey) -> Option<&CacheEntry> {
-        self.entries.get(&self.resident(root).last_cut?)
-    }
-
-    /// [`Self::insert`] a cut of the whole text resident under `root`, for [`Self::last_cut`].
-    pub(super) fn insert_cut(
-        &mut self,
-        root: TextShapeKey,
-        key: TextShapeKey,
-        shaped: Rc<ShapedBuffer>,
-        measured: Measured,
-    ) {
-        self.insert(key, shaped, measured);
-        self.entries
-            .get_mut(&root)
-            .expect("a cut is made from the resident whole text")
-            .last_cut = Some(key);
-    }
-
     /// File `shaped` under `key`, probationary until a [`Self::hit`] promotes it.
-    pub(super) fn insert(
-        &mut self,
-        key: TextShapeKey,
-        shaped: Rc<ShapedBuffer>,
-        measured: Measured,
-    ) {
+    pub(super) fn insert(&mut self, key: TextShapeKey, shaped: ShapedBuffer) {
         // Counted here, not per `shape_until_scroll`: one cached run is one tally even if the
         // truncation back-off reshapes. The ellipsis probe isn't counted.
-        let shared = Rc::strong_count(&shaped) > 1;
-        self.counters.edit(|counts| {
-            if shared {
-                counts.shared_cuts += 1;
-            } else {
-                counts.shapes += 1;
-            }
-        });
+        self.counters.edit(|counts| counts.shapes += 1);
         let dies_at = self.probation_dies_at();
         let ticket_seq = self.expiry.schedule(key, dies_at);
-        if measured.cut.is_none() {
+        if key.cut().is_none() {
             self.shapes.filed(key);
         }
         let displaced = self.entries.insert(
             key,
             CacheEntry {
                 shaped,
-                measured,
-                last_cut: None,
                 dies_at,
                 ticket_seq,
                 painted: false,
@@ -326,103 +282,41 @@ impl ShapedBufferCache {
             }
             counters.edit(|counts| counts.expiries += 1);
             let entry = entries.remove(&key).expect("read above");
-            let whole = entry.measured.cut.is_none();
-            if whole {
-                shapes.left(key);
+            let buffer = entry.shaped.buffer;
+            if key.cut().is_some() {
+                recycle_pool.push(buffer);
+                return None;
             }
-            let recycled = Recycled::of(entry.shaped)?;
-            let surplus = if whole {
-                shapes.keep(key, recycled, frame)
-            } else {
-                Some(recycled)
-            };
-            if let Some(recycled) = surplus {
-                recycle_pool.push(recycled);
-            }
+            shapes.left(key);
+            shapes.keep(key, buffer, frame, recycle_pool);
             None
         });
-        let recycle_pool = &mut self.recycle_pool;
-        self.shapes
-            .tick(frame, |recycled| recycle_pool.push(recycled));
+        self.shapes.tick(frame, &mut self.recycle_pool);
         self.recycle_pool.tick(frame);
     }
 
     /// Drops every shaped buffer, recycling each; owed by `CosmicMeasure::load_font`.
     pub(super) fn drop_all(&mut self) {
-        let recycle_pool = &mut self.recycle_pool;
         #[expect(
             clippy::iter_over_hash_type,
             reason = "each buffer returns to the pool alone, so the order changes nothing"
         )]
         for (_, entry) in self.entries.drain() {
-            if let Some(recycled) = Recycled::of(entry.shaped) {
-                recycle_pool.push(recycled);
-            }
+            self.recycle_pool.push(entry.shaped.buffer);
         }
-        self.shapes.drain(|recycled| recycle_pool.push(recycled));
+        self.shapes.drain(&mut self.recycle_pool);
         self.expiry.clear();
     }
 
-    pub(super) fn take_recycled(&mut self) -> Option<Recycled> {
+    pub(super) fn take_recycled(&mut self) -> Option<Buffer> {
         self.recycle_pool.pop()
     }
 
     /// Takes back allocations that never became an entry (the ellipsis probe's).
-    pub(super) fn recycle(&mut self, recycled: Recycled) {
+    pub(super) fn recycle(&mut self, buffer: Buffer) {
         self.recycle_pool.reserve_for(1);
-        self.recycle_pool.push(recycled);
+        self.recycle_pool.push(buffer);
         self.reserve_for_expiry();
-    }
-}
-
-/// LIFO pool fed by eviction; `Buffer::set_text` reuses its allocations.
-///
-/// Uncapped, as a buffer is built only when the pool is empty, so it never holds more than the
-/// cache's peak; a lower cap would drop buffers the next drag frame builds again. It trims what
-/// goes cold instead, as Go's `sync.Pool` drops a victim generation: buffers the pool never dipped
-/// into over a [`POOL_TRIM_PERIOD_FRAMES`] period are surplus and go one per frame over the next,
-/// so no frame frees a heap.
-#[derive(Debug, Default)]
-struct RecyclePool {
-    buffers: Vec<Recycled>,
-    /// The fewest buffers the pool held this period: that many sat untouched through it.
-    low_water: usize,
-    /// Surplus from the last period, not yet dropped.
-    surplus: usize,
-    period_ends: u64,
-}
-
-impl RecyclePool {
-    /// Pool `recycled` in the room [`Self::reserve_for`] made, so an expiry allocates nothing.
-    fn push(&mut self, recycled: Recycled) {
-        debug_assert!(
-            self.buffers.len() < self.buffers.capacity(),
-            "the frame that shaped this buffer reserved its room in the pool",
-        );
-        self.buffers.push(recycled);
-    }
-
-    fn reserve_for(&mut self, count: usize) {
-        self.buffers.reserve(count);
-    }
-
-    fn pop(&mut self) -> Option<Recycled> {
-        let buffer = self.buffers.pop();
-        self.low_water = self.low_water.min(self.buffers.len());
-        buffer
-    }
-
-    /// Close the period once `frame` reaches its end, then drop one surplus buffer. Compared, not
-    /// counted, as the frame clock can jump.
-    fn tick(&mut self, frame: u64) {
-        if frame >= self.period_ends {
-            self.surplus = self.low_water;
-            self.low_water = self.buffers.len();
-            self.period_ends = frame + POOL_TRIM_PERIOD_FRAMES;
-        }
-        if self.surplus > 0 && self.pop().is_some() {
-            self.surplus -= 1;
-        }
     }
 }
 
@@ -439,7 +333,7 @@ pub(crate) mod suite_internals {
         /// The run resident under `key`, whatever text it holds, for a test that watches
         /// residency.
         pub fn resident_run(&self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
-            self.entries.get(&key).map(|entry| entry.run())
+            self.entries.get(&key).map(|entry| entry.shaped.run())
         }
 
         pub const fn counts(&self) -> CacheCounts {
@@ -449,7 +343,7 @@ pub(crate) mod suite_internals {
         pub fn extent(&self, key: TextShapeKey) -> Option<TextExtent> {
             self.entries
                 .get(&key)
-                .map(|entry| entry.measured.extent.extent())
+                .map(|entry| entry.shaped.extent.extent())
         }
     }
 }
@@ -464,8 +358,9 @@ pub(crate) mod test_internals {
         pub fn shaped_run(&self, key: TextShapeKey, text: &str) -> Option<ShapedRun<'_>> {
             self.entries
                 .get(&key)
-                .filter(|entry| entry.holds(text))
-                .map(CacheEntry::run)
+                .map(|entry| &entry.shaped)
+                .filter(|shaped| shaped.holds(key, text))
+                .map(ShapedBuffer::run)
         }
 
         pub fn entries_capacity(&self) -> usize {
@@ -477,7 +372,7 @@ pub(crate) mod test_internals {
         }
 
         pub fn recycle_pool_capacity(&self) -> usize {
-            self.recycle_pool.buffers.capacity()
+            self.recycle_pool.capacity()
         }
 
         /// Outstanding expiry tickets. Grows by one per demote if a supplanted ticket
@@ -487,7 +382,7 @@ pub(crate) mod test_internals {
         }
 
         pub fn recycle_pool_len(&self) -> usize {
-            self.recycle_pool.buffers.len()
+            self.recycle_pool.len()
         }
     }
 }

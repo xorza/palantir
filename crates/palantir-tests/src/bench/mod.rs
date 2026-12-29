@@ -61,8 +61,13 @@ pub fn main<S: Scene>() -> ExitCode {
             ExitCode::SUCCESS
         }
         Invocation::Everything => {
-            let gpu = cases();
-            Study::run_all(gpu, |study| study.run::<S>(Vec::new()))
+            for study in Study::all(cases()) {
+                let code = study.run::<S>(Vec::new());
+                if code != ExitCode::SUCCESS {
+                    return code;
+                }
+            }
+            ExitCode::SUCCESS
         }
     }
 }

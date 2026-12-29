@@ -49,22 +49,19 @@ impl Study {
         }
     }
 
-    /// Every study once through `run`, to the first that fails. A run whose cases had no `gpu`
-    /// leaves out those that need one and says so on stderr, where one asked for by name fails.
+    /// The studies a run whose cases had `gpu` runs. Without one it leaves out those that need it
+    /// and says so on stderr, where one asked for by name fails.
     #[expect(
         clippy::print_stderr,
         reason = "the notice is what keeps missing studies from reading as a full run"
     )]
-    pub(super) fn run_all(gpu: Option<Backend>, run: impl FnMut(Self) -> ExitCode) -> ExitCode {
+    pub(super) fn all(gpu: Option<Backend>) -> impl Iterator<Item = Self> {
         if gpu.is_none() {
             eprintln!("palantir benches: no GPU, so only the studies that need none");
         }
         Self::ALL
             .into_iter()
-            .filter(|study| gpu.is_some() || !study.needs_gpu())
-            .map(run)
-            .find(|&code| code != ExitCode::SUCCESS)
-            .unwrap_or(ExitCode::SUCCESS)
+            .filter(move |study| gpu.is_some() || !study.needs_gpu())
     }
 }
 
@@ -107,33 +104,16 @@ impl Invocation {
 mod tests {
     use crate::bench::study::{Invocation, Study};
     use palantir_render::bench::backends::Backend;
-    use std::process::ExitCode;
 
     fn of(args: &[&str]) -> Invocation {
         Invocation::of(args.iter().map(|&arg| arg.to_owned()))
     }
 
-    /// The studies run in order to the first failure: all with a GPU, and without one those that
-    /// need none.
     #[test]
     fn a_run_without_a_gpu_leaves_out_the_studies_that_need_one() {
-        const DONE: ExitCode = ExitCode::SUCCESS;
-        const FAILED: ExitCode = ExitCode::FAILURE;
-        let run = |gpu, code| {
-            let mut ran = Vec::new();
-            let answer = Study::run_all(gpu, |study| {
-                ran.push(study);
-                code
-            });
-            (ran, answer)
-        };
-        assert_eq!(run(Some(Backend::Gpu), DONE), (Study::ALL.to_vec(), DONE));
-        assert_eq!(
-            run(Some(Backend::Gpu), FAILED),
-            (vec![Study::DamageSweep], FAILED)
-        );
-        assert_eq!(run(None, DONE), (vec![Study::FrameTimes], DONE));
-        assert_eq!(run(None, FAILED), (vec![Study::FrameTimes], FAILED));
+        let all = |gpu| Study::all(gpu).collect::<Vec<_>>();
+        assert_eq!(all(Some(Backend::Gpu)), Study::ALL);
+        assert_eq!(all(None), [Study::FrameTimes]);
     }
 
     /// A study's name, first past `--bench` and any `--`, selects it and leaves the rest:

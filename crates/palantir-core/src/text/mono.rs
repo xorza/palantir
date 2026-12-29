@@ -4,7 +4,8 @@
 
 use crate::primitives::geometry::size::Size;
 use crate::text::extent::{self, TextExtent};
-use crate::text::hard_lines::hard_lines;
+use crate::text::hard_lines::{first_line, hard_lines};
+use crate::text::key::WrapBound;
 use crate::text::request::TextShapeRequest;
 use crate::text::root::TextRoot;
 use crate::text::text_pos::TextPos;
@@ -58,21 +59,19 @@ pub(super) fn root(request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot 
     }
 }
 
-/// The extent this run resolves to at its key's committed width, routed by [`LineFit`]; twin of
+/// The extent this run takes at `bound`, routed by [`LineFit`]; twin of
 /// [`CosmicMeasure::resolve`](crate::text::cosmic::CosmicMeasure).
-pub(super) fn resolve(request: TextShapeRequest<'_>) -> TextExtent {
+pub(super) fn resolve(request: TextShapeRequest<'_>, bound: WrapBound) -> TextExtent {
     let key = request.key;
     let text = request.text;
     let glyph_w = glyph_width(key.font_size());
     let line_h = key.line_height();
-    let max = key.max_width().expect("a bounded resolve commits a width");
-    TextExtent::inked_within(match key.fit() {
+    let max = bound.width();
+    TextExtent::inked_within(match bound.fit() {
         // A run is cut inside its first line, as the cosmic cut reads the first layout run, and
         // a single line that fits keeps all of it.
         LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => {
-            let first = hard_lines(text)
-                .next()
-                .map_or(0, |line| line.chars().count());
+            let first = first_line(text).chars().count();
             Size::new(
                 (first as f32 * glyph_w).min(max),
                 extent::block_height(line_h, 1),

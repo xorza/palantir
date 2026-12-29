@@ -45,6 +45,7 @@ pub(crate) mod placed_glyph;
 pub(crate) mod probe;
 pub(crate) mod raster_edge_max;
 pub(crate) mod request;
+pub(crate) mod resolved_shape;
 mod root;
 pub(crate) mod run;
 pub(crate) mod run_placement;
@@ -54,6 +55,7 @@ pub(crate) mod shaper;
 pub(crate) mod shaping_font;
 pub(crate) mod subpixel_origin;
 pub(crate) mod system;
+mod text_cut;
 pub(crate) mod text_pos;
 pub(crate) mod wrap;
 

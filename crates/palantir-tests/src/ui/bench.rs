@@ -29,7 +29,6 @@
 //! ([`Scene`]). Motion, transparency and power are pinned full, so no default that moves can
 //! change a number. The bench theme still snaps its state transitions, as [`bench_theme`] says.
 
-use std::hint::black_box;
 use std::rc::Rc;
 use std::slice;
 use std::time::{Duration, Instant};
@@ -41,8 +40,8 @@ use crate::bench::fixture;
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE, Plane};
 use palantir_core::{
-    AnimationSpec, App, Assets, BatchKind, ColorScheme, Easing, FramePaint, InputEvent, Key,
-    Metrics, Palette, Preference, Reduction, RgbaF32, SpaceSteps, TextSteps, Theme, UiPreferences,
+    AnimationSpec, BatchKind, ColorScheme, Easing, FramePaint, InputEvent, Key, Metrics, Palette,
+    Preference, Reduction, RgbaF32, SpaceSteps, TextSteps, Theme, UiPreferences,
 };
 use palantir_host::internals::WindowFrames;
 use palantir_host::{Harness, HarnessDepth, OffscreenHost, OffscreenTime};
@@ -152,7 +151,8 @@ pub(crate) fn bench_host<A: 'static>(g: &BenchGpu, time: OffscreenTime) -> Offsc
 /// GPU submit. Time comes from [`CpuClock`]: a real `Instant` unless the arm steps its own, since
 /// a frozen clock could classify frames `PaintOnly` and skip the record closure.
 #[derive(Debug)]
-struct CpuHarness<A> {
+struct CpuArm<A> {
+    arm: Arm,
     h: Harness<A>,
     clock: CpuClock,
 }
@@ -164,8 +164,8 @@ enum CpuClock {
     Stepped(u32),
 }
 
-impl<A: 'static> CpuHarness<A> {
-    fn new(time: OffscreenTime) -> Self {
+impl<A: 'static> CpuArm<A> {
+    fn new(arm: Arm) -> Self {
         let mut h = Harness::builder(BENCH_SURFACE)
             .system_scale(BENCH_DPR)
             .depth(HarnessDepth::Compose)
@@ -173,31 +173,48 @@ impl<A: 'static> CpuHarness<A> {
             .build();
         settle_look(h.frames_mut());
         Self {
+            arm,
             h,
-            clock: match time {
+            clock: match arm.clock() {
                 OffscreenTime::Realtime => CpuClock::Realtime(Instant::now()),
                 OffscreenTime::Manual => CpuClock::Stepped(0),
             },
         }
     }
 
-    fn frame(&mut self, app: &mut impl App<Action = A>) -> FramePaint {
-        let time = match &mut self.clock {
+    fn frame<S: Scene<Action = A>>(&mut self, state: &mut SceneFrame<S>, n: u32) -> ArmFrame {
+        let Self { arm, h, clock } = self;
+        if *arm == Arm::Resizing {
+            let sizes = arm.sizes();
+            h.resize(sizes[n as usize % sizes.len()]);
+        }
+        arm.prepare(h.frames_mut(), n);
+        if let Some(event) = arm.input(state, h.frames_mut(), n) {
+            h.on_input(event);
+            if let Some(up) = release(event) {
+                h.on_input(up);
+            }
+        }
+        let time = match clock {
             CpuClock::Realtime(start) => start.elapsed(),
             CpuClock::Stepped(frames) => {
                 *frames += 1;
                 THEMING_FRAME * *frames
             }
         };
-        self.h.set_time(time);
-        self.h.frame_app(app).paint
+        h.set_time(time);
+        let paint = h.frame_app(state).paint;
+        ArmFrame {
+            paint,
+            field_len: state.field_len(h.frames().ui()),
+        }
     }
 }
 
 /// What changes between two frames of one arm, for both halves so a CPU arm and its GPU twin
 /// measure the same frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Arm {
+pub(super) enum Arm {
     Alternating,
     Cached,
     Hovering,
@@ -209,7 +226,7 @@ enum Arm {
 }
 
 impl Arm {
-    const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Alternating,
         Self::Cached,
         Self::Hovering,
@@ -220,7 +237,7 @@ impl Arm {
         Self::Typing,
     ];
 
-    const fn label(self) -> &'static str {
+    pub(super) const fn label(self) -> &'static str {
         match self {
             Self::Alternating => "alternating",
             Self::Cached => "cached",
@@ -355,85 +372,83 @@ impl Arm {
             })
             .collect()
     }
+}
 
-    /// Hand `time` this arm's next frame on `backend`, to be run as often as it likes: the scene is
-    /// open and settled, and one cycle of [`Self::paints`] was checked.
-    fn run<S: Scene>(
-        self,
-        backend: Backend,
-        backends: &Backends,
-        time: impl FnOnce(&mut dyn FnMut()),
-    ) {
-        match backend {
+/// One arm on one backend, frame after frame.
+#[derive(Debug)]
+pub(super) struct ArmRun<'g, S: Scene> {
+    arm: Arm,
+    host: ArmHost<'g, S::Action>,
+    state: SceneFrame<S>,
+    /// The number of the next frame.
+    n: u32,
+}
+
+#[derive(Debug)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "both hold a window of 19 KiB, and a run holds one of them"
+)]
+enum ArmHost<'g, A> {
+    Cpu(CpuArm<A>),
+    Gpu(GpuArm<'g, A>),
+}
+
+impl<'g, S: Scene> ArmRun<'g, S> {
+    /// Open the scene, run it through [`SETTLE_FRAMES`] and check one cycle of [`Arm::paints`].
+    pub(super) fn open(arm: Arm, backend: Backend, backends: &'g Backends) -> Self {
+        let (host, assets) = match backend {
             Backend::Cpu => {
-                let mut h = CpuHarness::new(self.clock());
-                let sizes = self.sizes();
-                let assets = h.h.assets();
-                self.settle::<S>(backend, assets, time, |state, n| {
-                    if self == Self::Resizing {
-                        h.h.resize(sizes[n as usize % sizes.len()]);
-                    }
-                    let harness = &mut h.h;
-                    self.prepare(harness.frames_mut(), n);
-                    if let Some(event) = self.input(state, harness.frames_mut(), n) {
-                        harness.on_input(event);
-                        release(event, |up| {
-                            harness.on_input(up);
-                        });
-                    }
-                    let paint = h.frame(state);
-                    ArmFrame {
-                        paint,
-                        field_len: state.field_len(h.h.frames().ui()),
-                    }
-                });
+                let cpu = CpuArm::new(arm);
+                let assets = cpu.h.assets();
+                (ArmHost::Cpu(cpu), assets)
             }
             Backend::Gpu => {
-                let g = backends.device(TIMING);
-                let mut run = GpuArm::new(self, g);
-                let assets = run.host.assets();
-                self.settle::<S>(backend, assets, time, |state, n| run.frame(g, state, n));
+                let gpu = GpuArm::new(arm, backends.device(TIMING));
+                let assets = gpu.host.assets();
+                (ArmHost::Gpu(gpu), assets)
             }
-        }
-    }
-
-    /// Run `frame` through [`SETTLE_FRAMES`] and one checked cycle of [`Self::paints`], then hand
-    /// it to `time`.
-    fn settle<S: Scene>(
-        self,
-        backend: Backend,
-        assets: Assets,
-        time: impl FnOnce(&mut dyn FnMut()),
-        mut frame: impl FnMut(&mut SceneFrame<S>, u32) -> ArmFrame,
-    ) {
-        let mut state = SceneFrame::<S>::open(assets);
-        let mut n = 0u32;
-        let mut step = || {
-            self.advance(&mut state, n);
-            let ran = frame(&mut state, n);
-            n = n.wrapping_add(1);
-            ran
+        };
+        let mut run = Self {
+            arm,
+            host,
+            state: SceneFrame::open(assets),
+            n: 0,
         };
         for _ in 0..SETTLE_FRAMES {
-            step();
+            run.step();
         }
         // The typing arm's key reaches the field: a character after an even frame, none after
         // an odd.
-        for (i, &want) in self.paints(backend).iter().enumerate() {
-            let ArmFrame { paint, field_len } = step();
-            let typed = self != Self::Typing || field_len == usize::from(i.is_multiple_of(2));
+        for (i, &want) in arm.paints(backend).iter().enumerate() {
+            let ArmFrame { paint, field_len } = run.step();
+            let typed = arm != Arm::Typing || field_len == usize::from(i.is_multiple_of(2));
             assert_eq!(
                 paint,
                 want,
                 "the {}/{} frames plan another paint",
                 backend.id(),
-                self.label()
+                arm.label()
             );
             assert!(typed, "{}/typing: the key misses the field", backend.id());
         }
-        time(&mut || {
-            black_box(step());
-        });
+        run
+    }
+
+    pub(super) fn step(&mut self) -> ArmFrame {
+        let Self {
+            arm,
+            host,
+            state,
+            n,
+        } = self;
+        arm.advance(state, *n);
+        let ran = match host {
+            ArmHost::Cpu(cpu) => cpu.frame(state, *n),
+            ArmHost::Gpu(gpu) => gpu.frame(state, *n),
+        };
+        *n = n.wrapping_add(1);
+        ran
     }
 }
 
@@ -483,10 +498,11 @@ fn main_pass_batch<S: Scene>(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// Send through `send` the release of a key `event` presses, so the next press is not a repeat.
-fn release(event: InputEvent<'static>, send: impl FnOnce(InputEvent<'static>)) {
-    if let InputEvent::KeyDown { key, .. } = event {
-        send(InputEvent::KeyUp { key });
+/// The release of the key `event` presses, which keeps the next press from being a repeat.
+const fn release(event: InputEvent<'static>) -> Option<InputEvent<'static>> {
+    match event {
+        InputEvent::KeyDown { key, .. } => Some(InputEvent::KeyUp { key }),
+        _ => None,
     }
 }
 
@@ -512,35 +528,37 @@ fn gpu_frame<S: Scene>(
 
 /// What one frame of an arm did.
 #[derive(Clone, Copy, Debug)]
-struct ArmFrame {
+pub(super) struct ArmFrame {
     paint: FramePaint,
     /// [`SceneFrame::field_len`] after it.
     field_len: usize,
 }
 
 #[derive(Debug)]
-struct GpuArm<A> {
+struct GpuArm<'g, A> {
     arm: Arm,
+    g: &'g BenchGpu,
     host: OffscreenHost<A>,
     targets: Vec<OwnedTarget>,
 }
 
-impl<A: 'static> GpuArm<A> {
-    fn new(arm: Arm, g: &BenchGpu) -> Self {
+impl<'g, A: 'static> GpuArm<'g, A> {
+    fn new(arm: Arm, g: &'g BenchGpu) -> Self {
         Self {
             arm,
+            g,
             host: bench_host(g, arm.clock()),
             targets: arm.targets(g),
         }
     }
 
-    fn frame<S: Scene<Action = A>>(
-        &mut self,
-        g: &BenchGpu,
-        state: &mut SceneFrame<S>,
-        n: u32,
-    ) -> ArmFrame {
-        let Self { arm, host, targets } = self;
+    fn frame<S: Scene<Action = A>>(&mut self, state: &mut SceneFrame<S>, n: u32) -> ArmFrame {
+        let Self {
+            arm,
+            g,
+            host,
+            targets,
+        } = self;
         let target = &targets[n as usize % targets.len()];
         if arm.clock() == OffscreenTime::Manual {
             host.advance(THEMING_FRAME);
@@ -548,9 +566,9 @@ impl<A: 'static> GpuArm<A> {
         arm.prepare(host.frames_mut(), n);
         if let Some(event) = arm.input(state, host.frames_mut(), n) {
             host.on_input(event);
-            release(event, |up| {
+            if let Some(up) = release(event) {
                 host.on_input(up);
-            });
+            }
         }
         let paint = gpu_frame(host, target, state);
         g.wait();
@@ -573,21 +591,8 @@ pub(crate) fn drive_arms<S: Scene>(
         let mut state = SceneFrame::<S>::open(run.host.assets());
         for n in 0..frames {
             arm.advance(&mut state, n);
-            run.frame(g, &mut state, n);
+            run.frame(&mut state, n);
             visit(arm.label(), &run.host);
-        }
-    }
-}
-
-/// Hand `visit` each arm of `integration/frame` on each backend in turn, by both their names, with
-/// its next frame to run.
-pub(super) fn each_arm<S: Scene>(mut visit: impl FnMut(Backend, &str, &mut dyn FnMut())) {
-    let backends = Backends::probe();
-    for backend in backends.all() {
-        for arm in Arm::ALL {
-            arm.run::<S>(backend, &backends, |frame| {
-                visit(backend, arm.label(), frame);
-            });
         }
     }
 }
@@ -597,7 +602,8 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
     for backend in backends.all() {
         for arm in Arm::ALL {
             group.bench_function(backend.case(arm.label()), |b| {
-                arm.run::<S>(backend, backends, |frame| b.iter(frame));
+                let mut run = ArmRun::<S>::open(arm, backend, backends);
+                b.iter(|| run.step());
             });
         }
     }

@@ -31,13 +31,18 @@ pub(super) fn leading_break(text: &str) -> &str {
     &text[..len]
 }
 
+/// The first hard line of `text`, the one a truncating fit keeps, without its break.
+pub(super) fn first_line(text: &str) -> &str {
+    &text[..text.find(is_hard_break).unwrap_or(text.len())]
+}
+
 /// The hard lines of `text`, each without its break; the line after a final break is kept though
 /// empty.
 pub(super) fn hard_lines(text: &str) -> impl Iterator<Item = &str> {
     let mut rest = Some(text);
     iter::from_fn(move || {
         let from = rest?;
-        let (line, after) = from.split_at(from.find(is_hard_break).unwrap_or(from.len()));
+        let (line, after) = from.split_at(first_line(from).len());
         let ending = leading_break(after);
         rest = (!ending.is_empty()).then(|| &after[ending.len()..]);
         Some(line)

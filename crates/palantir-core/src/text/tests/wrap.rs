@@ -478,12 +478,8 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
         // number.
         let raw = TextShapeRequest::unbounded(text, keyed(params.font))
             .expect("the fixture has text")
-            .with_bound(WrapBound::new(
-                width,
-                HAlign::Auto,
-                wrap.line_fit().expect("all four policies bind"),
-            ))
-            .key();
+            .key()
+            .wrapped(WrapBound::new(width, HAlign::Auto, LineFit::Wrap));
         match wrap {
             TextWrap::Wrap => {
                 assert_eq!(Some(raw), painted, "Wrap commits the width it was offered");

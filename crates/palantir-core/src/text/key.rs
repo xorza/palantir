@@ -3,7 +3,6 @@
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash;
-use crate::common::non_max::NonMaxU32;
 use crate::primitives::layout::align::HAlign;
 use crate::primitives::math::domain::{self, EPS};
 use crate::primitives::math::num::F32Px;
@@ -13,8 +12,8 @@ use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::shaping_font::ShapingFont;
+use crate::text::text_cut::{CutEnd, TextCut};
 use crate::text::wrap::LineFit;
-use std::num::NonZeroU16;
 
 /// The face a [`TextShapeKey`] is measured at: size, family, weight and slant, without text or
 /// width.
@@ -22,41 +21,60 @@ use std::num::NonZeroU16;
 pub(crate) struct QuantizedFace {
     size_q: u32,
     family_q: u16,
-    /// Weight and slant only; the bound half is masked off.
-    face_q: u16,
+    style: StyleBits,
 }
 
 /// Canonical shaping parameters and stable shaped-buffer identity. Lossless, not a digest: the
-/// restore path rebuilds cosmic's `Metrics` and `Attrs` from the key alone.
+/// restore path rebuilds the shape from the key and its text alone.
 ///
-/// Absence is `Option<Self>`; the non-zero `FaceBits` keep that free at 24 bytes.
+/// It names what a run shows, not what it was asked for: a truncating run's key holds its
+/// `TextCut`, which every width and fit that shows the same shares, so a resize drag keeps one
+/// buffer, one encoded run and no damage between two cuts. Refused: the width of a cut in its key,
+/// which made a shape a width; the key of the width that cut alike before, which made a key depend
+/// on the frames before it.
+///
+/// Absence is `Option<Self>`, free at 32 bytes in the tag of `KeyLayout`.
 #[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
 pub struct TextShapeKey {
     /// Every cache verifies source bytes on a hit, so a hash collision cannot serve another
     /// string's layout; keeping the source here would make the key larger and non-`Copy`.
     pub(crate) text_hash: ContentHash,
     size_q: u32,
-    /// `max_width * 64`, rounded; `None` is unbounded. Always a multiple of 64, as
-    /// [`WrapBound::new`] snaps to whole px first.
-    max_w_q: Option<NonMaxU32>,
     line_height_q: u32,
+    layout: KeyLayout,
     /// Meaningless outside the shaper that keyed it, so keys are never persisted.
     family_q: u16,
-    face_q: FaceBits,
+    style: StyleBits,
+}
+
+/// How the text of a [`TextShapeKey`] is laid out.
+#[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
+enum KeyLayout {
+    /// Whole, a line per hard line: the root every bound shape starts from.
+    Unbounded,
+    /// Whole, wrapped at `width_q`, a multiple of 64 as [`WrapBound::new`] snaps to whole px.
+    Wrapped { width_q: u32, align: LineAlign },
+    /// On one line, less what was cut. Its align is the encoder's, which places the block.
+    Cut(TextCut),
 }
 
 #[doc(hidden)]
 impl TextShapeKey {
     /// Share of the retention spread of the caches that key a run, see
     /// [`RENDERED_RUN_KEEP_SPREAD_MASK`].
-    /// Mixes width and size in, as identical labels at different widths are many keys; `max_w_q`'s
+    /// Mixes layout and size in, as identical labels at different widths are many keys; a width's
     /// low six bits are always zero, so it is shifted down.
     pub const fn keep_spread(self) -> u64 {
-        let width = match self.max_w_q {
-            Some(max_w_q) => max_w_q.get() as u64 >> 6,
-            None => 0,
+        let layout = match self.layout {
+            KeyLayout::Unbounded => 0,
+            KeyLayout::Wrapped { width_q, .. } => width_q >> 6,
+            KeyLayout::Cut(TextCut { prefix_end, end }) => match end {
+                CutEnd::Flush | CutEnd::Ellipsis => prefix_end,
+                CutEnd::Joined { suffix_start } => prefix_end ^ suffix_start,
+            },
         };
-        (self.text_hash.as_u64() ^ width ^ self.size_q as u64) & RENDERED_RUN_KEEP_SPREAD_MASK
+        (self.text_hash.as_u64() ^ layout as u64 ^ self.size_q as u64)
+            & RENDERED_RUN_KEEP_SPREAD_MASK
     }
 
     /// The unbounded key for `text` at `font`, `None` where the face has no valid metrics. Unlike
@@ -86,30 +104,44 @@ impl TextShapeKey {
         Self {
             text_hash,
             size_q: quantize_metric(font_size),
-            max_w_q: None,
             line_height_q: quantize_metric(line_height),
+            layout: KeyLayout::Unbounded,
             family_q: family.get(),
-            face_q: FaceBits::new(weight, slant, LineAlign::Auto, LineFit::Wrap),
+            style: StyleBits::new(weight, slant),
         }
     }
 
-    /// Binds this root to a committed width, or rebuilds a bounded key from a retained
-    /// [`WrapBound`].
-    pub(super) const fn with_bound(self, bound: WrapBound) -> Self {
+    /// The run wrapped at `bound`, whose fit wraps.
+    pub(super) const fn wrapped(self, bound: WrapBound) -> Self {
+        debug_assert!(
+            matches!(bound.fit, LineFit::Wrap),
+            "a truncating bound is a cut"
+        );
         Self {
-            max_w_q: Some(bound.max_w_q),
-            face_q: self.face_q.with_bound(bound.bound_q),
+            layout: KeyLayout::Wrapped {
+                width_q: bound.width_q,
+                align: bound.align,
+            },
             ..self
         }
     }
 
-    pub(super) const fn unbounded_version(self) -> Self {
+    /// The run cut to `cut`.
+    pub(super) const fn cut_to(self, cut: TextCut) -> Self {
         Self {
-            max_w_q: None,
-            face_q: self
-                .face_q
-                .with_bound(FaceBits::bound_bits(LineAlign::Auto, LineFit::Wrap)),
+            layout: KeyLayout::Cut(cut),
             ..self
+        }
+    }
+
+    pub(super) const fn is_unbounded(self) -> bool {
+        matches!(self.layout, KeyLayout::Unbounded)
+    }
+
+    pub(super) const fn cut(self) -> Option<TextCut> {
+        match self.layout {
+            KeyLayout::Cut(cut) => Some(cut),
+            KeyLayout::Unbounded | KeyLayout::Wrapped { .. } => None,
         }
     }
 
@@ -121,7 +153,7 @@ impl TextShapeKey {
         ShapeIdentity {
             text_hash: self.text_hash,
             family_q: self.family_q,
-            face_q: self.face_q.face_only(),
+            style: self.style,
         }
     }
 
@@ -134,7 +166,7 @@ impl TextShapeKey {
         QuantizedFace {
             size_q: self.size_q,
             family_q: self.family_q,
-            face_q: self.face_q.face_only(),
+            style: self.style,
         }
     }
 
@@ -155,8 +187,12 @@ impl TextShapeKey {
         }
     }
 
-    pub fn max_width(self) -> Option<f32> {
-        self.max_w_q.map(|max_w_q| dequantize(max_w_q.get()))
+    /// The width the run wraps at, `None` where it is whole or cut.
+    pub const fn wrap_width(self) -> Option<f32> {
+        match self.layout {
+            KeyLayout::Wrapped { width_q, .. } => Some(dequantize(width_q)),
+            KeyLayout::Unbounded | KeyLayout::Cut(_) => None,
+        }
     }
 
     pub(super) const fn family(self) -> FamilyKey {
@@ -164,20 +200,19 @@ impl TextShapeKey {
     }
 
     pub(super) const fn weight(self) -> FontWeight {
-        self.face_q.weight()
+        self.style.weight()
     }
 
     pub(super) const fn slant(self) -> FontSlant {
-        self.face_q.slant()
+        self.style.slant()
     }
 
-    /// `pub(crate)`: the text-edit suite asserts on it.
+    /// The per-line align a wrapped run is laid out in; any other's lines take none.
     pub const fn line_align(self) -> LineAlign {
-        self.face_q.line_align()
-    }
-
-    pub(super) const fn fit(self) -> LineFit {
-        self.face_q.fit()
+        match self.layout {
+            KeyLayout::Wrapped { align, .. } => align,
+            KeyLayout::Unbounded | KeyLayout::Cut(_) => LineAlign::Auto,
+        }
     }
 }
 
@@ -186,84 +221,34 @@ impl TextShapeKey {
 pub(super) struct ShapeIdentity {
     text_hash: ContentHash,
     family_q: u16,
-    face_q: u16,
+    style: StyleBits,
 }
 
-/// Weight, slant, line align and line fit in one 16-bit field.
-///
-/// Packing keeps the key at 24 bytes given the 10-bit weight. The bound half (align, fit) sits in
-/// bits 11..15, contiguous, as [`WrapBound`] rewrites exactly those; bit 15 is spare.
-///
-/// Never zero, as [`FontWeight`] is `1..=1000`, so this field holds the niche of
-/// `Option<TextShapeKey>` and a text keeps its true hash. Refused: a text hash kept off zero, a
-/// mapping four sites had to share; `NonZeroU16::new_unchecked`, `unsafe` to save one comparison.
-/// Cost: one zero check when a key is made or takes a new bound.
-#[derive(Clone, Copy, Hash, Eq, PartialEq, Debug)]
-struct FaceBits(NonZeroU16);
+/// Weight and slant in one 16-bit field, which keeps the key at 32 bytes.
+#[derive(Clone, Copy, Default, Hash, Eq, PartialEq, Debug)]
+struct StyleBits(u16);
 
 const WEIGHT_MASK: u16 = (1 << 10) - 1;
-const SLANT_SHIFT: u32 = 10;
-const STYLE_MASK: u16 = 1 << SLANT_SHIFT;
-const ALIGN_SHIFT: u32 = 11;
-const ALIGN_MASK: u16 = 0b11 << ALIGN_SHIFT;
-const FIT_SHIFT: u32 = 13;
-const FIT_MASK: u16 = 0b11 << FIT_SHIFT;
-const BOUND_MASK: u16 = ALIGN_MASK | FIT_MASK;
+const ITALIC: u16 = 1 << 10;
+const _: () = assert!(FontWeight::MAX <= WEIGHT_MASK);
 
-impl FaceBits {
-    /// No range check past [`Self::from_bits`]'s zero check: [`FontWeight`] is `1..=1000`, pinned
-    /// inside [`WEIGHT_MASK`] below.
-    const fn new(weight: FontWeight, slant: FontSlant, align: LineAlign, fit: LineFit) -> Self {
-        Self::from_bits(
-            weight.get() | ((slant as u16) << SLANT_SHIFT) | Self::bound_bits(align, fit),
-        )
+impl StyleBits {
+    const fn new(weight: FontWeight, slant: FontSlant) -> Self {
+        let italic = match slant {
+            FontSlant::Normal => 0,
+            FontSlant::Italic => ITALIC,
+        };
+        Self(weight.get() | italic)
     }
 
-    const fn from_bits(bits: u16) -> Self {
-        Self(NonZeroU16::new(bits).expect("the weight bits are 1..=1000"))
-    }
-
-    const fn bound_bits(align: LineAlign, fit: LineFit) -> u16 {
-        ((align as u16) << ALIGN_SHIFT) | ((fit as u16) << FIT_SHIFT)
-    }
-
-    const fn with_bound(self, bound: u16) -> Self {
-        debug_assert!(bound & !BOUND_MASK == 0);
-        Self::from_bits((self.0.get() & !BOUND_MASK) | bound)
-    }
-
-    const fn face_only(self) -> u16 {
-        self.0.get() & !BOUND_MASK
-    }
-
-    /// The decoders make the last arm total so release has no panic path; the bits were written
-    /// here, so a bad tag is a logic error.
     const fn weight(self) -> FontWeight {
-        FontWeight::from_raw(self.0.get() & WEIGHT_MASK)
+        FontWeight::from_raw(self.0 & WEIGHT_MASK)
     }
 
     const fn slant(self) -> FontSlant {
-        match self.0.get() & STYLE_MASK {
+        match self.0 & ITALIC {
             0 => FontSlant::Normal,
             _ => FontSlant::Italic,
-        }
-    }
-
-    const fn line_align(self) -> LineAlign {
-        match (self.0.get() & ALIGN_MASK) >> ALIGN_SHIFT {
-            0 => LineAlign::Auto,
-            1 => LineAlign::Left,
-            2 => LineAlign::Center,
-            _ => LineAlign::Right,
-        }
-    }
-
-    const fn fit(self) -> LineFit {
-        match (self.0.get() & FIT_MASK) >> FIT_SHIFT {
-            0 => LineFit::Wrap,
-            1 => LineFit::Clip,
-            2 => LineFit::Ellipsis,
-            _ => LineFit::EllipsisMiddle,
         }
     }
 }
@@ -271,13 +256,12 @@ impl FaceBits {
 /// The per-line alignment a key stores. [`HAlign::Stretch`] folds into `Auto`, as cosmic treats
 /// them alike; keeping them apart would reshape identical buffers.
 #[doc(hidden)]
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum LineAlign {
-    Auto = 0,
-    Left = 1,
-    Center = 2,
-    Right = 3,
+    Auto,
+    Left,
+    Center,
+    Right,
 }
 
 impl From<HAlign> for LineAlign {
@@ -291,41 +275,21 @@ impl From<HAlign> for LineAlign {
     }
 }
 
-/// Pins the discriminants the tag decoders resolve positionally, and the field widths.
-///
-/// A renumbered variant would silently decode to the wrong one in release.
-const _: () = {
-    assert!(FontSlant::Normal as u8 == 0 && FontSlant::Italic as u8 == 1);
-    assert!(
-        LineAlign::Auto as u8 == 0
-            && LineAlign::Left as u8 == 1
-            && LineAlign::Center as u8 == 2
-            && LineAlign::Right as u8 == 3
-    );
-    assert!(
-        LineFit::Wrap as u8 == 0
-            && LineFit::Clip as u8 == 1
-            && LineFit::Ellipsis as u8 == 2
-            && LineFit::EllipsisMiddle as u8 == 3
-    );
-    assert!(LineAlign::Right as u16 <= (ALIGN_MASK >> ALIGN_SHIFT));
-    assert!(LineFit::EllipsisMiddle as u16 <= (FIT_MASK >> FIT_SHIFT));
-    assert!(FontWeight::MAX <= WEIGHT_MASK);
-};
-
-/// What a committed width varies on a [`TextShapeKey`], written by `TextShapeKey::with_bound`.
+/// What a committed width asks of a run.
 ///
 /// Owns width normalization: whole-px grid, negatives clamp to zero; non-finite widths must be
-/// screened first. Separate from the key so reuse rows keep eight bytes, not 24.
+/// screened first. Separate from the key as a reuse row compares it alone, and as a truncating
+/// fit's key is the cut it comes to, not the width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WrapBound {
-    max_w_q: NonMaxU32,
-    bound_q: u16,
+    width_q: u32,
+    align: LineAlign,
+    fit: LineFit,
 }
 
 #[doc(hidden)]
 impl WrapBound {
-    /// The largest width a key holds, whose 64ths still fit its `u32`: it cuts nothing, and a
+    /// The largest width a bound holds, whose 64ths still fit its `u32`: it cuts nothing, and a
     /// truncating run bound to it still keeps to one line.
     pub(super) const WIDEST: f32 = 67_108_860.0;
 
@@ -337,9 +301,18 @@ impl WrapBound {
             LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => LineAlign::Auto,
         };
         Self {
-            max_w_q: NonMaxU32::saturating(quantize(max_width.canonical_px())),
-            bound_q: FaceBits::bound_bits(align, fit),
+            width_q: quantize(max_width.canonical_px()),
+            align,
+            fit,
         }
+    }
+
+    pub(super) const fn width(self) -> f32 {
+        dequantize(self.width_q)
+    }
+
+    pub(super) const fn fit(self) -> LineFit {
+        self.fit
     }
 }
 
