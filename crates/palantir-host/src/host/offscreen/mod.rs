@@ -248,7 +248,6 @@ impl<A: 'static> OffscreenHost<A> {
 }
 
 /// Peepholes for the visual suite and the benches.
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::host::offscreen::OffscreenHost;

@@ -23,7 +23,6 @@ use std::hash::Hasher as _;
 /// `color` is sRGB-encoded bytes with straight alpha: a hex color survives exactly, any other
 /// lands within half a display step. The shader decodes it per vertex, so the rasterizer
 /// interpolates linear light, and premultiplies at output.
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct MeshVertex {

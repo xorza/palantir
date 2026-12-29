@@ -22,7 +22,6 @@ impl<'a> InternedText<'a> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::text::interned_text::InternedText;

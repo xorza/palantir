@@ -11,7 +11,6 @@ use crate::shape::geometry::point_placement::PointPlacement;
 
 /// A cubic Bézier, its points logical px in its placement's rect, which a line and a quadratic lower
 /// to.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BezierGeometry {
     pub bezier: CubicBezier,

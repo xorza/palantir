@@ -9,7 +9,6 @@ use crate::scene::layer::Layer;
 /// Paint order is layer, then depth (the derived `Ord`); hit order is the reverse. A plane is a
 /// depth, not one overlay root as egui's areas are, so its identity, which the retained caches key
 /// on, stays put while other overlays open and close.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Plane {
     pub layer: Layer,

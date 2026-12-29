@@ -9,7 +9,6 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FamilyKey(u16);
 
-#[doc(hidden)]
 impl FamilyKey {
     /// [`FontFamily::SANS`]'s key, the first a table seeds.
     const SANS: Self = Self(0);

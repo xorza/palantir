@@ -29,7 +29,6 @@ pub(crate) enum ErasedRead<'a> {
 }
 
 /// Which kind an effect is, at run time: what its contract declares and its pipeline binds.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KindId {
     Color,

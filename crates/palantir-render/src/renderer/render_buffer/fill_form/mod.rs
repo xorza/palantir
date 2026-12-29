@@ -6,7 +6,6 @@ use palantir_core::parts::FillKind;
 /// The brush half of a fill's pipeline key, pinned as `FILL_BRUSH`, so a solid fill's pipeline
 /// skips a gradient's register cost (VideoCore: 54 temporaries and two threads for every brush,
 /// 22 and four for solid).
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FillBrush {
     Solid = 0,

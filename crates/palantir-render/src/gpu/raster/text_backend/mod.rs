@@ -27,7 +27,6 @@ use palantir_core::parts::InternedText;
 use palantir_core::{GlyphRasterKey, TextShaper};
 
 /// One text batch to prepare: its rows, the frame's raster scale, and the text they resolve against.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TextBatchInput<'a> {
     /// The batch's index in the frame; batches arrive in order.
@@ -37,7 +36,6 @@ pub(crate) struct TextBatchInput<'a> {
     pub interned_text: InternedText<'a>,
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub(crate) struct TextBackend {
     shaper: TextShaper,
@@ -45,7 +43,6 @@ pub(crate) struct TextBackend {
     pub pass: RasterPass<GlyphRasterKey>,
 }
 
-#[doc(hidden)]
 impl TextBackend {
     /// Build the format-independent text resources; per-format pipelines come from
     /// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines).

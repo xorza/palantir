@@ -51,7 +51,6 @@ pub struct BlurPlan {
     residual: f64,
 }
 
-#[doc(hidden)]
 impl BlurPlan {
     /// Skia's threshold: past it, a level halves again.
     const MAX_LEVEL_SIGMA: f32 = 4.0;
@@ -279,7 +278,6 @@ fn kernel_variance(radius: usize, sigma: f64) -> KernelVariance {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::cascade::blur_plan::BlurPlan;

@@ -9,7 +9,6 @@ use palantir_core::parts::{FillAxis, FillKind, RgbaF16};
 /// a solid holds no gradient axis. Refused: the resolver handing out the GPU lanes, `GpuFill` and
 /// `FillAxis`, where a solid carries a zeroed axis and a backdrop asks a kind tag whether its
 /// fill is solid.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum BrushSource {
     Solid(RgbaF16),

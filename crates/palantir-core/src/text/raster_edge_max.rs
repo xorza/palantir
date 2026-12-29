@@ -1,7 +1,6 @@
 //! [`RasterEdgeMax`]: how large a glyph's raster its caller has room for.
 
 /// The longest edge of a raster its caller has room for, in pixels, by what it holds.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RasterEdgeMax {
     pub mask: u32,

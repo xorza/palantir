@@ -16,7 +16,6 @@ use crate::shape::paint::lowered_paint::LoweredPaint;
 /// The paint of a closed shape's record, held beside its shape in [`ShapeRecord::Closed`].
 ///
 /// [`ShapeRecord::Closed`]: crate::shape::record::ShapeRecord::Closed
-#[doc(hidden)]
 #[derive(Clone, Debug)]
 pub enum ClosedPaint {
     /// A box's or a triangle's fill, border, shadow and material. A capturing material makes the
@@ -58,7 +57,6 @@ pub enum ClosedPaint {
 }
 
 /// What an app's effect reads besides its inputs, by its kind, as its record holds it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum RecordedRead {
     /// A color effect, over the shape, or a halo `outside` it alone, logical px past it.

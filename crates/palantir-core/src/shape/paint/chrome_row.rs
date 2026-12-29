@@ -6,11 +6,10 @@ use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_brush::LoweredBrush;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ChromeRow {
     pub fill: LoweredBrush,
-    /// Width is [`Paint::border_inset`](crate::Paint::border_inset)'s fold even when the color
+    /// Width is `Paint::border_inset`'s fold even when the color
     /// paints nothing; the payload normalizes it.
     pub border: LoweredBorder,
     pub corners: Corners,

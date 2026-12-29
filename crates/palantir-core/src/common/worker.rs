@@ -29,7 +29,6 @@ pub struct Worker {
     thread: Option<JoinHandle<()>>,
 }
 
-#[doc(hidden)]
 impl Worker {
     pub fn new(name: &'static str) -> Self {
         let (jobs, queue) = mpsc::sync_channel::<Job>(WAITING_MAX);
@@ -50,7 +49,7 @@ impl Worker {
         }
     }
 
-    /// Run `job` after those that wait. Where [`WAITING_MAX`] do, it is dropped unrun, which the
+    /// Run `job` after those that wait. Where `WAITING_MAX` do, it is dropped unrun, which the
     /// log says.
     ///
     /// # Panics

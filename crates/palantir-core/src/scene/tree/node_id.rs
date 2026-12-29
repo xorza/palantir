@@ -6,7 +6,6 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId(pub u32);
 
-#[doc(hidden)]
 impl NodeId {
     /// "No node" in the `parent` column, where a root has none; out of arena range, as
     /// `SubtreeEnd` caps the arena at 31 bits.

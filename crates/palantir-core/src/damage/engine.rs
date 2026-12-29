@@ -46,7 +46,6 @@ pub struct DamageEngine {
     counters: DamageCounters,
 }
 
-#[doc(hidden)]
 #[derive(Debug, Clone, Copy)]
 pub struct DamageInput<'a> {
     pub forest: &'a Forest,
@@ -60,7 +59,6 @@ pub struct DamageInput<'a> {
     pub now: Duration,
 }
 
-#[doc(hidden)]
 impl DamageEngine {
     fn invalidate_prev(&mut self) {
         self.prev.clear();
@@ -257,7 +255,6 @@ impl DamageEngine {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::cascade::paint::PaintBlocks;
@@ -285,7 +282,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::cascade::paint::{self, PaintRow};

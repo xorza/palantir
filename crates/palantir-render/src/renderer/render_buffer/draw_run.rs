@@ -4,8 +4,7 @@ use crate::renderer::render_buffer::paint_tier::PaintTier;
 use palantir_core::Span;
 use palantir_core::parts::URect;
 
-/// The rows a draw lands in: the quads, the text runs, or one [`PaintTier`]'s rows.
-#[doc(hidden)]
+/// The rows a draw lands in: the quads, the text runs, or one `PaintTier`'s rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lane {
     Quad,
@@ -28,7 +27,6 @@ impl Lane {
 /// A span of one lane's rows the backend draws under one scissor. The composer lists a frame's
 /// runs in the order they paint, so the backend replays them as listed, skipping a run whose
 /// pixels miss the damage and cutting each scissor by it; a backdrop's barrier is a run's index.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DrawRun {
     pub lane: Lane,

@@ -24,7 +24,6 @@ use std::mem::offset_of;
 
 /// The bake pipeline and this frame's tables; where each key's table sits is the backend's
 /// [`CutoutPlacements`].
-#[doc(hidden)]
 #[derive(Debug)]
 pub(crate) struct CutoutTables {
     bake_pipeline: wgpu::RenderPipeline,
@@ -65,7 +64,6 @@ struct StagedBake {
     at: UVec2,
 }
 
-#[doc(hidden)]
 impl CutoutTables {
     pub(crate) fn new(gpu: &Gpu, shader: &wgpu::ShaderModule) -> Self {
         let bake_layout = gpu.pipeline_layout("palantir.quad.cutouts.pipeline_layout", &[]);

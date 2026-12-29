@@ -27,7 +27,6 @@ pub trait Listens {
 }
 
 /// What an event meets as it comes in.
-#[doc(hidden)]
 #[derive(Clone, Copy)]
 pub struct Arrival<'a> {
     pub listeners: &'a dyn Listens,
@@ -38,7 +37,6 @@ pub struct Arrival<'a> {
 
 /// What a press goes by, which its window holds. It travels with the event. Refused: a copy in
 /// [`Input`], which falls behind what it was copied from.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct PressRules {
     /// How soon a second press on the same target chains a run.

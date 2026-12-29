@@ -15,7 +15,6 @@ use crate::primitives::math::animatable::Animatable;
 
 /// Per-`T` animation table inside [`AnimationMap`](crate::animation::AnimationMap), a boxed
 /// trait object keyed by `TypeId`, allocated on first `Recorder::animate::<T>`.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct AnimationMapTyped<T: Animatable> {
     pub rows: FxHashMap<(WidgetId, AnimationSlot), AnimationRow<T>>,
@@ -31,7 +30,6 @@ impl<T: Animatable> Default for AnimationMapTyped<T> {
 
 /// The frame's animation step: the seconds a row advances by, and the record pass spending them,
 /// so a second pass of one frame does not spend them again.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct AnimationClock {
     pub dt: f32,
@@ -183,7 +181,6 @@ impl<T: Animatable> TypedStore<PassStamp> for AnimationMapTyped<T> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::animation::animated::Animated;

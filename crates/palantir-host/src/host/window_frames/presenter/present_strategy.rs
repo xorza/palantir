@@ -2,7 +2,6 @@
 
 /// How a window's frames reach its target, chosen per host at construction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[doc(hidden)]
 pub enum PresentStrategy {
     /// Prior contents can't be relied on (screenshots, visual harness): every frame
     /// renders into the backbuffer and copies out.

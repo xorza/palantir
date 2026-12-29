@@ -5,7 +5,6 @@ use crate::text::key::TextShapeKey;
 
 /// Result of shaping one `ShapeRecord::Text` in the measure pass; `Tree` records only the
 /// authoring inputs.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShapedText {
     pub extent: TextExtent,

@@ -10,7 +10,6 @@ use crate::widgets::text_edit::unicode;
 use crate::widgets::text_edit::view_state::ViewState;
 use palantir_core::{EditEnd, Rect, TextPos};
 
-#[doc(hidden)]
 #[derive(Clone, Default, Debug)]
 pub struct TextEditState {
     pub edit: EditState,
@@ -26,7 +25,7 @@ pub struct TextEditState {
     /// The focus that began the session came in this frame, so a press in it brought it.
     pub(super) fresh: bool,
     pub(super) view: ViewState,
-    /// Selection wash, retained so a held drag allocates once. Kept here, not in [`ViewState`],
+    /// Selection wash, retained so a held drag allocates once. Kept here, not in `ViewState`,
     /// so its borrow stays disjoint from `ViewState::update`.
     pub selection_rects: Vec<Rect>,
     /// An interned placeholder copied out of the arena, so the record can measure it under

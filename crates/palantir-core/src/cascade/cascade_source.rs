@@ -4,9 +4,8 @@ use crate::display::Display;
 use crate::layout::Layout;
 use crate::scene::forest::Forest;
 
-/// What a cascade is built from: [`CascadeKey::new`](crate::cascade::cascade_key::CascadeKey::new)
+/// What a cascade is built from: `CascadeKey::new`
 /// hashes it, and [`CascadeEngine::run`](crate::cascade::engine::CascadeEngine::run) walks it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct CascadeSource<'a> {
     pub forest: &'a Forest,

@@ -41,7 +41,6 @@ use std::time::Duration;
 
 /// Read-only artifact of `CascadeEngine::run`: per-plane state ([`PlaneCascade`]) plus the
 /// [`Self::by_id`] snapshot.
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct Cascade {
     pub planes: PerPlane<PlaneCascade>,
@@ -55,7 +54,7 @@ pub struct Cascade {
     pub(crate) scopes: Vec<ScopeRow>,
     /// Focusable nodes in paint order — see [`FocusRow`].
     pub focus_rows: Vec<FocusRow>,
-    /// Plane roots in paint order — see [`RootRow`].
+    /// Plane roots in paint order — see `RootRow`.
     pub roots: Vec<RootRow>,
     /// Arrow groups in record order — see [`ArrowGroupRow`].
     pub(crate) arrow_groups: Vec<ArrowGroupRow>,
@@ -102,7 +101,6 @@ pub struct PressTargets {
 }
 
 /// The widget a press lands on, and what it senses, which decides whether the press may drag.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PressTarget {
     pub id: WidgetId,
@@ -125,7 +123,6 @@ impl HitTargets {
     }
 }
 
-#[doc(hidden)]
 impl Cascade {
     /// The earliest `next_wake` of a paint animation that shows on `surface`, or `None` when none
     /// wants a wake. One a clip or the surface edge hides paints nothing, so its phase flips owe
@@ -259,7 +256,7 @@ impl Cascade {
         targets
     }
 
-    /// The press and focus targets in one reverse walk; see [`PressTargets`]. The predicates
+    /// The press and focus targets in one reverse walk; see `PressTargets`. The predicates
     /// differ (`Sense::clicks` vs `HitRow::focusable`). Focus goes to the press target or a
     /// focusable ancestor of it, and a disabled target ends both.
     pub fn hit_test_press(&self, pos: Vec2) -> PressTargets {
@@ -448,7 +445,6 @@ impl Cascade {
 }
 
 /// What test harness assertions read; production uses the fused walks above.
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::cascade::Cascade;

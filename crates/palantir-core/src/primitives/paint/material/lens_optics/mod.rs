@@ -20,7 +20,6 @@ pub const SPECTRUM_SAMPLES: usize = 48;
 /// The ends of the spectrum the composite spreads, µm: all but a sliver of the CIE 1931
 /// observer's response lies between them. The index peaks at the violet end.
 pub const SPECTRUM_RED: f32 = 0.7;
-#[doc(hidden)]
 pub const SPECTRUM_VIOLET: f32 = 0.4;
 
 /// Fraunhofer's D, F and C lines, µm: a lens's index is its index at D, and its dispersion the

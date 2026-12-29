@@ -592,7 +592,6 @@ impl Ordering<'_> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::renderer::frontend::composer::paint_order::{

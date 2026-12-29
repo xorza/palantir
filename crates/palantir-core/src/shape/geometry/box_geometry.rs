@@ -12,7 +12,6 @@ use std::hash::{Hash as _, Hasher as _};
 /// Where a box lies: `local_rect = None` lays it out in the owner's arranged rect, `Some(r)` in
 /// owner-relative coords, under the owner's clip but outside its pan transform; and its outline in
 /// that rect.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoxGeometry {
     pub local_rect: Option<Rect>,
@@ -40,7 +39,6 @@ impl BoxGeometry {
 }
 
 /// A box's boundary: a rounded rect, or the largest circle centered in its rect.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoxOutline {
     Rect(Corners),
@@ -48,7 +46,6 @@ pub enum BoxOutline {
 }
 
 /// A box placed: the rect its quad covers and that rect's corner radii.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlacedBox {
     pub rect: Rect,

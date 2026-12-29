@@ -372,7 +372,6 @@ impl Rect {
 }
 
 /// Where [`Rect::scaled_by`] lands a scaled rect's edges.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeRounding {
     Exact,

@@ -9,7 +9,6 @@
 ///
 /// Replaces `bitflags`, whose public `from_bits_retain`, `iter` and `Flags` impl leaked its types
 /// into palantir's surface. Every value is a union of declared bits by construction.
-#[doc(hidden)]
 #[macro_export]
 macro_rules! flag_set {
     (@packed $name:ident, $repr:ty, packed) => {

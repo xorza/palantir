@@ -36,7 +36,6 @@ pub struct TestOnly<T> {
     _unused: PhantomData<T>,
 }
 
-#[doc(hidden)]
 impl<T> TestOnly<T> {
     #[inline]
     #[cfg_attr(
@@ -77,7 +76,6 @@ pub struct BenchOnly<T> {
     _unused: PhantomData<T>,
 }
 
-#[doc(hidden)]
 impl<T> BenchOnly<T> {
     #[inline]
     #[cfg_attr(
@@ -115,7 +113,6 @@ impl<T> TestOnly<Vec<T>> {
     }
 }
 
-#[doc(hidden)]
 impl TestOnly<Cell<u32>> {
     #[inline]
     #[cfg_attr(
@@ -131,7 +128,6 @@ impl TestOnly<Cell<u32>> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::common::counters::TestOnly;

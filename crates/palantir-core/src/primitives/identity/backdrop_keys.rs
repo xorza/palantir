@@ -13,7 +13,6 @@ pub struct BackdropKeys {
     keys: Vec<BackdropKey>,
 }
 
-#[doc(hidden)]
 impl BackdropKeys {
     /// Hold `keys` alone, each of which names one backdrop of the frame.
     pub fn refill(&mut self, keys: impl IntoIterator<Item = BackdropKey>) {
@@ -70,7 +69,6 @@ impl<'a> IntoIterator for &'a BackdropKeys {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::internals::heap;

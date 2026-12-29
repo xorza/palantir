@@ -107,7 +107,6 @@ impl<K: PartialEq> TexelSurface<K> {
 const FILL_KEEPS_SIZE: &str = "a fill keeps the size of its image";
 const WITHIN_LIMIT: &str = "a surface is held to the device's texture limit";
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::paint::image::Image;

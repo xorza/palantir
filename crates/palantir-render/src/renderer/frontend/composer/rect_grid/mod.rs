@@ -41,7 +41,6 @@ pub(crate) struct RectGrid {
     intersect_tests: TestOnly<Cell<u32>>,
 }
 
-#[doc(hidden)]
 impl RectGrid {
     /// Drops every rect, and gives the tiles the `viewport` they take on their first index.
     pub(crate) fn start_frame(&mut self, viewport: UVec2) {
@@ -102,7 +101,6 @@ impl RectGrid {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::renderer::frontend::composer::rect_grid::RectGrid;

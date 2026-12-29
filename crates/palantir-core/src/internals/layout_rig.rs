@@ -1,6 +1,6 @@
 //! [`LayoutRig`]: layout alone. Nodes go into a forest with no widget, so no widget's default
 //! moves an expectation, and the engine lays them out on the mono shaper or the cosmic one. A bare
-//! [`Widget`](crate::widget::Widget) carries no defaults: its `Configure` setters are the node.
+//! [`Widget`] carries no defaults: its `Configure` setters are the node.
 
 use crate::effect::effect_registry::EffectRegistry;
 use crate::layout::Layout;

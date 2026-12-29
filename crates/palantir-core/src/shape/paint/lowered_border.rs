@@ -7,14 +7,12 @@ use crate::primitives::math::domain::is_invisible;
 use crate::primitives::paint::border::Border;
 
 /// A lowered border: a straight-alpha color and a logical-px width, inside the shape's edge.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LoweredBorder {
     pub width: f32,
     pub color: RgbaF16,
 }
 
-#[doc(hidden)]
 impl LoweredBorder {
     /// `border` lowered: its color quantized to f16, and normalized on the way in, as a record's
     /// raw bytes are a hash key, and `-0.0`, a sub-`EPS` hair or invisible ink would each hash

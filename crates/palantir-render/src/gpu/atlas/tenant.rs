@@ -2,7 +2,6 @@
 
 /// What allocates from the pool. Eviction queues each evicted handle for its tenant, which drops
 /// the key it held it under.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Tenant {

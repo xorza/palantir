@@ -21,7 +21,6 @@ pub trait SystemClipboard: fmt::Debug {
 }
 
 /// What a write puts on the clipboard: text or an image, as a system clipboard holds one.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum Content<'a> {
     Text(&'a str),

@@ -21,7 +21,6 @@ pub struct CascadeInputHash(u64);
 const INVISIBLE_BIT: u64 = 1u64 << 63;
 const HASH_MASK: u64 = !INVISIBLE_BIT;
 
-#[doc(hidden)]
 impl CascadeInputHash {
     /// Packs `invisible` into the top bit after masking it off the hash: 63 bits suffice, and
     /// branchless avoids a per-node conditional move.
@@ -30,7 +29,7 @@ impl CascadeInputHash {
         Self((hash.as_u64() & HASH_MASK) | ((invisible as u64) << 63))
     }
 
-    /// A node's input: its parent's [`CascadeCtx::prefix`](crate::cascade::engine::CascadeCtx::prefix) folded with its own arranged rect and the extent its layout read from outside its subtree ([`outside_input`](crate::layout::drivers::outside_input)), packed with its resolved `invisible`.
+    /// A node's input: its parent's [`CascadeCtx::prefix`](crate::cascade::engine::CascadeCtx::prefix) folded with its own arranged rect and the extent its layout read from outside its subtree (`outside_input`), packed with its resolved `invisible`.
     #[inline]
     pub fn finish(
         prefix: &Hasher,

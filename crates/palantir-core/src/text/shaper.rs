@@ -326,7 +326,6 @@ impl TextShaper {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
@@ -358,7 +357,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use super::*;

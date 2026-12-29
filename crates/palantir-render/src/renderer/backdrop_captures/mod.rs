@@ -73,7 +73,6 @@ impl Held {
 }
 
 /// What a frame does with one backdrop, decided before it encodes.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BackdropTicket {
     pub capture: BackdropCapture,
@@ -81,14 +80,12 @@ pub struct BackdropTicket {
 }
 
 /// Where a backdrop's result comes from this frame.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TicketResult {
     Held,
     New,
 }
 
-#[doc(hidden)]
 impl BackdropTicket {
     pub const fn is_new(self) -> bool {
         matches!(self.result, TicketResult::New)
@@ -96,7 +93,6 @@ impl BackdropTicket {
 }
 
 /// What a frame's damage left of its backdrops' captures.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum BackdropDamage<'a> {
     Whole,
@@ -104,7 +100,6 @@ pub enum BackdropDamage<'a> {
     Stale(&'a DirtyBackdrops),
 }
 
-#[doc(hidden)]
 impl<'a> BackdropDamage<'a> {
     pub const fn of(plan: RenderPlan, dirty: &'a DirtyBackdrops) -> Self {
         match plan.damage {
@@ -122,7 +117,6 @@ impl<'a> BackdropDamage<'a> {
 }
 
 /// Whether a frame's captures fit a partial repaint.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settled {
     Fits,
@@ -141,7 +135,6 @@ pub struct BackdropCaptures {
     tickets: Vec<Option<BackdropTicket>>,
 }
 
-#[doc(hidden)]
 impl BackdropCaptures {
     /// The most backdrops a partial frame captures; past it the frame paints whole.
     pub const PARTIAL_CAP: usize = DirtyBackdrops::CAP;

@@ -14,7 +14,6 @@ const CORE_AREA_MIN: f32 = 256.0 * 256.0;
 
 /// The pipeline a quad instance draws through, and so what it binds: a fill's form, a large fill's
 /// core before its rim, or a shadow's entry, which also reads the cutout tables on the mask pages.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuadDraw {
     Fill(FillForm),
@@ -42,7 +41,7 @@ impl ShadowEntry {
 impl QuadDraw {
     const SHADOWS_AT: usize = FillForm::ALL.len() + 1;
 
-    /// Every draw in [`Self::idx`] order: fills, the core, then shadows.
+    /// Every draw in `Self::idx` order: fills, the core, then shadows.
     pub const ALL: [Self; Self::SHADOWS_AT + ShadowEntry::COUNT] = {
         let mut all = [Self::Core; Self::SHADOWS_AT + ShadowEntry::COUNT];
         let mut at = 0;

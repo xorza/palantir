@@ -62,7 +62,6 @@ const OUTPUT: &str = "EffectOutput";
 
 /// What an effect's module is checked against and holds: its kind, its parameters' layout and its
 /// image slots.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ContractSpec {
     pub kind: KindId,
@@ -71,7 +70,6 @@ pub struct ContractSpec {
 }
 
 /// What an effect's parameter struct must match: `U`'s fields and size.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ParamsLayout {
     pub fields: &'static [EffectParam],

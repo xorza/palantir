@@ -4,7 +4,6 @@
 /// Opens a zone for the rest of the enclosing block, named after the function or by
 /// `zone!("name")`; a `value =`/`text =` payload is evaluated only in a profiling build.
 #[cfg(feature = "profile-with-tracy")]
-#[doc(hidden)]
 #[macro_export]
 macro_rules! zone {
     () => {
@@ -31,7 +30,6 @@ macro_rules! zone {
 
 /// Nothing: this build has no profiler, and evaluates no payload.
 #[cfg(not(feature = "profile-with-tracy"))]
-#[doc(hidden)]
 #[macro_export]
 macro_rules! zone {
     ($($payload:tt)*) => {};
@@ -62,7 +60,6 @@ pub struct FrameSet {
     idx: usize,
 }
 
-#[doc(hidden)]
 impl FrameSet {
     /// Claims the next set in window creation order; never reused, so a closed window's history
     /// stays its own.

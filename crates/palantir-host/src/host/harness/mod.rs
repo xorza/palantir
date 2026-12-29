@@ -1059,7 +1059,6 @@ const fn either(a: InputDelta, b: InputDelta) -> InputDelta {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::host::harness::{Harness, HarnessPaint};
@@ -1186,7 +1185,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::host::harness::{Harness, HarnessPaint};

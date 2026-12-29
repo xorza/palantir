@@ -32,7 +32,6 @@ const OPTIONAL_SURFACE_USAGES: wgpu::TextureUsages =
     wgpu::TextureUsages::COPY_DST.union(wgpu::TextureUsages::COPY_SRC);
 
 /// Device and swapchain choices a host seals at startup.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostGpuConfig {
     pub power_preference: PowerPreference,
@@ -44,7 +43,6 @@ trait InstanceDisplay: HasDisplayHandle + fmt::Debug + Send + Sync {}
 
 impl<D: HasDisplayHandle + fmt::Debug + Send + Sync> InstanceDisplay for D {}
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct SurfaceManager {
     /// What every instance opens on: a handle to the display alone, as [`FirstWindow::display`].
@@ -61,7 +59,6 @@ pub struct SurfaceManager {
 
 /// What [`SurfaceManager::start`] opens the device for: the first window and the display it lives
 /// on. Generic to keep the windowing toolkit out of this module.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct FirstWindow<'a, D, W> {
     /// Kept by the instance for its whole life, as GLES reads its EGL display from it: a handle to
@@ -73,7 +70,6 @@ pub struct FirstWindow<'a, D, W> {
 
 /// What [`SurfaceManager::start`] returns: the device it opened, and the adapter-probe surface
 /// reused as the first window's swapchain.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct SurfaceStartup {
     pub surfaces: SurfaceManager,
@@ -81,7 +77,6 @@ pub struct SurfaceStartup {
     pub first_surface: WindowSurface,
 }
 
-#[doc(hidden)]
 impl SurfaceManager {
     pub fn start<D, W>(
         first: FirstWindow<'_, D, W>,

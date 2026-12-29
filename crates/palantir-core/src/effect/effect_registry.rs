@@ -57,7 +57,6 @@ struct EffectChanges {
 }
 
 /// One change a store reads ([`EffectRegistry::drain_changes`]).
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum EffectChange<'a> {
     /// `id` holds `module`, new or replacing the one before.
@@ -70,7 +69,6 @@ pub enum EffectChange<'a> {
 }
 
 /// Whether a store reads what changed since its last read, or everything, as on a new device.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangesSince {
     LastRead,
@@ -81,7 +79,6 @@ pub enum ChangesSince {
 #[derive(Debug)]
 pub struct LoadedModules<'a>(Ref<'a, Effects>);
 
-#[doc(hidden)]
 impl LoadedModules<'_> {
     pub fn get(&self, id: EffectId) -> &EffectModule {
         &self.0.loaded[id.idx()].module
@@ -149,8 +146,7 @@ pub enum MaterialFit {
     Lanes(u8),
 }
 
-/// The effect a material paints, as [`EffectRegistry::resolve_material`] finds it.
-#[doc(hidden)]
+/// The effect a material paints, as `EffectRegistry::resolve_material` finds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ResolvedMaterial {
     pub id: EffectId,
@@ -196,7 +192,6 @@ pub(crate) struct ResolvedEffect {
 
 /// [`ReducedEffect`] resolved at the load, when the alternative is loaded and checked, so it is
 /// held by id.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReducedName {
     Same,
@@ -220,7 +215,6 @@ impl Default for EffectRegistry {
     }
 }
 
-#[doc(hidden)]
 impl EffectRegistry {
     /// Load `source` under `name`, replacing the effect loaded under it before.
     ///
@@ -409,7 +403,7 @@ impl EffectRegistry {
     /// # Panics
     ///
     /// When no effect is loaded under `name`, or one with another parameter type or kind; a theme
-    /// set checks its names first ([`Self::types_of`]).
+    /// set checks its names first (`Self::types_of`).
     #[track_caller]
     pub fn want<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) {
         let Some(id) = self.id_of(name.checked()) else {
@@ -645,7 +639,6 @@ fn assert_types(name: &str, loaded: EffectTypes, named: EffectTypes) {
     );
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::effect::effect_registry::{EffectRegistry, ReducedBy, ReducedName};

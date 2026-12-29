@@ -317,7 +317,6 @@ impl<'a> PassPipelines<'a> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::device::hidden_fragments::HiddenFragments;

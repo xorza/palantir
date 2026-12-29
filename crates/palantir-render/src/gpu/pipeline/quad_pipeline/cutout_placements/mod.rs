@@ -61,7 +61,6 @@ impl BakedSpan {
     }
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct CutoutPlacing<'a> {
     pub placements: &'a mut CutoutPlacements,
@@ -70,7 +69,7 @@ pub struct CutoutPlacing<'a> {
 
 impl CutoutPlacing<'_> {
     /// Takes a use of `key`'s table of `side` texels, pinning it, and returns its
-    /// [`CutoutPlan::code`], placing it where it has none or was evicted. `None` when the mask
+    /// `CutoutPlan::code`, placing it where it has none or was evicted. `None` when the mask
     /// pages hold no room, the pool full of what is drawn or pinned.
     pub fn acquire(&mut self, key: CutoutKey, side: u32) -> Option<u32> {
         let tables = &mut self.placements.tables;
@@ -158,7 +157,6 @@ impl CutoutPlacements {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::gpu::atlas::atlas_format::AtlasFormat;

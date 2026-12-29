@@ -31,14 +31,12 @@ pub enum Fit {
 
 /// An affine map that scales each axis and then translates: `p ↦ offset + p · scale`. The scale
 /// is zero or above, so the map keeps a rect a rect and a curve's control points its curve's.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FitMap {
     pub offset: Vec2,
     pub scale: Vec2,
 }
 
-#[doc(hidden)]
 impl FitMap {
     /// The map that moves nothing.
     pub const IDENTITY: Self = Self {

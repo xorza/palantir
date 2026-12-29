@@ -10,7 +10,6 @@ use crate::common::non_max::NonMaxU32;
 /// 32-bit, as a node id is: a table holds at most a row a node, so it fills no sooner than the
 /// plane's node ids do. Refused: 16-bit indices, half this column, which a non-virtualized grid of
 /// about 300 × 250 cells, each with a grid cell, overran with a panic.
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct ExtrasIdx {

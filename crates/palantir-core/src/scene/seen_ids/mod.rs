@@ -82,7 +82,6 @@ impl ResolvedId {
     }
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct IdEntry {
     id: WidgetId,

@@ -6,7 +6,6 @@ use crate::gpu::atlas::scratch_cache::ScratchId;
 
 /// The texture of the pool's half-float list a backdrop's result lives in: a shared page or a
 /// scratch texture.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ResultTexture {
     Page(u8),

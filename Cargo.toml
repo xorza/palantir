@@ -235,7 +235,7 @@ unescaped_backticks = "warn"
 # The driver serves `cargo surface` alone, which writes `docs/API_SURFACE.md` for CI to
 # compare with the tree; the gate is plain cargo (AGENTS.md "Verification").
 [workspace.metadata.drive]
-version = "0.2.8"
+version = "0.2.9"
 
 # wgpu 31.0.1 with fixes of its GL backend (AGENTS.md "Platforms"), and the naga it holds, so the
 # tree has one. `cargo publish` drops both.

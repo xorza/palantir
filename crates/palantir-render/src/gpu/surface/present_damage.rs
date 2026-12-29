@@ -11,7 +11,6 @@ use tinyvec::ArrayVec;
 /// compositor work and one too few leaves stale pixels. Refused: the frame's damage rects, which
 /// miss the backdrop footprints a partial frame also repaints; no hint, which makes the
 /// compositor take every pixel of every frame.
-#[doc(hidden)]
 #[derive(Debug, PartialEq, Eq)]
 #[expect(
     clippy::large_enum_variant,
@@ -51,7 +50,6 @@ impl PresentDamage {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::gpu::frame::submission::FrameOverlay;

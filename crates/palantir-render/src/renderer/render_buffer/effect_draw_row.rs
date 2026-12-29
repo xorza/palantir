@@ -22,7 +22,6 @@ pub struct EffectDrawRow {
 /// its template it covers, each pinned as a constant, as a fill's
 /// [`FillForm`](crate::renderer::render_buffer::fill_form::FillForm) does. Refused: the form as
 /// bits of the instance's flags, which put a runtime `% n` in the template's vertex decode.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EffectKey {
     pub effect: EffectId,
@@ -51,7 +50,6 @@ impl EffectKey {
     }
 }
 
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EffectInstance {

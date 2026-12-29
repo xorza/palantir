@@ -19,7 +19,6 @@ use crate::text::shaper::TextShaper;
 use crate::text::system::TextSystem;
 
 /// Persistent layout engine with per-frame scratch and a cross-frame measure cache.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct LayoutEngine {
     pub scratch: LayoutScratch,
@@ -49,7 +48,6 @@ enum LastRun {
     Same,
 }
 
-#[doc(hidden)]
 impl LayoutEngine {
     pub fn new(shaper: TextShaper) -> Self {
         Self {
@@ -86,7 +84,7 @@ impl LayoutEngine {
     }
 
     /// Run measure and arrange for every root of every plane's tree against `surface`, in paint
-    /// order, each through a [`LayoutPass`] bound to that plane's output slot.
+    /// order, each through a `LayoutPass` bound to that plane's output slot.
     pub fn run(&mut self, forest: &Forest, surface: Rect, out: &mut Layout) {
         tracy::zone!();
         // First, so a run kept whole still leaves a slot for a plane that grew empty: the
@@ -208,7 +206,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::layout::engine::LayoutEngine;
@@ -224,7 +221,7 @@ pub(crate) mod suite_internals {
     use crate::scene::tree::node_id::NodeId;
 
     impl LayoutEngine {
-        /// [`IntrinsicPass::query`] on `forest`'s main tree, interning its text.
+        /// `IntrinsicPass::query` on `forest`'s main tree, interning its text.
         pub fn main_intrinsic(
             &mut self,
             forest: &Forest,

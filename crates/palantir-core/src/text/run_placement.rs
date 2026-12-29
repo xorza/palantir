@@ -3,7 +3,6 @@
 use crate::primitives::geometry::urect::URect;
 use glam::Vec2;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct RunPlacement {
     /// Top-left of the run's box; its fractional part feeds subpixel binning.

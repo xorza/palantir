@@ -7,7 +7,6 @@ use crate::primitives::paint::shadow::Shadow;
 use crate::primitives::paint::shadow::ShadowKind;
 use glam::Vec2;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoweredShadow {
     pub color: RgbaF16,
@@ -16,7 +15,6 @@ pub struct LoweredShadow {
     pub inset_flag: u16,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct LoweredShadowGeometry {
     pub offset: Vec2,
@@ -25,7 +23,6 @@ pub struct LoweredShadowGeometry {
 }
 
 impl LoweredShadowGeometry {
-    #[doc(hidden)]
     #[inline]
     pub const fn from_lanes([x, y, blur, spread]: [f32; 4]) -> Self {
         Self {
@@ -49,7 +46,6 @@ impl LoweredShadowGeometry {
     }
 }
 
-#[doc(hidden)]
 impl LoweredShadow {
     /// `shadow` lowered to f16 lanes, saturating: [`Chrome::validate`](crate::Chrome::validate) holds an authored shadow
     /// within the lanes, and an animated chrome's tween may overshoot it. A named method, not

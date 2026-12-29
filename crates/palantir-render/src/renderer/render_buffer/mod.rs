@@ -44,7 +44,6 @@ pub(crate) mod text_draw_row;
 
 /// Output of `compose`: physical-px instances and the runs that draw them in paint order, plus the
 /// wgpu callback sidecar for composited `GpuView`s. Reuse one buffer across frames.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct RenderBuffer {
     pub quads: QuadDrawRows,
@@ -70,7 +69,7 @@ pub struct RenderBuffer {
     /// a join billboard.
     pub curves: Vec<CurveInstance>,
     /// Flat pool of rounded-clip chains (outer to inner), uploaded as is; each draw's
-    /// [`ClipChain`](clip_chain::ClipChain) names a run of it.
+    /// `ClipChain` names a run of it.
     pub rounded_clips: Vec<RoundedClip>,
     /// Whether a draw names a chain of [`Self::rounded_clips`], which picks the pipelines that
     /// read them (`ClipVariant`).
@@ -96,7 +95,6 @@ impl Default for RenderBuffer {
     }
 }
 
-#[doc(hidden)]
 impl RenderBuffer {
     pub fn new() -> Self {
         Self {

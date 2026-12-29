@@ -100,7 +100,6 @@ impl Encoder {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::internals::paint_capture::PaintCapture;

@@ -25,7 +25,6 @@ use std::vec::Drain;
 
 /// What a pool is made with: each list's constants and the row table's, the device's largest
 /// texture edge, and what a display frame's moves may take on it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PoolConfig {
     pub lists: PerFormat<PageListConfig>,
@@ -81,7 +80,6 @@ pub struct AtlasPool {
     evictions: Evictions,
 }
 
-#[doc(hidden)]
 impl AtlasPool {
     pub fn new(config: PoolConfig) -> Self {
         Self {
@@ -193,7 +191,7 @@ impl AtlasPool {
         self.lists[handle.format].stamp(handle, self.frame)
     }
 
-    /// Keep `handle`'s item from every eviction until a matching [`Self::unpin`], and say where it
+    /// Keep `handle`'s item from every eviction until a matching `Self::unpin`, and say where it
     /// sits; `None`, and no pin, once it went.
     pub fn pin(&mut self, handle: AtlasHandle) -> Option<Placement> {
         self.lists[handle.format].pin(handle)
@@ -253,7 +251,6 @@ impl AtlasPool {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
 

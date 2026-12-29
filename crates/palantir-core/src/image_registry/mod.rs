@@ -38,7 +38,6 @@ struct RegistryInner {
     epoch: Cell<u32>,
 }
 
-#[doc(hidden)]
 impl ImageRegistry {
     pub fn new<S: ImageStore + 'static>(store: Rc<S>) -> Self {
         Self {

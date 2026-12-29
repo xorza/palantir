@@ -7,7 +7,6 @@ use crate::primitives::math::libm_ext::Libm;
 /// A color in Oklab: perceived lightness `l`, roughly `0..1`, and the green–red `a` and
 /// blue–yellow `b` axes, roughly `-0.5..0.5`. Matrix constants from Ottosson's reference
 /// (<https://bottosson.github.io/posts/oklab/>).
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Oklab {
     pub l: f32,

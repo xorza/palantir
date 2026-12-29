@@ -183,7 +183,6 @@ impl FloatHash for RgbaF32 {
 /// measures it (<https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum>).
 pub(crate) const TEXT_CONTRAST: f32 = 4.5;
 
-#[doc(hidden)]
 pub const CHANNEL_RULE: &str =
     "a color must have finite channels that round to within ±65504 in f16";
 

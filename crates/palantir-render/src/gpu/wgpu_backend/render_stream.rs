@@ -61,7 +61,6 @@ pub(super) struct StreamPasses<'a> {
     pub(super) timings: &'a mut GpuTimings,
 }
 
-#[doc(hidden)]
 impl RenderStream {
     pub(super) const fn new(owner: RenderOwnerId, timings: GpuTimings) -> Self {
         Self {
@@ -218,7 +217,6 @@ impl RenderStream {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutPlan;
@@ -231,7 +229,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::gpu::wgpu_backend::render_stream::RenderStream;

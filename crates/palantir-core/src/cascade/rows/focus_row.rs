@@ -5,8 +5,7 @@ use crate::scene::plane::Plane;
 
 /// One node that takes focus, in paint order across every plane: focusable, and neither disabled nor
 /// invisible (the rule [`HitRow::focusable`](crate::cascade::rows::hit_row::HitRow::focusable) applies to
-/// a press). Same lifecycle as [`ScopeRow`](crate::cascade::rows::scope_row::ScopeRow).
-#[doc(hidden)]
+/// a press). Same lifecycle as `ScopeRow`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FocusRow {
     pub plane: Plane,

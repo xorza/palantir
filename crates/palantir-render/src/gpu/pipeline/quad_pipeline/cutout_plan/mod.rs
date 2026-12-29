@@ -34,7 +34,6 @@ use palantir_core::{Rect, Size};
 use std::cmp::Reverse;
 use std::mem;
 
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub(crate) struct BakeTable {
@@ -135,14 +134,12 @@ struct KeyUse {
     area: f32,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CutoutKey {
     r: u32,
     sigma: u32,
 }
 
-#[doc(hidden)]
 impl CutoutKey {
     pub const fn new(r: f32, sigma: f32) -> Self {
         Self {
@@ -183,7 +180,6 @@ pub(crate) struct CutoutFrame<'a> {
     pub(crate) viewport: UVec2,
 }
 
-#[doc(hidden)]
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Census {

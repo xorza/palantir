@@ -5,13 +5,11 @@ use crate::primitives::packed::half_simd::F16x4;
 
 /// Linear-RGB color packed as four f16 lanes in 8 B (align 2), half of `RgbaF32` at display
 /// precision (f16 carries ~3 decimal digits and magnitudes up to 65504, the bound
-/// [`RgbaF32::assert_valid`] holds a color to). Hash delegates to [`F16x4`].
-#[doc(hidden)]
+/// `RgbaF32::assert_valid` holds a color to). Hash delegates to [`F16x4`].
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct RgbaF16(F16x4);
 
-#[doc(hidden)]
 impl RgbaF16 {
     pub const TRANSPARENT: Self = Self(F16x4::ZERO);
 
@@ -24,7 +22,7 @@ impl RgbaF16 {
     /// The one place a color is lowered, so the one clamp: a tween that overshoots (`OutBack`, a
     /// bouncy spring) may carry alpha past `0..=1` or a channel below zero, which the blend would
     /// paint as light added or taken away. Channels above 1 stay, as HDR, up to 65504, where a
-    /// channel the crate derived saturates; [`RgbaF32::assert_valid`] holds an authored one there. A
+    /// channel the crate derived saturates; `RgbaF32::assert_valid` holds an authored one there. A
     /// NaN passes through, for [`Self::is_noop`] to drop.
     #[inline]
     pub fn new(r: f32, g: f32, b: f32, a: f32) -> Self {

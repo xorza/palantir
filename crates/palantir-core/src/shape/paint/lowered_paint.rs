@@ -13,7 +13,6 @@ use std::hash::Hasher as _;
 
 /// A [`Paint`](crate::Paint) lowered for a box, a node's, a rect's or a circle's: its fill
 /// interned, its border at its inset, its shadow, and a shape's material.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct LoweredPaint {
     pub fill: LoweredBrush,

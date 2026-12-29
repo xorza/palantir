@@ -66,7 +66,6 @@ pub trait PaintedBy<P>: sealed::DrawWith<P> {}
 pub(crate) mod sealed {
     use crate::shape::draw::Draw;
 
-    #[doc(hidden)]
     pub trait DrawWith<P> {
         /// What `P` becomes before the draw borrows it: a box's [`Paint`](crate::Paint), or `P`.
         type Prepared;
@@ -76,7 +75,6 @@ pub(crate) mod sealed {
         #[track_caller]
         fn prepare(&self, paint: P) -> Self::Prepared;
 
-        #[doc(hidden)]
         fn draw<'a>(&'a self, paint: &'a Self::Prepared) -> Draw<'a>;
     }
 }
@@ -187,7 +185,6 @@ impl Shape {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
 

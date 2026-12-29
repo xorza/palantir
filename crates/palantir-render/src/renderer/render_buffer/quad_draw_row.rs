@@ -10,7 +10,6 @@ use palantir_core::parts::{FillAxis, FillKind, RgbaF16, URect};
 use palantir_derive::Soa;
 
 /// One quad of the stream. SoA storage lets the backend upload `rows.instance()` in one write.
-#[doc(hidden)]
 #[derive(Soa, Clone, Copy, Debug)]
 #[soa(QuadDrawRows)]
 pub struct QuadDrawRow {
@@ -27,7 +26,6 @@ pub struct QuadDrawRow {
 /// What a quad of the stream draws: a fill through its form, or a shadow, whose entry the backend
 /// picks from the cutout plan it alone holds. Refused: the key as bits of the instance's paint
 /// word, which the backend read back at upload.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum QuadKey {
     Fill(FillForm),
@@ -57,7 +55,6 @@ impl QuadKey {
 ///
 /// **Border** is inline `border_color` and `border_width` so the user `Border` can carry non-`Pod`
 /// sources; gradient borders are unsupported.
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, Pod, Zeroable)]
 pub struct QuadInstance {

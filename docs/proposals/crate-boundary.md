@@ -6,18 +6,13 @@ the owner's (2026-12-29).
 
 ## Today
 
-Counted on `f925b8e7f`; the last two in a copy with every mark removed.
-
-- **598 items carry `#[doc(hidden)]`**, which hides them from the docs alone: each is `pub`.
-- **146 are fields and methods of 60 types an app holds**, so `ui.input`, `window.clock` and
-  `gpu.poll()` compile in an app. `Window` has 18, `Recorder`, `TextShaper` and `GpuPassStats` 7
-  each, `Display` and `Gpu` 6, `Rect` and `ImageHandle` 5.
-- **The other 452 no app can name**, as `palantir` re-exports by name and leaves them out: types,
-  functions, `parts`, the feature-gated test modules, two derives. The mark is there so that
-  `missing_docs` passes over them; without it the lint asks 475 docs of core and render.
-- **The check that would hold the boundary is blind to it.** `docs/API_SURFACE.md` ends in the types
-  that leak through an exported signature, `(none)`, and skips each hidden item: with the marks
-  gone it lists 48, `Input`, `Forest` and `WindowClock` among them.
+- **151 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
+  app holds, 61 types in all. The mark hides them from the docs alone: each is `pub`, so
+  `ui.input`, `window.clock` and `gpu.poll()` compile in an app. `Window` has 18, `Recorder`,
+  `TextShaper` and `GpuPassStats` 7 each, `Display` and `Gpu` 6.
+- **The check that would hold the boundary is blind to them.** `docs/API_SURFACE.md` ends in the
+  types that leak through an exported signature, `(none)`, and skips each hidden member: with every
+  mark gone it lists 48, `Input`, `Forest` and `WindowClock` among them.
 - **The test that holds the widgets to the public API looks for hidden names in text**, so a name
   something public has too, as `new`, passes unseen (`internals::widgets_public`).
 
@@ -51,22 +46,9 @@ Counted on `f925b8e7f`; the last two in a copy with every mark removed.
   another crate calls it. The compiler finds them: each hidden member is made `pub(crate)`, and
   those the other crates' builds refuse go on to the batches below. A count by name gives some 20,
   `Gpu::pass_traffic`, `Layer::PAINT_ORDER` and `Lens::coerce` among them.
-- **No mark stays**, on the gated `internals`, `suite_internals` and `bench` modules and the derives
-  `ThemeWalk` and `Soa` neither: the facade exports none of them. So the rule is one a test can hold
-  with no list of exceptions.
+- **No mark stays**, so the rule is one a test can hold with no list of exceptions.
 - **The surface check holds the boundary.** With no mark to skip, a type that leaks is in
   `docs/API_SURFACE.md`, which CI compares with the tree; a test holds that list empty.
-- **The docs check is `cargo surface`'s**, by the owner's choice (2026-12-29): it fails and names
-  each exported item, field, variant and method with no doc. `drive` reads the rustdoc JSON that
-  holds the docs and decides there what is exported, so Darkroom's other crates can use it.
-  `missing_docs` goes from core, render, host and widgets, as it asks a doc of whatever `parts`
-  lists. Refused: a test in `palantir-tests`, a second build of the JSON and a second reader of a
-  format that changes with the compiler; the lint kept with 475 docs more, many the field's name
-  again; `expect(missing_docs)` on each internal module, as `primitives`, `shape` and `ui` hold both
-  kinds.
-- **The surface leaves out a trait impl that names a type no export reaches**, as an app has no
-  value of it ([C-HIDDEN](https://rust-lang.github.io/api-guidelines/documentation.html)). `drive`
-  finds these by the mark today, so it changes before the marks go.
 - **The padding of `PressParams` is two documented fields**, as an app that paints a press effect
   itself must write them, as it writes its own parameters' padding. Refused: a constructor of seven
   arguments.
@@ -150,27 +132,23 @@ sizes as they are.
 
 Each batch leaves the build and the gate green, and regenerates the surface.
 
-1. **`drive`, then the 452 marks.** In `drive`: the two rules above, each with a test over a fixture
-   crate, and its commit pinned in palantir's `gate.yml`; the owner installs it. In palantir: an
-   exported item left bare on purpose shows that the check can fail; then `missing_docs` and the
-   marks no app's type carries go, and the exported surface stays as it is, line for line.
-2. **Narrow** what no other crate ships a call of, and drop the three second routes.
-3. **The values**: functions of `parts`, constructors of the internal types, the padding's docs, and
+1. **Narrow** what no other crate ships a call of, and drop the three second routes.
+2. **The values**: functions of `parts`, constructors of the internal types, the padding's docs, and
    the helpers **Open** settles.
-4. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
+3. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
    `ImageHandle`, `RenderTarget`, `Gpu` and the makers in the table.
-5. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
+4. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
    field.
-6. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
-   `integration/frame/cpu` benches run before batch 5 and after this one: a case slower by more than
+5. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
+   `integration/frame/cpu` benches run before batch 4 and after this one: a case slower by more than
    the 1 % the crate split moved them by is looked into before the batch lands.
-7. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
+6. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
    alone; a new test beside it refuses `doc(hidden)` anywhere and a leak in the surface. The
    decisions of `AGENTS.md` on `parts` and hidden types become the ones above, and this file goes.
 
 ## Open
 
-- **Which helpers become public, in batch 3?** Three hidden ones are plain values an app could use.
+- **Which helpers become public, in batch 2?** Three hidden ones are plain values an app could use.
   No example and nothing in Darkroom uses one today; to open one later is cheap, to take it back
   breaks apps. One not picked is a function of `parts`.
   1. **`Corners::deflated_by(size, padding)` (my pick)**, today's `Corners::inner`: the radii of a

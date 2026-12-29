@@ -18,7 +18,6 @@ const MIN_DISPLAY_HZ: f64 = 60.0;
 const MAX_SWING_RATE: f64 = PI * MIN_DISPLAY_HZ;
 
 /// A damped spring's stiffness `k` and damping `c`.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spring {
@@ -59,8 +58,8 @@ impl Spring {
 
     /// Whether the spring arrives and a display can show it getting there.
     ///
-    /// Its slowest mode must decay at [`MIN_DECAY_RATE`] or faster. An underdamped one must also
-    /// swing slower than [`MAX_SWING_RATE`], where the swing is `ψ = √(k − h²)` with `h = c/2`.
+    /// Its slowest mode must decay at `MIN_DECAY_RATE` or faster. An underdamped one must also
+    /// swing slower than `MAX_SWING_RATE`, where the swing is `ψ = √(k − h²)` with `h = c/2`.
     ///
     /// Not a stability bound: the step is exact at any parameters and `dt`.
     pub fn is_valid(self) -> bool {

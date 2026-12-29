@@ -9,7 +9,6 @@ use palantir_core::parts::{RgbaF16, ShapedTextRef, URect};
 /// [`ShapedTextRef`] when the encoded glyph cache misses.
 ///
 /// Not `TextRun`: that is the authoring type [`palantir_core::TextRun`].
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct TextDrawRow {
     pub text: ShapedTextRef,
@@ -17,7 +16,7 @@ pub struct TextDrawRow {
     /// Clip bounds (physical px). An unturned run culls its lines against them and, where they cut
     /// its [`Self::reach`], clips its glyphs' quads to them on the CPU (`RasterPass::clip_since`);
     /// a turned run culls none, and its batch's run's scissor clips it
-    /// ([`DrawRun::scissor`](crate::renderer::render_buffer::draw_run::DrawRun::scissor)), which
+    /// (`DrawRun::scissor`), which
     /// equals these bounds once a clip cuts the run.
     pub bounds: URect,
     pub color: RgbaF16,
@@ -36,7 +35,6 @@ pub struct TextDrawRow {
 }
 
 /// Whether an edge cuts a text run, which its glyphs or its batch's scissor then clip it to.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextClip {
     Whole,

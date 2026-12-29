@@ -31,7 +31,6 @@ impl<'a> ChildIter<'a> {
     }
 }
 
-#[doc(hidden)]
 #[derive(Copy, Clone, Debug)]
 pub enum TreeItem<'a> {
     /// The `u32` is the shape's index into `Tree::shapes.records`, used by the encoder's

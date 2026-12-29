@@ -16,7 +16,6 @@ use crate::shape::paint::capture_params::{CaptureParams, CaptureReach};
 use crate::shape::record_store::Resolve;
 
 /// What a box's material reads this record, as the reductions decide it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MaterialRead {
     /// Its effect over what is painted under the box, captured and blurred, read as far past the
@@ -53,7 +52,6 @@ impl MaterialRead {
     }
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct WornMaterial<'a> {
     pub material: &'a Material,
@@ -63,7 +61,6 @@ pub struct WornMaterial<'a> {
 /// A capturing [`Material`] as a record keeps it, packed. `max_luminance` is the ceiling's f16
 /// bits, rounded down so the material never shows brighter than its author allowed, and 65504 for
 /// none; `min_luminance` the floor's, rounded up so it never shows darker, and 0 for none.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoweredMaterial {
     effect: EffectId,
@@ -76,7 +73,6 @@ pub struct LoweredMaterial {
     min_luminance: u16,
 }
 
-#[doc(hidden)]
 impl LoweredMaterial {
     /// `material` through the effect `resolved` names, its parameters' words staged at `params`.
     /// [`Material::validate`] holds an authored material within its kinds, but an app's own blend

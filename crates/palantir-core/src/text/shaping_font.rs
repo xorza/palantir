@@ -7,7 +7,6 @@ use crate::text::glyph_font::GlyphFont;
 
 /// A [`GlyphFont`] whose family one shaper's [`FamilyKeys`] keyed: what a recorded text shape and
 /// a cache key carry, so neither holds a family's name.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapingFont {
     pub font_size: f32,
@@ -17,7 +16,6 @@ pub struct ShapingFont {
     pub slant: FontSlant,
 }
 
-#[doc(hidden)]
 impl ShapingFont {
     pub fn new(font: GlyphFont, keys: &FamilyKeys) -> Self {
         let GlyphFont {

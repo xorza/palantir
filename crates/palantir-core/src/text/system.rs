@@ -56,7 +56,6 @@ pub struct TextSystem {
 }
 
 /// How a run binds to the width layout offers it, read by [`TextSystem::measure`].
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct RunBinding {
     pub wrap: TextWrap,
@@ -66,14 +65,12 @@ pub struct RunBinding {
 
 /// Per-window reuse-slot address of one text run. A hint, not an identity:
 /// [`TextSystem::measure`] validates the stored key, so a stale slot costs one refresh.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TextRunSlot {
     pub widget_id: WidgetId,
     pub ordinal: u16,
 }
 
-#[doc(hidden)]
 impl TextSystem {
     pub fn new(shaper: TextShaper) -> Self {
         Self {
@@ -117,7 +114,7 @@ impl TextSystem {
     ///
     /// Keyed on the widget alone, never a per-frame `hot` bit: the wrap slot is the only record
     /// of which bounded key the row last answered, which [`Self::measure`] needs to
-    /// [`supersede`](TextShaper::supersede) it. Rows go cold constantly (the measure cache skips
+    /// `supersede` it. Rows go cold constantly (the measure cache skips
     /// steady subtrees), so a use-keyed sweep would leave the first frame of a drag nothing to
     /// demote.
     ///
@@ -177,7 +174,7 @@ impl TextSystem {
     }
 
     /// The run's extent at a committed width plus the key of the shaped buffer the renderer
-    /// replays, as [`TextWrap::commit`] decides it from the reuse root.
+    /// replays, as `TextWrap::commit` decides it from the reuse root.
     #[inline]
     pub fn measure(
         &mut self,
@@ -406,7 +403,6 @@ impl Drop for TextSystem {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::identity::widget_id::WidgetId;

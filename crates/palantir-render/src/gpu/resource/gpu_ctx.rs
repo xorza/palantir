@@ -7,7 +7,6 @@ use crate::gpu::resource::upload_staging::{StagedBytes, UploadStaging};
 use crate::gpu::texel;
 use glam::UVec2;
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct GpuCtx<'a> {
     pub gpu: &'a Gpu,
@@ -19,7 +18,6 @@ pub struct GpuCtx<'a> {
     pub(crate) frame: u64,
 }
 
-#[doc(hidden)]
 impl<'a> GpuCtx<'a> {
     pub const fn new(
         gpu: &'a Gpu,
@@ -159,7 +157,6 @@ impl<'a> GpuCtx<'a> {
 
 /// One rectangle of a texture that [`GpuCtx::copy_rows`] fills: `rows` holds its `size.y` rows
 /// packed with no slack between them.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct RowCopy<'a> {
     pub texture: &'a wgpu::Texture,

@@ -7,7 +7,6 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PassStamp(u64);
 
-#[doc(hidden)]
 impl PassStamp {
     const PASS_BITS: u32 = 2;
 

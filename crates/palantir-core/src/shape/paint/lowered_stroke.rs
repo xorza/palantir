@@ -12,7 +12,6 @@ use std::hash::{Hash, Hasher as _};
 /// join, the interned ramp its color multiplies, and its dash pattern. A polyline's ramp is
 /// [`CurveRamp::None`], as it draws no ramp and no dash. A pattern that breaks nothing lowers to
 /// `None`, so two strokes that draw one line hash alike.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct LoweredStroke {
     pub width: f32,

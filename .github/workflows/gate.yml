@@ -104,7 +104,7 @@ jobs:
         if: ${{ !cancelled() && steps.prepared.outcome == 'success' && runner.os == 'Linux' }}
         env:
           # The driver's commit that the drive table's `version` takes.
-          DRIVE_REV: 50c1ff9725dce9e85a7344de0ba4ed36435dd7f7
+          DRIVE_REV: 4993ad15066241668c8d4e836fe00920a984048e
         run: |
           cargo install --locked --git https://github.com/xorza/drive --rev "$DRIVE_REV"
           cargo surface

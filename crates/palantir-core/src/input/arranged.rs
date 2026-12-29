@@ -11,7 +11,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 /// The latest record pass's cascade and layout, read together: the cascade locates a widget and
 /// holds its transform, the layout its arranged rect. The encoder reads this too, under a type
 /// named for input, which is why it keeps a name of its own.
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct Arranged {
     pub cascade: Cascade,

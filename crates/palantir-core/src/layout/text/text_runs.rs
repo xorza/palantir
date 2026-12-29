@@ -23,7 +23,6 @@ pub struct TextRuns {
     taken: u32,
 }
 
-#[doc(hidden)]
 impl TextRuns {
     pub const fn new(span: Span) -> Self {
         Self { span, taken: 0 }

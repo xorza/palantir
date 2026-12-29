@@ -4,7 +4,6 @@ use crate::damage::Damage;
 use crate::primitives::color::RgbaF32;
 
 /// A render plan; an absent plan skips the frame.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RenderPlan {
     pub clear: RgbaF32,

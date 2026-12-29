@@ -8,7 +8,6 @@ use glam::Vec2;
 /// How an image lies in its paint rect: fit by its intrinsic size, as CSS `object-fit`, or tiled
 /// across it, as CSS `background-repeat` and Flutter's `ImageRepeat` sit beside the fit. Set by
 /// [`ImagePaint::fit`](crate::ImagePaint::fit) and [`ImagePaint::tile`](crate::ImagePaint::tile).
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ImagePlacement {
     /// Fit by its intrinsic size; [`Fit::Natural`] centers it, as `object-fit: none` does.
@@ -22,7 +21,6 @@ pub enum ImagePlacement {
     TileSize { size: Vec2 },
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FitRect {
     pub rect: Rect,

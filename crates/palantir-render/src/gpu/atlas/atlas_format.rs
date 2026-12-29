@@ -5,7 +5,6 @@ use std::ops::{Index, IndexMut};
 /// The texel format a page list holds, one list each: glyph and icon masks and the shadow cutout
 /// tables in `R8`, color glyphs and icons in `Rgba8`, backdrop results in `Rgba16F`
 /// (`src/gpu/AGENTS.md`, Atlases). The discriminants index a [`PerFormat`].
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum AtlasFormat {
@@ -14,7 +13,6 @@ pub enum AtlasFormat {
     Rgba16F = 2,
 }
 
-#[doc(hidden)]
 impl AtlasFormat {
     pub(crate) const ALL: [Self; 3] = [Self::R8, Self::Rgba8, Self::Rgba16F];
 
@@ -35,7 +33,6 @@ impl AtlasFormat {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PerFormat<T>([T; AtlasFormat::COUNT]);
 
-#[doc(hidden)]
 impl<T> PerFormat<T> {
     pub fn from_fn(f: impl FnMut(AtlasFormat) -> T) -> Self {
         Self(AtlasFormat::ALL.map(f))

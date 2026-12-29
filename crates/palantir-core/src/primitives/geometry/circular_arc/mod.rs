@@ -6,7 +6,6 @@ use glam::Vec2;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// A circular arc about `center`, owner-local, running `extent` from `start_angle`. Angles are screen-convention radians (0 = +x, increasing = clockwise); a negative sweep runs counter-clockwise.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CircularArc {
     /// The circle's center.
@@ -28,7 +27,6 @@ pub enum ArcExtent {
     Closed,
 }
 
-#[doc(hidden)]
 impl ArcExtent {
     pub const fn sweep(self) -> f32 {
         match self {

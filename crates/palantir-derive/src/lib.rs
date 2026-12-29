@@ -73,7 +73,6 @@ pub fn derive_animatable(input: TokenStream) -> TokenStream {
 /// Hidden: its expansion names palantir's crate-private `crate::theme::theme_walk::ThemeWalk`, so
 /// it compiles inside palantir alone, and a proc-macro crate can export nothing but its macros.
 /// Refused: a second derive crate for one private derive.
-#[doc(hidden)]
 #[proc_macro_derive(ThemeWalk)]
 pub fn derive_theme_walk(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -92,7 +91,6 @@ pub fn derive_theme_walk(input: TokenStream) -> TokenStream {
 /// Hidden: palantir's crate-private row types are its only callers. Refused: `soa-rs`, a git pin
 /// that blocks publishing; a `Vec` a column, each with its own length, whose push checks every
 /// column's capacity and whose slices the optimizer cannot tell are as long.
-#[doc(hidden)]
 #[proc_macro_derive(Soa, attributes(soa))]
 pub fn derive_soa(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

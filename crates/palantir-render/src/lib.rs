@@ -3,7 +3,6 @@
 //!
 //! Promises no stability: `palantir`, which re-exports what an app names, pins it to its own
 //! version. Depend on [`palantir`](https://docs.rs/palantir).
-#![warn(missing_docs)]
 #![expect(
     unnameable_types,
     reason = "what the tests of other crates reach is exported under `internals` alone"
@@ -23,18 +22,14 @@ pub(crate) mod renderer;
 
 /// The bench kit, and the benches of this crate alone. **Not a supported API.**
 #[cfg(feature = "internals")]
-#[doc(hidden)]
 pub mod bench;
 /// What only the tests and benches of other crates reach. **Not a supported API.**
 #[cfg(feature = "internals")]
-#[doc(hidden)]
 pub mod internals;
 /// What only another palantir crate names. **Not a supported API.**
-#[doc(hidden)]
 pub mod parts;
 /// [`internals`], for what reads a value only a test build keeps.
 #[cfg(feature = "suite-internals")]
-#[doc(hidden)]
 pub mod suite_internals;
 
 pub use device::device_requirements::DeviceRequirements;

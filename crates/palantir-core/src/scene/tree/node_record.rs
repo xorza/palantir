@@ -11,7 +11,6 @@ use palantir_derive::Soa;
 
 /// Per-NodeId record, one push per `open_node` finalized by `close_node`; stored as `NodeRecords`
 /// so passes reading one or two fields don't pull the rest into cache.
-#[doc(hidden)]
 #[derive(Soa, Clone, Copy, Debug)]
 #[soa(NodeRecords)]
 pub struct NodeRecord {
@@ -21,9 +20,9 @@ pub struct NodeRecord {
     /// only child closes still count.
     pub shape_span: Span,
     /// Exclusive end in NodeId space (one past the last pre-order descendant), packed with the
-    /// Grid flag. See [`SubtreeEnd`].
+    /// Grid flag. See `SubtreeEnd`.
     pub subtree_end: SubtreeEnd,
-    /// Immediate parent, or [`NodeId::NONE`] for a root; with `subtree_end` it answers both tree
+    /// Immediate parent, or `NodeId::NONE` for a root; with `subtree_end` it answers both tree
     /// directions in one load. Recorded because `open_node` has it in hand.
     pub parent: NodeId,
     /// Layout-pass column (geometry and visibility), bundled as measure and arrange read it whole.

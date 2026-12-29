@@ -68,7 +68,6 @@ pub enum DamageBase {
 
 /// What the GPU should do with this frame. "Nothing changed" is `None`, not a variant; see
 /// [`Damage::new`]. Clear color is stamped in by [`crate::damage::render_plan::RenderPlan`].
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Damage {
     Full,
@@ -103,7 +102,6 @@ fn push_screen(out: &mut Vec<Rect>, screen: Rect) {
 }
 
 #[cfg(feature = "suite-internals")]
-#[doc(hidden)]
 pub(crate) mod suite_internals {
     use crate::damage::Damage;
     use crate::damage::region::DamageRegion;

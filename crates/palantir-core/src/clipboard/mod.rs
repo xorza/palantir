@@ -65,7 +65,6 @@ impl Clipboard {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::clipboard::Clipboard;

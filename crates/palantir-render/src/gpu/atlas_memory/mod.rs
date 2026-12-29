@@ -4,7 +4,6 @@
 use std::fmt::{self, Display};
 
 /// The memory of one atlas, or of one set of textures beside them.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtlasUse {
     pub name: &'static str,
@@ -34,7 +33,6 @@ impl AtlasUse {
     }
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtlasMemory {
     pub uses: [AtlasUse; Self::LEN],

@@ -61,7 +61,6 @@ use palantir_core::TranslateScale;
 /// Sink for one frame's lowered paint operations, in authoring order. The required methods are
 /// what a sink implements, each draw with its paint animation's turn, `None` when still; the
 /// provided [`Self::draw`] gate is what the encoder paints through, and no sink overrides it.
-#[doc(hidden)]
 pub(crate) trait PaintSink {
     /// Push a clip region. `payload.corners` is zero for a rect clip.
     fn push_clip(&mut self, payload: PushClipPayload);

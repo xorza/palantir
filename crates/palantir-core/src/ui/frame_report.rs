@@ -10,7 +10,6 @@ use crate::ui::frame_cause::FrameCause;
 
 /// How `WindowFrames::record` resolved this frame: which passes ran. Crate-private; consumers read
 /// [`FramePaint`].
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameProcessing {
     /// Paint-animation-only short-circuit: no record, layout or cascade.
@@ -55,7 +54,6 @@ pub struct FrameReport {
 /// One frame as the crate's hosts see it: the [`FrameReport`]'s facts plus the render plan and
 /// passes behind them. The report is derived at the boundary, as a painting host may still widen
 /// the plan after the record.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedFrame {
     /// What asked for the next frame, `None` where nothing did.
@@ -85,7 +83,6 @@ pub enum FrameActivity {
     Still(Option<&'static Location<'static>>),
 }
 
-#[doc(hidden)]
 impl RecordedFrame {
     pub const fn repaint_requested(&self) -> bool {
         self.asked.is_some()

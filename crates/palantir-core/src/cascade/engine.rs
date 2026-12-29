@@ -198,7 +198,6 @@ impl<const I: bool> RowSink for TreePatch<'_, I> {
 }
 
 /// The values a node hands its descendants, the only inputs [`Self::prefix`] hashes.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct CascadeCtx {
     pub transform: TranslateScale,
@@ -209,7 +208,6 @@ pub struct CascadeCtx {
     pub inherited: Inherited,
 }
 
-#[doc(hidden)]
 impl CascadeCtx {
     pub const ROOT: Self = Self {
         transform: TranslateScale::IDENTITY,
@@ -281,7 +279,6 @@ struct Frame {
     cascade_prefix: Hasher,
 }
 
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct CascadeEngine {
     stack: Vec<Frame>,
@@ -332,7 +329,7 @@ const fn finalize_frame(stack: &mut [Frame], subtree_paint_rects: &mut [Rect], p
 
 impl CascadeEngine {
     /// Brings the frozen cascade up to `source`'s key: an unchanged key skips, and a moved one
-    /// keeps what [`CascadeKey::reuse`] says still holds.
+    /// keeps what `CascadeKey::reuse` says still holds.
     pub fn run(&mut self, source: CascadeSource<'_>, cascade: &mut Cascade) {
         tracy::zone!();
         let key = CascadeKey::new(source);
@@ -663,7 +660,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::cascade::engine::CascadeEngine;

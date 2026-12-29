@@ -174,7 +174,6 @@ impl Default for RowTable {
     }
 }
 
-#[doc(hidden)]
 impl RowTable {
     /// An empty table `config` sets, at display frame 0.
     ///
@@ -451,7 +450,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
 

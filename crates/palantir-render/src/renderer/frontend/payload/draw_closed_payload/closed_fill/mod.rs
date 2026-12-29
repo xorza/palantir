@@ -11,7 +11,6 @@ use palantir_core::parts::{FillAxis, FillKind, LoweredBorder, PlacedClosed};
 /// the brush; the composer writes the shape's own sides into the instance. `fill_axis` is the
 /// gradient geometry in the shape's 0..1 frame. `fill.color` is the solid color; for a gradient it
 /// multiplies the atlas row's color.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClosedFill {
     pub fill: GpuFill,

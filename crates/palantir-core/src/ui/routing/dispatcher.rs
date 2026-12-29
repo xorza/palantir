@@ -38,7 +38,6 @@ const MAX_WHOLES: u32 = 64;
 
 /// Hands each edge of a frame to the routes of the frame on the screen, and carries out what the
 /// handlers ask for.
-#[doc(hidden)]
 pub struct Dispatcher<A> {
     /// What the record on the screen left.
     shown: Routing<A>,
@@ -416,7 +415,7 @@ impl<A: 'static> Dispatcher<A> {
     ///
     /// # Panics
     ///
-    /// Past [`MAX_ANSWERS`].
+    /// Past `MAX_ANSWERS`.
     pub fn answer(&mut self, window: &mut Window) {
         let mut left = MAX_ANSWERS;
         while let Some(command) = self.commands.next() {

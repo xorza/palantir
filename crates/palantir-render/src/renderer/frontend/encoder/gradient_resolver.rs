@@ -65,7 +65,6 @@ impl GradientPass<'_> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::renderer::frontend::encoder::gradient_resolver::{GradientPass, GradientResolver};

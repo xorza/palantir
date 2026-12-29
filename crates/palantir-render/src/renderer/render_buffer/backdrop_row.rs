@@ -7,7 +7,6 @@ use palantir_core::parts::{BackdropKey, BlurPlan, FillAxis, FillKind, RgbaF16, U
 
 /// What a backdrop's result is: the backdrop, the screen its capture reads, its blur, and the
 /// texels the result covers. The backdrop ledger decides it before a frame encodes.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BackdropCapture {
     /// The backdrop across frames, which its cached blur keys on.
@@ -23,7 +22,6 @@ pub struct BackdropCapture {
 /// A backdrop the composer met: its captured result, by the capture the backdrop ledger decided
 /// and where it comes from this frame. Its effect instance's `backdrop` indexes
 /// [`RenderBuffer::backdrops`](crate::renderer::render_buffer::RenderBuffer::backdrops).
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BackdropRow {
     /// The physical rect the composite reads, a read past it reading its edge: a backdrop
@@ -70,7 +68,6 @@ impl MaterialLook {
 
 /// Where a backdrop's result comes from on one frame, as the composer sets it from its
 /// [`BackdropTicket`](crate::renderer::backdrop_captures::BackdropTicket).
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackdropSource {
     /// Its held result serves.
@@ -86,14 +83,12 @@ pub enum BackdropSource {
     Hidden,
 }
 
-#[doc(hidden)]
 impl BackdropSource {
     pub const fn is_new(self) -> bool {
         matches!(self, Self::Capture { .. } | Self::Clear)
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::renderer::render_buffer::backdrop_row::{

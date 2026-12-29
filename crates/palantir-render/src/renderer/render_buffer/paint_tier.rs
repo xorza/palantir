@@ -1,7 +1,6 @@
 //! The fixed above-text replay order every non-text draw kind sorts into.
 
 /// Above-text replay tiers in the backend's fixed intra-group order.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PaintTier {
     Mesh,

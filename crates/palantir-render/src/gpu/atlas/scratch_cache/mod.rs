@@ -54,7 +54,6 @@ enum ScratchState {
 /// An item's texture of its own: its list, its slot in the list's cache and the generation it was
 /// handed out at, as an [`AtlasHandle`](crate::gpu::atlas::atlas_handle::AtlasHandle) names an
 /// item of a page.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScratchId {
     pub format: AtlasFormat,

@@ -10,7 +10,6 @@ use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::node::packed_layout_meta::PackedLayoutMeta;
 use std::hash;
 
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct LayoutCore {

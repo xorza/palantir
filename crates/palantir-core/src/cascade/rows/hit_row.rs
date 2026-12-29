@@ -10,7 +10,6 @@ use crate::primitives::input::sense::Sense;
 /// Self-sufficient on purpose: carrying geometry and gates makes a hit test a dense sequential
 /// scan over interactive rows, instead of a random access into the all-node
 /// [`Cascade::entries`](crate::cascade::Cascade::entries) per candidate.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HitRow {
     /// Visible screen rect, the same as `EntryRow::rect`; duplicated to keep the scan sequential.

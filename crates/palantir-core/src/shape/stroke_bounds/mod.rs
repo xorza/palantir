@@ -10,7 +10,6 @@ pub const MITER_LIMIT: f32 = 4.0;
 
 /// How far a stroke paints past its centerline; `width` and `fringe` share the centerline's
 /// coordinate space.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct StrokeReach {
     pub width: f32,
@@ -19,7 +18,6 @@ pub struct StrokeReach {
     pub joints: StrokeJoints,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StrokeJoints {
     /// A single segment or a curve: no corner to join.

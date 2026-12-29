@@ -9,7 +9,6 @@
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EffectId(pub u32);
 
-#[doc(hidden)]
 impl EffectId {
     pub fn from_idx(idx: usize) -> Self {
         Self(u32::try_from(idx).expect("fewer than 2³² effects"))

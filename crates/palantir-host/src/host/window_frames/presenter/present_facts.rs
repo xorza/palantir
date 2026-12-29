@@ -45,7 +45,6 @@ pub fn promote_share(row_count: usize, backdrop_share: f32, physical: UVec2) -> 
 }
 
 /// How a frame that paints reaches its target, with the plan its draw list is built for.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintPath {
     pub route: Route,
@@ -78,7 +77,6 @@ pub(super) enum Escalation {
 }
 
 /// What [`Self::path`] reads beside the plan, fixed for the frame.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct PresentFacts {
     pub strategy: PresentStrategy,

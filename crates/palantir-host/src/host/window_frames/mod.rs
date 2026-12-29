@@ -654,7 +654,6 @@ impl<A: 'static> WindowFrames<A> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::host::window_frames::WindowFrames;
@@ -758,7 +757,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::host::window_frames::WindowFrames;

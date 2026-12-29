@@ -44,7 +44,6 @@ fn create_texture(gpu: &Gpu, rows: u32) -> ViewedTexture {
     ViewedTexture::new(gpu, spec)
 }
 
-#[doc(hidden)]
 impl RowTexture {
     pub(crate) fn new(gpu: &Gpu, rows: u32) -> Self {
         Self {

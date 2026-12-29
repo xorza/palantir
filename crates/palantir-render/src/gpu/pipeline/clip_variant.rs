@@ -3,8 +3,7 @@
 use crate::gpu::resource::build_cell::BuildCell;
 use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
 
-/// Whether a frame's draws name rounded clips; picks the half of a [`ClipVariant`] its passes bind.
-#[doc(hidden)]
+/// Whether a frame's draws name rounded clips; picks the half of a `ClipVariant` its passes bind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clipping {
     /// No draw names a chain: the half whose clip coverage the compiler folded away.
@@ -50,7 +49,6 @@ pub struct ClipVariant {
 
 const CLIPS: &str = "PALANTIR_CLIPS";
 
-#[doc(hidden)]
 impl ClipVariant {
     /// The cell of the half `clipping` binds.
     pub(crate) const fn cell(&self, clipping: Clipping) -> &BuildCell<Pipeline> {

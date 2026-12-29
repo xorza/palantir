@@ -99,7 +99,6 @@ pub struct PipelineStats {
 
 /// The last frame's backdrop work on the device: the sums over its breaks of their captures and
 /// of their blurs, `None` when it had none or more than its timestamps hold.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BackdropTimes {
     pub captures: Option<Duration>,
@@ -126,7 +125,6 @@ pub struct PassCounts {
     pub index_buffers: u32,
 }
 
-#[doc(hidden)]
 impl PassCounts {
     pub const ZERO: Self = Self {
         draws: 0,

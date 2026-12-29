@@ -50,7 +50,6 @@ impl fmt::Debug for dyn GpuPaint {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::gpu_paint::GpuPaint;

@@ -13,7 +13,6 @@ use crate::image_registry::error::ImageSizeError;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextureLimit(Option<NonZeroU32>);
 
-#[doc(hidden)]
 impl TextureLimit {
     /// The ceiling a device granted at creation; see `Gpu::max_texture_dimension`.
     pub const fn from_device(max_dimension: NonZeroU32) -> Self {

@@ -17,7 +17,6 @@ use palantir_core::parts::{
 
 /// What a frame builds: the plan it paints by, each backdrop's ticket, planes and backdrops in
 /// paint order, and the row table its gradients take rows in.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct BuildPlan<'a> {
     pub render: RenderPlan,
@@ -25,7 +24,6 @@ pub struct BuildPlan<'a> {
     pub rows: &'a mut RowTable,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct FrameScene<'a> {
     pub forest: &'a Forest,
@@ -85,14 +83,13 @@ impl Default for Frontend {
     }
 }
 
-#[doc(hidden)]
 impl Frontend {
     /// The draw list the last build made.
     pub const fn buffer(&self) -> &RenderBuffer {
         &self.buffer
     }
 
-    /// A frontend with no device yet, whose [`Composer`] downsamples no `GpuView`.
+    /// A frontend with no device yet, whose `Composer` downsamples no `GpuView`.
     pub fn new() -> Self {
         Self {
             encoder: Encoder::default(),

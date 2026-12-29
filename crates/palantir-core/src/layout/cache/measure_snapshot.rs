@@ -14,7 +14,6 @@ use crate::text::shaped_text::ShapedText;
 
 /// One cacheable subtree's place in a [`MeasureSnapshot`]: what it was
 /// measured as, and the spans of its rows in each arena.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct SubtreeDesc {
     pub subtree_hash: ContentHash,
@@ -53,7 +52,6 @@ impl SubtreeKey {
     }
 }
 
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct MeasureSnapshot {
     pub nodes: NodeArenas,

@@ -241,7 +241,6 @@ impl<E> Response<E> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 mod suite_internals {
     use crate::primitives::input::interaction::press_state::PressState;

@@ -53,7 +53,6 @@ const fn link_idx<const GRANULE: u32>(start: u32) -> usize {
 /// `GRANULE` is the slot granularity: a span rounds up to a multiple of it. Coarse granules waste
 /// storage and cache density; fine ones mint a class per length, sharpening the drift bound. Short
 /// spans measured 3-7% slower coarse on `damage/workload/shape_churn_*`. One means exact fit.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct BlockArena<T, const GRANULE: u32> {
     pub slots: Vec<T>,
@@ -82,7 +81,6 @@ impl<T, const GRANULE: u32> Default for BlockArena<T, GRANULE> {
     }
 }
 
-#[doc(hidden)]
 impl<T: Copy, const GRANULE: u32> BlockArena<T, GRANULE> {
     /// Copies `items` into a block of their size class and returns the span. An empty `items` owns
     /// no block and never reaches the allocator.

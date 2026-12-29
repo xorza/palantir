@@ -9,7 +9,6 @@
 /// function of our own for each, which each needs its own accuracy tests. Cost: `libm` can be
 /// slower than a system's. Each method is named for what it replaces, as an inherent method would
 /// hide a trait's of one name.
-#[doc(hidden)]
 pub trait Libm: Copy {
     #[must_use]
     fn libm_sin(self) -> Self;

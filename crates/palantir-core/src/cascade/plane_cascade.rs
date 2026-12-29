@@ -19,7 +19,7 @@ use crate::shape::record::ShapeRecord;
 
 /// All per-plane cascade state. `cascade_inputs`, `subtree_paint_rects` and `paint_arena` are
 /// produced together by
-/// [`CascadeEngine::run_tree`](crate::cascade::engine::CascadeEngine::run_tree), retained
+/// `CascadeEngine::run_tree`, retained
 /// together between frames, and read together by the damage diff and encoder.
 ///
 /// ## Columnar split
@@ -28,17 +28,16 @@ use crate::shape::record::ShapeRecord;
 ///
 /// - [`Self::cascade_inputs`] is the only per-node datum both the encoder and damage walks read,
 ///   at 8 B/node cache-dense.
-/// - [`Self::offer_classes`] is read beside it where a walk decides whether to skip a subtree.
+/// - `Self::offer_classes` is read beside it where a walk decides whether to skip a subtree.
 /// - [`Self::subtree_paint_rects`] answers "what does this subtree paint" for the encoder's cull
 ///   and damage's moved-subtree pushes, in one column so the answer cannot depend on the asker.
 /// - [`Self::subtree_ends`] serves
-///   [`Cascade::is_within`](crate::cascade::Cascade::is_within) ancestry lookups: sparse random
+///   `Cascade::is_within` ancestry lookups: sparse random
 ///   access that must not fatten the walked columns.
 /// - [`Self::paint_arena`] holds per-paint-row data, read only on damage's per-shape legs.
-/// - [`Self::arena_hashes`] stamps the retained `paint_arena` rows with the rollup they were
+/// - `Self::arena_hashes` stamps the retained `paint_arena` rows with the rollup they were
 ///   built from.
-/// - [`Self::hit_rows`] is read only by the refresh walks, to rewrite a node's hit row in place.
-#[doc(hidden)]
+/// - `Self::hit_rows` is read only by the refresh walks, to rewrite a node's hit row in place.
 #[derive(Debug, Default)]
 pub struct PlaneCascade {
     /// Per-node cascade input fingerprint, indexed like `Tree::records`: ancestor state plus own

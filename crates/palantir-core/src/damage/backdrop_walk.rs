@@ -76,7 +76,6 @@ pub struct BackdropWalk {
     reach: f32,
 }
 
-#[doc(hidden)]
 impl BackdropWalk {
     /// The position of rects that stand before every backdrop, as the removed-widget tail's, whose
     /// rows have no place this frame.
@@ -84,7 +83,7 @@ impl BackdropWalk {
 
     /// The paint-order position of row `row` of the plane at `order` in paint order. Each row sits
     /// at an even position from 2, so the odd one below it is free for the place just before it,
-    /// and 0 is [`Self::BEFORE_EVERY`]. `2 * row + 2` for any `u32` row stays below `1 << 34`.
+    /// and 0 is `Self::BEFORE_EVERY`. `2 * row + 2` for any `u32` row stays below `1 << 34`.
     pub const fn pos(order: usize, row: u32) -> u64 {
         ((order as u64) << 34) | (2 * row as u64 + 2)
     }
@@ -314,7 +313,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::damage::backdrop_walk::BackdropWalk;

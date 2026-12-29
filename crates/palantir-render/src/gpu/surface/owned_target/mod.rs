@@ -108,7 +108,6 @@ impl OwnedTarget {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::device::gpu_wait::GpuWait;

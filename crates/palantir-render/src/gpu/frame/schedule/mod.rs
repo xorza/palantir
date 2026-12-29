@@ -28,7 +28,6 @@ pub(crate) enum RenderStep {
 
 /// The runs one pass of the main pass paints, `runs[from..barrier]`; a capturing backdrop's
 /// barrier breaks the main pass to copy what was painted.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RunSpan {
     pub from: u32,
@@ -148,7 +147,6 @@ impl PassState<'_> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::gpu::frame::schedule::ColorLoad;

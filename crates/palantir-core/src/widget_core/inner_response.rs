@@ -14,7 +14,6 @@ pub struct InnerResponse<R, E = Infallible> {
     pub inner: R,
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::input::interaction::response::Response;

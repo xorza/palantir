@@ -17,7 +17,6 @@ pub struct FrameAsks {
 }
 
 /// A record asked for at a time.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordWake {
     pub at: Duration,

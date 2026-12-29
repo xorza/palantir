@@ -51,7 +51,6 @@ impl Extent {
 }
 
 /// Whether the swapchain still holds what the last frame presented.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
 pub enum TargetContents {
@@ -60,7 +59,6 @@ pub enum TargetContents {
     Gone,
 }
 
-#[doc(hidden)]
 impl WindowSurface {
     pub(super) const fn new(
         surface: wgpu::Surface<'static>,
@@ -236,7 +234,6 @@ const fn vsync_of(mode: wgpu::PresentMode) -> Vsync {
     }
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub enum Acquired {
     Ready(SurfaceFrame),
@@ -257,11 +254,9 @@ pub enum Acquired {
     Occluded,
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct SurfaceFrame(wgpu::SurfaceTexture);
 
-#[doc(hidden)]
 impl SurfaceFrame {
     pub fn target(&self) -> RenderTarget<'_> {
         RenderTarget::new(&self.0.texture)

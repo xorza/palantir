@@ -40,7 +40,6 @@ pub struct Commands<A> {
 pub type Answer<T, A> = Box<dyn FnOnce(T) -> A>;
 
 /// A command whose outcome is an action.
-#[doc(hidden)]
 pub enum Ask<A> {
     Send(A),
     PasteText(Answer<String, A>),
@@ -180,7 +179,6 @@ pub struct UiCommands {
 type StateChange = Box<dyn FnOnce(&mut Window)>;
 
 /// One thing asked for.
-#[doc(hidden)]
 pub enum Command {
     Change(StateChange),
     Focus(FocusMove),
@@ -363,7 +361,6 @@ impl UiCommands {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::identity::widget_id::WidgetId;

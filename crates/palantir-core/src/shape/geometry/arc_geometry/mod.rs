@@ -16,7 +16,6 @@ use std::hash::Hasher as _;
 
 /// An arc of the largest circle centered in `local_rect`, the owner's arranged rect where `None`,
 /// from `start_angle` running `extent`.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArcGeometry {
     pub local_rect: Option<Rect>,

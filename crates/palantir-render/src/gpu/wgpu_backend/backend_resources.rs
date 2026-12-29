@@ -15,7 +15,6 @@ use std::rc::Rc;
 /// release in the registry with no host at hand. The effect registry has no such holder, so the
 /// host owns it and lends it to each submit
 /// ([`Submission::effects`](crate::gpu::frame::submission::Submission::effects)).
-#[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct BackendResources<'a> {
     pub text: &'a TextShaper,

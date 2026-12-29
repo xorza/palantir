@@ -310,7 +310,6 @@ const _: () = assert!(
     "the shaped-buffer window must cover the encoded-run window",
 );
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;

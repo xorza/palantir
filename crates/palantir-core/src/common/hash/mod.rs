@@ -44,7 +44,6 @@ const fn folded(word: u64) -> u64 {
     word ^ (word >> 26)
 }
 
-#[doc(hidden)]
 #[derive(Clone)]
 pub struct Hasher(FxHasher);
 
@@ -55,7 +54,6 @@ impl fmt::Debug for Hasher {
     }
 }
 
-#[doc(hidden)]
 impl Hasher {
     #[inline]
     pub const fn new() -> Self {

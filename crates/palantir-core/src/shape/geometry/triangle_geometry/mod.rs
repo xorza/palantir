@@ -32,7 +32,6 @@ pub struct PlacedTriangle {
     inradius: f32,
 }
 
-#[doc(hidden)]
 impl PlacedTriangle {
     /// The sharp triangle at `corners`, which span some area, rounded by `radius`, held to
     /// `0..=inradius`.

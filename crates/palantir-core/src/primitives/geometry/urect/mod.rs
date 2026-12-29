@@ -13,7 +13,6 @@ use tinyvec::ArrayVec;
 ///
 /// The extent is a [`UVec2`], not the float [`Size`](crate::primitives::geometry::size::Size), so
 /// a width is `size.x`, not `size.w`.
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct URect {
@@ -28,7 +27,6 @@ impl hash::Hash for URect {
     }
 }
 
-#[doc(hidden)]
 impl URect {
     /// Origin at `(0, 0)` with zero extent; equal to [`Default`].
     pub const ZERO: Self = Self::new(0, 0, 0, 0);

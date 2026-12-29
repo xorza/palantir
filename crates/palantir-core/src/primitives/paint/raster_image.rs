@@ -22,7 +22,6 @@ pub struct RasterImage<'a> {
 }
 
 /// What rasterizing a key gave.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum RasterOutcome<'a> {
     Image(RasterImage<'a>),

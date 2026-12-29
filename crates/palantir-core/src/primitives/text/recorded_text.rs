@@ -6,7 +6,6 @@ use std::hash::{Hash, Hasher};
 
 /// Text stored on a [`ShapeRecord`](crate::shape::record::ShapeRecord); its span addresses the
 /// active record store because lowering rebases handles from other arenas first.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedText {
     pub span: Span,

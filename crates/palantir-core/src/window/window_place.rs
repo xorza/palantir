@@ -5,7 +5,6 @@ use crate::window::window_placement::WindowPlacement;
 
 /// Where the window sits, as of the last frame the host tried, or as it opened before one; the
 /// `Default` is a host that reports none.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WindowPlace {
     pub placement: WindowPlacement,

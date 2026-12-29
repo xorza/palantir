@@ -31,7 +31,6 @@ pub struct FrameEdges {
 }
 
 /// One edge of a frame, with the input around it as it came.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Edge {
     Pointer(PointerStep),
@@ -49,7 +48,6 @@ pub enum Edge {
 }
 
 /// One thing the pointer did to one widget.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerStep {
     pub id: WidgetId,
@@ -58,7 +56,6 @@ pub struct PointerStep {
     pub around: PointerAround,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StepKind {
     Pressed {
@@ -85,7 +82,6 @@ pub struct ScrollStep {
 }
 
 /// Where a pointer edge came in.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointerAround {
     pub at: Vec2,

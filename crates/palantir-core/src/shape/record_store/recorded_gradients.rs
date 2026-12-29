@@ -9,7 +9,6 @@ use crate::shape::record_store::recorded_gradient::RecordedGradient;
 pub struct GradientId(pub u32);
 
 /// Record-local gradient content and interning metadata under one reset boundary.
-#[doc(hidden)]
 #[derive(Default, Debug)]
 pub struct RecordedGradients {
     pub records: Vec<RecordedGradient>,
@@ -18,7 +17,6 @@ pub struct RecordedGradients {
     index: GradientIndex,
 }
 
-#[doc(hidden)]
 impl RecordedGradients {
     pub fn intern(&mut self, hash: ContentHash, gradient: RecordedGradient) -> GradientId {
         self.index.widen_for(self.records.len() + 1);

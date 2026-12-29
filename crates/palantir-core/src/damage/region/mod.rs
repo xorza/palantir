@@ -34,7 +34,6 @@ pub const DAMAGE_RECT_CAP: usize = 8;
 const DEFAULT_PASS_BUDGET_PX: f32 = 5_000.0;
 
 /// What a fold trades: the extra pixels one merge may redraw, and how many rects it keeps.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MergePolicy {
     pub budget_px: f32,
@@ -42,7 +41,6 @@ pub struct MergePolicy {
     pub rect_cap: usize,
 }
 
-#[doc(hidden)]
 impl MergePolicy {
     pub const DEFAULT: Self = Self {
         budget_px: DEFAULT_PASS_BUDGET_PX,
@@ -65,7 +63,6 @@ pub struct DamageRegion {
 /// One frame's damage after the merge: the bounded rect set and the surface fraction it covers,
 /// produced and consumed together ([`Damage::new`](crate::damage::Damage::new),
 /// `PresentStrategy::DirectAdaptive`) since nothing downstream can re-derive the ratio.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CollapsedDamage {
     pub region: DamageRegion,
@@ -74,7 +71,6 @@ pub struct CollapsedDamage {
     pub coverage: f32,
 }
 
-#[doc(hidden)]
 impl DamageRegion {
     /// Fold `rects` into a region and measure its coverage of `surface`, clipping each to it first:
     /// off-surface pixels bias `FULL_REPAINT_THRESHOLD`, the encoder's `any_intersects` and the
@@ -195,7 +191,6 @@ impl DamageRegion {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::damage::region::{CollapsedDamage, DamageRegion, MergePolicy};
@@ -228,7 +223,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::damage::region::{DamageRegion, MergePolicy};

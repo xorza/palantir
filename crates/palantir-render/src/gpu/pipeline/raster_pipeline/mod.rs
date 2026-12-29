@@ -67,7 +67,6 @@ pub(crate) enum RasterDraws {
     FlatAndSpun,
 }
 
-#[doc(hidden)]
 impl RasterDraws {
     pub(crate) const fn of(rasters: bool, turned: bool) -> Self {
         match (rasters, turned) {

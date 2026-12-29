@@ -6,7 +6,6 @@ use crate::primitives::packed::fill_axis::FillAxis;
 
 /// Retained gradient content. The physical atlas row is resolved while
 /// encoding because the shared atlas may evict rows between window frames.
-#[doc(hidden)]
 #[derive(Clone, Debug)]
 pub struct RecordedGradient {
     pub axis: FillAxis,

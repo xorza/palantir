@@ -13,7 +13,6 @@ use std::ops;
 use std::slice;
 use tinyvec::ArrayVec;
 
-#[doc(hidden)]
 pub const MAX_STOPS: usize = 8;
 
 /// One color stop: a 0..1 offset quantized to 8 bits and an 8-bit **sRGB-encoded** color, so a

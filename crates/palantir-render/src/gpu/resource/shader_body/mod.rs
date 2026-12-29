@@ -20,7 +20,6 @@ const PRELUDE: [&str; 7] = [
 /// Rust types that own them. Every shader is built through [`Self::module`], so the prelude
 /// precedes all and an unsubstituted marker panics rather than compiling with a comment where a
 /// number belongs.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ShaderBody {
     pub label: &'static str,
@@ -31,7 +30,6 @@ pub struct ShaderBody {
     pub constants: &'static [ShaderConstant],
 }
 
-#[doc(hidden)]
 impl ShaderBody {
     /// The complete source: [`PRELUDE`] in front, every constant substituted.
     fn specialize(self) -> String {

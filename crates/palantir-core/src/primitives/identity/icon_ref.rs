@@ -6,14 +6,12 @@ use crate::primitives::identity::icon_set_id::IconSetId;
 
 /// Which icon of which loaded set. Split from [`IconHandle`](crate::primitives::identity::icon_handle::IconHandle) so the atlas
 /// key holds identity without the size.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct IconRef {
     pub set: IconSetId,
     pub(crate) icon: IconId,
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::identity::icon_id::IconId;

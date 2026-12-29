@@ -17,7 +17,6 @@ pub struct WindowDirectory {
     tokens: RefCell<Vec<WindowToken>>,
 }
 
-#[doc(hidden)]
 impl WindowDirectory {
     pub fn contains(&self, token: WindowToken) -> bool {
         self.tokens.borrow().contains(&token)

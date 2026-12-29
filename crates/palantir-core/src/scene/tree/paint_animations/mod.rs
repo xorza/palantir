@@ -13,12 +13,11 @@ use std::time::Duration;
 
 const CURSOR_END: u64 = u64::MAX;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct PaintAnimationEntry {
     pub animation: PaintAnimation,
     /// Index into `Tree::shapes.records`. Strictly increasing across
-    /// [`PaintAnimations::entries`], which enables [`PaintAnimations::rotates`]'s binary search and
+    /// [`PaintAnimations::entries`], which enables `PaintAnimations::rotates`'s binary search and
     /// [`PaintAnimationCursor`].
     pub shape_idx: u32,
     /// Paint-arena row of the shape inside its owner's `node_spans` span, from
@@ -36,7 +35,6 @@ pub struct PaintAnimations {
     pub entries: Vec<PaintAnimationEntry>,
 }
 
-#[doc(hidden)]
 impl PaintAnimations {
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
@@ -78,7 +76,6 @@ fn next_shape(entries: &[PaintAnimationEntry], next: usize) -> u64 {
         .map_or(CURSOR_END, |entry| u64::from(entry.shape_idx))
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct PaintAnimationCursor<'a> {
     entries: &'a [PaintAnimationEntry],

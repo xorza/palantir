@@ -8,7 +8,6 @@ use crate::widgets::text_edit::unicode::floor_grapheme_boundary;
 use palantir_core::TextPos;
 
 #[derive(Clone, Default, Debug)]
-#[doc(hidden)]
 pub struct EditState {
     pub caret: TextPos,
     /// Selection anchor; never `Some(caret.byte)`, so "selection live" is one `is_some()`.

@@ -5,8 +5,8 @@
         reason = "the README's showcase recording is a bare GitHub attachment URL, the only form GitHub expands into an inline player"
     )
 )]
-// Documents every exported item. Set here, as the workspace's `[lints]` would reach the tests and
-// the examples too.
+// Asks a doc of the facade's own items, and `cargo surface` of each one it re-exports. Set here, as
+// the workspace's `[lints]` would reach the tests and the examples too.
 #![warn(missing_docs)]
 // The README's counter example builds a `WinitHost`, so it is a doctest only with that feature.
 #![cfg_attr(feature = "winit", doc = include_str!("../README.md"))]

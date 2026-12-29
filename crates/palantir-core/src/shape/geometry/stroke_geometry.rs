@@ -11,7 +11,6 @@ use crate::shape::geometry::point_placement::PointPlacement;
 use std::hash::{Hash, Hasher as _};
 
 /// The path a stroke traces, owner-relative. All three draw on the one curve pipeline.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StrokeGeometry {
     Bezier(BezierGeometry),
@@ -21,7 +20,6 @@ pub enum StrokeGeometry {
 
 /// A polyline's points and their colors, in the record store, as a mesh's vertices carry theirs:
 /// the colors multiply the stroke's color where the polyline is drawn.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PolylineGeometry {
     /// The points as authored, two or more, in the store's polyline points.
@@ -37,7 +35,6 @@ pub struct PolylineGeometry {
 
 /// A polyline's colors in the store's polyline colors: none, the stroke's color alone; one a
 /// point; or one a segment, one fewer than the points.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PolylineColorSpan {
     #[default]

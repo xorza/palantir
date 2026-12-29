@@ -17,7 +17,6 @@ use std::ops::Range;
 
 /// One move as the draw reads it: its origin on the source page and on the destination page, its
 /// size in texels, and the destination page's edge, which places it in clip space.
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct MoveRect {
@@ -114,7 +113,6 @@ pub(crate) struct MoveDraw {
 }
 
 /// One run of moves a draw records: from `source` onto `dst`, page `page` of `format`'s list.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MoveRun<'a> {
     pub format: AtlasFormat,
@@ -123,7 +121,6 @@ pub(crate) struct MoveRun<'a> {
     pub dst: &'a wgpu::TextureView,
 }
 
-#[doc(hidden)]
 impl MoveDraw {
     pub(crate) fn new(gpu: &Gpu) -> Self {
         let layout = gpu

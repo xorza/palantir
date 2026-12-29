@@ -12,7 +12,6 @@ use palantir_core::{Rect, WidgetId};
 /// intrinsic size folded in, past which it shows nothing, as CSS's `background-repeat: no-repeat`
 /// lays an image in its box; `uv_min`/`uv_size` are the part of the texture it shows, or its
 /// repeats where tiled, and `tint` multiplies the texel.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClosedImage {
     pub rect: Rect,
@@ -22,7 +21,7 @@ pub struct ClosedImage {
     /// Registration id keying the backend's texture cache; `TextureId(0)` means no texture and
     /// skips the draw.
     pub handle: TextureId,
-    /// Tile wrap, the clamp to the UV rect ([`ImageFlags::CLAMP_TO_UV`]), nearest sampling and
+    /// Tile wrap, the clamp to the UV rect (`ImageFlags::CLAMP_TO_UV`), nearest sampling and
     /// minification tap mode, forwarded to
     /// [`ImageInstance::flags`](crate::renderer::render_buffer::image_draw_row::ImageInstance).
     /// [`ImageFlags::NONE`] takes one bilinear tap.

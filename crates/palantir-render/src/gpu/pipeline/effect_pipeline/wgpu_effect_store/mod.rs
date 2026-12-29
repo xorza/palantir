@@ -19,8 +19,8 @@ use std::iter;
 /// The pipelines a backend draws effects with, on its device. It reads the host's
 /// [`EffectRegistry`] and builds the pipelines some use wants: the box form of an effect a load
 /// wants and of each effect a window's themes name, and the form of each draw a frame holds. What a
-/// frame draws builds at the start of its GPU phase ([`Self::prepare`]), before any pass, so no
-/// effect shows late; the rest on the host's worker after it ([`Self::build_ahead`]), or in that
+/// frame draws builds at the start of its GPU phase (`Self::prepare`), before any pass, so no
+/// effect shows late; the rest on the host's worker after it (`Self::build_ahead`), or in that
 /// frame too on a host with none. A theme's effects so build before a press can reach them, and
 /// nothing builds that no use wants, as a pipeline-state cache with a warm-up does (Unity's
 /// `ShaderVariantCollection.WarmUp`, Unreal's PSO precaching). Refused: building at the load or the
@@ -28,14 +28,13 @@ use std::iter;
 /// reason Flutter wrote Impeller; every form at a want, two pipelines where a press and a material
 /// draw a box. Cost: an effect's first triangle builds at the frame that draws it.
 ///
-/// Each wanted form builds both halves of its [`ClipVariant`], as
-/// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines) does and for its
+/// Each wanted form builds both halves of its `ClipVariant`, as
+/// `FormatPipelines` does and for its
 /// reason.
 ///
 /// A wanted form stays built for every format. The store lives as long as its device; one on a
 /// new device reads every effect and want the registry holds. Refused: a store the registry
 /// pushes into, shared through an `Rc`, which held a second copy of every module.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct WgpuEffectStore {
     device: EffectDevice,
@@ -56,7 +55,6 @@ pub struct WgpuEffectStore {
 }
 
 /// Every pipeline one format draws effects with, at each key's [`EffectKey::slot`].
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct FormatEffects {
     format: wgpu::TextureFormat,
@@ -263,7 +261,6 @@ fn fill(gpu: &Gpu, builds: &[(&BuildCell<Pipeline>, EffectBuild)]) {
 }
 
 #[cfg(feature = "suite-internals")]
-#[doc(hidden)]
 pub(crate) mod suite_internals {
     use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
     use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::{

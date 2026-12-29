@@ -12,7 +12,6 @@ use palantir_core::widget::domain::is_invisible;
 
 /// An effect over a closed shape: an app's paint, or a material, which carries its stage. `params`
 /// indexes the window's [`RecordStore`](palantir_core::parts::RecordStore) parameter words.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClosedEffect {
     pub effect: EffectId,
@@ -28,7 +27,6 @@ pub struct ClosedEffect {
 
 /// What an effect's draw reads besides its own inputs, one case a kind, so a stage never draws
 /// without the backdrop it composes against.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EffectRead {
     /// A color effect, over its shape, or a halo `outside` it alone, logical px past it.
@@ -44,7 +42,6 @@ pub enum EffectRead {
 
 /// What a backdrop effect's draw reads: what is painted under it, by the ticket the backdrop
 /// ledger wrote for it, up to its reach past its rect.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EffectCaptureDraw {
     pub ticket: BackdropTicket,

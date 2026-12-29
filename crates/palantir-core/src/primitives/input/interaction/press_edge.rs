@@ -4,7 +4,6 @@ use glam::Vec2;
 
 /// What the primary button does on a widget this frame, as its press effect follows it, points in
 /// logical px from the widget's top-left.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PressEdge {
     /// No press is on the widget: one still held ends here, as when the widget was disabled under

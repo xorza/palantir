@@ -20,7 +20,6 @@ const MAX_RASTER_PX: u16 = 512;
 
 /// What one cached icon raster is keyed by: icon and physical pixel size. Ten bytes against
 /// cosmic's 24, since an icon snaps to whole pixels.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct IconRasterKey {
     pub icon: IconRef,
@@ -29,7 +28,6 @@ pub struct IconRasterKey {
     size: U16Vec2,
 }
 
-#[doc(hidden)]
 impl IconRasterKey {
     pub const fn size(self) -> U16Vec2 {
         self.size

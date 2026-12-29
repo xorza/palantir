@@ -13,12 +13,11 @@ use palantir_core::{Dash, LineCap, LineJoin, Rect, Span};
 /// `origin` and the push-transform stack, scales to physical px and pushes `CurveInstance`s onto
 /// `RenderBuffer.curves`. Refused: a payload for each kind of path, as the three draw on one
 /// pipeline with one paint.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrawStrokePayload {
     pub path: StrokePath,
     pub origin: Vec2,
-    /// Solid or ramp ([`GpuFill::curve`]); a polyline's is solid, and its colors multiply it.
+    /// Solid or ramp (`GpuFill::curve`); a polyline's is solid, and its colors multiply it.
     pub fill: GpuFill,
     pub width: f32,
     pub cap: LineCap,
@@ -28,7 +27,6 @@ pub struct DrawStrokePayload {
 }
 
 /// What a stroke traces, owner-local.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StrokePath {
     /// A cubic or an arc, traced whole. The composer turns its basis about the pivot exactly: a
@@ -41,7 +39,6 @@ pub enum StrokePath {
 /// them by `fit` into the owner-local frame, turns them, then applies the payload's `origin`.
 ///
 /// [`RecordStore`]: palantir_core::parts::RecordStore
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PolylinePath {
     /// The fitted points' owner-local bounds, kept as a scan of the points is O(n).

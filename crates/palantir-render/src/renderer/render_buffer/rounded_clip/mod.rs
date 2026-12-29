@@ -8,7 +8,6 @@ use palantir_core::{Corners, Rect};
 /// (`effect/wgsl/frame.wgsl`), uploaded as it is. `mask_rect` is the clip's full rect, **not**
 /// clamped to viewport or ancestor scissor, so corner curves stay anchored at the true edges when
 /// partially off-screen.
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct RoundedClip {
@@ -56,7 +55,7 @@ impl RoundedClip {
         })
     }
 
-    /// Whether every point of `rect` lies at least the antialiasing reach and [`Self::SLACK_PX`]
+    /// Whether every point of `rect` lies at least the antialiasing reach and `Self::SLACK_PX`
     /// inside the clip, so the clip's coverage there is whole. The rounded rect is convex and so is
     /// the set of points that far inside it, which holds `rect` when it holds its four corners.
     pub fn holds(self, rect: Rect) -> bool {

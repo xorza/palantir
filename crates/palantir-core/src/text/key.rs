@@ -58,7 +58,6 @@ enum KeyLayout {
     Cut(TextCut),
 }
 
-#[doc(hidden)]
 impl TextShapeKey {
     /// Share of the retention spread of the caches that key a run, see
     /// [`RENDERED_RUN_KEEP_SPREAD_MASK`].
@@ -255,7 +254,6 @@ impl StyleBits {
 
 /// The per-line alignment a key stores. [`HAlign::Stretch`] folds into `Auto`, as cosmic treats
 /// them alike; keeping them apart would reshape identical buffers.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum LineAlign {
     Auto,
@@ -287,7 +285,6 @@ pub struct WrapBound {
     fit: LineFit,
 }
 
-#[doc(hidden)]
 impl WrapBound {
     /// The largest width a bound holds, whose 64ths still fit its `u32`: it cuts nothing, and a
     /// truncating run bound to it still keeps to one line.

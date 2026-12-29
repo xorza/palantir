@@ -140,7 +140,6 @@ pub(crate) fn pre_clear(viewport: Vec2, color: RgbaF16) -> QuadInstance {
     }
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct QuadPipeline {
     instance_buffer: DynamicBuffer<QuadInstance>,
@@ -159,7 +158,6 @@ pub struct QuadPipeline {
     shape_cells: ShapeCells,
 }
 
-#[doc(hidden)]
 impl QuadPipeline {
     pub const SHADER: ShaderBody = ShaderBody {
         label: "palantir.quad.shader",

@@ -41,7 +41,6 @@ use crate::text::wrap::TextWrap;
 ///
 /// `#[repr(u8)]` pins the discriminant to one byte (`hot_struct_sizes`). Variants reorder freely:
 /// hashes use `mem::discriminant` and are only compared within a process run.
-#[doc(hidden)]
 #[repr(u8)]
 #[derive(Clone, Debug)]
 pub enum ShapeRecord {
@@ -90,7 +89,6 @@ pub enum ShapeRecord {
 }
 
 /// Where a [`ShapeRecord::Text`] puts its run in the owner.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct TextAnchor {
     pub local_origin: Option<Vec2>,
@@ -99,14 +97,14 @@ pub struct TextAnchor {
 
 impl TextAnchor {
     /// Tight owner-local paint bbox of a run that measured `measured`, in an owner of `owner_size`
-    /// padded by `padding`. The encoder uses the same [`Align::place_in`] formula in screen space,
+    /// padded by `padding`. The encoder uses the same `Align::place_in` formula in screen space,
     /// so damage and draw rects can't drift.
     ///
     /// Damage inflation lives in cascade: the ladder-snap overshoot is `measured * STEP/2` in
     /// absolute screen pixels, so it applies after the cascade lifts the rect to screen.
     ///
     /// - `local_origin: Some(origin)`: rect is `origin + measured`.
-    /// - `local_origin: None`: placed by [`Align::place_in`] in the owner's padded inner rect.
+    /// - `local_origin: None`: placed by `Align::place_in` in the owner's padded inner rect.
     pub fn bbox_local(self, owner_size: Size, padding: Spacing, measured: Size) -> Rect {
         if let Some(origin) = self.local_origin {
             Rect {

@@ -10,7 +10,6 @@ use crate::primitives::math::float_hash::FloatHash;
 use crate::scene::node::gaps::Gaps;
 use std::hash;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelExtras {
     pub(crate) gaps: Gaps,

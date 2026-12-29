@@ -120,7 +120,6 @@ pub struct RampColors<'a> {
     oklab: [RgbaF32; MAX_STOPS],
 }
 
-#[doc(hidden)]
 impl<'a> RampColors<'a> {
     pub fn of(ramp: &'a ColorRamp) -> Self {
         let ColorRamp {

@@ -18,7 +18,6 @@ use bytemuck::{Pod, Zeroable};
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
 pub struct FillKind(pub u32);
 
-#[doc(hidden)]
 impl FillKind {
     pub const TAG_MASK: u32 = 0xFF;
     pub const SPREAD_SHIFT: u32 = 8;

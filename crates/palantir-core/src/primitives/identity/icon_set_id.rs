@@ -14,7 +14,6 @@ pub struct IconSetId {
     generation: u16,
 }
 
-#[doc(hidden)]
 impl IconSetId {
     pub const fn new(slot: u16, generation: u16) -> Self {
         Self { slot, generation }

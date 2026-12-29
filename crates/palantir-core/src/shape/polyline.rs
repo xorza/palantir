@@ -94,7 +94,6 @@ impl<'a> PolylineShape<'a> {
 }
 
 /// Where a polyline's color varies, on top of its stroke color.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum PolylineColors<'a> {
     Single,
@@ -104,7 +103,6 @@ pub enum PolylineColors<'a> {
     PerSegment(&'a [RgbaF32]),
 }
 
-#[doc(hidden)]
 pub const COLOR_PRODUCT_RULE: &str =
     "a polyline color times its stroke color must have channels that round to within ±65504 in f16";
 

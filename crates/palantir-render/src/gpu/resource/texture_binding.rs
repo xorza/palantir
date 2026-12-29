@@ -44,7 +44,6 @@ pub struct TextureBinding {
     sampler: wgpu::Sampler,
 }
 
-#[doc(hidden)]
 impl TextureBinding {
     pub fn new(gpu: &Gpu) -> Self {
         let layout = gpu

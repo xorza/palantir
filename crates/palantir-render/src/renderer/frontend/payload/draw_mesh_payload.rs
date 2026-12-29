@@ -11,7 +11,6 @@ use palantir_core::{Rect, Span};
 /// stays content-stable.
 ///
 /// [`RecordStore`]: palantir_core::parts::RecordStore
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrawMeshPayload {
     /// Owner-local AABB of `vertices`, fitted.

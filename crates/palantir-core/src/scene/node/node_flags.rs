@@ -5,14 +5,12 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
 
-#[doc(hidden)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, bytemuck::NoUninit)]
 pub struct NodeFlags {
     bits: u32,
 }
 
-#[doc(hidden)]
 impl NodeFlags {
     const SENSE_MASK: u32 = 0b11_1111;
     const DISABLED: u32 = 1 << 6;

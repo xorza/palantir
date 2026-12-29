@@ -19,7 +19,6 @@ use crate::text::shaped_text::ShapedText;
 /// Per-layer layout output: the SoA columns, indexed by `NodeId.0`, that the encoder and hit index
 /// read after layout. Intermediate scratch lives on `LayoutScratch`; capacity is reused across
 /// frames via `resize_for`.
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct PlaneLayout {
     pub rect: Vec<Rect>,

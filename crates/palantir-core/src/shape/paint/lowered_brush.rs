@@ -6,7 +6,6 @@ use crate::shape::record_store::recorded_gradients::GradientId;
 
 /// No `Hash` derive: a `Gradient`'s [`GradientId`] is a per-frame index, so a derived hash would
 /// change every frame; [`Self::hash_parts`] folds a fill into a key.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum LoweredBrush {
     Solid(RgbaF16),

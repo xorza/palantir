@@ -538,7 +538,6 @@ impl Configure for TextEdit<'_> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::widgets::text_edit::TextEdit;

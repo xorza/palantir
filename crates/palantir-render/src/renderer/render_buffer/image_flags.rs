@@ -8,7 +8,6 @@ use bytemuck::{Pod, Zeroable};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ImageFlags(u32);
 
-#[doc(hidden)]
 impl ImageFlags {
     pub const NONE: Self = Self(0);
     /// Wrap UVs with `fract` in the shader (`ImagePaint::tile`).

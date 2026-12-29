@@ -1,6 +1,5 @@
 //! Stable identity of one window's submitted render stream.
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RenderOwnerId(u64);
 
@@ -11,7 +10,6 @@ pub struct RenderOwners {
     next: u64,
 }
 
-#[doc(hidden)]
 impl RenderOwners {
     pub const fn reserve(&mut self) -> RenderOwnerId {
         let id = self.next;

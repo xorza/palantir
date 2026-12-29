@@ -35,7 +35,6 @@ use crate::gpu::pipeline::pass_recorder::PassRecorder;
 use palantir_core::{BatchKind, GpuPassStats};
 
 /// Whether the backend times the frames it submits, which a host opts into.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FrameTiming {
     #[default]

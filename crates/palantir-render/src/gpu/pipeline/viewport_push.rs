@@ -7,7 +7,6 @@ use glam::{UVec2, Vec2};
 
 /// The viewport size and the fragment origin as they appear in the shared immediates (16 bytes,
 /// offset 0; see `PalantirImmediates` in `effect::wgsl::VIEWPORT`).
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ViewportPush {

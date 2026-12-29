@@ -25,7 +25,6 @@ pub struct ScreenshotId(u64);
 pub const MAX_PENDING_SCREENSHOTS: usize = 8;
 
 /// One ask, as the app made it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScreenshotRequest {
     /// Logical, not clamped; `None` is the whole window of the frame that paints it.
@@ -33,7 +32,6 @@ pub struct ScreenshotRequest {
     pub id: ScreenshotId,
 }
 
-#[doc(hidden)]
 impl ScreenshotId {
     pub const FIRST: Self = Self(1);
 

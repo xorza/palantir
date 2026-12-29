@@ -15,7 +15,6 @@ pub struct TextShapeRequest<'a> {
     pub(super) key: TextShapeKey,
 }
 
-#[doc(hidden)]
 impl<'a> TextShapeRequest<'a> {
     /// **Where a face is screened**, since `font` can arrive straight from a public
     /// [`TextRun`](crate::TextRun) or [`TextGlyphs`](crate::TextGlyphs) call. Hashes `text`
@@ -43,7 +42,6 @@ impl<'a> TextShapeRequest<'a> {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use super::*;

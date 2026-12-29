@@ -5,7 +5,6 @@ use crate::renderer::frontend::payload::spin::Spin;
 use palantir_core::parts::{RgbaF16, ShapedTextRef};
 use palantir_core::{Rect, Spacing};
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrawTextPayload {
     /// The measured block, which places the glyphs.

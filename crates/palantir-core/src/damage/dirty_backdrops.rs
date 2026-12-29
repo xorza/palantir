@@ -11,7 +11,6 @@ pub struct DirtyBackdrops {
     keys: ArrayVec<[BackdropKey; Self::CAP]>,
 }
 
-#[doc(hidden)]
 impl DirtyBackdrops {
     pub const CAP: usize = 8;
 

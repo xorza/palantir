@@ -78,7 +78,6 @@ const PARAMS_SLOT_BYTES: usize = 256;
 const _: () = assert!(size_of::<ParamsSlot>() == PARAMS_SLOT_BYTES);
 
 /// One blur: what it blurs, where, and where its result lands.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BlurJob {
     pub plan: BlurPlan,
@@ -93,7 +92,6 @@ pub(crate) struct BlurJob {
     pub dst_origin: UVec2,
 }
 
-#[doc(hidden)]
 impl BlurJob {
     pub(crate) const fn dst_rect(self) -> URect {
         let apron = self.plan.apron();
@@ -109,7 +107,6 @@ impl BlurJob {
 
 /// A job's result texture: the view a pass draws into, and the texture a staged job's copy lands
 /// in.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ResultTarget<'v> {
     pub texture: &'v wgpu::Texture,
@@ -295,7 +292,6 @@ const fn scratch_spec(size: UVec2) -> SampledSpec {
 /// allocates nothing. Each steps down to what the last
 /// [`EXPIRY_FRAMES`](crate::common::expiry_window::EXPIRY_FRAMES) display frames read and goes
 /// where none read it, so one full-screen backdrop does not hold its textures for the session.
-#[doc(hidden)]
 #[derive(Debug)]
 pub(crate) struct BackdropBlur {
     pub(crate) pipelines: BlurPipelines,
@@ -323,7 +319,6 @@ struct SampledSpec {
     filtering: Filtering,
 }
 
-#[doc(hidden)]
 impl BackdropBlur {
     pub(crate) const SHADER: ShaderBody = ShaderBody {
         label: "palantir.backdrop.blur.shader",

@@ -96,7 +96,6 @@ struct IndexBinding<'a, B> {
     format: wgpu::IndexFormat,
 }
 
-#[doc(hidden)]
 impl<'a, S: PassState> PassRecorder<'a, S> {
     pub(crate) const fn new(pass: S, viewport: ViewportPush) -> Self {
         Self {

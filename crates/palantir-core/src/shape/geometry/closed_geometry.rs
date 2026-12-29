@@ -18,7 +18,6 @@ use std::hash::Hasher as _;
 /// pairs with paints no family draws would be representable.
 ///
 /// [`StrokeGeometry`]: crate::shape::geometry::stroke_geometry::StrokeGeometry
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClosedGeometry {
     Box(BoxGeometry),
@@ -26,7 +25,6 @@ pub enum ClosedGeometry {
 }
 
 /// A [`ClosedGeometry`] placed in its owner, in the owner's logical frame.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlacedClosed {
     Box(PlacedBox),

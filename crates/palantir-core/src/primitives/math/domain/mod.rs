@@ -51,29 +51,22 @@ pub const MAX_LANE: f32 = half::f16::MAX.to_f32_const();
 const LANE_LIMIT: f32 =
     MAX_LANE + (MAX_LANE - half::f16::from_bits(half::f16::MAX.to_bits() - 1).to_f32_const()) / 2.0;
 
-#[doc(hidden)]
 pub const OFFSET_RULE: &str = "an offset must be finite";
 pub(crate) const FILE_LENGTH_RULE: &str =
     "a length in a file must be finite, not negative, and at most 8192";
 pub(crate) const FILE_OFFSET_RULE: &str = "an offset in a file must be finite and within ±8192";
 pub(crate) const FONT_LENGTH_RULE: &str =
     "font size and line height must be finite and above the UI epsilon";
-#[doc(hidden)]
 pub const LENGTH_RULE: &str = "a length must be finite and not negative";
-#[doc(hidden)]
 pub const EXTENT_RULE: &str = "an extent must not be negative or NaN";
 pub(crate) const LENGTH_LANE_RULE: &str =
     "a length packed into an f16 lane must be finite, not negative, and round to at most 65504";
-#[doc(hidden)]
 pub const LANE_RULE: &str = "a value packed into an f16 lane must round to within ±65504";
-#[doc(hidden)]
 pub const POSITIVE_RULE: &str = "a positive value must be finite and above zero";
 pub(crate) const FACTOR_RULE: &str = "a factor must be finite and not negative";
-#[doc(hidden)]
 pub const ANGLE_RULE: &str = "an angle must be finite";
 pub(crate) const FRACTION_RULE: &str = "a fraction must be in 0..=1";
 
-#[doc(hidden)]
 #[inline]
 pub const fn is_approx_zero(v: f32) -> bool {
     v.abs() <= EPS

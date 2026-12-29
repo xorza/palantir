@@ -466,7 +466,6 @@ impl Step {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::animation::motion_role::MotionRole;

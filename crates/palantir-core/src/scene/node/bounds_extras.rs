@@ -8,7 +8,6 @@ use glam::Vec2;
 use std::hash;
 use std::hash::Hash;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoundsExtras {
     pub pos: Vec2,

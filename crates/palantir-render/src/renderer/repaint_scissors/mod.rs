@@ -21,7 +21,6 @@ pub const fn cull_margin(scale: f32) -> f32 {
     (AA_PADDING_PX + ROUNDING_SLACK_PX) as f32 / scale
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 #[expect(
     clippy::large_enum_variant,
@@ -32,7 +31,6 @@ pub enum RepaintScissors {
     Partial(PartialScissors),
 }
 
-#[doc(hidden)]
 impl RepaintScissors {
     pub const fn is_partial(&self) -> bool {
         matches!(self, Self::Partial(_))
@@ -54,7 +52,7 @@ impl RepaintScissors {
     /// The scissors are disjoint: each keeps only the pixels the ones before it left, split into at
     /// most four rects. The main pass replays the runs once per scissor, and after a backdrop's
     /// barrier without a clear, so a pixel two scissors share would composite every translucent
-    /// draw past the barrier twice. `None` when the pieces outgrow [`SCISSOR_CAP`]: the frame then
+    /// draw past the barrier twice. `None` when the pieces outgrow `SCISSOR_CAP`: the frame then
     /// paints whole.
     pub fn new(
         damage: Damage,

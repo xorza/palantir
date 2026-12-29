@@ -11,7 +11,6 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 /// cache line, where columns used three. The opposite call from `Tree.records: NodeRecords`,
 /// whose columns the measure/arrange passes walk. Hit testing reads
 /// [`HitRow`](crate::cascade::rows::hit_row::HitRow), not this table.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EntryRow {
     pub rect: Rect,

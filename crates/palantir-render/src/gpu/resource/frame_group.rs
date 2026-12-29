@@ -36,7 +36,6 @@ struct Bound {
     clips: usize,
 }
 
-#[doc(hidden)]
 impl FrameGroup {
     /// The group over `rows` and an empty pool.
     pub(crate) fn new(gpu: &Gpu, binding: TextureBinding, rows: RowView<'_>) -> Self {

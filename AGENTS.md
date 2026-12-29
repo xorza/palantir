@@ -99,14 +99,15 @@ and so do the submodules of `primitives`:
   of them to it (`internals::widgets_public`). What one of them needs is a public call that serves
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
-- **What only render or a host names of core is under `parts`**, a `#[doc(hidden)]` module of core
-  and of render, by name. A method or a field of an app's type that they need is
-  `#[doc(hidden)] pub`. Refused: plain `pub`, the frame's insides for an app to read past; internal
-  traits, one per type and an import at each use.
-- **A type the app never names is `#[doc(hidden)]` where it is declared**, so `missing_docs` still
-  asks a doc of each item an app reads. Refused: the lint off in core and render, whose items the
-  facade re-exports with no check of their docs; a doc on each hidden field, which restates its
-  name.
+- **What only render or a host names of core is under `parts`**, a module of core and of render that
+  the facade does not re-export, so an app cannot name it. A method or a field of an app's type that
+  they need is `#[doc(hidden)] pub`. Refused: plain `pub`, the frame's insides for an app to read
+  past; internal traits, one per type and an import at each use; the mark on an item the facade
+  leaves out, which says nothing the export list does not.
+- **`cargo surface` asks a doc of each exported item, field, variant and member**, through the
+  re-exports that rustc's `missing_docs` does not follow, so the lint is on in the facade alone.
+  Refused: the lint in core, render, host and widgets, which asks a doc of whatever `parts` lists; a
+  doc on each internal field, which restates its name.
 - **`window_frames` is the host's whole.** Refused: its record half in core, which keeps some 35
   items private there; the presenter hands the record its damage base, its screenshots and its debug
   marks, so that is another design.
@@ -258,7 +259,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   which leaves each widget to word the rule; an error for each of the two types and one for a brush
   in both, three exports for one match.
 - **An exported item that breaks a rule below is a bug.** `cargo surface` writes the surface to
-  `docs/API_SURFACE.md`, which CI compares with the tree
+  `docs/API_SURFACE.md`, which CI compares with the tree, and fails on an item with no doc
   (`cargo install --locked --git https://github.com/xorza/drive`).
 
 ### Kinds of type

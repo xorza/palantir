@@ -18,7 +18,6 @@ use crate::primitives::math::animatable::Animatable;
 /// spec it started under until the next retarget, as CSS Transitions §2.3 keeps a started
 /// transition's duration and timing function. Refused: zeroing an opposing velocity, a C¹ break;
 /// taking a new spec mid-way, which stretched a run each frame the spec moved.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum MotionRow<T: Animatable> {
     Duration {
@@ -254,7 +253,6 @@ fn progress(elapsed: f32, length: f32) -> f32 {
     if length > 0.0 { elapsed / length } else { 1.0 }
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct AnimationRow<T: Animatable> {
     pub target: T,
@@ -273,7 +271,6 @@ pub struct AnimationRow<T: Animatable> {
     pub(super) shown: bool,
 }
 
-#[doc(hidden)]
 impl<T: Animatable> AnimationRow<T> {
     pub fn cur(&self) -> T {
         self.motion

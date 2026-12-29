@@ -10,7 +10,6 @@ use glam::Vec2;
 ///
 /// [`Sense::SCROLL_X`]: crate::primitives::input::sense::Sense::SCROLL_X
 /// [`Sense::SCROLL_Y`]: crate::primitives::input::sense::Sense::SCROLL_Y
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScrollTargets {
     pub x: Option<WidgetId>,

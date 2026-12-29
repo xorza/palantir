@@ -6,7 +6,6 @@ use crate::primitives::layout::anchor::Anchor;
 use glam::Vec2;
 
 /// Where a layer root's origin comes from: known before measure, or derived from it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum Origin {
     Fixed(Vec2),
@@ -15,13 +14,12 @@ pub enum Origin {
 
 /// Measurement and post-measure placement policy for one layer root: the storage form of what
 /// [`LayerScope`](crate::LayerScope) authors; the measure cache keys the root on its available size.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct Placement {
     pub origin: Origin,
     /// Upper bound on the available extent, never past the room the origin leaves: the space from a
     /// fixed point to the surface edge, or what an anchored root's roomier side leaves
-    /// ([`Anchor::available`]). `None` leaves that room.
+    /// (`Anchor::available`). `None` leaves that room.
     pub max_size: Option<Size>,
 }
 

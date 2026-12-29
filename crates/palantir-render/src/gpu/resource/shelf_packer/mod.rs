@@ -38,7 +38,6 @@ pub(crate) struct Shelf {
     free: Vec<Range<u16>>,
 }
 
-#[doc(hidden)]
 impl ShelfPacker {
     /// The largest edge a packer counts, in texels.
     pub(crate) const MAX_EDGE: u32 = u16::MAX as u32;

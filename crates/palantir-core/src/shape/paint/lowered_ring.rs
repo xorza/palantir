@@ -6,7 +6,6 @@ use crate::primitives::paint::border::Border;
 use crate::shape::paint::lowered_border::LoweredBorder;
 
 /// The keyboard-focus ring: `outer` at the node's edge and `inner` just inside it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LoweredRing {
     /// Its width insets `inner` also where its color paints nothing, a gap at the node's edge.

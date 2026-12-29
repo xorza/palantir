@@ -9,7 +9,6 @@ use crate::text::request::TextShapeRequest;
 /// One shaped run's handoff identity: the shaped-buffer cache key plus the record-store span of
 /// the source bytes it hashes. Minted once by the encoder via [`Self::new`] and carried as a unit
 /// so key and bytes can't drift; [`Self::resolve_request`] turns the pair back into a request.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShapedTextRef {
     pub key: TextShapeKey,

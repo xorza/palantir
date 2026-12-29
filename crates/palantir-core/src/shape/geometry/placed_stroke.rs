@@ -10,7 +10,6 @@ use glam::Vec2;
 
 /// What a native stroke draws in its owner, owner-local; the cascade bounds and the encoder draws
 /// the one placement, so damage and paint agree.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PlacedStroke {
     Curve(CurveBasis),

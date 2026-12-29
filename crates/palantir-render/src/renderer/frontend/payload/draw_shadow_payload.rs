@@ -7,7 +7,6 @@ use palantir_core::parts::{LoweredShadow, PlacedBox};
 /// A drop or an inset `shadow` cast by `source`, a box in the logical frame: its corners round the
 /// shadow, as CSS's `box-shadow` follows its box's radii. Its own payload, as it draws through the
 /// blurred-box family, which no paint of a closed shape shares, and a triangle casts none.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrawShadowPayload {
     pub source: PlacedBox,

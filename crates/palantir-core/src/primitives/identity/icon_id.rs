@@ -7,7 +7,6 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct IconId(u16);
 
-#[doc(hidden)]
 impl IconId {
     pub const fn new(idx: u16) -> Self {
         Self(idx)

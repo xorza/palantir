@@ -30,7 +30,6 @@ use crate::text::family_keys::FamilyKeys;
 use bytemuck::Pod;
 
 /// One arena per [`Plane`]; recording dispatches to `trees[cur_plane]`.
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct Forest {
     pub trees: PerPlane<Tree>,
@@ -47,7 +46,6 @@ pub struct Forest {
     plane_stack: Vec<Plane>,
 }
 
-#[doc(hidden)]
 impl Forest {
     pub const NO_OPEN_NODE: &str = "a shape is drawn inside an open node";
 
@@ -402,7 +400,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::internals::heap;

@@ -233,7 +233,6 @@ pub struct AtlasTextures {
     mover: Mover,
 }
 
-#[doc(hidden)]
 impl AtlasTextures {
     pub fn new(gpu: &Gpu) -> Self {
         Self::with_traffic(gpu, gpu.pass_traffic())

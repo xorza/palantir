@@ -12,7 +12,6 @@ use palantir_core::parts::wgsl;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ClipChain(u32);
 
-#[doc(hidden)]
 impl ClipChain {
     /// The bits that hold the depth, which bound the fragment's loop over a chain.
     const DEPTH_BITS: u32 = wgsl::CLIP_DEPTH_BITS;

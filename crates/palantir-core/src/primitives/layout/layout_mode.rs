@@ -4,7 +4,6 @@ use crate::common::non_max::NonMaxU16;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LayoutMode {
     Leaf,

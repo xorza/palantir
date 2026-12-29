@@ -66,7 +66,6 @@ use bytemuck::Pod;
 
 /// A single plane's arena. Planes share no storage, so `Recorder::layer` records straight into its
 /// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct Tree {
     pub records: NodeRecords,
@@ -112,7 +111,6 @@ pub(crate) struct NodeChrome<'a> {
     pub(crate) ring: LoweredRing,
 }
 
-#[doc(hidden)]
 impl Tree {
     /// Push `record`, recorded in `frame`, into the shape buffer, and list it among the backdrop
     /// readers when it reads one and its node paints. Returns its index.
@@ -484,7 +482,7 @@ impl Tree {
     }
 
     /// This node's direct shapes interleaved with its immediate children, in record order.
-    /// [`RollupPass`] and `close_node` use [`TreeItems::new`], holding a `&mut` on a field.
+    /// `RollupPass` and `close_node` use `TreeItems::new`, holding a `&mut` on a field.
     pub fn tree_items(&self, node: NodeId) -> TreeItems<'_> {
         TreeItems::new(&self.records, &self.shapes.records, node)
     }

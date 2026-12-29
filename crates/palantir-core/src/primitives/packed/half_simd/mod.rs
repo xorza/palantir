@@ -52,7 +52,6 @@ use std::{array, hash};
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct F16x4([u16; 4]);
 
-#[doc(hidden)]
 impl F16x4 {
     /// The crate's visual tolerance as f16 bits, and the mask and exponent the lane predicates
     /// classify against.
@@ -86,7 +85,7 @@ impl F16x4 {
         Self(arch::from_f32x4(lanes))
     }
 
-    /// `lanes`, each [saturated](Self::saturate_lane) at ±65504, packed: the pack of a value the
+    /// `lanes`, each saturated at ±65504, packed: the pack of a value the
     /// crate derives.
     #[inline]
     pub fn from_lanes_saturating(lanes: [f32; 4]) -> Self {
@@ -191,7 +190,7 @@ impl F16x4 {
         self.lanes().iter().map(|lane| lane * lane).sum()
     }
 
-    /// Per-lane f32 multiply, each product [saturated](Self::saturate_lane) and re-quantized
+    /// Per-lane f32 multiply, each product saturated and re-quantized
     /// through f16, as [`Self::from_lanes_saturating`] packs.
     ///
     /// Fused because `from_lanes_saturating(lanes().map(*k))` bounces through two `[f32; 4]`

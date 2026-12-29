@@ -27,7 +27,6 @@ pub(crate) const MAX_PAGES: usize = 4;
 /// after the first, all but one close, the last shrinks, and one more round finds nothing.
 pub(crate) const PURGE_ROUNDS_MAX: usize = 2 * MAX_PAGES + 1;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageListConfig {
     pub first_edge: u32,
@@ -282,7 +281,6 @@ pub struct PageList {
     moves: Vec<Move>,
 }
 
-#[doc(hidden)]
 impl PageList {
     /// An empty list of `format` as `config` sets it, its edges held to `device_edge`.
     ///
@@ -1043,7 +1041,6 @@ fn edge_u16(edge: u32) -> u16 {
     u16::try_from(edge).expect("a page edge fits the packer's")
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::gpu::atlas::atlas_handle::AtlasHandle;

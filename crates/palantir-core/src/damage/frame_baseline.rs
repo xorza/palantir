@@ -16,7 +16,6 @@ use crate::primitives::color::RgbaF32;
 ///   (`EffectRegistry::epoch`).
 /// - The collision outlines move with the nodes they mark and belong to none, so a frame that
 ///   paints them repaints whole, and so does the first frame after the last one.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrameBaseline {
     pub clear: RgbaF32,

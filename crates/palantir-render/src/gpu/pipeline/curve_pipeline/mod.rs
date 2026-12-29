@@ -17,11 +17,8 @@ use palantir_core::parts::{FillKind, MITER_LIMIT, wgsl};
 use palantir_core::{LineCap, Span};
 use std::mem::offset_of;
 
-#[doc(hidden)]
 pub const IDXS_PER_INSTANCE: u32 = 6 * SEGMENTS_PER_INSTANCE;
-#[doc(hidden)]
 pub const UNIQUE_VERTICES_PER_INSTANCE: u16 = 2 * (SEGMENTS_PER_INSTANCE as u16 + 1);
-#[doc(hidden)]
 pub const CURVE_IDXS: [u16; IDXS_PER_INSTANCE as usize] = curve_idxs();
 
 const fn curve_idxs() -> [u16; IDXS_PER_INSTANCE as usize] {
@@ -46,7 +43,6 @@ const _: () = {
     assert!(UNIQUE_VERTICES_PER_INSTANCE == 34);
 };
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct CurvePipeline {
     instances: DynamicBuffer<CurveInstance>,
@@ -55,7 +51,6 @@ pub struct CurvePipeline {
     idx_buffer: wgpu::Buffer,
 }
 
-#[doc(hidden)]
 impl CurvePipeline {
     pub const SHADER: ShaderBody = ShaderBody {
         label: "palantir.curve.shader",

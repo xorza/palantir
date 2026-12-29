@@ -192,7 +192,6 @@ struct FrameUpload<'s, 'a> {
     frame: u64,
 }
 
-#[doc(hidden)]
 impl WgpuBackend {
     pub fn new(
         gpu: Gpu,
@@ -887,7 +886,6 @@ fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::device::hidden_fragments::HiddenFragments;
@@ -991,7 +989,6 @@ pub(crate) mod internals {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::device::backbuffer_out::BackbufferOut;

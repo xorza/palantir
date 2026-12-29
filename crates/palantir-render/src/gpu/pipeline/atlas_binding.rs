@@ -18,7 +18,6 @@ pub(crate) const ATLAS_PAGES: &str = include_str!("atlas_pages.wgsl");
 /// which glyphs, icons and the shadows' cutout tables share, then the color glyphs and icons.
 const ATLAS_LISTS: [AtlasFormat; 2] = [AtlasFormat::R8, AtlasFormat::Rgba8];
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub(crate) struct AtlasGroup {
     layout: wgpu::BindGroupLayout,
@@ -26,7 +25,6 @@ pub(crate) struct AtlasGroup {
     bound: [u64; 2],
 }
 
-#[doc(hidden)]
 impl AtlasGroup {
     /// The layout has no sampler, as the shaders read each texel by index and filter by hand.
     pub(crate) fn new(gpu: &Gpu, textures: &AtlasTextures) -> Self {

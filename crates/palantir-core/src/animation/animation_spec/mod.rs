@@ -34,7 +34,6 @@ pub struct AnimationSpec {
 
 /// The motion model and parameters a spec was authored under; also the wire shape, so
 /// [`AnimationSpec`]'s hand-written impls only add validation.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(tag = "kind", rename_all = "snake_case")]

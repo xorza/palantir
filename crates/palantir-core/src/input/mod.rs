@@ -75,7 +75,6 @@ struct HoverState {
 ///
 /// It owns the latest arranged frame, so no read takes it as a parameter. Refused: the cascade and
 /// layout on `Ui`, which threaded them through 27 signatures here.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct Input {
     /// Written by the engines; the encoder and damage read it too.
@@ -148,7 +147,6 @@ impl Default for Input {
     }
 }
 
-#[doc(hidden)]
 impl Input {
     pub fn new() -> Self {
         Self {
@@ -463,7 +461,7 @@ impl Input {
         self.pointer.pos
     }
 
-    /// The widget the pointer hovers, under every button's capture ([`Pointer::hovered`]).
+    /// The widget the pointer hovers, under every button's capture (`Pointer::hovered`).
     #[inline]
     pub fn hovered(&self) -> Option<WidgetId> {
         self.pointer.hovered(&self.arranged.cascade)
@@ -1239,13 +1237,12 @@ impl Input {
         self.queue.pointer_pos_after(self.pointer.pos)
     }
 
-    /// How many more events may wait before the queue flushes ([`InputQueue::is_full`]).
+    /// How many more events may wait before the queue flushes (`InputQueue::is_full`).
     pub fn held_input_room(&self) -> usize {
         self.queue.room()
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::cascade::cascade_key::CascadeKey;
@@ -1268,7 +1265,7 @@ pub(crate) mod suite_internals {
     use std::time::Duration;
 
     impl Input {
-        /// [`Self::pointer_pos`] that asks for no frame: right only where something else guarantees the
+        /// `Self::pointer_pos` that asks for no frame: right only where something else guarantees the
         /// frame, and stale for paint drawn from each move.
         pub const fn peek_pointer_pos(&self) -> Option<Vec2> {
             self.pointer.pos

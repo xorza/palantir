@@ -5,7 +5,6 @@
 use palantir_core::ColorRamp;
 use palantir_core::parts::{RampColors, RgbaF16};
 
-#[doc(hidden)]
 pub(crate) const LUT_ROW_TEXELS: usize = 256;
 pub(crate) type LutRowTexels = [RgbaF16; LUT_ROW_TEXELS];
 

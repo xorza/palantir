@@ -74,7 +74,6 @@ use crate::text::family_keys::FamilyKeys;
 use crate::text::shaping_font::ShapingFont;
 
 /// The payload columns and the only API that appends to them.
-#[doc(hidden)]
 #[derive(Default, Debug)]
 pub struct RecordStore {
     /// Vertex storage for `ShapeRecord::Mesh`, indexed by the record's `vertices`. Not an
@@ -114,7 +113,6 @@ pub struct PolylineSpans {
 }
 
 /// Where a draw's effect names resolve, what is reduced, and the theme's material fallback.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct Resolve<'a> {
     pub effects: &'a EffectRegistry,

@@ -8,7 +8,6 @@ use crate::primitives::identity::backdrop_key::BackdropKey;
 
 /// A backdrop of one plane: who it is, where it stands in paint order, its blur, and the screen it
 /// reads.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlaneBackdrop {
     pub key: BackdropKey,

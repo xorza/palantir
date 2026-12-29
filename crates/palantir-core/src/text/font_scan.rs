@@ -17,7 +17,6 @@ pub struct FontScan {
     built: Receiver<FontSystem>,
 }
 
-#[doc(hidden)]
 impl FontScan {
     /// The scan of `scope`, queued on `worker`.
     pub fn start(worker: &Worker, scope: FontScope) -> Self {

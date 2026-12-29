@@ -4,7 +4,6 @@ use palantir_core::{Corners, Rect};
 
 /// Scissor clip payload. `corners` is all-zero for plain rect clips; non-zero selects the
 /// composer's rounded-mask path.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PushClipPayload {
     pub rect: Rect,

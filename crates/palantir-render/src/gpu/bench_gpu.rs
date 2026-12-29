@@ -17,13 +17,11 @@ use palantir_core::GpuPassStats;
 use std::iter;
 use std::time::Duration;
 
-#[doc(hidden)]
 pub(crate) const TARGET_FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
 
 /// The adapter policy every bench device opens with, and [`BenchGpu::probe`] picks by.
 const BENCH_POWER: PowerPreference = PowerPreference::HighPerformance;
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BenchAdapter {
     /// Whether it writes timestamps, which a frame's pass time needs.
@@ -48,7 +46,6 @@ pub enum Timing {
 }
 
 /// A headless device and the adapter facts drivers report.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct BenchGpu {
     pub gpu: Gpu,
@@ -56,7 +53,6 @@ pub struct BenchGpu {
     timing_features: wgpu::Features,
 }
 
-#[doc(hidden)]
 impl BenchGpu {
     /// The device of `timing`, its adapter and instrumentation said once on stderr: a missing
     /// feature silently empties a timing.
@@ -153,7 +149,6 @@ pub(crate) struct PassTimer {
     timings: GpuTimings,
 }
 
-#[doc(hidden)]
 impl PassTimer {
     pub(crate) fn new(gpu: &BenchGpu) -> Self {
         let timings = GpuTimings::for_runs(

@@ -8,7 +8,6 @@ use crate::primitives::packed::half_simd::F16x4;
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct FillAxis(F16x4);
 
-#[doc(hidden)]
 impl FillAxis {
     /// All-zero axis for solid quads (the shader ignores it); zeroed so Pod-byte cache keys are
     /// deterministic.

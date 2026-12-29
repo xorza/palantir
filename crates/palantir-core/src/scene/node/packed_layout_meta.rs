@@ -6,12 +6,10 @@ use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::visibility::Visibility;
 
-#[doc(hidden)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
 pub struct PackedLayoutMeta(u32);
 
-#[doc(hidden)]
 impl PackedLayoutMeta {
     const ALIGN_MASK: u8 = 0b11_1111;
     const VIS_SHIFT: u8 = 6;

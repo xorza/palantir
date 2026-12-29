@@ -7,7 +7,6 @@ use palantir_core::parts::{Damage, EffectRegistry, GpuViews, RecordStore, RgbaF1
 
 /// What [`WgpuBackend::submit`](crate::gpu::wgpu_backend::WgpuBackend::submit) draws: the frame's
 /// draw list and record store, the scissors it repaints inside, and how it reaches the target.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct Submission<'a> {
     pub stats: &'a mut GpuPassStats,
@@ -24,7 +23,6 @@ pub struct Submission<'a> {
     pub overlay: FrameOverlay,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     Direct,
@@ -32,7 +30,6 @@ pub enum Route {
     ViaBackbuffer,
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct FrameOverlay {
     pub dim_undamaged: bool,

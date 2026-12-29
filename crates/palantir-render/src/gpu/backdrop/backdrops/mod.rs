@@ -48,7 +48,6 @@ use std::ops::Range;
 /// `effect/backdrop.wgsl` declares `PalantirBackdrop`: the result's texel coordinate of the
 /// lattice's first texel, the physical px of a texel (0 for a backdrop that shows `clear`), the
 /// rect it reads `(min, max)`, and the material's look ([`MaterialLook`]).
-#[doc(hidden)]
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct BackdropSlot {
@@ -133,13 +132,11 @@ impl SpectrumCell {
 /// keeps its slot.
 const SLOT_GRANULE: u32 = 16;
 
-#[doc(hidden)]
 pub const RESULTS: AtlasFormat = AtlasFormat::Rgba16F;
 
 /// What a kept result holds, under the plan and region its row names; the backdrop ledger says
 /// what it blurred. The texels its blur may write, the result and its apron rounded up to
-/// [`SLOT_GRANULE`], are the item's placement or the scratch texture's size.
-#[doc(hidden)]
+/// `SLOT_GRANULE`, are the item's placement or the scratch texture's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kept {
     Item(AtlasHandle),
@@ -149,7 +146,6 @@ pub enum Kept {
     Clear([f32; 3]),
 }
 
-#[doc(hidden)]
 impl Kept {
     pub fn placed(self, pool: &AtlasPool) -> Option<Placed> {
         match self {
@@ -179,7 +175,6 @@ impl Kept {
     }
 }
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ResultKey {
     pub owner: RenderOwnerId,
@@ -198,7 +193,6 @@ enum Shown {
     Clear([f32; 3]),
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct BackdropFrame<'a> {
     pub buffer: &'a RenderBuffer,
@@ -229,14 +223,13 @@ pub(crate) struct BlurBreak {
 
 /// Every window's backdrops blurred into the pool's half-float list, a slot each, kept while what
 /// lies under each holds, and the groups their quads read them through. The device side is made
-/// once an effect that reads a backdrop is wanted ([`Self::make_ready`]), so an app with none pays
+/// once an effect that reads a backdrop is wanted (`Self::make_ready`), so an app with none pays
 /// for no pipeline; its buffers grow to the largest frame seen, and the blur's textures expire
 /// after idle.
 ///
 /// Past its soft budget the pool evicts results no frame read this display frame or the last,
 /// from any window; each submit's end lists them ([`Self::evicted`]) for each window's backdrop
 /// ledger to drop. A result this frame's own leave no page for takes a scratch texture.
-#[doc(hidden)]
 #[derive(Debug)]
 pub struct Backdrops {
     /// Each kept result; its pool item or scratch texture carries its entry's slot as its tag, so
@@ -292,7 +285,6 @@ impl BackdropResources {
     }
 }
 
-#[doc(hidden)]
 impl Backdrops {
     pub fn new(binding: &TextureBinding) -> Self {
         Self {
@@ -579,9 +571,9 @@ impl Backdrops {
     }
 
     /// Texels for a blur of `size` for backdrop `at`: its cached result's when they hold it, in a
-    /// scratch texture still near its size, else new ones rounded up to [`SLOT_GRANULE`], on a page
+    /// scratch texture still near its size, else new ones rounded up to `SLOT_GRANULE`, on a page
     /// or, past half a page or where this frame's items fill the pages, a scratch texture, which
-    /// only the device's edge refuses, [`AtlasError::Oversized`].
+    /// only the device's edge refuses, `AtlasError::Oversized`.
     pub fn slot_for(
         &mut self,
         at: ResultKey,
@@ -727,7 +719,6 @@ pub fn held_clear(clear: RgbaF16, format: TargetFormat) -> [f32; 3] {
     [held.r, held.g, held.b]
 }
 
-#[doc(hidden)]
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::gpu::atlas_memory::AtlasUse;

@@ -42,7 +42,6 @@ pub struct WindowClock {
     shown_again: bool,
 }
 
-#[doc(hidden)]
 impl WindowClock {
     /// Open the frame `stamp` describes, `shown_again` where the window showed none since its last
     /// one: the clock advances to its time.
@@ -152,7 +151,6 @@ impl WindowClock {
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::ui::record_pass::RecordPass;

@@ -24,7 +24,6 @@ use crate::shape::polyline::PolylineShape;
 use crate::shape::text::TextShape;
 
 /// One pair [`Recorder::add_shape`](crate::widget::Recorder::add_shape) takes, borrowed from its caller.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub enum Draw<'a> {
     /// A rect, a circle or a triangle, and the paint that covers it.

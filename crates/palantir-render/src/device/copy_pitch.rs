@@ -1,6 +1,5 @@
 //! How far apart a copy between a buffer and a texture lays rows in the buffer.
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopyPitch {
     /// Each row padded to `COPY_BYTES_PER_ROW_ALIGNMENT`, 256 bytes, as WebGPU asks.
@@ -8,7 +7,6 @@ pub enum CopyPitch {
     Packed,
 }
 
-#[doc(hidden)]
 impl CopyPitch {
     pub const fn of(features: wgpu::Features) -> Self {
         if features.contains(wgpu::Features::UNRESTRICTED_BYTES_PER_ROW) {

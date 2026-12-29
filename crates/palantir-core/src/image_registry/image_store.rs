@@ -16,7 +16,6 @@ use crate::primitives::paint::image::Image;
 /// copies into staging before returning, `free` drops it (wgpu destroys it once the GPU is done).
 /// The queue orders each before the next draw, so nothing waits for a frame boundary and no CPU
 /// copy is kept.
-#[doc(hidden)]
 pub trait ImageStore: Debug {
     /// Make `id`'s texture hold `image`'s texels: created at `image.size` on the first write,
     /// overwritten after (`Assets::update_image` asserts the registered size first).

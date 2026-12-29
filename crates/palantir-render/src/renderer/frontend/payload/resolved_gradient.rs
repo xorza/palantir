@@ -3,7 +3,6 @@
 use crate::renderer::row_table::lut_row::LutRow;
 use palantir_core::parts::{FillAxis, FillKind};
 
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResolvedGradient {
     pub axis: FillAxis,

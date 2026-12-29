@@ -24,7 +24,6 @@ use crate::common::typed_stores::{Drained, TypedStores};
 use crate::primitives::math::animatable::Animatable;
 
 /// Central animation table on [`crate::Ui`]; typed maps are allocated on demand by `TypeId`.
-#[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct AnimationMap {
     pub stores: TypedStores<PassStamp>,
@@ -62,13 +61,12 @@ impl AnimationMap {
     /// keeps none, as what it recorded was never shown. Once per recorded frame, from
     /// `WindowFrames::record_frame`.
     ///
-    /// A typed map that drains to empty is dropped ([`Drained::Drop`]).
+    /// A typed map that drains to empty is dropped (`Drained::Drop`).
     pub fn sweep(&mut self, last: PassStamp) {
         self.stores.sweep(&last, Drained::Drop);
     }
 }
 
-#[doc(hidden)]
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::animation::AnimationMap;

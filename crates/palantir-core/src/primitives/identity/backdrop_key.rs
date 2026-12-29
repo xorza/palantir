@@ -6,7 +6,6 @@ use std::cmp;
 /// A backdrop across frames: its owner and its row among the owner's paint rows, `0` for the
 /// owner's chrome, which stays put when other widgets add shapes. A backdrop's cached blur keys on
 /// it.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BackdropKey {
     pub owner: WidgetId,

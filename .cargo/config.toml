@@ -39,4 +39,4 @@ damage-sweep = "bench -p palantir-showcase --bench palantir --features internals
 atlas-memory = "bench -p palantir-showcase --bench palantir --features internals -- atlas-memory"
 frame-times = "bench -p palantir-showcase --bench palantir --features internals -- frame-times"
 # The path, as the driver's own default is `.notes/API_SURFACE.md`.
-surface = "drive surface -p palantir docs/API_SURFACE.md"
+surface = "drive surface -p palantir --require-docs docs/API_SURFACE.md"

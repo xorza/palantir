@@ -113,7 +113,6 @@ impl Default for WgpuImageStore {
     }
 }
 
-#[doc(hidden)]
 impl WgpuImageStore {
     /// Hold textures on `gpu` from now on, bound through `binding`, the device's. The textures
     /// of an earlier device drop: every image paints nothing until its next write, but one that was

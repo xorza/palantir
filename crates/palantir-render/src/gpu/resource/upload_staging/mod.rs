@@ -65,7 +65,6 @@ fn mapped_buffer(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer 
     })
 }
 
-#[doc(hidden)]
 impl UploadStaging {
     pub const fn new(chunk_bytes: u64) -> Self {
         Self {

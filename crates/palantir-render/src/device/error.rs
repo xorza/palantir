@@ -147,7 +147,6 @@ pub enum SurfaceError {
 }
 
 /// What opening a windowed host's device and first surface reports: either half can fail.
-#[doc(hidden)]
 #[derive(Debug)]
 pub enum SurfaceStartError {
     Gpu { source: GpuRequestError },
