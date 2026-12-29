@@ -4,6 +4,7 @@ use glam::{UVec2, Vec2};
 
 use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use palantir_core::internals::{Input, PressEdge, PressTarget, ScrollTargets, Ui};
+use palantir_core::suite_internals::response;
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     ClipMode, Configure, Key, PointerButton, PointerKind, PressState, Rect, Response, Sense,
@@ -62,48 +63,6 @@ fn disabled_reflects_cascaded_ancestor_flag() {
     assert!(
         child_state.disabled,
         "child inherits cascaded disabled from parent (no self flag)",
-    );
-}
-
-/// A disabled widget reports no press and no hover, which the hit index cannot produce. Geometry
-/// stays.
-#[test]
-fn a_disabled_response_drops_the_interaction_half() {
-    let busy = Response {
-        rect: Some(Rect::new(1.0, 2.0, 3.0, 4.0)),
-        layout_rect: Some(Rect::new(5.0, 6.0, 7.0, 8.0)),
-        pointer_local: Some(Vec2::new(9.0, 10.0)),
-        pointer_over: true,
-        focused: true,
-        left: PressState::Held,
-        press: PressEdge::Held,
-        ..Response::idle(WidgetId::from_hash("probe"))
-    };
-
-    let mut kept = busy;
-    kept.settle_disabled(false);
-    assert!(!kept.disabled);
-    assert!(kept.is_hovered());
-    assert_eq!((kept.left, kept.press), (PressState::Held, PressEdge::Held));
-
-    let mut off = busy;
-    off.settle_disabled(true);
-    assert!(off.disabled);
-    assert!(!off.is_hovered(), "the hover goes with it");
-    assert_eq!(
-        (off.left, off.press),
-        (PressState::None, PressEdge::Idle),
-        "and the press"
-    );
-
-    assert_eq!(off.rect, busy.rect);
-    assert_eq!(off.layout_rect, busy.layout_rect);
-    assert_eq!(off.pointer_local, busy.pointer_local);
-    assert!(off.focused);
-    assert!(
-        off.pointer_over,
-        "the observation is geometry too — a tooltip explaining the \
-         disable needs it",
     );
 }
 
@@ -218,7 +177,10 @@ fn quiescent_frame_keeps_geometry_defaults_interaction() {
     assert!(!r.is_hovered());
     assert!(!r.is_pressed());
     assert!(!r.focused);
-    assert_eq!((r.left, r.press), (PressState::None, PressEdge::Idle));
+    assert_eq!(
+        (r.left, response::press(&r)),
+        (PressState::None, PressEdge::Idle)
+    );
     assert_eq!(r.pointer_local, None);
 }
 
@@ -530,17 +492,13 @@ fn an_unrecorded_widget_probes_as_its_idle_response() {
     let id = WidgetId::from_hash("never-recorded");
     let probed = h.ui().response_for(id);
     assert_eq!(probed, Response::idle(id));
-    assert_eq!(
-        Response {
-            id,
-            ..Response::idle(WidgetId::from_hash("other"))
-        },
-        probed
-    );
+    let mut other = Response::idle(WidgetId::from_hash("other"));
+    other.id = id;
+    assert_eq!(other, probed);
     assert_eq!(probed.rect, None);
     assert_eq!(probed.transform, TranslateScale::IDENTITY);
     assert_eq!(
-        (probed.left, probed.press),
+        (probed.left, response::press(&probed)),
         (PressState::None, PressEdge::Idle)
     );
     assert!(!probed.is_hovered() && !probed.focused && !probed.disabled);
@@ -559,7 +517,7 @@ fn the_press_effect_follows_the_press_and_the_key() {
                 fixed_button(id).disabled(disabled).focusable(true).show(ui);
                 fixed_button(beside).show(ui);
             });
-            [id, beside].map(|id| ui.response_for(id).press)
+            [id, beside].map(|id| response::press(&ui.response_for(id)))
         })
     };
     let center = Vec2::new(50.0, 20.0);

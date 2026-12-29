@@ -6,7 +6,7 @@ use crate::renderer::frontend::composer::transform_stack::TransformStack;
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::row_spin::RowSpin;
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{EdgeRounding, LibmVec2, URect, antialias};
+use palantir_core::parts::{EdgeRounding, LibmVec2, URect, antialias, display};
 use palantir_core::{Display, Rect};
 
 /// The walk transform and the display one compose session lowers its draws under.
@@ -46,12 +46,12 @@ impl Lowering<'_> {
     /// A logical rect in physical px under the walk transform
     /// ([`TransformStack::physical_rect`]), with integer bounds, once, for cull and instance alike.
     pub(super) fn scaled_rect(&self, rect: Rect) -> ScaledRect {
-        self.scaled_rect_with(rect, self.display.edge_rounding())
+        self.scaled_rect_with(rect, display::edge_rounding(self.display))
     }
 
     pub(super) fn scaled_rect_with(&self, rect: Rect, edges: EdgeRounding) -> ScaledRect {
         let physical = self.transform.physical_rect(rect, edges);
-        ScaledRect::from_physical(physical, self.display.physical)
+        ScaledRect::from_physical(physical, self.display.physical_size())
     }
 
     /// `spin`, its pivot in the encoder's logical frame, about the physical pivot it maps to.
@@ -86,6 +86,6 @@ impl Lowering<'_> {
             size: physical.size,
         };
         let reach = antialias::turned_reach(moved, spin.angle);
-        ScaledRect::reaching(moved, reach, self.display.physical)
+        ScaledRect::reaching(moved, reach, self.display.physical_size())
     }
 }

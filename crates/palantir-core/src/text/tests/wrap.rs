@@ -1,5 +1,6 @@
 use super::*;
 use crate::primitives::layout::offer;
+use crate::text::shaper::ShaperParts;
 
 #[test]
 fn mono_measure_cases() {
@@ -425,7 +426,7 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
 }
 
 /// A probe and the paint must shape under the same key for every policy whose committed width
-/// isn't the width offered. `TextShaper::layout` resolves those beside the shaping call;
+/// isn't the width offered. `ShaperParts::layout` resolves those beside the shaping call;
 /// otherwise the caret sits in the wrong place.
 #[test]
 fn a_probe_shapes_under_the_key_the_paint_committed() {
@@ -462,7 +463,7 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
             .shaped
             .key;
 
-        let probed = system.shaper().layout(&TextRun {
+        let probed = ShaperParts::of(system.shaper()).layout(&TextRun {
             text,
             font: params.font,
             wrap,
@@ -511,7 +512,7 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
         max_width: None,
     };
 
-    let left = shaper.layout(&run(HAlign::Left));
+    let left = ShaperParts::of(&shaper).layout(&run(HAlign::Left));
     let block_w = left.size().w;
     assert_eq!(
         left.caret(TextPos::downstream(empty_line_byte)).x,
@@ -521,7 +522,7 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
     drop(left);
     assert_eq!(block_w, 98.0, "\"wide enough\" is the widest line");
 
-    let right = shaper.layout(&run(HAlign::Right));
+    let right = ShaperParts::of(&shaper).layout(&run(HAlign::Right));
     assert_eq!(
         right.caret(TextPos::downstream(empty_line_byte)).x,
         block_w,
@@ -530,7 +531,7 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
     );
     drop(right);
 
-    let center = shaper.layout(&run(HAlign::Center));
+    let center = ShaperParts::of(&shaper).layout(&run(HAlign::Center));
     assert_eq!(
         center.caret(TextPos::downstream(empty_line_byte)).x,
         block_w * 0.5

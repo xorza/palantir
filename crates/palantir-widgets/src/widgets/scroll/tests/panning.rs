@@ -13,6 +13,7 @@ use crate::widgets::scroll::tests::support::{
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::{ScrollTargets, Ui};
+use palantir_core::parts::DisplayFacts;
 use palantir_core::{
     Configure, Display, InputEvent, Key, PointerButton, Size, SizeSpec, Sizing, SystemScale,
     TranslateScale, Visibility, WheelDelta, WidgetId,
@@ -602,10 +603,11 @@ fn a_held_view_takes_no_wheel() {
 #[test]
 fn a_pan_lands_on_whole_physical_pixels() {
     let at = |scale: f32| Display::from_physical(UVec2::new(400, 400), scale);
-    let unsnapped = Display {
+    let unsnapped = DisplayFacts {
         pixel_snap: false,
-        ..at(1.5)
-    };
+        ..*DisplayFacts::of(&at(1.5))
+    }
+    .display();
     let mut state = ScrollState::default();
     for (offset, display, want) in [
         (10.3, at(1.5), -15.0 / 1.5),

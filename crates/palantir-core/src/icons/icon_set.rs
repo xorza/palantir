@@ -48,8 +48,7 @@ impl IconSet {
     }
 
     /// The handle for `icon`, an id of this set's table.
-    #[doc(hidden)]
-    pub fn handle(&self, icon: IconId) -> IconHandle {
+    pub(crate) fn handle(&self, icon: IconId) -> IconHandle {
         // Resolved now so the encoder never consults the registry.
         IconHandle::new(
             IconRef {
@@ -58,5 +57,16 @@ impl IconSet {
             },
             self.inner.table().def(icon).view_box,
         )
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::icons::icon_set::IconSet;
+    use crate::primitives::identity::icon_handle::IconHandle;
+    use crate::primitives::identity::icon_id::IconId;
+
+    pub fn handle(set: &IconSet, icon: IconId) -> IconHandle {
+        set.handle(icon)
     }
 }

@@ -7,7 +7,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, ScreenshotId, ScreenshotRequest, URect, vec2};
 use palantir_core::{Display, Rect, Screenshot, ScreenshotError};
 use palantir_render::Gpu;
-use palantir_render::parts::{Capture, RenderStream, WgpuBackend};
+use palantir_render::parts::{Capture, RenderStream, WgpuBackend, gpu};
 
 /// The physical pixels of a logical `region` of `display`: edges rounded out, so every pixel
 /// the region touches is in, and held inside the surface.
@@ -18,7 +18,7 @@ use palantir_render::parts::{Capture, RenderStream, WgpuBackend};
 fn physical_region(region: Rect, display: Display) -> URect {
     let scale = display.scale_factor();
     let max = region.max();
-    let bound = display.physical;
+    let bound = display.physical_size();
     let corner = |x: f32, y: f32| {
         UVec2::new(
             (x.max(0.0) as u32).min(bound.x),
@@ -74,7 +74,7 @@ pub(crate) enum LandedScreenshot {
 impl LandedScreenshot {
     pub(crate) const fn id(&self) -> ScreenshotId {
         match self {
-            Self::Taken(image) => image.id(),
+            Self::Taken(image) => ScreenshotId::of(image),
             Self::Refused(id) => *id,
         }
     }
@@ -199,7 +199,7 @@ impl ScreenshotLane {
         self.landed = None;
         if !self.pending.is_empty() {
             // The map callbacks of the copies the device finished, without waiting for the rest.
-            gpu.poll();
+            gpu::poll(gpu);
         }
         // Each failed ask is older than the asks queued since, so it goes ahead of them, in order.
         let mut requeued = 0;
@@ -217,7 +217,7 @@ impl ScreenshotLane {
                         requeued += 1;
                         continue;
                     };
-                    LandedScreenshot::Taken(Screenshot::new(image, scale, region, request.id))
+                    LandedScreenshot::Taken(request.id.screenshot(image, scale, region))
                 }
             };
             self.landed = Some(Box::new(landed));

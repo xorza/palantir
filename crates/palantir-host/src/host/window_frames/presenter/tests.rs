@@ -899,19 +899,22 @@ mod display_tests {
         );
 
         let plain = frames.stamp(&spec(UVec2::new(800, 600), 2.0)).display;
-        assert_eq!(plain.system_scale, SystemScale::new(2.0).unwrap());
-        assert_eq!(plain.user_scale, UserScale::ONE);
+        assert_eq!(plain.system_scale(), SystemScale::new(2.0).unwrap());
+        assert_eq!(plain.user_scale(), UserScale::ONE);
         assert_eq!(plain.scale_factor(), 2.0);
-        assert!(!plain.pixel_snap, "the snap comes from the host, not here");
+        assert!(
+            !plain.pixel_snap(),
+            "the snap comes from the host, not here"
+        );
 
         frames.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());
         let zoomed = frames.stamp(&spec(UVec2::new(800, 600), 2.0)).display;
         assert_eq!(
-            zoomed.system_scale,
+            zoomed.system_scale(),
             SystemScale::new(2.0).unwrap(),
             "the platform's half is untouched"
         );
-        assert_eq!(zoomed.user_scale, UserScale::new(1.25).unwrap());
+        assert_eq!(zoomed.user_scale(), UserScale::new(1.25).unwrap());
         assert_eq!(zoomed.scale_factor(), 2.5);
         assert_eq!(zoomed.logical_size(), Size::new(320.0, 240.0));
         assert_eq!(zoomed.system_logical_size(), Size::new(400.0, 300.0));

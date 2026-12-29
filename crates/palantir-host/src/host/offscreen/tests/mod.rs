@@ -217,9 +217,9 @@ fn a_retained_partial_frame_repaints_the_target_in_place() {
     let path = frame(&mut host).expect("the first frame paints");
     assert_eq!(path.route, Route::Direct);
     assert_eq!(path.plan.damage, Damage::Full);
-    gpu.queue.write_texture(
+    gpu.queue().write_texture(
         wgpu::TexelCopyTextureInfo {
-            texture: texture.as_target().texture(),
+            texture: texture.texture(),
             mip_level: 0,
             origin: wgpu::Origin3d { x: 30, y: 6, z: 0 },
             aspect: wgpu::TextureAspect::All,
@@ -593,7 +593,7 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
     host.frame(texture.as_target(), &mut app);
     let display = host.window().display();
     assert_eq!(
-        (display.system_scale, display.refresh_millihertz),
+        (display.system_scale(), display.refresh_millihertz()),
         (SystemScale::new(2.0).unwrap(), NonZeroU32::new(60_000))
     );
     assert_eq!(
@@ -610,7 +610,7 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
     host.frame(texture.as_target(), &mut app);
     let display = host.window().display();
     assert_eq!(
-        (display.system_scale, display.refresh_millihertz),
+        (display.system_scale(), display.refresh_millihertz()),
         (SystemScale::new(1.5).unwrap(), None)
     );
     assert_eq!(host.window().system_color_scheme(), None);

@@ -5,6 +5,7 @@ use glam::UVec2;
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
+use palantir_core::suite_internals::image_handle;
 use palantir_core::{Image, ImagePaint, Rect, Shape, SrgbaU8, TextShaper};
 use palantir_render::internals::headless_test_gpu;
 
@@ -69,7 +70,7 @@ fn an_image_updated_out_of_sight_waits_for_one_frame() {
             host.frame(
                 target.as_target(),
                 &mut recorded_app(|_: &mut Ui| {
-                    hidden.update(&image).unwrap();
+                    image_handle::update(&hidden, &image).unwrap();
                 }),
             );
             host.device.backend.image_store().unsubmitted_bytes()

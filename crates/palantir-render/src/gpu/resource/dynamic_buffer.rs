@@ -210,6 +210,7 @@ const fn grown_capacity(needed_len: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use crate::common::expiry_window::EXPIRY_FRAMES;
+    use crate::device::gpu;
     use crate::device::gpu_wait::GpuWait;
     use crate::gpu::resource::dynamic_buffer::{BufferSpec, DynamicBuffer, grown_capacity};
     use crate::gpu::resource::map_state::MapState;
@@ -278,7 +279,7 @@ mod tests {
             });
             let map = MapState::new();
             map.map_read(&copy);
-            assert_eq!(gpu.wait_until(&|| !map.is_pending()), GpuWait::Done);
+            assert_eq!(gpu::wait_until(&gpu, &|| !map.is_pending()), GpuWait::Done);
             bytemuck::cast_slice(&copy.slice(..).get_mapped_range().unwrap()).to_vec()
         };
         gpu.frame(|ctx| buffer.upload_parts(ctx, &[&[1, 2, 3], &[4, 5]]));

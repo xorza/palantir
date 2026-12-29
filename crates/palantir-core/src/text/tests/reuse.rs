@@ -1,5 +1,6 @@
 use super::*;
 use crate::text::PROBATION_KEEP_FRAMES;
+use crate::text::shaper::ShaperParts;
 
 #[test]
 fn identity_cache_is_keyed_by_actual_shaping_inputs() {
@@ -98,7 +99,7 @@ fn reuse_rows_outlive_unused_frames_and_go_with_their_widget() {
 
     // Second frame touches only `a`'s first row; the rest stay (an unused frame is what a
     // measure-cache hit looks like).
-    let clock = text.shaper().frame();
+    let clock = ShaperParts::of(text.shaper()).frame();
     text.shape_run(slot_at(a, 0), "hi", params, TextWrap::SingleLine);
     frame_end(&mut text);
     assert_eq!(text.entry_count(), 3, "an unused frame drops nothing");
@@ -107,7 +108,7 @@ fn reuse_rows_outlive_unused_frames_and_go_with_their_widget() {
     // An empty `removed` skips the retain walk but must not skip the clock, which every text
     // cache and the glyph atlas age against.
     assert_eq!(
-        text.shaper().frame(),
+        ShaperParts::of(text.shaper()).frame(),
         clock + 1,
         "the empty-removed guard must not swallow the frame tick",
     );
@@ -153,7 +154,7 @@ impl DriveRuns for TextSystem {
 /// shared clock.
 fn frame_end_removing(text: &mut TextSystem, removed: &WidgetIdSet) {
     text.end_frame(removed);
-    text.shaper().tick_frame();
+    ShaperParts::of(text.shaper()).tick_frame();
 }
 
 fn frame_end(text: &mut TextSystem) {

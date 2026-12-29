@@ -149,21 +149,18 @@ impl<A> Commands<A> {
     pub const fn skip_record(&mut self) {
         self.skip = true;
     }
+}
 
-    #[doc(hidden)]
-    pub const fn take_skip(&mut self) -> bool {
-        mem::replace(&mut self.skip, false)
-    }
+pub const fn take_skip<A>(commands: &mut Commands<A>) -> bool {
+    mem::replace(&mut commands.skip, false)
+}
 
-    #[doc(hidden)]
-    pub fn next_command(&mut self) -> Option<Command> {
-        self.ui.next()
-    }
+pub fn next_command<A>(commands: &mut Commands<A>) -> Option<Command> {
+    commands.ui.next()
+}
 
-    #[doc(hidden)]
-    pub fn next_ask(&mut self) -> Ask<A> {
-        self.asks.pop_front().expect("each ask has its command")
-    }
+pub fn next_ask<A>(commands: &mut Commands<A>) -> Ask<A> {
+    commands.asks.pop_front().expect("each ask has its command")
 }
 
 /// The commands that name no action: all that a widget's handler and a call such as

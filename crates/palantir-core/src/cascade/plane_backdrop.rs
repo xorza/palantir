@@ -37,7 +37,7 @@ impl PlaneBackdrop {
     /// surface.
     pub fn physical_footprint(&self, display: Display) -> URect {
         let scale = display.scale_factor();
-        let surface = display.physical;
+        let surface = display.physical_size();
         URect::covering(Rect::from_min_max(
             self.footprint.min * scale,
             self.footprint.max() * scale,

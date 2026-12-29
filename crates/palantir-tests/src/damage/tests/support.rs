@@ -4,18 +4,19 @@ use glam::UVec2;
 
 use crate::internals::oracle::Oracle;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{Damage, RecordedFrame, RenderPlan};
+use palantir_core::parts::{Damage, DisplayFacts, RecordedFrame, RenderPlan};
 use palantir_core::{Chrome, Configure, Display, Rect, RgbaF32, SystemScale, UserScale, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel};
 
-pub(super) const DISPLAY: Display = Display {
+pub(super) const DISPLAY: Display = DisplayFacts {
     physical: UVec2::new(200, 200),
     system_scale: SystemScale::ONE,
     user_scale: UserScale::ONE,
     pixel_snap: true,
     refresh_millihertz: None,
-};
+}
+.display();
 
 /// A window whose every frame the [`Oracle`] checks.
 #[derive(Debug)]

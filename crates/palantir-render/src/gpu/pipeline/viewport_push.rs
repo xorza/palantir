@@ -23,7 +23,7 @@ impl ViewportPush {
     /// The viewport every pass of one frame pushes, so main and overlay passes agree.
     pub(crate) fn for_buffer(buffer: &RenderBuffer) -> Self {
         Self {
-            size: buffer.display.physical.as_vec2(),
+            size: buffer.display.physical_size().as_vec2(),
             origin: Vec2::ZERO,
         }
     }

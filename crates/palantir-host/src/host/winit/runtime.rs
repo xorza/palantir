@@ -25,9 +25,9 @@ use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use palantir_core::parts::{
-    FontScan, LoadEpochs, WindowCommands, WindowPlace, Worker, system_scale, tracy,
+    FontScan, LoadEpochs, WindowCommands, WindowPlace, Worker, assets, system_scale, tracy,
 };
-use palantir_core::{App, Assets, ColorScheme, WindowCommand, WindowConfig, WindowToken};
+use palantir_core::{App, ColorScheme, WindowCommand, WindowConfig, WindowToken};
 use palantir_render::parts::{
     AheadBuilds, DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup,
     WindowSurface,
@@ -127,7 +127,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         let pending_tasks = mem::take(&mut bootstrap.pending_tasks);
 
         let own_handle = handle.clone();
-        let mut app = create_app(Assets::new(core.cpu.resources.clone()), handle);
+        let mut app = create_app(assets::new(core.cpu.resources.clone()), handle);
         for task in pending_tasks {
             task(&mut app);
         }

@@ -12,7 +12,9 @@ use crate::gpu::raster::text_backend::encode::cache::{
 };
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::text_draw_row::TextClip;
-use palantir_core::parts::{RasterEdgeMax, RunPlacement, TextShapeRequest};
+use palantir_core::parts::{
+    RasterEdgeMax, RunPlacement, ShaperParts, TextShapeRequest, text_glyphs,
+};
 use palantir_core::{ContentType, GlyphRasterKey, PlacedGlyph, TextGlyphs, TextShaper};
 
 /// One run that missed the cache: what to shape, where it lands, and the key its template files
@@ -54,12 +56,12 @@ impl TextEncoder {
             scale,
             interned_text,
         } = batch;
-        let font_epoch = shaper.font_epoch();
+        let font_epoch = ShaperParts::of(shaper).font_epoch();
         if self.font_epoch != font_epoch {
             self.font_epoch = font_epoch;
             self.cache.clear();
         }
-        let frame = shaper.frame();
+        let frame = ShaperParts::of(shaper).frame();
         let mut glyphs = None;
         for r in runs {
             let run_key = EncodedRunKey::for_row(r, scale);
@@ -67,9 +69,10 @@ impl TextEncoder {
             let start = pass.instance_count();
             match self.cache.emit_cached(pool, pass, &run_key, text, frame) {
                 Replay::Replayed => {}
-                Replay::Resumed => glyphs
-                    .get_or_insert_with(|| shaper.glyphs())
-                    .keep(run_key.shape_key()),
+                Replay::Resumed => text_glyphs::keep(
+                    glyphs.get_or_insert_with(|| shaper.glyphs()),
+                    run_key.shape_key(),
+                ),
                 Replay::Missed => self.encode_run(
                     pool,
                     pass,
@@ -130,7 +133,7 @@ impl TextEncoder {
         let color = run_key.color();
 
         // Whether extraction dropped any line; see `EncodedCache::settle`.
-        let culled = glyphs.extract_glyphs(request, placement, placed);
+        let culled = text_glyphs::extract_glyphs(glyphs, request, placement, placed);
         // The same for a glyph the atlas had no room for.
         let mut starved = false;
 
@@ -147,7 +150,7 @@ impl TextEncoder {
                 None => match pass.file(
                     pool,
                     g.raster_key,
-                    glyphs.rasterize_within(g.raster_key, edge_max),
+                    text_glyphs::rasterize_within(glyphs, g.raster_key, edge_max),
                 ) {
                     Filed::Found(found) => found,
                     Filed::Full => {

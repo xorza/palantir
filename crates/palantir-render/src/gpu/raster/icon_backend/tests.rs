@@ -12,7 +12,8 @@ mod gpu {
     use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
     use glam::{IVec2, UVec2, Vec2};
     use palantir_core::internals::{IconId, IconSetId};
-    use palantir_core::parts::{IconRasterKey, IconRegistry, RgbaF16};
+    use palantir_core::parts::{IconRasterKey, IconRef, IconRegistry, RgbaF16};
+    use palantir_core::suite_internals::icon_set;
     use palantir_core::{IconSet, IconTable};
 
     /// A backend over `icons`.
@@ -38,7 +39,7 @@ mod gpu {
 
     /// Draw `set`'s only icon at 16², parsing it and rasterizing it into the atlas.
     fn draw(backend: &mut IconBackend, pool: &mut AtlasPool, set: &IconSet) {
-        let icon = set.handle(IconId::new(0)).icon;
+        let icon = IconRef::of(icon_set::handle(set, IconId::new(0)));
         let key = IconRasterKey::for_box(icon, Vec2::splat(16.0));
         assert!(
             matches!(backend.find(pool, key), Some(Found::Raster(_))),
@@ -103,7 +104,10 @@ mod gpu {
         let mut frame = 0u64;
         let set = load(&icons);
         let row = IconDrawRow {
-            key: IconRasterKey::for_box(set.handle(IconId::new(0)).icon, Vec2::splat(16.0)),
+            key: IconRasterKey::for_box(
+                IconRef::of(icon_set::handle(&set, IconId::new(0))),
+                Vec2::splat(16.0),
+            ),
             origin: IVec2::ZERO,
             size: UVec2::splat(16),
             color: RgbaF16::WHITE,
@@ -139,14 +143,17 @@ mod gpu {
         let mut frame = 0u64;
 
         let first = load(&icons);
-        assert_eq!(first.handle(IconId::new(0)).icon.set, IconSetId::new(0, 0));
+        assert_eq!(
+            IconRef::of(icon_set::handle(&first, IconId::new(0))).set,
+            IconSetId::new(0, 0)
+        );
         draw(&mut backend, &mut pool, &first);
         drop(first);
         tick(&mut backend, &mut pool, &mut frame);
 
         let second = load(&icons);
         assert_eq!(
-            second.handle(IconId::new(0)).icon.set,
+            IconRef::of(icon_set::handle(&second, IconId::new(0))).set,
             IconSetId::new(0, 1),
             "the fixture only proves anything if the slot was reused",
         );

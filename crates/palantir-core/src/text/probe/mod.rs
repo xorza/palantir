@@ -48,7 +48,7 @@ pub(super) struct ProbedShape {
 }
 
 impl<'a> TextProbe<'a> {
-    /// `shape.key` is where [`TextShaper::layout`](crate::text::shaper::TextShaper::layout)
+    /// `shape.key` is where [`ShaperParts::layout`](crate::text::shaper::ShaperParts::layout)
     /// just shaped or found `run`'s text through a checked lookup, holding `inner` since, so the
     /// buffer under it holds that text.
     pub(super) const fn new(

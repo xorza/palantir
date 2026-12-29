@@ -13,7 +13,9 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{
     FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, UiResources,
 };
-use palantir_core::suite_internals::{Heard, NoopPaint, captured, listen, panic_probe};
+use palantir_core::suite_internals::{
+    Heard, NoopPaint, captured, image_handle, listen, panic_probe,
+};
 use palantir_core::{
     App, Chrome, ClipMode, ColorScheme, Commands, Configure, Frame, Image, Key, LoopPolicy,
     PaintAnimation, PointerButton, PointerWake, Recording, Rect, Response, RgbaF32, Sense, Shape,
@@ -571,7 +573,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     }
                 });
                 if does == Does::RefillsImage {
-                    handle.update(&image).unwrap();
+                    image_handle::update(&handle, &image).unwrap();
                 }
                 if does == Does::Animates {
                     ui.asks.ask_next(FrameCause::Driven);
@@ -779,7 +781,7 @@ impl App for CountingApp {
         let win = frame.token();
         let ui = frame.keep();
         assert_eq!(win, WindowToken(0));
-        assert_eq!(ui.display().physical, SURFACE);
+        assert_eq!(ui.display().physical_size(), SURFACE);
         let pass = ui.running_pass();
         self.passes.borrow_mut().push(pass);
         match pass {

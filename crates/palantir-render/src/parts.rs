@@ -27,3 +27,15 @@ pub use crate::renderer::frontend::{BuildPlan, FrameScene, Frontend};
 pub use crate::renderer::render_buffer::RenderBuffer;
 pub use crate::renderer::repaint_scissors::RepaintScissors;
 pub use crate::renderer::row_table::RowTable;
+
+pub mod device_requirements {
+    pub use crate::device::device_requirements::met_by;
+}
+
+pub mod gpu {
+    pub use crate::device::gpu::{poll, wait_until};
+}
+
+pub mod render_target {
+    pub use crate::gpu::surface::render_target::{format, gives_copy, size};
+}

@@ -401,16 +401,12 @@ fn a_menu_dropped_before_the_open_one_leaves_it_open() {
 fn the_open_title_wears_the_open_look() {
     let theme = Theme::stock(ColorScheme::Dark).menu_bar.title;
     let hovered = &theme.unselected.hovered;
-    let pressed = Response {
-        pointer_over: true,
-        left: PressState::Held,
-        ..Response::idle(WidgetId::from_hash("probe"))
-    };
+    let mut pressed = Response::idle(WidgetId::from_hash("probe"));
+    pressed.pointer_over = true;
+    pressed.left = PressState::Held;
     assert!(pressed.is_pressed(), "premise");
-    let disabled = Response {
-        disabled: true,
-        ..Response::idle(WidgetId::from_hash("probe"))
-    };
+    let mut disabled = Response::idle(WidgetId::from_hash("probe"));
+    disabled.disabled = true;
     for (label, state) in [
         ("rest", Response::idle(WidgetId::from_hash("probe"))),
         ("pressed", pressed),

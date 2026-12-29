@@ -9,10 +9,11 @@ use std::rc::Rc;
 use crate::host::host_cpu::HostCpu;
 use crate::host::window_frames::presenter::built_frame::BuiltFrame;
 use palantir_core::parts::TextureLimit;
+use palantir_render::Gpu;
 use palantir_render::parts::{
     AheadBuilds, BackendResources, FrameTiming, TextureBinding, WgpuBackend, WgpuImageStore,
+    device_requirements,
 };
-use palantir_render::{DeviceRequirements, Gpu};
 
 /// The one [`WgpuBackend`] every window of a host renders through, and what each device's backend
 /// is built from.
@@ -67,10 +68,11 @@ impl BackendSpec {
     ///
     /// # Panics
     ///
-    /// If `gpu` cannot run Palantir's pipelines, see [`DeviceRequirements`]: a caller's mistake
-    /// every painting host meets here, at startup and at a recovery alike.
+    /// If `gpu` cannot run Palantir's pipelines, see
+    /// [`DeviceRequirements`](palantir_render::DeviceRequirements): a caller's mistake every
+    /// painting host meets here, at startup and at a recovery alike.
     fn open(&self, gpu: Gpu, cpu: &mut HostCpu) -> WgpuBackend {
-        if let Err(unmet) = DeviceRequirements::met_by(&gpu.device) {
+        if let Err(unmet) = device_requirements::met_by(gpu.device()) {
             panic!("a host's device cannot run Palantir: {unmet}");
         }
         let texture_binding = TextureBinding::new(&gpu);

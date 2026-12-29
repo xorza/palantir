@@ -33,11 +33,10 @@ const SURFACE: UVec2 = UVec2::new(400, 300);
 
 /// The response of a trigger at `rect` with the pointer over it.
 fn hovered(id: WidgetId, rect: Rect) -> Response {
-    Response {
-        rect: Some(rect),
-        pointer_over: true,
-        ..Response::idle(id)
-    }
+    let mut response = Response::idle(id);
+    response.rect = Some(rect);
+    response.pointer_over = true;
+    response
 }
 
 #[test]
@@ -559,10 +558,10 @@ fn an_authored_min_above_the_themed_max_width_wins() {
 #[test]
 fn a_press_or_escape_dismisses_until_the_pointer_leaves() {
     let trigger_id = WidgetId::from_hash("dismissed-trigger");
-    let snapshot = |pointer_over: bool| Response {
-        rect: Some(Rect::new(100.0, 100.0, 40.0, 24.0)),
-        pointer_over,
-        ..Response::idle(trigger_id)
+    let snapshot = |pointer_over: bool| {
+        let mut response = hovered(trigger_id, Rect::new(100.0, 100.0, 40.0, 24.0));
+        response.pointer_over = pointer_over;
+        response
     };
     let show = |h: &mut Harness, pointer_over: bool| {
         let shown = snapshot(pointer_over);

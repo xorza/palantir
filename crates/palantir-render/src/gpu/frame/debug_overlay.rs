@@ -96,7 +96,7 @@ impl DebugOverlay {
             }
             // The full-viewport outline insets instead: outsetting would push it off-screen.
             Damage::Full => {
-                let physical = buffer.display.physical.as_vec2();
+                let physical = buffer.display.physical_size().as_vec2();
                 self.outlines.push(outline(
                     Rect::new(0.0, 0.0, physical.x, physical.y).deflated(gap_px),
                 ));

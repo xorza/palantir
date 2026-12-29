@@ -35,9 +35,9 @@ use crate::renderer::render_buffer::image_flags::ImageFlags;
 use glam::{UVec2, Vec2};
 use palantir_core::internals::PolylineColors;
 use palantir_core::parts::{
-    BackdropKey, BlurPlan, CaptureReach, EffectId, FitMap, IconRef, LoweredBorder, LoweredMaterial,
-    PlacedBox, PlacedClosed, PlaneBackdrop, RecordStore, RgbaF16, ShapedTextRef, TextShapeKey,
-    TextureId, TextureLimit, URect,
+    BackdropKey, BlurPlan, CaptureReach, DisplayFacts, EffectId, FitMap, IconRef, LoweredBorder,
+    LoweredMaterial, PlacedBox, PlacedClosed, PlaneBackdrop, RecordStore, RgbaF16, ShapedTextRef,
+    TextShapeKey, TextureId, TextureLimit, URect,
 };
 use palantir_core::{Corners, Display, LineCap, LineJoin, Rect, RgbaF32, Spacing, Span, WidgetId};
 use std::num::NonZeroU32;
@@ -143,10 +143,11 @@ pub(super) fn params(scale: f32, physical: UVec2) -> Display {
 
 /// [`params`] with pixel snap off, for fractional physical geometry the snap would round away.
 pub(super) fn params_unsnapped(scale: f32, physical: UVec2) -> Display {
-    Display {
+    DisplayFacts {
         pixel_snap: false,
-        ..params(scale, physical)
+        ..*DisplayFacts::of(&params(scale, physical))
     }
+    .display()
 }
 
 pub(super) fn run(

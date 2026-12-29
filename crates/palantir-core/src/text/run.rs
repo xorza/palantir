@@ -70,12 +70,12 @@ impl<'a> TextRun<'a> {
     }
 
     /// Lowers to the shaper's *unbounded* request, the run's root before any width is bound.
-    /// `None` for nothing to shape; [`TextShaper::layout`](crate::TextShaper) answers that with
+    /// `None` for nothing to shape; `ShaperParts::layout` answers that with
     /// an empty probe.
     ///
     /// Binding isn't done here: the committed width depends on the root (a truncating fit that
     /// already fits keeps the unbounded buffer; `WrapWithOverflow` raises a narrow width to the
-    /// wrap floor), which needs a shaping call, so [`TextShaper::layout`](crate::TextShaper)
+    /// wrap floor), which needs a shaping call, so `ShaperParts::layout`
     /// applies it.
     pub(crate) fn unbounded_request(&self, keys: &FamilyKeys) -> Option<TextShapeRequest<'a>> {
         TextShapeRequest::unbounded(self.text, ShapingFont::new(self.font, keys))

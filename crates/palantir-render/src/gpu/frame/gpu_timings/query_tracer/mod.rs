@@ -8,7 +8,7 @@
 //! - `PIPELINE_STATISTICS_QUERY` brackets each pass of the main pass, and the frame publishes
 //!   their sum.
 //! - `TIMESTAMP_QUERY_INSIDE_ENCODERS` brackets the backbuffer copy-out at [`COPY_OUT_IDX`],
-//!   published as [`GpuPassStats::last_copy_out`], and each backdrop break's captures and blurs
+//!   published as [`GpuSample::copy_out`], and each backdrop break's captures and blurs
 //!   at [`BACKDROP_IDX`], published as their sums.
 //!
 //! A frame's queries resolve in a later frame, once the queue said the frame's work is done, and
@@ -22,8 +22,8 @@ use crate::gpu::frame::gpu_timings::{BackdropPhase, Mark};
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::resource::read_buffer::ReadBuffer;
-use palantir_core::parts::BackdropTimes;
-use palantir_core::{BatchKind, GpuPassStats, PipelineStats};
+use palantir_core::parts::{BackdropTimes, GpuSample};
+use palantir_core::{BatchKind, PipelineStats};
 use std::array;
 use std::mem;
 use std::ops::Range;
@@ -467,7 +467,7 @@ impl QueryTracer {
     /// After `queue.submit` on `gpu`: the frame [`Self::finish`] closed waits for the queue's
     /// work-done callback, the slots resolved in it start to map, and each slot whose readback
     /// landed publishes into `sink`, unless a later frame did, and frees.
-    pub(super) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuPassStats) {
+    pub(super) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuSample) {
         if let Some(at) = self.submitted.take() {
             let done = Arc::clone(&self.slots[at].done);
             gpu.queue
@@ -619,7 +619,7 @@ impl Slot {
 #[derive(Debug)]
 struct Publisher<'a> {
     period_ns: f32,
-    sink: &'a mut GpuPassStats,
+    sink: &'a mut GpuSample,
 }
 
 impl Publisher<'_> {

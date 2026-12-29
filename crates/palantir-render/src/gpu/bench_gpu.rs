@@ -4,7 +4,7 @@
 
 use crate::device::copy_pitch::CopyPitch;
 use crate::device::device_requirements::DeviceRequirements;
-use crate::device::gpu::Gpu;
+use crate::device::gpu::{self, Gpu};
 use crate::device::gpu_instance::GpuInstance;
 use crate::device::power_preference::PowerPreference;
 use crate::device::requested_gpu::GpuRequest;
@@ -13,7 +13,7 @@ use crate::gpu::frame::gpu_timings::{GpuTimings, Mark};
 use crate::gpu::surface::owned_target::OwnedTarget;
 use crate::gpu::texel::TargetFormat;
 use glam::UVec2;
-use palantir_core::GpuPassStats;
+use palantir_core::parts::GpuSample;
 use std::iter;
 use std::time::Duration;
 
@@ -110,7 +110,7 @@ impl BenchGpu {
     }
 
     pub fn poll(&self) {
-        self.gpu.poll();
+        gpu::poll(&self.gpu);
     }
 
     /// Blocks until all submissions drain, keeping GPU work inside the measured window.
@@ -173,7 +173,7 @@ impl PassTimer {
         let encoder = |label| {
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
         };
-        let mut sink = GpuPassStats::default();
+        let mut sink = GpuSample::default();
         let mut run = encoder("palantir.bench.pass_timer");
         self.timings.encoder_mark(&mut run, Mark::RunStart);
         record(&mut run);
@@ -188,7 +188,7 @@ impl PassTimer {
         self.timings.after_submit(&gpu.gpu, &mut sink);
         gpu.wait();
         self.timings.after_submit(&gpu.gpu, &mut sink);
-        sink.last_pass()
+        sink.pass
             .expect("a run's time reads back once the device is idle")
     }
 }

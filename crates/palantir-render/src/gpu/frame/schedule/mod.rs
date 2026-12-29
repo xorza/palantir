@@ -85,7 +85,7 @@ impl Schedule<'_> {
                 state.push(RenderStep::PreClear);
             }
         }
-        let physical = self.buffer.display.physical;
+        let physical = self.buffer.display.physical_size();
         let area = self
             .damage_scissor
             .unwrap_or_else(|| URect::new(0, 0, physical.x, physical.y));

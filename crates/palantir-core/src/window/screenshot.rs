@@ -39,24 +39,24 @@ impl ScreenshotId {
     pub const fn next(self) -> Self {
         Self(self.0 + 1)
     }
-}
 
-impl Screenshot {
-    #[doc(hidden)]
-    pub const fn new(image: Image, scale: f32, region: Rect, id: ScreenshotId) -> Self {
-        Self {
+    /// The ask `shot` answers.
+    pub const fn of(shot: &Screenshot) -> Self {
+        shot.id
+    }
+
+    /// The image that answers this ask: `region`, in logical px, painted at `scale`.
+    pub const fn screenshot(self, image: Image, scale: f32, region: Rect) -> Screenshot {
+        Screenshot {
             image,
             scale,
             region,
-            id,
+            id: self,
         }
     }
+}
 
-    #[doc(hidden)]
-    pub const fn id(&self) -> ScreenshotId {
-        self.id
-    }
-
+impl Screenshot {
     /// One texel per physical pixel.
     pub const fn image(&self) -> &Image {
         &self.image
@@ -89,7 +89,7 @@ impl Screenshot {
 mod tests {
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::paint::image::Image;
-    use crate::window::screenshot::{Screenshot, ScreenshotId};
+    use crate::window::screenshot::ScreenshotId;
     use glam::UVec2;
 
     /// A 2× screenshot of the logical region at (10, 20), 20 × 10, is 40 × 20 texels from the
@@ -98,11 +98,10 @@ mod tests {
     /// the picture's 10 rows cut it to (4, 4, 8, 6). A rect outside the region shows nowhere.
     #[test]
     fn a_rect_lands_in_the_fitted_picture() {
-        let shot = Screenshot::new(
+        let shot = ScreenshotId::FIRST.screenshot(
             Image::blank(UVec2::new(40, 20)),
             2.0,
             Rect::new(10.0, 20.0, 20.0, 10.0),
-            ScreenshotId::FIRST,
         );
         let picture = UVec2::new(20, 10);
         assert_eq!(

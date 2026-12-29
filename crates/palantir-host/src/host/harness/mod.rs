@@ -74,8 +74,8 @@ use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow
 use crate::host::host_device::HostDevice;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use palantir_core::parts::{
-    FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory, inspected_widget, pointer_kind,
-    sense, shortcut, window_command,
+    FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory, assets, inspected_widget,
+    pointer_kind, sense, shortcut, window_command,
 };
 use palantir_core::{
     App, Assets, ColorScheme, FrameReport, InputDelta, InputEvent, InspectedWidget, Modifiers,
@@ -83,7 +83,7 @@ use palantir_core::{
     Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings, WindowToken,
     ZoomFactor,
 };
-use palantir_render::parts::{OwnedTarget, RowTable};
+use palantir_render::parts::{OwnedTarget, RowTable, render_target};
 use palantir_render::{Gpu, GpuWait, TargetFormat};
 
 /// One window with no desktop: its frames, its input and its clock, stepped by the caller. See
@@ -825,7 +825,7 @@ impl<A: 'static> Harness<A> {
             &gpu,
             TARGET_LABEL,
             target.size(),
-            target.as_target().format(),
+            render_target::format(target.as_target()),
         );
         self.window.recover(device, gpu);
     }
@@ -875,7 +875,7 @@ impl<A: 'static> Harness<A> {
 
     /// What the host's windows load through.
     pub fn assets(&self) -> Assets {
-        Assets::new(self.window.cpu.resources.clone())
+        assets::new(self.window.cpu.resources.clone())
     }
 
     /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.

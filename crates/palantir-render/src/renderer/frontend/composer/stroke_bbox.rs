@@ -45,6 +45,6 @@ impl StrokeBbox {
             joints,
         }
         .bbox(centerline_physical);
-        geometry::urect_from_physical(painted.min, painted.max(), display.physical)
+        geometry::urect_from_physical(painted.min, painted.max(), display.physical_size())
     }
 }

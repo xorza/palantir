@@ -1,4 +1,4 @@
-//! The GPU time of a frame's work, published into [`GpuPassStats`]: one entity over the
+//! The GPU time of a frame's work, published into [`GpuSample`]: one entity over the
 //! [`QueryTracer`], `wgpu` timestamp and pipeline-statistics queries, so the backend records the
 //! same calls on every platform.
 //!
@@ -32,7 +32,8 @@ use crate::device::gpu::Gpu;
 use crate::gpu::frame::gpu_timings::query_tracer::QueryTracer;
 use crate::gpu::frame::main_segment::MainSegment;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
-use palantir_core::{BatchKind, GpuPassStats};
+use palantir_core::BatchKind;
+use palantir_core::parts::GpuSample;
 
 /// Whether the backend times the frames it submits, which a host opts into.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,7 +145,7 @@ impl GpuTimings {
 
     /// After `queue.submit` on `gpu`: start reading the frame back, and publish into `sink` each
     /// earlier frame that landed.
-    pub(crate) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuPassStats) {
+    pub(crate) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuSample) {
         match self {
             Self::Off => {}
             Self::Queries(t) => t.after_submit(gpu, sink),

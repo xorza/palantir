@@ -32,8 +32,7 @@ use crate::theme::text_style::TextStyle;
 /// A new box default goes in [`SlotDefaults`]; the compiler names every theme that holds one.
 #[derive(Debug)]
 pub struct LookPlan {
-    #[doc(hidden)]
-    pub target: AnimatedLook,
+    pub(crate) target: AnimatedLook,
     /// The state that picked `target`; see [`AnimationKey`].
     pub(crate) key: AnimationKey,
     pub(crate) defaults: SlotDefaults,
@@ -72,6 +71,16 @@ impl LookPlan {
             defaults,
             press: response.press,
         }
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::theme::look::animated_look::AnimatedLook;
+    use crate::theme::look::look_plan::LookPlan;
+
+    pub const fn target(plan: &LookPlan) -> &AnimatedLook {
+        &plan.target
     }
 }
 

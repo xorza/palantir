@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use palantir::glam::{UVec2, Vec2};
-use palantir::internals::{HiddenFragments, Ui};
+use palantir::internals::{HiddenFragments, Ui, main_pass_counts};
 use palantir::{
     Block, Border, Chrome, ClipMode, ColorRamp, Configure, Corners, CubicBezier, Gradient, Image,
     LineCap, LineJoin, Paint, PaintAnimation, Panel, QuadraticBezier, Rect, RgbaF32, Shape,
@@ -608,7 +608,7 @@ fn a_core_drawn_apart_gives_the_same_pixels() {
             let mut rig = VisualRig::unsnapped(UVec2::splat(1000));
             rig.host.hide_fragments_as(hidden);
             let image = rig.clear(RgbaF32::srgb(0.1, 0.1, 0.12)).frame(scene).image;
-            (image, rig.host.window().gpu_pass_stats().pass_counts.draws)
+            (image, main_pass_counts(rig.host.window()).draws)
         });
         assert_eq!([whole.1, apart.1], draws, "{label}");
         assert!(

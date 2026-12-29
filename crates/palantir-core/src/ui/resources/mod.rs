@@ -14,7 +14,7 @@ use crate::image_registry::image_handle::ImageHandle;
 use crate::image_registry::texture_limit::TextureLimit;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
-use crate::text::shaper::TextShaper;
+use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::ui::resources::shared_device::SharedDevice;
 use crate::window::window_directory::WindowDirectory;
 
@@ -98,7 +98,7 @@ impl UiResources {
 
     pub fn load_epochs(&self) -> LoadEpochs {
         LoadEpochs {
-            font: self.0.text.font_epoch(),
+            font: ShaperParts::of(&self.0.text).font_epoch(),
             effect: self.0.effects.epoch(),
         }
     }

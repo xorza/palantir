@@ -411,7 +411,7 @@ impl Ordering<'_> {
         );
         if drew {
             // The quads list a run a stretch of one scissor, as the join left them.
-            let physical = self.out.display.physical;
+            let physical = self.out.display.physical_size();
             let viewport = URect::new(0, 0, physical.x, physical.y);
             let paints =
                 |scissor: Option<URect>, union: URect| union.clamp_to(scissor.unwrap_or(viewport));

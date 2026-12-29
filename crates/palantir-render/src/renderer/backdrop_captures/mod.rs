@@ -150,7 +150,7 @@ impl BackdropCaptures {
         display: Display,
         damage: BackdropDamage<'_>,
     ) -> Settled {
-        let surface = display.physical;
+        let surface = display.physical_size();
         self.tickets.clear();
         let mut captures = 0;
         for backdrop in backdrops {
@@ -217,7 +217,7 @@ impl BackdropCaptures {
     pub fn settle(&mut self, buffer: &RenderBuffer) {
         let live = &buffer.live_backdrops;
         self.held.retain(|&key, _| live.contains(key));
-        let surface = buffer.display.physical;
+        let surface = buffer.display.physical_size();
         for ticket in self.tickets.iter().flatten() {
             let BackdropCapture {
                 key,

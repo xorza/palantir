@@ -35,11 +35,6 @@ pub struct Assets(UiResources);
     reason = "a load wants the app to itself, though the store it reaches is shared"
 )]
 impl Assets {
-    #[doc(hidden)]
-    pub const fn new(resources: UiResources) -> Self {
-        Self(resources)
-    }
-
     /// Load an icon set and get back an owning [`IconSet`]. Load once and hold it: each load is a
     /// set of its own, and dropping the last clone unloads the data and rasters at the next submit.
     /// No `Result`: a malformed icon is reported when drawn.
@@ -205,4 +200,8 @@ impl Assets {
         theme.check_effects(self.0.effects())?;
         Ok(LoadedTheme::new(theme))
     }
+}
+
+pub const fn new(resources: UiResources) -> Assets {
+    Assets(resources)
 }

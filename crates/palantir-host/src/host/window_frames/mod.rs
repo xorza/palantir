@@ -30,9 +30,9 @@ use crate::host::window_frames::window_spec::WindowSpec;
 #[cfg(feature = "winit")]
 use palantir_core::parts::WindowPlace;
 use palantir_core::parts::{
-    Arrival, DamageInput, Dispatcher, FrameActivity, FrameAsks, FrameBaseline, FrameCause,
-    FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame, RenderPlan, ScreenshotId,
-    UiResources, WindowCommands, tracy,
+    Arrival, DamageInput, Dispatcher, DisplayFacts, FrameActivity, FrameAsks, FrameBaseline,
+    FrameCause, FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame, RenderPlan,
+    ScreenshotId, ShaperParts, UiResources, WindowCommands, tracy,
 };
 use palantir_core::widget::Recorder;
 use palantir_core::{
@@ -208,13 +208,14 @@ impl<A: 'static> WindowFrames<A> {
     /// the last record's, which this frame's may move.
     pub(crate) const fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
         let window = self.window();
-        let display = Display {
+        let display = DisplayFacts {
             physical: spec.target.physical,
             system_scale: spec.system_scale,
             user_scale: window.settings().user_scale,
             pixel_snap: window.facts.pixel_snap,
             refresh_millihertz: spec.refresh_millihertz,
-        };
+        }
+        .display();
         FrameStamp::new(display, spec.now)
     }
 
@@ -448,7 +449,7 @@ impl<A: 'static> WindowFrames<A> {
             clock: &window.clock,
             baseline: RecordBaseline {
                 theme_epoch: window.look.theme.epoch(),
-                font_epoch: resources.text().font_epoch(),
+                font_epoch: ShaperParts::of(resources.text()).font_epoch(),
                 effect_epoch: resources.effects().epoch(),
                 icon_epoch: resources.icons().epoch(),
                 image_epoch: resources.images().epoch(),
@@ -552,7 +553,7 @@ impl<A: 'static> WindowFrames<A> {
         let input = ArrangeInput {
             forest: &recorder.forest,
             display: window.display(),
-            font_epoch: window.resources.text().font_epoch(),
+            font_epoch: ShaperParts::of(window.resources.text()).font_epoch(),
         };
         self.engines.arrange(input, &mut window.input.arranged);
         recorder.note_arranged(kept_at);
@@ -574,7 +575,7 @@ impl<A: 'static> WindowFrames<A> {
         let (surface, now) = (window.display().logical_rect(), window.now());
         let baseline = FrameBaseline {
             clear: window.theme().window_bg,
-            font_epoch: window.resources.text().font_epoch(),
+            font_epoch: ShaperParts::of(window.resources.text()).font_epoch(),
             effect_epoch: window.resources.effects().epoch(),
             collision_overlay: !forest.collisions.is_empty(),
         };

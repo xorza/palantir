@@ -1,7 +1,7 @@
 //! [`TexelReadback`]: a texture's texels copied back whole, through a staging buffer kept for the
 //! next copy.
 
-use crate::device::gpu::Gpu;
+use crate::device::gpu::{self, Gpu};
 use crate::device::gpu_wait::GpuWait;
 use crate::gpu::resource::readback_staging::ReadbackStaging;
 use crate::gpu::texel;
@@ -69,7 +69,7 @@ impl TexelReadback {
         gpu.queue.submit(iter::once(encoder.finish()));
         self.staging.map_read();
         let map = self.staging.map();
-        match gpu.wait_until(&|| !map.is_pending()) {
+        match gpu::wait_until(gpu, &|| !map.is_pending()) {
             GpuWait::Done if map.is_mapped() => {}
             GpuWait::Done => {
                 debug_assert!(gpu.is_lost(), "a map fails only on a lost device");

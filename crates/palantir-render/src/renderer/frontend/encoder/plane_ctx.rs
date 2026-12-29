@@ -28,7 +28,7 @@ use crate::renderer::render_buffer::image_flags::ImageFlags;
 use crate::renderer::row_table::lut_row::LutRow;
 use glam::Vec2;
 use palantir_core::parts::{
-    BackdropKey, ClosedPaint, CurveRamp, FitRect, GradientId, ImageSource, LoweredBorder,
+    BackdropKey, ClosedPaint, CurveRamp, FitRect, GradientId, IconRef, ImageSource, LoweredBorder,
     LoweredBrush, LoweredMaterial, LoweredPaint, LoweredRing, LoweredShadow, LoweredStroke, NodeId,
     PaintAnimationCursor, PlacedBox, PlacedClosed, PlacedStroke, PlaneCascade, PlaneLayout,
     PolylineGeometry, RecordedRead, RgbaF16, ShapeRecord, ShapedText, ShapedTextRef,
@@ -447,7 +447,7 @@ impl PlaneCtx<'_, '_> {
                     } => out.draw(
                         DrawIconPayload {
                             rect: fit::place_artwork(*fit, placed.bounds(), handle.view_box()),
-                            icon: handle.icon,
+                            icon: IconRef::of(*handle),
                             tint: *tint,
                             desaturate: *desaturate,
                         },

@@ -4,7 +4,9 @@ use std::num::NonZeroU32;
 use glam::UVec2;
 
 use palantir_core::internals::Ui;
-use palantir_core::parts::{LoadEpochs, RecordPass, TextureId, TextureLimit, UiResources};
+use palantir_core::parts::{
+    ImageToken, LoadEpochs, RecordPass, TextureId, TextureLimit, UiResources, assets,
+};
 use palantir_core::suite_internals::INTER;
 use palantir_core::{Assets, EffectName, EffectSource, Image, TextShaper};
 use palantir_host::internals::recorded_app;
@@ -18,7 +20,7 @@ fn the_bundle_ceiling_gates_registration_and_is_what_assets_reports() {
     assert_eq!(resources.device().texture_limit(), TextureLimit::default());
     resources.attach_device(limit);
     assert_eq!(resources.device().texture_limit(), limit);
-    let mut assets = Assets::new(resources);
+    let mut assets = assets::new(resources);
     assert_eq!(assets.max_image_dimension(), NonZeroU32::new(4));
 
     let accepted = assets.load_image(&image(4, 4)).unwrap();
@@ -29,7 +31,7 @@ fn the_bundle_ceiling_gates_registration_and_is_what_assets_reports() {
     );
     let next = assets.load_image(&image(1, 1)).unwrap();
     assert!(
-        next.id().0 > accepted.id().0,
+        ImageToken::of(&next).id().0 > ImageToken::of(&accepted).id().0,
         "a registration after a rejection still gets a fresh id",
     );
 }
@@ -51,7 +53,12 @@ fn no_two_texture_ids_repeat_across_hosts_or_kinds() {
     let second = window.load_image(&image(4, 5)).unwrap();
     let foreign = elsewhere.load_image(&image(6, 7)).unwrap();
 
-    let ids = [gpu_view, first.id(), second.id(), foreign.id()];
+    let ids = [
+        gpu_view,
+        ImageToken::of(&first).id(),
+        ImageToken::of(&second).id(),
+        ImageToken::of(&foreign).id(),
+    ];
     assert!(
         ids.windows(2).all(|pair| pair[0].0 < pair[1].0),
         "one sequence, whichever host or kind asked: {ids:?}",
@@ -128,7 +135,7 @@ fn each_load_moves_its_own_epoch_by_one() {
         return EffectOutput(vec4<f32>(1.0), vec4<f32>(0.0));
     }";
     let host = UiResources::isolated_text();
-    let mut assets = Assets::new(host.clone());
+    let mut assets = assets::new(host.clone());
     let start = host.load_epochs();
 
     assets.load_font(INTER).expect("the bundled Inter loads");

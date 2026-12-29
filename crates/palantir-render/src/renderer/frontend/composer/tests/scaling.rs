@@ -669,7 +669,7 @@ fn compose_snaps_quad_edges_only_under_pixel_snap() {
             buf.quads.instance()[0].header.rect,
             want,
             "snap {}, {transform:?}",
-            display.pixel_snap
+            display.pixel_snap()
         );
     }
 }

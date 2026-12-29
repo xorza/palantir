@@ -19,7 +19,7 @@ use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::parts::{FrameCause, LoadEpochs, RecordedFrame, WindowCommands};
 use palantir_core::{App, ColorScheme, FontScope, Reductions, SystemScale, WindowToken};
-use palantir_render::parts::RowTable;
+use palantir_render::parts::{RowTable, gpu};
 use palantir_render::{Gpu, GpuWait, RenderTarget};
 
 /// A headless host's one window: the CPU half, the window's frames, the wakes its waker sends, the
@@ -245,9 +245,7 @@ impl<A: 'static> HeadlessWindow<A> {
     /// Block until `device`, the one the window paints with, finished every frame submitted so far
     /// and the copies of the window's screenshots are back, also when other threads poll it.
     pub(super) fn wait_for_gpu(&self, device: &HostDevice) -> GpuWait {
-        device
-            .gpu()
-            .wait_until(&|| self.frames.screenshots_landed())
+        gpu::wait_until(device.gpu(), &|| self.frames.screenshots_landed())
     }
 }
 

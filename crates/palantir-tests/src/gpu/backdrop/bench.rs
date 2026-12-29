@@ -21,7 +21,7 @@ use crate::bench::fixture;
 use crate::bench::fixture::AlternatingClear;
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals;
-use palantir_core::parts::BlurPlan;
+use palantir_core::parts::{BlurPlan, GpuSample};
 use palantir_core::{
     App, Assets, Configure, FramePaint, Lens, Material, MaterialPaint, Paint, Rect, RgbaF32, Shape,
     SizeSpec, Sizing, SystemScale, Ui,
@@ -137,7 +137,7 @@ fn capture<S: Scene>(c: &mut Criterion, backends: &Backends, backend: Backend) {
                 frames.frame(gpu, &target, &mut state.app());
                 let backdrops = frames.host.last_render_buffer().backdrops.len();
                 assert_eq!(backdrops, 1, "one backdrop");
-                let times = frames.host.window().gpu_pass_stats().backdrops;
+                let times = GpuSample::of(frames.host.window().gpu_pass_stats()).backdrops;
                 times.captures
             };
             fixture::settle_timestamps(&mut frame);
@@ -225,7 +225,7 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                     // The main pass spans the backdrop's capture and blur, timed by
                     // `backdrop_capture` and `backdrop_blur`.
                     let stats = host.window().gpu_pass_stats();
-                    let backdrop = stats.backdrops;
+                    let backdrop = GpuSample::of(stats).backdrops;
                     let between = backdrop.captures? + backdrop.blurs?;
                     Some(stats.last_pass()? - between)
                 };

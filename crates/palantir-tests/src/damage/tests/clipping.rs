@@ -108,7 +108,7 @@ fn drop_shadow_overhang_contributes_to_damage_on_remove() {
         }),
     ];
     for (label, build) in cases {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
@@ -204,7 +204,7 @@ fn shadow_overhang_inside_clipped_parent_is_clamped() {
 fn direct_shape_on_clipped_node_clips_to_own_mask() {
     // The host is 80x40 and its direct shape extends to x=400; after the cascade walk the
     // shape's paint row must be clipped to the host's deflated mask.
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let host_id = WidgetId::from_hash("clip-host");
     let build = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
@@ -268,7 +268,7 @@ fn a_transparent_rounded_clip_damages_nothing_of_its_own() {
                 });
         });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| build(ui, false));
     rig.frame(|ui| build(ui, true));
 
@@ -360,7 +360,7 @@ fn a_clip_that_rounds_damages_its_mask() {
         (None, ClipMode::Rounded, ClipMode::Rect),
         (Some(ClipMode::Rounded), ClipMode::Rect, ClipMode::Rounded),
     ] {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         rig.frame(|ui| build(ui, outer, from));
         rig.frame(|ui| build(ui, outer, to));
 
@@ -406,7 +406,7 @@ impl ClipHost {
 
 /// What the change from `from` to `to` damages, over one `body`, in a 150x150 rect clip.
 fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect> {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     for host in [from, to] {
         rig.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
@@ -508,7 +508,7 @@ fn a_clip_whose_arcs_move_damages_its_own_nodes_shapes() {
 fn a_padding_moves_a_run_its_clip_cuts_on_both_sides() {
     const RUN: &str = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh";
     assert_eq!(RUN.len(), 60);
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let mut frame = |padding: f32| {
         rig.frame(|ui| {
             Panel::canvas()

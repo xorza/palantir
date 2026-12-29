@@ -14,7 +14,7 @@ use std::num::NonZeroU32;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// How long [`Gpu::wait_until`] waits for the device before it gives up, as Zed's headless
+/// How long [`wait_until`] waits for the device before it gives up, as Zed's headless
 /// readback does. It bounds only a hang no system resets: Windows (TDR) and amdgpu reset a GPU job
 /// that runs past 2 s, which ends a hang as a loss long before. A wait that returns early reports
 /// work done when it is not, so the bound sits far above a slow drain, such as a test's on
@@ -38,10 +38,8 @@ pub(crate) struct FilledBuffer<'a> {
 /// Cloning clones the handles, not the device, and every clone sees the device's loss.
 #[derive(Clone, Debug)]
 pub struct Gpu {
-    #[doc(hidden)]
-    pub device: wgpu::Device,
-    #[doc(hidden)]
-    pub queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     health: DeviceHealth,
     pass_traffic: PassTraffic,
     backbuffer_out: BackbufferOut,
@@ -194,35 +192,7 @@ impl Gpu {
         error.filter(|_| !self.is_lost())
     }
 
-    /// Run the map and work-done callbacks of the submissions the device has finished, without
-    /// blocking.
-    ///
-    /// An empty submit, not `Device::poll`, which wgpu makes fatal on a lost device: a submit
-    /// runs the callbacks too (wgpu `Buffer::map_async`), and wgpu drops its error once the device
-    /// is lost. Nothing happens on a device already lost.
-    #[doc(hidden)]
-    pub fn poll(&self) {
-        if !self.is_lost() {
-            self.queue.submit(iter::empty());
-        }
-    }
-
-    /// Block until the device has finished every submission made before the call, then until
-    /// `landed` holds: the wait for a map callback. The two waits share one bound,
-    /// [`WAIT_TIMEOUT`] from the call, so a `landed` that never holds, a map no one started, times
-    /// out rather than spinning a core for ever. Returns how the wait ended.
-    ///
-    /// Once the device's wait returns, every map of a finished submission is collected, by the
-    /// wait's own poll or an earlier one on another thread, which runs the callback outside
-    /// wgpu's lock as soon as it can, so the spin for it is short. A wait that took the device's
-    /// finished work for the callbacks run missed one map in 20,000 with four threads polling (a
-    /// high-end NVIDIA laptop GPU, Vulkan), and two in three when a callback slept 1 ms.
-    #[doc(hidden)]
-    pub fn wait_until(&self, landed: &dyn Fn() -> bool) -> GpuWait {
-        self.wait_until_within(landed, WAIT_TIMEOUT)
-    }
-
-    /// [`Self::wait_until`] under the bound `timeout`, which the callback's spin takes what the
+    /// [`wait_until`] under the bound `timeout`, which the callback's spin takes what the
     /// device's wait left of.
     pub(crate) fn wait_until_within(
         &self,
@@ -249,7 +219,7 @@ impl Gpu {
 
     /// Block until the device has finished `submit` and run its callbacks, for at most
     /// [`WAIT_TIMEOUT`]: a frame's wait, which leaves the submits after it in flight. Refused:
-    /// [`Self::poll`] in a loop, whose empty submits queue behind the work it waits for.
+    /// [`poll`] in a loop, whose empty submits queue behind the work it waits for.
     pub(crate) fn wait_for(&self, submit: wgpu::SubmissionIndex) -> GpuWait {
         self.drain(Some(submit), WAIT_TIMEOUT)
     }
@@ -282,6 +252,32 @@ impl Gpu {
     }
 }
 
+/// Run the map and work-done callbacks of the submissions the device has finished, without
+/// blocking.
+///
+/// An empty submit, not `Device::poll`, which wgpu makes fatal on a lost device: a submit
+/// runs the callbacks too (wgpu `Buffer::map_async`), and wgpu drops its error once the device
+/// is lost. Nothing happens on a device already lost.
+pub fn poll(gpu: &Gpu) {
+    if !gpu.is_lost() {
+        gpu.queue.submit(iter::empty());
+    }
+}
+
+/// Block until the device has finished every submission made before the call, then until
+/// `landed` holds: the wait for a map callback. The two waits share one bound,
+/// `WAIT_TIMEOUT` from the call, so a `landed` that never holds, a map no one started, times
+/// out rather than spinning a core for ever. Returns how the wait ended.
+///
+/// Once the device's wait returns, every map of a finished submission is collected, by the
+/// wait's own poll or an earlier one on another thread, which runs the callback outside
+/// wgpu's lock as soon as it can, so the spin for it is short. A wait that took the device's
+/// finished work for the callbacks run missed one map in 20,000 with four threads polling (a
+/// high-end NVIDIA laptop GPU, Vulkan), and two in three when a callback slept 1 ms.
+pub fn wait_until(gpu: &Gpu, landed: &dyn Fn() -> bool) -> GpuWait {
+    gpu.wait_until_within(landed, WAIT_TIMEOUT)
+}
+
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::device::copy_pitch::CopyPitch;
@@ -291,7 +287,7 @@ pub(crate) mod internals {
     impl Gpu {
         /// Block until the device has finished every submission made before the call, for at most
         /// `WAIT_TIMEOUT`; at once on a lost device. A map callback can still be on its way when it
-        /// returns; see [`Self::wait_until`].
+        /// returns; see [`gpu::wait_until`](crate::parts::gpu::wait_until).
         pub fn wait(&self) {
             let _ = self.drain(None, WAIT_TIMEOUT);
         }

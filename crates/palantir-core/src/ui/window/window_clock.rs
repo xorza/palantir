@@ -67,7 +67,7 @@ impl WindowClock {
 
     /// The record said another scale: the running frame lays out at it.
     pub(crate) const fn set_user_scale(&mut self, scale: UserScale) {
-        self.stamp.display.user_scale = scale;
+        self.stamp.display.facts.user_scale = scale;
     }
 
     /// Close the frame, which `processing` ran: its stamp becomes the previous one.

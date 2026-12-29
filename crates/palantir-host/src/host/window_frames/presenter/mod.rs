@@ -30,7 +30,7 @@ use palantir_core::parts::{
 use palantir_render::parts::{
     BackdropCaptures, BackdropDamage, BuildPlan, Census, FrameOverlay, Frontend, PresentDamage,
     RenderBuffer, RenderOwnerId, RenderStream, RepaintScissors, Route, RowTable, Settled,
-    Submission, WgpuBackend,
+    Submission, WgpuBackend, render_target,
 };
 use palantir_render::{RenderTarget, TargetFormat};
 
@@ -221,7 +221,7 @@ impl Presenter {
                 promote_share(
                     scene.visible_row_count(),
                     scene.backdrop_share(),
-                    scene.stamp.display.physical,
+                    scene.stamp.display.physical_size(),
                 )
             });
             let job = self.build_painted(ctx, frame, path, facts);
@@ -430,8 +430,8 @@ impl Presenter {
         parts: PresentParts<'_>,
     ) -> PresentDamage {
         tracy::zone!();
-        let size = target.size();
-        let display_physical = parts.frame.scene.stamp.display.physical;
+        let size = render_target::size(target);
+        let display_physical = parts.frame.scene.stamp.display.physical_size();
         debug_assert!(
             size == display_physical,
             "submit: target size {}x{} doesn't match the display physical \
@@ -444,14 +444,15 @@ impl Presenter {
             display_physical.y,
         );
         debug_assert!(
-            self.target
-                .is_some_and(|key| key.physical == size && key.format == target.format()),
+            self.target.is_some_and(
+                |key| key.physical == size && key.format == render_target::format(target)
+            ),
             "submit: target ({}x{}, {:?}) differs from the one \
              `note_target` declared ({:?}), so the retained backbuffer / damage \
              baseline were never invalidated for it",
             size.x,
             size.y,
-            target.format(),
+            render_target::format(target),
             self.target,
         );
         let damage = match built {
@@ -487,7 +488,9 @@ impl Presenter {
             frontend,
         } = job;
         debug_assert!(
-            route != Route::Direct || frontend.buffer().captured_area() == 0 || target.gives_copy(),
+            route != Route::Direct
+                || frontend.buffer().captured_area() == 0
+                || render_target::gives_copy(target),
             "a direct frame's captures copy out of the target"
         );
         debug_assert!(

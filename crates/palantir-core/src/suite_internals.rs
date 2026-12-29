@@ -50,3 +50,27 @@ pub mod lens {
 pub mod spacing {
     pub use crate::primitives::geometry::spacing::suite_internals::RULE;
 }
+
+pub mod image_handle {
+    pub use crate::image_registry::image_handle::suite_internals::{new, stream, update};
+}
+
+pub mod icon_set {
+    pub use crate::icons::icon_set::suite_internals::handle;
+}
+
+pub mod animation_spec {
+    pub use crate::animation::animation_spec::suite_internals::motion;
+}
+
+pub mod interned_str {
+    pub use crate::primitives::text::interned_str::suite_internals::span;
+}
+
+pub mod look_plan {
+    pub use crate::theme::look::look_plan::suite_internals::target;
+}
+
+pub mod response {
+    pub use crate::primitives::input::interaction::response::suite_internals::press;
+}

@@ -10,7 +10,8 @@ use crate::host::window_frames::schedule::{
     FrameEnd, FrameOwed, FramePlan, FrameSchedule, PlanInput, RecordBaseline, RecordEnd,
 };
 use palantir_core::parts::{
-    DamageBase, FrameAsks, FrameCause, FrameProcessing, FrameStamp, RecordWake, WindowClock,
+    DamageBase, DisplayFacts, FrameAsks, FrameCause, FrameProcessing, FrameStamp, RecordWake,
+    WindowClock,
 };
 use palantir_core::{Display, LoopPolicy, Reduction, Reductions};
 
@@ -548,10 +549,11 @@ fn a_frame_takes_its_reduced_frame_rate_slot_within_the_slack() {
     let ns = Duration::from_nanos;
     let interval = ns(33_333_333);
     let slack = ns(8_333_333);
-    let display = Display {
+    let display = DisplayFacts {
         refresh_millihertz: NonZeroU32::new(60_000),
-        ..Display::default()
-    };
+        ..DisplayFacts::default()
+    }
+    .display();
     let first = Duration::from_millis(10);
     let slot = first + interval;
     let at = |held: Option<Duration>, time: Duration, frame_rate: Reduction| {

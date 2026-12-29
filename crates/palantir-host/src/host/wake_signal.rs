@@ -1,6 +1,6 @@
 //! [`WakeSignal`]: the wake a host with no event loop keeps for its next frame.
 
-use palantir_core::parts::{CondvarExt, MutexExt};
+use palantir_core::parts::{CondvarExt, MutexExt, waker};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -18,7 +18,7 @@ impl WakeSignal {
     /// A waker that sets this signal.
     pub(crate) fn waker(self: &Arc<Self>) -> Waker {
         let signal = Arc::clone(self);
-        Waker::new(move || signal.wake())
+        waker::new(move || signal.wake())
     }
 
     pub(crate) fn wake(&self) {

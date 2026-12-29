@@ -95,7 +95,7 @@ fn key(i: usize) -> BackdropKey {
 
 /// Two frames of `before` then `after`; the backdrops the second found stale, and its raw rects.
 fn second(before: Scene, after: Scene) -> (Vec<BackdropKey>, Vec<Rect>) {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| before.record(ui));
     rig.frame(|ui| after.record(ui));
     let dirty = (0..after.backdrops.len())
@@ -184,7 +184,7 @@ fn stacked_backdrops_go_stale_in_one_walk() {
 #[test]
 fn a_blink_inside_a_backdrop_leaves_it() {
     let scene = Scene { blink: true, ..ONE };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| scene.record(ui));
     rig.h.advance(Duration::from_millis(600));
     let damage = rig.frame(|ui| scene.record(ui));
@@ -218,7 +218,7 @@ fn a_clipped_blink_before_a_backdrop_leaves_it() {
                     });
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(record);
     rig.h.advance(Duration::from_millis(600));
     let damage = rig.frame(record);
@@ -252,7 +252,7 @@ fn a_backdrop_whose_row_moves_is_stale() {
         owner: WidgetId::from_hash("moved"),
         shape: 0,
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(record(true));
     rig.frame(record(false));
     assert!(
@@ -293,7 +293,7 @@ fn a_child_canvas_change_under_a_later_ancestor_backdrop_stales_it() {
                 });
         }
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(record(BLUE));
     rig.frame(record(BLUE));
     let backdrops = &rig.h.ui().cascade().planes[Plane::MAIN].backdrops;
@@ -333,7 +333,7 @@ fn backdrops_out_of_row_order_walk_quietly() {
                 ui.add_shape(Shape::rect().at(OUTER), Material::blur(SIGMA));
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(record);
     let backdrops = &rig.h.ui().cascade().planes[Plane::MAIN].backdrops;
     let rows: Vec<u32> = backdrops.iter().map(|backdrop| backdrop.row).collect();
@@ -420,7 +420,7 @@ fn restacked(stack: Stack, before: &[Item], after: &[Item]) -> (bool, Vec<Rect>)
             }
         }
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     for items in [before, before, after] {
         rig.frame(|ui| frame(items, ui));
     }
@@ -502,7 +502,7 @@ fn a_row_moved_past_a_backdrop_of_its_node_makes_it_stale() {
                 });
         }
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(record(false));
     rig.frame(record(true));
     let shape = BackdropKey { owner, shape: 2 };
@@ -551,7 +551,7 @@ fn a_backdrop_past_a_shifted_row_of_its_node_is_stale() {
     let wide = (WIDE, true);
     let square = (OVER, false);
     let stale_after = |before: &[(Rect, bool)], after: &[(Rect, bool)]| {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         for rows in [before, before, after] {
             rig.frame(|ui| {
                 Panel::canvas()
@@ -613,7 +613,7 @@ fn a_stale_backdrop_stales_the_one_over_it_at_the_same_place() {
             .size(SizeSpec::FILL)
     };
     for upper_beside in [false, true] {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         for color in [BLUE, BLUE, RED] {
             rig.frame(|ui| {
                 canvas("root").show(ui, |ui| {

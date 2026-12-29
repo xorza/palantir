@@ -585,7 +585,7 @@ fn play_acts_as_a_person() {
     let shot = h.session(&mut app).shot(None).unwrap();
     assert_eq!(app.text, "ab");
     h.session(&mut app).settle().unwrap();
-    assert_eq!(shot.image().pixels, h.read_back().pixels);
+    assert_eq!(shot.image().as_srgba8(), h.read_back().as_srgba8());
     app.text.clear();
 
     // A newline types Enter, which commits; another control character refuses the whole step,
@@ -1045,7 +1045,7 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
     assert_eq!(h.time, at, "the clock stays");
     assert_eq!(pixels.len(), 120 * 80 * 4);
     let shot = h.session(&mut app).shot(None).unwrap();
-    assert_eq!(pixels, shot.image().pixels);
+    assert_eq!(pixels, shot.image().as_srgba8());
     let mut again = Vec::new();
     h.capture(&mut app, &mut again).unwrap();
     assert_eq!(
@@ -1262,7 +1262,7 @@ fn a_new_display_reads_back_the_new_size_and_scale() {
     let shown = h.read_back();
     h.resize(UVec2::new(8, 6)).resize(UVec2::new(4, 4));
     h.frame(app);
-    assert_eq!(h.read_back().pixels, shown.pixels);
+    assert_eq!(h.read_back().as_srgba8(), shown.as_srgba8());
 }
 
 /// Only a wait that finished lets a step go on, and each other names its own cause.

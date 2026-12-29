@@ -108,7 +108,7 @@ impl TextWrap {
 
     /// What a run offered `offered_px` shapes at, `None` where no width binds it.
     ///
-    /// The one implementation of the binding sequence, shared by `TextShaper::layout` and layout's
+    /// The one implementation of the binding sequence, shared by `ShaperParts::layout` and layout's
     /// `TextSystem::measure`, so a caret never answers against a buffer wrapped at a different
     /// width.
     ///

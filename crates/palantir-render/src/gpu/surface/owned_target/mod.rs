@@ -147,12 +147,12 @@ pub(crate) mod internals {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod test_internals {
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
     use crate::gpu::surface::owned_target::OwnedTarget;
 
     impl OwnedTarget {
-        pub(crate) const fn texture(&self) -> &wgpu::Texture {
+        pub const fn texture(&self) -> &wgpu::Texture {
             &self.held.texture
         }
     }

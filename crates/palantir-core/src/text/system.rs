@@ -32,7 +32,7 @@ use crate::text::request::TextShapeRequest;
 use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::shaped_text::ShapedText;
-use crate::text::shaper::TextShaper;
+use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::text::wrap::{TextWrap, WrapCommit, WrapFloor};
 
 /// Both entry points take the run's unbounded request and derive every bounded key from it; a
@@ -75,7 +75,7 @@ impl TextSystem {
     pub fn new(shaper: TextShaper) -> Self {
         Self {
             shapes_buffers: shaper.shapes_buffers(),
-            font_epoch: shaper.font_epoch(),
+            font_epoch: ShaperParts::of(&shaper).font_epoch(),
             shaper,
             entries: FxHashMap::default(),
             run: 0,
@@ -88,10 +88,10 @@ impl TextSystem {
 
     /// Drops every reuse row when the font database has moved, reporting whether it did; the
     /// caller owes the layout measure cache the same. A font load changes a row's answer without
-    /// changing its key (see [`TextShaper::font_epoch`]). Pulled once per layout run so
+    /// changing its key (see [`ShaperParts::font_epoch`]). Pulled once per layout run so
     /// `Assets::load_font` needs no window.
     pub(crate) fn sync_fonts(&mut self) -> bool {
-        let epoch = self.shaper.font_epoch();
+        let epoch = ShaperParts::of(&self.shaper).font_epoch();
         if self.font_epoch == epoch {
             return false;
         }
@@ -257,7 +257,7 @@ impl TextSystem {
             floor,
         } = row;
         let entry = entries.entry(slot).or_insert_with(|| {
-            let root = shaper.root(request, floor);
+            let root = ShaperParts::of(shaper).root(request, floor);
             shaper.hold(request.key);
             TextReuseEntry {
                 key: request.key,
@@ -280,9 +280,9 @@ impl TextSystem {
             entry.key = request.key;
             entry.text.clear();
             entry.text.push_str(request.text);
-            entry.root = shaper.root(request, floor);
+            entry.root = ShaperParts::of(shaper).root(request, floor);
         } else if floor == WrapFloor::Scan && entry.root.intrinsic_min.is_none() {
-            entry.root = shaper.root(request, WrapFloor::Scan);
+            entry.root = ShaperParts::of(shaper).root(request, WrapFloor::Scan);
         }
         entry
     }
@@ -381,7 +381,7 @@ impl BoundSlot {
         {
             return answer.shape;
         }
-        let shape = shaper.resolve(request, bound);
+        let shape = ShaperParts::of(shaper).resolve(request, bound);
         // Held before the old one is given up, as the two can be one key.
         shaper.hold(shape.key);
         self.supersede(shaper);
@@ -408,7 +408,7 @@ pub(crate) mod suite_internals {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::text::request::suite_internals::TestShape;
     use crate::text::root::suite_internals::TestMeasure;
-    use crate::text::shaper::TextShaper;
+    use crate::text::shaper::{ShaperParts, TextShaper};
     use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
     use crate::text::wrap::TextWrap;
 
@@ -431,7 +431,8 @@ pub(crate) mod suite_internals {
             shape: TestShape,
             wrap_policy: TextWrap,
         ) -> TestMeasure {
-            let request = shape.unbounded_request_in(&self.shaper().family_keys(), text);
+            let request =
+                shape.unbounded_request_in(&ShaperParts::of(self.shaper()).family_keys(), text);
             let root = self.natural(slot, request, wrap_policy);
             let shaped = self.measure(
                 slot,

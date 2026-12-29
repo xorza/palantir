@@ -370,7 +370,7 @@ impl Backdrops {
                 Some(Kept::Clear(_)) | None => {}
             }
         }
-        let surface = buffer.display.physical;
+        let surface = buffer.display.physical_size();
         let held_clear = held_clear(clear, format);
         for row in &buffer.backdrops {
             let BackdropRow {

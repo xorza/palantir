@@ -7,7 +7,7 @@ use glam::{UVec2, Vec2};
 
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, main_pass_counts};
 use palantir_core::parts::PassCounts;
 use palantir_core::{
     Border, Chrome, ClipMode, Configure, CubicBezier, Mesh, Recording, RgbaF32, Shape, Sizing,
@@ -36,7 +36,7 @@ fn census_of(scene: impl Fn(&mut Ui)) -> Census {
     host.invalidate_target_contents();
     host.frame(target.as_target(), &mut scene);
     Census {
-        counts: host.window().gpu_pass_stats().pass_counts,
+        counts: main_pass_counts(host.window()),
         closes: host.group_closes(),
     }
 }

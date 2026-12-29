@@ -26,7 +26,8 @@ pub use crate::damage::frame_baseline::FrameBaseline;
 pub use crate::damage::region::{CollapsedDamage, DAMAGE_RECT_CAP, DamageRegion};
 pub use crate::damage::render_plan::RenderPlan;
 pub use crate::damage::{Damage, DamageBase};
-pub use crate::diagnostics::gpu_pass_stats::{BackdropTimes, PassCounts};
+pub use crate::diagnostics::gpu_pass_stats::{BackdropTimes, GpuSample, PassCounts};
+pub use crate::display::DisplayFacts;
 pub use crate::display::frame_stamp::FrameStamp;
 pub use crate::effect::MAX_IMAGE_SLOTS;
 pub use crate::effect::contract::{
@@ -41,6 +42,7 @@ pub use crate::icons::icon_raster_key::IconRasterKey;
 pub use crate::icons::icon_rasterizer::IconRasterizer;
 pub use crate::icons::icon_registry::IconRegistry;
 pub use crate::image_registry::ImageRegistry;
+pub use crate::image_registry::image_handle::ImageToken;
 pub use crate::image_registry::image_store::ImageStore;
 pub use crate::image_registry::texture_limit::TextureLimit;
 pub use crate::input::arranged::Arranged;
@@ -113,6 +115,11 @@ pub use crate::text::request::TextShapeRequest;
 pub use crate::text::run_placement::RunPlacement;
 pub use crate::text::shaped_ref::ShapedTextRef;
 pub use crate::text::shaped_text::ShapedText;
+#[expect(
+    clippy::module_name_repetitions,
+    reason = "a handle's insides are its parts, as this module's are palantir's"
+)]
+pub use crate::text::shaper::ShaperParts;
 pub use crate::text::subpixel_origin::SubpixelOrigin;
 pub use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, TEXT_SCALE_STEP};
 pub use crate::ui::commands::{Answer, Ask, Command};
@@ -134,8 +141,16 @@ pub mod antialias {
     pub use crate::primitives::paint::antialias::turned_reach;
 }
 
+pub mod assets {
+    pub use crate::ui::assets::new;
+}
+
 pub mod color {
     pub use crate::primitives::color::{premultiplied, tinted};
+}
+
+pub mod commands {
+    pub use crate::ui::commands::{next_ask, next_command, take_skip};
 }
 
 pub mod contract {
@@ -148,6 +163,10 @@ pub mod corners {
 
 pub mod dash {
     pub use crate::primitives::paint::line_style::{is_solid, period};
+}
+
+pub mod display {
+    pub use crate::display::edge_rounding;
 }
 
 pub mod extent {
@@ -228,6 +247,10 @@ pub mod text {
     pub use crate::text::paint_slack;
 }
 
+pub mod text_glyphs {
+    pub use crate::text::glyphs::{extract_glyphs, keep, rasterize_within};
+}
+
 pub mod thread {
     pub use crate::common::thread::{map_each, spawn};
 }
@@ -252,6 +275,10 @@ pub mod user_scale {
 
 pub mod vec2 {
     pub use crate::primitives::math::domain::vec2::offset;
+}
+
+pub mod waker {
+    pub use crate::window::waker::new;
 }
 
 pub mod wgsl {

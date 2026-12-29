@@ -15,7 +15,7 @@ const GENERATIONS: u32 = u32::MAX >> 2;
 /// Where a staging buffer's map stands, kept with the buffer and reused by each of its maps,
 /// so a map allocates nothing. Its callback writes it inside a device poll, on whichever thread
 /// polls, so a reader that blocks waits for it through
-/// [`Gpu::wait_until`](crate::Gpu::wait_until).
+/// [`gpu::wait_until`](crate::parts::gpu::wait_until).
 ///
 /// Each map is a generation of its own: the callback of an earlier map, as one an unmap aborted
 /// that lands after the next map began, finds another generation and changes nothing.
@@ -122,6 +122,7 @@ pub(crate) mod suite_internals {
 
 #[cfg(test)]
 mod tests {
+    use crate::device::gpu;
     use crate::device::gpu_wait::GpuWait;
     use crate::gpu::resource::map_state::MapState;
     use crate::gpu::test_gpu::isolated_headless_test_gpu;
@@ -144,7 +145,7 @@ mod tests {
         for _ in 0..2 {
             map.map_read(&buffer);
             assert!(map.is_pending());
-            assert_eq!(gpu.wait_until(&|| !map.is_pending()), GpuWait::Done);
+            assert_eq!(gpu::wait_until(&gpu, &|| !map.is_pending()), GpuWait::Done);
             assert!(map.is_mapped() && !map.has_failed());
             buffer.unmap();
             map.clear();
@@ -154,7 +155,7 @@ mod tests {
         map.map_read(&buffer);
         buffer.unmap();
         map.map_read(&buffer);
-        assert_eq!(gpu.wait_until(&|| !map.is_pending()), GpuWait::Done);
+        assert_eq!(gpu::wait_until(&gpu, &|| !map.is_pending()), GpuWait::Done);
         assert!(
             map.is_mapped(),
             "the aborted map's callback left the next one be"

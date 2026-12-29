@@ -14,6 +14,7 @@ use crate::host::winit::owned_input_event::OwnedInputEvent;
 use crate::host::winit::remote::Remote;
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::wake_latch::WakeLatch;
+use palantir_core::parts::waker;
 use palantir_core::{Waker, WindowToken};
 
 /// Thread-safe, cheaply `Clone` handle to a running [`WinitHost<T>`](super::WinitHost); obtain
@@ -105,7 +106,7 @@ impl<T: 'static> HostHandle<T> {
     pub fn waker(&self, window: WindowToken) -> Waker {
         let handle = self.clone();
         let latch = WakeLatch::default();
-        Waker::new(move || handle.request_repaint(window, &latch))
+        waker::new(move || handle.request_repaint(window, &latch))
     }
 
     /// Schedules `f` on the main thread with `&mut` the app before the next frame, and repaints

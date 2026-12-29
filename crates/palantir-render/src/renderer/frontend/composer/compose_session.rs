@@ -50,7 +50,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::parts::{
     AA_HALF_WIDTH, CurveBasis, EdgeRounding, LibmVec2, LoweredBorder, LoweredShadowGeometry,
     PlacedBox, PlacedClosed, PlacedStroke, PolylineColorSpan, RecordStore, StrokeJoints, URect,
-    corners, rect, spacing, text,
+    corners, display, rect, spacing, text,
 };
 use palantir_core::widget::domain::EPS;
 use palantir_core::{Corners, Rect, Span, TranslateScale};
@@ -217,7 +217,7 @@ impl PaintSink for ComposeSession<'_> {
     }
 
     fn mesh(&mut self, p: DrawMeshPayload, spin: Option<Spin>) {
-        let viewport_physical = self.out.display.physical;
+        let viewport_physical = self.out.display.physical_size();
         // `draw_mesh` already gated empty meshes. Inflate by 0.5 physical px like polyline's AA
         // fringe: overlap-test false negatives reorder paint. Mesh skips snapping, so it cannot
         // use `scaled_rect`.
@@ -285,7 +285,7 @@ impl PaintSink for ComposeSession<'_> {
                 let urect = geometry::urect_from_physical(
                     reach.min,
                     reach.max(),
-                    self.out.display.physical,
+                    self.out.display.physical_size(),
                 );
                 (Some(spin), urect)
             }
@@ -432,7 +432,7 @@ impl PaintSink for ComposeSession<'_> {
         let lowering = self.lowering();
         let physical_rect = lowering
             .transform
-            .physical_rect(t.rect, self.out.display.edge_rounding());
+            .physical_rect(t.rect, display::edge_rounding(&self.out.display));
         let spin = spin.map(|spin| lowering.snapped_spin(spin, t.rect.min, physical_rect.min));
         // What the glyphs can reach: ink from the placed origin at true size, padded by the
         // scale-step fraction and the raster's pixel grid like `inflate_text_damage`. Covered,
@@ -454,7 +454,7 @@ impl PaintSink for ComposeSession<'_> {
             reach
         };
         let unclipped =
-            geometry::urect_from_physical(reach.min, reach.max(), self.out.display.physical);
+            geometry::urect_from_physical(reach.min, reach.max(), self.out.display.physical_size());
         // `bounds` feeds the batch's bounds, the backend's per-line y-cull and, where an edge cuts
         // the run, the clip of its glyphs' quads.
         let Some(bounds) = self.ordering().admit(Lane::Text, unclipped) else {
@@ -500,7 +500,7 @@ impl ComposeSession<'_> {
     /// where nothing was cut, which keeps the common unclipped view on its exact path: an
     /// intersection's `(min + size) - min` is not exact in general.
     fn seen(&self, whole: Rect) -> Option<Rect> {
-        let surface = self.out.display.physical;
+        let surface = self.out.display.physical_size();
         let mut clipped = whole.clamp_to(Rect::new(0.0, 0.0, surface.x as f32, surface.y as f32));
         if let Some(scissor) = self.composer.clip.scissor() {
             clipped = clipped.clamp_to(scissor.into());
@@ -821,8 +821,8 @@ impl ComposeSession<'_> {
         let physical = shape.rect.physical;
         let covers_viewport = physical.min.x <= EPS
             && physical.min.y <= EPS
-            && physical.max().x >= self.out.display.physical.as_vec2().x - EPS
-            && physical.max().y >= self.out.display.physical.as_vec2().y - EPS;
+            && physical.max().x >= self.out.display.physical_size().as_vec2().x - EPS
+            && physical.max().y >= self.out.display.physical_size().as_vec2().y - EPS;
         if !covers_viewport
             || self.composer.clip.top().is_some()
             || !p.is_solid_box()
@@ -874,6 +874,8 @@ impl ComposeSession<'_> {
             row.source = BackdropSource::Hidden;
         }
         self.out.discard_scene();
-        self.composer.order.start_frame(self.out.display.physical);
+        self.composer
+            .order
+            .start_frame(self.out.display.physical_size());
     }
 }

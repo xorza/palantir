@@ -7,6 +7,7 @@ use crate::text::hard_lines::hard_lines;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::run_placement::RunPlacement;
+use crate::text::shaper::ShaperParts;
 use std::ops;
 
 /// `cursor_xy(...).x` on the mono fallback: each ASCII byte is `font_size * 0.5` wide, independent
@@ -361,7 +362,7 @@ fn every_paragraph_separator_ends_a_line() {
         ("a\u{b}b\u{c}c", 3),
     ] {
         let rows = |wrap: TextWrap, max_width: Option<f32>| {
-            let probe = m.layout(&TextRun {
+            let probe = ShaperParts::of(&m).layout(&TextRun {
                 text,
                 font,
                 wrap,
@@ -459,8 +460,11 @@ fn a_truncated_run_hits_inside_its_kept_prefix() {
     let m = TextShaper::new();
     let text = "ééééé";
     let font = ui_shape(16.0).font;
-    let width = m.layout(&TextRun::new("é…", font)).size().w;
-    let probe = m.layout(&TextRun {
+    let width = ShaperParts::of(&m)
+        .layout(&TextRun::new("é…", font))
+        .size()
+        .w;
+    let probe = ShaperParts::of(&m).layout(&TextRun {
         text,
         font,
         wrap: TextWrap::Ellipsis,
@@ -499,11 +503,15 @@ fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
         max_width: Some(120.0),
     };
     // One probe at a time: each holds the shaper's borrow.
-    let shown = m.layout(&run).buffer_for_test().unwrap().lines[0]
+    let shown = ShaperParts::of(&m)
+        .layout(&run)
+        .buffer_for_test()
+        .unwrap()
+        .lines[0]
         .text()
         .to_owned();
     // The cut shaped on its own: the same glyphs at the same advances.
-    let cut_end = m
+    let cut_end = ShaperParts::of(&m)
         .layout(&TextRun::new(&shown, font))
         .caret(TextPos::downstream(shown.len()))
         .x;
@@ -516,7 +524,7 @@ fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
         "premise: the cut dropped bytes"
     );
 
-    let probe = m.layout(&run);
+    let probe = ShaperParts::of(&m).layout(&run);
     assert_eq!(
         probe.caret(TextPos::downstream(line_end)).x,
         cut_end,
@@ -561,7 +569,11 @@ fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
         align: Align::LEFT,
         max_width: Some(120.0),
     };
-    let shown = m.layout(&run).buffer_for_test().unwrap().lines[0]
+    let shown = ShaperParts::of(&m)
+        .layout(&run)
+        .buffer_for_test()
+        .unwrap()
+        .lines[0]
         .text()
         .to_owned();
     let kept_end = &text[text.len() - ".onnx".len()..];
@@ -569,11 +581,11 @@ fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
         shown.len() < text.len() && shown.ends_with(kept_end),
         "premise: the cut keeps the extension, {shown:?}"
     );
-    let cut_end = m
+    let cut_end = ShaperParts::of(&m)
         .layout(&TextRun::new(&shown, font))
         .caret(TextPos::downstream(shown.len()))
         .x;
-    let probe = m.layout(&run);
+    let probe = ShaperParts::of(&m).layout(&run);
     assert_eq!(
         probe.caret(TextPos::downstream(text.len())).x,
         cut_end,
@@ -654,11 +666,11 @@ fn the_lines_of_an_unbounded_run_align_against_the_widest() {
         max_width: None,
     };
     for wrap in [TextWrap::SingleLine, TextWrap::Wrap] {
-        let left = m.layout(&run(wrap, Align::LEFT)).size();
+        let left = ShaperParts::of(&m).layout(&run(wrap, Align::LEFT)).size();
         // Three lines of 19.203125 are 57.609375, in whole pixels.
         assert_eq!(left.h, 58.0, "{wrap:?}");
         for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
-            let probe = m.layout(&run(wrap, align));
+            let probe = ShaperParts::of(&m).layout(&run(wrap, align));
             assert_eq!(probe.size(), left, "{wrap:?} {align:?}");
             let [wide_end, tail, tail_end] =
                 [11, 13, 17].map(|byte| probe.caret(TextPos::downstream(byte)).x);
@@ -680,7 +692,7 @@ fn unbounded_hebrew_lines_share_their_right_edge() {
     let m = TextShaper::new();
     m.load_font(HEBREW).expect("the Hebrew test face loads");
     // Two bytes a letter: the second line's two letters are bytes 11..15.
-    let probe = m.layout(&TextRun {
+    let probe = ShaperParts::of(&m).layout(&TextRun {
         text: "\u{5d0}\u{5d1}\u{5d2}\u{5d3}\u{5d4}\n\u{5d5}\u{5d6}",
         font: ui_shape(16.0).font,
         wrap: TextWrap::SingleLine,

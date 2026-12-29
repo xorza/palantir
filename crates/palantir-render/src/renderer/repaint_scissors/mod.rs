@@ -146,7 +146,7 @@ impl<'a> IntoIterator for &'a PartialScissors {
 fn logical_rect_to_physical_scissor(r: Rect, display: &Display) -> Option<URect> {
     let scaled = EdgeRounding::WholePixels.scale(r, display.scale_factor());
     let padded = scaled.inflated(AA_PADDING_PX as f32);
-    let physical = display.physical;
+    let physical = display.physical_size();
     URect::covering(padded).intersect(URect::new(0, 0, physical.x, physical.y))
 }
 

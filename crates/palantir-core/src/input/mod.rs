@@ -1153,7 +1153,7 @@ impl Input {
     /// `id`'s response, where the arranged frame holds it, which the reading pass resolved at
     /// `resolved_at` ([`Cascade::endpoint_at`](crate::cascade::Cascade::endpoint_at)). `disabled`
     /// is the arranged frame's, which the reader settles
-    /// ([`Response::settle_disabled`](crate::Response::settle_disabled)) by what it knows of this
+    /// (`Response::settle_disabled`) by what it knows of this
     /// one.
     pub fn response(&self, id: WidgetId, resolved_at: usize) -> Response {
         let at = self.arranged.cascade.endpoint_at(id, resolved_at);

@@ -9,6 +9,7 @@ use glam::UVec2;
 use crate::animation::tests::support::{self, AnimationUi, SLOT};
 use palantir_core::internals::Ui;
 use palantir_core::parts::reduction;
+use palantir_core::suite_internals::look_plan;
 use palantir_core::widget::{Selection, Widget};
 use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,
@@ -246,7 +247,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
             let plan = theme
                 .button
                 .plan(&response, Selection::Unselected, theme.text);
-            let want = plan.target.clone();
+            let want = look_plan::target(&plan).clone();
             let look = leaf.wear(ui, plan);
             leaf.record(ui, Some(&look.chrome), |_| {});
             (look, want)

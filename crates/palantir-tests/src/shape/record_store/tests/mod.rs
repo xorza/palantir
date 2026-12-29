@@ -3,7 +3,7 @@ mod lowering;
 use glam::{UVec2, Vec2};
 use palantir_core::internals::{PolylineColors, RecordedGradients};
 use palantir_core::parts::{FillAxis, FillKind, RecordStore, RecordedGradient};
-use palantir_core::suite_internals::{content_hash, panic_probe};
+use palantir_core::suite_internals::{content_hash, interned_str, panic_probe};
 use palantir_core::{ColorRamp, Interpolation, RgbaF32, Spread};
 use palantir_host::Harness;
 
@@ -119,8 +119,11 @@ fn gradient_interner_dedups_at_every_table_width() {
 fn a_stale_handle_is_rejected_by_both_paths_in_every_build() {
     let mut store = RecordStore::default();
     let stale = store.text.intern("last frame");
-    assert_eq!(store.text.record(stale).span, stale.span);
-    assert_eq!(store.text.intern(stale).span, stale.span);
+    assert_eq!(store.text.record(stale).span, interned_str::span(stale));
+    assert_eq!(
+        interned_str::span(store.text.intern(stale)),
+        interned_str::span(stale)
+    );
 
     store.clear();
     let fresh = store.text.intern("this frame");
@@ -133,7 +136,7 @@ fn a_stale_handle_is_rejected_by_both_paths_in_every_build() {
         || store.text.intern(stale),
     );
     // The pass's own handle still resolves, so the epoch drives the rejection.
-    assert_eq!(store.text.record(fresh).span, fresh.span);
+    assert_eq!(store.text.record(fresh).span, interned_str::span(fresh));
 
     // Through `Ui` the panic names the app's own line.
     let mut h = Harness::builder(UVec2::new(100, 100)).build();

@@ -85,7 +85,7 @@ use crate::gpu::resource::upload_staging::UploadStaging;
 use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
 use crate::gpu::surface::capture::{Capture, CaptureBlit, CaptureSource, ChannelOrder};
 use crate::gpu::surface::damage_canvas::DamageCanvas;
-use crate::gpu::surface::render_target::RenderTarget;
+use crate::gpu::surface::render_target::{self, RenderTarget};
 use crate::gpu::texel::TargetFormat;
 use crate::gpu::wgpu_backend::atlases::Atlases;
 use crate::gpu::wgpu_backend::backend_resources::BackendResources;
@@ -347,7 +347,7 @@ impl WgpuBackend {
         stream.mark_painted(route);
         let frame = self.frames.advance(stream.owner());
         self.atlases.pool.advance_to(frame);
-        let format = target.format();
+        let format = render_target::format(target);
         // One encoder: the belt's copies must land before the passes that read them.
         let mut encoder = self
             .gpu
@@ -378,7 +378,7 @@ impl WgpuBackend {
             stream.ensure_canvas(
                 &self.gpu,
                 target.texture().format(),
-                DamageCanvas::class(rect, target.size()),
+                DamageCanvas::class(rect, render_target::size(target)),
                 frame,
             );
         }
@@ -504,7 +504,7 @@ impl WgpuBackend {
                     && self.backdrops.breaks().is_empty()
                     && self.gpu.pass_traffic() == PassTraffic::WholeTarget =>
             {
-                DamageCanvas::rect(rects.bounds(), target.size())
+                DamageCanvas::rect(rects.bounds(), render_target::size(target))
                     .map(|rect| CanvasCut { rect, rects })
             }
             _ => None,
@@ -577,7 +577,7 @@ impl WgpuBackend {
         } else {
             self.debug.clear_outlines();
         }
-        let viewport = buffer.display.physical.as_vec2();
+        let viewport = buffer.display.physical_size().as_vec2();
         self.programs.quad.upload(
             &mut ctx,
             &buffer.quads,
@@ -729,7 +729,7 @@ impl WgpuBackend {
         let backbuffer = stream
             .backbuffer()
             .expect("a skip follows a frame painted through the backbuffer");
-        let blit = self.blit.get(target.format().get());
+        let blit = self.blit.get(render_target::format(target).get());
         let mut encoder = self
             .gpu
             .device

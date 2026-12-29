@@ -128,7 +128,7 @@ pub mod widget_id {
 /// The calls the main pass of `window` recorded on its last painted frame, after the
 /// recorder's elision: what a change to batching moves.
 pub fn main_pass_counts(window: &Window) -> PassCounts {
-    window.gpu_pass_stats().pass_counts
+    window.gpu_pass_stats().sample.pass_counts
 }
 
 /// Device pixel ratio of the bench surface.

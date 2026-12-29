@@ -3,6 +3,7 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash;
 use crate::internals::panic_probe;
 use crate::primitives::text::recorded_text::RecordedText;
+use crate::text::shaper::ShaperParts;
 
 #[test]
 fn cache_key_discriminates_every_shaping_axis() {
@@ -428,7 +429,7 @@ fn a_reuse_row_is_verified_against_the_bytes() {
     let mut text = TextSystem::cosmic();
     let s = slot(WidgetId::from_hash("forged"));
     let face = shape(14.0).leading(18.0);
-    let keys = text.shaper().family_keys();
+    let keys = ShaperParts::of(text.shaper()).family_keys();
     let first = face.unbounded_request_in(&keys, "short");
     text.begin_run();
     let short = text.natural(s, first, TextWrap::Wrap);
@@ -456,7 +457,7 @@ fn a_reuse_row_answers_one_text_a_run() {
     let mut text = TextSystem::cosmic();
     let s = slot(WidgetId::from_hash("forged"));
     let face = shape(14.0).leading(18.0);
-    let keys = text.shaper().family_keys();
+    let keys = ShaperParts::of(text.shaper()).family_keys();
     let first = face.unbounded_request_in(&keys, "short");
     text.begin_run();
     let _ = text.natural(s, first, TextWrap::Wrap);

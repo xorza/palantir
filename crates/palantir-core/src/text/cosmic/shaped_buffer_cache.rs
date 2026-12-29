@@ -59,7 +59,7 @@ pub(super) struct ShapedBufferCache {
     shapes: ShapeStore,
     /// The frame clock every text cache in the crate ages against, advanced by
     /// [`Self::tick_frame`]. Downstream caches read it through
-    /// [`TextShaper::frame`](crate::text::shaper::TextShaper) instead of counting, so
+    /// [`ShaperParts::frame`](crate::text::shaper::ShaperParts::frame) instead of counting, so
     /// [`RENDERED_RUN_KEEP_FRAMES`] can state an ordering against them.
     ///
     /// It can jump or stall, as record advances it while the backend sweeps on submit: fine for

@@ -37,7 +37,7 @@ fn display_change_forces_full_repaint() {
         }),
     ];
     for (label, mutated) in cases {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         let mut build = |ui: &mut Ui| {
             one_frame(ui, BLUE);
         };
@@ -135,7 +135,7 @@ fn small_damage_with_surface_change_forces_full_repaint() {
 /// repaint would never apply.
 #[test]
 fn stable_surface_does_not_short_circuit() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |ui: &mut Ui, color: RgbaF32| {
         one_frame(ui, color);
     };
@@ -162,7 +162,7 @@ fn stable_surface_does_not_short_circuit() {
 /// partial frame only pre-fills scissors, so a new color escalates once.
 #[test]
 fn a_new_clear_color_forces_full_damage() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| one_frame(ui, BLUE));
     assert!(
         rig.frame(|ui| one_frame(ui, BLUE)).is_none(),
@@ -188,7 +188,7 @@ fn a_new_clear_color_forces_full_damage() {
 
 #[test]
 fn invalid_prior_output_forces_full_damage() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| one_frame(ui, BLUE));
 
     let next = rig.frame_without_baseline(|ui| one_frame(ui, RED));
@@ -200,7 +200,7 @@ fn invalid_prior_output_forces_full_damage() {
 
 #[test]
 fn valid_skip_preserves_incremental_damage_baseline() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let first = rig.frame_without_baseline(|ui| one_frame(ui, BLUE));
     assert!(matches!(first, Some(Damage::Full)));
     let skip = rig.frame(|ui| one_frame(ui, BLUE));

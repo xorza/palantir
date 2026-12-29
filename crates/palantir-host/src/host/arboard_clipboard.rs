@@ -56,7 +56,7 @@ impl SystemClipboard for ArboardClipboard {
             Content::Image(image) => self.0.set_image(arboard::ImageData {
                 width: image.size().x as usize,
                 height: image.size().y as usize,
-                bytes: Cow::Borrowed(&image.pixels),
+                bytes: Cow::Borrowed(image.as_srgba8()),
             }),
         };
         Ok(written?)

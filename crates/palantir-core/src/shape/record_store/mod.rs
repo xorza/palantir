@@ -19,7 +19,7 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::effect::effect_registry::EffectRegistry;
-use crate::image_registry::image_handle::ImageHandle;
+use crate::image_registry::image_handle::{ImageHandle, ImageToken};
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::fill_axis::FillAxis;
 use crate::primitives::brush::fill_kind::FillKind;
@@ -356,9 +356,9 @@ impl RecordStore {
         Some(ClosedPaint::Image {
             tint: RgbaF16::of(tint),
             source: ImageSource::Texture {
-                id: handle.id(),
+                id: ImageToken::of(handle).id(),
                 size: handle.size(),
-                generation: handle.generation(),
+                generation: ImageToken::of(handle).generation(),
             },
             placement,
             min_filter,
@@ -457,8 +457,8 @@ impl RecordStore {
         h.pod_slice(params);
         // Each image by its id and generation, so an update repaints as an image's does.
         for image in images.iter().flatten() {
-            h.write_u64(image.id().0);
-            h.write_u32(image.generation());
+            h.write_u64(ImageToken::of(image).id().0);
+            h.write_u32(ImageToken::of(image).generation());
         }
         match read {
             RecordedRead::Color { outside: None } => {}
@@ -599,7 +599,7 @@ impl RecordStore {
     ) -> Span {
         let start = self.effect_images.len();
         self.effect_images
-            .extend(images.into_iter().map(ImageHandle::id));
+            .extend(images.into_iter().map(|image| ImageToken::of(image).id()));
         Span::new(start as u32, (self.effect_images.len() - start) as u32)
     }
 

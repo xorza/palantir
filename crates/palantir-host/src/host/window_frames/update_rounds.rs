@@ -5,7 +5,7 @@ use std::fmt;
 use std::mem;
 
 use crate::host::window_frames::screenshot_lane::ScreenshotLane;
-use palantir_core::parts::{Answer, Ask, Command, Dispatcher, ScreenshotId, tracy};
+use palantir_core::parts::{Answer, Ask, Command, Dispatcher, ScreenshotId, commands, tracy};
 use palantir_core::{App, Commands, Screenshot, ScreenshotError, Window};
 
 /// How many times a frame runs [`App::update`], each past the first over what the commands of the one
@@ -78,7 +78,7 @@ impl<A: 'static> UpdateRounds<A> {
             )]
             app.update(window, list.drain(..), &mut self.commands);
             dispatcher.actions = list;
-            skips &= self.commands.take_skip();
+            skips &= commands::take_skip(&mut self.commands);
             skips &= !self.carry_out(window, dispatcher, lane);
             if dispatcher.actions.is_empty() {
                 break;
@@ -100,11 +100,11 @@ impl<A: 'static> UpdateRounds<A> {
         lane: &mut ScreenshotLane,
     ) -> bool {
         let mut any = false;
-        while let Some(command) = self.commands.next_command() {
+        while let Some(command) = commands::next_command(&mut self.commands) {
             any = true;
             match command {
                 Command::Ask => {
-                    let ask = self.commands.next_ask();
+                    let ask = commands::next_ask(&mut self.commands);
                     self.run_ask(window, &mut dispatcher.actions, lane, ask);
                 }
                 command => dispatcher.run_command(window, command),

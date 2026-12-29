@@ -22,6 +22,7 @@ use crate::host::host_device::HostDevice;
 use crate::host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
 use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
+use palantir_core::parts::assets;
 use palantir_core::{
     App, Assets, ColorScheme, FontScope, FrameReport, InputDelta, InputEvent, Reductions,
     SystemScale, UiCommands, Window, WindowCommand, WindowToken,
@@ -93,7 +94,7 @@ impl OffscreenHost {
 impl<A: 'static> OffscreenHost<A> {
     /// What the host's windows load through.
     pub fn assets(&self) -> Assets {
-        Assets::new(self.window.cpu.resources.clone())
+        assets::new(self.window.cpu.resources.clone())
     }
 
     /// The window as its last frame left it.

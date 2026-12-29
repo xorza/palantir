@@ -131,14 +131,14 @@ impl DeviceRequirements {
             limits,
         })
     }
+}
 
-    /// Whether a device already in hand can run Palantir, for hosts built on a caller-supplied
-    /// device: a device requested with lower limits than the pipelines consume fails here, not in
-    /// wgpu's validation of the first pipeline.
-    #[doc(hidden)]
-    pub fn met_by(device: &wgpu::Device) -> Result<(), DeviceRequirementsError> {
-        Self::against(device.features(), &device.limits(), wgpu::Features::empty()).map(drop)
-    }
+/// Whether a device already in hand can run Palantir, for hosts built on a caller-supplied
+/// device: a device requested with lower limits than the pipelines consume fails here, not in
+/// wgpu's validation of the first pipeline.
+pub fn met_by(device: &wgpu::Device) -> Result<(), DeviceRequirementsError> {
+    DeviceRequirements::against(device.features(), &device.limits(), wgpu::Features::empty())
+        .map(drop)
 }
 
 #[cfg(test)]

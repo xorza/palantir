@@ -8,10 +8,11 @@ fn the_two_spaces_divide_by_different_factors() {
     for (label, display, product, logical, system_logical) in [
         (
             "2× at 125%",
-            Display {
+            DisplayFacts {
                 user_scale: UserScale::new(1.25).unwrap(),
-                ..Display::from_physical(surface, 2.0)
-            },
+                ..Display::from_physical(surface, 2.0).facts
+            }
+            .display(),
             2.5,
             Size::new(400.0, 240.0),
             Size::new(500.0, 300.0),
@@ -34,7 +35,7 @@ fn the_two_spaces_divide_by_different_factors() {
         );
     }
     assert_eq!(
-        Display::from_physical(surface, 2.0).user_scale,
+        Display::from_physical(surface, 2.0).user_scale(),
         UserScale::ONE
     );
 }
@@ -48,50 +49,56 @@ fn raster_eq_compares_every_raster_axis_and_only_those() {
         ("same", base, true),
         (
             "physical",
-            Display {
+            DisplayFacts {
                 physical: UVec2::new(801, 600),
-                ..base
-            },
+                ..base.facts
+            }
+            .display(),
             false,
         ),
         (
             "system scale",
-            Display {
+            DisplayFacts {
                 system_scale: SystemScale::ONE,
-                ..base
-            },
+                ..base.facts
+            }
+            .display(),
             false,
         ),
         (
             "user scale",
-            Display {
+            DisplayFacts {
                 user_scale: UserScale::new(1.25).unwrap(),
-                ..base
-            },
+                ..base.facts
+            }
+            .display(),
             false,
         ),
         (
             "pixel snap",
-            Display {
+            DisplayFacts {
                 pixel_snap: false,
-                ..base
-            },
+                ..base.facts
+            }
+            .display(),
             false,
         ),
         (
             "same product",
-            Display {
+            DisplayFacts {
                 user_scale: UserScale::new(2.0).unwrap(),
-                ..Display::from_physical(UVec2::new(800, 600), 1.0)
-            },
+                ..Display::from_physical(UVec2::new(800, 600), 1.0).facts
+            }
+            .display(),
             false,
         ),
         (
             "refresh",
-            Display {
+            DisplayFacts {
                 refresh_millihertz: NonZeroU32::new(60_000),
-                ..base
-            },
+                ..base.facts
+            }
+            .display(),
             true,
         ),
     ] {
@@ -106,12 +113,12 @@ fn from_physical_checks_its_scale() {
     use crate::internals::panic_probe;
 
     assert_eq!(
-        Display::from_physical(UVec2::ONE, 2.0).system_scale.get(),
+        Display::from_physical(UVec2::ONE, 2.0).system_scale().get(),
         2.0
     );
     assert_eq!(
         Display::from_physical(UVec2::ONE, SystemScale::MIN)
-            .system_scale
+            .system_scale()
             .get(),
         SystemScale::MIN
     );
@@ -140,10 +147,11 @@ fn a_translation_lands_on_whole_physical_px_where_the_display_snaps() {
         ("1×", at(1.0), Vec2::new(2.5, -2.5), Vec2::new(3.0, -3.0)),
         (
             "unsnapped",
-            Display {
+            DisplayFacts {
                 pixel_snap: false,
-                ..at(2.0)
-            },
+                ..at(2.0).facts
+            }
+            .display(),
             Vec2::new(0.3, -0.3),
             Vec2::new(0.3, -0.3),
         ),

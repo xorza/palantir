@@ -7,7 +7,7 @@ use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::{Plane, Ui};
-use palantir_core::parts::{Damage, RenderPlan};
+use palantir_core::parts::{Damage, DisplayFacts, RenderPlan};
 use palantir_core::suite_internals::Under;
 use palantir_core::{
     Chrome, ColorScheme, Configure, Display, PointerButton, Preference, Rect, RgbaF32,
@@ -60,10 +60,11 @@ fn display_logical_rect_scales() {
     let d = Display::from_physical(UVec2::new(800, 600), 2.0);
     assert_eq!(d.logical_rect(), Rect::new(0.0, 0.0, 400.0, 300.0));
 
-    let zoomed = Display {
+    let zoomed = DisplayFacts {
         user_scale: UserScale::new(2.0).unwrap(),
-        ..d
-    };
+        ..*DisplayFacts::of(&d)
+    }
+    .display();
     assert_eq!(zoomed.logical_rect(), Rect::new(0.0, 0.0, 200.0, 150.0));
 }
 
@@ -211,7 +212,7 @@ fn settings_said_at_every_record_show_from_the_first_frame() {
             settings,
             record: |ui: &mut Ui| {
                 seen.borrow_mut()
-                    .push((ui.display().user_scale, ui.color_scheme()));
+                    .push((ui.display().user_scale(), ui.color_scheme()));
             },
         };
         for frame in 1..=2 {

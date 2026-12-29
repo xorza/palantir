@@ -46,6 +46,7 @@ mod tests {
     use crate::text::font_family::FontFamily;
     use crate::text::font_scan::FontScan;
     use crate::text::font_scope::FontScope;
+    use crate::text::shaper::ShaperParts;
 
     /// The scan hands back a usable shaper with bundled families resolvable (the contract
     /// `WinitRuntime::new` depends on). `Bundled`, so the case reads no disk and holds on every
@@ -55,7 +56,7 @@ mod tests {
         let shaper = FontScan::start(&Worker::new("test-worker"), FontScope::Bundled).join();
         assert!(shaper.has_font(FontFamily::SANS));
         assert!(shaper.has_font(FontFamily::MONO));
-        assert_eq!(shaper.font_epoch(), 0);
+        assert_eq!(ShaperParts::of(&shaper).font_epoch(), 0);
         assert_eq!(
             shaper.font_families(),
             [FontFamily::SANS, FontFamily::MONO],

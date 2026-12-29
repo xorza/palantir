@@ -227,11 +227,9 @@ fn probe(ui: &mut Ui, scene: &mut Scene) {
         MenuSeparator::new().show(ui);
         MenuItem::new("Paste").show(ui);
     });
-    let hovered = Response {
-        rect: Some(Rect::new(40.0, 40.0, 40.0, 24.0)),
-        pointer_over: true,
-        ..Response::idle(WidgetId::from_hash("probe-tip-trigger"))
-    };
+    let mut hovered = Response::idle(WidgetId::from_hash("probe-tip-trigger"));
+    hovered.rect = Some(Rect::new(40.0, 40.0, 40.0, 24.0));
+    hovered.pointer_over = true;
     Tooltip::on(&hovered, "tip").delay(Duration::ZERO).show(ui);
     Popup::new()
         .id(WidgetId::from_hash("probe-popup"))

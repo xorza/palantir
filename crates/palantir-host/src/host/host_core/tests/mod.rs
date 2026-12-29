@@ -15,8 +15,8 @@ use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{Damage, FrameProcessing, URect};
-use palantir_core::suite_internals::{ONE_COLOR, Under};
+use palantir_core::parts::{Damage, FrameProcessing, URect, assets};
+use palantir_core::suite_internals::{ONE_COLOR, Under, image_handle};
 use palantir_core::{
     Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, IconPaint, IconSet,
     IconTable, Image, ImagePaint, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape,
@@ -585,7 +585,7 @@ impl Pair {
             )
         });
         Self {
-            assets: Assets::new(core.cpu.resources.clone()),
+            assets: assets::new(core.cpu.resources.clone()),
             core,
             windows,
             targets,
@@ -687,7 +687,9 @@ fn an_updated_image_changes_in_a_window_that_only_blinks() {
         "a caret's step"
     );
     assert_eq!(far(&pair), SrgbaU8::hex(0xff_0000));
-    pair.frame(0, half, &mut |_| image.update(&solid(0x00_00ff)).unwrap());
+    pair.frame(0, half, &mut |_| {
+        image_handle::update(&image, &solid(0x00_00ff)).unwrap();
+    });
     pair.frame(1, half * 2, &mut field);
     assert_eq!(far(&pair), SrgbaU8::hex(0x00_00ff));
 }

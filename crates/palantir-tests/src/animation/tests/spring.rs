@@ -4,7 +4,7 @@
 use crate::animation::tests::support::{self, Release, SLOT};
 use palantir_core::internals::{AnimationClock, AnimationMapTyped, AnimationMotion, Spring};
 use palantir_core::parts::{Libm, PassStamp};
-use palantir_core::suite_internals::assert_close;
+use palantir_core::suite_internals::{animation_spec, assert_close};
 use palantir_core::widget::Animatable;
 use palantir_core::{AnimationKey, AnimationRequest, AnimationSpec, Easing, RgbaF32};
 
@@ -24,7 +24,7 @@ fn validated_springs_remain_finite_and_settle() {
     let dts = [0.1, 1.0 / 60.0, 0.0042, 0.033];
 
     for (label, spec, expected) in cases {
-        let AnimationMotion::Spring(spring) = spec.motion else {
+        let AnimationMotion::Spring(spring) = animation_spec::motion(spec) else {
             unreachable!("every case is a spring");
         };
         let release = Release {

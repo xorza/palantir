@@ -37,7 +37,7 @@ pub(super) const fn color_scheme(scheme: ColorScheme) -> window::Theme {
 }
 
 pub(super) fn icon(icon: &Image) -> Icon {
-    Icon::from_rgba(icon.pixels.clone(), icon.size.x, icon.size.y)
+    Icon::from_rgba(icon.as_srgba8().to_vec(), icon.size().x, icon.size().y)
         .expect("validated Image rejected by winit")
 }
 

@@ -36,26 +36,6 @@ impl<'a> TextGlyphs<'a> {
         Self { cosmic }
     }
 
-    /// Resolve one run's glyphs at `placement`, restoring an evicted shaped buffer.
-    /// Returns whether any line was y-culled; a partial extraction must not become
-    /// a renderer cache template.
-    #[doc(hidden)]
-    pub fn extract_glyphs(
-        &mut self,
-        request: TextShapeRequest<'_>,
-        placement: RunPlacement,
-        out: &mut Vec<PlacedGlyph>,
-    ) -> bool {
-        self.cosmic.extract_glyphs(request, placement, out)
-    }
-
-    /// Mark the buffer under `key` painted, where one is resident, for a run that paints from its
-    /// encoded template alone.
-    #[doc(hidden)]
-    pub fn keep(&mut self, key: TextShapeKey) {
-        self.cosmic.keep(key);
-    }
-
     /// Lays `line.text` out without wrapping at `line.raster_factor`, rewriting `out` with a
     /// [`PlacedGlyph`] apiece. Positions are relative to the line's origin (left edge, top of the
     /// line box), so a run laid out once can be placed every frame. Cosmic bins each glyph's own
@@ -90,7 +70,7 @@ impl<'a> TextGlyphs<'a> {
             scale: raster_factor,
             bounds: None,
         };
-        self.extract_glyphs(request, placement, out);
+        extract_glyphs(self, request, placement, out);
     }
 
     /// How far `text` reaches in `font`, in logical pixels, without laying it out. A run's
@@ -116,21 +96,38 @@ impl<'a> TextGlyphs<'a> {
     /// edge. Uncached here (the caller's atlas is the cache); the pixels borrow the lease's scratch,
     /// so copy them before the next glyph.
     pub fn rasterize(&mut self, glyph: GlyphRasterKey) -> Option<RasterImage<'_>> {
-        match self.rasterize_within(glyph, RasterEdgeMax::FOREIGN) {
+        match rasterize_within(self, glyph, RasterEdgeMax::FOREIGN) {
             RasterOutcome::Image(image) => Some(image),
             RasterOutcome::Nothing | RasterOutcome::Oversized(_) => None,
         }
     }
+}
 
-    /// [`Self::rasterize`] for an atlas whose pages hold `edge_max`, which fills no larger one.
-    #[doc(hidden)]
-    pub fn rasterize_within(
-        &mut self,
-        glyph: GlyphRasterKey,
-        edge_max: RasterEdgeMax,
-    ) -> RasterOutcome<'_> {
-        self.cosmic.rasterize_glyph(glyph, edge_max)
-    }
+/// Resolve one run's glyphs at `placement`, restoring an evicted shaped buffer.
+/// Returns whether any line was y-culled; a partial extraction must not become
+/// a renderer cache template.
+pub fn extract_glyphs(
+    glyphs: &mut TextGlyphs<'_>,
+    request: TextShapeRequest<'_>,
+    placement: RunPlacement,
+    out: &mut Vec<PlacedGlyph>,
+) -> bool {
+    glyphs.cosmic.extract_glyphs(request, placement, out)
+}
+
+/// Mark the buffer under `key` painted, where one is resident, for a run that paints from its
+/// encoded template alone.
+pub fn keep(glyphs: &mut TextGlyphs<'_>, key: TextShapeKey) {
+    glyphs.cosmic.keep(key);
+}
+
+/// [`TextGlyphs::rasterize`] for an atlas whose pages hold `edge_max`, which fills no larger one.
+pub fn rasterize_within<'a>(
+    glyphs: &'a mut TextGlyphs<'_>,
+    glyph: GlyphRasterKey,
+    edge_max: RasterEdgeMax,
+) -> RasterOutcome<'a> {
+    glyphs.cosmic.rasterize_glyph(glyph, edge_max)
 }
 
 #[cfg(test)]

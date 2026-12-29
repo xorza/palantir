@@ -18,7 +18,7 @@ fn resize_and_set_system_scale_move_the_surface_between_frames() {
         FramePaint::Full
     );
     assert_eq!(harness.paint.target_key().physical, bigger);
-    assert_eq!(harness.ui().display().physical, bigger);
+    assert_eq!(harness.ui().display().physical_size(), bigger);
 
     // A DPI move changes `physical` and `system_scale` together.
     assert_eq!(harness.frame(support::button).paint, FramePaint::Skip);
@@ -30,9 +30,9 @@ fn resize_and_set_system_scale_move_the_surface_between_frames() {
             .paint,
         FramePaint::Full,
     );
-    assert_eq!(harness.ui().display().physical, bigger * 2);
+    assert_eq!(harness.ui().display().physical_size(), bigger * 2);
     assert_eq!(
-        harness.ui().display().system_scale,
+        harness.ui().display().system_scale(),
         SystemScale::new(2.0).unwrap()
     );
     assert_eq!(
@@ -68,7 +68,7 @@ fn scale_makes_the_surface_physical_and_positions_logical() {
         .build();
     let display = harness.ui().display();
 
-    assert_eq!(display.physical, SURFACE);
+    assert_eq!(display.physical_size(), SURFACE);
     assert_eq!(display.scale_factor(), 2.0);
     assert_eq!(display.logical_size().w, 100.0);
     assert_eq!(display.logical_size().h, 60.0);

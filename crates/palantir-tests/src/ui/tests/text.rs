@@ -9,7 +9,7 @@ use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::{Plane, Ui, domain};
 use palantir_core::parts::{
     Clipboard, EffectRegistry, FrameProcessing, ImageRegistry, RENDERED_RUN_KEEP_FRAMES,
-    ShapeRecord, UiResources,
+    ShapeRecord, ShaperParts, UiResources,
 };
 use palantir_core::suite_internals::{INTER, MONO, panic_probe};
 use palantir_core::widget::Widget;
@@ -289,7 +289,7 @@ fn paint_only_frames_advance_the_shared_text_clock() {
 
     let first = ui.frame(|ui| blinking_text(ui, "paint-only clock"));
     assert_eq!(first.repaint_at, Some(HALF));
-    let recorded = shaper.frame();
+    let recorded = ShaperParts::of(&shaper).frame();
 
     let mut at = HALF;
     for step in 1..=3u32 {
@@ -302,7 +302,7 @@ fn paint_only_frames_advance_the_shared_text_clock() {
             "step {step}: fixture must produce a paint-only frame",
         );
         assert_eq!(
-            shaper.frame(),
+            ShaperParts::of(&shaper).frame(),
             recorded + u64::from(step),
             "step {step}: a painted frame must advance the shared text clock",
         );
@@ -610,7 +610,7 @@ fn interning_per_pass_records_the_expected_bytes() {
 #[test]
 fn the_text_clock_ticks_once_per_host_frame() {
     let shared = UiResources::isolated_mono();
-    let clock = || shared.text().frame();
+    let clock = || ShaperParts::of(shared.text()).frame();
     let mut a = support::ui_with_shared(&shared);
     let mut b = support::ui_with_shared(&shared);
     let start = clock();
@@ -736,7 +736,7 @@ fn every_window_keys_a_family_in_its_shapers_table() {
     let mut second = window();
     second.frame(record([beta, alpha]));
 
-    let keys = shaper.family_keys();
+    let keys = ShaperParts::of(&shaper).family_keys();
     let (alpha_key, beta_key) = (keys.key(alpha), keys.key(beta));
     assert_ne!(alpha_key, beta_key);
     for (h, want) in [

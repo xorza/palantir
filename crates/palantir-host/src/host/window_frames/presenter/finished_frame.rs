@@ -1,8 +1,8 @@
 //! [`FinishedFrame`]: a recorded frame as the presenter reads it.
 
-use palantir_core::parts::{DirtyBackdrops, EffectRegistry, GpuViews};
+use palantir_core::parts::{DirtyBackdrops, EffectRegistry, GpuSample, GpuViews};
 use palantir_core::widget::Recorder;
-use palantir_core::{DebugOverlayConfig, GpuPassStats, RgbaF32};
+use palantir_core::{DebugOverlayConfig, RgbaF32};
 use palantir_render::parts::FrameScene;
 
 /// The frame as the [`Presenter`](crate::host::window_frames::presenter::Presenter) reads it: nothing
@@ -22,7 +22,7 @@ pub(crate) struct FinishedFrame<'a> {
 #[derive(Debug)]
 pub(crate) struct PresentParts<'a> {
     pub(crate) frame: FinishedFrame<'a>,
-    pub(super) stats: &'a mut GpuPassStats,
+    pub(super) stats: &'a mut GpuSample,
 }
 
 impl<'a> PresentParts<'a> {
@@ -42,7 +42,7 @@ impl<'a> PresentParts<'a> {
                 effects: window.resources.effects(),
                 gpu_views: &window.memory.gpu_views,
             },
-            stats: &mut window.gpu_pass_stats,
+            stats: GpuSample::of_mut(&mut window.gpu_pass_stats),
         }
     }
 }

@@ -5,13 +5,13 @@ use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::run::TextRun;
-use crate::text::shaper::TextShaper;
+use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::text::text_pos::TextPos;
 use crate::text::wrap::TextWrap;
 use glam::Vec2;
 
 /// The probe surface against the mono shaper's exact metric (8 px per glyph at 16 px), through
-/// `TextShaper::layout`, which `Ui::probe_text` calls.
+/// `ShaperParts::layout`, which `Ui::probe_text` calls.
 #[test]
 fn probing_a_run_maps_bytes_and_positions_both_ways() {
     fn run(text: &str, max_width: Option<f32>) -> TextRun<'_> {
@@ -34,7 +34,7 @@ fn probing_a_run_maps_bytes_and_positions_both_ways() {
     let shaper = TextShaper::test_mono();
 
     {
-        let probe = shaper.layout(&run("hello", None));
+        let probe = ShaperParts::of(&shaper).layout(&run("hello", None));
         assert_eq!(probe.size().w, 5.0 * EM, "run width is 5 mono glyphs");
 
         for byte in 0..=5 {
@@ -80,7 +80,10 @@ fn probing_a_run_maps_bytes_and_positions_both_ways() {
     }
 
     // A `SingleLine` run keeps its unbounded shape when given a width (`TextWrap::line_fit`).
-    let bounded = shaper.layout(&run("hello", Some(16.0))).size().w;
+    let bounded = ShaperParts::of(&shaper)
+        .layout(&run("hello", Some(16.0)))
+        .size()
+        .w;
     assert_eq!(bounded, 5.0 * EM, "a width is inert on SingleLine");
 }
 
@@ -102,10 +105,14 @@ fn a_wrapping_run_binds_its_width_and_a_single_line_run_does_not() {
         max_width,
     };
 
-    let single = shaper.layout(&run(TextWrap::SingleLine, Some(40.0))).size();
+    let single = ShaperParts::of(&shaper)
+        .layout(&run(TextWrap::SingleLine, Some(40.0)))
+        .size();
     assert_eq!(single.w, 88.0);
 
-    let wrapped = shaper.layout(&run(TextWrap::Wrap, Some(40.0))).size();
+    let wrapped = ShaperParts::of(&shaper)
+        .layout(&run(TextWrap::Wrap, Some(40.0)))
+        .size();
     assert!(
         wrapped.w <= 40.0,
         "a wrapping run fits its bound, got {}",
@@ -119,9 +126,13 @@ fn a_wrapping_run_binds_its_width_and_a_single_line_run_does_not() {
     );
 
     // A non-finite `max_width` (a public field filled from caller arithmetic) binds nothing.
-    let unbounded = shaper.layout(&run(TextWrap::Wrap, None)).size();
+    let unbounded = ShaperParts::of(&shaper)
+        .layout(&run(TextWrap::Wrap, None))
+        .size();
     for width in [f32::INFINITY, f32::NAN] {
-        let got = shaper.layout(&run(TextWrap::Wrap, Some(width))).size();
+        let got = ShaperParts::of(&shaper)
+            .layout(&run(TextWrap::Wrap, Some(width)))
+            .size();
         assert_eq!(
             got, unbounded,
             "a {width} width must leave the run unbounded"
@@ -148,7 +159,10 @@ fn an_unusable_face_probes_to_nothing() {
         max_width: None,
     };
 
-    assert_eq!(shaper.layout(&run(16.0, 20.0)).size().w, 5.0 * 8.0);
+    assert_eq!(
+        ShaperParts::of(&shaper).layout(&run(16.0, 20.0)).size().w,
+        5.0 * 8.0
+    );
     for (size, line_height, label) in [
         (0.0, 20.0, "zero size"),
         (f32::NAN, 20.0, "NaN size"),
@@ -156,7 +170,7 @@ fn an_unusable_face_probes_to_nothing() {
         (16.0, 0.0, "zero leading"),
         (16.0, f32::NAN, "NaN leading"),
     ] {
-        let probe = shaper.layout(&run(size, line_height));
+        let probe = ShaperParts::of(&shaper).layout(&run(size, line_height));
         assert_eq!(probe.size(), Size::ZERO, "{label} must measure nothing");
         assert_eq!(
             probe.caret(TextPos::downstream(3)).x,
@@ -180,8 +194,14 @@ fn a_run_builds_from_its_text_and_font() {
         align: Align::LEFT,
         max_width: None,
     };
-    assert_eq!(shaper.layout(&new).size(), Size::new(40.0, 20.0));
-    assert_eq!(shaper.layout(&fields).size(), Size::new(40.0, 20.0));
+    assert_eq!(
+        ShaperParts::of(&shaper).layout(&new).size(),
+        Size::new(40.0, 20.0)
+    );
+    assert_eq!(
+        ShaperParts::of(&shaper).layout(&fields).size(),
+        Size::new(40.0, 20.0)
+    );
 
     let own = |run: TextRun<'_>| (run.wrap, run.align, run.max_width);
     let (wrap, align) = (TextWrap::SingleLine, Align::LEFT);

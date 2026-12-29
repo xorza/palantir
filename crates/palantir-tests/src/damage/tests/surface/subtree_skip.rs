@@ -13,7 +13,7 @@ use palantir_widgets::{Block, Panel, Popup};
 /// covered by every "unchanged → no damage" test; this guards that the jump *fires*.
 #[test]
 fn stable_painting_subtree_triggers_skip_jump() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     // A painting parent wrapping painting children: root and children land in `prev` with matching
     // snapshots on the second frame, so the root's Occupied-equal arm sees a span > 1 and the skip
     // counter increments.
@@ -60,7 +60,7 @@ fn stable_painting_subtree_triggers_skip_jump() {
 /// sees it as absent, and (c) add no curr rect.
 #[test]
 fn paints_to_non_paints_transition_evicts_and_clears() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let with_chrome = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -104,7 +104,7 @@ fn paints_to_non_paints_transition_evicts_and_clears() {
 /// is that the filter stays `Partial`: no full-surface rect lands in `region`.
 #[test]
 fn popup_barrier_does_not_force_full_repaint() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let anchor = Vec2::new(40.0, 40.0);
     // Frame 1: popup open. Eater (full-surface) + body (small).
     rig.frame(|ui| {
@@ -146,7 +146,7 @@ fn popup_barrier_does_not_force_full_repaint() {
 /// pre-pass, and force the next paint to `Full` through the dropped-frame recovery path.
 #[test]
 fn click_on_empty_bg_does_not_force_full() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))

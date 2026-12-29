@@ -5,7 +5,7 @@ use std::mem;
 use crate::host::window_frames::schedule::FramePlan;
 use palantir_core::parts::{
     Arranged, CascadeEngine, CascadeKey, CascadeSource, Damage, DamageEngine, DamageInput,
-    DirtyBackdrops, Forest, LayoutEngine, UiResources, WidgetIdSet, tracy,
+    DirtyBackdrops, Forest, LayoutEngine, ShaperParts, UiResources, WidgetIdSet, tracy,
 };
 use palantir_core::{Display, TextShaper};
 
@@ -45,15 +45,15 @@ impl Engines {
     /// Open the frame of what every window of the host shares: advance the text clock when this
     /// window frames again on the reading it last framed at, and move the images on to it. A window
     /// frames at most once per host frame, so framing again on the same reading proves a host frame
-    /// passed; no host can forget the tick (see [`TextShaper::tick_frame`]). Every frame reaches here,
+    /// passed; no host can forget the tick ([`ShaperParts::tick_frame`]). Every frame reaches here,
     /// a paint-only one included.
     pub(super) fn open_frame(&mut self, resources: &UiResources) {
         let text = resources.text();
-        if self.text_frame == Some(text.frame()) {
-            text.tick_frame();
+        if self.text_frame == Some(ShaperParts::of(text).frame()) {
+            ShaperParts::of(text).tick_frame();
         }
-        self.text_frame = Some(text.frame());
-        resources.images().open_frame(text.frame());
+        self.text_frame = Some(ShaperParts::of(text).frame());
+        resources.images().open_frame(ShaperParts::of(text).frame());
     }
 
     /// Measure, arrange and cascade what a pass recorded into `out`. Stale cache entries cannot match

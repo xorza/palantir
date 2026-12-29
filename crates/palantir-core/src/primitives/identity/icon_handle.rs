@@ -11,8 +11,7 @@ use crate::primitives::identity::icon_ref::IconRef;
 /// [`IconSet::by_name`](crate::IconSet::by_name); consumed by [`IconPaint`](crate::IconPaint).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconHandle {
-    #[doc(hidden)]
-    pub icon: IconRef,
+    pub(crate) icon: IconRef,
     /// The artwork's viewBox extent in logical px. Read-only: the shape hash omits it because one
     /// `(set, icon)` pair has one value, so a writable field could move the painted rect unseen.
     view_box: Size,

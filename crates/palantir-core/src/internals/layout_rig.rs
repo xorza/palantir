@@ -30,7 +30,7 @@ use crate::shape::record_store::Resolve;
 use crate::shape::sealed::DrawWith as _;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::shaped_text::ShapedText;
-use crate::text::shaper::TextShaper;
+use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::text::wrap::TextWrap;
 use crate::widget_core::widget::Widget;
 use bytemuck::Pod;
@@ -74,7 +74,7 @@ impl LayoutRig {
 
     fn over(shaper: TextShaper) -> Self {
         Self {
-            forest: Forest::new(shaper.family_keys()),
+            forest: Forest::new(ShaperParts::of(&shaper).family_keys()),
             engine: LayoutEngine::new(shaper),
             layout: Layout::default(),
             effects: EffectRegistry::default(),

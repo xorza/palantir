@@ -17,7 +17,7 @@ use glam::{UVec2, Vec2};
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::suite_internals::{ONE_COLOR, TWO_COLORS};
+use palantir_core::suite_internals::{ONE_COLOR, TWO_COLORS, image_handle};
 use palantir_core::{
     App, Assets, Chrome, ClipMode, Commands, Configure, Corners, FontScope, Frame, FramePaint,
     GpuFrameCtx, GpuInitCtx, GpuPaint, Gradient, IconPaint, IconSet, IconTable, Image, ImageHandle,
@@ -113,7 +113,7 @@ impl App for Scene {
     fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {
         if !self.handle.is_resident() {
             self.refills += 1;
-            self.handle.update(&self.image).unwrap();
+            image_handle::update(&self.handle, &self.image).unwrap();
         }
     }
 
@@ -249,7 +249,7 @@ fn assert_paints_as_fresh(
     assert_eq!(scene.refills, refills + 1);
     let view = scene.view.borrow();
     assert_eq!(view.inits, inits + 1);
-    assert_eq!(view.device.as_ref(), Some(&device.device));
+    assert_eq!(view.device.as_ref(), Some(device.device()));
 }
 
 /// Startup and a recovery are one flow: a host attached again to the device it holds paints what
@@ -444,14 +444,14 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     );
     assert_eq!(host.assets().max_image_dimension().unwrap().get(), 2048);
     assert_eq!(
-        wide_handle.update(&wide),
+        image_handle::update(&wide_handle, &wide),
         Err(ImageSizeError {
-            size: wide.size,
+            size: wide.size(),
             max_dimension: 2048,
         })
     );
     assert!(!wide_handle.is_resident());
-    fits_handle.update(&fits).unwrap();
+    image_handle::update(&fits_handle, &fits).unwrap();
     assert!(fits_handle.is_resident());
     assert_eq!(host.gpu_image_cache_len(), 1);
     assert!(host.assets().load_image(&wide).is_err());

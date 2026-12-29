@@ -143,27 +143,33 @@ impl PassCounts {
 /// clone is a snapshot.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GpuPassStats {
-    /// [`Self::last_pass`].
-    #[doc(hidden)]
+    pub(crate) sample: GpuSample,
+}
+
+/// What the backend fills a window's [`GpuPassStats`] with.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GpuSample {
+    /// [`GpuPassStats::last_pass`].
     pub pass: Option<Duration>,
-    /// [`Self::last_kind`], by the kind's discriminant.
-    #[doc(hidden)]
+    /// [`GpuPassStats::last_kind`], by the kind's discriminant.
     pub kinds: [Option<Duration>; BatchKind::ALL.len()],
-    /// [`Self::last_pipeline_stats`].
-    #[doc(hidden)]
+    /// [`GpuPassStats::last_pipeline_stats`].
     pub stats: Option<PipelineStats>,
-    /// [`Self::last_copy_out`].
-    #[doc(hidden)]
+    /// [`GpuPassStats::last_copy_out`].
     pub copy_out: Option<Duration>,
     /// The backdrop captures and blurs of the last frame that painted.
-    #[doc(hidden)]
     pub backdrops: BackdropTimes,
-    /// [`Self::last_main_pass_cpu`].
-    #[doc(hidden)]
+    /// [`GpuPassStats::last_main_pass_cpu`].
     pub main_pass_cpu: Option<Duration>,
     /// The calls the last frame's main pass recorded; zero before the first frame that painted.
-    #[doc(hidden)]
     pub pass_counts: PassCounts,
+}
+
+impl GpuSample {
+    #[inline]
+    pub const fn of_mut(stats: &mut GpuPassStats) -> &mut Self {
+        &mut stats.sample
+    }
 }
 
 impl GpuPassStats {
@@ -171,7 +177,7 @@ impl GpuPassStats {
     /// whose backdrops capture, the main pass breaks at each, and the duration spans the captures
     /// and blurs between.
     pub const fn last_pass(&self) -> Option<Duration> {
-        self.pass
+        self.sample.pass
     }
 
     /// Per-category duration; `None` without `TIMESTAMP_QUERY_INSIDE_PASSES` or if the category did
@@ -179,27 +185,38 @@ impl GpuPassStats {
     /// count in no category, and a frame of more breaks or changes of category than its timestamps
     /// hold publishes none.
     pub const fn last_kind(&self, kind: BatchKind) -> Option<Duration> {
-        self.kinds[kind as usize]
+        self.sample.kinds[kind as usize]
     }
 
     /// Pipeline-statistics counters around the main pass, summed over the passes it breaks into at
     /// backdrops; `None` without `PIPELINE_STATISTICS_QUERY`, or when the last frame broke it into
     /// more than 16 passes.
     pub const fn last_pipeline_stats(&self) -> Option<PipelineStats> {
-        self.stats
+        self.sample.stats
     }
 
     /// Backbuffer-to-target copy after the main pass in the last frame that painted; `None` if it
     /// copied nothing or `TIMESTAMP_QUERY_INSIDE_ENCODERS` is unavailable.
     pub const fn last_copy_out(&self) -> Option<Duration> {
-        self.copy_out
+        self.sample.copy_out
     }
 
     /// Host CPU time the last frame spent recording the main render pass, summed over the passes it
     /// breaks into at backdrops, without the captures and blurs between; no adapter feature gates
     /// it, and it scales with draw-step count, not pixels.
     pub const fn last_main_pass_cpu(&self) -> Option<Duration> {
-        self.main_pass_cpu
+        self.sample.main_pass_cpu
+    }
+}
+
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::diagnostics::gpu_pass_stats::{GpuPassStats, GpuSample};
+
+    impl GpuSample {
+        pub const fn of(stats: &GpuPassStats) -> &Self {
+            &stats.sample
+        }
     }
 }
 

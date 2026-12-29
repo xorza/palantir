@@ -87,7 +87,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
         "the union can cross the surface even though no paint row does",
     );
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| {
         // `Panel::transform` applies to the body, so the chrome lands wholly off a 200×200 surface.
         Panel::canvas()
@@ -127,7 +127,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
 /// old position, a content change lands its rect, and removal clears its pixels.
 #[test]
 fn offscreen_node_scrolling_into_view_is_covered_and_stays_sound() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     // "c" starts at x = 200, exactly off-surface (edge-touching rects don't intersect).
     let build = |dx: f32, c_fill: Option<RgbaF32>, ui: &mut Ui| {
         Panel::hstack()

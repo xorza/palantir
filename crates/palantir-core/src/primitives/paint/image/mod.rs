@@ -25,10 +25,8 @@ use std::num::NonZeroU32;
 /// it for [`Assets::update_image`](crate::Assets::update_image).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
-    #[doc(hidden)]
-    pub size: UVec2,
-    #[doc(hidden)]
-    pub pixels: Vec<u8>,
+    pub(crate) size: UVec2,
+    pub(crate) pixels: Vec<u8>,
 }
 
 impl Image {

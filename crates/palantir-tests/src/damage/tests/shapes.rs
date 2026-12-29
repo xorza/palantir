@@ -16,7 +16,7 @@ use palantir_widgets::{Block, Button, Panel};
 /// stays out of `dirty`/`region`.
 #[test]
 fn first_frame_marks_every_painting_node_dirty() {
-    let mut rig = Rig::cold(DISPLAY.physical);
+    let mut rig = Rig::cold(DISPLAY.physical_size());
     rig.frame(|ui| {
         one_frame(ui, BLUE);
     });
@@ -33,7 +33,7 @@ fn first_frame_marks_every_painting_node_dirty() {
 /// Re-recording identical authoring gives zero dirty nodes and no damage rect.
 #[test]
 fn unchanged_authoring_produces_no_damage() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |ui: &mut Ui| {
         one_frame(ui, BLUE);
     };
@@ -48,7 +48,7 @@ fn unchanged_authoring_produces_no_damage() {
 /// An authoring change on one leaf dirties just that leaf; the unchanged parent stays clean.
 #[test]
 fn fill_change_marks_only_the_changed_leaf() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| {
         one_frame(ui, BLUE);
     });
@@ -71,7 +71,7 @@ fn fill_change_marks_only_the_changed_leaf() {
 /// A sibling reflow shifts downstream rects, so neighbors are dirty by rect comparison.
 #[test]
 fn sibling_reflow_marks_downstream_neighbor_dirty() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |a_size: f32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -108,7 +108,7 @@ fn sibling_reflow_marks_downstream_neighbor_dirty() {
 /// A widget that disappears contributes its previous rect to damage.
 #[test]
 fn removed_widget_contributes_prev_rect_to_damage() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -139,7 +139,7 @@ fn removed_widget_contributes_prev_rect_to_damage() {
 /// An added widget contributes its current rect and lands in the dirty list.
 #[test]
 fn added_widget_contributes_current_rect_to_damage() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -287,7 +287,7 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
         // The swept square's scale-step slack, and a pixel of the raster's grid at scale 1.
         (Kind::Text, 2.0 * r * 0.0025 + RASTER_SLACK_PX),
     ] {
-        let mut rig = Rig::cold(DISPLAY.physical);
+        let mut rig = Rig::cold(DISPLAY.physical_size());
         rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
@@ -465,7 +465,7 @@ fn a_shape_that_changes_inside_its_box_repaints_it() {
                         .show(ui, |ui| draw(ui, kind, points));
                 });
         };
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         rig.frame(|ui| record(ui, &before));
         let was: Vec<Rect> = rig
             .h
@@ -492,7 +492,7 @@ fn a_shape_that_changes_inside_its_box_repaints_it() {
 #[test]
 fn node_snapshot_decomposition_matches_cascade() {
     use palantir_core::Shape;
-    let mut rig = Rig::cold(DISPLAY.physical);
+    let mut rig = Rig::cold(DISPLAY.physical_size());
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("multi"))
@@ -598,7 +598,7 @@ fn node_snapshot_decomposition_matches_cascade() {
 fn per_shape_damage_only_pushes_changed_shapes() {
     use palantir_core::Shape;
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |moving_y: f32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
@@ -680,7 +680,7 @@ fn per_shape_damage_only_pushes_changed_shapes() {
 /// A chrome authoring change (same rect) must push the chrome rect: it is row 0 and carries its own hash via `Paint.hash`.
 #[test]
 fn chrome_authoring_change_pushes_chrome_paint_row() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |fill: RgbaF32, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("c"))
@@ -709,7 +709,7 @@ fn a_focus_ring_damages_only_its_node() {
     use palantir_widgets::Block;
 
     let [a, b] = ["a", "b"].map(WidgetId::from_hash);
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |ui: &mut Ui| {
         Panel::hstack().auto_id().gap(20.0).show(ui, |ui| {
             for id in [a, b] {
@@ -745,7 +745,7 @@ fn a_focus_ring_damages_only_its_node() {
 /// `DamageEngine::compute`'s removal tail leaves pixels unrepainted.
 #[test]
 fn chrome_only_owner_has_nonzero_paint_span() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("chrome_only"))
@@ -783,7 +783,7 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
     const FONT: f32 = 14.0;
     const ORIGIN: Vec2 = Vec2::new(10.0, 10.0);
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let leaf_id = WidgetId::from_hash("text-host");
     let build = |text: &'static str, ui: &mut Ui| {
         Panel::hstack()
@@ -864,7 +864,7 @@ fn a_text_run_damages_its_ink_past_the_block() {
 
     use palantir_core::widget::Widget;
     use palantir_core::{FontSlant, TextWrap};
-    let mut rig = Rig::of(Harness::new(DISPLAY.physical));
+    let mut rig = Rig::of(Harness::new(DISPLAY.physical_size()));
     let leaf_id = WidgetId::from_hash("text-host");
     rig.frame(|ui| {
         Panel::hstack()
@@ -932,7 +932,7 @@ fn visibility_flip_with_coincident_shape_change_damages_whole_node() {
             );
         });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| node(ui, false, BLUE));
     let damage = rig.frame(|ui| node(ui, true, RED));
     let region = Damage::expect_partial(damage);

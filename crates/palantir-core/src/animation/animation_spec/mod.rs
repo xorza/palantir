@@ -28,8 +28,7 @@ use crate::animation::spring::{SPRING_ERROR, Spring};
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnimationSpec {
-    #[doc(hidden)]
-    pub motion: AnimationMotion,
+    pub(crate) motion: AnimationMotion,
 }
 
 /// The motion model and parameters a spec was authored under; also the wire shape, so
@@ -172,6 +171,15 @@ impl<'de> Deserialize<'de> for AnimationSpec {
                 })
             }
         }
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::animation::animation_spec::{AnimationMotion, AnimationSpec};
+
+    pub const fn motion(spec: AnimationSpec) -> AnimationMotion {
+        spec.motion
     }
 }
 

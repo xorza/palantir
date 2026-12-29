@@ -15,8 +15,7 @@ use crate::primitives::text::text_epoch::TextEpoch;
 /// one `memcpy`, as the borrowed path does.
 #[derive(Clone, Copy, Debug)]
 pub struct InternedStr {
-    #[doc(hidden)]
-    pub span: Span,
+    pub(crate) span: Span,
     pub(crate) epoch: TextEpoch,
 }
 
@@ -29,5 +28,15 @@ impl InternedStr {
     #[inline]
     pub const fn is_empty(self) -> bool {
         self.span.len == 0
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::common::span::Span;
+    use crate::primitives::text::interned_str::InternedStr;
+
+    pub const fn span(text: InternedStr) -> Span {
+        text.span
     }
 }

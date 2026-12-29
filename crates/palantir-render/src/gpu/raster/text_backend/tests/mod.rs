@@ -17,7 +17,7 @@ use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
 use glam::{IVec2, UVec2, Vec2};
 use palantir_core::internals::{TextRunSlot, TextSystem};
 use palantir_core::parts::{
-    LibmVec2, RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, RgbaF16, URect,
+    LibmVec2, RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, RgbaF16, ShaperParts, URect,
 };
 use palantir_core::suite_internals::TestShape;
 use palantir_core::{ContentType, GlyphFont, Span, TextWrap, WidgetId};
@@ -474,10 +474,10 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
     // Text-free frames never call `prepare_batch`, so `starts` stays empty; both clocks must still
     // move in lockstep.
     for _ in 0..8 {
-        let before = rig.shaper.frame();
+        let before = ShaperParts::of(&rig.shaper).frame();
         rig.tick();
         assert_eq!(
-            rig.shaper.frame(),
+            ShaperParts::of(&rig.shaper).frame(),
             before + 1,
             "a text-free frame must still advance the shared clock",
         );
@@ -490,7 +490,9 @@ fn both_caches_age_on_one_clock_including_text_free_frames() {
         1,
         "premise: still inside the keep window",
     );
-    while rig.shaper.frame() <= RENDERED_RUN_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK {
+    while ShaperParts::of(&rig.shaper).frame()
+        <= RENDERED_RUN_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK
+    {
         rig.tick();
     }
     assert_eq!(
@@ -591,12 +593,12 @@ fn a_replayed_run_keeps_a_whole_window_from_its_frame() {
     let mut rig = TextRig::new();
     let runs = [rig.row("File", 16.0, Vec2::new(2.0, 2.0))];
     rig.frame(1.0, &[&runs]);
-    while rig.shaper.frame() < 5 {
+    while ShaperParts::of(&rig.shaper).frame() < 5 {
         rig.tick();
     }
     rig.frame(1.0, &[&runs]);
     let window = ENCODED_CACHE_KEEP_FRAMES + runs[0].text.key.keep_spread();
-    while rig.shaper.frame() <= 5 + window {
+    while ShaperParts::of(&rig.shaper).frame() <= 5 + window {
         rig.tick();
     }
     assert_eq!(

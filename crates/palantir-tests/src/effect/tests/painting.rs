@@ -4,6 +4,7 @@
 use crate::effect::tests::*;
 use palantir_core::ClipMode;
 use palantir_core::parts::RgbaF16;
+use palantir_core::suite_internals::image_handle;
 use palantir_host::internals::recorded_app;
 
 /// The pixel at `(x, y)` of a 160 × 40 window of ground linear `(0.2, 0.4, 0.6)`, which `paint`
@@ -1039,7 +1040,7 @@ fn an_image_lost_with_its_device_paints_nothing_until_written_again() {
     let lost = h.read_back().texel(UVec2::new(8, 8));
     assert!(stores(lost, ground), "the ground: {lost:?}");
 
-    red.update(&solid(0xff0000)).unwrap();
+    image_handle::update(&red, &solid(0xff0000)).unwrap();
     h.prime(2, paint);
     assert_eq!(
         h.read_back().texel(UVec2::new(8, 8)),
@@ -1139,7 +1140,7 @@ fn an_image_update_repaints_the_effects_that_bind_it() {
         );
     };
     h.frame(record);
-    changing.update(&solid(0x00ff00)).unwrap();
+    image_handle::update(&changing, &solid(0x00ff00)).unwrap();
     h.frames_mut().request_frame();
     let report = h.frame(record);
     assert_eq!(report.paint, FramePaint::Partial);

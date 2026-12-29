@@ -67,11 +67,9 @@ pub struct Response<E = Infallible> {
     /// The middle or wheel button's.
     pub middle: PressState,
     /// What the widget's press effect follows.
-    #[doc(hidden)]
-    pub press: PressEdge,
+    pub(crate) press: PressEdge,
     /// The type of the events the widget makes, which says which rows it takes; holds nothing.
-    #[doc(hidden)]
-    pub event: PhantomData<fn() -> E>,
+    pub(crate) event: PhantomData<fn() -> E>,
 }
 
 impl<E> Clone for Response<E> {
@@ -198,8 +196,7 @@ impl<E> Response<E> {
     /// The cascade keeps a disabled widget in the hit index, so it covers what is behind it, and
     /// the dispatch runs no row for a press on it.
     #[inline]
-    #[doc(hidden)]
-    pub const fn settle_disabled(&mut self, disabled: bool) {
+    pub(crate) const fn settle_disabled(&mut self, disabled: bool) {
         self.disabled = disabled;
         if disabled {
             self.clear_interaction();
@@ -242,7 +239,8 @@ impl<E> Response<E> {
 }
 
 #[cfg(feature = "suite-internals")]
-mod suite_internals {
+pub(crate) mod suite_internals {
+    use crate::primitives::input::interaction::press_edge::PressEdge;
     use crate::primitives::input::interaction::press_state::PressState;
     use crate::primitives::input::interaction::response::Response;
     use crate::primitives::input::pointer::PointerButton;
@@ -256,5 +254,61 @@ mod suite_internals {
                 PointerButton::Middle => self.middle,
             }
         }
+    }
+
+    pub const fn press<E>(response: &Response<E>) -> PressEdge {
+        response.press
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::primitives::geometry::rect::Rect;
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::input::interaction::press_edge::PressEdge;
+    use crate::primitives::input::interaction::press_state::PressState;
+    use crate::primitives::input::interaction::response::Response;
+    use glam::Vec2;
+
+    /// A disabled widget reports no press and no hover, which the hit index cannot produce.
+    /// Geometry stays.
+    #[test]
+    fn a_disabled_response_drops_the_interaction_half() {
+        let busy = Response {
+            rect: Some(Rect::new(1.0, 2.0, 3.0, 4.0)),
+            layout_rect: Some(Rect::new(5.0, 6.0, 7.0, 8.0)),
+            pointer_local: Some(Vec2::new(9.0, 10.0)),
+            pointer_over: true,
+            focused: true,
+            left: PressState::Held,
+            press: PressEdge::Held,
+            ..Response::idle(WidgetId::from_hash("probe"))
+        };
+
+        let mut kept = busy;
+        kept.settle_disabled(false);
+        assert!(!kept.disabled);
+        assert!(kept.is_hovered());
+        assert_eq!((kept.left, kept.press), (PressState::Held, PressEdge::Held));
+
+        let mut off = busy;
+        off.settle_disabled(true);
+        assert!(off.disabled);
+        assert!(!off.is_hovered(), "the hover goes with it");
+        assert_eq!(
+            (off.left, off.press),
+            (PressState::None, PressEdge::Idle),
+            "and the press"
+        );
+
+        assert_eq!(off.rect, busy.rect);
+        assert_eq!(off.layout_rect, busy.layout_rect);
+        assert_eq!(off.pointer_local, busy.pointer_local);
+        assert!(off.focused);
+        assert!(
+            off.pointer_over,
+            "the observation is geometry too — a tooltip explaining the \
+             disable needs it",
+        );
     }
 }

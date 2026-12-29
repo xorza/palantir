@@ -56,7 +56,7 @@ fn rows_of<'h>(rig: &'h Rig, id: &'static str) -> &'h [PaintRow] {
 fn a_toggling_shape_count_trades_two_blocks_forever() {
     const FRAMES: u32 = 200;
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |shapes: u32| move |ui: &mut Ui| canvas(ui, "canvas", shapes);
 
     // 3 shapes is 4 rows, behind the root panel's child-marker row.
@@ -101,7 +101,7 @@ fn a_toggling_shape_count_trades_two_blocks_forever() {
 /// granule of one is measured: coarser slack costs cache density in the diff's span reads.
 #[test]
 fn a_span_occupies_exactly_its_row_count() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| {
         canvas(ui, "a", 2);
         canvas(ui, "b", 7);
@@ -131,7 +131,7 @@ fn a_span_occupies_exactly_its_row_count() {
 /// happens when a widget leaves with no walking pass or ordering constraint.
 #[test]
 fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |shapes: u32| {
         move |ui: &mut Ui| {
             canvas(ui, "quiet", 3);
@@ -167,7 +167,7 @@ fn a_quiet_node_keeps_its_span_while_a_neighbor_churns() {
 /// frame's arrivals. The high-water mark is the live set plus one frame's departures.
 #[test]
 fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |which: &'static str| move |ui: &mut Ui| canvas(ui, which, 5);
 
     rig.frame(build("first"));
@@ -209,7 +209,7 @@ fn swapping_one_widget_for_another_settles_at_a_single_spare_block() {
 /// stale class heads would hand out indices into someone else's rows.
 #[test]
 fn a_forced_full_frame_resets_the_arena_without_stale_free_heads() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |shapes: u32| move |ui: &mut Ui| canvas(ui, "canvas", shapes);
 
     // Straddle the class boundary so a block is parked when the reset lands.

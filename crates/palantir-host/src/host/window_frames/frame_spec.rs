@@ -2,6 +2,7 @@
 
 use glam::UVec2;
 use palantir_core::SystemScale;
+use palantir_render::parts::render_target;
 use palantir_render::{RenderTarget, TargetFormat};
 use std::num::NonZeroU32;
 use std::time::Duration;
@@ -33,9 +34,9 @@ impl TargetKey {
     /// The key of the texture `target` names.
     pub(crate) fn of(target: RenderTarget<'_>) -> Self {
         Self {
-            physical: target.size(),
-            format: target.format(),
-            gives_copy: target.gives_copy(),
+            physical: render_target::size(target),
+            format: render_target::format(target),
+            gives_copy: render_target::gives_copy(target),
         }
     }
 }

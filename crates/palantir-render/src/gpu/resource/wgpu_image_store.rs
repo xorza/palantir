@@ -126,7 +126,7 @@ impl WgpuImageStore {
         streams.retain_mut(|stream| {
             stream.texture = None;
             stream.rows_written = 0;
-            limit.accepts(stream.image.size).is_ok()
+            limit.accepts(stream.image.size()).is_ok()
         });
         *attached = Some(AttachedStore {
             gpu: gpu.clone(),
@@ -234,13 +234,13 @@ impl RowWriter<'_> {
     fn write(&mut self, texture: &wgpu::Texture, image: &Image, rows: Range<u32>) {
         debug_assert_eq!(
             texel::size(texture),
-            image.size,
+            image.size(),
             "a write matches the texture it lands in",
         );
         self.uploads.edit(|count| *count += 1);
         // A pitch off `COPY_BYTES_PER_ROW_ALIGNMENT` is re-packed inside wgpu; padding the rows here
         // would not save that, as wgpu copies the whole into staging either way.
-        let row_bytes = image.size.x * 4;
+        let row_bytes = image.size().x * 4;
         *self.unsubmitted_bytes += u64::from(rows.end - rows.start) * u64::from(row_bytes);
         let write = |y: u32, data: &[u8]| {
             let rows = data.len() as u32 / row_bytes;
@@ -257,10 +257,10 @@ impl RowWriter<'_> {
                     bytes_per_row: Some(row_bytes),
                     rows_per_image: Some(rows),
                 },
-                texel::extent(UVec2::new(image.size.x, rows)),
+                texel::extent(UVec2::new(image.size().x, rows)),
             );
         };
-        let width = image.size.x as usize;
+        let width = image.size().x as usize;
         let texels = |rows: &Range<u32>| {
             &image.texels()[rows.start as usize * width..rows.end as usize * width]
         };
@@ -271,7 +271,7 @@ impl RowWriter<'_> {
             write(rows.start, bytemuck::cast_slice(whole));
             return;
         }
-        for rows in bands(image.size.x, rows) {
+        for rows in bands(image.size().x, rows) {
             premultiply_into(self.premultiply, texels(&rows), self.staged);
             write(rows.start, bytemuck::cast_slice(self.staged));
         }
@@ -289,7 +289,7 @@ impl AttachedStore {
     /// whose last band this is holds its texture from here on.
     fn pump(&mut self, premultiply: &[[u8; 256]; 256]) {
         while let Some(stream) = self.streams.front_mut() {
-            let size = stream.image.size;
+            let size = stream.image.size();
             let row_bytes = size.x * 4;
             let rows = (self.share.left / row_bytes).min(size.y - stream.rows_written);
             if rows == 0 {
@@ -325,7 +325,7 @@ impl ImageStore for WgpuImageStore {
     fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError> {
         let mut attached = self.attached_mut();
         // Registration checks the device it ran on; a later device can be smaller.
-        TextureLimit::from_device(attached.gpu.max_texture_dimension()).accepts(image.size)?;
+        TextureLimit::from_device(attached.gpu.max_texture_dimension()).accepts(image.size())?;
         // A write is newer than the bands still to come.
         attached.streams.retain(|stream| stream.id != id);
         let AttachedStore {
@@ -339,7 +339,7 @@ impl ImageStore for WgpuImageStore {
         } = &mut *attached;
         let entry = textures
             .entry(id)
-            .or_insert_with(|| create(gpu, binding, id, image.size, USAGE));
+            .or_insert_with(|| create(gpu, binding, id, image.size(), USAGE));
         RowWriter {
             gpu,
             premultiply: &self.premultiply,
@@ -347,7 +347,7 @@ impl ImageStore for WgpuImageStore {
             unsubmitted_bytes,
             uploads,
         }
-        .write(&entry.held.texture, image, 0..image.size.y);
+        .write(&entry.held.texture, image, 0..image.size().y);
         Ok(())
     }
 
@@ -504,7 +504,8 @@ mod tests {
     };
     use crate::gpu::test_gpu;
     use glam::UVec2;
-    use palantir_core::parts::{ImageRegistry, ImageStore, TextureId};
+    use palantir_core::parts::{ImageRegistry, ImageStore, ImageToken, TextureId};
+    use palantir_core::suite_internals::image_handle;
     use palantir_core::{Image, ImageHandle, RgbaF32, SrgbaU8};
     use std::rc::Rc;
 
@@ -551,13 +552,13 @@ mod tests {
         assert!(!store.read().contains_key(&TextureId(1)));
 
         let mut image = Image::blank(UVec2::splat(2));
-        let handle = ImageHandle::new(TextureId(1), &image, registry.clone());
+        let handle = image_handle::new(TextureId(1), &image, registry.clone());
         assert_eq!(store.resident(), 1);
         let registered = store.read()[&TextureId(1)].bind_group.clone();
         assert!(!store.read().contains_key(&TextureId(2)));
         image.texels_mut().fill(SrgbaU8::hex(0x4cd3ff));
-        handle.update(&image).unwrap();
-        assert_eq!(handle.generation(), 1);
+        image_handle::update(&handle, &image).unwrap();
+        assert_eq!(ImageToken::of(&handle).generation(), 1);
         assert_eq!(
             store.read()[&TextureId(1)].bind_group,
             registered,
@@ -570,7 +571,7 @@ mod tests {
         assert_eq!(store.resident(), 0);
         assert!(!store.read().contains_key(&TextureId(1)));
 
-        let survivor = ImageHandle::new(TextureId(2), &image, registry);
+        let survivor = image_handle::new(TextureId(2), &image, registry);
         let gpu = test_gpu::headless_test_gpu();
         store.attach(&gpu, TextureBinding::new(&gpu));
         assert_eq!(
@@ -579,12 +580,12 @@ mod tests {
             "an attach drops the textures of the old device"
         );
         assert!(!survivor.is_resident());
-        survivor.update(&image).unwrap();
+        image_handle::update(&survivor, &image).unwrap();
         assert_eq!(store.resident(), 1, "a write fills the image again");
         assert!(survivor.is_resident());
         drop(store);
-        survivor.update(&image).unwrap();
-        assert_eq!(survivor.generation(), 2);
+        image_handle::update(&survivor, &image).unwrap();
+        assert_eq!(ImageToken::of(&survivor).generation(), 2);
         assert_eq!(weak.upgrade().unwrap().resident(), 1);
         drop(survivor);
         assert!(
@@ -603,19 +604,23 @@ mod tests {
         let registry = ImageRegistry::new(Rc::clone(&store));
         let image = Image::blank(UVec2::splat(2048));
 
-        let dropped = ImageHandle::stream(TextureId(1), image.clone(), registry.clone());
+        let dropped = image_handle::stream(TextureId(1), image.clone(), registry.clone());
         assert!(store.is_streaming());
         drop(dropped);
         assert!(!store.is_streaming());
 
         store.open_frame(1);
-        let written = ImageHandle::stream(TextureId(2), image.clone(), registry);
+        let written = image_handle::stream(TextureId(2), image.clone(), registry);
         assert!(!written.is_resident());
-        written.update(&image).unwrap();
+        image_handle::update(&written, &image).unwrap();
         for frame in 2..4 {
             assert!(!store.is_streaming());
             assert!(written.is_resident());
-            assert_eq!(written.generation(), 1, "the write alone counts");
+            assert_eq!(
+                ImageToken::of(&written).generation(),
+                1,
+                "the write alone counts"
+            );
             store.open_frame(frame);
         }
         assert_eq!(store.resident(), 1);
@@ -632,7 +637,7 @@ mod tests {
         let registry = ImageRegistry::new(Rc::clone(&store));
         let written = || store.attached().streams[0].rows_written;
         let image = Image::blank(UVec2::splat(4096));
-        let _image = ImageHandle::stream(TextureId(1), image, registry);
+        let _image = image_handle::stream(TextureId(1), image, registry);
         assert_eq!(written(), 512);
         for (frame, rows) in [(1, 1024), (1, 1024), (2, 1536)] {
             store.open_frame(frame);
@@ -665,7 +670,7 @@ mod tests {
         store.open_frame(2);
         let registry = ImageRegistry::new(Rc::clone(&store));
         let streamed = Image::blank(UVec2::splat(2048));
-        let streamed = ImageHandle::stream(TextureId(2), streamed, registry);
+        let streamed = image_handle::stream(TextureId(2), streamed, registry);
         for frame in 3..5 {
             assert_eq!(store.unsubmitted_bytes(), u64::from(FRAME_SHARE_BYTES));
             assert_eq!(streamed.is_resident(), frame == 4);
@@ -685,7 +690,7 @@ mod tests {
         lost.lose();
         let [fits, wide] = [(1, 2048), (2, 4096)].map(|(id, width)| {
             let image = Image::blank(UVec2::new(width, 1));
-            ImageHandle::stream(TextureId(id), image, registry.clone())
+            image_handle::stream(TextureId(id), image, registry.clone())
         });
         assert!(!store.is_streaming(), "no frame carries it on");
 

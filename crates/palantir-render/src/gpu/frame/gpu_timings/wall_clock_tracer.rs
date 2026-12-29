@@ -2,8 +2,8 @@
 //! on the CPU clock, from its submit to the queue's work-done callback, which the bench waits for.
 
 use crate::device::gpu::Gpu;
-use palantir_core::parts::BackdropTimes;
-use palantir_core::{BatchKind, GpuPassStats};
+use palantir_core::BatchKind;
+use palantir_core::parts::{BackdropTimes, GpuSample};
 use std::array;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Release};
@@ -55,7 +55,7 @@ impl WallClockTracer {
         clippy::cast_possible_truncation,
         reason = "nanoseconds since the tracer opened fit a u64 for 584 years"
     )]
-    pub(super) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuPassStats) {
+    pub(super) fn after_submit(&mut self, gpu: &Gpu, sink: &mut GpuSample) {
         let origin = self.origin;
         if let Some(slot) = self.pending.take().map(|at| &mut self.slots[at]) {
             slot.submitted = origin.elapsed().as_nanos() as u64;
@@ -83,11 +83,12 @@ impl WallClockTracer {
 
 #[cfg(test)]
 mod tests {
+    use crate::device::gpu;
     use crate::device::gpu_wait::GpuWait;
     use crate::gpu::frame::gpu_timings::wall_clock_tracer::{PENDING, WallClockTracer};
     use crate::gpu::test_gpu::headless_test_gpu;
-    use palantir_core::parts::BackdropTimes;
-    use palantir_core::{BatchKind, GpuPassStats};
+    use palantir_core::BatchKind;
+    use palantir_core::parts::{BackdropTimes, GpuSample};
     use std::sync::atomic::Ordering::Acquire;
     use std::time::Duration;
 
@@ -98,7 +99,7 @@ mod tests {
         let test_gpu = headless_test_gpu();
         let gpu = test_gpu.handles();
         let mut tracer = WallClockTracer::new();
-        let mut sink = GpuPassStats::default();
+        let mut sink = GpuSample::default();
         sink.kinds[BatchKind::Quads as usize] = Some(Duration::from_nanos(5));
         let mut encoder = gpu
             .device
@@ -108,7 +109,7 @@ mod tests {
         tracer.after_submit(&gpu, &mut sink);
         assert_eq!(
             tracer.slots.iter().filter(|slot| slot.in_flight).count()
-                + usize::from(sink.last_pass().is_some()),
+                + usize::from(sink.pass.is_some()),
             1,
             "one frame timed"
         );
@@ -119,15 +120,15 @@ mod tests {
                 .iter()
                 .all(|slot| !slot.in_flight || slot.done.load(Acquire) != PENDING)
         };
-        assert_eq!(gpu.wait_until(&landed), GpuWait::Done);
+        assert_eq!(gpu::wait_until(&gpu, &landed), GpuWait::Done);
         tracer.after_submit(&gpu, &mut sink);
-        assert!(sink.last_pass().is_some(), "the frame published");
+        assert!(sink.pass.is_some(), "the frame published");
         assert!(
             tracer.slots.iter().all(|slot| !slot.in_flight),
             "no frame started without a finish"
         );
-        assert_eq!(sink.last_kind(BatchKind::Quads), None);
-        assert_eq!(sink.last_copy_out(), None);
+        assert_eq!(sink.kinds[BatchKind::Quads as usize], None);
+        assert_eq!(sink.copy_out, None);
         assert_eq!(sink.backdrops, BackdropTimes::default());
     }
 }

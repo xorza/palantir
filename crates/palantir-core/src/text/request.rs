@@ -178,7 +178,7 @@ pub(crate) mod suite_internals {
 
         /// This shape's width under `fit`, `None` where it has none. Takes the [`LineFit`] rather
         /// than a [`TextWrap`](crate::TextWrap), as this is a shaper-level fixture gated on a width
-        /// alone where `TextShaper::layout` gates on `(width, wrap.line_fit())`.
+        /// alone where `ShaperParts::layout` gates on `(width, wrap.line_fit())`.
         pub fn bound(self, fit: LineFit) -> Option<WrapBound> {
             self.max_width
                 .map(|width| WrapBound::new(width, self.halign, fit))

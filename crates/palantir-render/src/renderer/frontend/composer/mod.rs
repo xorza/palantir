@@ -68,7 +68,7 @@ impl Composer {
     ) -> ComposeSession<'a> {
         out.start_frame(stamp);
 
-        self.order.start_frame(stamp.display.physical);
+        self.order.start_frame(stamp.display.physical_size());
         self.clip.clear();
         self.transform.clear(stamp.display.scale_factor());
 

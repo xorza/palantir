@@ -13,10 +13,10 @@ use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::internals::Ui;
-use palantir_core::parts::Worker;
+use palantir_core::parts::{Worker, assets};
 use palantir_core::suite_internals::{ONE_COLOR, Under};
 use palantir_core::{
-    Assets, Chrome, ClipMode, Configure, DebugOverlayConfig, EffectName, EffectPaint, EffectSource,
+    Chrome, ClipMode, Configure, DebugOverlayConfig, EffectName, EffectPaint, EffectSource,
     Gradient, IconPaint, IconTable, Image, ImagePaint, Material, Mesh, MotionRole, PaintAnimation,
     Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8, Stroke, TextShaper, WindowSettings,
     WindowToken,
@@ -110,7 +110,7 @@ impl Rig {
             },
             ..WindowSettings::default()
         };
-        let mut assets = Assets::new(self.core.cpu.resources.clone());
+        let mut assets = assets::new(self.core.cpu.resources.clone());
         let icons = assets.load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).unwrap());
         let mark = icons.by_name("mark").unwrap();
         let mut texels = Image::blank(UVec2::ONE);
@@ -180,7 +180,7 @@ impl Rig {
                 return effect_over(vec4<f32>({rgb}, 1.0));
             }}"
         );
-        Assets::new(self.core.cpu.resources.clone())
+        assets::new(self.core.cpu.resources.clone())
             .load_effect(name, EffectSource::new(text).prebuild(true))
             .unwrap();
     }

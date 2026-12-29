@@ -40,8 +40,8 @@ use crate::renderer::row_table::RowTableConfig;
 use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
-    RENDERED_RUN_KEEP_FRAMES, RecordStore, RgbaF16, ShapedTextRef, TEXT_SCALE_STEP, TextShapeKey,
-    URect, wgsl,
+    RENDERED_RUN_KEEP_FRAMES, RecordStore, RgbaF16, ShapedTextRef, ShaperParts, TEXT_SCALE_STEP,
+    TextShapeKey, URect, wgsl,
 };
 use palantir_core::{Align, GlyphFont, TextRun, TextShaper, TextWrap};
 use std::hint::black_box;
@@ -114,9 +114,9 @@ impl BenchRun<'_> {
             align: Align::default(),
             max_width: None,
         };
-        let key = TextShapeKey::of_run(&run, &shaper.family_keys())
+        let key = TextShapeKey::of_run(&run, &ShaperParts::of(shaper).family_keys())
             .expect("the bench fixture names a usable face");
-        shaper.layout(&run);
+        ShaperParts::of(shaper).layout(&run);
         TextDrawRow {
             text: ShapedTextRef::new(key, &recorded),
             origin,

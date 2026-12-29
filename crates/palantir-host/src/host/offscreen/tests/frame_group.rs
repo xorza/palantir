@@ -4,7 +4,7 @@ use glam::{UVec2, Vec2};
 
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, main_pass_counts};
 use palantir_core::{Chrome, Configure, Corners, Paint, Rect, RgbaF32, Shadow, Shape, Stroke};
 use palantir_render::internals::headless_test_gpu;
 use palantir_widgets::{Block, Panel, Text};
@@ -33,7 +33,7 @@ fn the_frame_group_binds_once_a_pass() {
             );
         }),
     );
-    let counts = host.window().gpu_pass_stats().pass_counts;
+    let counts = main_pass_counts(host.window());
     assert_eq!(counts.draws, 3, "{counts:?}");
     assert_eq!(counts.pipelines, 3, "{counts:?}");
     assert_eq!(
@@ -77,7 +77,7 @@ fn shadows_and_text_share_one_atlas_group() {
             });
         }),
     );
-    let counts = host.window().gpu_pass_stats().pass_counts;
+    let counts = main_pass_counts(host.window());
     assert_eq!(
         counts.draws, 6,
         "a shadow, a fill and a run, twice: {counts:?}"

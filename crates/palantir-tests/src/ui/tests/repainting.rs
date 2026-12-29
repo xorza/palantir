@@ -13,7 +13,7 @@ use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::{
     Damage, FrameCause, FrameProcessing, RecordPass, RenderPlan, TextureLimit, UiResources,
 };
-use palantir_core::suite_internals::Under;
+use palantir_core::suite_internals::{Under, image_handle};
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, FramePaint, Gradient, Image,
     InputEvent, Key, Layer, Preference, Recording, Rect, Reduction, RgbaF32, Shape, Size, SizeSpec,
@@ -517,7 +517,10 @@ fn a_followed_frame_leads_where_it_changed_an_image() {
     };
     let driven = Some(FrameCause::Driven);
     assert_eq!(follow(&mut || ()), None);
-    assert_eq!(follow(&mut || held.update(&image).unwrap()), driven);
+    assert_eq!(
+        follow(&mut || image_handle::update(&held, &image).unwrap()),
+        driven
+    );
     assert_eq!(follow(&mut || ()), None, "the update led once");
     assert_eq!(follow(&mut || drop(spare.take())), driven);
     assert_eq!(follow(&mut || ()), None);

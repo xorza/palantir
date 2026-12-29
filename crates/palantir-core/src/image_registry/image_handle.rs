@@ -17,17 +17,37 @@ use crate::primitives::paint::image::Image;
               the texture, so the image never renders"]
 #[derive(Clone, Debug)]
 pub struct ImageHandle {
-    inner: Rc<ImageToken>,
+    parts: Rc<ImageToken>,
 }
 
+/// What every clone of an [`ImageHandle`] holds; the texture is freed as it drops.
 #[derive(Debug)]
-struct ImageToken {
+pub struct ImageToken {
     id: TextureId,
     size: UVec2,
     /// Counts updates, so the shape hash and damage move when a texture is rewritten under the
     /// same id. Shared with the store while the image streams, which counts its landing.
     generation: Rc<Cell<u32>>,
     registry: ImageRegistry,
+}
+
+impl ImageToken {
+    #[inline]
+    pub fn of(handle: &ImageHandle) -> &Self {
+        &handle.parts
+    }
+
+    /// Stable per-registration id (never `TextureId(0)`), keying the GPU texture store and damage
+    /// hash.
+    #[inline]
+    pub const fn id(&self) -> TextureId {
+        self.id
+    }
+
+    #[inline]
+    pub fn generation(&self) -> u32 {
+        self.generation.get()
+    }
 }
 
 impl Drop for ImageToken {
@@ -37,13 +57,12 @@ impl Drop for ImageToken {
 }
 
 impl ImageHandle {
-    #[doc(hidden)]
-    pub fn new(id: TextureId, image: &Image, registry: ImageRegistry) -> Self {
+    pub(crate) fn new(id: TextureId, image: &Image, registry: ImageRegistry) -> Self {
         registry
             .write(id, image)
             .expect("registration measured the image against this device's limit");
         Self {
-            inner: Rc::new(ImageToken {
+            parts: Rc::new(ImageToken {
                 id,
                 size: image.size,
                 generation: Rc::default(),
@@ -55,13 +74,12 @@ impl ImageHandle {
     /// An image whose texels land over the next frames ([`ImageStore::stream`]).
     ///
     /// [`ImageStore::stream`]: crate::image_registry::image_store::ImageStore::stream
-    #[doc(hidden)]
-    pub fn stream(id: TextureId, image: Image, registry: ImageRegistry) -> Self {
+    pub(crate) fn stream(id: TextureId, image: Image, registry: ImageRegistry) -> Self {
         let size = image.size;
         let generation = Rc::default();
         registry.stream(id, image, Rc::clone(&generation));
         Self {
-            inner: Rc::new(ImageToken {
+            parts: Rc::new(ImageToken {
                 id,
                 size,
                 generation,
@@ -70,24 +88,10 @@ impl ImageHandle {
         }
     }
 
-    /// Stable per-registration id (never `TextureId(0)`), keying the GPU texture store and damage
-    /// hash.
-    #[inline]
-    #[doc(hidden)]
-    pub fn id(&self) -> TextureId {
-        self.inner.id
-    }
-
     /// Pixel size.
     #[inline]
     pub fn size(&self) -> UVec2 {
-        self.inner.size
-    }
-
-    #[inline]
-    #[doc(hidden)]
-    pub fn generation(&self) -> u32 {
-        self.inner.generation.get()
+        self.parts.size
     }
 
     /// Overwrites the texture with `image`'s texels and repaints every shape drawing it, keeping
@@ -106,17 +110,16 @@ impl ImageHandle {
     /// Panics unless `image` is the registered size (a 2×3 and 3×2 image have equal byte counts,
     /// so wgpu would accept the write and scramble the rows).
     #[track_caller]
-    #[doc(hidden)]
-    pub fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
+    pub(crate) fn update(&self, image: &Image) -> Result<(), ImageSizeError> {
         assert_eq!(
-            image.size, self.inner.size,
+            image.size, self.parts.size,
             "an image update must match the registered size",
         );
-        self.inner.registry.write(self.inner.id, image)?;
-        self.inner
+        self.parts.registry.write(self.parts.id, image)?;
+        self.parts
             .generation
-            .set(self.inner.generation.get().wrapping_add(1));
-        self.inner.registry.move_epoch();
+            .set(self.parts.generation.get().wrapping_add(1));
+        self.parts.registry.move_epoch();
         Ok(())
     }
 
@@ -126,14 +129,36 @@ impl ImageHandle {
     /// [streams](crate::Assets::stream_image) reads `false` until its last band lands, and one the
     /// device was lost under lands on the next. Always `true` for a recorder with no device.
     pub fn is_resident(&self) -> bool {
-        self.inner.registry.holds(self.inner.id)
+        self.parts.registry.holds(self.parts.id)
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::image_registry::ImageRegistry;
+    use crate::image_registry::error::ImageSizeError;
+    use crate::image_registry::image_handle::ImageHandle;
+    use crate::primitives::identity::texture_id::TextureId;
+    use crate::primitives::paint::image::Image;
+
+    pub fn new(id: TextureId, image: &Image, registry: ImageRegistry) -> ImageHandle {
+        ImageHandle::new(id, image, registry)
+    }
+
+    pub fn stream(id: TextureId, image: Image, registry: ImageRegistry) -> ImageHandle {
+        ImageHandle::stream(id, image, registry)
+    }
+
+    /// [`Assets::update_image`](crate::Assets::update_image), for a scene that holds no assets.
+    pub fn update(handle: &ImageHandle, image: &Image) -> Result<(), ImageSizeError> {
+        handle.update(image)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::image_registry::ImageRegistry;
-    use crate::image_registry::image_handle::ImageHandle;
+    use crate::image_registry::image_handle::{ImageHandle, ImageToken};
     use crate::primitives::identity::texture_id::TextureId;
     use crate::primitives::paint::image::Image;
     use glam::UVec2;
@@ -143,11 +168,11 @@ mod tests {
         let image = Image::blank(UVec2::ONE);
         let handle = ImageHandle::new(TextureId(1), &image, ImageRegistry::default());
         let clone = handle.clone();
-        assert_eq!(handle.generation(), 0);
+        assert_eq!(ImageToken::of(&handle).generation(), 0);
         handle.update(&image).unwrap();
-        assert_eq!(clone.generation(), 1);
+        assert_eq!(ImageToken::of(&clone).generation(), 1);
         clone.update(&image).unwrap();
-        assert_eq!(handle.generation(), 2);
+        assert_eq!(ImageToken::of(&handle).generation(), 2);
         assert!(
             handle.is_resident(),
             "a recorder with no device holds every image"

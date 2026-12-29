@@ -1,4 +1,4 @@
-use crate::device::gpu::FilledBuffer;
+use crate::device::gpu::{self, FilledBuffer};
 use crate::device::gpu_wait::GpuWait;
 use crate::gpu::resource::map_state::MapState;
 use crate::gpu::test_gpu::isolated_headless_test_gpu;
@@ -32,7 +32,7 @@ fn a_lost_device_reads_lost_and_reports_nothing() {
     assert!(gpu.is_lost());
     invalid_buffer(&gpu.device);
     gpu.wait();
-    gpu.poll();
+    gpu::poll(&gpu);
     assert_eq!(gpu.handles().wait_for(submit), GpuWait::DeviceLost);
 }
 
@@ -95,7 +95,7 @@ fn wait_until_waits_for_a_map_another_thread_runs() {
             let polling = Arc::clone(&polling);
             threads::spawn("test-poller", move || {
                 while polling.load(Ordering::Acquire) {
-                    gpu.poll();
+                    gpu::poll(&gpu);
                     thread::yield_now();
                 }
             })
@@ -110,7 +110,7 @@ fn wait_until_waits_for_a_map_another_thread_runs() {
     for round in 0..ROUNDS {
         let bytes = round.to_le_bytes();
         gpu.queue.write_buffer(&buffer, 0, &bytes);
-        gpu.poll();
+        gpu::poll(&gpu);
         let mapped = Arc::new(AtomicBool::new(false));
         let landed = Arc::clone(&mapped);
         buffer
@@ -120,7 +120,7 @@ fn wait_until_waits_for_a_map_another_thread_runs() {
                 landed.store(result.is_ok(), Ordering::Release);
             });
         assert_eq!(
-            gpu.wait_until(&|| mapped.load(Ordering::Acquire)),
+            gpu::wait_until(&gpu, &|| mapped.load(Ordering::Acquire)),
             GpuWait::Done,
             "round {round}"
         );
@@ -147,7 +147,7 @@ fn a_filled_buffer_holds_its_bytes_and_a_lost_device_returns_one_unfilled() {
     let healthy = gpu.create_filled_buffer(spec, &[&[1, 2, 3, 4, 5, 6], &[], &[7, 8, 9]]);
     let map = MapState::new();
     map.map_read(&healthy);
-    assert_eq!(gpu.wait_until(&|| !map.is_pending()), GpuWait::Done);
+    assert_eq!(gpu::wait_until(&gpu, &|| !map.is_pending()), GpuWait::Done);
     assert!(map.is_mapped());
     assert_eq!(
         &*healthy.slice(..).get_mapped_range().unwrap(),

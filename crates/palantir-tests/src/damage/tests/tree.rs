@@ -38,7 +38,7 @@ fn removing_canvas_child_does_not_redamage_sibling_shapes() {
             });
     };
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| canvas(ui, 2));
     rig.frame(|ui| canvas(ui, 1));
 
@@ -79,7 +79,7 @@ fn reordering_nodes_does_not_damage_unchanged_leaves() {
 
     let a = ("a", (10.0, 10.0));
     let b = ("b", (120.0, 120.0));
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| canvas(ui, [a, b]));
     rig.frame(|ui| canvas(ui, [b, a]));
 
@@ -136,7 +136,7 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
     let arrangements: [(&str, Record<'_>); 2] =
         [("canvas children", &canvas), ("layer roots", &roots)];
     for (label, record) in arrangements {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         rig.frame(|ui| record(ui, [a, b, c]));
         rig.frame(|ui| record(ui, [b, c, a]));
 
@@ -188,7 +188,7 @@ fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
 
     let a = ("a", 40.0);
     let b = ("b", 44.0);
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| canvas(ui, [a, b]));
     rig.frame(|ui| canvas(ui, [b, a]));
 
@@ -222,7 +222,7 @@ fn reordering_a_stack_is_damaged_by_the_position_diff() {
 
     let a = ("a", BLUE);
     let b = ("b", RED);
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| stack(ui, [a, b])); // a in the top slot, b below
     rig.frame(|ui| stack(ui, [b, a])); // swapped
 
@@ -274,7 +274,7 @@ fn shape_crossing_child_boundary_is_redamaged() {
             });
     };
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(over);
     rig.frame(under);
 
@@ -310,7 +310,7 @@ fn overlapping_direct_shape_swap_is_redamaged() {
                 line(ui, second);
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| canvas(ui, BLUE, RED));
     rig.frame(|ui| canvas(ui, RED, BLUE));
 
@@ -352,7 +352,7 @@ fn inserting_a_child_does_not_redamage_unmoved_later_shapes() {
                 );
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| canvas(ui, false));
     rig.frame(|ui| canvas(ui, true));
 
@@ -391,7 +391,7 @@ fn rekeying_a_child_damages_only_the_child() {
                 );
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| canvas(ui, "k1"));
     rig.frame(|ui| canvas(ui, "k2"));
 
@@ -412,7 +412,7 @@ fn rekeying_a_child_damages_only_the_child() {
 fn shape_removed_from_middle_evicts_trailing_ordinals() {
     use palantir_core::Shape;
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let build = |include_middle: bool, ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("canvas"))
@@ -476,7 +476,7 @@ fn shape_removed_from_middle_evicts_trailing_ordinals() {
 fn shape_added_in_middle_damages_only_new() {
     use palantir_core::Shape;
 
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     let red_rect = Rect::new(0.0, 0.0, 20.0, 20.0);
     let green_rect = Rect::new(60.0, 0.0, 20.0, 20.0);
     let blue_rect = Rect::new(120.0, 0.0, 20.0, 20.0);
@@ -577,7 +577,7 @@ fn reparent_fixture(ui: &mut Ui, under_b: bool, hidden: bool) {
 fn reparent_at_same_rect_damages_moved_subtree() {
     const LEAF_PROBE: Rect = Rect::new(10.0, 10.0, 2.0, 2.0);
     let build = |ui: &mut Ui, under_b: bool| reparent_fixture(ui, under_b, false);
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| build(ui, false));
     let damage = rig.frame(|ui| build(ui, true));
     let region = Damage::expect_partial(damage);
@@ -602,7 +602,7 @@ fn a_root_moved_to_another_plane_damages_its_extent() {
                 .show(ui);
         });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| build(ui, Layer::Popup));
     assert_eq!(
         rig.frame(|ui| build(ui, Layer::Popup)),
@@ -635,7 +635,7 @@ fn a_root_moved_to_another_plane_damages_its_extent() {
 #[test]
 fn reparenting_a_hidden_subtree_damages_nothing() {
     let build = |ui: &mut Ui, under_b: bool| reparent_fixture(ui, under_b, true);
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| build(ui, false));
     assert_eq!(
         rig.frame(|ui| build(ui, true)),
@@ -671,7 +671,7 @@ fn front_insert_damages_only_the_new_shape() {
                 line(ui, 40.0);
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| build(ui, false));
     let damage = rig.frame(|ui| build(ui, true));
     let region = Damage::expect_partial(damage);
@@ -691,7 +691,7 @@ fn a_hidden_container_takes_no_snapshot() {
     let hidden = WidgetId::from_hash("hidden-box");
     let hidden_child = WidgetId::from_hash("hidden-child");
     let shown = WidgetId::from_hash("shown-box");
-    let mut rig = Rig::cold(DISPLAY.physical);
+    let mut rig = Rig::cold(DISPLAY.physical_size());
     rig.frame(|ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
@@ -758,7 +758,7 @@ fn hiding_a_chromeless_container_evicts_its_painted_descendants() {
             });
     };
     for vis in [Visibility::Hidden, Visibility::Collapsed] {
-        let mut rig = Rig::mono(DISPLAY.physical);
+        let mut rig = Rig::mono(DISPLAY.physical_size());
         rig.frame(|ui| build(ui, Visibility::Visible));
         let hide = Damage::expect_partial(rig.frame(|ui| build(ui, vis)));
         for (probe, what) in [(CHILD_PROBE, "child"), (GRANDCHILD_PROBE, "grandchild")] {
@@ -803,7 +803,7 @@ fn reversing_a_deck_pushes_one_rect_per_card() {
                 }
             });
     };
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| deck(ui, false));
     rig.frame(|ui| deck(ui, true));
     let raw = rig.h.frames().damage().raw_rects();

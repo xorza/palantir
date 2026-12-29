@@ -145,7 +145,7 @@ impl RenderStream {
         let frame = CutoutFrame {
             quads: &buffer.quads,
             repaint: scissors,
-            viewport: buffer.display.physical,
+            viewport: buffer.display.physical_size(),
         };
         self.cutouts.build(frame, placing)
     }

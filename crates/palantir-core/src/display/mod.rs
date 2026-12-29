@@ -30,21 +30,23 @@ use crate::primitives::math::num;
 /// A host's window driver mints it each frame from the frame's target, scale and refresh rate, and
 /// the host-wide user scale and pixel snapping. Changes to rasterized output are detected by
 /// `raster_eq`; the refresh rate is pacing-only and never forces a repaint. Handed out read-only.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Display {
-    #[doc(hidden)]
+    pub(crate) facts: DisplayFacts,
+}
+
+/// What a host fills a [`Display`] with; each field is the read of its name there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DisplayFacts {
+    /// [`Display::physical_size`].
     pub physical: UVec2,
-    #[doc(hidden)]
     pub system_scale: SystemScale,
-    #[doc(hidden)]
     pub user_scale: UserScale,
-    #[doc(hidden)]
     pub pixel_snap: bool,
-    #[doc(hidden)]
     pub refresh_millihertz: Option<NonZeroU32>,
 }
 
-impl Default for Display {
+impl Default for DisplayFacts {
     fn default() -> Self {
         Self {
             physical: UVec2::ZERO,
@@ -56,25 +58,32 @@ impl Default for Display {
     }
 }
 
+impl DisplayFacts {
+    /// The display these describe.
+    pub const fn display(self) -> Display {
+        Display { facts: self }
+    }
+}
+
 impl Display {
     /// Physical surface size in pixels, as in `wgpu::SurfaceConfiguration`.
     #[inline]
     pub const fn physical_size(&self) -> UVec2 {
-        self.physical
+        self.facts.physical
     }
 
     /// The device pixel ratio the platform reported (`2.0` on a 2× display). For the window
     /// manager's space; paint with [`Self::scale_factor`].
     #[inline]
     pub const fn system_scale(&self) -> SystemScale {
-        self.system_scale
+        self.facts.system_scale
     }
 
     /// The application's own scale, multiplied onto [`Self::system_scale`]. Set through
     /// [`WindowSettings::user_scale`](crate::WindowSettings::user_scale).
     #[inline]
     pub const fn user_scale(&self) -> UserScale {
-        self.user_scale
+        self.facts.user_scale
     }
 
     /// Whether the composer snaps painted geometry edges (quads, shadows, images, text bounds, clip
@@ -83,31 +92,21 @@ impl Display {
     /// Damage scissors always snap, as `set_scissor_rect` takes `u32`.
     #[inline]
     pub const fn pixel_snap(&self) -> bool {
-        self.pixel_snap
+        self.facts.pixel_snap
     }
 
     /// Monitor refresh rate in millihertz, or `None` when unknown (headless, unmapped window, VRR).
     /// Read only by wake pacing; it never forces a relayout.
     #[inline]
     pub const fn refresh_millihertz(&self) -> Option<NonZeroU32> {
-        self.refresh_millihertz
-    }
-
-    /// Where the composer lands painted geometry edges, per [`Self::pixel_snap`].
-    #[doc(hidden)]
-    pub const fn edge_rounding(&self) -> EdgeRounding {
-        if self.pixel_snap {
-            EdgeRounding::WholePixels
-        } else {
-            EdgeRounding::Exact
-        }
+        self.facts.refresh_millihertz
     }
 
     /// `translation`, in logical px, landed where an edge lands: on whole physical px where
     /// [`Self::pixel_snap`] holds, else as it is. For a pan or a scroll offset kept exact and drawn
     /// landed, as Blink keeps a scroll offset on whole pixels.
     pub fn land_translation(&self, translation: Vec2) -> Vec2 {
-        match self.edge_rounding() {
+        match edge_rounding(self) {
             EdgeRounding::WholePixels => {
                 let scale = self.scale_factor();
                 num::fast_round(translation * scale) / scale
@@ -120,7 +119,7 @@ impl Display {
     /// user's.
     #[inline]
     pub const fn scale_factor(&self) -> f32 {
-        user_scale::applied_to(self.user_scale, self.system_scale)
+        user_scale::applied_to(self.facts.user_scale, self.facts.system_scale)
     }
 
     /// Logical surface size the UI is laid out in: physical / [`Self::scale_factor`].
@@ -133,13 +132,13 @@ impl Display {
     /// [`WindowConfig::with_inner_size`](crate::WindowConfig::with_inner_size) read; round-tripping
     /// through [`Self::logical_size`] would shrink the window by the user scale each launch.
     pub fn system_logical_size(&self) -> Size {
-        self.divided_by(self.system_scale.get())
+        self.divided_by(self.facts.system_scale.get())
     }
 
     fn divided_by(&self, scale: f32) -> Size {
         Size::new(
-            self.physical.x as f32 / scale,
-            self.physical.y as f32 / scale,
+            self.facts.physical.x as f32 / scale,
+            self.facts.physical.y as f32 / scale,
         )
     }
 
@@ -156,18 +155,27 @@ impl Display {
     /// while the swapchain resizes. `refresh_millihertz` is excluded. The scales are compared as
     /// themselves, as the product cannot tell a 2× monitor from a 1× one at 200%.
     pub(crate) fn raster_eq(&self, other: &Self) -> bool {
-        self.physical == other.physical
-            && self.system_scale == other.system_scale
-            && self.user_scale == other.user_scale
-            && self.pixel_snap == other.pixel_snap
+        self.facts.physical == other.facts.physical
+            && self.facts.system_scale == other.facts.system_scale
+            && self.facts.user_scale == other.facts.user_scale
+            && self.facts.pixel_snap == other.facts.pixel_snap
+    }
+}
+
+/// Where the composer lands painted geometry edges, per [`Display::pixel_snap`].
+pub const fn edge_rounding(display: &Display) -> EdgeRounding {
+    if display.pixel_snap() {
+        EdgeRounding::WholePixels
+    } else {
+        EdgeRounding::Exact
     }
 }
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::display::Display;
     use crate::display::system_scale::SystemScale;
     use crate::display::user_scale::UserScale;
+    use crate::display::{Display, DisplayFacts};
     use glam::UVec2;
 
     impl Display {
@@ -179,7 +187,7 @@ pub(crate) mod internals {
         /// Panics outside [`SystemScale`]'s range.
         #[track_caller]
         pub fn from_physical(physical: UVec2, system_scale: f32) -> Self {
-            Self {
+            DisplayFacts {
                 physical,
                 system_scale: SystemScale::new(system_scale).unwrap_or_else(|| {
                     panic!(
@@ -192,6 +200,18 @@ pub(crate) mod internals {
                 pixel_snap: true,
                 refresh_millihertz: None,
             }
+            .display()
+        }
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::display::{Display, DisplayFacts};
+
+    impl DisplayFacts {
+        pub const fn of(display: &Display) -> &Self {
+            &display.facts
         }
     }
 }

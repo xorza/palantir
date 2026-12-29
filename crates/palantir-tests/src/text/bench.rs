@@ -4,7 +4,7 @@ use palantir_core::internals::{
     FamilyKeys, LineFit, PROBATION_KEEP_FRAMES, RunBinding, ShapingFont, TextRunSlot, TextSystem,
     WrapBound, WrapFloor,
 };
-use palantir_core::parts::{ShapedText, TextShapeRequest, WidgetIdSet};
+use palantir_core::parts::{ShapedText, ShaperParts, TextShapeRequest, WidgetIdSet};
 use palantir_core::{
     Align, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, TextPos, TextRun, TextShaper,
     TextWrap, VAlign, WidgetId,
@@ -144,7 +144,7 @@ fn assert_each_step_misses(run: TruncatedRun) {
 /// tick. Leaving the tick out measures a cache nothing can expire from.
 fn frame_end(text: &mut TextSystem, shaper: &TextShaper) {
     text.end_frame(&WidgetIdSet::default());
-    shaper.tick_frame();
+    ShaperParts::of(shaper).tick_frame();
 }
 
 /// A/B for the `TextSystem` reuse-slot layer: steady-state `TextSystem::measure` hits vs the raw
@@ -189,13 +189,13 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
     group.bench_function(Backend::Cpu.case("reuse_layer/single_line_dispatch"), |b| {
         let shaper = TextShaper::new();
         for text in &labels {
-            shaper.root(request_for(text), WrapFloor::Skip);
+            ShaperParts::of(&shaper).root(request_for(text), WrapFloor::Skip);
         }
         b.iter(|| {
             for text in &labels {
-                black_box(shaper.root(request_for(text), WrapFloor::Skip));
+                black_box(ShaperParts::of(&shaper).root(request_for(text), WrapFloor::Skip));
             }
-            shaper.tick_frame();
+            ShaperParts::of(&shaper).tick_frame();
         });
     });
 
@@ -218,16 +218,16 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
         let bound = WrapBound::new(WRAP_W, HAlign::Left, LineFit::Wrap);
         for text in &labels {
             let request = request_for(text);
-            shaper.root(request, WrapFloor::Skip);
-            shaper.resolve(request, bound);
+            ShaperParts::of(&shaper).root(request, WrapFloor::Skip);
+            ShaperParts::of(&shaper).resolve(request, bound);
         }
         b.iter(|| {
             for text in &labels {
                 let request = request_for(text);
-                black_box(shaper.root(request, WrapFloor::Skip));
-                black_box(shaper.resolve(request, bound));
+                black_box(ShaperParts::of(&shaper).root(request, WrapFloor::Skip));
+                black_box(ShaperParts::of(&shaper).resolve(request, bound));
             }
-            shaper.tick_frame();
+            ShaperParts::of(&shaper).tick_frame();
         });
     });
 }
@@ -408,7 +408,7 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
             let shaper = TextShaper::new();
             let mut rects = Vec::new();
             let mut frame = || {
-                let probe = shaper.layout(&run);
+                let probe = ShaperParts::of(&shaper).layout(&run);
                 let caret = probe.caret(TextPos::downstream(text.len()));
                 probe.selection_rects(start..text.len(), &mut rects);
                 (caret, rects.len())
@@ -421,9 +421,11 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
         let text = document(LINES);
         let run = field(&text);
         let shaper = TextShaper::new();
-        let caret = shaper.layout(&run).caret(TextPos::downstream(LAST));
+        let caret = ShaperParts::of(&shaper)
+            .layout(&run)
+            .caret(TextPos::downstream(LAST));
         let point = Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5);
-        let hit = || shaper.layout(&run).hit(point).byte;
+        let hit = || ShaperParts::of(&shaper).layout(&run).hit(point).byte;
         assert_eq!(hit(), LAST);
         b.iter(hit);
     });
@@ -434,7 +436,7 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
             let shaper = TextShaper::new();
             let mut rects = Vec::new();
             let mut step = || {
-                let probe = shaper.layout(&run);
+                let probe = ShaperParts::of(&shaper).layout(&run);
                 let caret = probe.caret(TextPos::downstream(text.len()));
                 let hit = probe
                     .hit(Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5))
@@ -458,8 +460,8 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
             text.truncate(body);
             write!(text, "{tick:08}").unwrap();
             tick = tick.wrapping_add(1);
-            shaper.tick_frame();
-            shaper
+            ShaperParts::of(&shaper).tick_frame();
+            ShaperParts::of(&shaper)
                 .layout(&field(&text))
                 .caret(TextPos::downstream(text.len()))
         };

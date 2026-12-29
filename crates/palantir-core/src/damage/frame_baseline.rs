@@ -11,7 +11,7 @@ use crate::primitives::color::RgbaF32;
 ///
 /// - Clear color: pixels outside partial-frame scissors keep their old color.
 /// - A font load changes measurement and glyphs without moving any key
-///   (`TextShaper::font_epoch`).
+///   (`ShaperParts::font_epoch`).
 /// - An effect reload changes its pixels and keeps the id each shape hashes
 ///   (`EffectRegistry::epoch`).
 /// - The collision outlines move with the nodes they mark and belong to none, so a frame that

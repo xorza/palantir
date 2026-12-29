@@ -23,7 +23,7 @@ use crate::gpu::raster::raster_pass::{RasterPass, RasterTenant};
 use crate::gpu::raster::text_backend::encode::encoder::TextEncoder;
 use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
-use palantir_core::parts::InternedText;
+use palantir_core::parts::{InternedText, ShaperParts};
 use palantir_core::{GlyphRasterKey, TextShaper};
 
 /// One text batch to prepare: its rows, the frame's raster scale, and the text they resolve against.
@@ -76,7 +76,8 @@ impl TextBackend {
     /// age on the shaper's clock, and non-drawing glyph entries on `pool`'s display frames.
     pub(crate) fn end_frame(&mut self, pool: &AtlasPool) {
         self.pass.end_frame(pool.frame());
-        self.encoder.end_frame(self.shaper.frame());
+        self.encoder
+            .end_frame(ShaperParts::of(&self.shaper).frame());
     }
 
     /// Whether this frame turns a glyph, which draws through the spun raster pipeline.
@@ -108,6 +109,7 @@ impl TextBackend {
 pub(crate) mod internals {
     use crate::gpu::atlas::AtlasPool;
     use crate::gpu::raster::text_backend::TextBackend;
+    use palantir_core::parts::ShaperParts;
 
     impl TextBackend {
         /// One frame boundary as a window's submit and its next record pass drive it, for harnesses
@@ -116,7 +118,7 @@ pub(crate) mod internals {
         pub(crate) fn tick_frame(&mut self, pool: &mut AtlasPool) {
             self.drop_evicted(pool);
             self.end_frame(pool);
-            self.shaper.tick_frame();
+            ShaperParts::of(&self.shaper).tick_frame();
         }
 
         /// [`Self::tick_frame`] of a frame that never flushed: its queued rasters go with it.

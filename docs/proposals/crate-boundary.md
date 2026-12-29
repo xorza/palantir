@@ -6,13 +6,12 @@ the owner's (2026-12-29).
 
 ## Today
 
-- **82 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
-  app holds, 24 types in all. The mark hides them from the docs alone: each is `pub`, so
-  `ui.input`, `window.clock` and `gpu.poll()` compile in an app. `Window` has 16,
-  `TextShaper` and `GpuPassStats` 7 each, `Recorder` and `Display` 6.
+- **28 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
+  app holds: `Window` has 16, `Recorder` 6, `Ui` 4, `Frame` and `ShownFrame` one each. The mark
+  hides them from the docs alone: each is `pub`, so `ui.input` and `window.clock` compile in an app.
 - **The check that would hold the boundary is blind to them.** `docs/API_SURFACE.md` ends in the
-  types that leak through an exported signature, `(none)`, and skips each hidden member: with every
-  mark gone it lists 48, `Input`, `Forest` and `WindowClock` among them.
+  types that leak through an exported signature, `(none)`, and skips each hidden member, so it does
+  not list `Input`, `Forest` or `WindowClock`.
 - **The test that holds the widgets to the public API looks for hidden names in text**, so a name
   something public has too, as `new`, passes unseen (`internals::widgets_public`).
 
@@ -39,6 +38,10 @@ the owner's (2026-12-29).
   the ones there (`parts::corners::fit`), or a constructor of the internal type it makes
   (`FillAxis::of(&gradient)`). Core calls the same one. Refused: a parts type for each value, whose
   fields are public already.
+- **A handle whose fields only its own crate reads has no parts type**: what another crate does with
+  it is a function of `parts` that takes the handle, as `parts::commands::next_command(&mut
+  commands)`. Refused: a parts type for each of `Commands`, `TextGlyphs` and `RenderTarget`, a type
+  to learn that lends no field.
 - **What no other crate's shipped code calls is `pub(crate)`**, a test of another crate reaching it
   through a public call that says the same, else through the file's `suite_internals`. One on a type
   that gets a parts type or a constructor goes with it, as a test reaches it there. The host reads a
@@ -105,16 +108,6 @@ window.memory.sweep(forest.ids.rollover(), window.clock.pass_stamp());
 | `Window` | `WindowParts`, with `apply_settings`, `open_frame`, `close_frame`, `want_effects`, `settings`, `press_rules`, `placed_ime_area` |
 | `Recorder`, `ShownFrame` | `RecorderParts`, with `note_arranged`; `shown(&Recorder) -> ShownFrame` |
 | `Ui`, `Frame` | `UiParts`, with `open(Window) -> Ui`, `record_pass`; `of_frame(Frame) -> &mut Ui` for `Frame::keep` |
-| `Commands` | `CommandsParts`: `take_skip`, `next_command`, `next_ask` |
-| `TextShaper` | `ShaperParts`, today's private `Shared`: `root`, `resolve`, `layout`, `tick_frame`, `frame`, `font_epoch`, `family_keys` |
-| `TextGlyphs` | `GlyphParts`: `extract_glyphs`, `keep`, `rasterize_within` |
-| `GpuPassStats` | `GpuSample`, plain fields that the backend fills |
-| `Display` | `DisplayFacts`, plain fields that the host fills, with `display(self) -> Display`; `EdgeRounding::of(Display)` |
-| `ImageHandle` | `ImageToken`: `id`, `generation`; the registry and the store make handles |
-| `RenderTarget` | render's `TargetParts`: `size`, `format`, `gives_copy`, `texture` |
-| `Gpu`, `DeviceRequirements` | fields `pub(crate)`; render's `parts::gpu::{poll, wait_until}`, `parts::device::met_by` |
-| `Assets`, `Screenshot`, `IconSet`, `IconHandle`, `Waker` | `UiResources::assets`, `ScreenshotId::screenshot` and `of`, `IconId::handle`, `IconRef::of`, `parts::waker::new` |
-| `Response`, `LookPlan`, `AnimationSpec`, `Image`, `InternedStr` | fields `pub(crate)`: a public read exists where one is wanted |
 
 An accessor is one inlined field borrow, so a frame does the same work; `hot_struct_sizes` holds the
 sizes as they are.
@@ -123,13 +116,11 @@ sizes as they are.
 
 Each batch leaves the build and the gate green, and regenerates the surface.
 
-1. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
-   `ImageHandle`, `RenderTarget`, `Gpu` and the makers in the table.
-2. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
+1. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
    field.
-3. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
-   `integration/frame/cpu` benches run before batch 2 and after this one: a case slower by more than
+2. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
+   `integration/frame/cpu` benches run before batch 1 and after this one: a case slower by more than
    the 1 % the crate split moved them by is looked into before the batch lands.
-4. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
+3. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
    alone; a new test beside it refuses `doc(hidden)` anywhere and a leak in the surface. The
    decisions of `AGENTS.md` on `parts` and hidden types become the ones above, and this file goes.

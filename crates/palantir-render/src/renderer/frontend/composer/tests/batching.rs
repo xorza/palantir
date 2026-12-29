@@ -849,8 +849,7 @@ fn a_text_scissor_covers_the_snapped_glyph_block() {
         ),
     ];
     for (scale, physical, ink, origin, scissor) in cases {
-        let mut display = params(scale, physical);
-        display.pixel_snap = true;
+        let display = params(scale, physical);
         let buf = run(|b, _| inked_text(b, block, ink), &display);
         assert_eq!(buf.texts[0].origin, Vec2::splat(origin), "{scale} {ink:?}");
         assert_eq!(
@@ -864,8 +863,7 @@ fn a_text_scissor_covers_the_snapped_glyph_block() {
     // 5..55.8 by 5..15, padded `101.6 · 0.0025 = 0.254` x `0.05` and a pixel of the raster's grid
     // to 3.746..57.054 by 3.95..16.05, covered x 3..58, y 3..17. A share of the 50.8 on screen,
     // 0.127, would end at 56.927 and cut the last column at 57.
-    let mut display = params(1.0, UVec2::new(200, 100));
-    display.pixel_snap = true;
+    let display = params(1.0, UVec2::new(200, 100));
     let buf = run(
         |b, _| {
             b.push_transform(TranslateScale::from_scale(0.5));

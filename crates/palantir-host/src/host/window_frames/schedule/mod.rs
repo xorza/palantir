@@ -59,7 +59,7 @@ impl FramePlan {
 pub(super) struct RecordBaseline {
     /// Bumped by every write to the shown theme and every change of the shown scheme.
     pub(super) theme_epoch: u32,
-    /// `TextShaper::font_epoch`, moved by a font load in any window sharing the shaper.
+    /// `ShaperParts::font_epoch`, moved by a font load in any window sharing the shaper.
     pub(super) font_epoch: u32,
     /// `EffectRegistry::epoch`: retained records name effects by id, and a paint-only frame
     /// repaints only what animates.
@@ -309,7 +309,7 @@ impl FrameSchedule {
             );
         }
         self.take_slot(clock, frame_rate);
-        let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz);
+        let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz());
         FrameOwed {
             asked: self.asked,
             repaint_at: self.wakes.next(refresh),
@@ -342,7 +342,7 @@ impl FrameSchedule {
     /// early shortens: 1.5 periods at 60 Hz, 40 Hz where the swapchain does not block.
     fn take_slot(&mut self, clock: &WindowClock, frame_rate: Reduction) {
         let now = clock.time();
-        let refresh = clock.display().refresh_millihertz;
+        let refresh = clock.display().refresh_millihertz();
         let slack = frame_pacing::reduced_frame_slack(refresh);
         self.slot = frame_rate.is_reduced().then(|| {
             let slot = self

@@ -1,4 +1,5 @@
 use super::*;
+use crate::text::shaper::ShaperParts;
 
 #[test]
 fn fitting_truncate_returns_the_unbounded_root_without_reshaping() {
@@ -68,9 +69,13 @@ fn an_ellipsis_marks_a_second_line_under_any_width() {
         align: Align::LEFT,
         max_width,
     };
-    let marked = m.layout(&run("ab…", TextWrap::SingleLine, None)).size();
+    let marked = ShaperParts::of(&m)
+        .layout(&run("ab…", TextWrap::SingleLine, None))
+        .size();
     for width in [None, Some(400.0)] {
-        let cut = m.layout(&run("ab\ncd", TextWrap::Ellipsis, width)).size();
+        let cut = ShaperParts::of(&m)
+            .layout(&run("ab\ncd", TextWrap::Ellipsis, width))
+            .size();
         assert_eq!(cut, marked, "at {width:?}");
     }
 

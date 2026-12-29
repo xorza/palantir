@@ -49,6 +49,7 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
+use crate::text::shaper::ShaperParts;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
@@ -104,7 +105,7 @@ impl Deref for Recorder {
 impl Recorder {
     pub(super) fn new(window: Window) -> Self {
         Self {
-            forest: Forest::new(window.resources.text().family_keys()),
+            forest: Forest::new(ShaperParts::of(window.resources.text()).family_keys()),
             window,
             overlays: OverlayStack::default(),
             layout_reads: LayoutReads::default(),
@@ -227,7 +228,7 @@ impl Recorder {
     #[track_caller]
     pub fn request_repaint_after(&mut self, after: Duration) {
         let clock = &self.window.clock;
-        let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz);
+        let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz());
         self.asks.ask_after(RecordWake {
             at: clock.time().saturating_add(after),
             cause: if after < refresh {
@@ -810,9 +811,9 @@ impl<A> Recording for Ui<A> {
 pub(crate) mod internals {
     use crate::layout::Layout;
     use crate::scene::forest::Forest;
-    use crate::text::shaper::TextShaper;
+    use crate::text::shaper::{ShaperParts, TextShaper};
     use crate::theme::Theme;
-    use crate::ui::assets::Assets;
+    use crate::ui::assets::{self, Assets};
     use crate::ui::recorder::Recorder;
 
     impl Recorder {
@@ -828,11 +829,11 @@ pub(crate) mod internals {
 
         /// What the window's host loads, for a scene that loads as it first records.
         pub fn assets(&self) -> Assets {
-            Assets::new(self.window.resources.clone())
+            assets::new(self.window.resources.clone())
         }
 
         pub fn font_epoch(&self) -> u32 {
-            self.window.resources.text().font_epoch()
+            ShaperParts::of(self.window.resources.text()).font_epoch()
         }
 
         pub const fn layout(&self) -> &Layout {

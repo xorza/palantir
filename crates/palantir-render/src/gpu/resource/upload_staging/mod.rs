@@ -201,7 +201,7 @@ pub(crate) mod suite_internals {
 #[cfg(test)]
 mod tests {
     use crate::common::expiry_window::EXPIRY_FRAMES;
-    use crate::device::gpu::Gpu;
+    use crate::device::gpu::{self, Gpu};
     use crate::device::gpu_wait::GpuWait;
     use crate::gpu::resource::gpu_ctx::GpuCtx;
     use crate::gpu::resource::upload_staging::UploadStaging;
@@ -239,7 +239,7 @@ mod tests {
                 .iter()
                 .all(|chunk| !chunk.map.is_pending())
         };
-        assert_eq!(gpu.wait_until(&landed), GpuWait::Done);
+        assert_eq!(gpu::wait_until(gpu, &landed), GpuWait::Done);
     }
 
     /// Uploads fill a chunk one behind another at their alignment, 12 bytes then 4 aligned to 256,
@@ -333,7 +333,7 @@ mod tests {
                     let maps = staging.in_flight.iter();
                     maps.filter(|chunk| chunk.map.is_pending()).count() == out
                 };
-                assert_eq!(gpu.wait_until(&landed), GpuWait::Done);
+                assert_eq!(gpu::wait_until(&gpu, &landed), GpuWait::Done);
             }
         }
         churn.held = staging.chunks();
@@ -415,7 +415,7 @@ mod tests {
                     .iter()
                     .all(|chunk| !chunk.map.is_pending())
             };
-            assert_eq!(gpu.wait_until(&landed), GpuWait::Done);
+            assert_eq!(gpu::wait_until(&gpu, &landed), GpuWait::Done);
         }
     }
 

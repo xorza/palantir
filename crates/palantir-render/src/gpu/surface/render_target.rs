@@ -61,37 +61,36 @@ impl<'a> RenderTarget<'a> {
         }
     }
 
-    #[doc(hidden)]
-    pub fn size(self) -> UVec2 {
-        texel::size(self.texture)
-    }
-
-    #[doc(hidden)]
-    pub fn format(self) -> TargetFormat {
-        TargetFormat::held(self.texture.format())
-    }
-
     /// Whether a frame can be copied onto this target (false for a GLES swapchain image).
     pub(crate) fn takes_copy(self) -> bool {
         self.texture.usage().contains(wgpu::TextureUsages::COPY_DST)
     }
 
-    /// Whether pixels can be copied out of this target, as a backdrop's capture is.
-    #[doc(hidden)]
-    pub fn gives_copy(self) -> bool {
-        self.texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
-    }
-
-    #[doc(hidden)]
-    pub const fn texture(self) -> &'a wgpu::Texture {
+    pub(crate) const fn texture(self) -> &'a wgpu::Texture {
         self.texture
     }
+}
+
+pub fn size(target: RenderTarget<'_>) -> UVec2 {
+    texel::size(target.texture)
+}
+
+pub fn format(target: RenderTarget<'_>) -> TargetFormat {
+    TargetFormat::held(target.texture.format())
+}
+
+/// Whether pixels can be copied out of this target, as a backdrop's capture is.
+pub fn gives_copy(target: RenderTarget<'_>) -> bool {
+    target
+        .texture
+        .usage()
+        .contains(wgpu::TextureUsages::COPY_SRC)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::gpu::surface::owned_target::OwnedTarget;
-    use crate::gpu::surface::render_target::RenderTarget;
+    use crate::gpu::surface::render_target::{self, RenderTarget};
     use crate::gpu::test_gpu::headless_test_gpu;
     use crate::gpu::texel::TargetFormat;
     use crate::gpu::texel::TargetSpec;
@@ -124,7 +123,7 @@ mod tests {
             OwnedTarget::new(&gpu, spec)
         };
         let good = made(F::Rgba8UnormSrgb, U::RENDER_ATTACHMENT);
-        assert_eq!(good.as_target().size(), UVec2::splat(4));
+        assert_eq!(render_target::size(good.as_target()), UVec2::splat(4));
         let linear = made(F::Rgba8Unorm, U::RENDER_ATTACHMENT);
         panic_probe::assert_panics_with("format must be sRGB or float", || {
             RenderTarget::new(linear.texture())

@@ -8,7 +8,7 @@ use palantir_core::parts::{Damage, DamageEngine, DamageRegion};
 /// A single-leaf fill flip stays partial: far below the full-repaint threshold.
 #[test]
 fn damage_filter_returns_partial_when_small() {
-    let mut rig = Rig::mono(DISPLAY.physical);
+    let mut rig = Rig::mono(DISPLAY.physical_size());
     rig.frame(|ui| {
         one_frame(ui, BLUE);
     });

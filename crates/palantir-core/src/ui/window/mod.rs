@@ -26,6 +26,7 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::reduction::Reductions;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
+use crate::text::shaper::ShaperParts;
 use crate::theme::Theme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::frame_report::FrameProcessing;
@@ -377,7 +378,7 @@ impl Window {
     #[track_caller]
     pub fn probe_text<'a>(&'a self, run: TextRun<'a>) -> TextProbe<'a> {
         run.font.assert_valid();
-        self.resources.text().layout(&run)
+        ShaperParts::of(self.resources.text()).layout(&run)
     }
 
     /// Currently focused widget id, or `None`.

@@ -9,6 +9,7 @@ use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use glam::Vec2;
 use palantir_core::parts::{
     EdgeRounding, F32Px, LoweredShadowGeometry, PlacedBox, PlacedClosed, PlacedTriangle, corners,
+    display,
 };
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::{Corners, Rect};
@@ -62,7 +63,7 @@ impl TemplateShape {
         }
         .inflated(geometry.halo());
         Self::of_box(
-            ScaledRect::from_physical(grown, lowering.display.physical),
+            ScaledRect::from_physical(grown, lowering.display.physical_size()),
             self.corners,
         )
     }
@@ -78,7 +79,7 @@ impl TemplateShape {
     ) -> ScaledRect {
         let grown = self.rect.physical.inflated(reach);
         match spin {
-            None => ScaledRect::from_physical(grown, lowering.display.physical),
+            None => ScaledRect::from_physical(grown, lowering.display.physical_size()),
             Some(spin) => lowering.turned_rect(grown, spin),
         }
     }
@@ -92,7 +93,7 @@ impl TemplateShape {
         lowering: &Lowering<'_>,
     ) -> EdgeRounding {
         match (placed, spin) {
-            (PlacedClosed::Box(_), None) => lowering.display.edge_rounding(),
+            (PlacedClosed::Box(_), None) => display::edge_rounding(lowering.display),
             _ => EdgeRounding::Exact,
         }
     }

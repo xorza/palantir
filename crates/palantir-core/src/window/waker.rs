@@ -15,17 +15,16 @@ pub struct Waker {
 }
 
 impl Waker {
-    #[doc(hidden)]
-    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
-        Self {
-            wake: Arc::new(wake),
-        }
-    }
-
     /// Ask the window for a frame. Many wakes before that frame run it once, and the winit host
     /// sends one event to its loop for them.
     pub fn wake(&self) {
         (self.wake)();
+    }
+}
+
+pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Waker {
+    Waker {
+        wake: Arc::new(wake),
     }
 }
 
@@ -37,12 +36,12 @@ impl fmt::Debug for Waker {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
-    use crate::window::waker::Waker;
+    use crate::window::waker::{self, Waker};
 
     impl Waker {
         /// One no host hears.
         pub fn idle() -> Self {
-            Self::new(|| {})
+            waker::new(|| {})
         }
     }
 }

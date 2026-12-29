@@ -5,6 +5,7 @@ use super::*;
 use crate::internals::log_capture::{CapturedRecord, captured};
 use crate::text::error::FontLoadError;
 use crate::text::font_scope::suite_internals::{INTER, MONO};
+use crate::text::shaper::ShaperParts;
 
 // No face file is unregistered by the bundled scope, so the load cases start
 // from an empty database and introduce a bundled face.
@@ -117,17 +118,17 @@ fn a_refused_load_leaves_the_match_keys_warm() {
 #[test]
 fn a_load_bumps_the_epoch_the_renderer_watches() {
     let shaper = TextShaper::new();
-    let before = shaper.font_epoch();
+    let before = ShaperParts::of(&shaper).font_epoch();
 
     shaper.load_font(INTER).expect("the bundled Inter loads");
-    assert_eq!(shaper.font_epoch(), before + 1);
+    assert_eq!(ShaperParts::of(&shaper).font_epoch(), before + 1);
 
     assert!(
         shaper.load_font(b"still not a font").is_err(),
         "the fixture's second load must fail for the assertion below to mean anything",
     );
     assert_eq!(
-        shaper.font_epoch(),
+        ShaperParts::of(&shaper).font_epoch(),
         before + 1,
         "a failed load changes no face, so it must not invalidate anything",
     );

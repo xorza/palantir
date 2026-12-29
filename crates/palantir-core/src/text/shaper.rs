@@ -25,27 +25,27 @@ use crate::text::wrap::{WrapCommit, WrapFloor};
 /// Construct with [`Self::new`] / `Default` (bundled fonts only) or [`Self::with_fonts`].
 #[derive(Clone, Debug)]
 pub struct TextShaper {
-    shared: Rc<Shared>,
+    pub(crate) parts: Rc<ShaperParts>,
 }
 
 /// What every clone fronts. The font epoch sits beside the `RefCell` because the encoded-run
 /// cache checks it before every batch and an all-hit frame must never crack the borrow.
 #[derive(Debug)]
-struct Shared {
+pub struct ShaperParts {
     inner: RefCell<ShaperInner>,
     font_epoch: Cell<u32>,
 }
 
 #[derive(Debug)]
 pub(super) struct ShaperInner {
-    /// The measurer and owner of the shared frame clock ([`CosmicMeasure::frame`]); held
+    /// The measurer and owner of the shared frame clock (`CosmicMeasure::frame`); held
     /// outright, as a shaper always has a font system, mono included.
     cosmic: CosmicMeasure,
     /// Measure through the deterministic mono metric ([`crate::text::mono`]); only
     /// [`TextShaper::test_mono`] sets it. [`Self::root`] and [`Self::resolve`] mint no buffer.
     #[cfg(feature = "internals")]
     mono: bool,
-    /// Total dispatches: `TextSystem` reuse misses plus every bypass [`TextShaper::layout`] call
+    /// Total dispatches: `TextSystem` reuse misses plus every bypass [`ShaperParts::layout`] call
     /// (the cosmic cache may still hit). Test builds only.
     #[cfg(feature = "internals")]
     measure_calls: u64,
@@ -155,7 +155,7 @@ impl TextShaper {
     /// The shaper around a measurer built elsewhere (`FontScan::join`).
     pub(super) fn over(measure: CosmicMeasure) -> Self {
         Self {
-            shared: Rc::new(Shared {
+            parts: Rc::new(ShaperParts {
                 inner: RefCell::new(ShaperInner::new(measure)),
                 font_epoch: Cell::new(0),
             }),
@@ -174,46 +174,99 @@ impl TextShaper {
         bytes: impl Into<Cow<'static, [u8]>>,
     ) -> Result<FontFamily, FontLoadError> {
         let loaded = self
-            .shared
+            .parts
             .inner
             .borrow_mut()
             .cosmic
             .load_font(bytes.into())?;
-        self.shared.font_epoch.set(self.shared.font_epoch.get() + 1);
+        self.parts.font_epoch.set(self.parts.font_epoch.get() + 1);
         Ok(loaded)
-    }
-
-    #[doc(hidden)]
-    pub fn family_keys(&self) -> FamilyKeys {
-        self.shared.inner.borrow().cosmic.families().clone()
     }
 
     /// Whether a face answers to `family`.
     pub fn has_font(&self, family: FontFamily) -> bool {
-        self.shared.inner.borrow_mut().cosmic.has_font(family)
+        self.parts.inner.borrow_mut().cosmic.has_font(family)
     }
 
     /// Every family the database knows, system fonts included.
     pub fn font_families(&self) -> Vec<FontFamily> {
-        self.shared.inner.borrow().cosmic.font_families()
+        self.parts.inner.borrow().cosmic.font_families()
     }
 
-    /// How many times [`Self::load_font`] has changed the database. Every cache keyed on a
+    /// A reuse row begins to answer through `key`, which pairs with one [`Self::supersede`] or
+    /// [`Self::release`]. All three do nothing under mono, which shapes no buffer.
+    pub(super) fn hold(&self, key: TextShapeKey) {
+        self.parts
+            .inner
+            .borrow_mut()
+            .shaping(|cosmic| cosmic.hold(key));
+    }
+
+    /// A reuse row moved from `key` to another run or width, so where no other row holds it its
+    /// buffer ages on the short window.
+    pub(super) fn supersede(&self, key: TextShapeKey) {
+        self.parts
+            .inner
+            .borrow_mut()
+            .shaping(|cosmic| cosmic.supersede(key));
+    }
+
+    /// The widget of a reuse row that answered through `key` left, so where no other row holds it
+    /// its buffer ages as a rendered run does.
+    pub(super) fn release(&self, key: TextShapeKey) {
+        self.parts
+            .inner
+            .borrow_mut()
+            .shaping(|cosmic| cosmic.release(key));
+    }
+
+    pub(crate) fn shapes_buffers(&self) -> bool {
+        !self.parts.inner.borrow().is_mono()
+    }
+
+    /// Lays glyphs out and rasterizes them directly: the exclusive render-side lease, in
+    /// [`PlacedGlyph`](crate::PlacedGlyph) and [`RasterImage`](crate::RasterImage) terms. Real
+    /// glyphs under mono too.
+    ///
+    /// Palantir's text backend and a caller drawing its own text (a
+    /// `GpuView` labeling a 3D scene) take this one lease. Take it inside the
+    /// view's paint and drop it there.
+    ///
+    /// # Panics
+    ///
+    /// While another lease lives. While this one does, every other call on this shaper or a clone
+    /// of it panics, and so does all on [`Ui`](crate::Ui) that measures text.
+    pub fn glyphs(&self) -> TextGlyphs<'_> {
+        TextGlyphs::new(RefMut::map(self.parts.inner.borrow_mut(), |inner| {
+            &mut inner.cosmic
+        }))
+    }
+}
+
+impl ShaperParts {
+    #[inline]
+    pub fn of(shaper: &TextShaper) -> &Self {
+        &shaper.parts
+    }
+
+    pub fn family_keys(&self) -> FamilyKeys {
+        self.inner.borrow().cosmic.families().clone()
+    }
+
+    /// How many times [`TextShaper::load_font`] has changed the database. Every cache keyed on a
     /// resolved face owes this a comparison, as a load changes which face a family resolves to
     /// but a [`TextShapeKey`] carries only the family's key. Read by the encoded-run cache and
-    /// `TextSystem::sync_fonts`; shaped buffers are dropped by [`CosmicMeasure::load_font`].
-    #[doc(hidden)]
-    pub fn font_epoch(&self) -> u32 {
-        self.shared.font_epoch.get()
+    /// `TextSystem::sync_fonts`; shaped buffers are dropped by `CosmicMeasure::load_font`.
+    pub const fn font_epoch(&self) -> u32 {
+        self.font_epoch.get()
     }
 
     /// Shapes `run` once and leases its measurement and geometry queries; the probe holds the
     /// exclusive borrow until dropped. The width is resolved here, as `TextSystem::measure` does,
     /// because both steps need the unbounded root; elsewhere it would mint a key layout never
     /// shaped and the caret would answer against a buffer wrapped at another width.
-    #[doc(hidden)]
     pub fn layout<'a>(&'a self, run: &TextRun<'a>) -> TextProbe<'a> {
-        let mut inner = self.shared.inner.borrow_mut();
+        let mut inner = self.inner.borrow_mut();
         let halign = run.align.halign();
         let keys = inner.cosmic.families().clone();
         let Some(unbounded) = run.unbounded_request(&keys) else {
@@ -246,83 +299,30 @@ impl TextShaper {
     }
 
     /// The run's unbounded shape; `TextSystem` calls this on a reuse-slot miss. `floor` opts
-    /// into the segment scan behind [`TextRoot::intrinsic_min`] (only `WrapWithOverflow` reads
+    /// into the segment scan behind `TextRoot::intrinsic_min` (only `WrapWithOverflow` reads
     /// it; it dominates shape cost). [`WrapFloor::Scan`] on a root shaped without one backfills
     /// from the resident buffer.
-    #[doc(hidden)]
     pub fn root(&self, request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
-        self.shared.inner.borrow_mut().root(request, floor)
+        self.inner.borrow_mut().root(request, floor)
     }
 
     /// The unbounded `request`'s shape at `bound`, the bounded half of [`Self::root`].
-    #[doc(hidden)]
     pub fn resolve(&self, request: TextShapeRequest<'_>, bound: WrapBound) -> ResolvedShape {
-        self.shared.inner.borrow_mut().resolve(request, bound)
-    }
-
-    /// A reuse row begins to answer through `key`, which pairs with one [`Self::supersede`] or
-    /// [`Self::release`]. All three do nothing under mono, which shapes no buffer.
-    pub(super) fn hold(&self, key: TextShapeKey) {
-        self.shared
-            .inner
-            .borrow_mut()
-            .shaping(|cosmic| cosmic.hold(key));
-    }
-
-    /// A reuse row moved from `key` to another run or width, so where no other row holds it its
-    /// buffer ages on the short window.
-    pub(super) fn supersede(&self, key: TextShapeKey) {
-        self.shared
-            .inner
-            .borrow_mut()
-            .shaping(|cosmic| cosmic.supersede(key));
-    }
-
-    /// The widget of a reuse row that answered through `key` left, so where no other row holds it
-    /// its buffer ages as a rendered run does.
-    pub(super) fn release(&self, key: TextShapeKey) {
-        self.shared
-            .inner
-            .borrow_mut()
-            .shaping(|cosmic| cosmic.release(key));
-    }
-
-    pub(crate) fn shapes_buffers(&self) -> bool {
-        !self.shared.inner.borrow().is_mono()
+        self.inner.borrow_mut().resolve(request, bound)
     }
 
     /// Advances the shared frame clock and ages out the shaped-buffer cache (see
-    /// [`CosmicMeasure::tick_frame`]). Every host frame owes this exactly once, even one that
+    /// `CosmicMeasure::tick_frame`). Every host frame owes this exactly once, even one that
     /// records nothing (`Engines::open_frame`): a stalled clock leaves a full glyph
     /// atlas unable to evict, so glyphs go missing.
-    #[doc(hidden)]
     pub fn tick_frame(&self) {
-        self.shared.inner.borrow_mut().cosmic.tick_frame();
+        self.inner.borrow_mut().cosmic.tick_frame();
     }
 
-    /// The shared frame clock ([`CosmicMeasure::frame`]); the glyph atlas and
+    /// The shared frame clock (`CosmicMeasure::frame`); the glyph atlas and
     /// encoded-run cache expire against it.
-    #[doc(hidden)]
     pub fn frame(&self) -> u64 {
-        self.shared.inner.borrow().cosmic.frame()
-    }
-
-    /// Lays glyphs out and rasterizes them directly: the exclusive render-side lease, in
-    /// [`PlacedGlyph`](crate::PlacedGlyph) and [`RasterImage`](crate::RasterImage) terms. Real
-    /// glyphs under mono too.
-    ///
-    /// Palantir's text backend and a caller drawing its own text (a
-    /// `GpuView` labeling a 3D scene) take this one lease. Take it inside the
-    /// view's paint and drop it there.
-    ///
-    /// # Panics
-    ///
-    /// While another lease lives. While this one does, every other call on this shaper or a clone
-    /// of it panics, and so does all on [`Ui`](crate::Ui) that measures text.
-    pub fn glyphs(&self) -> TextGlyphs<'_> {
-        TextGlyphs::new(RefMut::map(self.shared.inner.borrow_mut(), |inner| {
-            &mut inner.cosmic
-        }))
+        self.inner.borrow().cosmic.frame()
     }
 }
 
@@ -332,7 +332,7 @@ pub(crate) mod internals {
 
     impl TextShaper {
         pub fn measure_calls(&self) -> u64 {
-            self.shared.inner.borrow().measure_calls
+            self.parts.inner.borrow().measure_calls
         }
 
         /// Deterministic mono shaper for tests and headless tools: every glyph is
@@ -340,19 +340,19 @@ pub(crate) mod internals {
         /// [`Self::glyphs`] are real.
         pub fn test_mono() -> Self {
             let shaper = Self::new();
-            shaper.shared.inner.borrow_mut().mono = true;
+            shaper.parts.inner.borrow_mut().mono = true;
             shaper
         }
 
         pub fn cosmic_cache_len(&self) -> usize {
-            self.shared.inner.borrow().cosmic.cache_len()
+            self.parts.inner.borrow().cosmic.cache_len()
         }
 
         /// The lookup `TextEncoder::encode_run` performs on an encoded-cache miss: restore an
         /// aged-out buffer, promote a resident one. Needed to model a rendered frame; layout only
         /// inserts (`PROBATION_KEEP_FRAMES`).
         pub fn render_ensure(&self, request: TextShapeRequest<'_>) {
-            self.shared.inner.borrow_mut().cosmic.ensure_buffer(request);
+            self.parts.inner.borrow_mut().cosmic.ensure_buffer(request);
         }
     }
 }
@@ -382,7 +382,7 @@ pub(crate) mod suite_internals {
             });
             if let Some(key) = shaped.key {
                 shaped.extent.ink = self
-                    .shared
+                    .parts
                     .inner
                     .borrow()
                     .cosmic
@@ -400,7 +400,7 @@ pub(crate) mod suite_internals {
             shape: TestShape,
             body: impl FnOnce(TextProbe<'_>) -> R,
         ) -> R {
-            body(self.layout(&TextRun {
+            body(ShaperParts::of(self).layout(&TextRun {
                 text,
                 font: shape.font,
                 wrap: TextWrap::Wrap,
@@ -423,29 +423,24 @@ pub(crate) mod suite_internals {
         /// shapes or rasterizes, each of which takes the exclusive one; a clock read passes.
         pub fn hold_borrow(&self) -> ShaperLease<'_> {
             ShaperLease {
-                _inner: self.shared.inner.borrow(),
+                _inner: self.parts.inner.borrow(),
             }
         }
 
         pub fn cache_counts(&self) -> CacheCounts {
-            self.shared.inner.borrow().cosmic.cache_counts()
+            self.parts.inner.borrow().cosmic.cache_counts()
         }
 
         pub fn has_cosmic_buffer(&self, key: TextShapeKey) -> bool {
-            self.shared
-                .inner
-                .borrow()
-                .cosmic
-                .resident_run(key)
-                .is_some()
+            self.parts.inner.borrow().cosmic.resident_run(key).is_some()
         }
 
         pub fn cosmic_kept_len(&self) -> usize {
-            self.shared.inner.borrow().cosmic.kept_len()
+            self.parts.inner.borrow().cosmic.kept_len()
         }
 
         pub fn drop_cosmic_buffers(&self) {
-            self.shared.inner.borrow_mut().cosmic.drop_all_buffers();
+            self.parts.inner.borrow_mut().cosmic.drop_all_buffers();
         }
 
         /// A shaper over an empty font database, so a case can watch a family arrive.
