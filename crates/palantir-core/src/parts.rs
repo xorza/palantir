@@ -19,6 +19,7 @@ pub use crate::common::flag_set::flag_set;
 pub use crate::common::hash::Hasher;
 pub use crate::common::sync::{CondvarExt, MutexExt};
 pub use crate::common::tracy::FrameSet;
+pub use crate::common::worker::Worker;
 pub use crate::damage::dirty_backdrops::DirtyBackdrops;
 pub use crate::damage::engine::{DamageEngine, DamageInput};
 pub use crate::damage::frame_baseline::FrameBaseline;

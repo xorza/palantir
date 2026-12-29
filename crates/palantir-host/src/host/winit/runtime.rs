@@ -24,7 +24,7 @@ use crate::host::winit::system_report::{SystemReport, WatchEvent};
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
-use palantir_core::parts::{FontScan, LoadEpochs, WindowCommands, WindowPlace, tracy};
+use palantir_core::parts::{FontScan, LoadEpochs, WindowCommands, WindowPlace, Worker, tracy};
 use palantir_core::{
     App, Assets, ColorScheme, SystemScale, WindowCommand, WindowConfig, WindowToken,
 };
@@ -48,9 +48,16 @@ pub(super) struct WinitRuntime<T: App + 'static> {
     /// The handle each window's [`Waker`](palantir_core::Waker) asks for its frames through; its
     /// frame log holds each window's last frame.
     handle: HostHandle<T>,
-    /// Follows the system while the host runs. Last, so it drops after the app: the end of a
-    /// session that the app agreed to waits for this drop, and so for what the app's `Drop` saves.
+    /// Follows the system while the host runs. It drops after the app: the end of a session that
+    /// the app agreed to waits for this drop, and so for what the app's `Drop` saves.
     system: SystemFollow,
+    /// What the host does ahead of its need. Last, so the end of a session does not wait for the
+    /// job that runs.
+    #[expect(
+        dead_code,
+        reason = "only the font scan runs on it, before the host stands"
+    )]
+    worker: Worker,
 }
 
 impl<T: App + 'static> fmt::Debug for WinitRuntime<T> {
@@ -72,10 +79,11 @@ impl<T: App + 'static> WinitRuntime<T> {
         let token = bootstrap.token;
         let config = &bootstrap.config;
         let options = &config.options;
+        let worker = Worker::new("palantir-worker");
         let scan = options
             .shaper
             .is_none()
-            .then(|| FontScan::spawn(options.fonts));
+            .then(|| FontScan::start(&worker, options.fonts));
         // Read while the font scan runs, so the first window opens in the system's scheme.
         let events = handle.clone();
         let system = SystemFollow::start(move |event| {
@@ -147,6 +155,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             loads,
             handle: own_handle,
             system,
+            worker,
         };
         Ok(runtime)
     }

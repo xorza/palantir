@@ -21,3 +21,4 @@ pub(crate) mod thread;
 pub(crate) mod tracy;
 pub(crate) mod type_slots;
 pub(crate) mod typed_stores;
+pub(crate) mod worker;

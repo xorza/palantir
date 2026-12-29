@@ -36,7 +36,7 @@ pub enum FontScope {
 impl FontScope {
     /// Builds the font database this scope names, then warms the match keys for the bundled
     /// families: cosmic builds a `FontMatchKey` per face on first use, O(faces), which this moves
-    /// to startup (or the `FontScan` thread).
+    /// to startup (or to the worker of a `FontScan`).
     pub(crate) fn build(self) -> FontSystem {
         let sources = BUNDLED
             .into_iter()
