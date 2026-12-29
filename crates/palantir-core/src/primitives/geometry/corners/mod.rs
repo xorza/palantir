@@ -107,20 +107,6 @@ impl Corners {
         !self.0.any_lane_non_finite() & !self.0.any_lane_negative()
     }
 
-    /// Radii the crate derives from valid lengths (half a stroke's width), whose lanes
-    /// [saturate](F16x4::saturate_lane) at 65504 rather than pack to infinity. A radius that
-    /// large rounds past every box a texture can fill, so the clamp changes nothing drawn.
-    ///
-    /// # Panics
-    ///
-    /// Panics on a lane that is no length, as NaN or a negative radius.
-    #[inline]
-    #[track_caller]
-    #[doc(hidden)]
-    pub fn saturating(lanes: [f32; 4]) -> Self {
-        Self::checked(lanes.map(F16x4::saturate_lane))
-    }
-
     /// One radius on all four corners.
     ///
     /// # Panics
@@ -206,8 +192,7 @@ impl Corners {
     /// to the outer box first (§5.5), then each loses the larger of its two adjacent insets,
     /// floored at zero.
     #[inline]
-    #[doc(hidden)]
-    pub fn inner(self, size: Size, padding: Spacing) -> Self {
+    pub fn deflated_by(self, size: Size, padding: Spacing) -> Self {
         let [tl, tr, br, bl] = self.fitted_radii(size, 1.0);
         let [left, top, right, bottom] = padding.to_array();
         Self(F16x4::from_lanes([
@@ -216,15 +201,6 @@ impl Corners {
             (br - bottom.max(right)).max(0.0),
             (bl - bottom.max(left)).max(0.0),
         ]))
-    }
-
-    /// The radii a box of `size` physical px is drawn with: scaled, reduced so adjacent corners
-    /// don't overlap (CSS Backgrounds 3 §5.5), and [saturated](F16x4::from_lanes_saturating) where
-    /// a box past 131008 px leaves one past the lanes. `fit_radii` in `quad_pipeline/shadow.wgsl`
-    /// is the shader's copy.
-    #[doc(hidden)]
-    pub fn fit_to(self, size: Size, scale: f32) -> Self {
-        Self(F16x4::from_lanes_saturating(self.fitted_radii(size, scale)))
     }
 
     fn fitted_radii(self, size: Size, scale: f32) -> [f32; 4] {
@@ -245,6 +221,29 @@ impl Corners {
     pub(crate) const fn as_u64(self) -> u64 {
         self.0.as_u64()
     }
+}
+
+/// The radii a box of `size` physical px is drawn with: scaled, reduced so adjacent corners
+/// don't overlap (CSS Backgrounds 3 §5.5), and [saturated](F16x4::from_lanes_saturating) where
+/// a box past 131008 px leaves one past the lanes. `fit_radii` in `quad_pipeline/shadow.wgsl`
+/// is the shader's copy.
+pub fn fit_to(corners: Corners, size: Size, scale: f32) -> Corners {
+    Corners(F16x4::from_lanes_saturating(
+        corners.fitted_radii(size, scale),
+    ))
+}
+
+/// Radii the crate derives from valid lengths (half a stroke's width), whose lanes saturate at
+/// 65504 rather than pack to infinity. A radius that large rounds past every box a texture can
+/// fill, so the clamp changes nothing drawn.
+///
+/// # Panics
+///
+/// Panics on a lane that is no length, as NaN or a negative radius.
+#[inline]
+#[track_caller]
+pub fn saturating(lanes: [f32; 4]) -> Corners {
+    Corners::checked(lanes.map(F16x4::saturate_lane))
 }
 
 impl fmt::Debug for Corners {

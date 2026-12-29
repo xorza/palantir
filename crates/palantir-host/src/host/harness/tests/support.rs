@@ -2,7 +2,7 @@
 
 use crate::host::harness::*;
 use palantir_core::suite_internals::{Heard, listen};
-use palantir_core::{Configure, Response};
+use palantir_core::{Configure, Response, Sense};
 use palantir_widgets::{Button, Panel};
 
 pub(super) const SURFACE: UVec2 = UVec2::new(200, 120);

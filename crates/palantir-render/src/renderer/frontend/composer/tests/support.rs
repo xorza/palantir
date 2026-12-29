@@ -36,8 +36,8 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::PolylineColors;
 use palantir_core::parts::{
     BackdropKey, BlurPlan, CaptureReach, EffectId, FitMap, IconRef, LoweredBorder, LoweredMaterial,
-    PlacedBox, PlacedClosed, PlaneBackdrop, RecordStore, ShapedTextRef, TextShapeKey, TextureId,
-    TextureLimit, URect,
+    PlacedBox, PlacedClosed, PlaneBackdrop, RecordStore, RgbaF16, ShapedTextRef, TextShapeKey,
+    TextureId, TextureLimit, URect,
 };
 use palantir_core::{Corners, Display, LineCap, LineJoin, Rect, RgbaF32, Spacing, Span, WidgetId};
 use std::num::NonZeroU32;
@@ -128,7 +128,7 @@ pub(super) fn text_payload(rect: Rect, ink: Spacing) -> DrawTextPayload {
     DrawTextPayload {
         rect,
         ink,
-        color: RgbaF32::WHITE.to_f16(),
+        color: RgbaF16::of(RgbaF32::WHITE),
         text: ShapedTextRef {
             key: TextShapeKey::fixture(),
             span: Span::default(),
@@ -197,7 +197,7 @@ pub(super) fn gpu_view_payload(rect: Rect, handle: TextureId) -> DrawClosedPaylo
             rect,
             uv_min: Vec2::ZERO,
             uv_size: Vec2::ONE,
-            tint: RgbaF32::WHITE.to_f16(),
+            tint: RgbaF16::of(RgbaF32::WHITE),
             handle,
             flags: ImageFlags::NONE,
             view: Some(GpuViewDraw {
@@ -223,7 +223,7 @@ pub(super) fn icon_payload(rect: Rect) -> DrawIconPayload {
     DrawIconPayload {
         rect,
         icon: IconRef::fixture(0, 0),
-        tint: RgbaF32::WHITE.to_f16(),
+        tint: RgbaF16::of(RgbaF32::WHITE),
         desaturate: false,
     }
 }
@@ -248,7 +248,7 @@ pub(super) fn mesh_payload(bbox: Rect) -> DrawMeshPayload {
         bbox,
         origin: Vec2::ZERO,
         fit: FitMap::IDENTITY,
-        tint: RgbaF32::WHITE.to_f16(),
+        tint: RgbaF16::of(RgbaF32::WHITE),
         vertices: Span::new(0, 3),
         idxs: Span::new(0, 3),
     }
@@ -353,7 +353,7 @@ impl<'a> TestPolyline<'a> {
                 }),
                 origin,
                 fill: GpuFill {
-                    color: color.to_f16(),
+                    color: RgbaF16::of(color),
                     ..GpuFill::default()
                 },
                 width,
@@ -437,7 +437,7 @@ pub(super) fn material(
         paint: ClosedEffect::material(
             LoweredMaterial::fixture(4.0),
             read,
-            BrushSource::Solid(RgbaF32::new(1.0, 1.0, 1.0, 0.25).to_f16()),
+            BrushSource::Solid(RgbaF16::of(RgbaF32::new(1.0, 1.0, 1.0, 0.25))),
             border,
         ),
     }

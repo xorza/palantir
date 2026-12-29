@@ -13,12 +13,12 @@ pub struct Pointer {
     pub pos: Option<Vec2>,
     /// What `pos` hits; empty off the surface.
     pub targets: HitTargets,
-    pub(super) captures: [Capture; PointerButton::COUNT],
+    pub(super) captures: [Capture; PointerButton::ALL.len()],
 }
 
 impl Pointer {
     /// Move to `p`, carrying every held press's travel, and say what that did to each button's.
-    pub(super) fn move_to(&mut self, p: Vec2) -> [PressMotion; PointerButton::COUNT] {
+    pub(super) fn move_to(&mut self, p: Vec2) -> [PressMotion; PointerButton::ALL.len()] {
         self.pos = Some(p);
         self.captures.each_mut().map(|cap| cap.travel_to(p))
     }
@@ -32,11 +32,11 @@ impl Pointer {
     }
 
     pub(super) const fn capture(&self, b: PointerButton) -> &Capture {
-        &self.captures[b.idx()]
+        &self.captures[b as usize]
     }
 
     pub const fn capture_mut(&mut self, b: PointerButton) -> &mut Capture {
-        &mut self.captures[b.idx()]
+        &mut self.captures[b as usize]
     }
 
     /// The widget the pointer hovers: the topmost under it, or, under a held press of any button,

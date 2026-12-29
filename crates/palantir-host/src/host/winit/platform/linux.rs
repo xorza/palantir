@@ -23,7 +23,7 @@ use zbus::{Connection, OwnedVariant, Proxy};
 use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::stop::Stop;
 use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
-use palantir_core::parts::thread;
+use palantir_core::parts::{reduction, thread};
 use palantir_core::{Key, Reduction};
 
 mod desktop_portal;
@@ -294,7 +294,7 @@ async fn follow_power_profile(
         monitor
             .get_property(POWER_SAVER_ENABLED)
             .await
-            .map(Reduction::of)
+            .map(reduction::of)
     };
     on_change(read().await?);
     while let Some(message) = next(changes.as_mut()).await {
@@ -338,7 +338,7 @@ fn portal_change(
         return Ok(PortalChange::Unrelated);
     }
     if let Some(value) = changed.get(POWER_SAVER_ENABLED) {
-        return Ok(PortalChange::Value(Reduction::of(bool::try_from(value)?)));
+        return Ok(PortalChange::Value(reduction::of(bool::try_from(value)?)));
     }
     Ok(
         if invalidated.iter().any(|name| name == POWER_SAVER_ENABLED) {

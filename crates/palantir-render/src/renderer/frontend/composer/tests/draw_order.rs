@@ -17,7 +17,7 @@ use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::text_draw_row::TextClip;
 use glam::{UVec2, Vec2};
 use palantir_core::internals::SeededRng;
-use palantir_core::parts::{RecordStore, TextureId, URect};
+use palantir_core::parts::{RecordStore, RgbaF16, TextureId, URect, rect};
 use palantir_core::{Corners, Rect, RgbaF32, Size, Spacing, Span};
 use std::f32::consts::FRAC_1_SQRT_2;
 
@@ -134,7 +134,7 @@ fn record(
     });
     let animation = DrawAnimation { alpha: 1.0, spin };
     let color = color_of(id, if opaque { 1.0 } else { 0.5 });
-    let tint = color.to_f16();
+    let tint = RgbaF16::of(color);
     let mut footprint = None;
     match kind {
         Kind::Quad => {
@@ -188,7 +188,9 @@ fn record(
     Drawn {
         solid,
         clip,
-        shaded: spin.map_or(rect, |spin| rect.turned_cover(spin.pivot, spin.angle)),
+        shaded: spin.map_or(rect, |spin| {
+            rect::turned_cover(rect, spin.pivot, spin.angle)
+        }),
         cover: (opaque && turn.is_none()).then_some(rect),
         kind,
         footprint,

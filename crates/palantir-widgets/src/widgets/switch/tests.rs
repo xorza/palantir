@@ -5,7 +5,7 @@ use glam::UVec2;
 use crate::widgets::edit::Edit;
 use crate::widgets::switch::{Switch, SwitchTrack};
 use palantir_core::internals::Ui;
-use palantir_core::parts::LoweredBrush;
+use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::Lerp;
 use palantir_core::{
@@ -145,12 +145,12 @@ fn the_knob_wears_the_ink_of_its_state() {
         fill
     };
     h.frame_over(&mut on, record);
-    assert_eq!(knob_fill(&h), Palette::DARK.text.to_f16(), "off");
+    assert_eq!(knob_fill(&h), RgbaF16::of(Palette::DARK.text), "off");
 
     h.click(id);
     h.frame_over(&mut on, record);
     h.advance_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
-    assert_eq!(knob_fill(&h), Palette::DARK.on_accent.to_f16(), "on");
+    assert_eq!(knob_fill(&h), RgbaF16::of(Palette::DARK.on_accent), "on");
     assert_ne!(Palette::DARK.text, Palette::DARK.on_accent);
 
     let mut h = Harness::acting(UVec2::new(400, 400));
@@ -162,7 +162,7 @@ fn the_knob_wears_the_ink_of_its_state() {
         h.prime(2, |ui| {
             Switch::new(false).id(id).disabled(disabled).show(ui);
         });
-        assert_eq!(knob_fill(&h), ink.to_f16(), "disabled {disabled}");
+        assert_eq!(knob_fill(&h), RgbaF16::of(ink), "disabled {disabled}");
     }
     assert_ne!(Palette::DARK.text, Palette::DARK.text_disabled);
 }
@@ -211,5 +211,5 @@ fn one_share_places_the_knob_and_blends_its_ink() {
         panic!("the knob is a solid fill");
     };
     let ink = Lerp::lerp(&Palette::DARK.text, &Palette::DARK.on_accent, 0.16);
-    assert_eq!(fill, ink.to_f16());
+    assert_eq!(fill, RgbaF16::of(ink));
 }

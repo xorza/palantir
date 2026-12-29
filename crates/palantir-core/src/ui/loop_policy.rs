@@ -34,12 +34,9 @@ pub enum LoopPolicy {
     Log,
 }
 
-impl LoopPolicy {
-    #[doc(hidden)]
-    pub fn found(self, what: fmt::Arguments<'_>) {
-        match self {
-            Self::Panic => panic!("{what}"),
-            Self::Log => log::error!("{what}"),
-        }
+pub fn found(policy: LoopPolicy, what: fmt::Arguments<'_>) {
+    match policy {
+        LoopPolicy::Panic => panic!("{what}"),
+        LoopPolicy::Log => log::error!("{what}"),
     }
 }

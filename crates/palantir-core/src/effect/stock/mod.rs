@@ -17,7 +17,7 @@ use crate::primitives::paint::material::lens_optics::{
 };
 
 /// Each stock effect with its source and module, checked once a process through
-/// [`EffectSource::check`] as an app's effect is, so every registry takes the module instead of
+/// [`EffectModule::of`] as an app's effect is, so every registry takes the module instead of
 /// parsing and validating the WGSL again, as the `regex` crate's documentation compiles a pattern
 /// once into a static. Refused: checking at build time, a second load path that skips the check an
 /// app's effect takes.
@@ -88,7 +88,7 @@ impl<U: EffectParams, K: EffectKind> StockEffect<U, K> {
     ///
     /// When `source` fails its contract.
     fn check(name: EffectName<U, K>, source: EffectSource<U, K>) -> Self {
-        let module = source.check().unwrap_or_else(|error| {
+        let module = EffectModule::of(&source).unwrap_or_else(|error| {
             panic!(
                 "stock effect `{}` fails its contract: {error:?}",
                 name.name()

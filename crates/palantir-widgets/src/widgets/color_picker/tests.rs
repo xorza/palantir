@@ -10,6 +10,7 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::option_id;
 use crate::widgets::text_edit::TextEdit;
+use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::{assert_close, panic_probe};
 use palantir_core::widget::TexelSurface;
 use palantir_core::{
@@ -816,12 +817,12 @@ fn a_press_shows_in_what_records_before_it() {
         let pressed = pressed.to_color();
         assert_eq!(frame(&mut h, false).0, [Edit::Changed(pressed)]);
         assert_eq!(hue_of(&h), 0.5, "{deferred}");
-        assert_eq!(preview(&h), pressed.to_f16(), "{deferred}");
+        assert_eq!(preview(&h), RgbaF16::of(pressed), "{deferred}");
 
         let cut = if deferred { start } else { pressed };
         assert_eq!(frame(&mut h, true).0, [], "{deferred}");
         h.release(PointerButton::Left);
         assert_eq!(frame(&mut h, false).0, [], "{deferred}");
-        assert_eq!(preview(&h), cut.to_f16(), "{deferred}");
+        assert_eq!(preview(&h), RgbaF16::of(cut), "{deferred}");
     }
 }

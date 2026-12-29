@@ -31,7 +31,7 @@ use crate::renderer::render_buffer::shadow_instance::{ShadowInstance, ShadowKind
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use glam::Vec2;
-use palantir_core::parts::{FillKind, LoweredShadowGeometry, RgbaF16, wgsl};
+use palantir_core::parts::{FillKind, LoweredShadowGeometry, RgbaF16, span, wgsl};
 use palantir_core::{Rect, Span, Spread};
 use std::mem::offset_of;
 use std::ops::Range;
@@ -238,7 +238,7 @@ impl QuadPipeline {
     }
 
     pub(crate) const fn outlines(&self) -> Range<u32> {
-        self.extras.outlines.u32_range()
+        span::u32_range(self.extras.outlines)
     }
 
     pub(crate) fn new(gpu: &Gpu, layout: &wgpu::PipelineLayout) -> Self {
@@ -403,7 +403,7 @@ impl QuadPipeline {
             return;
         }
         self.bind(rec, pipelines.quad(draw));
-        let instances = instances.u32_range();
+        let instances = span::u32_range(instances);
         match draw {
             // One by one: the next core paints over this one's rim.
             QuadDraw::Core => {

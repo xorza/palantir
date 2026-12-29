@@ -21,6 +21,7 @@ use crate::common::span::Span;
 use crate::effect::effect_registry::EffectRegistry;
 use crate::image_registry::image_handle::ImageHandle;
 use crate::primitives::brush::Brush;
+use crate::primitives::brush::fill_axis::FillAxis;
 use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
@@ -32,7 +33,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::primitives::packed::fill_axis::FillAxis;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::line_style::LineCap;
 use crate::primitives::paint::material::Material;
@@ -316,7 +316,7 @@ impl RecordStore {
         Some(ShapeRecord::Text {
             local_origin,
             text: self.text.record(text),
-            color: color.to_f16(),
+            color: RgbaF16::of(color),
             font: ShapingFont::new(font, self.families()),
             wrap,
             align,
@@ -331,7 +331,7 @@ impl RecordStore {
         let staged = self.stage_mesh(mesh);
         Some(ShapeRecord::Mesh {
             placement,
-            tint: tint.to_f16(),
+            tint: RgbaF16::of(tint),
             vertices: staged.vertices,
             idxs: staged.idxs,
             bbox: mesh.bbox(),
@@ -354,7 +354,7 @@ impl RecordStore {
             return None;
         }
         Some(ClosedPaint::Image {
-            tint: tint.to_f16(),
+            tint: RgbaF16::of(tint),
             source: ImageSource::Texture {
                 id: handle.id(),
                 size: handle.size(),
@@ -390,7 +390,7 @@ impl RecordStore {
         Some(ClosedPaint::Icon {
             handle,
             fit,
-            tint: tint.to_f16(),
+            tint: RgbaF16::of(tint),
             desaturate,
         })
     }
@@ -486,14 +486,14 @@ impl RecordStore {
             "NaN gradient geometry reached lowering: {b:?}"
         );
         match b {
-            Brush::Solid(color) => LoweredBrush::Solid(color.to_f16()),
+            Brush::Solid(color) => LoweredBrush::Solid(RgbaF16::of(*color)),
             Brush::Gradient(gradient) => {
-                let kind = gradient.fill_kind();
+                let kind = FillKind::of(gradient);
                 let hash = gradient_hash(kind, |h| gradient.hash(h));
                 let id = self.gradients.intern(
                     hash,
                     RecordedGradient {
-                        axis: gradient.axis(),
+                        axis: FillAxis::of(gradient),
                         kind,
                         ramp: gradient.ramp,
                     },
@@ -649,7 +649,7 @@ impl RecordStore {
         let mut stage = |colors: &[RgbaF32]| {
             let span = Span::new(self.polyline_colors.len() as u32, colors.len() as u32);
             self.polyline_colors
-                .extend(colors.iter().map(|&color| color.to_f16()));
+                .extend(colors.iter().map(|&color| RgbaF16::of(color)));
             span
         };
         let staged_colors = match colors {

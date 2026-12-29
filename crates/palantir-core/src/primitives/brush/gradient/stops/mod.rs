@@ -120,11 +120,6 @@ impl GradientStops {
         self.stops.split_at(self.len as usize).0
     }
 
-    #[doc(hidden)]
-    pub fn is_ascending(&self) -> bool {
-        self.windows(2).all(|w| w[0].offset_u8 <= w[1].offset_u8)
-    }
-
     /// The one place a `GradientStops` is built, so the ascending invariant is established here
     /// for both [`Self::new`] and `Deserialize`. Stable insertion sort: input is nearly ordered
     /// and the strict `>` keeps equal offsets in written order.

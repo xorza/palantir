@@ -13,7 +13,9 @@ use crate::renderer::frontend::payload::draw_stroke_payload::{
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::renderer::render_buffer::image_flags::ImageFlags;
 use glam::Vec2;
-use palantir_core::parts::{FitMap, PlacedBox, PlacedClosed, PolylineColorSpan, TextureId};
+use palantir_core::parts::{
+    FitMap, PlacedBox, PlacedClosed, PolylineColorSpan, RgbaF16, TextureId,
+};
 use palantir_core::{Corners, LineJoin, Rect, RgbaF32, Span, WidgetId};
 
 /// A white polyline stroke of `points_len` points from the store's start, `width` wide, at
@@ -28,7 +30,7 @@ fn polyline(points_len: u32, width: f32, alpha: f32) -> DrawStrokePayload {
             join: LineJoin::Miter,
         }),
         fill: GpuFill {
-            color: RgbaF32::new(1.0, 1.0, 1.0, alpha).to_f16(),
+            color: RgbaF16::of(RgbaF32::new(1.0, 1.0, 1.0, alpha)),
             ..GpuFill::default()
         },
         width,
@@ -157,7 +159,7 @@ fn gpu_view_gate_drops_zero_extent_and_keeps_the_view() {
                     rect,
                     uv_min: Vec2::ZERO,
                     uv_size: Vec2::ONE,
-                    tint: RgbaF32::WHITE.to_f16(),
+                    tint: RgbaF16::of(RgbaF32::WHITE),
                     handle,
                     flags: ImageFlags::NONE,
                     view: has_paint.then_some(view),
@@ -185,7 +187,11 @@ fn gpu_view_gate_drops_zero_extent_and_keeps_the_view() {
         assert_eq!(payload.paint.uv_min, Vec2::ZERO, "case {label}");
         assert_eq!(payload.paint.uv_size, Vec2::ONE, "case {label}");
         assert_eq!(payload.paint.flags, ImageFlags::NONE, "case {label}");
-        assert_eq!(payload.paint.tint, RgbaF32::WHITE.to_f16(), "case {label}");
+        assert_eq!(
+            payload.paint.tint,
+            RgbaF16::of(RgbaF32::WHITE),
+            "case {label}"
+        );
     }
 }
 
@@ -202,7 +208,7 @@ fn the_gate_sees_the_faded_payload() {
             rect: Rect::new(0.0, 0.0, 4.0, 4.0),
             uv_min: Vec2::ZERO,
             uv_size: Vec2::ONE,
-            tint: RgbaF32::WHITE.to_f16(),
+            tint: RgbaF16::of(RgbaF32::WHITE),
             handle: TextureId(7),
             flags: ImageFlags::NONE,
             view: None,
@@ -288,7 +294,7 @@ fn the_gate_hands_the_sink_its_turn() {
             rect: Rect::new(0.0, 0.0, 4.0, 4.0),
             uv_min: Vec2::ZERO,
             uv_size: Vec2::ONE,
-            tint: RgbaF32::WHITE.to_f16(),
+            tint: RgbaF16::of(RgbaF32::WHITE),
             handle: TextureId(7),
             flags: ImageFlags::NONE,
             view: None,

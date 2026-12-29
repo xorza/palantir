@@ -42,7 +42,7 @@ use crate::host::winit::window_set::Paced;
 use crate::host::winit::{native, platform};
 use palantir_core::parts::{
     FrameActivity, FrameCause, FrameSet, HostFacts, ImeArea, RecordedFrame, WindowCommands,
-    WindowPlace, frame_pacing, tracy,
+    WindowPlace, frame_pacing, system_scale, tracy, user_scale,
 };
 use palantir_core::{
     App, ColorScheme, InputEvent, PLATFORM, Rect, ShownFrame, Size, SystemScale, Vsync,
@@ -137,7 +137,7 @@ impl<A: 'static> NativeWindow<A> {
             placement,
             inner_size,
         } = opened;
-        let system_scale = SystemScale::from_platform(window.scale_factor());
+        let system_scale = system_scale::from_platform(window.scale_factor());
         let mut window = Self {
             window,
             surface,
@@ -201,7 +201,7 @@ impl<A: 'static> NativeWindow<A> {
             WindowEvent::RedrawRequested => return Some(FrameTurn::Redraw),
             WindowEvent::CloseRequested => return Some(FrameTurn::Close),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.system_scale = SystemScale::from_platform(*scale_factor);
+                self.system_scale = system_scale::from_platform(*scale_factor);
                 self.facts.invalidate();
                 self.ask_frame();
             }
@@ -282,11 +282,10 @@ impl<A: 'static> NativeWindow<A> {
     /// Physical pixels per logical pixel as the app sees them (platform times app), the
     /// app's as its last record said it.
     const fn effective_scale(&self) -> f32 {
-        self.frames
-            .window()
-            .settings()
-            .user_scale
-            .applied_to(self.system_scale)
+        user_scale::applied_to(
+            self.frames.window().settings().user_scale,
+            self.system_scale,
+        )
     }
 
     /// The scheme the window shows.

@@ -231,7 +231,7 @@ impl ScrollbarsDef {
         let length = (view - covered).max(0.0);
         // Quantized here, not at paint, so the grabbed bar is the drawn bar. Whole logical pixels
         // because physical snapping rounds a rect's min and max independently
-        // (`Rect::scaled_by`), so a thumb on fractional coordinates would change length as it
+        // (`EdgeRounding::scale`), so a thumb on fractional coordinates would change length as it
         // travels. `travel` comes off the same floored length the thumb clamps into: flooring
         // them separately lets a sub-pixel track take the 1 px minimum thumb and place it at -1.
         let floored = length.floor().max(1.0);

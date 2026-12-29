@@ -11,7 +11,7 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::spinner::{SpinnerCircle, comet};
 use palantir_core::internals::{ArcGeometry, Ui};
-use palantir_core::parts::{CircularArc, ShapeRecord, StrokeGeometry};
+use palantir_core::parts::{CircularArc, ShapeRecord, StrokeGeometry, color};
 use palantir_core::{
     ColorScheme, Configure, Layer, MotionRole, PaintAnimation, Reduction, Reductions, RgbaF32,
     Shape, Size, Sizing, SpinnerTheme, Theme, Visibility, WidgetId,
@@ -183,8 +183,8 @@ fn comet_fades_tail_to_head() {
     assert_eq!(head.color(), RgbaF32::WHITE);
 
     let base = RgbaF32::srgb(0.6, 0.8, 1.0).with_alpha(0.5);
-    assert_eq!(base.tinted(head.color()), base);
-    assert_eq!(base.tinted(tail.color()), base.with_alpha(0.0));
+    assert_eq!(color::tinted(base, head.color()), base);
+    assert_eq!(color::tinted(base, tail.color()), base.with_alpha(0.0));
 }
 
 /// A spinner sizes as a leaf: an explicit size or `HUG` replaces the box, and the default is

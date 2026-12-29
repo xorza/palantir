@@ -31,7 +31,7 @@ use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
 use crate::host::winit::platform::quit_requests::QuitRequests;
 use crate::host::winit::system_report::{SystemReport, WatchEvent, WatchSink};
-use palantir_core::parts::{MutexExt as _, thread};
+use palantir_core::parts::{MutexExt as _, reduction, thread};
 use palantir_core::{Key, Reduction};
 
 /// Drops winit's default menu, which binds ⌘Q to `terminate:` and kills the process before the app
@@ -288,7 +288,7 @@ impl PowerSaverObserver {
     fn report(&self) {
         let _reporting = self.ivars().reporting.lock_unpoisoned();
         let low_power = NSProcessInfo::processInfo().isLowPowerModeEnabled();
-        (self.ivars().on_change)(Reduction::of(low_power));
+        (self.ivars().on_change)(reduction::of(low_power));
     }
 }
 

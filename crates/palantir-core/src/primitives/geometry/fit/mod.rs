@@ -129,24 +129,23 @@ impl Fit {
             }
         }
     }
+}
 
-    /// The rect artwork of `size` rasterizes to in `rect`: [`Self::Natural`] centers it, as an
-    /// image's does, and the scaling fits place it as [`Self::map`] places points.
-    #[doc(hidden)]
-    pub fn place_artwork(self, rect: Rect, size: Size) -> Rect {
-        let extent = Rect {
-            min: Vec2::ZERO,
-            size,
-        };
-        let map = match self {
-            Self::Natural => FitMap {
-                offset: rect.center() - extent.center(),
-                scale: Vec2::ONE,
-            },
-            Self::Fill | Self::Contain | Self::Cover => self.map(extent, rect),
-        };
-        map.apply_rect(extent)
-    }
+/// The rect artwork of `size` rasterizes to in `rect`: [`Fit::Natural`] centers it, as an
+/// image's does, and the scaling fits place it as `Fit::map` places points.
+pub fn place_artwork(fit: Fit, rect: Rect, size: Size) -> Rect {
+    let extent = Rect {
+        min: Vec2::ZERO,
+        size,
+    };
+    let map = match fit {
+        Fit::Natural => FitMap {
+            offset: rect.center() - extent.center(),
+            scale: Vec2::ONE,
+        },
+        Fit::Fill | Fit::Contain | Fit::Cover => fit.map(extent, rect),
+    };
+    map.apply_rect(extent)
 }
 
 #[cfg(test)]

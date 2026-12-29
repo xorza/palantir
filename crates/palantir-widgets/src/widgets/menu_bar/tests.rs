@@ -2,7 +2,7 @@ use super::*;
 use glam::UVec2;
 
 use crate::widgets::menu::menu_item::MenuItem;
-use palantir_core::parts::LoweredBrush;
+use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::{
     ColorScheme, Engagement, InputEvent, KeyText, Layer, Palette, PressState, Reduction,
     Reductions, Size, Spacing,
@@ -450,7 +450,7 @@ fn the_bar_spans_its_parent_on_the_band() {
     let LoweredBrush::Solid(fill) = chrome.fill else {
         panic!("the band is a solid fill");
     };
-    assert_eq!(fill, Palette::DARK.surround.to_f16());
+    assert_eq!(fill, RgbaF16::of(Palette::DARK.surround));
 }
 
 /// `menu_style` restyles the menus the titles drop: a padding 9 px wider on each edge makes the

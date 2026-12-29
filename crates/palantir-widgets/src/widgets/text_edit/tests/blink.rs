@@ -1,5 +1,6 @@
 use crate::widgets::text_edit::tests::*;
-use palantir_core::{FramePaint, Reduction, Reductions};
+use palantir_core::parts::reduction;
+use palantir_core::{FramePaint, Reductions};
 
 /// "Painted" means the caret rect is present and its `PaintAnimation` (if any)
 /// samples visible now. On a focused, unselected editor the caret is the only
@@ -134,8 +135,8 @@ fn caret_blinks_under_reduced_motion_and_power() {
     for (motion, power) in [(true, false), (false, true)] {
         let mut h = Harness::mono(NARROW);
         h.set_system_reductions(Reductions {
-            motion: Reduction::of(motion),
-            power: Reduction::of(power),
+            motion: reduction::of(motion),
+            power: reduction::of(power),
             ..Reductions::NONE
         });
         let mut buf = String::new();

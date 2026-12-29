@@ -6,7 +6,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{FrameProcessing, LoweredBrush};
+use palantir_core::parts::{FrameProcessing, LoweredBrush, RgbaF16};
 use palantir_core::{
     ClipMode, ColorScheme, ComboBoxTheme, Configure, Layer, RgbaF32, Size, SizeSpec, Spacing,
     Theme, TranslateScale, WheelDelta, WidgetId,
@@ -333,7 +333,7 @@ fn trigger_chrome_follows_button_style() {
             .chrome(trigger)
             .expect("the trigger paints chrome")
             .fill;
-        let want = want.to_f16();
+        let want = RgbaF16::of(want);
         assert!(
             matches!(fill, LoweredBrush::Solid(got) if got == want),
             "styled {}: {fill:?}, want {want:?}",

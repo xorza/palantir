@@ -13,6 +13,7 @@ use crate::host::winit::input::{
     wheel_lines,
 };
 use crate::host::winit::platform;
+use palantir_core::parts;
 use palantir_core::{
     InputEvent, Key, Modifiers, Platform, PointerButton, PointerKind, WheelDelta, ZoomFactor,
 };
@@ -159,7 +160,7 @@ impl Translator {
                 is_synthetic,
                 ..
             } if event.state == ElementState::Pressed => {
-                let shifted = (self.platform.option_composes()
+                let shifted = (parts::platform::option_composes(self.platform)
                     && self
                         .modifiers
                         .contains(ModifiersState::ALT | ModifiersState::SHIFT))

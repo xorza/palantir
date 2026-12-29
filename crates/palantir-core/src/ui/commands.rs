@@ -17,7 +17,7 @@ use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
 use crate::window::error::ScreenshotError;
 use crate::window::screenshot::Screenshot;
-use crate::window::window_config::WindowConfig;
+use crate::window::window_config::{self, WindowConfig};
 use crate::window::window_token::WindowToken;
 
 /// What an [`App::update`](crate::App::update) asks for, carried out in the order asked once it
@@ -331,7 +331,7 @@ impl UiCommands {
     /// [`WindowConfig::with_inner_size`] asks.
     #[track_caller]
     pub fn open_window(&mut self, token: WindowToken, config: WindowConfig) {
-        config.assert_valid();
+        window_config::assert_valid(&config);
         self.push(Command::OpenWindow(token, Box::new(config)));
     }
 

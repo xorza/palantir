@@ -50,10 +50,10 @@ use glam::{UVec2, Vec2};
 use palantir_core::parts::{
     AA_HALF_WIDTH, CurveBasis, EdgeRounding, LibmVec2, LoweredBorder, LoweredShadowGeometry,
     PlacedBox, PlacedClosed, PlacedStroke, PolylineColorSpan, RecordStore, StrokeJoints, URect,
-    text,
+    corners, rect, spacing, text,
 };
 use palantir_core::widget::domain::EPS;
-use palantir_core::{Corners, Rect, Spacing, Span, TranslateScale};
+use palantir_core::{Corners, Rect, Span, TranslateScale};
 use std::num::NonZeroU32;
 
 /// One compose pass in flight: the [`Composer`]'s scratch bound to the buffer being filled, the
@@ -86,7 +86,7 @@ impl PaintSink for ComposeSession<'_> {
             // when the clip leaves the viewport.
             let rc = RoundedClip {
                 mask_rect: physical,
-                corners: logical_radius.fit_to(physical.size, scale_physical),
+                corners: corners::fit_to(logical_radius, physical.size, scale_physical),
             };
             // A rounded push nested in rounded ancestors stacks: child chain = ancestor chain + own
             // clip, copied, as a fragment reads each chain as one contiguous run. Re-pushing the
@@ -225,7 +225,9 @@ impl PaintSink for ComposeSession<'_> {
         // The vertices are relative to `origin`, the pivot they turn about; the cull takes the
         // bound at this frame's angle.
         let spin = spin.map(|spin| spin.relative_to(p.origin));
-        let bbox = spin.map_or(p.bbox, |spin| p.bbox.turned_cover(spin.pivot, spin.angle));
+        let bbox = spin.map_or(p.bbox, |spin| {
+            rect::turned_cover(p.bbox, spin.pivot, spin.angle)
+        });
         let physical = to_physical.bbox(bbox);
         let fringe = Vec2::splat(AA_HALF_WIDTH);
         let mesh_urect = geometry::urect_from_physical(
@@ -278,9 +280,8 @@ impl PaintSink for ComposeSession<'_> {
             Some(spin) => {
                 let drawn = placed.rect();
                 let spin = lowering.snapped_spin(spin, p.rect.center(), drawn.center());
-                let reach = drawn
-                    .inflated(AA_HALF_WIDTH)
-                    .turned_cover(spin.pivot, spin.angle);
+                let reach =
+                    rect::turned_cover(drawn.inflated(AA_HALF_WIDTH), spin.pivot, spin.angle);
                 let urect = geometry::urect_from_physical(
                     reach.min,
                     reach.max(),
@@ -362,7 +363,7 @@ impl PaintSink for ComposeSession<'_> {
                 // pixel, so a read at the window's edge blends no texel past it.
                 let cover = match spin {
                     None => physical,
-                    Some(spin) => physical.turned_cover(physical.center(), spin.angle),
+                    Some(spin) => rect::turned_cover(physical, physical.center(), spin.angle),
                 };
                 let reads = cover
                     .inflated(reach.margin(scale, None) as f32)
@@ -448,7 +449,7 @@ impl PaintSink for ComposeSession<'_> {
             // A turned run is placed as an unturned one and turned whole about the pivot on the
             // GPU.
             if let Some(spin) = spin {
-                reach = reach.turned_cover(spin.pivot, spin.angle);
+                reach = rect::turned_cover(reach, spin.pivot, spin.angle);
             }
             reach
         };
@@ -742,7 +743,7 @@ impl ComposeSession<'_> {
         let bbox = StrokeBbox {
             transform: self.composer.transform.cur(),
             bbox: spin.map_or(path.bbox, |spin| {
-                path.bbox.turned_cover(spin.pivot, spin.angle)
+                rect::turned_cover(path.bbox, spin.pivot, spin.angle)
             }),
             origin: p.origin,
             width_physical,
@@ -845,14 +846,14 @@ impl ComposeSession<'_> {
         if !p.is_solid_box() || !p.paint.fill.color.is_opaque() || shape.rotation != 0.0 {
             return;
         }
-        let inscribed = shape.rect.physical.inscribed_for_corners(shape.corners);
+        let inscribed = rect::inscribed_for_corners(shape.rect.physical, shape.corners);
         // A pixel-aligned sharp box has no antialiased edge to inset by.
         let aa_inset = if shape.is_pixel_aligned() {
             0.0
         } else {
             AA_HALF_WIDTH
         };
-        let inset = inscribed.deflated_by(Spacing::saturating([aa_inset; 4]));
+        let inset = inscribed.deflated_by(spacing::saturating([aa_inset; 4]));
         let scissored = self
             .composer
             .clip

@@ -37,7 +37,8 @@ use criterion::{Criterion, Throughput};
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
     BackdropKey, BlurPlan, CurveBasis, FitMap, LoweredBorder, LoweredMaterial, PlacedBox,
-    PlacedClosed, PlaneBackdrop, PolylineColorSpan, ShapedTextRef, TextShapeKey, TextureId, URect,
+    PlacedClosed, PlaneBackdrop, PolylineColorSpan, RgbaF16, ShapedTextRef, TextShapeKey,
+    TextureId, URect,
 };
 use palantir_core::{
     Corners, CubicBezier, Display, LineCap, LineJoin, Rect, RgbaF32, Spacing, Span, WidgetId,
@@ -76,7 +77,7 @@ impl ComposeBench {
                         p3: Vec2::new(112.0, 64.0),
                     })),
                     fill: GpuFill {
-                        color: RgbaF32::WHITE.to_f16(),
+                        color: RgbaF16::of(RgbaF32::WHITE),
                         ..Default::default()
                     },
                     width: 2.0,
@@ -333,7 +334,7 @@ impl QuadCase {
                         }),
                         origin: Vec2::ZERO,
                         fill: GpuFill {
-                            color: RgbaF32::WHITE.to_f16(),
+                            color: RgbaF16::of(RgbaF32::WHITE),
                             ..Default::default()
                         },
                         width: 2.0,
@@ -449,7 +450,7 @@ fn push_quad(cmds: &mut PaintCapture, rect: Rect) {
                 corners: Corners::ZERO,
             }),
             paint: ClosedFill::new(
-                BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                 LoweredBorder::NONE,
             ),
         },
@@ -487,7 +488,7 @@ fn push_backdrop(cmds: &mut PaintCapture, rect: Rect, i: u32) {
             paint: ClosedEffect::material(
                 material,
                 read,
-                BrushSource::Solid(RgbaF32::new(1.0, 1.0, 1.0, 0.25).to_f16()),
+                BrushSource::Solid(RgbaF16::of(RgbaF32::new(1.0, 1.0, 1.0, 0.25))),
                 LoweredBorder::NONE,
             ),
         },
@@ -501,7 +502,7 @@ fn push_mesh(cmds: &mut PaintCapture, bbox: Rect) {
             bbox,
             origin: Vec2::ZERO,
             fit: FitMap::IDENTITY,
-            tint: RgbaF32::WHITE.to_f16(),
+            tint: RgbaF16::of(RgbaF32::WHITE),
             vertices: Span::new(0, 3),
             idxs: Span::new(0, 3),
         },
@@ -523,7 +524,7 @@ fn push_text(cmds: &mut PaintCapture, rect: Rect) {
         DrawTextPayload {
             rect,
             ink: Spacing::ZERO,
-            color: RgbaF32::WHITE.to_f16(),
+            color: RgbaF16::of(RgbaF32::WHITE),
             text: ShapedTextRef {
                 key: TextShapeKey::fixture(),
                 span: Span::default(),
@@ -544,7 +545,7 @@ fn push_image(cmds: &mut PaintCapture, rect: Rect) {
                 rect,
                 uv_min: Vec2::ZERO,
                 uv_size: Vec2::ONE,
-                tint: RgbaF32::WHITE.to_f16(),
+                tint: RgbaF16::of(RgbaF32::WHITE),
                 handle: TextureId(1),
                 flags: ImageFlags::NONE,
                 view: None,

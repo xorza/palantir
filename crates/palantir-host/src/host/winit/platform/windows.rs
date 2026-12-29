@@ -45,7 +45,7 @@ use crate::host::winit::platform::handoff::Handoff;
 use crate::host::winit::platform::low_memory::{LowMemory, Woke};
 use crate::host::winit::platform::session_query::{OnQuery, QUERY_TIMEOUT, QueryEvent};
 use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
-use palantir_core::parts::thread;
+use palantir_core::parts::{reduction, thread};
 use palantir_core::{ColorScheme, Key, Reduction};
 
 mod handoff;
@@ -270,7 +270,7 @@ impl SaverStatuses {
 
     /// Reduced while either saver is on, at any level, as palantir has one reduced level.
     const fn power(self) -> Reduction {
-        Reduction::of(self.energy_saver != ENERGY_SAVER_OFF || self.battery_saver != 0)
+        reduction::of(self.energy_saver != ENERGY_SAVER_OFF || self.battery_saver != 0)
     }
 }
 
@@ -426,8 +426,8 @@ fn read_desktop(ui: Option<&UISettings>) -> DesktopSettings {
     DesktopSettings {
         color_scheme: answer(ui.map(|ui| ui.GetColorValue(UIColorType::Foreground))).map(scheme_of),
         double_click: Some(Duration::from_millis(double_click_ms.into())),
-        motion: Reduction::of(answer(ui.map(UISettings::AnimationsEnabled)) == Some(false)),
-        transparency: Reduction::of(
+        motion: reduction::of(answer(ui.map(UISettings::AnimationsEnabled)) == Some(false)),
+        transparency: reduction::of(
             answer(ui.map(UISettings::AdvancedEffectsEnabled)) == Some(false),
         ),
         wheel_lines: None,

@@ -6,8 +6,8 @@ the owner's (2026-12-29).
 
 ## Today
 
-- **130 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
-  app holds, 54 types in all. The mark hides them from the docs alone: each is `pub`, so
+- **82 marks of `#[doc(hidden)]` are left**, each on a field, a method or an `impl` of a type an
+  app holds, 24 types in all. The mark hides them from the docs alone: each is `pub`, so
   `ui.input`, `window.clock` and `gpu.poll()` compile in an app. `Window` has 16,
   `TextShaper` and `GpuPassStats` 7 each, `Recorder` and `Display` 6.
 - **The check that would hold the boundary is blind to them.** `docs/API_SURFACE.md` ends in the
@@ -46,9 +46,6 @@ the owner's (2026-12-29).
 - **No mark stays**, so the rule is one a test can hold with no list of exceptions.
 - **The surface check holds the boundary.** With no mark to skip, a type that leaks is in
   `docs/API_SURFACE.md`, which CI compares with the tree; a test holds that list empty.
-- **The padding of `PressParams` is two documented fields**, as an app that paints a press effect
-  itself must write them, as it writes its own parameters' padding. Refused: a constructor of seven
-  arguments.
 
 ## Target
 
@@ -118,9 +115,6 @@ window.memory.sweep(forest.ids.rollover(), window.clock.pass_stamp());
 | `Gpu`, `DeviceRequirements` | fields `pub(crate)`; render's `parts::gpu::{poll, wait_until}`, `parts::device::met_by` |
 | `Assets`, `Screenshot`, `IconSet`, `IconHandle`, `Waker` | `UiResources::assets`, `ScreenshotId::screenshot` and `of`, `IconId::handle`, `IconRef::of`, `parts::waker::new` |
 | `Response`, `LookPlan`, `AnimationSpec`, `Image`, `InternedStr` | fields `pub(crate)`: a public read exists where one is wanted |
-| `Gradient`, `EffectSource`, `Rect::scaled_by` | `FillAxis::of`, `FillKind::of`, `EffectModule::of`, `EdgeRounding::scale` |
-| `BatchKind`, `PointerButton` | `idx` is `as usize`, `COUNT` is `ALL.len()`, or stays in `parts` for a button if its `ALL` does |
-| the rest: values, scales, chords, events, `WindowConfig`, `LoopPolicy` | functions of `parts`, in a module named for the type |
 
 An accessor is one inlined field borrow, so a frame does the same work; `hot_struct_sizes` holds the
 sizes as they are.
@@ -129,34 +123,13 @@ sizes as they are.
 
 Each batch leaves the build and the gate green, and regenerates the surface.
 
-1. **The values**: functions of `parts`, constructors of the internal types, the padding's docs, and
-   the helpers **Open** settles.
-2. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
+1. **The small handles**: `Commands`, `TextShaper`, `TextGlyphs`, `GpuPassStats`, `Display`,
    `ImageHandle`, `RenderTarget`, `Gpu` and the makers in the table.
-3. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
+2. **`Window`**: its parts, some 55 lines of the host and 90 of core, and the tests that read a
    field.
-4. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
-   `integration/frame/cpu` benches run before batch 3 and after this one: a case slower by more than
+3. **`Recorder`, `Ui`, `Frame`**: some 30 lines of the host, and the tests. The
+   `integration/frame/cpu` benches run before batch 2 and after this one: a case slower by more than
    the 1 % the crate split moved them by is looked into before the batch lands.
-5. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
+4. **The tests and the rules.** `widgets_public` keeps its search for `parts` in shipped lines
    alone; a new test beside it refuses `doc(hidden)` anywhere and a leak in the surface. The
    decisions of `AGENTS.md` on `parts` and hidden types become the ones above, and this file goes.
-
-## Open
-
-- **Which helpers become public, in batch 1?** Three hidden ones are plain values an app could use.
-  No example and nothing in Darkroom uses one today; to open one later is cheap, to take it back
-  breaks apps. One not picked is a function of `parts`.
-  1. **`Corners::deflated_by(size, padding)` (my pick)**, today's `Corners::inner`: the radii of a
-     box nested in a rounded one of `size`, named as `Rect::deflated_by`. Flutter has
-     [`EdgeInsets.deflateRRect`](https://api.flutter.dev/flutter/painting/EdgeInsets/deflateRRect.html)
-     and SwiftUI
-     [`ConcentricRectangle`](https://developer.apple.com/documentation/swiftui/concentricrectangle).
-  2. **`PointerButton::ALL` (my pick)**, as `BatchKind`, `ColorScheme` and `ColorModel` have theirs.
-  3. `WindowCommand::token`: an app that reads these commands matches on the two cases already, each
-     of which holds the token.
-- **Does `OverlayScope::is_cancelled` take `&Recorder`?** It takes `&mut Recorder`, which only the
-  hidden accessor it read the overlays through needed, and carries a lint exception for it now.
-  1. **`&Recorder` (my pick)**: a read says it is one, and each call as it stands compiles, as
-     `&mut` coerces.
-  2. `&mut Recorder` kept, with the exception.

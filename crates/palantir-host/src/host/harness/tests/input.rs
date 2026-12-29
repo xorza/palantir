@@ -4,7 +4,7 @@ use crate::host::harness::tests::support::{self, INSIDE, OUTSIDE, SURFACE};
 use crate::host::harness::*;
 use palantir_core::internals::{DRAG_THRESHOLD, Ui};
 use palantir_core::suite_internals::{Heard, listen, panic_probe};
-use palantir_core::{Configure, DragPhase, Key, ScrollDelta};
+use palantir_core::{Configure, DragPhase, Key, ScrollDelta, Sense};
 use palantir_widgets::Panel;
 
 #[test]

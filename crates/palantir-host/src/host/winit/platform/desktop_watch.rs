@@ -22,6 +22,7 @@ use objc2_foundation::{
 
 use crate::host::winit::system_report::DesktopSettings;
 use palantir_core::parts::MutexExt as _;
+use palantir_core::parts::reduction;
 use palantir_core::{ColorScheme, Reduction};
 
 /// Follows the desktop's settings with one observer: the scheme through key-value observing of
@@ -175,8 +176,8 @@ impl DisplayReductions {
     fn read() -> Self {
         let workspace = NSWorkspace::sharedWorkspace();
         Self {
-            motion: Reduction::of(workspace.accessibilityDisplayShouldReduceMotion()),
-            transparency: Reduction::of(workspace.accessibilityDisplayShouldReduceTransparency()),
+            motion: reduction::of(workspace.accessibilityDisplayShouldReduceMotion()),
+            transparency: reduction::of(workspace.accessibilityDisplayShouldReduceTransparency()),
         }
     }
 }

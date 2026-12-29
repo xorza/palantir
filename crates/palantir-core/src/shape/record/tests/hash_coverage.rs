@@ -52,8 +52,8 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         );
     }
 
-    let white = RgbaF32::WHITE.to_f16();
-    let red = RgbaF32::srgba(1.0, 0.0, 0.0, 1.0).to_f16();
+    let white = RgbaF16::of(RgbaF32::WHITE);
+    let red = RgbaF16::of(RgbaF32::srgba(1.0, 0.0, 0.0, 1.0));
     let solid = LoweredBrush::Solid(white);
     let stroke = LoweredBorder::lower(Border::new(RgbaF32::BLACK, 1.0));
     let stroke2 = LoweredBorder::lower(Border::new(RgbaF32::BLACK, 2.0));
@@ -284,7 +284,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         (
             "color",
             LoweredStroke {
-                color: RgbaF32::srgba(1.0, 0.0, 0.0, 1.0).to_f16(),
+                color: RgbaF16::of(RgbaF32::srgba(1.0, 0.0, 0.0, 1.0)),
                 ..line
             },
         ),

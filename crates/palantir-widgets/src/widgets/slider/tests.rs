@@ -6,6 +6,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::{Slider, SliderRange};
 use palantir_core::internals::Ui;
+use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     Align, Configure, PointerButton, Size, Sizing, SystemScale, TranslateScale, VAlign, Visibility,
@@ -441,7 +442,7 @@ fn a_disabled_slider_wears_the_disabled_colors() {
                 .chrome(node)
                 .expect("the part paints chrome")
                 .fill;
-            let color = color.to_f16();
+            let color = RgbaF16::of(color);
             assert!(
                 matches!(fill, LoweredBrush::Solid(got) if got == color),
                 "disabled {disabled}, {part}: {fill:?}, want {color:?}",

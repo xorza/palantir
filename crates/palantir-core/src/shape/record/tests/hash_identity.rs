@@ -34,7 +34,7 @@ use crate::text::font_weight::FontWeight;
 /// shape's fields must reach the hasher. A collision makes damage diff skip a repaint.
 #[test]
 fn quad_shapes_hash_apart() {
-    let fill = LoweredBrush::Solid(RgbaF32::WHITE.to_f16());
+    let fill = LoweredBrush::Solid(RgbaF16::of(RgbaF32::WHITE));
     let stroke = LoweredBorder::lower(Border::new(RgbaF32::BLACK, 2.0));
     let quad_box = |outline| ShapeRecord::Closed {
         geometry: ClosedGeometry::Box(BoxGeometry {
@@ -55,7 +55,7 @@ fn quad_shapes_hash_apart() {
             placement: PointPlacement::NATURAL,
         }),
         paint: ClosedPaint::Fill(LoweredPaint {
-            fill: LoweredBrush::Solid(RgbaF32::WHITE.to_f16()),
+            fill: LoweredBrush::Solid(RgbaF16::of(RgbaF32::WHITE)),
             border: stroke,
             material: None,
             shadow: LoweredShadow::default(),
@@ -122,13 +122,7 @@ fn curve_and_arc_records_hash_apart() {
 
 #[test]
 fn shape_mesh_hash_excludes_span_offsets() {
-    let tint = RgbaF32 {
-        r: 0.0,
-        g: 1.0,
-        b: 0.0,
-        a: 1.0,
-    }
-    .to_f16();
+    let tint = RgbaF16::new(0.0, 1.0, 0.0, 1.0);
     let a = ShapeRecord::Mesh {
         placement: PointPlacement::NATURAL,
         tint,
@@ -180,7 +174,7 @@ fn image_source_hashes_apart_by_source() {
             outline: BoxOutline::Rect(Corners::ZERO),
         }),
         paint: ClosedPaint::Image {
-            tint: RgbaF32::WHITE.to_f16(),
+            tint: RgbaF16::of(RgbaF32::WHITE),
             source,
             placement: ImagePlacement::FILL,
             min_filter: ImageFilter::Linear,
@@ -250,7 +244,7 @@ fn shape_image_hash_distinguishes_handle_dimensions_tint_and_filters() {
                 outline: BoxOutline::Rect(Corners::ZERO),
             }),
             paint: ClosedPaint::Image {
-                tint: tint.to_f16(),
+                tint: RgbaF16::of(tint),
                 source: ImageSource::Texture {
                     id,
                     size,
@@ -351,7 +345,7 @@ fn text_face(font: ShapingFont, local_origin: Option<Vec2>) -> ShapeRecord {
     ShapeRecord::Text {
         local_origin,
         text: RecordedText::new(Span::default(), hash::str("hi")),
-        color: RgbaF32::WHITE.to_f16(),
+        color: RgbaF16::of(RgbaF32::WHITE),
         font,
         wrap: TextWrap::Truncate,
         align: Align::default(),

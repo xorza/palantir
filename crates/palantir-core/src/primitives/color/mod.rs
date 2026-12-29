@@ -17,7 +17,6 @@ pub(crate) mod srgba_u8;
 
 use crate::primitives::color::error::ParseColorError;
 use crate::primitives::color::oklab::Oklab;
-use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::domain;
@@ -263,19 +262,6 @@ impl RgbaF32 {
         }
     }
 
-    /// The color channels multiplied by alpha, the form color blends interpolate in. Still an
-    /// `RgbaF32`; dividing alpha back out is the caller's.
-    #[inline]
-    #[doc(hidden)]
-    pub const fn premultiplied(self) -> Self {
-        Self {
-            r: self.r * self.a,
-            g: self.g * self.a,
-            b: self.b * self.a,
-            a: self.a,
-        }
-    }
-
     /// Per channel from `self` toward `other` at `t`, alpha as one more channel: the blend of two
     /// premultiplied colors.
     #[inline]
@@ -339,19 +325,6 @@ impl RgbaF32 {
         }
     }
 
-    /// This color times `tint`, channel by channel with alpha: the rule for mesh, image and stroke
-    /// tints.
-    #[inline]
-    #[doc(hidden)]
-    pub const fn tinted(self, tint: Self) -> Self {
-        Self {
-            r: self.r * tint.r,
-            g: self.g * tint.g,
-            b: self.b * tint.b,
-            a: self.a * tint.a,
-        }
-    }
-
     /// Decode sRGB-encoded bytes; alpha is `a / 255`. `const`, so a hex literal can be a
     /// constant. Exact: a compile-time table lookup, so [`Self::to_srgba8`] returns every byte.
     pub const fn from_srgba8(bytes: SrgbaU8) -> Self {
@@ -379,12 +352,6 @@ impl RgbaF32 {
         Self::from_srgba8(SrgbaU8::hexa(rgba))
     }
 
-    #[inline]
-    #[doc(hidden)]
-    pub fn to_f16(self) -> RgbaF16 {
-        RgbaF16::new(self.r, self.g, self.b, self.a)
-    }
-
     /// Inverts [`Self::from_srgba8`] exactly.
     pub const fn to_srgba8(self) -> SrgbaU8 {
         SrgbaU8 {
@@ -393,6 +360,30 @@ impl RgbaF32 {
             b: srgb_transfer::encode_byte(self.b),
             a: num::unit_to_u8(self.a),
         }
+    }
+}
+
+/// `color` times `tint`, channel by channel with alpha: the rule for mesh, image and stroke
+/// tints.
+#[inline]
+pub const fn tinted(color: RgbaF32, tint: RgbaF32) -> RgbaF32 {
+    RgbaF32 {
+        r: color.r * tint.r,
+        g: color.g * tint.g,
+        b: color.b * tint.b,
+        a: color.a * tint.a,
+    }
+}
+
+/// The color channels multiplied by alpha, the form color blends interpolate in. Still an
+/// `RgbaF32`; dividing alpha back out is the caller's.
+#[inline]
+pub const fn premultiplied(color: RgbaF32) -> RgbaF32 {
+    RgbaF32 {
+        r: color.r * color.a,
+        g: color.g * color.a,
+        b: color.b * color.a,
+        a: color.a,
     }
 }
 

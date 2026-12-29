@@ -3,7 +3,7 @@
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::primitives::color::rgba_f16::RgbaF16;
-use crate::primitives::paint::line_style::{Dash, LineCap, LineJoin};
+use crate::primitives::paint::line_style::{self, Dash, LineCap, LineJoin};
 use crate::primitives::paint::stroke::Stroke;
 use crate::shape::paint::curve_ramp::CurveRamp;
 use std::hash::{Hash, Hasher as _};
@@ -29,11 +29,11 @@ impl LoweredStroke {
     pub(crate) fn lower(stroke: Stroke, ramp: CurveRamp) -> Self {
         Self {
             width: stroke.width,
-            color: stroke.color.to_f16(),
+            color: RgbaF16::of(stroke.color),
             cap: stroke.cap,
             join: stroke.join,
             ramp,
-            dash: stroke.dash.filter(|dash| !dash.is_solid()),
+            dash: stroke.dash.filter(|dash| !line_style::is_solid(*dash)),
         }
     }
 

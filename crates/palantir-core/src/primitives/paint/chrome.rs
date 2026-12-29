@@ -5,7 +5,7 @@ use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::corners::Corners;
-use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::geometry::spacing::{self, Spacing};
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::border::Border;
@@ -98,7 +98,7 @@ impl Chrome {
         if ring == 0.0 {
             return padding;
         }
-        Spacing::saturating(padding.to_array().map(|lane| lane + ring))
+        spacing::saturating(padding.to_array().map(|lane| lane + ring))
     }
 
     /// A box of `paint` with square corners.

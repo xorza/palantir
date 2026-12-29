@@ -11,6 +11,7 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::{EventSender, HostHandle};
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::{Bootstrap, HostDriver, HostPhase, WinitHost, platform};
+use palantir_core::parts::window_config;
 use palantir_core::{App, Assets, FontScope, LoopPolicy, TextShaper, WindowConfig, WindowToken};
 use palantir_render::PowerPreference;
 use palantir_render::parts::FrameTiming;
@@ -44,7 +45,7 @@ where
     /// As [`UiCommands::open_window`](palantir_core::UiCommands::open_window).
     #[track_caller]
     pub fn window(mut self, window: WindowConfig) -> Self {
-        window.assert_valid();
+        window_config::assert_valid(&window);
         self.config.window = window;
         self
     }

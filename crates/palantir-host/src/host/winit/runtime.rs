@@ -24,10 +24,10 @@ use crate::host::winit::system_report::{SystemReport, WatchEvent};
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
-use palantir_core::parts::{FontScan, LoadEpochs, WindowCommands, WindowPlace, Worker, tracy};
-use palantir_core::{
-    App, Assets, ColorScheme, SystemScale, WindowCommand, WindowConfig, WindowToken,
+use palantir_core::parts::{
+    FontScan, LoadEpochs, WindowCommands, WindowPlace, Worker, system_scale, tracy,
 };
+use palantir_core::{App, Assets, ColorScheme, WindowCommand, WindowConfig, WindowToken};
 use palantir_render::parts::{
     AheadBuilds, DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup,
     WindowSurface,
@@ -584,7 +584,7 @@ impl<T: App + 'static> WinitRuntime<T> {
 fn opening_spec(window: &WinitWindow, surface: &WindowSurface) -> FrameSpec {
     FrameSpec {
         target: native_window::target_key(surface),
-        system_scale: SystemScale::from_platform(window.scale_factor()),
+        system_scale: system_scale::from_platform(window.scale_factor()),
         refresh_millihertz: None,
         now: Duration::ZERO,
         shown_again: false,

@@ -9,7 +9,7 @@
 use crate::renderer::row_table::bake::{self, LUT_ROW_TEXELS, LutRowTexels};
 use palantir_core::internals::Oklab;
 use palantir_core::internals::domain;
-use palantir_core::parts::{Libm, RgbaF16};
+use palantir_core::parts::{Libm, RgbaF16, color};
 use palantir_core::suite_internals::assert_close;
 use palantir_core::{ColorRamp, Gradient, GradientStops, Interpolation, RgbaF32, Stop};
 use std::collections::HashSet;
@@ -54,7 +54,7 @@ fn the_ramp_is_baked_premultiplied() {
 
     let hard = GradientStops::new([Stop::new(0.5, red), Stop::new(0.5, clear_blue)]);
     let row = bake(&hard, Interpolation::Linear);
-    assert_eq!(row[128], red.to_f16());
+    assert_eq!(row[128], RgbaF16::of(red));
     assert_eq!(row[129], RgbaF16::TRANSPARENT);
 }
 
@@ -74,7 +74,7 @@ fn a_ramps_color_at_t_is_what_its_bake_holds() {
     for (texel, baked) in row.iter().enumerate() {
         let t = texel as f32 / (LUT_ROW_TEXELS - 1) as f32;
         assert_eq!(
-            oklab.color_at(t).premultiplied().to_f16(),
+            RgbaF16::of(color::premultiplied(oklab.color_at(t))),
             *baked,
             "texel {texel}"
         );
@@ -163,7 +163,7 @@ fn cursor_scan_matches_restart_scan_across_eight_stops() {
     fn restart_scan(stops: &GradientStops, t: f32) -> RgbaF32 {
         let linear: Vec<RgbaF32> = stops
             .iter()
-            .map(|stop| stop.color().premultiplied())
+            .map(|stop| color::premultiplied(stop.color()))
             .collect();
         if t <= stops[0].offset() {
             return linear[0];
@@ -206,7 +206,7 @@ fn cursor_scan_matches_restart_scan_across_eight_stops() {
     bake::row(&g.ramp, &mut out);
     for (i, got) in out.iter().enumerate() {
         let t = i as f32 / (LUT_ROW_TEXELS - 1) as f32;
-        let want = restart_scan(&g.ramp.stops, t).to_f16();
+        let want = RgbaF16::of(restart_scan(&g.ramp.stops, t));
         assert_eq!(*got, want, "texel {i} at t={t}");
     }
 }
@@ -277,7 +277,7 @@ fn dark_gradient_row_has_no_banding() {
 }
 
 fn stored(color: RgbaF32) -> RgbaF32 {
-    RgbaF32::from(color.to_f16())
+    RgbaF32::from(RgbaF16::of(color))
 }
 
 /// One baked texel decoded to a linear `RgbaF32`.

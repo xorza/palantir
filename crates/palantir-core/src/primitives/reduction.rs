@@ -20,19 +20,18 @@ pub enum Reduction {
 }
 
 impl Reduction {
-    /// `true` is [`Self::Reduced`], as a system reports its setting.
-    #[doc(hidden)]
-    pub const fn of(reduced: bool) -> Self {
-        if reduced {
-            Self::Reduced
-        } else {
-            Self::Unreduced
-        }
-    }
-
     /// Whether this is [`Self::Reduced`].
     pub const fn is_reduced(self) -> bool {
         matches!(self, Self::Reduced)
+    }
+}
+
+/// `true` is [`Reduction::Reduced`], as a system reports its setting.
+pub const fn of(reduced: bool) -> Reduction {
+    if reduced {
+        Reduction::Reduced
+    } else {
+        Reduction::Unreduced
     }
 }
 
@@ -92,12 +91,12 @@ pub(crate) mod suite_internals {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::reduction::Reduction;
+    use crate::primitives::reduction::{self, Reduction};
 
     #[test]
     fn a_system_flag_reads_as_its_reduction() {
-        assert_eq!(Reduction::of(true), Reduction::Reduced);
-        assert_eq!(Reduction::of(false), Reduction::Unreduced);
+        assert_eq!(reduction::of(true), Reduction::Reduced);
+        assert_eq!(reduction::of(false), Reduction::Unreduced);
         assert!(Reduction::Reduced.is_reduced());
         assert!(!Reduction::Unreduced.is_reduced());
     }

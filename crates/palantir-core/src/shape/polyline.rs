@@ -125,7 +125,7 @@ const fn check_color_products(colors: &[RgbaF32], stroke: RgbaF32) {
     let mut i = 0;
     while i < colors.len() {
         assert!(
-            color::is_color(colors[i].tinted(stroke)),
+            color::is_color(color::tinted(colors[i], stroke)),
             "{}",
             COLOR_PRODUCT_RULE
         );

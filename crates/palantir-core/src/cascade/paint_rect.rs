@@ -6,6 +6,7 @@ use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::layout::text::text_runs::TextRuns;
+use crate::primitives::geometry::fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -449,7 +450,8 @@ impl PaintRectCtx<'_> {
                         paint: ClosedPaint::Icon { handle, fit, .. },
                     } => shape.to_screen(
                         spun_if_animated(
-                            fit.place_artwork(
+                            fit::place_artwork(
+                                *fit,
                                 geometry.place(layout_rect.size).rect,
                                 handle.view_box(),
                             ),

@@ -1,7 +1,9 @@
 //! Packed fill-brush marker: the `u32` a `Brush` lowers into for the shader. It lives in
 //! `primitives` so the record store and the renderer depend *down* on one definition.
 
-use crate::primitives::brush::gradient::Spread;
+use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
+use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
+use crate::primitives::brush::gradient::{Gradient, Spread};
 use bytemuck::{Pod, Zeroable};
 
 /// Packed fill-brush metadata for `QuadInstance.fill_kind` and the matching paint-payload
@@ -30,6 +32,15 @@ impl FillKind {
     pub const TAG_RADIAL: u32 = 2;
     pub const TAG_CONIC: u32 = 3;
     pub const TAG_RAMP: u32 = 4;
+
+    /// The marker of a fill by `gradient`.
+    pub const fn of(gradient: &Gradient) -> Self {
+        match gradient.geometry {
+            GradientGeometry::Linear(_) => Self::LINEAR,
+            GradientGeometry::Radial(RadialGeometry { spread, .. }) => Self::radial(spread),
+            GradientGeometry::Conic(_) => Self::CONIC,
+        }
+    }
 
     #[inline]
     pub const fn tag(self) -> u32 {

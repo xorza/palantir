@@ -13,7 +13,7 @@ use crate::widgets::color_swatch;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use palantir_core::internals::{BoxGeometry, BoxOutline, ClosedGeometry};
-use palantir_core::parts::ShapeRecord;
+use palantir_core::parts::{RgbaF16, ShapeRecord};
 use palantir_core::{
     Chrome, ColorPickerTheme, ColorScheme, Configure, Corners, Layer, PointerButton, PopupTheme,
     RgbaF32, Spacing, Theme, Ui, WidgetId,
@@ -303,7 +303,7 @@ fn the_chip_shows_what_the_panel_picks() {
         click_chip(&mut h, |h| {
             frame(h);
         });
-        assert_eq!(chip(&h), start.to_f16(), "{deferred}: premise");
+        assert_eq!(chip(&h), RgbaF16::of(start), "{deferred}: premise");
 
         h.press(id.with("picker").with("hue"), PointerButton::Left);
         let given = frame(&mut h);
@@ -311,11 +311,11 @@ fn the_chip_shows_what_the_panel_picks() {
             panic!("{deferred}: {given:?}");
         };
         assert_ne!(pressed, start, "{deferred}: premise");
-        assert_eq!(chip(&h), pressed.to_f16(), "{deferred}");
+        assert_eq!(chip(&h), RgbaF16::of(pressed), "{deferred}");
 
         h.command(|commands| ColorButton::close(commands, id));
         frame(&mut h);
         let bound = if deferred { start } else { pressed };
-        assert_eq!(chip(&h), bound.to_f16(), "{deferred}: closed");
+        assert_eq!(chip(&h), RgbaF16::of(bound), "{deferred}: closed");
     }
 }

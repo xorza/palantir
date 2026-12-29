@@ -144,7 +144,7 @@ impl<'a> IntoIterator for &'a PartialScissors {
 /// Converts a logical-px damage rect to a physical-px scissor, padded by [`AA_PADDING_PX`] and
 /// clamped to the viewport; `None` if it clamps to zero area.
 fn logical_rect_to_physical_scissor(r: Rect, display: &Display) -> Option<URect> {
-    let scaled = r.scaled_by(display.scale_factor(), EdgeRounding::WholePixels);
+    let scaled = EdgeRounding::WholePixels.scale(r, display.scale_factor());
     let padded = scaled.inflated(AA_PADDING_PX as f32);
     let physical = display.physical;
     URect::covering(padded).intersect(URect::new(0, 0, physical.x, physical.y))

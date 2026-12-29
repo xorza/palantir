@@ -16,7 +16,7 @@ use crate::renderer::render_buffer::curve_caps::{CapEnds, CurveCaps};
 use crate::renderer::render_buffer::curve_instance::CurveInstance;
 use crate::renderer::render_buffer::curve_kind::CurveKind;
 use glam::Vec2;
-use palantir_core::parts::{ArcExtent, CircularArc, CurveBasis};
+use palantir_core::parts::{ArcExtent, CircularArc, CurveBasis, dash};
 use palantir_core::{CubicBezier, Dash, LineCap};
 use std::f32::consts::TAU;
 
@@ -149,7 +149,10 @@ impl CurveRun {
         let cap = p.cap;
         let scale = lowering.transform.physical_scale();
         if let Some(dash) = p.dash {
-            debug_assert!(!dash.is_solid(), "the stroke's lowering drops a solid dash");
+            debug_assert!(
+                !dash::is_solid(dash),
+                "the stroke's lowering drops a solid dash"
+            );
         }
         let dash = p
             .dash
@@ -298,8 +301,8 @@ impl Stroked {
     fn push_dashes(self, cut: &DashCut, curves: &mut Vec<CurveInstance>) {
         let DashCut { dash, length: arc } = cut;
         let total = arc.total();
-        let stretch = (total / (dash.period() * MAX_DASHES as f32)).max(1.0);
-        let (on, period) = (dash.on * stretch, dash.period() * stretch);
+        let stretch = (total / (dash::period(*dash) * MAX_DASHES as f32)).max(1.0);
+        let (on, period) = (dash.on * stretch, dash::period(*dash) * stretch);
         // A curve of no length is one dash of none, which draws its caps as the whole curve
         // would.
         #[expect(

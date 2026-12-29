@@ -42,18 +42,9 @@ pub const DOUBLE_CLICK_RADIUS: f32 = 5.0;
 const TOUCH_DOUBLE_TAP_RADIUS: f32 = 100.0;
 
 impl PointerKind {
-    /// How far a press of this kind travels before it is a drag, logical px.
-    #[doc(hidden)]
-    pub const fn drag_threshold(self) -> f32 {
-        match self {
-            Self::Mouse => DRAG_THRESHOLD,
-            Self::Touch => TOUCH_DRAG_THRESHOLD,
-        }
-    }
-
     /// Whether a press of this kind that traveled `travel` is a drag.
     pub(super) fn is_drag(self, travel: Vec2) -> bool {
-        let threshold = self.drag_threshold();
+        let threshold = drag_threshold(self);
         travel.length_squared() >= threshold * threshold
     }
 
@@ -63,6 +54,14 @@ impl PointerKind {
             Self::Mouse => DOUBLE_CLICK_RADIUS,
             Self::Touch => TOUCH_DOUBLE_TAP_RADIUS,
         }
+    }
+}
+
+/// How far a press of this kind travels before it is a drag, logical px.
+pub const fn drag_threshold(kind: PointerKind) -> f32 {
+    match kind {
+        PointerKind::Mouse => DRAG_THRESHOLD,
+        PointerKind::Touch => TOUCH_DRAG_THRESHOLD,
     }
 }
 

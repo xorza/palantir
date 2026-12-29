@@ -36,7 +36,7 @@ pub(super) fn drawn_fills(cmds: &PaintCapture) -> Vec<RgbaF16> {
 
 /// The screen rect of the quad found filled with `color`, compared bit for bit.
 pub(super) fn rect_with_fill(drawn: &[(RgbaF16, Rect)], color: RgbaF32) -> Option<Rect> {
-    let color = color.to_f16();
+    let color = RgbaF16::of(color);
     drawn
         .iter()
         .find(|(fill, _)| *fill == color)

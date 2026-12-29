@@ -117,27 +117,26 @@ impl Spacing {
         Self::checked([left, top, right, bottom])
     }
 
-    /// A spacing the crate derives from valid lengths (a padding grown by a border, ink past a
-    /// glyph run), whose lanes [saturate](F16x4::saturate_lane) at ±65504 rather than pack to
-    /// infinity. Such a spacing reaches past every window a texture can fill, so the clamp changes
-    /// nothing drawn. Authored spacings go through [`Self::new`], which refuses.
-    ///
-    /// # Panics
-    ///
-    /// Panics on a NaN lane, which no valid length makes.
-    #[inline]
-    #[track_caller]
-    #[doc(hidden)]
-    pub fn saturating(lanes: [f32; 4]) -> Self {
-        Self::checked(lanes.map(F16x4::saturate_lane))
-    }
-
     /// The size this spacing costs: `w = left + right`, `h = top + bottom`.
     #[inline]
     pub fn sums(self) -> Size {
         let [l, t, r, b] = self.to_array();
         Size::new(l + r, t + b)
     }
+}
+
+/// A spacing the crate derives from valid lengths (a padding grown by a border, ink past a
+/// glyph run), whose lanes saturate at ±65504 rather than pack to
+/// infinity. Such a spacing reaches past every window a texture can fill, so the clamp changes
+/// nothing drawn. Authored spacings go through [`Spacing::new`], which refuses.
+///
+/// # Panics
+///
+/// Panics on a NaN lane, which no valid length makes.
+#[inline]
+#[track_caller]
+pub fn saturating(lanes: [f32; 4]) -> Spacing {
+    Spacing::checked(lanes.map(F16x4::saturate_lane))
 }
 
 impl fmt::Debug for Spacing {
@@ -217,7 +216,7 @@ impl ops::Add for Spacing {
     #[inline]
     fn add(self, rhs: Self) -> Self {
         let (a, b) = (self.to_array(), rhs.to_array());
-        Self::saturating(array::from_fn(|side| a[side] + b[side]))
+        saturating(array::from_fn(|side| a[side] + b[side]))
     }
 }
 

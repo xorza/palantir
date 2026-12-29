@@ -5,6 +5,7 @@ use std::time::Duration;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Found, Locate, Locator};
 use crate::driver::play_step::PlayStep;
+use palantir_core::parts::inspected_widget;
 use palantir_core::{InspectedWidget, Rect, Screenshot, ShownFrame, UiCommands, Window};
 
 /// What [`AgentWindow::read`] runs: a name for each closure that reads the app `A` and the last
@@ -114,6 +115,6 @@ pub trait AgentWindow<A> {
     /// What [`Self::read`] fails with.
     fn widgets(&mut self, filter: Option<&str>) -> Result<Vec<InspectedWidget>, PlayError> {
         let filter = filter.map(str::to_owned);
-        self.read(move |_, ui| InspectedWidget::visible(ui, filter.as_deref()))
+        self.read(move |_, ui| inspected_widget::visible(ui, filter.as_deref()))
     }
 }

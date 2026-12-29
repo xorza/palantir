@@ -73,12 +73,15 @@ use crate::host::harness::recorded::Recorded;
 use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow};
 use crate::host::host_device::HostDevice;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
-use palantir_core::parts::{FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory};
+use palantir_core::parts::{
+    FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory, inspected_widget, pointer_kind,
+    sense, shortcut, window_command,
+};
 use palantir_core::{
     App, Assets, ColorScheme, FrameReport, InputDelta, InputEvent, InspectedWidget, Modifiers,
-    PointerButton, PointerKind, Rect, Reductions, Sense, Shortcut, ShortcutMods, ShownFrame,
-    SystemScale, Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings,
-    WindowToken, ZoomFactor,
+    PointerButton, PointerKind, Rect, Reductions, Shortcut, ShortcutMods, ShownFrame, SystemScale,
+    Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings, WindowToken,
+    ZoomFactor,
 };
 use palantir_render::parts::{OwnedTarget, RowTable};
 use palantir_render::{Gpu, GpuWait, TargetFormat};
@@ -119,7 +122,7 @@ pub struct Harness<A = Infallible> {
     repaint_at: Option<Duration>,
     /// Each button pressed and not released, with the press position; written only in
     /// [`Self::on_input`].
-    held: [Option<PressOrigin>; PointerButton::COUNT],
+    held: [Option<PressOrigin>; PointerButton::ALL.len()],
     /// The time of the last press, which a session's next press waits out the double-click interval
     /// from; written only in [`Self::on_input`].
     last_press: Option<Duration>,
@@ -159,11 +162,11 @@ impl WindowLog {
         own: WindowToken,
     ) {
         for command in commands {
-            let token = command.token();
+            let token = window_command::token(&command);
             let repeats = |last: fn(&WindowCommand) -> bool| {
                 self.commands
                     .iter()
-                    .rfind(|held| held.token() == token)
+                    .rfind(|held| window_command::token(held) == token)
                     .is_some_and(last)
             };
             match &command {
@@ -275,7 +278,7 @@ impl<A: 'static> Harness<A> {
             time: Duration::ZERO,
             earliest_repaint_at: None,
             repaint_at: None,
-            held: [None; PointerButton::COUNT],
+            held: [None; PointerButton::ALL.len()],
             last_press: None,
             pace,
             windows: WindowLog::default(),
@@ -437,17 +440,17 @@ impl<A: 'static> Harness<A> {
         match event {
             InputEvent::PointerPressed { button, kind } => {
                 assert!(
-                    self.held[button.idx()].is_none(),
+                    self.held[button as usize].is_none(),
                     "{button:?} is already held; release it before pressing it again",
                 );
                 let at = self.window().input.pointer_pos_after_held_input();
-                self.held[button.idx()] = Some(PressOrigin { at, kind });
+                self.held[button as usize] = Some(PressOrigin { at, kind });
                 self.last_press = Some(self.time);
             }
             InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
-                self.held[button.idx()] = None;
+                self.held[button as usize] = None;
             }
-            InputEvent::SurfaceFocusLost => self.held = [None; PointerButton::COUNT],
+            InputEvent::SurfaceFocusLost => self.held = [None; PointerButton::ALL.len()],
             _ => {}
         }
         self.window.frames.on_input(event, self.time)
@@ -539,7 +542,7 @@ impl<A: 'static> Harness<A> {
             .iter()
             .find_map(|held| *held)
             .expect("drag_to needs a press first; no button is held");
-        let threshold = held.kind.drag_threshold();
+        let threshold = pointer_kind::drag_threshold(held.kind);
         let origin = held
             .at
             .expect("drag_to needs a press on the window; the pointer was off it");
@@ -588,7 +591,7 @@ impl<A: 'static> Harness<A> {
     /// presses under the modifiers held ([`Self::hold_modifiers`]).
     pub fn key_down(&mut self, key: impl Into<Shortcut>) -> InputDelta {
         let shortcut = key.into();
-        self.under_mods(shortcut.mods, |h| h.on_input(shortcut.key_down()))
+        self.under_mods(shortcut.mods, |h| h.on_input(shortcut::key_down(shortcut)))
     }
 
     /// Release a key. A shortcut with modifiers holds them for the release and then restores the
@@ -611,7 +614,7 @@ impl<A: 'static> Harness<A> {
             return send(self);
         }
         let held = self.window().input.modifiers_after_held_input();
-        self.hold_modifiers(mods.held());
+        self.hold_modifiers(shortcut::held(mods));
         let delta = send(self);
         self.hold_modifiers(held);
         delta
@@ -670,7 +673,7 @@ impl<A: 'static> Harness<A> {
     /// [session](Self::session) lists the same through
     /// [`AgentWindow::widgets`](crate::AgentWindow::widgets).
     pub fn widgets(&self, filter: Option<&str>) -> Vec<InspectedWidget> {
-        InspectedWidget::visible(self.shown(), filter)
+        inspected_widget::visible(self.shown(), filter)
     }
 
     /// `id`'s visible rect in the last frame: after transforms and clips, what the pointer hits.
@@ -706,7 +709,7 @@ impl<A: 'static> Harness<A> {
             .hit_rows()
             .iter()
             .find(|row| row.widget_id == id)
-            .and_then(|row| row.sense.routing());
+            .and_then(|row| sense::routing(row.sense));
         if let Some(routes) = routing {
             let hit = cascade.hit_test(pos, routes);
             assert_eq!(
@@ -724,7 +727,7 @@ impl<A: 'static> Harness<A> {
             .input
             .arranged
             .cascade
-            .hit_test(pos, Sense::hovers)
+            .hit_test(pos, sense::hovers)
     }
 
     /// `id`'s state row of type `S`, as [`Window::state`](palantir_core::Window::state) reads it;

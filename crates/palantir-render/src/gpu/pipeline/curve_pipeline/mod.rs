@@ -13,7 +13,7 @@ use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use crate::renderer::render_buffer::curve_caps::CurveCaps;
 use crate::renderer::render_buffer::curve_instance::{CurveInstance, SEGMENTS_PER_INSTANCE};
 use crate::renderer::render_buffer::curve_kind::CurveKind;
-use palantir_core::parts::{FillKind, MITER_LIMIT, wgsl};
+use palantir_core::parts::{FillKind, MITER_LIMIT, span, wgsl};
 use palantir_core::{LineCap, Span};
 use std::mem::offset_of;
 
@@ -106,7 +106,7 @@ impl CurvePipeline {
         rec.pipeline(pipeline);
         rec.vertex(0, &self.instances.buffer);
         rec.index(&self.idx_buffer, wgpu::IndexFormat::Uint16);
-        rec.draw_indexed(0..IDXS_PER_INSTANCE, 0, instances.u32_range());
+        rec.draw_indexed(0..IDXS_PER_INSTANCE, 0, span::u32_range(instances));
     }
 }
 

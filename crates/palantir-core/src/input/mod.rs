@@ -39,7 +39,7 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::ime_preedit::ImePreedit;
-use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::input_event::{self, InputEvent};
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::DragPhase;
 use crate::primitives::input::interaction::input_delta::InputDelta;
@@ -680,7 +680,7 @@ impl Input {
     fn apply_held(&mut self, held: HeldEvent, at: Arrival<'_>) {
         // Out for the call: `apply` holds no event, so it writes no text.
         let text = mem::take(&mut self.queue.text);
-        let event = held.event.with_text(&text[held.text.range()]);
+        let event = input_event::with_text(held.event, &text[held.text.range()]);
         self.apply(event, Arrival { now: held.at, ..at });
         self.queue.text = text;
     }
@@ -796,7 +796,7 @@ impl Input {
         let motions = self.pointer.move_to(p);
         self.refresh_pointer_targets();
         for button in PointerButton::ALL {
-            let phase = match motions[button.idx()] {
+            let phase = match motions[button as usize] {
                 PressMotion::Still => continue,
                 PressMotion::Latched => {
                     self.queue.note_capture(button);
@@ -863,7 +863,7 @@ impl Input {
         let heard = pointer_pos
             .is_some_and(|pos| self.hear_pointer(PointerEvent::Pressed { pos, button }, at));
         for (idx, cap) in self.pointer.captures.iter_mut().enumerate() {
-            if idx != button.idx() {
+            if idx != button as usize {
                 cap.break_run();
             }
         }

@@ -32,21 +32,6 @@ pub struct InspectedWidget {
 }
 
 impl InspectedWidget {
-    /// The visible interactive widgets of `frame` whose text holds `filter`, ignoring
-    /// case, in paint order.
-    #[doc(hidden)]
-    pub fn visible(frame: ShownFrame<'_>, filter: Option<&str>) -> Vec<Self> {
-        let mut widgets = Vec::new();
-        frame.inspect(&mut widgets);
-        let filter = filter.map(str::to_lowercase);
-        widgets.retain(|widget| {
-            !widget.clipped
-                && filter
-                    .as_deref()
-                    .is_none_or(|filter| widget.text.to_lowercase().contains(filter))
-        });
-        widgets
-    }
     /// Every interactive widget of the frame `cascade` was built from, in paint order, into `out`.
     pub(crate) fn collect(forest: &Forest, cascade: &Cascade, out: &mut Vec<Self>) {
         out.clear();
@@ -72,6 +57,21 @@ impl InspectedWidget {
             }
         }));
     }
+}
+
+/// The visible interactive widgets of `frame` whose text holds `filter`, ignoring
+/// case, in paint order.
+pub fn visible(frame: ShownFrame<'_>, filter: Option<&str>) -> Vec<InspectedWidget> {
+    let mut widgets = Vec::new();
+    frame.inspect(&mut widgets);
+    let filter = filter.map(str::to_lowercase);
+    widgets.retain(|widget| {
+        !widget.clipped
+            && filter
+                .as_deref()
+                .is_none_or(|filter| widget.text.to_lowercase().contains(filter))
+    });
+    widgets
 }
 
 /// The text shapes under node `root`, leaving out the subtrees of the listed widgets inside it and

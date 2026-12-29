@@ -21,29 +21,20 @@ pub enum PointerButton {
 }
 
 impl PointerButton {
-    #[doc(hidden)]
-    pub const COUNT: usize = 3;
-
-    #[doc(hidden)]
-    pub const ALL: [Self; Self::COUNT] = [Self::Left, Self::Right, Self::Middle];
-
-    #[inline]
-    #[doc(hidden)]
-    pub const fn idx(self) -> usize {
-        self as usize
-    }
+    /// Every button, in discriminant order.
+    pub const ALL: [Self; 3] = [Self::Left, Self::Right, Self::Middle];
 }
 
 const _: () = {
     let mut i = 0;
-    while i < PointerButton::COUNT {
+    while i < PointerButton::ALL.len() {
         assert!(
-            PointerButton::ALL[i].idx() == i,
+            PointerButton::ALL[i] as usize == i,
             "PointerButton::ALL must list every discriminant in order",
         );
         i += 1;
     }
-    assert!(PointerButton::Middle.idx() + 1 == PointerButton::COUNT);
+    assert!(PointerButton::Middle as usize + 1 == PointerButton::ALL.len());
 };
 
 /// What pressed: it sets how far the press travels before it is a drag, and how far apart two

@@ -63,14 +63,6 @@ impl UserScale {
         self.0
     }
 
-    /// The effective factor: `system_scale` scaled by this one. The one definition of the product,
-    /// so the host's per-event copy and a frame's [`Display`](crate::Display) can't disagree.
-    #[inline]
-    #[doc(hidden)]
-    pub const fn applied_to(self, system_scale: SystemScale) -> f32 {
-        system_scale.get() * self.0
-    }
-
     /// The next rung above, or this value at [`Self::MAX`]. Strictly above, so a
     /// value between rungs steps to the higher.
     pub fn stepped_up(self) -> Self {
@@ -96,6 +88,13 @@ impl UserScale {
     pub const fn percent(self) -> u32 {
         (self.0 * 100.0).round() as u32
     }
+}
+
+/// The effective factor: `system_scale` scaled by `user_scale`. The one definition of the product,
+/// so the host's per-event copy and a frame's [`Display`](crate::Display) can't disagree.
+#[inline]
+pub const fn applied_to(user_scale: UserScale, system_scale: SystemScale) -> f32 {
+    system_scale.get() * user_scale.0
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::common::span::Span;
-use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::input_event::{self, InputEvent};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::KeyText;
@@ -41,9 +41,9 @@ pub const MAX_HELD: usize = 1024;
 pub(crate) struct InputQueue {
     pending: VecDeque<HeldEvent>,
     /// Buttons whose capture began, latched a drag or ended this frame.
-    buttons: [bool; PointerButton::COUNT],
+    buttons: [bool; PointerButton::ALL.len()],
     /// Buttons whose latched drag moved this frame: its end waits, so the travel is read first.
-    traveled: [bool; PointerButton::COUNT],
+    traveled: [bool; PointerButton::ALL.len()],
     /// This frame's command key ([`KeyRole::Commands`]); repeats ride along.
     command_key: Option<Key>,
     /// A click or a drag's end landed this frame: the app may move focus as it answers, so keys
@@ -55,7 +55,7 @@ pub(crate) struct InputQueue {
     /// at record: a modifier change waits.
     pointer_edge: bool,
     /// The presses, applied or held, that no move has taken past their drag threshold yet.
-    open: [Option<PressOrigin>; PointerButton::COUNT],
+    open: [Option<PressOrigin>; PointerButton::ALL.len()],
     /// Text of every held IME event, end to end; each holds its span. Text before the oldest held
     /// span is reclaimed once it is half the buffer, so the buffer holds at most about twice the
     /// held text.
@@ -141,10 +141,11 @@ impl InputQueue {
         match *event {
             // A left press moves focus, so keys already read this frame would reach the new owner.
             InputEvent::PointerPressed { button, .. } => {
-                !self.buttons[button.idx()] && (button != PointerButton::Left || !self.key_pressed)
+                !self.buttons[button as usize]
+                    && (button != PointerButton::Left || !self.key_pressed)
             }
             InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
-                !self.buttons[button.idx()] && !self.traveled[button.idx()]
+                !self.buttons[button as usize] && !self.traveled[button as usize]
             }
             InputEvent::KeyDown { key, repeat, .. } => {
                 !self.acted
@@ -175,7 +176,7 @@ impl InputQueue {
     /// `button`'s capture began, latched a drag or ended this frame. Presses that hit nothing are
     /// not noted, so a click on inert surface asks for no frame.
     pub(super) const fn note_capture(&mut self, button: PointerButton) {
-        self.buttons[button.idx()] = true;
+        self.buttons[button as usize] = true;
         self.pointer_edge = true;
     }
 
@@ -191,17 +192,17 @@ impl InputQueue {
     pub(super) fn note_arrival(&mut self, event: &InputEvent<'_>, live: Option<Vec2>) -> bool {
         match *event {
             InputEvent::PointerPressed { button, kind } => {
-                self.open[button.idx()] = self
+                self.open[button as usize] = self
                     .pointer_pos_after(live)
                     .map(|pos| PressOrigin { pos, kind });
                 false
             }
             InputEvent::PointerReleased(button) | InputEvent::PointerCanceled(button) => {
-                self.open[button.idx()] = None;
+                self.open[button as usize] = None;
                 false
             }
             InputEvent::SurfaceFocusLost => {
-                self.open = [None; PointerButton::COUNT];
+                self.open = [None; PointerButton::ALL.len()];
                 false
             }
             InputEvent::PointerMoved(to) => {
@@ -220,7 +221,7 @@ impl InputQueue {
 
     /// A move carried `button`'s drag, latched in an earlier frame.
     pub(super) const fn note_travel(&mut self, button: PointerButton) {
-        self.traveled[button.idx()] = true;
+        self.traveled[button as usize] = true;
     }
 
     /// A reader received a scroll or pinch delta, or a button's edge that landed on no widget.
@@ -274,11 +275,11 @@ impl InputQueue {
         }
         self.reclaim_read_text();
         let start = self.text.len();
-        if let Some(text) = event.text() {
+        if let Some(text) = input_event::text(&event) {
             self.text.push_str(text);
         }
         self.pending.push_back(HeldEvent {
-            event: event.with_text(""),
+            event: input_event::with_text(event, ""),
             text: Span::try_from(start..self.text.len()).unwrap(),
             at: now,
             crossed,
@@ -315,8 +316,8 @@ impl InputQueue {
     }
 
     pub(super) const fn next_frame(&mut self) {
-        self.buttons = [false; PointerButton::COUNT];
-        self.traveled = [false; PointerButton::COUNT];
+        self.buttons = [false; PointerButton::ALL.len()];
+        self.traveled = [false; PointerButton::ALL.len()];
         self.command_key = None;
         self.acted = false;
         self.key_pressed = false;

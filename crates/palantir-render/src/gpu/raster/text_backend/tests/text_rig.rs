@@ -7,7 +7,7 @@ use crate::gpu::test_gpu::{TestGpu, headless_test_gpu};
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{RecordStore, RgbaF16, ShapedTextRef, URect};
+use palantir_core::parts::{RecordStore, RgbaF16, ShapedTextRef, TextShapeKey, URect};
 use palantir_core::{
     Align, FontFamily, FontSlant, FontWeight, GlyphFont, TextRun, TextShaper, TextWrap,
 };
@@ -65,8 +65,7 @@ impl TextRig {
             align: Align::default(),
             max_width: None,
         };
-        let key = run
-            .unbounded_key(&self.shaper.family_keys())
+        let key = TextShapeKey::of_run(&run, &self.shaper.family_keys())
             .expect("the fixture face names a usable size");
         self.shaper.layout(&run);
         TextDrawRow {

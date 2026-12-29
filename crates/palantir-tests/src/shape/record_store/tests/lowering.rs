@@ -5,7 +5,7 @@ use palantir_core::internals::{
 };
 use palantir_core::parts::{
     ClosedPaint, CurveRamp, EffectId, EffectRegistry, GradientId, LoweredBrush, LoweredMaterial,
-    LoweredPaint, LoweredRing, RecordStore, ShapeRecord,
+    LoweredPaint, LoweredRing, RecordStore, RgbaF16, ShapeRecord,
 };
 use palantir_core::suite_internals::{content_hash, panic_probe};
 use palantir_core::widget::{Lerp, Widget};
@@ -133,7 +133,7 @@ fn a_material_lowers_as_it_reads() {
             material,
             "{worn:?}"
         );
-        assert_eq!(solid(lowered.fill), fill.to_f16(), "{worn:?}");
+        assert_eq!(solid(lowered.fill), RgbaF16::of(fill), "{worn:?}");
     }
 
     let effects = EffectRegistry::default();
@@ -169,7 +169,7 @@ fn a_material_lowers_as_it_reads() {
             panic!("a rect lowers to a rect quad");
         };
         assert_eq!(worn.map(LoweredMaterial::effect), material);
-        assert_eq!(solid(lowered), fill.to_f16());
+        assert_eq!(solid(lowered), RgbaF16::of(fill));
     }
 
     // A fallback of nothing leaves nothing to paint but a border: no record without one.

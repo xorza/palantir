@@ -1,5 +1,5 @@
 use super::*;
-use crate::primitives::geometry::corners::Corners;
+use crate::primitives::geometry::corners::{self, Corners};
 use crate::primitives::math::domain::suite_internals::assert_close;
 use crate::shape::geometry::box_geometry::PlacedBox;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -47,7 +47,7 @@ fn an_arc_of_no_sweep_paints_its_cap() {
         dot(LineCap::Round),
         PlacedStroke::Dot(PlacedBox {
             rect: Rect::new(28.0, 8.0, 4.0, 4.0),
-            corners: Corners::saturating([2.0; 4]),
+            corners: corners::saturating([2.0; 4]),
         }),
     );
     assert_eq!(

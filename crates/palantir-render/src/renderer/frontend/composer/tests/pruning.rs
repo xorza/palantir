@@ -15,7 +15,7 @@ use crate::renderer::render_buffer::draw_run::Lane;
 use crate::renderer::row_table::lut_row::LutRow;
 use glam::UVec2;
 use palantir_core::internals::SeededRng;
-use palantir_core::parts::{FillKind, LoweredShadow, PlacedBox};
+use palantir_core::parts::{FillKind, LoweredShadow, PlacedBox, RgbaF16};
 use palantir_core::{Border, Corners, Rect, RgbaF32, Span, TranslateScale};
 use std::f32::consts::FRAC_PI_4;
 
@@ -320,7 +320,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
 
     let viewport = UVec2::new(200, 200);
     let bg = RgbaF32::srgb(0.14, 0.16, 0.22);
-    let folded = bg.to_f16();
+    let folded = RgbaF16::of(bg);
 
     let cases: &[(&str, Build, usize, Option<RgbaF32>)] = &[
         (
@@ -431,7 +431,7 @@ fn clear_fold_absorbs_covers_and_rejects_non_qualifying() {
             *want_quads,
             "{name}: quad count after fold decision",
         );
-        let want = want_override.map(RgbaF32::to_f16);
+        let want = want_override.map(RgbaF16::of);
         assert_eq!(buf.clear_override, want, "{name}: clear_override");
     }
 
@@ -470,7 +470,7 @@ fn clear_fold_discards_hidden_underlay_mid_stream() {
         &params(1.0, viewport),
     );
 
-    let folded = RgbaF32::srgb(1.0, 1.0, 1.0).to_f16();
+    let folded = RgbaF16::of(RgbaF32::srgb(1.0, 1.0, 1.0));
     assert_eq!(buf.clear_override, Some(folded), "the cover folds");
     assert_eq!(buf.quads.len(), 1, "underlay quads discarded");
     assert_eq!(

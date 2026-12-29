@@ -2,7 +2,7 @@
 
 use crate::primitives::brush::gradient::Interpolation;
 use crate::primitives::brush::gradient::stops::{self, GradientStops, MAX_STOPS, Stop};
-use crate::primitives::color::RgbaF32;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::Animatable;
 
 /// A color for every value in `0..=1`: stops plus the interpolation space.
@@ -130,7 +130,7 @@ impl<'a> RampColors<'a> {
         let mut oklab = [RgbaF32::TRANSPARENT; MAX_STOPS];
         for idx in 0..stops.len() {
             let color = stops[idx].color();
-            linear[idx] = color.premultiplied();
+            linear[idx] = color::premultiplied(color);
             if *interpolation == Interpolation::Oklab {
                 oklab[idx] = color.to_motion();
             }
@@ -171,7 +171,9 @@ impl<'a> RampColors<'a> {
     /// Interpolates stops `upper - 1` and `upper` in premultiplied Oklab, as a color animates. The
     /// cap of `from_motion` never acts beyond rounding: a ramp does not overshoot its stops.
     fn lerp_oklab(&self, upper: usize, amount: f32) -> RgbaF32 {
-        RgbaF32::from_motion(self.oklab[upper - 1].mix(self.oklab[upper], amount)).premultiplied()
+        color::premultiplied(RgbaF32::from_motion(
+            self.oklab[upper - 1].mix(self.oklab[upper], amount),
+        ))
     }
 }
 

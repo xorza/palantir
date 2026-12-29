@@ -11,7 +11,7 @@ use crate::primitives::input::interaction::drag::DragPhase;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
-use crate::primitives::input::keyboard::key_text::KeyText;
+use crate::primitives::input::keyboard::key_text::{self, KeyText};
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
 
@@ -221,10 +221,10 @@ impl FrameEdges {
         self.order.push(Edge::Text(span));
         let mut piece = KeyText::EMPTY;
         for c in text.chars() {
-            if !piece.push(c) {
+            if !key_text::push(&mut piece, c) {
                 self.push_piece(piece);
                 piece = KeyText::EMPTY;
-                piece.push(c);
+                key_text::push(&mut piece, c);
             }
         }
         if !piece.is_empty() {

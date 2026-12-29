@@ -7,10 +7,11 @@ use crate::primitives::layout::align::HAlign;
 use crate::primitives::math::domain::{self, EPS};
 use crate::primitives::math::num::F32Px;
 use crate::text::RENDERED_RUN_KEEP_SPREAD_MASK;
-use crate::text::family_keys::FamilyKey;
+use crate::text::family_keys::{FamilyKey, FamilyKeys};
 use crate::text::font_slant::FontSlant;
 use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;
+use crate::text::run::TextRun;
 use crate::text::shaping_font::ShapingFont;
 use crate::text::text_cut::{CutEnd, TextCut};
 use crate::text::wrap::LineFit;
@@ -74,6 +75,13 @@ impl TextShapeKey {
         };
         (self.text_hash.as_u64() ^ layout as u64 ^ self.size_q as u64)
             & RENDERED_RUN_KEEP_SPREAD_MASK
+    }
+
+    /// The key `run`'s unbounded shape is cached under, even with nothing to shape, as the probe's
+    /// metrics live on it. `None` for a face the shaper can't be asked for, where a probe reports
+    /// zero line height.
+    pub fn of_run(run: &TextRun<'_>, keys: &FamilyKeys) -> Option<Self> {
+        Self::for_text(run.text, ShapingFont::new(run.font, keys))
     }
 
     /// The unbounded key for `text` at `font`, `None` where the face has no valid metrics. Unlike

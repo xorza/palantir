@@ -7,7 +7,7 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
-use palantir_core::parts::LoweredBrush;
+use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::widget::Recorder;
 use palantir_core::{Configure, Key, Layer, PointerButton, Response, TranslateScale, Ui, WidgetId};
 use palantir_host::Harness;
@@ -203,12 +203,11 @@ fn a_disabled_chip_wears_the_disabled_fill() {
         });
         let theme = h.ui().theme().drag_value.clone();
         assert_ne!(theme.range_fill, theme.range_fill_disabled, "premise");
-        let want = if disabled {
+        let want = RgbaF16::of(if disabled {
             theme.range_fill_disabled
         } else {
             theme.range_fill
-        }
-        .to_f16();
+        });
         let node = h.node_of(id.with("fill")).expect("the fill").node;
         let fill = h
             .ui()

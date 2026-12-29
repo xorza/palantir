@@ -712,7 +712,7 @@ impl Placed {
 pub fn held_clear(clear: RgbaF16, format: TargetFormat) -> [f32; 3] {
     let clear = RgbaF32::from(clear);
     let held = if format.get().has_srgb_suffix() {
-        RgbaF32::from(RgbaF32::from(clear.to_srgba8()).to_f16())
+        RgbaF32::from(RgbaF16::of(clear.to_srgba8().into()))
     } else {
         clear
     };

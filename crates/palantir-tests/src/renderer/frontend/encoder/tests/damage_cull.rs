@@ -6,7 +6,7 @@ use glam::{UVec2, Vec2};
 
 use crate::renderer::frontend::encoder::tests::support::{drawn_fills, screen_rects_by_fill};
 use palantir_core::internals::Ui;
-use palantir_core::parts::DamageRegion;
+use palantir_core::parts::{DamageRegion, RgbaF16};
 use palantir_core::{
     Chrome, ClipMode, Configure, GlyphFont, Layer, PaintAnimation, PaintRepeat, Rect, RgbaF32,
     Shape, SizeSpec, TranslateScale, WidgetId,
@@ -48,7 +48,7 @@ fn damage_filter_partitions_drawrects_by_dirty_region() {
             });
         });
         let cmds = h.encode_paint_for(DamageRegion::from(*filter));
-        let expected: Vec<_> = expected.iter().map(|c| c.to_f16()).collect();
+        let expected: Vec<_> = expected.iter().copied().map(RgbaF16::of).collect();
         assert_eq!(drawn_fills(&cmds), expected, "case: {label}");
     }
 }
@@ -141,8 +141,8 @@ fn damage_filter_paints_leaves_in_any_rect() {
     assert_eq!(
         screen_rects_by_fill(&cmds),
         [
-            (corners[0].2.to_f16(), Rect::new(0.0, 0.0, 40.0, 40.0)),
-            (corners[1].2.to_f16(), Rect::new(160.0, 0.0, 40.0, 40.0)),
+            (RgbaF16::of(corners[0].2), Rect::new(0.0, 0.0, 40.0, 40.0)),
+            (RgbaF16::of(corners[1].2), Rect::new(160.0, 0.0, 40.0, 40.0)),
         ],
     );
 }
@@ -267,7 +267,7 @@ fn damage_filter_includes_descendant_overflowing_parent_rect() {
     let cmds = h.encode_paint_for(DamageRegion::from(damage));
     assert_eq!(
         screen_rects_by_fill(&cmds),
-        [(RgbaF32::srgb(1.0, 0.0, 0.0).to_f16(), damage)],
+        [(RgbaF16::of(RgbaF32::srgb(1.0, 0.0, 0.0)), damage)],
         "the overflowing child paints inside damage and must not be culled by the parent's tight `paint_rect`",
     );
 }
@@ -377,7 +377,7 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
         (drawn_fills(cmds), texts)
     };
     let half = b.with_alpha(0.5);
-    let fills = |colors: &[RgbaF32]| colors.iter().map(|c| c.to_f16()).collect::<Vec<_>>();
+    let fills = |colors: &[RgbaF32]| colors.iter().copied().map(RgbaF16::of).collect::<Vec<_>>();
     assert_eq!(
         drawn(&h.encode_paint()),
         (fills(&[chrome, a, half, c]), vec![0.0, 50.0])

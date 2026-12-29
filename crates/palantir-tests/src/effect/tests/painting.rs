@@ -3,6 +3,7 @@
 
 use crate::effect::tests::*;
 use palantir_core::ClipMode;
+use palantir_core::parts::RgbaF16;
 use palantir_host::internals::recorded_app;
 
 /// The pixel at `(x, y)` of a 160 × 40 window of ground linear `(0.2, 0.4, 0.6)`, which `paint`
@@ -1285,7 +1286,11 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
             })
             .collect()
     };
-    assert_eq!(fills(&h), [red.to_f16()], "the fallback, as a plain fill");
+    assert_eq!(
+        fills(&h),
+        [RgbaF16::of(red)],
+        "the fallback, as a plain fill"
+    );
     assert_eq!(calls(&h), ["Fill"], "and no effect");
     h.frame(|ui| {
         ui.add_shape(Shape::rect(), EffectPaint::new(SHIFT, SHARP));
@@ -1293,7 +1298,7 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
     let theme = h.ui().theme().material_fallback;
     assert_eq!(
         fills(&h),
-        [theme.to_f16()],
+        [RgbaF16::of(theme)],
         "the theme's where it names none"
     );
     h.frame(|ui| {

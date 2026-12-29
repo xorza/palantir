@@ -6,7 +6,7 @@ use crate::renderer::frontend::payload::draw_stroke_payload::{DrawStrokePayload,
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use glam::Vec2;
-use palantir_core::parts::{CircularArc, CurveBasis};
+use palantir_core::parts::{CircularArc, CurveBasis, RgbaF16};
 use palantir_core::{CubicBezier, Dash, LineCap, Rect, RgbaF32};
 
 /// A cubic or an arc at `owner`, white, 2 px wide, unturned and at full alpha until a setter says
@@ -37,7 +37,7 @@ impl CurveBuilder {
             owner,
             basis,
             fill: GpuFill {
-                color: RgbaF32::WHITE.to_f16(),
+                color: RgbaF16::of(RgbaF32::WHITE),
                 ..GpuFill::default()
             },
             width: 2.0,

@@ -3,6 +3,7 @@
 use glam::Vec2;
 
 use crate::ui::tests::support::{self, SURFACE};
+use palantir_core::parts::RgbaF16;
 use palantir_core::{Chrome, ColorScheme, Configure, RgbaF32, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Button, Panel};
@@ -68,7 +69,7 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
     };
     assert_eq!(
         actual_fill,
-        disabled_fill.to_f16(),
+        RgbaF16::of(disabled_fill),
         "fresh self-disable must pick disabled visuals before cascade catches up",
     );
 }

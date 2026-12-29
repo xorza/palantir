@@ -70,7 +70,7 @@ mod tests {
     use crate::renderer::render_buffer::clip_chain::ClipChain;
     use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
     use glam::Vec2;
-    use palantir_core::parts::{ShapedTextRef, TextShapeKey, URect};
+    use palantir_core::parts::{RgbaF16, ShapedTextRef, TextShapeKey, URect};
     use palantir_core::{RgbaF32, Span};
 
     fn key_at(x: f32) -> EncodedRunKey {
@@ -85,7 +85,7 @@ mod tests {
             },
             origin,
             bounds: URect::new(0, 0, 100, 100),
-            color: color.to_f16(),
+            color: RgbaF16::of(color),
             scale: 1.0,
             spin: None,
             clip: ClipChain::NONE,
@@ -135,7 +135,7 @@ mod tests {
             key_of(Vec2::splat(10.0), RgbaF32::BLACK),
         );
         assert_eq!(white.key, black.key);
-        assert_eq!(white.color(), RgbaF32::WHITE.to_f16());
-        assert_eq!(black.color(), RgbaF32::BLACK.to_f16());
+        assert_eq!(white.color(), RgbaF16::of(RgbaF32::WHITE));
+        assert_eq!(black.color(), RgbaF16::of(RgbaF32::BLACK));
     }
 }

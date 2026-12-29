@@ -9,10 +9,11 @@ use crate::widgets::radio_group::segment_option::coverage;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::radio_group::{PillMemory, RadioGroup, RadioLook, option_id};
 use palantir_core::internals::Ui;
+use palantir_core::parts::reduction;
 use palantir_core::suite_internals::{ONE_COLOR, panic_probe};
 use palantir_core::{
-    AnimationSpec, Axis, Brush, Configure, Easing, IconTable, Key, Modifiers, Rect, Reduction,
-    Reductions, SegmentedTheme, Sizing, Spacing, Visibility, WidgetId,
+    AnimationSpec, Axis, Brush, Configure, Easing, IconTable, Key, Modifiers, Rect, Reductions,
+    SegmentedTheme, Sizing, Spacing, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -552,7 +553,7 @@ fn reduced_motion_fades_the_pill_in_at_the_new_segment() {
     for reduced in [true, false] {
         let mut h = Harness::mono(UVec2::new(600, 200));
         h.set_system_reductions(Reductions {
-            motion: Reduction::of(reduced),
+            motion: reduction::of(reduced),
             ..Reductions::NONE
         });
         let mut slot = h.ui().theme().segmented.clone();

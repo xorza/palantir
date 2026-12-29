@@ -4,6 +4,7 @@
 use glam::UVec2;
 
 use palantir_core::internals::Ui;
+use palantir_core::parts::reduction;
 use palantir_core::{
     Brush, Configure, Gradient, Layer, Material, Paint, Preference, Rect, Reduction, Reductions,
     RgbaF32, Shape, UiPreferences, WidgetId,
@@ -92,7 +93,7 @@ fn a_material_draws_as_a_plain_box_of_its_fallback_while_transparency_is_reduced
             .depth(HarnessDepth::gpu(gpu.handles()))
             .build();
         h.set_system_reductions(Reductions {
-            transparency: Reduction::of(reduced),
+            transparency: reduction::of(reduced),
             ..Reductions::NONE
         });
         h.prime(2, |ui| {

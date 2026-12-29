@@ -221,7 +221,7 @@ impl TextShaper {
             // at its own origin.
             let shape = ProbedShape {
                 size: Size::ZERO,
-                key: run.unbounded_key(&keys),
+                key: TextShapeKey::of_run(run, &keys),
             };
             return TextProbe::new(run, shape, inner);
         };

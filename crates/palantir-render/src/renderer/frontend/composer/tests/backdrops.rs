@@ -23,7 +23,7 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
-    CaptureReach, EffectId, LoweredBorder, PlacedBox, PlacedClosed, PlacedTriangle,
+    CaptureReach, EffectId, LoweredBorder, PlacedBox, PlacedClosed, PlacedTriangle, RgbaF16,
 };
 use palantir_core::{Corners, Rect, RgbaF32, Span};
 
@@ -333,7 +333,7 @@ fn a_materials_key_takes_its_shapes_form() {
                 DrawClosedPayload {
                     geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 1.0)),
                     paint: ClosedFill::new(
-                        BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                        BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                         LoweredBorder::NONE,
                     ),
                 },

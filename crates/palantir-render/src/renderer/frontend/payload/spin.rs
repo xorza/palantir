@@ -20,7 +20,7 @@ impl Spin {
     #[inline]
     pub(crate) fn about_owner(owner_rect: Rect, rotation: f32) -> Option<Self> {
         (rotation != 0.0).then(|| Self {
-            pivot: owner_rect.min + owner_rect.spin_pivot(),
+            pivot: owner_rect.center(),
             angle: rotation,
         })
     }

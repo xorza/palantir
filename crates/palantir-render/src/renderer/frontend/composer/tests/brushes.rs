@@ -28,7 +28,9 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use crate::renderer::row_table::lut_row::LutRow;
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{EffectId, FillAxis, FillKind, PlacedBox, PlacedClosed, TextureId};
+use palantir_core::parts::{
+    EffectId, FillAxis, FillKind, PlacedBox, PlacedClosed, RgbaF16, TextureId,
+};
 use palantir_core::{Corners, Rect, RgbaF32, Size, Span, TranslateScale, WidgetId};
 use std::f32::consts::FRAC_PI_2;
 
@@ -66,13 +68,13 @@ fn compose_linear_brush_emits_kind_one_with_table_row() {
     use palantir_core::Gradient;
     use palantir_core::parts::FillKind;
     let g = Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]);
-    let expected_axis = g.axis();
+    let expected_axis = FillAxis::of(&g);
     let mut table = RowTable::default();
     let row = table.register(&g.ramp);
     let lowered = ResolvedGradient {
         axis: expected_axis,
         lut_row: row,
-        kind: g.fill_kind(),
+        kind: FillKind::of(&g),
     };
     let mut buffer = PaintCapture::default();
     QuadBuilder::new(Rect::new(0.0, 0.0, 100.0, 100.0))
@@ -98,9 +100,9 @@ fn compose_repeated_linear_brush_shares_table_row() {
     let g = Gradient::linear(0.5, [RgbaF32::hex(0x336699), RgbaF32::hex(0xddaa44)]);
     let mut table = RowTable::default();
     let lowered = ResolvedGradient {
-        axis: g.axis(),
+        axis: FillAxis::of(&g),
         lut_row: table.register(&g.ramp),
-        kind: g.fill_kind(),
+        kind: FillKind::of(&g),
     };
     let mut buffer = PaintCapture::default();
     for _ in 0..3 {
@@ -138,7 +140,7 @@ fn compose_emits_image_batch_for_drawimage() {
                         rect: Rect::new(10.0, 20.0, 30.0, 40.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::ONE,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(0xc0ffee),
                         flags: ImageFlags::NONE,
                         view: None,
@@ -397,7 +399,7 @@ fn compose_image_forwards_uv_crop_for_cover_fit() {
                         rect: Rect::new(0.0, 0.0, 100.0, 100.0),
                         uv_min: Vec2::new(0.25, 0.0),
                         uv_size: Vec2::new(0.5, 1.0),
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(1),
                         flags: ImageFlags::NONE,
                         view: None,
@@ -426,7 +428,7 @@ fn compose_forwards_flags_and_repeat_uv() {
                         rect: Rect::new(0.0, 0.0, 50.0, 50.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::ONE,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(1),
                         flags: ImageFlags::NONE,
                         view: None,
@@ -444,7 +446,7 @@ fn compose_forwards_flags_and_repeat_uv() {
                         rect: Rect::new(0.0, 0.0, 50.0, 50.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::new(3.0, 2.0),
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(2),
                         flags: ImageFlags::TILED,
                         view: None,
@@ -462,7 +464,7 @@ fn compose_forwards_flags_and_repeat_uv() {
                         rect: Rect::new(0.0, 0.0, 50.0, 50.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::ONE,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(3),
                         flags: ImageFlags::MIN_NEAREST.union(ImageFlags::MAG_NEAREST),
                         view: None,
@@ -505,7 +507,7 @@ fn a_turned_image_moves_its_center_and_keeps_its_uv() {
                         rect: Rect::new(40.0, 40.0, 20.0, 10.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::ONE,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(1),
                         flags: ImageFlags::NONE,
                         view: None,

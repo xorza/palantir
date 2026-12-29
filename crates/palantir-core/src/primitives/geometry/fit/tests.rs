@@ -95,22 +95,22 @@ fn artwork_places_by_hand() {
     let rect = Rect::new(10.0, 20.0, 100.0, 100.0);
     let art = Size::new(24.0, 12.0);
     assert_eq!(
-        Fit::Contain.place_artwork(rect, art),
+        place_artwork(Fit::Contain, rect, art),
         Rect::new(10.0, 45.0, 100.0, 50.0)
     );
-    assert_eq!(Fit::Fill.place_artwork(rect, art), rect);
+    assert_eq!(place_artwork(Fit::Fill, rect, art), rect);
     assert_eq!(
-        Fit::Natural.place_artwork(rect, art),
+        place_artwork(Fit::Natural, rect, art),
         Rect::new(48.0, 64.0, 24.0, 12.0)
     );
     for fit in [Fit::Natural, Fit::Fill, Fit::Contain] {
         assert_eq!(
             ImagePlacement::Fit(fit).resolve(rect, art).rect,
-            fit.place_artwork(rect, art),
+            place_artwork(fit, rect, art),
             "{fit:?}"
         );
     }
-    let cover = Fit::Cover.place_artwork(rect, art);
+    let cover = place_artwork(Fit::Cover, rect, art);
     assert!(
         cover.min.abs_diff_eq(Vec2::new(-40.0, 20.0), 1e-4),
         "{cover:?}"
@@ -118,7 +118,7 @@ fn artwork_places_by_hand() {
     assert!((cover.size.w - 200.0).abs() < 1e-4, "{cover:?}");
     assert_eq!(cover.size.h, 100.0);
     assert_eq!(
-        Fit::Contain.place_artwork(rect, Size::ZERO),
+        place_artwork(Fit::Contain, rect, Size::ZERO),
         Rect::new(60.0, 70.0, 0.0, 0.0)
     );
 }

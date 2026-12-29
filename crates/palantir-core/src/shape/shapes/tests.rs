@@ -119,7 +119,7 @@ fn polyline_color_cardinality_is_enforced_at_the_setter() {
                         panic!("accepted polyline lowered to another record variant");
                     };
                     assert_eq!(polyline.points.len, points_len as u32);
-                    assert_eq!(stroke.color, tint.to_f16());
+                    assert_eq!(stroke.color, RgbaF16::of(tint));
                     let staged = match (source, polyline.colors) {
                         (ColorSource::Single, PolylineColorSpan::Single) => &[][..],
                         (ColorSource::PerPoint, PolylineColorSpan::PerPoint(span))
@@ -128,8 +128,10 @@ fn polyline_color_cardinality_is_enforced_at_the_setter() {
                         }
                         (source, colors) => panic!("{source:?} staged as {colors:?}"),
                     };
-                    let expected: Vec<RgbaF16> =
-                        colors[..colors_len].iter().map(|&c| c.to_f16()).collect();
+                    let expected: Vec<RgbaF16> = colors[..colors_len]
+                        .iter()
+                        .map(|&c| RgbaF16::of(c))
+                        .collect();
                     assert_eq!(staged, expected.as_slice(), "{source:?}");
                 }
             }

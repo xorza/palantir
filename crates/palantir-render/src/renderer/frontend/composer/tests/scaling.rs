@@ -135,7 +135,7 @@ fn nan_border_width_normalizes_away_on_every_quad_geometry() {
                         0.0,
                     )),
                     paint: ClosedFill::new(
-                        BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                        BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                         LoweredBorder::lower(nan_border),
                     ),
                 },
@@ -430,7 +430,7 @@ fn a_wide_triangle_keeps_its_corners_to_a_fraction_of_a_pixel() {
                 DrawClosedPayload {
                     geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 2.0)),
                     paint: ClosedFill::new(
-                        BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                        BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                         LoweredBorder::lower(Border::NONE),
                     ),
                 },
@@ -485,7 +485,7 @@ fn a_triangle_rounded_to_its_incircle_keeps_its_corners() {
                     DrawClosedPayload {
                         geometry: PlacedClosed::Triangle(PlacedTriangle::new(corners, radius)),
                         paint: ClosedFill::new(
-                            BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                            BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                             LoweredBorder::NONE,
                         ),
                     },
@@ -530,7 +530,7 @@ fn a_turned_triangle_turns_its_quad_about_its_pivot() {
                             1.0,
                         )),
                         paint: ClosedFill::new(
-                            BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                            BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                             LoweredBorder::lower(Border::NONE),
                         ),
                     },
@@ -616,7 +616,7 @@ fn a_triangle_carries_its_gradient_lanes() {
 }
 
 /// The display's pixel snap reaches the composed quad: a fractional rect at DPR 1.5 lands on whole
-/// pixels with snap on and keeps quarter-pixel edges with it off (see `Rect::scaled_by`).
+/// pixels with snap on and keeps quarter-pixel edges with it off (see `EdgeRounding::scale`).
 ///
 /// A transform's scale lands with the display's, and its translation moves what landed: at 1.5×
 /// under a (0.25, 0.5) translation, (15, 16, 31, 8) moves by (0.375, 0.75) physical px to (15.375,
@@ -812,7 +812,7 @@ fn a_mesh_instance_fits_turns_and_scales_at_once() {
                         bbox: Rect::new(0.0, 0.0, 12.0, 12.0),
                         origin: Vec2::new(4.0, 4.0),
                         fit,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         vertices: Span::new(0, 3),
                         idxs: Span::new(0, 3),
                     },
@@ -927,7 +927,7 @@ fn a_shaped_image_carries_its_uv_and_decal_over_its_shape() {
                             rect: image,
                             uv_min: Vec2::ZERO,
                             uv_size: Vec2::ONE,
-                            tint: RgbaF32::WHITE.to_f16(),
+                            tint: RgbaF16::of(RgbaF32::WHITE),
                             handle: TextureId(1),
                             flags: ImageFlags::TILED,
                             view: None,
@@ -1013,7 +1013,7 @@ fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
                         rect: Rect::new(4.0, 4.0, 11.0, 14.0),
                         uv_min: Vec2::ZERO,
                         uv_size: Vec2::ONE,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         handle: TextureId(1),
                         flags: ImageFlags::NONE,
                         view: None,
@@ -1025,7 +1025,7 @@ fn a_triangle_image_packs_its_shape_as_a_triangle_quad_does() {
                 DrawClosedPayload {
                     geometry: PlacedClosed::Triangle(PlacedTriangle::new(points, 1.0)),
                     paint: ClosedFill::new(
-                        BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+                        BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
                         LoweredBorder::lower(Border::NONE),
                     ),
                 },
@@ -1069,7 +1069,7 @@ fn an_image_edge_on_its_shape_leaves_the_fade_to_the_shape() {
                             rect,
                             uv_min: Vec2::ZERO,
                             uv_size: Vec2::ONE,
-                            tint: RgbaF32::WHITE.to_f16(),
+                            tint: RgbaF16::of(RgbaF32::WHITE),
                             handle: TextureId(1),
                             flags: ImageFlags::NONE,
                             view: None,

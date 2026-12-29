@@ -30,7 +30,7 @@ fn triangle() -> PlacedClosed {
 /// catches it loudly at `Shapes::push`.
 #[test]
 fn a_fill_normalizes_its_border() {
-    let fill = BrushSource::Solid(RgbaF32::srgb(1.0, 0.0, 0.0).to_f16());
+    let fill = BrushSource::Solid(RgbaF16::of(RgbaF32::srgb(1.0, 0.0, 0.0)));
     let green = RgbaF32::srgb(0.0, 1.0, 0.0);
     let cases: [(&str, Border, LoweredBorder); 4] = [
         (
@@ -49,7 +49,7 @@ fn a_fill_normalizes_its_border() {
             Border::new(green, 3.0),
             LoweredBorder {
                 width: 3.0,
-                color: green.to_f16(),
+                color: RgbaF16::of(green),
             },
         ),
     ];
@@ -69,7 +69,7 @@ fn a_fill_normalizes_its_border() {
 #[test]
 fn a_fill_paints_nothing_over_an_empty_box() {
     let white = ClosedFill::new(
-        BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+        BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
         LoweredBorder::NONE,
     );
     let empty = PlacedClosed::Box(PlacedBox {
@@ -162,7 +162,7 @@ fn a_fade_reaches_the_solid_alpha_and_the_gradients_multiplier() {
 #[test]
 fn only_a_solid_box_is_a_solid_box() {
     let solid = ClosedFill::new(
-        BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+        BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
         LoweredBorder::NONE,
     );
     assert!(

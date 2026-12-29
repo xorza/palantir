@@ -188,11 +188,11 @@ impl EventSource {
 }
 
 impl WidgetEdge {
-    pub(super) const fn takes(self, input: &WidgetInput<'_>) -> bool {
+    pub(super) fn takes(self, input: &WidgetInput<'_>) -> bool {
         match (self, input) {
             (Self::Press(want), WidgetInput::Press(button, _))
             | (Self::Click(want), WidgetInput::Click(button, _))
-            | (Self::Drag(want), WidgetInput::Drag(button, _)) => want.idx() == button.idx(),
+            | (Self::Drag(want), WidgetInput::Drag(button, _)) => want == *button,
             (Self::DoubleClick, WidgetInput::Click(PointerButton::Left, click)) => click.count == 2,
             (Self::Scroll, WidgetInput::Scroll(_))
             | (Self::Hover, WidgetInput::Hover(_))

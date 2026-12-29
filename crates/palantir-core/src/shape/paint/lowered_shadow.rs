@@ -53,7 +53,7 @@ impl LoweredShadow {
     #[inline]
     pub fn lower(shadow: Shadow) -> Self {
         Self {
-            color: shadow.color.to_f16(),
+            color: RgbaF16::of(shadow.color),
             geometry_f16: F16x4::from_lanes_saturating([
                 shadow.offset.x,
                 shadow.offset.y,

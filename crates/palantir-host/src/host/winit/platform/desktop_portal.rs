@@ -9,6 +9,7 @@ use zbus::{Connection, OwnedVariant, Proxy};
 
 use crate::host::winit::platform;
 use crate::host::winit::system_report::DesktopSettings;
+use palantir_core::parts::reduction;
 use palantir_core::{ColorScheme, Reduction};
 
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
@@ -88,7 +89,7 @@ fn settings_of(answer: &Answer) -> DesktopSettings {
                 .and_then(|ms| u64::try_from(ms).ok())
         }
         .map(Duration::from_millis),
-        motion: Reduction::of(match number("reduced-motion") {
+        motion: reduction::of(match number("reduced-motion") {
             Some(motion) => motion == 1,
             None => animates() == Some(false),
         }),

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use palantir_core::LoopPolicy;
-use palantir_core::parts::FrameActivity;
+use palantir_core::parts::{FrameActivity, loop_policy};
 
 /// The frames, and the time from the first to the last, that make a run a loop. Both, as one
 /// stalled frame is long and a fast display runs the frames in under 3 s; and long, as an app may
@@ -42,14 +42,17 @@ impl IdleRun {
         let lasted = now.saturating_sub(self.started_at);
         if !self.is_loop && self.frames >= LOOP_FRAMES && lasted >= LOOP_TIME {
             self.is_loop = true;
-            policy.found(format_args!(
-                "an idle loop: for {} frames in {:.1} s the app asked for another in each, last at \
+            loop_policy::found(
+                policy,
+                format_args!(
+                    "an idle loop: for {} frames in {:.1} s the app asked for another in each, last at \
                  {ask}, and changed nothing. Ask when something moves, have work off the \
                  frame wake the window through its Waker, or poll with a longer \
                  Recorder::request_repaint_after. LoopPolicy::Log logs this instead",
-                self.frames,
-                lasted.as_secs_f64(),
-            ));
+                    self.frames,
+                    lasted.as_secs_f64(),
+                ),
+            );
         }
     }
 

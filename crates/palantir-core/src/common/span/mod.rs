@@ -41,21 +41,20 @@ impl Span {
             None => panic!("a span ends within usize"),
         }
     }
+}
 
-    /// [`Self::range`] in `u32`, as a GPU draw counts instances and indices.
-    ///
-    /// # Panics
-    ///
-    /// When the span ends past `u32::MAX`, which no span of a real arena does.
-    #[inline]
-    #[doc(hidden)]
-    pub const fn u32_range(self) -> Range<u32> {
-        self.start
-            ..self
-                .start
-                .checked_add(self.len)
-                .expect("a span ends within u32")
-    }
+/// [`Span::range`] in `u32`, as a GPU draw counts instances and indices.
+///
+/// # Panics
+///
+/// When the span ends past `u32::MAX`, which no span of a real arena does.
+#[inline]
+pub const fn u32_range(span: Span) -> Range<u32> {
+    span.start
+        ..span
+            .start
+            .checked_add(span.len)
+            .expect("a span ends within u32")
 }
 
 impl TryFrom<Range<u32>> for Span {
@@ -90,8 +89,8 @@ impl TryFrom<Range<usize>> for Span {
 
 #[cfg(test)]
 mod tests {
-    use crate::common::span::Span;
     use crate::common::span::error::SpanRangeError;
+    use crate::common::span::{Span, u32_range};
     use crate::internals::panic_probe;
 
     /// Both range forms convert exactly up to `u32::MAX`; a backward range or a `usize` end past
@@ -127,9 +126,9 @@ mod tests {
             Err(SpanRangeError::Backward { start: 7, end: 3 })
         );
         assert_eq!(
-            Span::new(u32::MAX - 2, 2).u32_range(),
+            u32_range(Span::new(u32::MAX - 2, 2)),
             u32::MAX - 2..u32::MAX
         );
-        panic_probe::assert_panics_with("ends within u32", || Span::new(u32::MAX, 1).u32_range());
+        panic_probe::assert_panics_with("ends within u32", || u32_range(Span::new(u32::MAX, 1)));
     }
 }

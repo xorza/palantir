@@ -4,7 +4,7 @@ use glam::Vec2;
 
 use crate::scene::tree::tests::support::{self, SURFACE};
 use palantir_core::internals::Ui;
-use palantir_core::parts::NodeId;
+use palantir_core::parts::{NodeId, RgbaF16};
 use palantir_core::widget::domain::EPS;
 use palantir_core::{
     Chrome, Configure, ContentHash, Justify, Layer, RgbaF32, Shape, Stroke, WidgetId,
@@ -75,7 +75,7 @@ fn polyline_hash_uses_exact_points_and_lowered_colors() {
     let color_a = RgbaF32::new(0.5, 0.25, 0.75, 1.0);
     let color_b = RgbaF32::new(0.5001, 0.2501, 0.7501, 1.0);
     assert_ne!(color_a, color_b);
-    assert_eq!(color_a.to_f16(), color_b.to_f16());
+    assert_eq!(RgbaF16::of(color_a), RgbaF16::of(color_b));
 
     let baseline = support::record(|ui| build(ui, &base_points, color_a)).node;
     assert_eq!(

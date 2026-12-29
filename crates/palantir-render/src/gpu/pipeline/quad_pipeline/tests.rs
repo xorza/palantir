@@ -1,5 +1,6 @@
 use crate::gpu::pipeline::quad_pipeline::{ExtraSpans, QuadExtras, QuadPipeline};
 use crate::renderer::render_buffer::quad_draw_row::QuadInstance;
+use palantir_core::parts::RgbaF16;
 use palantir_core::{Rect, RgbaF32, Span, Spread};
 
 /// Extras follow the frame's 3 quads in order: the clear at 3, the outline at 4; no dim takes no
@@ -73,7 +74,7 @@ fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
 probe_out[id.x] = u32(fill_is_transparent(probe_in[id.x]));
 }
 ";
-    let pack = |color: RgbaF32| bytemuck::cast::<_, [u32; 2]>(color.to_f16());
+    let pack = |color: RgbaF32| bytemuck::cast::<_, [u32; 2]>(RgbaF16::of(color));
     let smallest = RgbaF32::new(0.0, 0.0, 0.0, 5.960_464_5e-8);
     let cases = [
         (RgbaF32::TRANSPARENT, 1),

@@ -17,6 +17,12 @@ impl RgbaF16 {
     /// sample.
     pub const WHITE: Self = Self(F16x4::ONE);
 
+    /// `color` lowered, as [`Self::new`] lowers its channels.
+    #[inline]
+    pub fn of(color: RgbaF32) -> Self {
+        Self::new(color.r, color.g, color.b, color.a)
+    }
+
     /// Linear channels and a straight alpha packed to f16 lanes.
     ///
     /// The one place a color is lowered, so the one clamp: a tween that overshoots (`OutBack`, a

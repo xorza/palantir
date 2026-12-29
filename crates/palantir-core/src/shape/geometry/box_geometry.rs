@@ -1,7 +1,7 @@
 //! [`BoxGeometry`]: where a rect's or a circle's box lies in its owner, and the box it places.
 
 use crate::common::hash::Hasher;
-use crate::primitives::geometry::corners::Corners;
+use crate::primitives::geometry::corners::{self, Corners};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::float_hash::FloatHash;
@@ -88,7 +88,7 @@ impl BoxOutline {
                 };
                 PlacedBox {
                     rect: square,
-                    corners: Corners::saturating([0.5 * side; 4]),
+                    corners: corners::saturating([0.5 * side; 4]),
                 }
             }
         }

@@ -33,7 +33,7 @@ impl KeyText {
     pub fn new(text: &str) -> Self {
         let mut out = Self::EMPTY;
         for c in text.chars() {
-            if !out.push(c) {
+            if !push(&mut out, c) {
                 break;
             }
         }
@@ -43,21 +43,6 @@ impl KeyText {
     /// Whether `c` is text a person types: a control character is a key.
     pub(crate) const fn takes(c: char) -> bool {
         !c.is_control()
-    }
-
-    /// Append `c` unless it is a control character; `false` when it does not fit (where an IME commit splits).
-    #[doc(hidden)]
-    pub fn push(&mut self, c: char) -> bool {
-        if !Self::takes(c) {
-            return true;
-        }
-        let mut buf = [0u8; 4];
-        let encoded = c.encode_utf8(&mut buf).as_bytes();
-        if self.utf8.len() + encoded.len() > CAPACITY {
-            return false;
-        }
-        self.utf8.extend_from_slice(encoded);
-        true
     }
 
     /// Text of one character.
@@ -83,6 +68,21 @@ impl KeyText {
             _ => Self::EMPTY,
         }
     }
+}
+
+/// Append `c` to `text` unless it is a control character; `false` when it does not fit, where an IME
+/// commit splits.
+pub fn push(text: &mut KeyText, c: char) -> bool {
+    if !KeyText::takes(c) {
+        return true;
+    }
+    let mut buf = [0u8; 4];
+    let encoded = c.encode_utf8(&mut buf).as_bytes();
+    if text.utf8.len() + encoded.len() > CAPACITY {
+        return false;
+    }
+    text.utf8.extend_from_slice(encoded);
+    true
 }
 
 /// Prints the text, not the padding behind it.

@@ -32,10 +32,10 @@ use palantir_core::parts::{
     LoweredBrush, LoweredMaterial, LoweredPaint, LoweredRing, LoweredShadow, LoweredStroke, NodeId,
     PaintAnimationCursor, PlacedBox, PlacedClosed, PlacedStroke, PlaneCascade, PlaneLayout,
     PolylineGeometry, RecordedRead, RgbaF16, ShapeRecord, ShapedText, ShapedTextRef,
-    StrokeGeometry, TextAnchor, TextRuns, Tree, TreeItem,
+    StrokeGeometry, TextAnchor, TextRuns, Tree, TreeItem, color, fit, spacing,
 };
 use palantir_core::widget::domain::is_invisible;
-use palantir_core::{Corners, ImageDownsample, ImageFilter, Rect, RgbaF32, Spacing};
+use palantir_core::{Corners, ImageDownsample, ImageFilter, Rect};
 use std::time::Duration;
 
 /// One shape of a node's paint stream: its owner, its index in the owner's shapes, the record, and
@@ -155,10 +155,10 @@ impl PlaneCtx<'_, '_> {
                 }
                 .deflated(width);
                 let source = PlacedBox {
-                    rect: placed.rect.resolve_local(Some(padding_box)),
+                    rect: on_owner(placed.rect, padding_box),
                     corners: placed
                         .corners
-                        .inner(placed.rect.size, Spacing::saturating([width; 4])),
+                        .deflated_by(placed.rect.size, spacing::saturating([width; 4])),
                 };
                 Some(DrawShadowPayload { source, shadow })
             }
@@ -252,12 +252,13 @@ impl PlaneCtx<'_, '_> {
             PlacedStroke::Dot(PlacedBox { rect, corners }) => {
                 let color = match stroke.ramp {
                     CurveRamp::None => stroke.color,
-                    CurveRamp::Interned { id, hash: _ } => RgbaF32::from(stroke.color)
-                        .tinted(self.gradients.ramp(id).color_at(0.0))
-                        .to_f16(),
+                    CurveRamp::Interned { id, hash: _ } => RgbaF16::of(color::tinted(
+                        stroke.color.into(),
+                        self.gradients.ramp(id).color_at(0.0),
+                    )),
                 };
                 let dot = PlacedClosed::Box(PlacedBox {
-                    rect: owner_rect.resolve_local(Some(rect)),
+                    rect: on_owner(owner_rect, rect),
                     corners,
                 });
                 out.draw(
@@ -445,7 +446,7 @@ impl PlaneCtx<'_, '_> {
                         desaturate,
                     } => out.draw(
                         DrawIconPayload {
-                            rect: fit.place_artwork(placed.bounds(), handle.view_box()),
+                            rect: fit::place_artwork(*fit, placed.bounds(), handle.view_box()),
                             icon: handle.icon,
                             tint: *tint,
                             desaturate: *desaturate,
@@ -515,7 +516,7 @@ impl PlaneCtx<'_, '_> {
                     self.tree.records.layout()[id.idx()].padding,
                     shaped.extent.size,
                 );
-                let rect = owner_rect.resolve_local(Some(local));
+                let rect = on_owner(owner_rect, local);
                 out.draw(
                     DrawTextPayload {
                         rect,
@@ -673,13 +674,13 @@ impl PlaneCtx<'_, '_> {
     /// Paint the focus ring at the edge of a node's `rect`, its inner band inside its outer one.
     fn paint_ring(&self, rect: Rect, corners: Corners, out: &mut impl PaintSink) {
         let LoweredRing { outer, inner } = self.tree.focus_ring;
-        let inset = Spacing::saturating([outer.width; 4]);
+        let inset = spacing::saturating([outer.width; 4]);
         for (band, rect, corners) in [
             (outer, rect, corners),
             (
                 inner,
                 rect.deflated(outer.width),
-                corners.inner(rect.size, inset),
+                corners.deflated_by(rect.size, inset),
             ),
         ] {
             out.draw(
@@ -690,5 +691,13 @@ impl PlaneCtx<'_, '_> {
                 DrawAnimation::STILL,
             );
         }
+    }
+}
+
+/// `local`, a rect relative to `owner`'s origin, in the frame `owner` is in.
+fn on_owner(owner: Rect, local: Rect) -> Rect {
+    Rect {
+        min: owner.min + local.min,
+        size: local.size,
     }
 }

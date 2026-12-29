@@ -9,6 +9,7 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::driver::locator::Found;
+use palantir_core::parts::pointer_kind;
 use palantir_core::{PointerKind, ScreenshotError};
 
 /// Why a [`Locator`](crate::Locator) found no one place in the last frame. Each case says what
@@ -229,7 +230,7 @@ impl Display for PlayError {
                 f,
                 "a drag of {travel} px is under the {} px a drag starts at, so it would play as a \
                  click; drag farther",
-                PointerKind::Mouse.drag_threshold()
+                pointer_kind::drag_threshold(PointerKind::Mouse)
             ),
             Self::NotFinite => {
                 f.write_str("the wheel's turn is not finite; scroll by a finite one")

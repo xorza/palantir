@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use crate::host::window_frames::schedule::carried_run::{CarriedRun, Carry, MAX_CARRIED_FRAMES};
 use crate::host::window_frames::schedule::wakes::Wakes;
-use palantir_core::parts::{DamageBase, FrameAsks, FrameCause, WindowClock, frame_pacing};
+use palantir_core::parts::{
+    DamageBase, FrameAsks, FrameCause, WindowClock, frame_pacing, loop_policy,
+};
 use palantir_core::{LoopPolicy, Reduction, Reductions};
 
 /// What `WindowFrames::record` does this frame, decided at entry from the wakes that fired, input
@@ -276,7 +278,7 @@ impl FrameSchedule {
         {
             Carry::Yes => self.asked = self.asked.max(Some(FrameCause::Carried)),
             Carry::No => {}
-            Carry::LoopFound => policy.found(looped),
+            Carry::LoopFound => loop_policy::found(policy, looped),
         };
         let frames = MAX_CARRIED_FRAMES + 1;
         carry(

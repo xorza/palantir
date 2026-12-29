@@ -1,6 +1,6 @@
 use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::translate_scale::TranslateScale;
+use crate::primitives::geometry::translate_scale::{self, TranslateScale};
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::EPS;
 use glam::Vec2;
@@ -141,7 +141,7 @@ fn composition_rect_application_and_inverses_agree_exactly() {
         composed.apply_vector(Vec2::new(3.0, -5.0)),
         composed.apply_point(Vec2::new(3.0, -5.0))
     );
-    let physical = composed.in_units_of(1.5);
+    let physical = translate_scale::in_units_of(composed, 1.5);
     assert_eq!(physical.translation(), Vec2::new(25.5, 40.5));
     assert_eq!(physical.scale(), 8.0);
     assert_eq!(physical.apply_point(point * 1.5), Vec2::new(49.5, 76.5));

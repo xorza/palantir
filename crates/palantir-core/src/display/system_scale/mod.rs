@@ -56,16 +56,15 @@ impl SystemScale {
     pub const fn get(self) -> f32 {
         self.0
     }
+}
 
-    /// The scale a windowing system reported, as an `f64` that promises nothing, or [`Self::ONE`]
-    /// when it names no density: a bad report keeps the window usable, and is logged.
-    #[doc(hidden)]
-    pub fn from_platform(reported: f64) -> Self {
-        Self::new(reported as f32).unwrap_or_else(|| {
-            log::warn!("display.system_scale_rejected reported={reported}");
-            Self::ONE
-        })
-    }
+/// The scale a windowing system reported, as an `f64` that promises nothing, or [`SystemScale::ONE`]
+/// when it names no density: a bad report keeps the window usable, and is logged.
+pub fn from_platform(reported: f64) -> SystemScale {
+    SystemScale::new(reported as f32).unwrap_or_else(|| {
+        log::warn!("display.system_scale_rejected reported={reported}");
+        SystemScale::ONE
+    })
 }
 
 #[cfg(test)]

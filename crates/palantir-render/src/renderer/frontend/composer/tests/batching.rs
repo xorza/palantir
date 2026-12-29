@@ -16,7 +16,7 @@ use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::text_draw_row::TextClip;
 use glam::{UVec2, Vec2};
 use palantir_core::parts::{
-    IconRef, LoweredShadow, PlacedBox, ShapedTextRef, TextShapeKey, TextureId, URect,
+    IconRef, LoweredShadow, PlacedBox, RgbaF16, ShapedTextRef, TextShapeKey, TextureId, URect,
 };
 use palantir_core::{Border, Corners, Rect, RgbaF32, Shadow, Spacing, Span, TranslateScale};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_6};
@@ -310,7 +310,7 @@ fn a_clipped_text_run_batches_unless_it_turns() {
                     DrawTextPayload {
                         rect: Rect::new(40.0, 40.0, 100.0, 20.0),
                         ink: Spacing::ZERO,
-                        color: RgbaF32::WHITE.to_f16(),
+                        color: RgbaF16::of(RgbaF32::WHITE),
                         text: ShapedTextRef {
                             key: TextShapeKey::fixture(),
                             span: Span::default(),
@@ -367,7 +367,7 @@ fn the_viewport_edge_cuts_a_run_but_not_its_batch() {
             DrawTextPayload {
                 rect,
                 ink: Spacing::ZERO,
-                color: RgbaF32::WHITE.to_f16(),
+                color: RgbaF16::of(RgbaF32::WHITE),
                 text: ShapedTextRef {
                     key: TextShapeKey::fixture(),
                     span: Span::default(),
@@ -610,7 +610,7 @@ fn quad_flushes_text_in_already_closed_batch_same_group() {
 /// Alignment is on the physical rect.
 #[test]
 fn a_pixel_aligned_sharp_box_covers_its_own_rect() {
-    let opaque = BrushSource::Solid(RgbaF32::srgb(0.5, 0.5, 0.5).to_f16());
+    let opaque = BrushSource::Solid(RgbaF16::of(RgbaF32::srgb(0.5, 0.5, 0.5)));
     let cases: &[(&str, Rect, Corners, Border, f32, bool)] = &[
         (
             "aligned sharp borderless",

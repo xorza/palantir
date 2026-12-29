@@ -164,7 +164,7 @@ impl KeyFilter {
 
 #[cfg(test)]
 mod tests {
-    use crate::common::platform::PLATFORM;
+    use crate::common::platform::{self, PLATFORM};
     use crate::primitives::input::key_class::{KeyClass, KeyFilter};
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -238,7 +238,7 @@ mod tests {
         let ctrl_shift = ctrl | Modifiers::SHIFT;
         let ctrl_alt = ctrl | Modifiers::ALT;
         // AltGr off macOS, which types the key.
-        let with_alt = if PLATFORM.option_composes() {
+        let with_alt = if platform::option_composes(PLATFORM) {
             KeyClass::Accelerator
         } else {
             KeyClass::Text

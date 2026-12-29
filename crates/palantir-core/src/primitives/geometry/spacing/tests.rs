@@ -53,7 +53,7 @@ fn a_bad_spacing_panics_at_the_call_site() {
 #[test]
 fn a_derived_spacing_saturates_at_the_f16_range() {
     assert_eq!(
-        Spacing::saturating([70000.0, -70000.0, f32::INFINITY, 1.0]).to_array(),
+        saturating([70000.0, -70000.0, f32::INFINITY, 1.0]).to_array(),
         [65504.0, -65504.0, 65504.0, 1.0]
     );
     let wide = Spacing::new(60000.0, -60000.0, 1.0, 0.0);
@@ -62,7 +62,7 @@ fn a_derived_spacing_saturates_at_the_f16_range() {
         [65504.0, -65504.0, 3.0, 0.0]
     );
     panic_probe::assert_panics_with(Spacing::LANES.rule, || {
-        Spacing::saturating([0.0, f32::NAN, 0.0, 0.0])
+        saturating([0.0, f32::NAN, 0.0, 0.0])
     });
 }
 

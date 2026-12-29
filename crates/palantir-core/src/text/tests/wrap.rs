@@ -259,14 +259,16 @@ fn an_empty_run_is_answered_at_the_boundary_and_shapes_nothing() {
 
     // A usable face still names a key; no bytes mint no buffer, so the encoder drops the run.
     assert!(
-        TextRun {
-            text: "",
-            font: params.font,
-            wrap: TextWrap::Wrap,
-            align: Align::from(HAlign::Auto),
-            max_width: None,
-        }
-        .unbounded_key(&FamilyKeys::default())
+        TextShapeKey::of_run(
+            &TextRun {
+                text: "",
+                font: params.font,
+                wrap: TextWrap::Wrap,
+                align: Align::from(HAlign::Auto),
+                max_width: None,
+            },
+            &FamilyKeys::default()
+        )
         .is_some(),
         "a usable face names a key whether or not there are bytes to shape",
     );

@@ -630,22 +630,22 @@ impl Publisher<'_> {
         // begin/end-only frame doesn't keep stale values.
         if count >= 2 {
             self.sink.pass = Some(self.span(timestamps, 0, count - 1));
-            self.sink.kinds = [None; BatchKind::COUNT];
+            self.sink.kinds = [None; BatchKind::ALL.len()];
         }
         if count >= 3 {
-            let mut per_kind = [Duration::ZERO; BatchKind::COUNT];
-            let mut seen = [false; BatchKind::COUNT];
+            let mut per_kind = [Duration::ZERO; BatchKind::ALL.len()];
+            let mut seen = [false; BatchKind::ALL.len()];
             for i in 0..count - 1 {
                 let Some(kind) = segment_kinds.get(i).copied().flatten() else {
                     continue;
                 };
                 let segment = self.span(timestamps, i, i + 1);
-                seen[kind.idx()] = true;
-                per_kind[kind.idx()] = per_kind[kind.idx()].saturating_add(segment);
+                seen[kind as usize] = true;
+                per_kind[kind as usize] = per_kind[kind as usize].saturating_add(segment);
             }
             for kind in BatchKind::ALL {
-                if seen[kind.idx()] {
-                    self.sink.kinds[kind.idx()] = Some(per_kind[kind.idx()]);
+                if seen[kind as usize] {
+                    self.sink.kinds[kind as usize] = Some(per_kind[kind as usize]);
                 }
             }
         }

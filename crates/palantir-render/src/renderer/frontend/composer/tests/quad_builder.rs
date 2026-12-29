@@ -7,7 +7,7 @@ use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
 use crate::renderer::frontend::payload::draw_closed_payload::closed_fill::ClosedFill;
 use crate::renderer::frontend::payload::spin::Spin;
 use glam::Vec2;
-use palantir_core::parts::{LoweredBorder, PlacedBox, PlacedClosed};
+use palantir_core::parts::{LoweredBorder, PlacedBox, PlacedClosed, RgbaF16};
 use palantir_core::{Border, Corners, Rect, RgbaF32};
 
 /// A rect quad, opaque white, sharp, strokeless and unturned until a setter says otherwise, at
@@ -26,7 +26,7 @@ impl QuadBuilder {
         Self {
             rect,
             corners: Corners::ZERO,
-            fill: BrushSource::Solid(RgbaF32::WHITE.to_f16()),
+            fill: BrushSource::Solid(RgbaF16::of(RgbaF32::WHITE)),
             border: Border::NONE,
             spin: None,
         }
@@ -50,7 +50,7 @@ impl QuadBuilder {
     }
 
     pub(super) fn solid(self, color: RgbaF32) -> Self {
-        self.brush(BrushSource::Solid(color.to_f16()))
+        self.brush(BrushSource::Solid(RgbaF16::of(color)))
     }
 
     pub(super) fn brush(mut self, fill: BrushSource) -> Self {

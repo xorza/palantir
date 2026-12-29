@@ -21,7 +21,7 @@ impl LoweredBorder {
     pub fn lower(border: Border) -> Self {
         Self {
             width: border.width,
-            color: border.color.to_f16(),
+            color: RgbaF16::of(border.color),
         }
         .normalized()
     }
@@ -70,6 +70,7 @@ impl LoweredBorder {
 #[cfg(test)]
 mod tests {
     use crate::primitives::color::RgbaF32;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::paint::border::Border;
     use crate::shape::paint::lowered_border::LoweredBorder;
 
@@ -95,7 +96,7 @@ mod tests {
             LoweredBorder::lower(visible),
             LoweredBorder {
                 width: 2.0,
-                color: RgbaF32::WHITE.to_f16(),
+                color: RgbaF16::of(RgbaF32::WHITE),
             },
         );
     }

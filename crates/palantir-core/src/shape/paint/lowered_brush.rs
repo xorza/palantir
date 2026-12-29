@@ -53,6 +53,7 @@ impl LoweredBrush {
 mod tests {
     use crate::common::content_hash::ContentHash;
     use crate::primitives::color::RgbaF32;
+    use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::shape::paint::lowered_brush::LoweredBrush;
     use crate::shape::record_store::recorded_gradients::GradientId;
 
@@ -73,8 +74,8 @@ mod tests {
         assert_eq!(a, b, "the id is frame-local and excluded");
         assert_ne!(a, c, "the stops decide");
 
-        let solid = LoweredBrush::Solid(RgbaF32::WHITE.to_f16()).hash_parts();
+        let solid = LoweredBrush::Solid(RgbaF16::of(RgbaF32::WHITE)).hash_parts();
         assert_ne!(solid.tag, a.tag, "a solid and a gradient never collide");
-        assert_eq!(solid.payload, RgbaF32::WHITE.to_f16().as_u64());
+        assert_eq!(solid.payload, RgbaF16::of(RgbaF32::WHITE).as_u64());
     }
 }

@@ -7,6 +7,7 @@ use glam::UVec2;
 
 use palantir_core::ColorScheme::{Dark, Light};
 use palantir_core::internals::Ui;
+use palantir_core::parts::reduction;
 use palantir_core::suite_internals::Under;
 use palantir_core::widget::Lerp;
 use palantir_core::{
@@ -311,7 +312,7 @@ fn a_scheme_change_blends_from_the_next_frame() {
     for reduced in [false, true] {
         let (mut h, dark) = running();
         h.set_system_reductions(Reductions {
-            motion: Reduction::of(reduced),
+            motion: reduction::of(reduced),
             ..Reductions::NONE
         });
         h.set_scheme_theme(Light, Rc::clone(&dark)).unwrap();

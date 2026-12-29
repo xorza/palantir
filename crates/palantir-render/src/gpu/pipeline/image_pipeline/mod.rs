@@ -24,7 +24,7 @@ use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use glam::Vec2;
 use palantir_core::Span;
-use palantir_core::parts::{TextureId, wgsl};
+use palantir_core::parts::{TextureId, span, wgsl};
 use rustc_hash::FxHashMap;
 use std::mem::offset_of;
 
@@ -160,7 +160,12 @@ impl ImagePipeline {
             };
             rec.pipeline(pipelines(form));
             rec.group_once(IMAGE_GROUP, bind_group);
-            idxs.draw(rec, form, TemplateCover::Whole, run.instances.u32_range());
+            idxs.draw(
+                rec,
+                form,
+                TemplateCover::Whole,
+                span::u32_range(run.instances),
+            );
         }
     }
 }

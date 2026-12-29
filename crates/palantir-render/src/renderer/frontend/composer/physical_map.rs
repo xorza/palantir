@@ -32,11 +32,10 @@ impl PhysicalMap {
     /// [`StrokeBbox::urect`](crate::renderer::frontend::composer::stroke_bbox::StrokeBbox::urect)).
     #[inline]
     pub(super) fn bbox(self, bbox: Rect) -> Rect {
-        self.transform
-            .apply_rect(Rect {
-                min: bbox.min + self.origin,
-                size: bbox.size,
-            })
-            .scaled_by(self.display_scale, EdgeRounding::Exact)
+        let logical = self.transform.apply_rect(Rect {
+            min: bbox.min + self.origin,
+            size: bbox.size,
+        });
+        EdgeRounding::Exact.scale(logical, self.display_scale)
     }
 }

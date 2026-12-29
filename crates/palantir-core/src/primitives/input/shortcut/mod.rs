@@ -14,7 +14,7 @@ use std::fmt::{self, Write as _};
 use std::str::FromStr;
 
 use crate::common::flag_set::flag_set;
-use crate::common::platform::{PLATFORM, Platform};
+use crate::common::platform::{self, PLATFORM, Platform};
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -62,7 +62,7 @@ impl ShortcutMods {
     /// The set a press holds to fire this chord on `platform`: on macOS the host reports
     /// Command as `CTRL`, so a declared `META` folds into it.
     const fn held_on(self, platform: Platform) -> Self {
-        if platform.commands_with_super() && self.contains(Self::META) {
+        if platform::commands_with_super(platform) && self.contains(Self::META) {
             self.difference(Self::META).union(Self::CTRL)
         } else {
             self
@@ -91,12 +91,11 @@ impl ShortcutMods {
             action,
         }
     }
+}
 
-    /// The modifiers a person holds on this platform to press this chord, as a host reports them.
-    #[doc(hidden)]
-    pub const fn held(self) -> Modifiers {
-        Modifiers::from_bits_truncate(self.held_on(PLATFORM).0)
-    }
+/// The modifiers a person holds on this platform to press this chord, as a host reports them.
+pub const fn held(mods: ShortcutMods) -> Modifiers {
+    Modifiers::from_bits_truncate(mods.held_on(PLATFORM).0)
 }
 
 /// A keyboard shortcut: modifier set + key; `const fn` constructors let bindings be `const`.
@@ -170,18 +169,6 @@ impl Shortcut {
         }
     }
 
-    /// The event a press of this shortcut sends from a keyboard with no physical key, typing
-    /// [`Self::typed`]; the modifiers go in their own event before it.
-    #[doc(hidden)]
-    pub fn key_down(self) -> InputEvent<'static> {
-        InputEvent::KeyDown {
-            key: self.key,
-            repeat: false,
-            physical: Key::Other,
-            text: self.typed(),
-        }
-    }
-
     /// What a press of this shortcut types, as a layout gives it: its character, upper case with
     /// Shift, and nothing for a named key or with a command modifier held.
     pub(crate) fn typed(self) -> KeyText {
@@ -197,6 +184,17 @@ impl Shortcut {
     /// Logical-key match with **no** layout fallback; [`Self::matches`] layers that on.
     fn matches_key(self, key: Key, mods: Modifiers) -> bool {
         ShortcutMods::from_modifiers(mods) == self.mods && self.key.same_key(key)
+    }
+}
+
+/// The event a press of this shortcut sends from a keyboard with no physical key, typing
+/// `Shortcut::typed`; the modifiers go in their own event before it.
+pub fn key_down(shortcut: Shortcut) -> InputEvent<'static> {
+    InputEvent::KeyDown {
+        key: shortcut.key,
+        repeat: false,
+        physical: Key::Other,
+        text: shortcut.typed(),
     }
 }
 

@@ -520,7 +520,7 @@ impl Tree {
             .expect("ClipMode::Rounded without chrome row — open_node invariant violated")
             .corners;
         let padding = self.records.layout()[id.idx()].padding;
-        Some(painted.inner(rect.size, padding))
+        Some(painted.deflated_by(rect.size, padding))
     }
 
     #[inline]

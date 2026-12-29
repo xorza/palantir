@@ -9,7 +9,7 @@ use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::menu::tests::support::{MenuRow, SURFACE, menu_body, menu_rows, trigger_id};
 use palantir_core::internals::Ui;
-use palantir_core::parts::{ClosedPaint, LoweredBrush, ShapeRecord};
+use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
     Chrome, ColorScheme, Configure, FontFamily, Layer, Material, MenuItemTheme, MenuTheme, RgbaF32,
     SeparatorTheme, Shortcut, Size, SlotDefaults, Spacing, TextStyleOverrides, Theme, WidgetId,
@@ -158,7 +158,7 @@ fn menu_separator_theme_drives_rule_geometry_and_color() {
     let LoweredBrush::Solid(fill) = chrome.fill else {
         panic!("the menu rule paints a solid fill");
     };
-    assert_eq!(fill, rule.to_f16(), "rule color comes off the menu");
+    assert_eq!(fill, RgbaF16::of(rule), "rule color comes off the menu");
 }
 
 /// A live row's hint takes the theme's shortcut ink; a disabled row's dims with its label, and a
@@ -225,12 +225,12 @@ fn a_disabled_rows_hint_dims_with_its_label() {
     );
     assert_eq!(
         hint_color(&h, rows[0]),
-        RgbaF32::hex(0x00ff00).to_f16(),
+        RgbaF16::of(RgbaF32::hex(0x00ff00)),
         "live"
     );
     assert_eq!(
         hint_color(&h, rows[1]),
-        RgbaF32::hex(0xff00ff).to_f16(),
+        RgbaF16::of(RgbaF32::hex(0xff00ff)),
         "disabled"
     );
     let live = h.rect(rows[0]).expect("the live row arranged").center();
@@ -245,7 +245,7 @@ fn a_disabled_rows_hint_dims_with_its_label() {
     }
     assert_eq!(
         hint_color(&h, rows[0]),
-        RgbaF32::hex(0x0000ff).to_f16(),
+        RgbaF16::of(RgbaF32::hex(0x0000ff)),
         "hovered"
     );
 }
@@ -460,8 +460,14 @@ fn the_picked_row_wears_the_selected_look() {
             })
             .expect("the label records one text shape")
     };
-    assert_eq!(label_color(&h, rows[0]), RgbaF32::hex(0x00ff00).to_f16());
-    assert_eq!(label_color(&h, rows[1]), RgbaF32::hex(0xff00ff).to_f16());
+    assert_eq!(
+        label_color(&h, rows[0]),
+        RgbaF16::of(RgbaF32::hex(0x00ff00))
+    );
+    assert_eq!(
+        label_color(&h, rows[1]),
+        RgbaF16::of(RgbaF32::hex(0xff00ff))
+    );
 }
 
 /// Every row keeps the check gutter left of its label; a checked row ticks it in its label's ink
@@ -517,7 +523,11 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
                     geometry: StrokeGeometry::Polyline(polyline),
                     stroke,
                 } => {
-                    assert_eq!(stroke.color, ink.to_f16(), "the tick takes the label's ink");
+                    assert_eq!(
+                        stroke.color,
+                        RgbaF16::of(ink),
+                        "the tick takes the label's ink"
+                    );
                     assert_eq!(stroke.width, width);
                     store.polyline_points[polyline.points.range()].to_vec()
                 }

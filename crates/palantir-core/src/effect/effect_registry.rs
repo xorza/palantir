@@ -241,7 +241,7 @@ impl EffectRegistry {
         source: &EffectSource<U, K>,
     ) -> Result<(), EffectError> {
         self.hold_types(name, source);
-        let module = source.check()?;
+        let module = EffectModule::of(source)?;
         self.record(name, source, module);
         Ok(())
     }

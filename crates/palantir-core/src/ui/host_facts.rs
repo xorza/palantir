@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::input::capture::DOUBLE_CLICK_INTERVAL;
-use crate::primitives::reduction::{Reduction, Reductions};
+use crate::primitives::reduction::{self, Reductions};
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::loop_policy::LoopPolicy;
 use crate::ui::resolved_preferences::ResolvedPreferences;
@@ -57,13 +57,13 @@ impl HostFacts {
         ResolvedPreferences {
             scheme: preferences.scheme.resolve(scheme),
             reductions: Reductions {
-                transparency: preferences.transparency.resolve(Reduction::of(
+                transparency: preferences.transparency.resolve(reduction::of(
                     power.is_reduced() || system.transparency.is_reduced(),
                 )),
                 motion: preferences.motion.resolve(system.motion),
                 power,
             },
-            transitions: preferences.motion.resolve(Reduction::of(
+            transitions: preferences.motion.resolve(reduction::of(
                 power.is_reduced() || system.motion.is_reduced(),
             )),
             frame_rate: preferences.frame_rate.resolve(power),

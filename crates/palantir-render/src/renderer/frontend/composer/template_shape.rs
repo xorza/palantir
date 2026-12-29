@@ -8,7 +8,7 @@ use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::shape_header::ShapeHeader;
 use glam::Vec2;
 use palantir_core::parts::{
-    EdgeRounding, F32Px, LoweredShadowGeometry, PlacedBox, PlacedClosed, PlacedTriangle,
+    EdgeRounding, F32Px, LoweredShadowGeometry, PlacedBox, PlacedClosed, PlacedTriangle, corners,
 };
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::{Corners, Rect};
@@ -37,8 +37,11 @@ impl TemplateShape {
         match placed {
             PlacedClosed::Box(PlacedBox { rect, corners }) => {
                 let rect = lowering.scaled_rect_with(rect, Self::edges(placed, spin, lowering));
-                let corners =
-                    corners.fit_to(rect.physical.size, lowering.transform.physical_scale());
+                let corners = corners::fit_to(
+                    corners,
+                    rect.physical.size,
+                    lowering.transform.physical_scale(),
+                );
                 Self::of_box(rect, corners)
             }
             PlacedClosed::Triangle(placed) => Self::triangle(&placed, lowering),
@@ -168,7 +171,7 @@ impl TemplateShape {
         Self {
             rect,
             points: [a, b, c, c],
-            corners: Corners::saturating([radius, radius, radius, 0.0]),
+            corners: corners::saturating([radius, radius, radius, 0.0]),
             inradius: placed.inradius() * scale,
             rotation: 0.0,
         }

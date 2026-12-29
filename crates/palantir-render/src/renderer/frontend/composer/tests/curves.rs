@@ -190,7 +190,7 @@ fn a_join_between_colors_averages_them_premultiplied() {
         .filter(|c| c.kind == CurveKind::JOIN_ROUND)
         .map(|c| c.color0)
         .collect();
-    let half_red = RgbaF32::new(1.0, 0.0, 0.0, 0.5).to_f16();
+    let half_red = RgbaF16::of(RgbaF32::new(1.0, 0.0, 0.0, 0.5));
     assert_eq!(joins, [half_red, half_red]);
 }
 
@@ -245,9 +245,9 @@ fn compose_polyline_color_modes_and_coincident_skip() {
     let red = RgbaF32::srgb(1.0, 0.0, 0.0);
     let green = RgbaF32::srgb(0.0, 1.0, 0.0);
     let blue = RgbaF32::srgb(0.0, 0.0, 1.0);
-    let red16 = red.to_f16();
-    let green16 = green.to_f16();
-    let blue16 = blue.to_f16();
+    let red16 = RgbaF16::of(red);
+    let green16 = RgbaF16::of(green);
+    let blue16 = RgbaF16::of(blue);
 
     let points = [
         Vec2::new(10.0, 10.0),
@@ -343,7 +343,7 @@ fn compose_polyline_color_modes_and_coincident_skip() {
     );
     assert_eq!(
         segments(PolylineColors::Single),
-        [(tint.to_f16(), tint.to_f16()); 2]
+        [(RgbaF16::of(tint), RgbaF16::of(tint)); 2]
     );
 }
 
@@ -423,7 +423,7 @@ fn compose_splits_curve_batches_across_scissor_groups() {
 #[test]
 fn compose_threads_curve_fill_kind_and_lut_row_into_instances() {
     use palantir_core::parts::FillKind;
-    let tint = RgbaF32::new(0.25, 0.5, 1.0, 0.75).to_f16();
+    let tint = RgbaF16::of(RgbaF32::new(0.25, 0.5, 1.0, 0.75));
     let buf = run(
         |b, _arena| {
             CurveBuilder::cubic(
@@ -984,7 +984,7 @@ fn a_polyline_of_one_point_paints_its_cap() {
         };
         assert_eq!(quad.header.rect, Rect::new(16.0, 16.0, 8.0, 8.0), "{cap:?}");
         assert_eq!(quad.header.corners, corners, "{cap:?}");
-        assert_eq!(quad.fill, tint.to_f16(), "{cap:?}");
+        assert_eq!(quad.fill, RgbaF16::of(tint), "{cap:?}");
         let first = dot(line.colors(PolylineColors::PerPoint(&colors)))[0];
         assert_eq!(first.fill, RgbaF16::new(0.5, 0.0, 0.0, 0.5), "{cap:?}");
     }
@@ -1021,7 +1021,7 @@ fn degenerate_polyline_emits_nothing_rather_than_panicking() {
                         }),
                         origin: Vec2::ZERO,
                         fill: GpuFill {
-                            color: RgbaF32::WHITE.to_f16(),
+                            color: RgbaF16::of(RgbaF32::WHITE),
                             ..GpuFill::default()
                         },
                         width: 2.0,
@@ -1081,7 +1081,7 @@ fn a_turned_draw_is_culled_by_its_bound_at_its_angle() {
                         bbox: Rect::new(60.0, 99.0, 80.0, 2.0),
                         origin: Vec2::ZERO,
                         fit: FitMap::IDENTITY,
-                        tint: RgbaF32::WHITE.to_f16(),
+                        tint: RgbaF16::of(RgbaF32::WHITE),
                         vertices: Span::new(0, 3),
                         idxs: Span::new(0, 3),
                     },

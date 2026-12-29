@@ -28,7 +28,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_keys::BackdropKeys;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
 use crate::primitives::input::scroll_targets::ScrollTargets;
-use crate::primitives::input::sense::Sense;
+use crate::primitives::input::sense::{self, Sense};
 use crate::primitives::input::tab_end::TabEnd;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::forest::Forest;
@@ -233,7 +233,7 @@ impl Cascade {
     pub fn hit_test_targets(&self, pos: Vec2) -> HitTargets {
         let mut targets = HitTargets::default();
         for row in self.hits_under(pos) {
-            if targets.hover.is_none() && Sense::hovers(row.sense) {
+            if targets.hover.is_none() && sense::hovers(row.sense) {
                 targets.hover = Some(row.widget_id);
             }
             if targets.scroll.x.is_none() && row.sense.contains(Sense::SCROLL_X) {
@@ -257,12 +257,12 @@ impl Cascade {
     }
 
     /// The press and focus targets in one reverse walk; see `PressTargets`. The predicates
-    /// differ (`Sense::clicks` vs `HitRow::focusable`). Focus goes to the press target or a
+    /// differ (`sense::clicks` vs `HitRow::focusable`). Focus goes to the press target or a
     /// focusable ancestor of it, and a disabled target ends both.
     pub fn hit_test_press(&self, pos: Vec2) -> PressTargets {
         let mut targets = PressTargets::default();
         for row in self.hits_under(pos) {
-            if targets.click.is_none() && Sense::clicks(row.sense) {
+            if targets.click.is_none() && sense::clicks(row.sense) {
                 targets.click = Some(PressTarget {
                     id: row.widget_id,
                     sense: row.sense,

@@ -120,7 +120,7 @@ impl RenderBuffer {
     /// The opaque clear a frame paints: the override a root quad folded in, else `plan_clear`.
     pub fn frame_clear(&self, plan_clear: RgbaF32) -> RgbaF16 {
         let clear = self.clear_override.map_or(plan_clear, RgbaF32::from);
-        RgbaF32 { a: 1.0, ..clear }.to_f16()
+        RgbaF16::of(RgbaF32 { a: 1.0, ..clear })
     }
 
     /// Reset every per-frame column (capacity retained) and stamp viewport, scale and time.

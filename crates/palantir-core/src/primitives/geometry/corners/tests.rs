@@ -42,13 +42,11 @@ fn fit_to_scales_overlapping_radii_by_the_tightest_side() {
         ("sharp", Corners::ZERO, [0.0; 4]),
     ];
     for (label, corners, want) in rows {
-        assert_eq!(corners.fit_to(size, 1.0).to_array(), want, "{label}");
+        assert_eq!(fit_to(corners, size, 1.0).to_array(), want, "{label}");
     }
     // Scaled first, in f32: 9999 × 8 exceeds f16's 65504 yet a 100×40 box at 8× (800×320) fits it to 160.
     assert_eq!(
-        Corners::all(9999.0)
-            .fit_to(Size::new(800.0, 320.0), 8.0)
-            .to_array(),
+        fit_to(Corners::all(9999.0), Size::new(800.0, 320.0), 8.0).to_array(),
         [160.0; 4],
     );
 }
@@ -60,14 +58,14 @@ fn fit_to_scales_overlapping_radii_by_the_tightest_side() {
 fn inner_fits_then_takes_the_larger_adjacent_inset() {
     let size = Size::new(100.0, 40.0);
     let corners = Corners::new(30.0, 10.0, 0.0, 40.0);
-    let [tl, tr, _, bl] = corners.fit_to(size, 1.0).to_array();
-    let inner = corners.inner(size, Spacing::new(4.0, 6.0, 2.0, 8.0));
+    let [tl, tr, _, bl] = fit_to(corners, size, 1.0).to_array();
+    let inner = corners.deflated_by(size, Spacing::new(4.0, 6.0, 2.0, 8.0));
     let want = Corners::new(tl - 6.0, (tr - 6.0).max(0.0), 0.0, bl - 8.0);
     assert_eq!(inner, want);
     assert!(tr < 6.0, "premise: one corner floors at zero");
     // A border is the uniform inset.
     assert_eq!(
-        Corners::all(8.0).inner(size, Spacing::all(2.0)),
+        Corners::all(8.0).deflated_by(size, Spacing::all(2.0)),
         Corners::all(6.0)
     );
 }
@@ -117,11 +115,11 @@ fn a_radius_past_its_lane_is_refused_where_it_is_built() {
     }
     assert_eq!(Corners::all(65519.0).to_array(), [65504.0; 4]);
     assert_eq!(
-        Corners::saturating([70000.0, f32::INFINITY, 0.0, 1.0]).to_array(),
+        saturating([70000.0, f32::INFINITY, 0.0, 1.0]).to_array(),
         [65504.0, 65504.0, 0.0, 1.0]
     );
     for bad in [f32::NAN, -1.0] {
-        panic_probe::assert_panics_with(rule, || Corners::saturating([0.0, bad, 0.0, 0.0]));
+        panic_probe::assert_panics_with(rule, || saturating([0.0, bad, 0.0, 0.0]));
     }
 }
 

@@ -22,12 +22,9 @@ pub enum WindowCommand {
     Close(WindowToken),
 }
 
-impl WindowCommand {
-    #[doc(hidden)]
-    pub const fn token(&self) -> WindowToken {
-        match self {
-            Self::Open { token, .. } | Self::Close(token) => *token,
-        }
+pub const fn token(command: &WindowCommand) -> WindowToken {
+    match command {
+        WindowCommand::Open { token, .. } | WindowCommand::Close(token) => *token,
     }
 }
 
@@ -57,7 +54,7 @@ impl WindowCommands {
     /// Close `token`, dropping a pending open of it, as the window it would build is not wanted.
     pub(crate) fn close(&mut self, token: WindowToken) {
         self.ops
-            .retain(|op| op.token() != token || matches!(op, WindowCommand::Close(_)));
+            .retain(|op| self::token(op) != token || matches!(op, WindowCommand::Close(_)));
         if !self.closes(token) {
             self.ops.push(WindowCommand::Close(token));
         }

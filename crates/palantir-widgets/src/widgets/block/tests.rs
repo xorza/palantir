@@ -1,7 +1,7 @@
 use glam::UVec2;
 
 use crate::widgets::{block::Block, panel::Panel};
-use palantir_core::parts::LoweredBrush;
+use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::{Chrome, Configure, Corners, Layer, RgbaF32, Sense, WidgetId};
 use palantir_host::Harness;
 
@@ -38,7 +38,7 @@ fn frame_paints_a_single_rounded_rect() {
         .tree(Layer::Main)
         .chrome(frame_node)
         .expect("frame chrome recorded in chrome table");
-    let want = RgbaF32::srgb(0.2, 0.4, 0.8).to_f16();
+    let want = RgbaF16::of(RgbaF32::srgb(0.2, 0.4, 0.8));
     assert!(
         matches!(chrome.fill, LoweredBrush::Solid(fill) if fill == want),
         "the fill it was given, got {:?}",

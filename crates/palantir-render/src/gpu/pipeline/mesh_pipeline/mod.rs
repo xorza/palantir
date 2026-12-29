@@ -12,7 +12,7 @@ use crate::gpu::resource::pipeline_recipe::{self, Pipeline, PipelineRecipe, vert
 use crate::gpu::resource::shader_body::ShaderBody;
 use crate::renderer::render_buffer::mesh_draw_row::{MeshDraw, MeshInstance};
 use palantir_core::Span;
-use palantir_core::parts::{MeshVertex, wgsl};
+use palantir_core::parts::{MeshVertex, span, wgsl};
 use std::mem::offset_of;
 
 /// One frame's mesh geometry and per-draw state, uploaded together because an instance indexes a
@@ -122,7 +122,7 @@ impl MeshPipeline {
             }
             let instance = items.start + offset as u32;
             rec.draw_indexed(
-                draw.idxs.u32_range(),
+                span::u32_range(draw.idxs),
                 // Per-call vertex offset keeps a mesh's indices buffer-local.
                 draw.vertices.start as i32,
                 instance..instance + 1,

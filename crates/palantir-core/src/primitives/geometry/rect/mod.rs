@@ -174,20 +174,6 @@ impl Rect {
         }
     }
 
-    /// An owner-relative `local` rect placed on this owner rect: the owner itself for `None`,
-    /// else `local` moved by the owner's origin.
-    #[inline]
-    #[doc(hidden)]
-    pub fn resolve_local(self, local: Option<Self>) -> Self {
-        match local {
-            None => self,
-            Some(local) => Self {
-                min: self.min + local.min,
-                size: local.size,
-            },
-        }
-    }
-
     /// Inset by `amount` on each side, clamping the size at zero; the uniform case of
     /// [`Self::deflated_by`].
     #[inline]
@@ -203,8 +189,7 @@ impl Rect {
 
     /// Owner-local point a shape inside this rect spins about: its center, with `min` no part of it.
     #[inline]
-    #[doc(hidden)]
-    pub const fn spin_pivot(self) -> Vec2 {
+    pub(crate) const fn spin_pivot(self) -> Vec2 {
         Vec2::new(self.size.w * 0.5, self.size.h * 0.5)
     }
 
@@ -217,56 +202,11 @@ impl Rect {
             .length()
     }
 
-    /// The axis-aligned bound of this rect turned `angle` radians about `pivot`.
-    #[inline]
-    #[doc(hidden)]
-    pub fn turned_cover(self, pivot: Vec2, angle: f32) -> Self {
-        let (sin, cos) = angle.libm_sin_cos();
-        let half = Vec2::new(self.size.w * 0.5, self.size.h * 0.5);
-        let reach = Vec2::new(
-            cos.abs() * half.x + sin.abs() * half.y,
-            sin.abs() * half.x + cos.abs() * half.y,
-        );
-        let v = self.center() - pivot;
-        let center = pivot + Vec2::new(cos * v.x - sin * v.y, sin * v.x + cos * v.y);
-        Self::from_min_max(center - reach, center + reach)
-    }
-
     /// The square this rect covers at every rotation about `pivot`; angle-free, so a cascade
     /// bound holds over every frame of a turning paint animation.
     #[inline]
     pub(crate) fn spun_cover(self, pivot: Vec2) -> Self {
         Self::from_center_size(pivot, Size::from(2.0 * self.spun_radius(pivot)))
-    }
-
-    /// Largest axis-aligned rect inside `self` when it bounds a rounded-rect paint with the given
-    /// radii, fitted to `self` ([`Corners::fit_to`]); each side is inset by
-    /// `max(adjacent_radii) * (1 - 1/√2)`. Refused: a fit in here, a second one for each rounded
-    /// shape and clip of a frame.
-    #[inline]
-    #[doc(hidden)]
-    pub fn inscribed_for_corners(self, corners: Corners) -> Self {
-        // `1 - 1/√2 ≈ 0.2929`: inward offset to a quarter arc's 45° point per unit radius.
-        const KAPPA: f32 = 1.0 - FRAC_1_SQRT_2;
-
-        if corners.is_approx_zero() {
-            return self;
-        }
-        let [tl, tr, br, bl] = corners.to_array();
-        // Each radius rounds to f16, by at most one part in 2048.
-        let fitted = |a: f32, b: f32, side: f32| a + b <= side * (1.0 + 1.0 / 2048.0) + domain::EPS;
-        debug_assert!(fitted(tl, tr, self.size.w), "{corners:?} on {self:?}");
-        debug_assert!(fitted(bl, br, self.size.w), "{corners:?} on {self:?}");
-        debug_assert!(fitted(tl, bl, self.size.h), "{corners:?} on {self:?}");
-        debug_assert!(fitted(tr, br, self.size.h), "{corners:?} on {self:?}");
-        let top = tl.max(tr) * KAPPA;
-        let bottom = bl.max(br) * KAPPA;
-        let left = tl.max(bl) * KAPPA;
-        let right = tr.max(br) * KAPPA;
-        Self {
-            min: Vec2::new(self.min.x + left, self.min.y + top),
-            size: Size::new(self.size.w - left - right, self.size.h - top - bottom),
-        }
     }
 
     /// Outset by `s` on each side; undoes a non-clamped [`Self::deflated_by`].
@@ -351,31 +291,75 @@ impl Rect {
             size: Size::new(max.x - min.x, max.y - min.y),
         }
     }
+}
 
-    /// Scale by `scale` and land the edges per `edges`; a rounded size is derived from the rounded
-    /// edges to avoid width drift.
-    #[inline]
-    #[doc(hidden)]
-    pub fn scaled_by(self, scale: f32, edges: EdgeRounding) -> Self {
-        let m = self.max();
-        let mut min = Vec2::new(self.min.x * scale, self.min.y * scale);
-        let mut max = Vec2::new(m.x * scale, m.y * scale);
-        if edges == EdgeRounding::WholePixels {
-            min = Vec2::new(min.x.fast_round(), min.y.fast_round());
-            max = Vec2::new(max.x.fast_round(), max.y.fast_round());
-        }
-        Self {
-            min,
-            size: Size::new((max.x - min.x).max(0.0), (max.y - min.y).max(0.0)),
-        }
+/// Largest axis-aligned rect inside `rect` when it bounds a rounded-rect paint with the given
+/// radii, fitted to it (`corners::fit_to`); each side is inset by
+/// `max(adjacent_radii) * (1 - 1/√2)`. Refused: a fit in here, a second one for each rounded
+/// shape and clip of a frame.
+#[inline]
+pub fn inscribed_for_corners(rect: Rect, corners: Corners) -> Rect {
+    // `1 - 1/√2 ≈ 0.2929`: inward offset to a quarter arc's 45° point per unit radius.
+    const KAPPA: f32 = 1.0 - FRAC_1_SQRT_2;
+
+    if corners.is_approx_zero() {
+        return rect;
+    }
+    let [tl, tr, br, bl] = corners.to_array();
+    // Each radius rounds to f16, by at most one part in 2048.
+    let fitted = |a: f32, b: f32, side: f32| a + b <= side * (1.0 + 1.0 / 2048.0) + domain::EPS;
+    debug_assert!(fitted(tl, tr, rect.size.w), "{corners:?} on {rect:?}");
+    debug_assert!(fitted(bl, br, rect.size.w), "{corners:?} on {rect:?}");
+    debug_assert!(fitted(tl, bl, rect.size.h), "{corners:?} on {rect:?}");
+    debug_assert!(fitted(tr, br, rect.size.h), "{corners:?} on {rect:?}");
+    let top = tl.max(tr) * KAPPA;
+    let bottom = bl.max(br) * KAPPA;
+    let left = tl.max(bl) * KAPPA;
+    let right = tr.max(br) * KAPPA;
+    Rect {
+        min: Vec2::new(rect.min.x + left, rect.min.y + top),
+        size: Size::new(rect.size.w - left - right, rect.size.h - top - bottom),
     }
 }
 
-/// Where [`Rect::scaled_by`] lands a scaled rect's edges.
+/// The axis-aligned bound of `rect` turned `angle` radians about `pivot`.
+#[inline]
+pub fn turned_cover(rect: Rect, pivot: Vec2, angle: f32) -> Rect {
+    let (sin, cos) = angle.libm_sin_cos();
+    let half = Vec2::new(rect.size.w * 0.5, rect.size.h * 0.5);
+    let reach = Vec2::new(
+        cos.abs() * half.x + sin.abs() * half.y,
+        sin.abs() * half.x + cos.abs() * half.y,
+    );
+    let v = rect.center() - pivot;
+    let center = pivot + Vec2::new(cos * v.x - sin * v.y, sin * v.x + cos * v.y);
+    Rect::from_min_max(center - reach, center + reach)
+}
+
+/// Where [`Self::scale`] lands a scaled rect's edges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeRounding {
     Exact,
     WholePixels,
+}
+
+impl EdgeRounding {
+    /// `rect` scaled by `scale`, its edges landed here; a rounded size is derived from the rounded
+    /// edges to avoid width drift.
+    #[inline]
+    pub fn scale(self, rect: Rect, scale: f32) -> Rect {
+        let m = rect.max();
+        let mut min = Vec2::new(rect.min.x * scale, rect.min.y * scale);
+        let mut max = Vec2::new(m.x * scale, m.y * scale);
+        if self == Self::WholePixels {
+            min = Vec2::new(min.x.fast_round(), min.y.fast_round());
+            max = Vec2::new(max.x.fast_round(), max.y.fast_round());
+        }
+        Rect {
+            min,
+            size: Size::new((max.x - min.x).max(0.0), (max.y - min.y).max(0.0)),
+        }
+    }
 }
 
 /// The area `rects` cover together, each pixel once: their sum when no two overlap, as most

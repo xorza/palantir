@@ -301,7 +301,11 @@ fn inscribed_for_corners_insets_to_the_arc_midpoint() {
             Rect::new(one, one, 100.0 - one, 100.0 - one),
         ),
     ] {
-        assert_eq!(rect.inscribed_for_corners(corners), inscribed, "{label}");
+        assert_eq!(
+            rect::inscribed_for_corners(rect, corners),
+            inscribed,
+            "{label}"
+        );
     }
 }
 
@@ -312,30 +316,19 @@ fn inscribed_for_corners_insets_to_the_arc_midpoint() {
 fn scaled_by_rounds_edges_only_when_snapping() {
     let r = Rect::new(10.25, 10.75, 20.5, 5.25);
     assert_eq!(
-        r.scaled_by(1.5, EdgeRounding::Exact),
+        EdgeRounding::Exact.scale(r, 1.5),
         Rect::new(15.375, 16.125, 30.75, 7.875)
     );
     assert_eq!(
-        r.scaled_by(1.5, EdgeRounding::WholePixels),
+        EdgeRounding::WholePixels.scale(r, 1.5),
         Rect::new(15.0, 16.0, 31.0, 8.0)
     );
 
     let sliver = Rect::new(10.125, 0.0, 0.25, 1.0);
-    assert_eq!(sliver.scaled_by(1.0, EdgeRounding::Exact).size.w, 0.25);
+    assert_eq!(EdgeRounding::Exact.scale(sliver, 1.0).size.w, 0.25);
     assert_eq!(
-        sliver.scaled_by(1.0, EdgeRounding::WholePixels),
+        EdgeRounding::WholePixels.scale(sliver, 1.0),
         Rect::new(10.0, 0.0, 0.0, 1.0)
-    );
-}
-
-/// No local rect is the whole owner; a local one moves by the owner's origin and keeps its size.
-#[test]
-fn resolve_local_places_a_local_rect_on_its_owner() {
-    let owner = Rect::new(10.0, 20.0, 100.0, 50.0);
-    assert_eq!(owner.resolve_local(None), owner);
-    assert_eq!(
-        owner.resolve_local(Some(Rect::new(3.0, -4.0, 8.0, 6.0))),
-        Rect::new(13.0, 16.0, 8.0, 6.0),
     );
 }
 
@@ -357,7 +350,7 @@ fn turned_and_spun_covers_bound_the_rect_about_its_pivot() {
     assert_eq!(rect.spun_radius(Vec2::new(-3.0, 1.0)), 13.0_f32.sqrt());
 
     let square = Rect::new(0.0, 0.0, 16.0, 16.0);
-    let turned = square.turned_cover(Vec2::ZERO, std::f32::consts::FRAC_PI_2);
+    let turned = rect::turned_cover(square, Vec2::ZERO, std::f32::consts::FRAC_PI_2);
     let want = Rect::new(-16.0, 0.0, 16.0, 16.0);
     for (got, want) in [
         (turned.min.x, want.min.x),
@@ -368,7 +361,7 @@ fn turned_and_spun_covers_bound_the_rect_about_its_pivot() {
         assert!((got - want).abs() <= 1e-6, "{turned:?}");
     }
     let off = Rect::new(2.0, 4.0, 6.0, 2.0);
-    assert_eq!(off.turned_cover(Vec2::new(1.0, 1.0), 0.0), off);
+    assert_eq!(rect::turned_cover(off, Vec2::new(1.0, 1.0), 0.0), off);
 }
 
 /// Each pixel counts once: two 10² squares sharing 5² are 175, one inside another 100, apart 200,

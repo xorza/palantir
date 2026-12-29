@@ -127,17 +127,6 @@ impl TranslateScale {
         )
     }
 
-    /// The same map between coordinates `factor` times as large, as from logical to physical px:
-    /// `result(p · factor) == self.apply_point(p) · factor`. `factor`: *positive*.
-    #[doc(hidden)]
-    pub const fn in_units_of(self, factor: f32) -> Self {
-        debug_assert!(domain::is_positive(factor), "{}", domain::POSITIVE_RULE);
-        Self::from_parts(
-            Vec2::new(self.translation.x * factor, self.translation.y * factor),
-            self.scale,
-        )
-    }
-
     /// Map a point through this transform, saturated as the transform is, so two far points differ by
     /// a number. For a direction or offset, which
     /// translation does not apply to, use [`Self::apply_vector`].
@@ -174,6 +163,19 @@ impl TranslateScale {
             size: Size::new(r.size.w * self.scale, r.size.h * self.scale),
         }
     }
+}
+
+/// The same map between coordinates `factor` times as large, as from logical to physical px:
+/// `result(p · factor) == transform.apply_point(p) · factor`. `factor`: *positive*.
+pub const fn in_units_of(transform: TranslateScale, factor: f32) -> TranslateScale {
+    debug_assert!(domain::is_positive(factor), "{}", domain::POSITIVE_RULE);
+    TranslateScale::from_parts(
+        Vec2::new(
+            transform.translation.x * factor,
+            transform.translation.y * factor,
+        ),
+        transform.scale,
+    )
 }
 
 /// `v` within the finite `f32`s; a NaN stays one.

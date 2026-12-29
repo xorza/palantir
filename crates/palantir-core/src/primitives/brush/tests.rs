@@ -1,5 +1,6 @@
 use crate::internals::panic_probe;
 use crate::primitives::brush::Brush;
+use crate::primitives::brush::fill_axis::FillAxis;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
 use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
@@ -339,7 +340,7 @@ fn a_two_color_gradient_takes_its_kind_defaults() {
             spread: Spread::Pad,
         })
     );
-    assert_eq!(radial.axis().lanes(), [0.25, 0.75, 0.5, 0.125]);
+    assert_eq!(FillAxis::of(&radial).lanes(), [0.25, 0.75, 0.5, 0.125]);
     let conic = Gradient::conic(
         Vec2::new(0.25, 0.75),
         FRAC_PI_4,
@@ -551,7 +552,7 @@ fn conic_axis_packs_start_angle() {
     // The axis packs to f16 (10 mantissa bits): 0.4 is 1638.4 steps of 2^-12 → 1638, 0.6 is
     // 1228.8 of 2^-11 → 1229, π/4 is 1608.5 of 2^-11 → 1608.
     assert_eq!(
-        g.axis().lanes(),
+        FillAxis::of(&g).lanes(),
         [1638.0 / 4096.0, 1229.0 / 2048.0, 1608.0 / 2048.0, 0.0],
     );
 }
@@ -609,7 +610,7 @@ fn linear_axis_spans_the_unit_square_in_every_quadrant() {
 /// A large or negative start angle is wrapped into one turn before the f16 pack.
 #[test]
 fn conic_start_angle_wraps_before_the_pack() {
-    use crate::primitives::packed::fill_axis::FillAxis;
+    use crate::primitives::brush::fill_axis::FillAxis;
     use std::f32::consts::TAU;
 
     for angle in [1000.0, -0.5, TAU + 1.0] {
@@ -617,7 +618,7 @@ fn conic_start_angle_wraps_before_the_pack() {
         let wrapped = angle.rem_euclid(TAU);
         assert!((0.0..TAU).contains(&wrapped));
         assert_eq!(
-            g.axis().lanes(),
+            FillAxis::of(&g).lanes(),
             FillAxis::from_lanes([0.5, 0.5, wrapped, 0.0]).lanes(),
             "{angle}",
         );

@@ -21,7 +21,9 @@ use crate::widgets::tabs::tab_strip::test_internals::insertion_slot;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::tabs::tabbed_view::TabbedView;
 use palantir_core::internals::{BezierGeometry, BoxGeometry, ClosedGeometry, Ui};
-use palantir_core::parts::{ClosedPaint, LoweredBrush, LoweredPaint, ShapeRecord, StrokeGeometry};
+use palantir_core::parts::{
+    ClosedPaint, LoweredBrush, LoweredPaint, RgbaF16, ShapeRecord, StrokeGeometry,
+};
 use palantir_core::suite_internals::Moves;
 use palantir_core::{
     CloseShown, ColorScheme, Configure, InnerResponse, InputEvent, Key, Layer, LineCap, Modifiers,
@@ -188,7 +190,7 @@ fn the_close_cross_is_two_drawn_lines_in_the_close_ink() {
     let t = &theme.tabs;
     assert_eq!((t.close_size, t.close_glyph_span), (16.0, 8.0), "premise");
     let stroke = t.close_glyph_width;
-    let ink = t.close.normal.text.apply(&theme.text).color.to_f16();
+    let ink = RgbaF16::of(t.close.normal.text.apply(&theme.text).color);
     let node = h.node_for_widget_id(TabStrip::close_id(strip_id(), TabKey::of(20_u64)));
     let tree = h.ui().tree(Layer::Main);
     let mut lines = Vec::new();
@@ -346,13 +348,13 @@ fn the_selection_cap_is_a_band_across_the_chip_top() {
     };
     assert_eq!(
         fill(&h, chip),
-        Palette::DARK.window_bg.to_f16(),
+        RgbaF16::of(Palette::DARK.window_bg),
         "the chip's whole box paints its fill, so no cap color shows past its label",
     );
     let band = h.rect(chip.with("cap")).expect("the cap arranged");
     assert_eq!(band.min, selected.min);
     assert_eq!((band.size.w, band.size.h), (160.0, t.cap_thickness));
-    assert_eq!(fill(&h, chip.with("cap")), t.cap_focused.to_f16());
+    assert_eq!(fill(&h, chip.with("cap")), RgbaF16::of(t.cap_focused));
 
     // A strip whose view is not focused dims its cap to the unfocused color.
     h.frame(|ui| {
@@ -364,7 +366,7 @@ fn the_selection_cap_is_a_band_across_the_chip_top() {
             .show(ui, |ui, chip| chip.show_label(ui));
     });
     assert_ne!(t.cap_focused, t.cap_unfocused, "premise");
-    assert_eq!(fill(&h, chip.with("cap")), t.cap_unfocused.to_f16());
+    assert_eq!(fill(&h, chip.with("cap")), RgbaF16::of(t.cap_unfocused));
 }
 
 /// A pinned chip is as tall as a closable one when the close box is taller than the label, so

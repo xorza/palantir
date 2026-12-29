@@ -19,7 +19,7 @@ use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
 use crate::renderer::render_buffer::effect_draw_row::{EffectInstance, EffectKey};
 use palantir_core::Span;
-use palantir_core::parts::{BACKDROPS_GROUP, IMAGES_GROUP, KindId, TextureId, WORDS_GROUP};
+use palantir_core::parts::{BACKDROPS_GROUP, IMAGES_GROUP, KindId, TextureId, WORDS_GROUP, span};
 
 /// One frame's effects: instances, parameter words, the group the words bind through, and each
 /// draw's images. The pipelines are the store's, reached through `PassPipelines`.
@@ -159,7 +159,7 @@ impl EffectPipeline {
                     backdrops.expect("a frame with a backdrop effect prepares its backdrops");
                 rec.group_once(BACKDROPS_GROUP, backdrops.group(read));
             }
-            idxs.draw(rec, key.form, key.cover, run.instances.u32_range());
+            idxs.draw(rec, key.form, key.cover, span::u32_range(run.instances));
         }
     }
 }

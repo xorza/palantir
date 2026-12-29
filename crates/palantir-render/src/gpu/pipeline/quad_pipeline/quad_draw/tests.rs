@@ -10,6 +10,7 @@ use crate::renderer::render_buffer::quad_draw_row::{
     QuadDrawRow, QuadDrawRows, QuadInstance, QuadKey,
 };
 use crate::renderer::render_buffer::shape_form::ShapeForm;
+use palantir_core::parts::RgbaF16;
 use palantir_core::{Rect, RgbaF32, Span};
 
 fn rows(quads: &[(QuadKey, QuadInstance)]) -> QuadDrawRows {
@@ -122,7 +123,7 @@ fn each_quad_draws_through_its_form_or_its_shadow_entry() {
 #[test]
 fn a_large_opaque_box_draws_its_core_apart() {
     let boxed = |w: f32, h: f32, alpha: f32| QuadInstance {
-        fill: RgbaF32::srgba(1.0, 1.0, 1.0, alpha).to_f16(),
+        fill: RgbaF16::of(RgbaF32::srgba(1.0, 1.0, 1.0, alpha)),
         ..QuadInstance::of_rect(Rect::new(3.0, 5.0, w, h))
     };
     let large = boxed(256.0, 256.0, 1.0);

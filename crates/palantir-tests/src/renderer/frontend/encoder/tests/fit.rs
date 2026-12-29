@@ -2,7 +2,7 @@
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::parts::DamageRegion;
+use palantir_core::parts::{DamageRegion, RgbaF16};
 use palantir_core::{Configure, ImagePaint, Rect, SizeSpec};
 use palantir_host::Harness;
 use palantir_render::internals::{DrawStrokePayload, StrokePath};
@@ -303,7 +303,7 @@ fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
     let cmds = h.encode_paint();
     let rects: Vec<_> = cmds.calls.iter().filter_map(support::as_rect).collect();
     assert_eq!(rects.len(), 1, "one dot, got {:?}", cmds.kinds());
-    assert_eq!(rects[0].paint.fill.color, red.to_f16());
+    assert_eq!(rects[0].paint.fill.color, RgbaF16::of(red));
     assert_eq!(support::quad_rect(rects[0]), Rect::new(18.0, 8.0, 4.0, 4.0));
 }
 

@@ -7,6 +7,7 @@ use glam::Vec2;
 
 use crate::driver::error::LocateError;
 use crate::driver::locate_miss::LocateMiss;
+use palantir_core::parts::sense;
 use palantir_core::{InspectedWidget, Rect, Sense, ShownFrame, WidgetId};
 
 /// A place in a window, read off its last frame: a widget by the text it shows or by its id, a
@@ -198,7 +199,7 @@ impl<X> Locator<X> {
     {
         let point = self.find(app, frame)?.point;
         if reach == Reach::Press {
-            let top = frame.input.arranged.cascade.hit_row(point, Sense::clicks);
+            let top = frame.input.arranged.cascade.hit_row(point, sense::clicks);
             if top.is_some_and(|row| row.disabled) {
                 return Err(LocateError::Disabled {
                     locator: format!("{self:?}"),
@@ -299,11 +300,11 @@ fn reached(
         return Ok(found);
     }
     let (cascade, sense) = (&frame.input.arranged.cascade, widget.sense);
-    let covered = if let Some(routes) = sense.routing() {
+    let covered = if let Some(routes) = sense::routing(sense) {
         cascade.hit_test(point, routes) != Some(widget.id)
     } else if sense == Sense::NONE {
         // It only takes focus, which a press gives to what stands over it.
-        cascade.is_covered(point, widget.id, Sense::clicks)
+        cascade.is_covered(point, widget.id, sense::clicks)
     } else {
         cascade.is_covered(point, widget.id, |over| over.intersects(sense))
     };

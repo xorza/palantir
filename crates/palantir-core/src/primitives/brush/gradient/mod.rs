@@ -2,14 +2,12 @@
 //! apart; everything else is shared.
 
 use crate::common::hash::word::Word;
-use crate::primitives::brush::fill_kind::FillKind;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
 use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
 use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
 use crate::primitives::math::float_hash;
-use crate::primitives::packed::fill_axis::FillAxis;
 use glam::Vec2;
 use std::f32::consts::FRAC_PI_2;
 use std::hash;
@@ -184,20 +182,6 @@ impl Gradient {
     #[inline]
     pub const fn is_noop(&self) -> bool {
         self.ramp.is_noop()
-    }
-
-    #[doc(hidden)]
-    pub fn axis(&self) -> FillAxis {
-        FillAxis::from_lanes(self.geometry.axis_lanes())
-    }
-
-    #[doc(hidden)]
-    pub const fn fill_kind(&self) -> FillKind {
-        match self.geometry {
-            GradientGeometry::Linear(_) => FillKind::LINEAR,
-            GradientGeometry::Radial(RadialGeometry { spread, .. }) => FillKind::radial(spread),
-            GradientGeometry::Conic(_) => FillKind::CONIC,
-        }
     }
 
     /// Stop offsets and colors are integer-encoded, so the geometry is the only place a NaN can

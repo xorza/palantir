@@ -296,7 +296,7 @@ fn spread_radius(r: vec4<f32>, s: f32) -> vec4<f32> {
 
 // CSS "overlapping curves": scale every radius `(tl, tr, br, bl)` by the least of each side's
 // length over the sum of its two radii, when that is below 1, so no radius exceeds what the box of
-// half-extents `half` holds. The shader's copy of `Corners::fit_to`.
+// half-extents `half` holds. The shader's copy of `corners::fit_to`.
 fn fit_radii(r: vec4<f32>, half: vec2<f32>) -> vec4<f32> {
     let size = 2.0 * half;
     let sums = vec4<f32>(r.x + r.y, r.w + r.z, r.x + r.w, r.y + r.z);

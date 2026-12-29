@@ -4,7 +4,7 @@ use crate::primitives::brush::gradient::Gradient;
 use crate::primitives::brush::gradient::color_ramp::ColorRamp;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::circular_arc::ArcExtent;
-use crate::primitives::geometry::corners::Corners;
+use crate::primitives::geometry::corners::{self, Corners};
 use crate::primitives::geometry::cubic_bezier::CubicBezier;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::mesh::Mesh;
@@ -674,7 +674,7 @@ fn a_curve_of_no_length_paints_its_cap_alone() {
             "round line",
             Shape::line(at, at),
             LineCap::Round,
-            Corners::saturating([2.0; 4]),
+            corners::saturating([2.0; 4]),
         ),
         (
             "square line",
@@ -686,7 +686,7 @@ fn a_curve_of_no_length_paints_its_cap_alone() {
             "round cubic",
             dot,
             LineCap::Round,
-            Corners::saturating([2.0; 4]),
+            corners::saturating([2.0; 4]),
         ),
     ];
     for (label, shape, cap, want_corners) in cases {

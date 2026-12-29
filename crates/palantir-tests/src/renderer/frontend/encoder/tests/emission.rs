@@ -8,7 +8,7 @@ use crate::renderer::frontend::encoder::tests::support::{
 use palantir_core::internals::Ui;
 use palantir_core::parts::{
     CurveBasis, FillAxis, FillKind, GradientId, LoweredBrush, PlacedBox, PlacedClosed,
-    RecordedGradient,
+    RecordedGradient, RgbaF16,
 };
 use palantir_core::{
     Border, Chrome, ClipMode, ColorRamp, Configure, ContentHash, Corners, Key, Layer, Paint, Rect,
@@ -189,9 +189,9 @@ fn manually_pushed_shapes_emit_expected_cmds() {
     let [solid, ramp] = strokes.map(|p| p.fill);
     assert_eq!(
         (solid.kind, solid.color),
-        (FillKind::SOLID, RgbaF32::srgb(1.0, 0.0, 0.0).to_f16()),
+        (FillKind::SOLID, RgbaF16::of(RgbaF32::srgb(1.0, 0.0, 0.0))),
     );
-    assert_eq!((ramp.kind, ramp.color), (FillKind::RAMP, tint.to_f16()));
+    assert_eq!((ramp.kind, ramp.color), (FillKind::RAMP, RgbaF16::of(tint)));
     assert_ne!(
         ramp.lut_row,
         LutRow::FALLBACK,
@@ -256,7 +256,7 @@ fn shadows_lower_to_their_source_and_geometry_lanes() {
     assert_eq!(drop.shadow.geometry_f16.lanes(), [2.0, 4.0, 8.0, -1.0]);
     assert_eq!(
         drop.shadow.color,
-        RgbaF32::srgba(0.0, 0.0, 0.0, 0.5).to_f16()
+        RgbaF16::of(RgbaF32::srgba(0.0, 0.0, 0.0, 0.5))
     );
 
     assert!(inset.shadow.inset());

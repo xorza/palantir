@@ -3,7 +3,7 @@
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use bytemuck::{Pod, Zeroable};
 use glam::Vec2;
-use palantir_core::parts::{AA_HALF_WIDTH, antialias};
+use palantir_core::parts::{AA_HALF_WIDTH, antialias, rect};
 use palantir_core::{Corners, Rect, Size};
 
 /// A closed shape in physical px, as the shape template takes it, at the head of a quad's, an
@@ -134,7 +134,7 @@ impl ShapeHeader {
         if self.rotation == 0.0 {
             surface
         } else {
-            surface.turned_cover(self.rect.center(), -self.rotation)
+            rect::turned_cover(surface, self.rect.center(), -self.rotation)
         }
     }
 }

@@ -1,7 +1,7 @@
 //! One rounded clip a clip chain stacks.
 
 use glam::Vec2;
-use palantir_core::parts::AA_HALF_WIDTH;
+use palantir_core::parts::{AA_HALF_WIDTH, rect};
 use palantir_core::{Corners, Rect};
 
 /// Physical-px rounded-clip geometry, which the fragment stage reads as `PalantirClip`
@@ -26,8 +26,7 @@ impl RoundedClip {
     /// inscribe, by the antialiasing reach and [`Self::SLACK_PX`]. The rect lies inside the
     /// rounded rect, so a point inside it by a distance lies inside the rounded rect by as much.
     pub(crate) fn covered(self) -> Rect {
-        self.mask_rect
-            .inscribed_for_corners(self.corners)
+        rect::inscribed_for_corners(self.mask_rect, self.corners)
             .deflated(AA_HALF_WIDTH + Self::SLACK_PX)
     }
 

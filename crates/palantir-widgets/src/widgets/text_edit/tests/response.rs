@@ -6,6 +6,7 @@ use crate::widgets::text_edit::suite_internals;
 use crate::widgets::text_edit::suite_internals::Typed;
 use crate::widgets::text_edit::suite_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::tests::*;
+use palantir_core::parts::shortcut;
 use palantir_core::suite_internals::Moves;
 use palantir_core::{Commands, EditEnd, KeyText, OpenEdit, Shortcut, Window};
 use palantir_host::suite_internals::Taking;
@@ -195,7 +196,7 @@ fn every_edit_action_chord_is_edit_class() {
         // `Shortcut` matches on the physical key, so classify the press as the router sees it.
         let press = KeyPress {
             key: shortcut.key,
-            mods: shortcut.mods.held(),
+            mods: shortcut::held(shortcut.mods),
             repeat: false,
             physical: shortcut.key,
             text: KeyText::EMPTY,

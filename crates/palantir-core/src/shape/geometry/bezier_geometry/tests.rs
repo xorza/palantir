@@ -1,5 +1,5 @@
 use super::*;
-use crate::primitives::geometry::corners::Corners;
+use crate::primitives::geometry::corners;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::shape::geometry::box_geometry::PlacedBox;
@@ -77,7 +77,7 @@ fn a_collapsed_curve_paints_its_cap() {
         place(flat, fill, owner, LineCap::Round),
         PlacedStroke::Dot(PlacedBox {
             rect: Rect::new(-1.0, 4.0, 2.0, 2.0),
-            corners: Corners::saturating([1.0; 4]),
+            corners: corners::saturating([1.0; 4]),
         }),
     );
     assert_eq!(
@@ -92,7 +92,7 @@ fn a_collapsed_curve_paints_its_cap() {
         place(flat, negative, owner, LineCap::Round),
         PlacedStroke::Dot(PlacedBox {
             rect: Rect::new(6.0, 2.0, 2.0, 2.0),
-            corners: Corners::saturating([1.0; 4]),
+            corners: corners::saturating([1.0; 4]),
         }),
     );
 }

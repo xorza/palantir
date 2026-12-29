@@ -3,6 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use palantir_core::internals::{Plane, ScrollTargets};
+use palantir_core::parts::sense;
 use palantir_core::{Configure, Layer, Recording, Rect, Sense, SizeSpec, Visibility, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::Panel;
@@ -146,17 +147,17 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     // Painted last of the four in `Main`, the disabled one takes the hover and press, keeps its
     // declared sense and answers neither.
     assert_eq!(
-        h.ui().cascade().hit_test(pos, Sense::hovers),
+        h.ui().cascade().hit_test(pos, sense::hovers),
         Some(disabled)
     );
     assert_eq!(
-        h.ui().cascade().hit_test(pos, Sense::clicks),
+        h.ui().cascade().hit_test(pos, sense::clicks),
         Some(disabled)
     );
     // The row says what its id does not, and the filter picks it: a scroll passes the disabled row
     // to the popup's. A filter nothing passes, or a point over no row, finds none.
     let row = |pos, filter: fn(Sense) -> bool| h.ui().cascade().hit_row(pos, filter).copied();
-    let clicked = row(pos, Sense::clicks).unwrap();
+    let clicked = row(pos, sense::clicks).unwrap();
     assert_eq!(clicked.widget_id, disabled);
     assert!(clicked.disabled);
     let scrolled = row(pos, |sense| sense.contains(Sense::SCROLL_Y)).unwrap();

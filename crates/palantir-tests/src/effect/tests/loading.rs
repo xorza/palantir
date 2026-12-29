@@ -534,10 +534,16 @@ fn the_stock_effects_are_checked_once_as_an_apps_are() {
         assert_eq!(*module, checked.expect("a stock effect meets the contract"));
     };
     for press in &effects.press {
-        check(&press.module, press.source.check());
+        check(&press.module, EffectModule::of(&press.source));
     }
-    check(&effects.frosted.module, effects.frosted.source.check());
-    check(&effects.glass.module, effects.glass.source.check());
+    check(
+        &effects.frosted.module,
+        EffectModule::of(&effects.frosted.source),
+    );
+    check(
+        &effects.glass.module,
+        EffectModule::of(&effects.glass.source),
+    );
 }
 
 const RIPPLE_WGSL: &str = concat!(

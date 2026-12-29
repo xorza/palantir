@@ -65,24 +65,6 @@ impl WindowConfig {
         self
     }
 
-    /// Every size this config holds, checked where the config enters a host: the fields are plain
-    /// data. [`UiCommands::open_window`](crate::UiCommands::open_window) and the bootstrap window's
-    /// builder.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::with_inner_size`].
-    #[track_caller]
-    #[doc(hidden)]
-    pub const fn assert_valid(&self) {
-        if let Some(size) = self.inner_size {
-            assert_window_size(size);
-        }
-        if let Some(size) = self.min_inner_size {
-            assert_window_size(size);
-        }
-    }
-
     /// Initial outer position, in the unit of [`WindowPlacement::desktop_pos`].
     pub const fn with_desktop_pos(mut self, pos: IVec2) -> Self {
         self.placement.desktop_pos = Some(pos);
@@ -118,6 +100,23 @@ impl WindowConfig {
     pub fn with_app_id(mut self, app_id: impl Into<String>) -> Self {
         self.app_id = Some(app_id.into());
         self
+    }
+}
+
+/// Every size this config holds, checked where the config enters a host: the fields are plain
+/// data. [`UiCommands::open_window`](crate::UiCommands::open_window) and the bootstrap window's
+/// builder.
+///
+/// # Panics
+///
+/// As [`WindowConfig::with_inner_size`].
+#[track_caller]
+pub const fn assert_valid(config: &WindowConfig) {
+    if let Some(size) = config.inner_size {
+        assert_window_size(size);
+    }
+    if let Some(size) = config.min_inner_size {
+        assert_window_size(size);
     }
 }
 

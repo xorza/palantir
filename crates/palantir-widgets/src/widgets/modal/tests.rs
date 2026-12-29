@@ -3,10 +3,10 @@ use glam::{UVec2, Vec2};
 use crate::widgets::button::Button;
 use crate::widgets::modal::Modal;
 use crate::widgets::popup::Popup;
-use palantir_core::parts::{ClosedPaint, LoweredBrush, ShapeRecord};
+use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord, reduction};
 use palantir_core::{
     Anchor, Chrome, ClickOutside, Configure, Key, Layer, Material, ModalTheme, OverlayClose, Rect,
-    Reduction, Reductions, RgbaF32, Size, Spacing, Ui, WidgetId,
+    Reductions, RgbaF32, Size, Spacing, Ui, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -97,7 +97,7 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     ] {
         let mut h = Harness::mono(SURFACE);
         h.set_system_reductions(Reductions {
-            transparency: Reduction::of(reduced),
+            transparency: reduction::of(reduced),
             ..Reductions::NONE
         });
         assert_eq!(h.ui().theme().modal.scrim, themed, "{label}");
@@ -136,7 +136,7 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
                 .expect("the barrier paints a scrim");
             (row.fill, barrier.node)
         };
-        let want = fill.as_solid().expect("a solid scrim").to_f16();
+        let want = RgbaF16::of(fill.as_solid().expect("a solid scrim"));
         assert!(
             matches!(painted, LoweredBrush::Solid(fill) if fill == want),
             "{label}: scrim {painted:?}, want {want:?}",

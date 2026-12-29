@@ -2,7 +2,7 @@
 
 use crate::renderer::frontend::composer::physical_map::PhysicalMap;
 use glam::Vec2;
-use palantir_core::parts::EdgeRounding;
+use palantir_core::parts::{EdgeRounding, translate_scale};
 use palantir_core::{Rect, TranslateScale};
 
 /// The walk transform: the live product every draw is placed by, plus the ancestors a
@@ -28,7 +28,7 @@ impl TransformStack {
 
     const fn set(&mut self, cur: TranslateScale) {
         self.cur = cur;
-        self.physical = cur.in_units_of(self.display_scale);
+        self.physical = translate_scale::in_units_of(cur, self.display_scale);
     }
 
     /// Physical px per owner-local unit under the live product.
@@ -44,7 +44,7 @@ impl TransformStack {
     /// landing after the translation, which moves every animated one by whole pixels and holds slow
     /// motion still for frames.
     pub(super) fn physical_rect(&self, rect: Rect, edges: EdgeRounding) -> Rect {
-        let landed = rect.scaled_by(self.physical_scale(), edges);
+        let landed = edges.scale(rect, self.physical_scale());
         Rect {
             min: landed.min + self.physical.translation(),
             size: landed.size,

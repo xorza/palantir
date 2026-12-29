@@ -61,16 +61,6 @@ impl Dash {
         Self { on, off }
     }
 
-    #[doc(hidden)]
-    pub const fn period(self) -> f32 {
-        self.on + self.off
-    }
-
-    #[doc(hidden)]
-    pub const fn is_solid(self) -> bool {
-        domain::is_invisible(self.off) || domain::is_invisible(self.period())
-    }
-
     #[inline]
     #[track_caller]
     pub(crate) const fn assert_valid(self) {
@@ -83,10 +73,18 @@ impl Dash {
     }
 }
 
+pub const fn is_solid(dash: Dash) -> bool {
+    domain::is_invisible(dash.off) || domain::is_invisible(period(dash))
+}
+
+pub const fn period(dash: Dash) -> f32 {
+    dash.on + dash.off
+}
+
 #[cfg(test)]
 mod tests {
     use crate::primitives::color::RgbaF32;
-    use crate::primitives::paint::line_style::Dash;
+    use crate::primitives::paint::line_style::{self, Dash};
     use crate::primitives::paint::stroke::Stroke;
 
     /// A pattern breaks a line only where it has a gap to see: no gap, and a dash and a gap too
@@ -94,11 +92,11 @@ mod tests {
     /// round cap draws each as a dot.
     #[test]
     fn a_pattern_with_no_gap_to_see_is_solid() {
-        assert!(!Dash::new(6.0, 4.0).is_solid());
-        assert!(!Dash::new(0.0, 4.0).is_solid(), "dots");
-        assert!(Dash::new(6.0, 0.0).is_solid(), "no gap");
-        assert!(Dash::new(0.0, 0.0).is_solid(), "no period");
-        assert_eq!(Dash::new(6.0, 4.0).period(), 10.0);
+        assert!(!line_style::is_solid(Dash::new(6.0, 4.0)));
+        assert!(!line_style::is_solid(Dash::new(0.0, 4.0)), "dots");
+        assert!(line_style::is_solid(Dash::new(6.0, 0.0)), "no gap");
+        assert!(line_style::is_solid(Dash::new(0.0, 0.0)), "no period");
+        assert_eq!(line_style::period(Dash::new(6.0, 4.0)), 10.0);
     }
 
     #[test]

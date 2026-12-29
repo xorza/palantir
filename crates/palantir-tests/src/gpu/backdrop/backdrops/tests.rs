@@ -1,6 +1,6 @@
 use crate::gpu::backdrop::tests::CLEAR;
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{BackdropKey, BlurPlan, URect};
+use palantir_core::parts::{BackdropKey, BlurPlan, RgbaF16, URect};
 use palantir_core::{Display, RgbaF32, SrgbaU8};
 use palantir_render::TargetFormat;
 use palantir_render::internals::{
@@ -76,7 +76,7 @@ impl Rig {
                     buffer: &buffer,
                     owner,
                     format: TargetFormat::RGBA8_SRGB,
-                    clear: CLEAR.to_f16(),
+                    clear: RgbaF16::of(CLEAR),
                     backbuffer: None,
                 },
                 pool,
@@ -169,7 +169,7 @@ fn a_backdrop_of_the_clear_frees_its_slot() {
     let first = rig.slot(owner, 0).unwrap();
     rig.prepare(owner, &[row(0, BackdropSource::Clear)]);
     assert_eq!(rig.backdrops.blurs(), 0);
-    let held = held_clear(CLEAR.to_f16(), TargetFormat::RGBA8_SRGB);
+    let held = held_clear(RgbaF16::of(CLEAR), TargetFormat::RGBA8_SRGB);
     assert!(matches!(
         rig.backdrops.results.get(&ResultKey { owner, key: BackdropKey::fixture(0) }),
         Some(&Kept::Clear(clear)) if clear == held
@@ -190,15 +190,15 @@ fn a_backdrop_of_the_clear_frees_its_slot() {
 /// rounded to `f16` as the blur stores its levels.
 #[test]
 fn the_clear_a_backdrop_shows_is_the_one_the_target_holds() {
-    let byte = RgbaF32::from(RgbaF32::from(SrgbaU8::rgb(51, 115, 178)).to_f16());
+    let byte = RgbaF32::from(RgbaF16::of(RgbaF32::from(SrgbaU8::rgb(51, 115, 178))));
     assert_eq!(
-        held_clear(CLEAR.to_f16(), TargetFormat::RGBA8_SRGB),
+        held_clear(RgbaF16::of(CLEAR), TargetFormat::RGBA8_SRGB),
         [byte.r, byte.g, byte.b]
     );
-    let float = RgbaF32::from(CLEAR.to_f16());
+    let float = RgbaF32::from(RgbaF16::of(CLEAR));
     assert_ne!(float.r, byte.r, "the byte rounds the clear");
     assert_eq!(
-        held_clear(CLEAR.to_f16(), TargetFormat::RGBA16_FLOAT),
+        held_clear(RgbaF16::of(CLEAR), TargetFormat::RGBA16_FLOAT),
         [float.r, float.g, float.b]
     );
 }

@@ -87,7 +87,7 @@ fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
         }
         let (_, last) = painted.last().unwrap();
         let (fill, _) = last.expect("the color is a fill");
-        assert_eq!(fill, color.to_f16(), "{side}");
+        assert_eq!(fill, RgbaF16::of(color), "{side}");
     }
 }
 
@@ -279,7 +279,7 @@ fn a_chip_wears_its_state_and_a_disabled_one_the_veil() {
         };
         paint
     };
-    let want = |ring: Border, fill: RgbaF32| (fill.to_f16(), LoweredBorder::lower(ring));
+    let want = |ring: Border, fill: RgbaF32| (RgbaF16::of(fill), LoweredBorder::lower(ring));
     let white = RgbaF32::WHITE;
     assert_eq!(frame(&mut h, false), want(rings[0], white), "at rest");
     h.hover(id);

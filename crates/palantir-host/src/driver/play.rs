@@ -10,7 +10,7 @@ use glam::Vec2;
 use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locator, Reach};
 use crate::driver::play_step::PlayStep;
-use palantir_core::parts::MAX_HELD;
+use palantir_core::parts::{MAX_HELD, pointer_kind, shortcut, wheel_delta};
 use palantir_core::{
     InputEvent, Key, Modifiers, PointerButton, PointerKind, Shortcut, ShortcutMods,
 };
@@ -114,7 +114,7 @@ pub(crate) fn play<X: Debug>(
             let end = stage.point(to, Reach::Hover)?;
             // A shorter move is a click to the window, which would pass with no sign.
             let travel = start.distance(end);
-            if travel < PointerKind::Mouse.drag_threshold() {
+            if travel < pointer_kind::drag_threshold(PointerKind::Mouse) {
                 return Err(PlayError::ShortDrag { travel });
             }
             hover(stage, start)?;
@@ -133,7 +133,7 @@ pub(crate) fn play<X: Debug>(
             released?;
         }
         PlayStep::Scroll { at, delta } => {
-            if !delta.is_finite() {
+            if !wheel_delta::is_finite(*delta) {
                 return Err(PlayError::NotFinite);
             }
             let point = stage.point(at, Reach::Hover)?;
@@ -177,7 +177,7 @@ pub(crate) fn play<X: Debug>(
                 if typed > 0 && typed % TYPED_AT_ONCE == 0 {
                     stage.settle()?;
                 }
-                stage.input(Shortcut::key(key).key_down());
+                stage.input(shortcut::key_down(Shortcut::key(key)));
                 stage.input(InputEvent::KeyUp { key });
             }
         }
@@ -188,7 +188,7 @@ pub(crate) fn play<X: Debug>(
 }
 
 fn key_down<X>(stage: &mut impl Stage<X>, shortcut: Shortcut) -> Result<(), PlayError> {
-    stage.input(shortcut.key_down());
+    stage.input(shortcut::key_down(shortcut));
     stage.frame()
 }
 
@@ -202,7 +202,7 @@ fn under_mods<X, S: Stage<X>, R>(
     if mods == ShortcutMods::NONE {
         return step(stage);
     }
-    stage.input(InputEvent::ModifiersChanged(mods.held()));
+    stage.input(InputEvent::ModifiersChanged(shortcut::held(mods)));
     let result = step(stage);
     stage.input(InputEvent::ModifiersChanged(Modifiers::NONE));
     result

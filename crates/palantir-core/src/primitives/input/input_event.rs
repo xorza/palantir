@@ -3,7 +3,7 @@
 use glam::Vec2;
 
 use crate::primitives::input::ime_preedit::ImePreedit;
-use crate::primitives::input::interaction::wheel_delta::WheelDelta;
+use crate::primitives::input::interaction::wheel_delta::{self, WheelDelta};
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_text::KeyText;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
@@ -77,46 +77,7 @@ pub enum InputEvent<'a> {
     SurfaceFocusLost,
 }
 
-impl<'a> InputEvent<'a> {
-    #[doc(hidden)]
-    pub const fn text(&self) -> Option<&'a str> {
-        match *self {
-            Self::ImePreedit(ImePreedit { text, .. }) | Self::ImeCommit(text) => Some(text),
-            _ => None,
-        }
-    }
-
-    #[doc(hidden)]
-    pub const fn with_text(self, text: &str) -> InputEvent<'_> {
-        match self {
-            Self::ImePreedit(ImePreedit { cursor, .. }) => {
-                InputEvent::ImePreedit(ImePreedit { text, cursor })
-            }
-            Self::ImeCommit(_) => InputEvent::ImeCommit(text),
-            Self::PointerMoved(p) => InputEvent::PointerMoved(p),
-            Self::PointerLeft => InputEvent::PointerLeft,
-            Self::PointerPressed { button, kind } => InputEvent::PointerPressed { button, kind },
-            Self::PointerReleased(button) => InputEvent::PointerReleased(button),
-            Self::PointerCanceled(button) => InputEvent::PointerCanceled(button),
-            Self::Scroll(delta) => InputEvent::Scroll(delta),
-            Self::Pinch(factor) => InputEvent::Pinch(factor),
-            Self::KeyDown {
-                key,
-                repeat,
-                physical,
-                text: key_text,
-            } => InputEvent::KeyDown {
-                key,
-                repeat,
-                physical,
-                text: key_text,
-            },
-            Self::KeyUp { key } => InputEvent::KeyUp { key },
-            Self::ModifiersChanged(mods) => InputEvent::ModifiersChanged(mods),
-            Self::SurfaceFocusLost => InputEvent::SurfaceFocusLost,
-        }
-    }
-
+impl InputEvent<'_> {
     /// Whether this event's payload is one the pipeline can act on. **The screen on
     /// host input**, applied once by
     /// [`Input::on_input`](crate::input::Input): a
@@ -126,7 +87,7 @@ impl<'a> InputEvent<'a> {
     pub(crate) fn is_valid(&self) -> bool {
         match self {
             Self::PointerMoved(p) => p.is_finite(),
-            Self::Scroll(delta) => delta.is_finite(),
+            Self::Scroll(delta) => wheel_delta::is_finite(*delta),
             Self::Pinch(_)
             | Self::PointerLeft
             | Self::PointerPressed { .. }
@@ -141,6 +102,45 @@ impl<'a> InputEvent<'a> {
                 cursor.is_none_or(|span| text.get(span.range()).is_some())
             }
         }
+    }
+}
+
+/// The text of an input method's event, which borrows it from the host.
+pub const fn text<'a>(event: &InputEvent<'a>) -> Option<&'a str> {
+    match *event {
+        InputEvent::ImePreedit(ImePreedit { text, .. }) | InputEvent::ImeCommit(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// `event` with its input method's text replaced by `text`; an event without one stays as it is.
+pub const fn with_text<'a>(event: InputEvent<'_>, text: &'a str) -> InputEvent<'a> {
+    match event {
+        InputEvent::ImePreedit(ImePreedit { cursor, .. }) => {
+            InputEvent::ImePreedit(ImePreedit { text, cursor })
+        }
+        InputEvent::ImeCommit(_) => InputEvent::ImeCommit(text),
+        InputEvent::PointerMoved(p) => InputEvent::PointerMoved(p),
+        InputEvent::PointerLeft => InputEvent::PointerLeft,
+        InputEvent::PointerPressed { button, kind } => InputEvent::PointerPressed { button, kind },
+        InputEvent::PointerReleased(button) => InputEvent::PointerReleased(button),
+        InputEvent::PointerCanceled(button) => InputEvent::PointerCanceled(button),
+        InputEvent::Scroll(delta) => InputEvent::Scroll(delta),
+        InputEvent::Pinch(factor) => InputEvent::Pinch(factor),
+        InputEvent::KeyDown {
+            key,
+            repeat,
+            physical,
+            text: key_text,
+        } => InputEvent::KeyDown {
+            key,
+            repeat,
+            physical,
+            text: key_text,
+        },
+        InputEvent::KeyUp { key } => InputEvent::KeyUp { key },
+        InputEvent::ModifiersChanged(mods) => InputEvent::ModifiersChanged(mods),
+        InputEvent::SurfaceFocusLost => InputEvent::SurfaceFocusLost,
     }
 }
 

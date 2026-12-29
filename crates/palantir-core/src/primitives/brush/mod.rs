@@ -4,6 +4,7 @@
 //! polyline per-point colors, join averages), per CSS Color 4 §12.3: opaque white fading to
 //! transparent black is white at half alpha midway, not darkened.
 
+pub(crate) mod fill_axis;
 pub(crate) mod fill_kind;
 pub(crate) mod gradient;
 

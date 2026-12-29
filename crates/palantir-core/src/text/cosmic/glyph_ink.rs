@@ -1,6 +1,6 @@
 //! How far a shaped run's glyphs reach past the block it measured to.
 
-use crate::primitives::geometry::spacing::Spacing;
+use crate::primitives::geometry::spacing::{self, Spacing};
 use crate::primitives::math::libm_ext::Libm;
 use crate::text::cosmic::FAKE_ITALIC_SKEW_DEGREES;
 use crate::text::cosmic::geometry::ShapedGeometry;
@@ -104,7 +104,7 @@ impl GlyphInk {
         let block = if min.x > max.x {
             Spacing::ZERO
         } else {
-            Spacing::saturating([
+            spacing::saturating([
                 past(left - min.x),
                 past(-min.y),
                 past(max.x - (left + size.w)),

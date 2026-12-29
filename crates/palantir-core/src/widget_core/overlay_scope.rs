@@ -150,11 +150,7 @@ impl OverlayScope {
     /// Whether a modal's cancel closes the light-dismiss overlay `owner` now: it was open before
     /// this frame, and the modal did not open inside it. For what is drawn as open beside it, as the
     /// title of a menu.
-    #[expect(
-        clippy::needless_pass_by_ref_mut,
-        reason = "a public signature, whose change is open in docs/proposals/crate-boundary.md"
-    )]
-    pub fn is_cancelled(ui: &mut Recorder, owner: WidgetId) -> bool {
+    pub fn is_cancelled(ui: &Recorder, owner: WidgetId) -> bool {
         Self::was_shown(ui, owner) && ui.overlays.cancels(owner)
     }
 

@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::math::domain::suite_internals::assert_close;
 use crate::primitives::math::domain::{self, EPS, is_approx_zero, is_invisible, share_of, vec2};
@@ -36,7 +37,7 @@ fn every_paint_noop_predicate_treats_nan_as_invisible() {
             Rect::new(N, 0.0, 4.0, 4.0).is_paint_empty(),
         ),
         ("RgbaF32::is_noop", nan_color.is_noop()),
-        ("RgbaF16::is_noop", nan_color.to_f16().is_noop()),
+        ("RgbaF16::is_noop", RgbaF16::of(nan_color).is_noop()),
         (
             "Border::is_noop/width",
             Border::new(RgbaF32::WHITE, N).is_noop(),
@@ -92,7 +93,7 @@ fn every_paint_noop_predicate_treats_nan_as_invisible() {
         // Chrome skips `Shapes::push`, so these are all that guard a NaN `Chrome`.
         (
             "RgbaF16::is_noop/red",
-            RgbaF32::srgba(N, 0.0, 0.0, 1.0).to_f16().is_noop(),
+            RgbaF16::of(RgbaF32::srgba(N, 0.0, 0.0, 1.0)).is_noop(),
         ),
         (
             "RgbaF32::is_noop/red",

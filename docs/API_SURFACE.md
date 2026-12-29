@@ -498,6 +498,7 @@ Corners
         pub fn left(r: f32) -> Self
         pub fn right(r: f32) -> Self
         pub fn scaled_by(self, factor: f32) -> Self
+        pub fn deflated_by(self, size: Size, padding: Spacing) -> Self
         pub const fn is_approx_zero(&self) -> bool
         impl<T: Number> From<T> for Corners
         impl<TL: Number, TR: Number, BR: Number, BL: Number> From<(TL, TR, BR, BL)> for Corners
@@ -2051,6 +2052,7 @@ PointerButton
         Left = 0
         Right = 1
         Middle = 2
+        pub const ALL: [Self; 3]
 
 PointerEvent
     enum PointerEvent: Clone, Copy, Debug, PartialEq
@@ -2154,6 +2156,8 @@ PressParams
         pub enter_seconds: f32
         pub exit_seconds: f32
         pub seed: f32
+        pub pad0: f32
+        pub pad1: f32
 
 PressState
     enum PressState: Clone, Copy, Debug, Default, PartialEq
@@ -3668,7 +3672,7 @@ widget::On
 widget::OverlayScope
     struct OverlayScope: Debug
         pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self
-        pub fn is_cancelled(ui: &mut Recorder, owner: WidgetId) -> bool
+        pub fn is_cancelled(ui: &Recorder, owner: WidgetId) -> bool
         pub const fn is_opening(&self) -> bool
         pub fn record<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 

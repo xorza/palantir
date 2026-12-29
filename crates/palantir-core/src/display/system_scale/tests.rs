@@ -1,4 +1,4 @@
-use crate::display::system_scale::SystemScale;
+use crate::display::system_scale::{self, SystemScale};
 
 /// A scale from `MIN` to `MAX` stands as given, unclamped; outside them, or not a number, is
 /// refused. `ONE` is the default.
@@ -38,7 +38,7 @@ fn a_platform_scale_stands_or_falls_back_to_one() {
         (1e40, 1.0),
     ] {
         assert_eq!(
-            SystemScale::from_platform(reported).get(),
+            system_scale::from_platform(reported).get(),
             kept,
             "{reported}"
         );

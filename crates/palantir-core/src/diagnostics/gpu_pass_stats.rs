@@ -31,11 +31,8 @@ pub enum BatchKind {
 }
 
 impl BatchKind {
-    #[doc(hidden)]
-    pub const COUNT: usize = 10;
-
     /// Every kind, in discriminant order.
-    pub const ALL: [Self; Self::COUNT] = [
+    pub const ALL: [Self; 10] = [
         Self::Setup,
         Self::PreClear,
         Self::Quads,
@@ -47,11 +44,6 @@ impl BatchKind {
         Self::Icon,
         Self::Effect,
     ];
-
-    #[doc(hidden)]
-    pub const fn idx(self) -> usize {
-        self as u8 as usize
-    }
 
     /// Lowercased variant name, for overlays and reporters.
     pub const fn label(self) -> &'static str {
@@ -70,17 +62,17 @@ impl BatchKind {
     }
 }
 
-// `ALL` lists every discriminant once, in order, so `idx` indexes it.
+// `ALL` lists every discriminant once, in order, so a kind as a `usize` indexes it.
 const _: () = {
     let mut i = 0;
-    while i < BatchKind::COUNT {
+    while i < BatchKind::ALL.len() {
         assert!(
-            BatchKind::ALL[i].idx() == i,
+            BatchKind::ALL[i] as usize == i,
             "BatchKind::ALL must list every discriminant in order",
         );
         i += 1;
     }
-    assert!(BatchKind::Effect.idx() + 1 == BatchKind::COUNT);
+    assert!(BatchKind::Effect as usize + 1 == BatchKind::ALL.len());
 };
 
 /// Counters surfaced by [`GpuPassStats::last_pipeline_stats`], in `wgpu::PipelineStatisticsTypes`
@@ -154,9 +146,9 @@ pub struct GpuPassStats {
     /// [`Self::last_pass`].
     #[doc(hidden)]
     pub pass: Option<Duration>,
-    /// [`Self::last_kind`], by [`BatchKind::idx`].
+    /// [`Self::last_kind`], by the kind's discriminant.
     #[doc(hidden)]
-    pub kinds: [Option<Duration>; BatchKind::COUNT],
+    pub kinds: [Option<Duration>; BatchKind::ALL.len()],
     /// [`Self::last_pipeline_stats`].
     #[doc(hidden)]
     pub stats: Option<PipelineStats>,
@@ -187,7 +179,7 @@ impl GpuPassStats {
     /// count in no category, and a frame of more breaks or changes of category than its timestamps
     /// hold publishes none.
     pub const fn last_kind(&self, kind: BatchKind) -> Option<Duration> {
-        self.kinds[kind.idx()]
+        self.kinds[kind as usize]
     }
 
     /// Pipeline-statistics counters around the main pass, summed over the passes it breaks into at

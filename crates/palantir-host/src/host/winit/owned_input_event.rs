@@ -1,6 +1,7 @@
 //! [`OwnedInputEvent`]: an [`InputEvent`] that owns its text.
 
 use palantir_core::InputEvent;
+use palantir_core::parts::input_event;
 
 /// An [`InputEvent`] whose IME text is owned, so it outlives the text it was built from and
 /// crosses threads, as a [`Remote`](crate::Remote) sends it.
@@ -13,15 +14,15 @@ pub(crate) struct OwnedInputEvent {
 
 impl OwnedInputEvent {
     pub(crate) fn as_event(&self) -> InputEvent<'_> {
-        self.event.with_text(&self.text)
+        input_event::with_text(self.event, &self.text)
     }
 }
 
 impl From<InputEvent<'_>> for OwnedInputEvent {
     fn from(event: InputEvent<'_>) -> Self {
         Self {
-            text: event.text().unwrap_or_default().to_owned(),
-            event: event.with_text(""),
+            text: input_event::text(&event).unwrap_or_default().to_owned(),
+            event: input_event::with_text(event, ""),
         }
     }
 }

@@ -56,7 +56,7 @@ impl<'a> OverlayDraw<'a> {
 /// partial passes so undamaged regions fade across frames while repainted damage stays bright.
 pub(crate) fn dim_quad(viewport: Vec2) -> QuadInstance {
     QuadInstance {
-        fill: RgbaF32::new(0.0, 0.0, 0.0, DIM_ALPHA).to_f16(),
+        fill: RgbaF16::of(RgbaF32::new(0.0, 0.0, 0.0, DIM_ALPHA)),
         ..QuadInstance::of_rect(Rect::new(0.0, 0.0, viewport.x, viewport.y))
     }
 }
@@ -75,7 +75,7 @@ impl DebugOverlay {
     pub(crate) fn build_outlines(&mut self, damage: Damage, buffer: &RenderBuffer) {
         let scale = buffer.display.scale_factor();
         let gap_px = (DAMAGE_OVERLAY_GAP * scale).max(1.0);
-        let border_color = DAMAGE_OVERLAY_COLOR.to_f16();
+        let border_color = RgbaF16::of(DAMAGE_OVERLAY_COLOR);
         let border_width = DAMAGE_OVERLAY_BORDER_WIDTH * scale;
         let outline = |rect: Rect| QuadInstance {
             fill: RgbaF16::TRANSPARENT,
@@ -90,8 +90,7 @@ impl DebugOverlay {
                 // collapse to zero area. The pass is unscissored; the surface clips the spill.
                 for r in damage.region.iter_rects() {
                     self.outlines.push(outline(
-                        r.scaled_by(scale, EdgeRounding::WholePixels)
-                            .inflated(gap_px),
+                        EdgeRounding::WholePixels.scale(r, scale).inflated(gap_px),
                     ));
                 }
             }

@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::color::*;
 use ron::ser;
 
@@ -16,7 +17,7 @@ fn srgb_bytes_survive_the_trip_through_every_wider_form() {
         let srgb = SrgbaU8::new(byte, byte, byte, byte);
         assert_eq!(RgbaF32::from(srgb).to_srgba8(), srgb, "sRGB {byte} via f32");
         assert_eq!(
-            RgbaF32::from(RgbaF32::from(srgb).to_f16()).to_srgba8(),
+            RgbaF32::from(RgbaF16::of(RgbaF32::from(srgb))).to_srgba8(),
             srgb,
             "sRGB {byte} via f16"
         );
@@ -249,7 +250,7 @@ fn a_color_checks_every_channel() {
     RgbaF32::new(2.0, -1.0, 0.0, 1.0).assert_valid();
     let brightest = RgbaF32::new(65504.0, 65504.0, 65504.0, 1.0);
     brightest.assert_valid();
-    assert_eq!(RgbaF32::from(brightest.to_f16()), brightest);
+    assert_eq!(RgbaF32::from(RgbaF16::of(brightest)), brightest);
     for channel in 0..4 {
         for bad in [f32::NAN, f32::INFINITY, 65520.0, -65520.0] {
             let mut lanes = [0.5; 4];
@@ -443,7 +444,7 @@ fn faded_scales_only_the_alpha_lane() {
 fn lowering_clamps_what_a_tween_overshoots() {
     use crate::animation::easing::Easing;
 
-    let lowered = |c: RgbaF32| RgbaF32::from(c.to_f16());
+    let lowered = |c: RgbaF32| RgbaF32::from(RgbaF16::of(c));
     assert_eq!(
         lowered(RgbaF32::new(-0.25, 2.0, 0.5, 1.5)),
         RgbaF32::new(0.0, 2.0, 0.5, 1.0),
@@ -489,7 +490,7 @@ fn lowering_clamps_what_a_tween_overshoots() {
 /// other channels and the alpha kept: 65520 is the least channel that would pack to infinity.
 #[test]
 fn a_derived_color_past_65504_saturates_where_it_lowers() {
-    let lowered = RgbaF32::from(RgbaF32::new(65520.0, 1.0e9, 0.5, 1.0).to_f16());
+    let lowered = RgbaF32::from(RgbaF16::of(RgbaF32::new(65520.0, 1.0e9, 0.5, 1.0)));
     assert_eq!(lowered, RgbaF32::new(65504.0, 65504.0, 0.5, 1.0));
 }
 

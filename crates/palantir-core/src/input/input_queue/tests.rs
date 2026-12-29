@@ -4,7 +4,7 @@ use glam::Vec2;
 
 use crate::input::input_queue::{InputQueue, KeyRole};
 use crate::primitives::input::ime_preedit::ImePreedit;
-use crate::primitives::input::input_event::InputEvent;
+use crate::primitives::input::input_event::{self, InputEvent};
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -475,7 +475,7 @@ fn a_held_ime_event_keeps_its_own_text() {
         && admit(&mut queue, &held.event)
     {
         queue.pop_front();
-        let event = held.event.with_text(&queue.text[held.text.range()]);
+        let event = input_event::with_text(held.event, &queue.text[held.text.range()]);
         got.push(format!("{event:?}"));
     }
     assert_eq!(

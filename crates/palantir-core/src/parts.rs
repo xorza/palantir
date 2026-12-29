@@ -50,6 +50,7 @@ pub use crate::layout::Layout;
 pub use crate::layout::engine::LayoutEngine;
 pub use crate::layout::plane_layout::PlaneLayout;
 pub use crate::layout::text::text_runs::TextRuns;
+pub use crate::primitives::brush::fill_axis::FillAxis;
 pub use crate::primitives::brush::fill_kind::FillKind;
 pub use crate::primitives::brush::gradient::color_ramp::RampColors;
 pub use crate::primitives::color::rgba_f16::RgbaF16;
@@ -68,7 +69,6 @@ pub use crate::primitives::identity::widget_id::WidgetIdSet;
 pub use crate::primitives::input::interaction::scroll_delta::page_step;
 pub use crate::primitives::math::libm_ext::{Libm, LibmVec2};
 pub use crate::primitives::math::num::F32Px;
-pub use crate::primitives::packed::fill_axis::FillAxis;
 pub use crate::primitives::packed::half_simd::F16x4;
 pub use crate::primitives::paint::antialias::AA_HALF_WIDTH;
 pub use crate::primitives::paint::image::image_placement::FitRect;
@@ -134,16 +134,28 @@ pub mod antialias {
     pub use crate::primitives::paint::antialias::turned_reach;
 }
 
+pub mod color {
+    pub use crate::primitives::color::{premultiplied, tinted};
+}
+
 pub mod contract {
     pub use crate::effect::contract::MATERIAL_FLAG;
 }
 
 pub mod corners {
-    pub use crate::primitives::geometry::corners::fit;
+    pub use crate::primitives::geometry::corners::{fit, fit_to, saturating};
+}
+
+pub mod dash {
+    pub use crate::primitives::paint::line_style::{is_solid, period};
 }
 
 pub mod extent {
     pub use crate::text::extent::block_height;
+}
+
+pub mod fit {
+    pub use crate::primitives::geometry::fit::place_artwork;
 }
 
 pub mod frame_pacing {
@@ -152,12 +164,64 @@ pub mod frame_pacing {
     };
 }
 
+pub mod input_event {
+    pub use crate::primitives::input::input_event::{text, with_text};
+}
+
+pub mod inspected_widget {
+    pub use crate::ui::inspected_widget::visible;
+}
+
+pub mod key_text {
+    pub use crate::primitives::input::keyboard::key_text::push;
+}
+
+pub mod loop_policy {
+    pub use crate::ui::loop_policy::found;
+}
+
 pub mod num {
     pub use crate::primitives::math::num::fast_round;
 }
 
 pub mod paint {
     pub use crate::cascade::paint::screens;
+}
+
+pub mod platform {
+    pub use crate::common::platform::{commands_with_super, option_composes};
+}
+
+pub mod pointer_kind {
+    pub use crate::input::capture::drag_threshold;
+}
+
+pub mod rect {
+    pub use crate::primitives::geometry::rect::{inscribed_for_corners, turned_cover};
+}
+
+pub mod reduction {
+    pub use crate::primitives::reduction::of;
+}
+
+pub mod sense {
+    pub use crate::primitives::input::sense::{clicks, hovers, routing};
+}
+
+pub mod shortcut {
+    pub use crate::primitives::input::shortcut::{held, key_down};
+}
+
+pub mod spacing {
+    pub use crate::primitives::geometry::spacing::saturating;
+}
+
+pub mod span {
+    pub use crate::common::span::u32_range;
+}
+
+pub mod system_scale {
+    pub use crate::display::system_scale::from_platform;
 }
 
 pub mod text {
@@ -178,6 +242,14 @@ pub mod tracy {
     pub use tracy_client;
 }
 
+pub mod translate_scale {
+    pub use crate::primitives::geometry::translate_scale::in_units_of;
+}
+
+pub mod user_scale {
+    pub use crate::display::user_scale::applied_to;
+}
+
 pub mod vec2 {
     pub use crate::primitives::math::domain::vec2::offset;
 }
@@ -187,4 +259,16 @@ pub mod wgsl {
         ANTIALIAS, ARC_SEGMENTS, CLIP_DEPTH_BITS, COLOR, COMPOSITE, FRAME, FRAME_GROUP,
         GRADIENT_FILL, GRADIENT_LUT, SDF, SHAPE_TEMPLATE, TURN, VIEWPORT,
     };
+}
+
+pub mod wheel_delta {
+    pub use crate::primitives::input::interaction::wheel_delta::is_finite;
+}
+
+pub mod window_command {
+    pub use crate::window::window_commands::token;
+}
+
+pub mod window_config {
+    pub use crate::window::window_config::assert_valid;
 }

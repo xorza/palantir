@@ -47,14 +47,13 @@ impl WheelDelta {
             ..Self::ZERO
         }
     }
+}
 
-    #[doc(hidden)]
-    pub fn is_finite(self) -> bool {
-        self.pixels.is_finite()
-            && self.lines.is_finite()
-            && self.notches.is_finite()
-            && self.pages.is_finite()
-    }
+pub fn is_finite(delta: WheelDelta) -> bool {
+    delta.pixels.is_finite()
+        && delta.lines.is_finite()
+        && delta.notches.is_finite()
+        && delta.pages.is_finite()
 }
 
 impl Add for WheelDelta {
@@ -78,7 +77,7 @@ impl AddAssign for WheelDelta {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::input::interaction::wheel_delta::WheelDelta;
+    use crate::primitives::input::interaction::wheel_delta::{self, WheelDelta};
     use glam::Vec2;
 
     /// A notched turn scrolls a line a notch; two turns add lane by lane.
@@ -107,7 +106,10 @@ mod tests {
                 pages: Vec2::new(0.0, 1.0),
             }
         );
-        assert!(sum.is_finite());
-        assert!(!WheelDelta::pixels(Vec2::new(f32::NAN, 0.0)).is_finite());
+        assert!(wheel_delta::is_finite(sum));
+        assert!(!wheel_delta::is_finite(WheelDelta::pixels(Vec2::new(
+            f32::NAN,
+            0.0
+        ))));
     }
 }

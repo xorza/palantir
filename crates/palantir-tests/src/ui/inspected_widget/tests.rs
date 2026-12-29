@@ -1,5 +1,6 @@
 use glam::UVec2;
 use palantir_core::internals::Ui;
+use palantir_core::parts::sense;
 use palantir_core::{Configure, InspectedWidget, Sense, Visibility, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Button, Panel, Scroll, Text, TextEdit};
@@ -78,8 +79,8 @@ fn interactive_widgets_are_listed_with_their_own_text() {
             "{id:?}: the rect the pointer hits"
         );
     }
-    assert!(Sense::clicks(find(save).sense), "a button takes clicks");
-    assert!(Sense::clicks(find(row).sense), "the row was given CLICK");
+    assert!(sense::clicks(find(save).sense), "a button takes clicks");
+    assert!(sense::clicks(find(row).sense), "the row was given CLICK");
     assert!(find(edit).focusable, "a text field takes focus");
     assert!(find(off).disabled && !find(save).disabled && !find(inner).disabled);
     assert!(!find(save).clipped && !find(edit).clipped);

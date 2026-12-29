@@ -5,6 +5,7 @@ use winit::event::{Ime, TouchPhase, WindowEvent};
 use winit::keyboard::{Key as WinitKey, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 
 use crate::host::winit::input::wheel_steps::{WheelSteps, WheelTravel};
+use palantir_core::parts::{key_text, platform};
 use palantir_core::{ImePreedit, InputEvent, Key, KeyText, Modifiers, Platform, Span, WheelDelta};
 
 pub(super) mod translator;
@@ -214,7 +215,7 @@ fn key_down(
     if facts.is_synthetic {
         return None;
     }
-    let composed = platform.option_composes()
+    let composed = platform::option_composes(platform)
         && modifiers.alt_key()
         && !modifiers.super_key()
         && !modifiers.control_key();
@@ -230,7 +231,7 @@ fn key_down(
         .filter(|_| !modifiers.super_key())
         .unwrap_or_default();
     let mut text = KeyText::EMPTY;
-    let fits = typed.chars().all(|c| text.push(c));
+    let fits = typed.chars().all(|c| key_text::push(&mut text, c));
     let (text, committed) = if fits {
         (text, None)
     } else {
@@ -248,7 +249,7 @@ fn key_down(
 }
 
 fn normalize_modifiers(modifiers: ModifiersState, platform: Platform) -> Modifiers {
-    let mac = platform.commands_with_super();
+    let mac = platform::commands_with_super(platform);
     let mut held = Modifiers::NONE;
     held.set(Modifiers::SHIFT, modifiers.shift_key());
     held.set(

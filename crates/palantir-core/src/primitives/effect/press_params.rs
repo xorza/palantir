@@ -47,9 +47,7 @@ pub struct PressParams {
     /// Differs between presses, for an effect's noise: seconds on the window's clock, modulo 64.
     pub seed: f32,
     /// Padding to WGSL's 16-byte stride; palantir writes 0.
-    #[doc(hidden)]
     pub pad0: f32,
     /// Padding to WGSL's 16-byte stride; palantir writes 0.
-    #[doc(hidden)]
     pub pad1: f32,
 }

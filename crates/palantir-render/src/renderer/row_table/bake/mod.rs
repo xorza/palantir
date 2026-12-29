@@ -16,14 +16,14 @@ const _: () = assert!(size_of::<LutRowTexels>() == 2048);
 /// the last texel left it.
 pub(crate) fn row(ramp: &ColorRamp, out: &mut LutRowTexels) {
     debug_assert!(
-        ramp.stops.is_ascending(),
+        ramp.stops.is_sorted_by_key(|stop| stop.offset()),
         "GradientStops must arrive sorted"
     );
     let colors = RampColors::of(ramp);
     let mut upper = 1;
     for (idx, texel) in out.iter_mut().enumerate() {
         let t = idx as f32 / (LUT_ROW_TEXELS - 1) as f32;
-        *texel = colors.at(t, &mut upper).to_f16();
+        *texel = RgbaF16::of(colors.at(t, &mut upper));
     }
 }
 

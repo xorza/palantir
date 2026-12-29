@@ -6,7 +6,7 @@ use crate::renderer::render_buffer::curve_caps::{CapEnds, CurveCaps};
 use crate::renderer::render_buffer::curve_instance::CurveInstance;
 use crate::renderer::render_buffer::curve_kind::CurveKind;
 use glam::Vec2;
-use palantir_core::parts::{FillKind, RgbaF16};
+use palantir_core::parts::{FillKind, RgbaF16, color};
 use palantir_core::{LineCap, LineJoin, RgbaF32};
 
 /// The points of the polyline being lowered in physical px, which of them it keeps, and each kept
@@ -57,9 +57,7 @@ impl StagedColors<'_> {
 /// A recorded color as it draws: the stroke's `color`, a paint animation's fade in it, multiplies
 /// it.
 fn tinted(recorded: RgbaF16, color: RgbaF16) -> RgbaF16 {
-    RgbaF32::from(recorded)
-        .tinted(RgbaF32::from(color))
-        .to_f16()
+    RgbaF16::of(color::tinted(recorded.into(), color.into()))
 }
 
 impl SegmentColors {
@@ -172,7 +170,7 @@ impl PolylineScratch {
             let color = if ca == cb {
                 ca
             } else {
-                premultiplied_midpoint(ca.into(), cb.into()).to_f16()
+                RgbaF16::of(premultiplied_midpoint(ca.into(), cb.into()))
             };
             curves.push(CurveInstance {
                 p0: point(k),
@@ -193,7 +191,7 @@ impl PolylineScratch {
 /// The straight color halfway between `a` and `b`, interpolated premultiplied. A midpoint with no
 /// alpha is transparent black.
 fn premultiplied_midpoint(a: RgbaF32, b: RgbaF32) -> RgbaF32 {
-    let (a, b) = (a.premultiplied(), b.premultiplied());
+    let (a, b) = (color::premultiplied(a), color::premultiplied(b));
     let alpha = f32::midpoint(a.a, b.a);
     if alpha <= 0.0 {
         return RgbaF32::TRANSPARENT;

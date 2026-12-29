@@ -17,20 +17,6 @@ pub enum Platform {
 /// Each input convention that differs between platforms, named for what it does, so a caller
 /// reads why it branches.
 impl Platform {
-    /// Whether Super (Cmd) is the command modifier, which a host reports as `Modifiers::CTRL`,
-    /// leaving Control a key of its own: macOS.
-    #[doc(hidden)]
-    pub const fn commands_with_super(self) -> bool {
-        matches!(self, Self::Mac)
-    }
-
-    /// Whether Option composes text, so only Cmd and Control command: macOS. Elsewhere Ctrl+Alt
-    /// is AltGr, which composes, and Ctrl or Alt alone commands.
-    #[doc(hidden)]
-    pub const fn option_composes(self) -> bool {
-        matches!(self, Self::Mac)
-    }
-
     /// Whether a shortcut reads as symbols in macOS order, `⌥⇧⌘` and the key, rather than
     /// names joined by `+`.
     pub(crate) const fn labels_with_symbols(self) -> bool {
@@ -44,6 +30,18 @@ impl Platform {
             Self::Mac | Self::Linux => "Super",
         }
     }
+}
+
+/// Whether Option composes text, so only Cmd and Control command: macOS. Elsewhere Ctrl+Alt
+/// is AltGr, which composes, and Ctrl or Alt alone commands.
+pub const fn option_composes(platform: Platform) -> bool {
+    matches!(platform, Platform::Mac)
+}
+
+/// Whether Super (Cmd) is the command modifier, which a host reports as `Modifiers::CTRL`,
+/// leaving Control a key of its own: macOS.
+pub const fn commands_with_super(platform: Platform) -> bool {
+    matches!(platform, Platform::Mac)
 }
 
 /// The conventions of the platform this build targets; const-evaluable. Anything but macOS and

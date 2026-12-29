@@ -8,6 +8,7 @@ use glam::UVec2;
 
 use crate::animation::tests::support::{self, AnimationUi, SLOT};
 use palantir_core::internals::Ui;
+use palantir_core::parts::reduction;
 use palantir_core::widget::{Selection, Widget};
 use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,
@@ -156,8 +157,8 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
         |system_reduced: bool, power: bool, preference: Preference<Reduction>, role: MotionRole| {
             let AnimationUi { mut h, id } = support::setup_animation_ui("reduced");
             h.set_system_reductions(Reductions {
-                motion: Reduction::of(system_reduced),
-                power: Reduction::of(power),
+                motion: reduction::of(system_reduced),
+                power: reduction::of(power),
                 ..Reductions::NONE
             });
             h.edit_settings(|settings| {

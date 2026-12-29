@@ -120,7 +120,7 @@ impl Display {
     /// user's.
     #[inline]
     pub const fn scale_factor(&self) -> f32 {
-        self.user_scale.applied_to(self.system_scale)
+        user_scale::applied_to(self.user_scale, self.system_scale)
     }
 
     /// Logical surface size the UI is laid out in: physical / [`Self::scale_factor`].

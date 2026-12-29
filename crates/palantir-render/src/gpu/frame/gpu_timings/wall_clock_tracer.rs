@@ -74,7 +74,7 @@ impl WallClockTracer {
             slot.in_flight = false;
             let elapsed = Duration::from_nanos(done.saturating_sub(slot.submitted));
             sink.pass = Some(elapsed);
-            sink.kinds = [None; BatchKind::COUNT];
+            sink.kinds = [None; BatchKind::ALL.len()];
             sink.copy_out = None;
             sink.backdrops = BackdropTimes::default();
         }
@@ -99,7 +99,7 @@ mod tests {
         let gpu = test_gpu.handles();
         let mut tracer = WallClockTracer::new();
         let mut sink = GpuPassStats::default();
-        sink.kinds[BatchKind::Quads.idx()] = Some(Duration::from_nanos(5));
+        sink.kinds[BatchKind::Quads as usize] = Some(Duration::from_nanos(5));
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

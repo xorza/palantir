@@ -1,7 +1,7 @@
 //! Which modifier keys are held: a level the input state carries, not an edge.
 
 use crate::common::flag_set::flag_set;
-use crate::common::platform::Platform;
+use crate::common::platform::{self, Platform};
 
 flag_set! {
     /// Modifier-key state, sent as `InputEvent::ModifiersChanged` when the held set changes.
@@ -39,7 +39,7 @@ impl Modifiers {
     /// - macOS: Option composes (`@` is Option+L on a German layout), so only Cmd (`CTRL` here) and raw Control command.
     /// - Windows and Linux: Ctrl+Alt is AltGr and composes; Ctrl or Alt alone, or anything with Super, commands.
     pub(crate) const fn compose_text(self, platform: Platform) -> bool {
-        if platform.option_composes() {
+        if platform::option_composes(platform) {
             !self.intersects(Self::CTRL.union(Self::MAC_CTRL))
         } else {
             self.contains(Self::CTRL) == self.contains(Self::ALT) && !self.contains(Self::META)

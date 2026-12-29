@@ -4,7 +4,7 @@ use crate::widgets::block::Block;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::{ANCHOR, SURFACE};
 use glam::Vec2;
-use palantir_core::parts::{ClosedPaint, LoweredBrush, ShapeRecord};
+use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
     Anchor, Border, Chrome, ClipMode, Configure, Corners, Layer, Material, PopupTheme, RgbaF32,
     Spacing, WidgetId,
@@ -65,7 +65,7 @@ fn the_theme_popup_slot_is_the_last_resort() {
         match want {
             None => assert!(fill.is_none(), "{label}: {fill:?}, want no chrome"),
             Some(want) => {
-                let want = want.to_f16();
+                let want = RgbaF16::of(want);
                 assert!(
                     matches!(fill, Some(LoweredBrush::Solid(got)) if got == want),
                     "{label}: {fill:?}, want {want:?}",
@@ -156,7 +156,7 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
                 "the panel's shape wears the material"
             );
             assert!(
-                matches!(paint.fill, LoweredBrush::Solid(got) if got == fill.to_f16()),
+                matches!(paint.fill, LoweredBrush::Solid(got) if got == RgbaF16::of(fill)),
                 "the panel's own fill: {:?}",
                 paint.fill
             );
@@ -164,7 +164,7 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
             let row = tree
                 .chrome(popup)
                 .expect("the panel paints as the node's chrome");
-            assert!(matches!(row.fill, LoweredBrush::Solid(got) if got == fill.to_f16()));
+            assert!(matches!(row.fill, LoweredBrush::Solid(got) if got == RgbaF16::of(fill)));
         }
         [rect(id), rect(body_id), rect(next_id)]
     };
