@@ -794,7 +794,7 @@ fn a_capped_fill_column_counts_no_more_than_its_max() {
 fn a_capped_fill_column_wraps_its_text_under_an_endless_offer() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 200.0), |rec| {
-        rec.node("pan", Widget::scroll(ScrollAxes::HORIZONTAL), |rec| {
+        rec.node("pan", Widget::viewport(ScrollAxes::HORIZONTAL), |rec| {
             let tracks = GridTracks {
                 rows: &[Track::HUG],
                 cols: &[Track::FILL.with_max(32.0), Track::fixed(20.0)],

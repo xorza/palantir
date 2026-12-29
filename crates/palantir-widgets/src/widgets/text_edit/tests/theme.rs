@@ -3,10 +3,11 @@ use palantir_core::suite_internals::panic_probe;
 use palantir_core::{AnimationSpec, Recording};
 
 use crate::widgets::menu::Menu;
+use crate::widgets::text_edit::field_edit::Face;
 use crate::widgets::text_edit::tests::*;
 use palantir_core::internals::{BoxGeometry, ClosedGeometry, LINE_HEIGHT_FACTOR};
 use palantir_core::parts::{ClosedPaint, LoweredPaint};
-use palantir_core::{ColorScheme, TextStyle, TextStyleOverrides, Theme};
+use palantir_core::{ColorScheme, GlyphFont, TextStyle, TextStyleOverrides, Theme};
 
 /// A label and a text read `theme.text`, 22 px leading 2 × 22 = 44, and a field its own look's
 /// override of both, 24 px leading 3 × 24 = 72.
@@ -499,4 +500,36 @@ fn a_field_focused_as_it_appears_wears_the_focused_look() {
         _ => None,
     });
     assert_eq!(font_size, Some(30.0));
+}
+
+/// A size and a line height must be lengths, and draw only above `EPS`, 0.0001: at it, or at 0, the
+/// field has no face.
+#[test]
+fn a_face_too_small_to_draw_is_none() {
+    let drawn = |font_size, line_height| {
+        Face {
+            font: GlyphFont::new(font_size).with_line_height(line_height),
+            padding: Spacing::ZERO,
+            caret_width: 1.0,
+            text_align: None,
+        }
+        .drawn()
+        .is_some()
+    };
+    for (font_size, line_height, want) in [
+        (16.0, 20.0, true),
+        (0.0002, 0.0002, true),
+        (0.0001, 20.0, false),
+        (16.0, 0.0001, false),
+        (0.0, 0.0, false),
+    ] {
+        assert_eq!(
+            drawn(font_size, line_height),
+            want,
+            "{font_size} / {line_height}"
+        );
+    }
+    for (font_size, line_height) in [(f32::NAN, 20.0), (16.0, -1.0), (f32::INFINITY, 20.0)] {
+        panic_probe::assert_panics_with(domain::LENGTH_RULE, || drawn(font_size, line_height));
+    }
 }

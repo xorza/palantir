@@ -1,6 +1,6 @@
 //! Unicode helpers for the edit buffer: grapheme and word boundaries, the double-click word range, and the single-line scrub.
 
-use palantir_core::parts::is_hard_break;
+use palantir_core::widget::is_hard_break;
 use std::borrow::Cow;
 use std::ops;
 use unicode_segmentation::UnicodeSegmentation;

@@ -68,7 +68,7 @@ impl TextEditTheme {
             .looks
             .normal
             .chrome
-            .fold_padding(self.defaults.padding)
+            .content_inset(self.defaults.padding)
             .to_array();
         at - Vec2::new(text.w, text.h) * 0.5 - Vec2::new(left + self.caret_width, top)
     }

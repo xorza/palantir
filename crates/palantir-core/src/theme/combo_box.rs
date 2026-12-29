@@ -1,10 +1,8 @@
 //! A combo box's geometry; colors come from the button and popup themes it is built from.
 
-use crate::primitives::geometry::arrow;
 use crate::primitives::geometry::size::Size;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
-use glam::Vec2;
 
 /// Geometry for `ComboBox`. Colors and chrome read `Theme::button` and `Theme::menu`
 /// (trigger as button, dropdown as context menu), so restyling either moves the combo.
@@ -40,12 +38,5 @@ impl ComboBoxTheme {
             arrow_size: Size::new(10.0, 6.0),
             arrow_width: m.stroke.fine,
         }
-    }
-
-    /// The chevron's three points (`v`) in a box of [`Self::arrow_size`], origin top-left; the
-    /// middle point is the tip.
-    #[doc(hidden)]
-    pub const fn chevron_points(&self) -> [Vec2; 3] {
-        arrow::points(self.arrow_size)
     }
 }

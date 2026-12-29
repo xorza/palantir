@@ -39,14 +39,12 @@ pub(super) struct CaretPaint {
 }
 
 impl PaintInput<'_> {
-    /// Records `widget` with its `Hug` axes sized to the block. The block is the field's
+    /// Records `widget`, whose `Hug` axes fit the block. The block is the field's
     /// content, not a minimum, so an authored `Fixed` or max size wins and the text past it
     /// scrolls, as CSS's `height` beats an `<input>`'s line box. Refused: a minimum size of the
     /// block, which outranked every authored size.
-    pub(super) fn record(self, ui: &mut Recorder, mut widget: Widget) {
+    pub(super) fn record(self, ui: &mut Recorder, widget: Widget) {
         let layout = self.geometry.layout;
-        widget.fit_scroll_content();
-
         let block = self.block(layout, ui.display());
         widget.record(ui, Some(&self.chrome), |ui| {
             block.record(ui, None, |ui| {

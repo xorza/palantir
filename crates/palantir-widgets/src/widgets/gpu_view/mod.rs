@@ -4,8 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use palantir_core::parts::{GpuPaintRef, RecordedView, ViewContent};
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, Recorder, ViewContent, Widget};
 use palantir_core::{Configure, GpuPaint, Response, SizeSpec};
 
 /// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
@@ -45,9 +44,7 @@ use palantir_core::{Configure, GpuPaint, Response, SizeSpec};
 #[must_use = "a widget records nothing until `show`"]
 pub struct GpuView {
     widget: Widget,
-    /// Wrapped so a struct holding a `dyn GpuPaint` can still derive `Debug`:
-    /// [`GpuPaintRef`] exists to avoid hand-writing that impl.
-    paint: GpuPaintRef,
+    paint: Rc<RefCell<dyn GpuPaint>>,
     content: ViewContent,
 }
 
@@ -62,7 +59,7 @@ impl GpuView {
         let paint: Rc<RefCell<T>> = Rc::clone(paint);
         Self {
             widget: Widget::leaf(),
-            paint: GpuPaintRef::new(paint),
+            paint,
             content: ViewContent::Changed,
         }
     }
@@ -92,11 +89,8 @@ impl GpuView {
             content,
         } = self;
         widget.configure().default_size(SizeSpec::FILL);
-        let id = widget.resolve(ui);
         widget
-            .show(ui, None, |ui| {
-                ui.gpu_view(RecordedView { id, paint, content });
-            })
+            .show(ui, None, |ui| ui.gpu_view(paint, content))
             .response
     }
 }

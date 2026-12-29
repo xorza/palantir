@@ -11,3 +11,5 @@ pub mod oracle_scene;
 mod scratch_report;
 #[cfg(test)]
 mod wgpu_guard;
+#[cfg(test)]
+mod widgets_public;

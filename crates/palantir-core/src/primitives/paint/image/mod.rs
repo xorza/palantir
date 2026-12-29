@@ -9,6 +9,8 @@ pub(crate) mod png_rgba;
 use glam::UVec2;
 
 use crate::primitives::color::RgbaF32;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::error::ImageDataError;
 #[cfg(feature = "png")]
@@ -162,6 +164,24 @@ impl Image {
         for (row, line) in self.texels_mut().chunks_exact_mut(width).enumerate() {
             for (col, out) in line.iter_mut().enumerate() {
                 *out = texel(UVec2::new(col as u32, row as u32));
+            }
+        }
+    }
+
+    /// Fills the image with the plane of `model` at `hue`: saturation from 0 at the left to 1 at the
+    /// right, value from 0 at the bottom to 1 at the top, each texel the color at its center. Each
+    /// is [`ColorCoords::to_color`] of its place, for less than one call each, as the plane solves
+    /// its hue once and each column once.
+    pub fn fill_color_plane(&mut self, model: ColorModel, hue: f32) {
+        let slice = model.slice(ColorCoords::new(model, hue, 0.0, 0.0).hue());
+        let size = self.size.as_vec2();
+        let width = self.size.x as usize;
+        let texels = self.texels_mut();
+        for start in (0..width).step_by(HUE_BLOCK) {
+            let cols = start..width.min(start + HUE_BLOCK);
+            let block = slice.block(cols.clone().map(|col| (col as f32 + 0.5) / size.x));
+            for (row, line) in texels.chunks_exact_mut(width).enumerate() {
+                block.row(1.0 - (row as f32 + 0.5) / size.y, &mut line[cols.clone()]);
             }
         }
     }

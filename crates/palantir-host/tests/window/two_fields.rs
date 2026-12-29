@@ -74,7 +74,9 @@ impl App for TwoFields {
         let focused = ui.focused();
         self.focused
             .set((0..2).find(|&idx| focused == Some(field(idx))));
-        *self.composing.borrow_mut() = ui.ime_preedit().map(|preedit| preedit.text.to_owned());
+        *self.composing.borrow_mut() = focused
+            .and_then(|field| ui.ime_preedit(field))
+            .map(|preedit| preedit.text.to_owned());
     }
 }
 

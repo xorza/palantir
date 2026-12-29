@@ -87,6 +87,7 @@ use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
+use crate::primitives::paint::error::PaintError;
 use crate::primitives::paint::material::ink_bound::{InkBound, ceiling_for, floor_for};
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 
@@ -290,10 +291,18 @@ impl Material {
         }
     }
 
-    /// Whether `backdrop_blur` is a length, each luminance bound a factor and a lane, each
-    /// parameter finite and the fallback valid.
+    /// Whether `backdrop_blur` and each luminance bound is a length and a lane, each parameter
+    /// finite and the fallback valid.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
+        domain::is_length_lane(self.backdrop_blur)
+            & self.are_bounds_valid()
+            & self.effect.is_valid()
+            & self.fallback.is_valid()
+    }
+
+    #[inline]
+    const fn are_bounds_valid(&self) -> bool {
         // An absent bound checks as 0, a factor; by hand, as `Option::unwrap_or` is not `const`.
         const fn bound(luminance: Option<f32>) -> f32 {
             match luminance {
@@ -301,30 +310,39 @@ impl Material {
                 None => 0.0,
             }
         }
-        domain::are_length_lanes([
-            self.backdrop_blur,
-            bound(self.max_luminance),
-            bound(self.min_luminance),
-        ]) & self.effect.is_valid()
-            & self.fallback.is_valid()
+        domain::are_length_lanes([bound(self.max_luminance), bound(self.min_luminance)])
     }
 
-    /// Panics unless [`Self::is_valid`].
+    /// Whether the material holds the kinds its fields list, for a widget that records it in a
+    /// closure to ask where its caller hands it over, as [`Chrome::validate`](crate::Chrome::validate).
+    ///
+    /// # Errors
+    ///
+    /// The first rule a part breaks.
     #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        domain::lane(domain::length(self.backdrop_blur));
-        if let Some(luminance) = self.max_luminance {
-            domain::lane(domain::factor(luminance));
+    pub const fn validate(&self) -> Result<(), PaintError> {
+        if self.is_valid() {
+            Ok(())
+        } else {
+            Err(self.broken())
         }
-        if let Some(luminance) = self.min_luminance {
-            domain::lane(domain::factor(luminance));
+    }
+
+    /// What [`Self::is_valid`] refuses the material for.
+    #[cold]
+    #[inline(never)]
+    pub(crate) const fn broken(&self) -> PaintError {
+        if !domain::is_length_lane(self.backdrop_blur) {
+            PaintError::BackdropBlur
+        } else if !self.are_bounds_valid() {
+            PaintError::Luminance
+        } else if let BackdropFallback::Brush(brush) = &self.fallback
+            && !brush.is_valid()
+        {
+            PaintError::of_brush(brush)
+        } else {
+            PaintError::EffectParams
         }
-        assert!(
-            self.effect.is_valid(),
-            "a material's parameters must be finite"
-        );
-        self.fallback.validate();
     }
 
     /// Coerces a blend overshooting below a floor back into its kind: the blur a length, the floor

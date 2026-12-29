@@ -9,7 +9,6 @@ use glam::UVec2;
 use palantir_core::{ColorModel, Image};
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::kind::{Kind, Scale};
-use palantir_widgets::internals::fill;
 use std::hint::black_box;
 
 const PHYSICAL: UVec2 = UVec2::new(312, 240);
@@ -30,7 +29,7 @@ pub(crate) fn atomic(c: &mut Criterion) {
             group.bench_function(Backend::Cpu.case(&case), |b| {
                 let mut image = Image::blank(size_at(divisor));
                 b.iter(|| {
-                    fill(&mut image, black_box(model), black_box(0.6));
+                    image.fill_color_plane(black_box(model), black_box(0.6));
                     image.texels().len()
                 });
             });

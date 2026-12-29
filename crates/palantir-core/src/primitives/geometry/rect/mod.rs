@@ -56,7 +56,7 @@ impl Rect {
     /// negative size is not refused: a shape reads it as none.
     #[inline]
     #[track_caller]
-    pub(crate) const fn validate(self) {
+    pub(crate) const fn assert_valid(self) {
         vec2::offset(self.min);
         domain::offset(self.size.w);
         domain::offset(self.size.h);

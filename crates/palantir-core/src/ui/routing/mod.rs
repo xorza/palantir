@@ -1,6 +1,6 @@
 //! From an edge to an action: what a record leaves for the edges to come, and what hands each on.
 //!
-//! A [`Route`](route::Route) is what it waits for, an [`On`](route::On), and who takes it, a
+//! A [`Route`](route::Route) is what it waits for, an [`Awaited`](route::Awaited), and who takes it, a
 //! [`Taker`](route::Taker): a row of the app, whose closure the [`RowStore`] keeps, or a widget's
 //! handler, which the [`HandlerStore`](handler_store::HandlerStore) keeps. The
 //! [`Dispatcher`](dispatcher::Dispatcher) gives each edge to the routes that wait for it, and what
@@ -13,6 +13,7 @@ pub(crate) mod came;
 pub(crate) mod dispatcher;
 pub(crate) mod handler;
 pub(crate) mod handler_store;
+pub(crate) mod on;
 pub(crate) mod route;
 pub(crate) mod routes;
 pub(crate) mod row_store;

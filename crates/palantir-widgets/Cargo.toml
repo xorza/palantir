@@ -15,6 +15,7 @@ description = "The widgets of palantir"
 [dependencies]
 bytemuck = { workspace = true }
 glam = { workspace = true }
+libm = { workspace = true }
 palantir-core = { workspace = true }
 palantir-derive = { workspace = true }
 serde = { workspace = true }

@@ -19,7 +19,8 @@ use palantir_render::internals::PaintCall;
 /// The paint of each shape the chip `id` recorded, in paint order: its corners, and its fill and
 /// border, `None` for the checker's image.
 fn painted(h: &Harness, id: WidgetId) -> Vec<(Corners, Option<(RgbaF16, LoweredBorder)>)> {
-    let node = h.node_of(id).expect("the chip recorded").node;
+    let face = ColorSwatch::face_id(id);
+    let node = h.node_of(face).expect("the chip recorded").node;
     h.ui()
         .tree(Layer::Main)
         .shapes_of(node)

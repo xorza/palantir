@@ -17,6 +17,7 @@ use crate::widgets::dock::pane_geometry::PaneGeometry;
 use crate::widgets::dock::tab_drag::{DragChip, TabDrag};
 use crate::widgets::dock::tab_group::TabGroup;
 use crate::widgets::dock::tab_group::TabGroupId;
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
@@ -29,11 +30,10 @@ use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::text::Text;
-use palantir_core::parts::{On, domain};
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Configure, ContentHash, CursorIcon, DockTheme, Layer, MenuTheme, PointerButton, Recording,
-    Response, Size, SizeSpec, TabsTheme, Ui, WidgetId,
+    Configure, CursorIcon, DockTheme, Layer, MenuTheme, PointerButton, Recording, Response, Size,
+    SizeSpec, TabsTheme, Ui, WidgetId,
 };
 
 /// The docked pane tree: splits onto [`Splitter`]s, leaves as a [`TabStrip`] over a group-keyed
@@ -125,7 +125,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
             menu_style,
         } = self;
         widget.configure().default_size(SizeSpec::FILL);
-        let response = widget.response(ui);
+        let response = widget.response(ui).making();
         let id = response.id;
         DockFocus::settle(ui, id, state);
         // A chip the last frame did not show in the group is not the one the pointer holds.
@@ -136,7 +136,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
             .and_then(|tab| {
                 let group = state.find_tab(tab)?.group;
                 let chip = TabStrip::chip_id(group.strip_id(id), TabKey::of(tab));
-                let shown = ui.cascade().contains(chip);
+                let shown = ui.layout_rect(chip).is_some();
                 shown.then_some(CarriedTab { tab, group })
             });
         // Classified before the walk, so the strip it lands in records its caret, and kept for
@@ -151,14 +151,19 @@ impl<'a, T: DockTab> DockView<'a, T> {
         });
         if let Some(CarriedTab { group, .. }) = carried {
             ui.with_state::<TabDrag<T>, _>(id, |_, drag| drag.target = drop);
-            tab_carry::give_up_on_escape(ui, group.strip_id(id), id, TabDrag::<T>::give_up);
+            tab_carry::give_up_on_escape(
+                ui,
+                group.strip_id(id),
+                response.making(),
+                TabDrag::<T>::give_up,
+            );
         }
         ui.with_state::<StripTabs<T>, _>(id, |_, strips| {
             strips.0.clear();
             strips.0.extend(state.all_tabs());
         });
         let mut cx = DockCtx {
-            dock: id,
+            dock: response,
             state,
             tabs,
             min_pane,
@@ -178,7 +183,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
                 cx.drag_feedback(ui, tab);
             }
         });
-        response.making()
+        response
     }
 
     /// Floor either pane's extent on the split axis at `px`, a *length*, while a divider is
@@ -371,7 +376,7 @@ struct SplitRules {
 #[derive(Debug)]
 struct DockCtx<'c, T, D> {
     /// The dock's own id, which holds the open tab menu's target.
-    dock: WidgetId,
+    dock: Response<DockOperation<T>>,
     state: &'c DockState<T>,
     tabs: &'c mut D,
     min_pane: f32,
@@ -401,12 +406,12 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     SplitSize::Ratio(_) => RATIO_MIN,
                     SplitSize::Fixed { .. } => 0.0,
                 };
-                let splitter = path.splitter_id(self.dock);
-                Splitter::along(split.axis(), size)
+                let splitter = path.splitter_id(self.dock.id);
+                let seam = Splitter::along(split.axis(), size)
                     .id(splitter)
                     // The id is a place in the tree, which passes to another split as a pane
                     // closes.
-                    .split_key(ContentHash::of(state.groups_at(split)))
+                    .split_key(WidgetId::from_hash(state.groups_at(split)))
                     .min_pane(self.min_pane)
                     .min_ratio(min_ratio)
                     .show(ui, |ui, half| {
@@ -416,9 +421,9 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                         };
                         self.node(ui, split.child(half), child_path);
                     });
-                ui.handle_events(
-                    splitter,
-                    self.dock,
+                self.dock.handle_events(
+                    ui,
+                    &seam,
                     path,
                     |&mut split, (): &mut (), edit: &Edit<SplitSize>, ctx| {
                         if let Edit::Changed(size) = *edit {
@@ -431,8 +436,8 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
     }
 
     fn group(&mut self, ui: &mut Ui<D::Action>, group: &TabGroup<T>) {
-        let dock = self.dock;
-        dock_focus::follow_into_pane::<T>(ui, dock, group.id);
+        dock_focus::follow_into_pane(ui, self.dock, group.id);
+        let dock = self.dock.id;
         Panel::vstack()
             .id(group.id.pane_id(dock))
             .size(SizeSpec::FILL)
@@ -455,7 +460,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
     }
 
     fn strip(&mut self, ui: &mut Ui<D::Action>, group: &TabGroup<T>) {
-        let strip_id = group.id.strip_id(self.dock);
+        let strip_id = group.id.strip_id(self.dock.id);
         let focused = self.state.focused() == group.id;
         let drag = ChipDrag::Dock {
             caret: self.drop.and_then(|drop| drop.caret_in(group.id)),
@@ -463,7 +468,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 .carried
                 .is_some_and(|carried| carried.group == group.id),
         };
-        ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
+        let strip = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
             buf.items.clear();
             buf.items.reserve(group.tabs.len());
             for &tab in &group.tabs {
@@ -485,17 +490,18 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                 .drag(drag)
                 .show(ui, |ui, chip| {
                     self.tabs.chip(ui, group.tabs[chip.idx], chip);
-                });
+                })
         });
         let first = self.first_tab;
-        ui.handle_events(strip_id, self.dock, first, operate_strip::<T>);
+        self.dock
+            .handle_events(ui, &strip, first, operate_strip::<T>);
         self.first_tab += group.tabs.len();
         for &tab in &group.tabs {
             if self.tabs.draggable(tab) {
                 let chip = TabStrip::chip_id(strip_id, TabKey::of(tab));
-                ui.handle(
+                self.dock.handle(
+                    ui,
                     On::Input(chip),
-                    self.dock,
                     DragChip { tab, chip },
                     DragChip::update,
                 );
@@ -508,18 +514,19 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
                     tab,
                     group: group.id,
                 };
-                let chip = target.chip(self.dock);
-                ui.handle(On::Input(chip), self.dock, (target, chip), open_tab_menu);
+                let chip = target.chip(self.dock.id);
+                let dock: Response = self.dock.making();
+                dock.handle(ui, On::Input(chip), (target, chip), open_tab_menu);
             }
         }
     }
 
     /// The open tab menu, if any: one per dock, recorded once the panes are.
     fn tab_menu(&mut self, ui: &mut Ui<D::Action>) {
-        let Some(TabMenu(Some(target))) = ui.state::<TabMenu<T>>(self.dock).copied() else {
+        let Some(TabMenu(Some(target))) = ui.state::<TabMenu<T>>(self.dock.id).copied() else {
             return;
         };
-        let chip = target.chip(self.dock);
+        let chip = target.chip(self.dock.id);
         // The app can remove or move the tab while its menu is open; a menu for a chip that is
         // gone would act on a tab that is not there.
         if self
@@ -528,7 +535,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
             .is_none_or(|at| at.group != target.group)
         {
             Menu::close_now(ui, chip);
-            ui.remove_state::<TabMenu<T>>(self.dock);
+            ui.with_state::<TabMenu<T>, _>(self.dock.id, |_, menu| *menu = TabMenu(None));
             return;
         }
         let tabs = &mut *self.tabs;
@@ -549,7 +556,7 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
     /// The drag's tooltip-layer feedback: a wash over the drop region and a ghost chip; a strip
     /// drop's caret is the strip's own. Both sense nothing, so hit-testing is unaffected.
     fn drag_feedback(&mut self, ui: &mut Recorder, tab: T) {
-        let dock = self.dock;
+        let dock = self.dock.id;
         if let Some(DropTarget::Region { wash: r, .. }) = self.drop {
             let preview = self.theme.preview.clone();
             ui.layer(Layer::Tooltip)

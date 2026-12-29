@@ -20,15 +20,15 @@ use crate::ui::routing::widget_input::WidgetInput;
 /// watched pointer is heard from.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Route {
-    pub(super) on: On,
+    pub(super) on: Awaited,
     pub(super) at: KeyReader,
     pub(super) to: Taker,
 }
 
-/// What a route waits for.
-#[doc(hidden)]
+/// What a route waits for: what a handler [may](crate::widget::On), and what only a row or an
+/// overlay does.
 #[derive(Clone, Copy, Debug)]
-pub enum On {
+pub(crate) enum Awaited {
     /// One edge of a widget, for a row or the overlay it closes.
     Edge(WidgetId, WidgetEdge),
     /// Whatever input reaches a widget, for its handler.
@@ -39,9 +39,7 @@ pub enum On {
     KeyUp(Key),
     /// The pointer events of a set, wherever they land.
     Pointer(PointerWake),
-    /// The focus came to this widget or to one in it from anywhere, as a
-    /// [`WidgetInput::Focus`] of `true`: the
-    /// [`focusin`](https://w3c.github.io/uievents/#event-type-focusin) of the web.
+    /// The focus came to this widget or to one in it.
     FocusIn(WidgetId),
     /// A press of any button that began and ended on this barrier, also a disabled one.
     Outside(WidgetId),
@@ -66,14 +64,14 @@ pub(crate) enum Taker {
 /// The events of one type a widget makes: a widget may make several, as a number field its own and
 /// its editor's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EventSource {
+pub(crate) struct EventSource {
     pub(super) widget: WidgetId,
     pub(super) event: TypeId,
 }
 
 /// An edge of one widget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WidgetEdge {
+pub(crate) enum WidgetEdge {
     Press(PointerButton),
     Click(PointerButton),
     /// The second click of a run.
@@ -94,7 +92,7 @@ pub(super) enum KeyReaders {
 
 /// A press a route takes, where it is granted to the route's reader.
 #[derive(Clone, Copy, Debug)]
-pub enum KeyMatch {
+pub(crate) enum KeyMatch {
     /// The chord, its modifiers exactly; the open edit first does as it says.
     Shortcut(Shortcut, OpenEdit),
     /// The key, whatever the modifiers.
@@ -127,26 +125,8 @@ impl Route {
     ///
     /// With debug asserts, where `to` cannot take `on`: as the record makes the route, not once its
     /// edge comes.
-    pub(super) fn new(on: On, at: KeyReader, to: Taker) -> Self {
-        debug_assert!(
-            matches!(
-                (on, to),
-                (On::Edge(..), Taker::Row(_) | Taker::Close(..))
-                    | (On::Input(_) | On::FocusIn(_), Taker::Handler(_))
-                    | (
-                        On::Event(_),
-                        Taker::Row(_) | Taker::Handler(_) | Taker::Whole(_)
-                    )
-                    | (
-                        On::Key(_),
-                        Taker::Row(_) | Taker::Handler(_) | Taker::Click(_)
-                    )
-                    | (On::Pointer(_), Taker::Row(_) | Taker::Handler(_))
-                    | (On::KeyUp(_) | On::CloseRequest, Taker::Row(_))
-                    | (On::Outside(_) | On::Escape(_), Taker::Close(..))
-            ),
-            "{to:?} cannot take {on:?}"
-        );
+    pub(super) fn new(on: Awaited, at: KeyReader, to: Taker) -> Self {
+        debug_assert!(on.is_for(to), "{to:?} cannot take {on:?}");
         Self { on, at, to }
     }
 
@@ -158,7 +138,7 @@ impl Route {
         input: &mut Input,
     ) -> bool {
         match self.on {
-            On::Key(on) if on.matches(press) => match on {
+            Awaited::Key(on) if on.matches(press) => match on {
                 KeyMatch::Every | KeyMatch::Overheard(_) => input.hears(self.at.plane),
                 KeyMatch::Strike(_, id) => {
                     input.focus_is_in(id) && input.is_granted(press, self.at)
@@ -170,16 +150,30 @@ impl Route {
                 }
                 KeyMatch::Shortcut(..) | KeyMatch::Key(_) => input.is_granted(press, self.at),
             },
-            On::Escape(overlay) => {
+            Awaited::Escape(overlay) => {
                 Shortcut::key(Key::Escape).matches(press)
                     && input.is_granted_to(press.class(), overlay)
             }
-            On::Input(id) => {
+            Awaited::Input(id) => {
                 readers == KeyReaders::All
                     && input.is_granted_to(press.class(), id)
                     && !input.is_disabled(id)
             }
             _ => false,
+        }
+    }
+}
+
+impl Awaited {
+    const fn is_for(self, to: Taker) -> bool {
+        match self {
+            Self::Edge(..) => matches!(to, Taker::Row(_) | Taker::Close(..)),
+            Self::Input(_) | Self::FocusIn(_) => matches!(to, Taker::Handler(_)),
+            Self::Event(_) => matches!(to, Taker::Row(_) | Taker::Handler(_) | Taker::Whole(_)),
+            Self::Key(KeyMatch::Strike(..)) => matches!(to, Taker::Click(_)),
+            Self::Key(_) | Self::Pointer(_) => matches!(to, Taker::Row(_) | Taker::Handler(_)),
+            Self::KeyUp(_) | Self::CloseRequest => matches!(to, Taker::Row(_)),
+            Self::Outside(_) | Self::Escape(_) => matches!(to, Taker::Close(..)),
         }
     }
 }
@@ -239,12 +233,13 @@ mod tests {
     use crate::input::key_reader::KeyReader;
     use crate::internals::panic_probe;
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::input::key_class::KeyFilter;
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::pointer_wake::PointerWake;
     use crate::scene::plane::Plane;
     use crate::ui::overlay_close::OverlayClose;
     use crate::ui::routing::handler_store::HandlerStore;
-    use crate::ui::routing::route::{EventSource, KeyMatch, On, Route, Taker, WidgetEdge};
+    use crate::ui::routing::route::{Awaited, EventSource, KeyMatch, Route, Taker, WidgetEdge};
 
     /// Every pair of what a route waits for and who takes it: a route is made of the ones marked,
     /// and the others panic as it is made.
@@ -267,16 +262,20 @@ mod tests {
         };
         // One mark a taker: a row, a handler, a whole, a close, a click.
         for (on, marks) in [
-            (On::Edge(id, WidgetEdge::Hover), "x..x."),
-            (On::Input(id), ".x..."),
-            (On::Event(EventSource::of::<()>(id)), "xxx.."),
-            (On::Key(KeyMatch::Every), "xx..x"),
-            (On::KeyUp(Key::Home), "x...."),
-            (On::Pointer(PointerWake::MOVE), "xx..."),
-            (On::FocusIn(id), ".x..."),
-            (On::Outside(id), "...x."),
-            (On::Escape(id), "...x."),
-            (On::CloseRequest, "x...."),
+            (Awaited::Edge(id, WidgetEdge::Hover), "x..x."),
+            (Awaited::Input(id), ".x..."),
+            (Awaited::Event(EventSource::of::<()>(id)), "xxx.."),
+            (Awaited::Key(KeyMatch::Every), "xx..."),
+            (
+                Awaited::Key(KeyMatch::Strike(KeyFilter::SPACE, id)),
+                "....x",
+            ),
+            (Awaited::KeyUp(Key::Home), "x...."),
+            (Awaited::Pointer(PointerWake::MOVE), "xx..."),
+            (Awaited::FocusIn(id), ".x..."),
+            (Awaited::Outside(id), "...x."),
+            (Awaited::Escape(id), "...x."),
+            (Awaited::CloseRequest, "x...."),
         ] {
             let made: String = takers
                 .iter()

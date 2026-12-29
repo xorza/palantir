@@ -23,6 +23,7 @@ use crate::input::listens::PressRules;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::reduction::Reductions;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
@@ -153,11 +154,6 @@ impl Window {
     #[inline]
     pub const fn token(&self) -> WindowToken {
         self.token
-    }
-
-    #[doc(hidden)]
-    pub const fn resources(&self) -> &UiResources {
-        &self.resources
     }
 
     #[doc(hidden)]
@@ -295,11 +291,10 @@ impl Window {
         self.resources.windows().contains(token)
     }
 
-    /// The content extent the scroll viewport `id` measured last frame, before zoom.
-    /// `Size::ZERO` for a non-viewport or a widget not yet laid out.
+    /// The content extent the scroll viewport `id` measured last frame, before zoom; `None` for a
+    /// widget that frame does not hold, and [`Size::ZERO`] for one that is no viewport.
     #[inline]
-    #[doc(hidden)]
-    pub fn scroll_content(&self, id: WidgetId) -> Size {
+    pub fn scroll_content(&self, id: WidgetId) -> Option<Size> {
         self.input.arranged.scroll_content(id)
     }
 
@@ -347,29 +342,53 @@ impl Window {
         self.input.arranged.cascade.is_within(id, ancestor)
     }
 
+    /// Whether the last frame held `id` in no hidden or collapsed subtree.
+    #[inline]
+    pub fn is_shown(&self, id: WidgetId) -> bool {
+        self.input.arranged.cascade.shows(id)
+    }
+
+    /// The [`Response`] of `id` as the last frame left it, for a handler and for what runs between
+    /// two records. A record reads
+    /// [`Recorder::response_for`](crate::widget::Recorder::response_for), which knows the scope
+    /// around it too.
+    pub fn response_for(&self, id: WidgetId) -> Response {
+        self.input.response(id, usize::MAX)
+    }
+
+    /// Whether an overlay that `id` does not sit in has the focus, or gives it back into `id`'s
+    /// subtree now: what `id` held before is still its own then, as a dock keeps its focused pane
+    /// under a menu.
+    pub fn is_focus_lent(&self, id: WidgetId) -> bool {
+        let cascade = &self.input.arranged.cascade;
+        match self.focused() {
+            Some(focus) => {
+                !cascade.contains(focus)
+                    || cascade.overlay_root_of(focus) != cascade.overlay_root_of(id)
+            }
+            None => self.input.focus_returns_into(id),
+        }
+    }
+
     /// The least extent the content of `id` left it on each axis in the last frame: what a grid's
     /// `Hug` or `Fill` track around it does not go below.
-    #[doc(hidden)]
     pub fn content_floor(&self, id: WidgetId) -> Option<Size> {
         let at = self.input.arranged.cascade.endpoint(id)?;
         Some(self.input.arranged.layout.content_floor(at))
     }
 
-    /// Shape `run` and return its geometry. The probe holds the shaper's exclusive lease, so a second
-    /// one while it lives panics; a record's
-    /// [`Recorder::probe_text`](crate::widget::Recorder::probe_text) makes that a compile error.
+    /// Shape `run` and return its geometry. A record's
+    /// [`Recorder::probe_text`](crate::widget::Recorder::probe_text) makes a second probe while one
+    /// lives, which panics here, a compile error.
+    ///
+    /// # Panics
+    ///
+    /// While another probe lives, as each holds the shaper's exclusive lease, and unless the run's
+    /// font size and line height are each a [length](crate::widget::domain::is_length).
     #[track_caller]
-    #[doc(hidden)]
     pub fn probe_text<'a>(&'a self, run: TextRun<'a>) -> TextProbe<'a> {
-        run.font.validate();
+        run.font.assert_valid();
         self.resources.text().layout(&run)
-    }
-
-    /// Whether the last frame held `id` disabled, itself or by an ancestor.
-    #[inline]
-    #[doc(hidden)]
-    pub fn is_disabled(&self, id: WidgetId) -> bool {
-        self.input.is_disabled(id)
     }
 
     /// Currently focused widget id, or `None`.
@@ -385,21 +404,6 @@ impl Window {
         self.input.is_focus_within(ancestor)
     }
 
-    /// Whether the widgets were told of the focus where it is now: one a record moves is told after
-    /// it.
-    #[doc(hidden)]
-    pub fn focus_is_told(&self) -> bool {
-        self.input.focus_is_told()
-    }
-
-    /// Whether an overlay that closes gives focus back into `ancestor`'s subtree, if nothing holds it
-    /// by then.
-    #[inline]
-    #[doc(hidden)]
-    pub fn focus_returns_into(&self, ancestor: WidgetId) -> bool {
-        self.input.focus_returns_into(ancestor)
-    }
-
     /// Active `Display` (physical surface size and both scale factors).
     #[inline]
     pub const fn display(&self) -> Display {
@@ -409,7 +413,6 @@ impl Window {
     /// The scale the arranged layout and what [`Recorder::response_for`](crate::widget::Recorder::response_for) reads are in: the display's
     /// once a pass has laid out at it.
     #[inline]
-    #[doc(hidden)]
     pub fn arranged_scale(&self) -> Option<f32> {
         self.input.arranged_scale()
     }
@@ -457,8 +460,7 @@ impl Window {
 
     /// The record pass that runs, or that ran last.
     #[inline]
-    #[doc(hidden)]
-    pub const fn pass_stamp(&self) -> PassStamp {
+    pub(crate) const fn pass_stamp(&self) -> PassStamp {
         self.clock.pass_stamp()
     }
 
@@ -471,16 +473,24 @@ impl Window {
         self.placed_ime_area().map(|area| area.rect)
     }
 
+    /// Whether `id` is `ancestor` or a widget in it.
+    pub(super) fn is_in(&self, id: WidgetId, ancestor: WidgetId) -> bool {
+        id == ancestor || self.is_within(id, ancestor)
+    }
+
     /// [`Self::ime_area`], with the widget that asked.
     #[doc(hidden)]
     pub fn placed_ime_area(&self) -> Option<ImeArea> {
         let ImeRequest { owner, part, caret } = self.levels.ime?;
+        if !self.is_in(part, owner) {
+            return None;
+        }
         let rect = self.input.arranged.on_surface(part, caret)?;
         Some(ImeArea { owner, rect })
     }
 
     /// Whether focus came from the keyboard (focus ring showing) rather than a press, like CSS
-    /// `:focus-visible`.
+    /// `:focus-visible`. `false` with nothing focused.
     #[inline]
     pub const fn is_focus_visible(&self) -> bool {
         self.input.focus_visible()

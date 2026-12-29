@@ -1,11 +1,12 @@
 //! A popup a trigger widget opens and closes by clicking.
 
 use crate::widgets::popup::Popup;
+use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{
-    Chrome, Configure, InnerResponse, MenuLanding, OverlayClose, PopupTheme, Recording, Response,
-    UiCommands, WidgetId, Window,
+    Chrome, Configure, InnerResponse, OverlayClose, PopupTheme, Recording, Response, UiCommands,
+    WidgetId, Window,
 };
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
@@ -61,7 +62,7 @@ impl<'a> PopupTrigger<'a> {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
         self.popup = self.popup.chrome(chrome);
         self
     }

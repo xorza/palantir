@@ -4,6 +4,7 @@ pub(crate) mod antialias;
 pub(crate) mod border;
 pub(crate) mod chrome;
 pub(crate) mod content_type;
+pub(crate) mod error;
 pub(crate) mod image;
 pub(crate) mod line_style;
 pub(crate) mod material;

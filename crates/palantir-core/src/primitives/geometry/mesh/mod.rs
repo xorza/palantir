@@ -157,7 +157,7 @@ impl Mesh {
     #[track_caller]
     pub fn add_vertex(&mut self, pos: Vec2, color: impl Into<RgbaF32>) -> u32 {
         let color = color.into();
-        color.validate();
+        color.assert_valid();
         let idx = checked_vertex_idx(self.vertices.len());
         self.push_vertex(MeshVertex::new(vec2::offset(pos), color));
         idx

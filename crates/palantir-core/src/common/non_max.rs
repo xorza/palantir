@@ -7,7 +7,7 @@
 
 use std::num::{NonZeroU16, NonZeroU32};
 
-/// A two-byte index below `u16::MAX`: a plane's grid and scrollbar definitions, whose ids pack into
+/// A two-byte index below `u16::MAX`: a plane's grids and placed widgets, whose ids pack into
 /// a 16-bit layout payload. [`Self::LAST`] is a real ceiling, which a table can reach.
 ///
 /// No `Ord`: the stored order is the reverse of the value order, so compare [`Self::get`].

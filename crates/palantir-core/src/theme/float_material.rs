@@ -3,6 +3,7 @@
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::error::assert_paint;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::{InkBound, fallback_alpha};
 
@@ -69,8 +70,8 @@ impl FloatMaterial {
     /// Panics unless the material holds its kinds, as a [`Material`] checks them where it
     /// enters, and [`Self::fill_alpha`] is a fraction.
     #[track_caller]
-    pub(crate) const fn validate(&self) {
-        self.material.validate();
+    pub(crate) const fn assert_valid(&self) {
+        assert_paint(self.material.validate());
         assert!(
             domain::is_fraction(self.fill_alpha),
             "{}",

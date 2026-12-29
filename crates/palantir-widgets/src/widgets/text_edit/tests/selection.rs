@@ -1,5 +1,5 @@
 use crate::widgets::text_edit::tests::*;
-use palantir_core::PointerButton;
+use palantir_core::{InputEvent, PointerButton};
 
 #[derive(Debug)]
 struct SelectionCase {
@@ -196,6 +196,28 @@ fn drag_select_extends_selection() {
         buf, "hXo",
         "drag-selected [1..4] then 'X' typed: 'h' + 'X' + 'o'"
     );
+}
+
+/// A move short of a drag's threshold selects from the press, 19 px at offset 1, to 22 px at offset
+/// 2, also where the pointer leaves the window in the same frame.
+#[test]
+fn a_short_move_selects_though_the_pointer_leaves_after_it() {
+    for leaves in [false, true] {
+        let mut h = Harness::mono(NARROW);
+        let mut buf = String::from("hello");
+        h.frame(Field::PADDED.scene(&mut buf));
+        h.press(Vec2::new(19.0, 20.0), PointerButton::Left);
+        h.frame(Field::PADDED.scene(&mut buf));
+        h.on_input(InputEvent::PointerMoved(Vec2::new(22.0, 20.0)));
+        if leaves {
+            h.pointer_left();
+        }
+        h.frame(Field::PADDED.scene(&mut buf));
+        h.release(PointerButton::Left);
+        h.key(Key::Char('X'));
+        h.frame(Field::PADDED.scene(&mut buf));
+        assert_eq!(buf, "hXllo", "leaves: {leaves}");
+    }
 }
 
 #[test]

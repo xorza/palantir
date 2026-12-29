@@ -7,18 +7,18 @@ use crate::widgets::color_field::ColorField;
 use crate::widgets::color_picker::picker_state::{Channel, Hand, PickerInput, PickerState, Shade};
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_strip::ColorStrip;
-use crate::widgets::color_surface;
 use crate::widgets::color_swatch::ColorSwatch;
+use crate::widgets::domain;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::grid::Grid;
 use crate::widgets::panel::Panel;
 use crate::widgets::radio_group::RadioGroup;
+use crate::widgets::texel_grid;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
-use palantir_core::parts::{On, domain};
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Axis, ColorModel, ColorPickerTheme, Configure, GridCell, PointerButton, Recording, Response,
     RgbaF32, Sense, SizeSpec, Sizing, Track, WidgetId, Window,
@@ -76,15 +76,14 @@ impl<'a> ColorPicker<'a> {
     /// Unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub fn new(color: RgbaF32) -> Self {
-        color.validate();
         Self {
             widget: Widget::vstack(),
             body: PickerBody {
-                color,
+                color: domain::color(color),
                 alpha_on: false,
                 pinned: None,
                 swatches: SwatchRow::None,
-                texel_size: color_surface::TEXEL_SIZE,
+                texel_size: texel_grid::TEXEL_SIZE,
             },
             style: None,
         }
@@ -117,7 +116,7 @@ impl<'a> ColorPicker<'a> {
     /// Panics unless `n` is a power of two from 1 to 16.
     #[track_caller]
     pub const fn texel_size(mut self, n: u32) -> Self {
-        self.body.texel_size = domain::power_of_two_in(n, color_surface::MAX_TEXEL_SIZE);
+        self.body.texel_size = domain::power_of_two_in(n, texel_grid::MAX_TEXEL_SIZE);
         self
     }
 
@@ -145,14 +144,14 @@ impl<'a> ColorPicker<'a> {
         let mut widget = widget
             .default_gap(gap)
             .default_size((domain::length_at_least(slot.field_width, 1.0), Sizing::HUG));
-        let response = widget.response(ui);
+        let response = widget.response(ui).making();
         let id = response.id;
         let disabled = response.disabled;
         widget.record(ui, None, |ui| {
             ui.with_state::<PickerState, _>(id, |ui, state| {
                 state.begin(body.color, body.pinned, disabled);
                 let panel = PanelRecord {
-                    id,
+                    picker: response,
                     theme: slot,
                     gap,
                     shown: state.shown,
@@ -160,7 +159,7 @@ impl<'a> ColorPicker<'a> {
                 panel.record(ui, &body, state);
             });
         });
-        response.making()
+        response
     }
 }
 
@@ -220,10 +219,11 @@ const VALUES: [ValueCell; 5] = [
     ValueCell::at(Channel::Saturation, "S %", 1, 3),
 ];
 
-/// One record of the panel `id`: what it shows, and the theme and gap every row wears, checked once.
+/// One record of the panel of `picker`: what it shows, and the theme and gap every row wears,
+/// checked once.
 #[derive(Clone, Copy, Debug)]
 struct PanelRecord<'a> {
-    id: WidgetId,
+    picker: Response<Edit<RgbaF32>>,
     theme: &'a ColorPickerTheme,
     gap: f32,
     shown: Shade,
@@ -231,15 +231,15 @@ struct PanelRecord<'a> {
 
 impl PanelRecord<'_> {
     fn record(self, ui: &mut Recorder, body: &PickerBody<'_>, state: &mut PickerState) {
-        let id = self.id;
+        let id = self.picker.id;
         let field = id.with("field");
         self.watch_hand(ui, field);
-        ColorField::new(self.shown.coords)
+        let coords = ColorField::new(self.shown.coords)
             .texel_size(body.texel_size)
             .style(self.theme)
             .id(field)
             .show(ui);
-        self.take(ui, field, PickerInput::Field);
+        self.take(ui, &coords, PickerInput::Field);
         self.bars(ui, body);
         self.values_grid(ui, body.alpha_on);
         if body.pinned.is_none() {
@@ -250,7 +250,7 @@ impl PanelRecord<'_> {
 
     fn bars(&self, ui: &mut Recorder, body: &PickerBody<'_>) {
         let Self {
-            id,
+            picker: Response { id, .. },
             theme,
             gap,
             shown,
@@ -279,23 +279,23 @@ impl PanelRecord<'_> {
                     .show(ui, |ui| {
                         let hue = id.with("hue");
                         self.watch_hand(ui, hue);
-                        ColorStrip::hue(shown.coords)
+                        let bar = ColorStrip::hue(shown.coords)
                             .texel_size(body.texel_size)
                             .style(theme)
                             .id(hue)
                             .size(size)
                             .show(ui);
-                        self.take(ui, hue, PickerInput::Hue);
+                        self.take(ui, &bar, PickerInput::Hue);
                         if body.alpha_on {
                             let alpha = id.with("alpha");
                             self.watch_hand(ui, alpha);
-                            ColorStrip::alpha(shown.color)
+                            let bar = ColorStrip::alpha(shown.color)
                                 .texel_size(body.texel_size)
                                 .style(theme)
                                 .id(alpha)
                                 .size(size)
                                 .show(ui);
-                            self.take(ui, alpha, PickerInput::Alpha);
+                            self.take(ui, &bar, PickerInput::Alpha);
                         }
                     });
             });
@@ -304,7 +304,11 @@ impl PanelRecord<'_> {
     /// The hex field and six channel values, in one grid of four equal columns, so a value box
     /// changing width under a drag does not read as the row rearranging.
     fn values_grid(&self, ui: &mut Recorder, alpha_on: bool) {
-        let Self { id, gap, .. } = *self;
+        let Self {
+            picker: Response { id, .. },
+            gap,
+            ..
+        } = *self;
         Grid::new()
             .id(id.with("values"))
             .cols(&[Track::FILL; VALUE_COLS])
@@ -323,15 +327,19 @@ impl PanelRecord<'_> {
 
     fn hex_cell(&self, ui: &mut Recorder) {
         let Self {
-            id, theme, shown, ..
+            picker,
+            theme,
+            shown,
+            ..
         } = *self;
+        let id = picker.id;
         let hex = id.with("hex");
         let bytes = shown.color.to_srgba8();
-        let text = ui.fmt(format_args!(
+        let text = ui.intern_fmt(format_args!(
             "#{:02X}{:02X}{:02X}",
             bytes.r, bytes.g, bytes.b,
         ));
-        Panel::vstack()
+        let field = Panel::vstack()
             .id(id.with("hex-cell"))
             .gap(LABEL_GAP)
             .grid_cell(GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap()))
@@ -345,9 +353,10 @@ impl PanelRecord<'_> {
                     .style(&theme.hex)
                     .id(hex)
                     .size(SizeSpec::FILL_W)
-                    .show(ui);
-            });
-        ui.handle_events(hex, id, hex, take_hex);
+                    .show(ui)
+            })
+            .inner;
+        picker.handle_events(ui, &field, hex, take_hex);
     }
 
     fn value_cell(&self, ui: &mut Recorder, cell: ValueCell) {
@@ -359,9 +368,9 @@ impl PanelRecord<'_> {
         } = cell;
         // Keyed on the channel letter alone: an id that moved with the unit would drop the widget's
         // state.
-        let cell_id = self.id.with(&caption[..1]);
+        let cell_id = self.picker.id.with(&caption[..1]);
         let value = cell_id.with("value");
-        Panel::vstack()
+        let number = Panel::vstack()
             .id(cell_id)
             .gap(LABEL_GAP)
             .grid_cell(cell)
@@ -377,11 +386,12 @@ impl PanelRecord<'_> {
                     .style(&theme.value)
                     .id(value)
                     .size(SizeSpec::FILL_W)
-                    .show(ui);
-            });
-        ui.handle_events(
-            value,
-            self.id,
+                    .show(ui)
+            })
+            .inner;
+        self.picker.handle_events(
+            ui,
+            &number,
             channel,
             |&mut channel, state: &mut PickerState, edit: &Edit<i64>, ctx| {
                 state.update(PickerInput::Channel(channel, *edit), ctx.events);
@@ -390,7 +400,7 @@ impl PanelRecord<'_> {
     }
 
     fn model_switch(&self, ui: &mut Recorder) {
-        let id = self.id;
+        let id = self.picker.id;
         let switch = RadioGroup::new(&self.shown.coords.model())
             .axis(Axis::X)
             .id(id.with("models"))
@@ -401,13 +411,13 @@ impl PanelRecord<'_> {
                     options.option(choice).label(model_label(choice)).show(ui);
                 }
             });
-        self.take(ui, switch.id, PickerInput::Model);
+        self.take(ui, &switch, PickerInput::Model);
     }
 
     /// The preset or history row. Clicking a swatch picks it outright, its opacity too where the
     /// panel edits one.
     fn swatch_row(&self, ui: &mut Recorder, body: &PickerBody<'_>, state: &mut PickerState) {
-        let id = self.id;
+        let id = self.picker.id;
         let colors: &[RgbaF32] = match body.swatches {
             SwatchRow::None => return,
             SwatchRow::History => state.history.colors(),
@@ -428,9 +438,9 @@ impl PanelRecord<'_> {
                         color: *color,
                         alpha_on: body.alpha_on,
                     };
-                    ui.handle(
+                    self.picker.handle(
+                        ui,
                         On::Input(swatch),
-                        id,
                         picked,
                         |picked, state: &mut PickerState, input, ctx| {
                             if let WidgetInput::Click(PointerButton::Left, _) = input {
@@ -446,12 +456,12 @@ impl PanelRecord<'_> {
     fn take<V: Copy + 'static>(
         &self,
         ui: &mut Recorder,
-        part: WidgetId,
+        part: &Response<V>,
         case: fn(V) -> PickerInput,
     ) {
-        ui.handle_events(
+        self.picker.handle_events(
+            ui,
             part,
-            self.id,
             case,
             |case, state: &mut PickerState, event: &V, ctx| {
                 state.update(case(*event), ctx.events);
@@ -462,7 +472,7 @@ impl PanelRecord<'_> {
     /// Have the picker note how its `part` is moved, ahead of the part itself: its handler goes in
     /// before the part's own.
     fn watch_hand(&self, ui: &mut Recorder, part: WidgetId) {
-        ui.handle(On::Input(part), self.id, part, note_hand);
+        self.picker.handle(ui, On::Input(part), part, note_hand);
     }
 }
 

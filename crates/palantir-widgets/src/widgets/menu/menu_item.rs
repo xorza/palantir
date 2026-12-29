@@ -1,11 +1,16 @@
 //! One activatable row inside a menu.
 
+use std::convert::Infallible;
+
+use crate::widgets::domain;
 use crate::widgets::text::Text;
-use palantir_core::parts::domain;
-use palantir_core::widget::{Activation, ConfigureDefaults, Recorder, Selection, Widget};
+use crate::widgets::tick;
+use palantir_core::widget::{
+    Activation, ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
+};
 use palantir_core::{
-    Configure, HAlign, Justify, LineCap, LineJoin, MenuItemTheme, Response, Sense, Shape, Shortcut,
-    Stroke, TextInput, TextStyleOverrides, VAlign,
+    Configure, HAlign, Justify, MenuItemTheme, OpenEdit, Response, Sense, Shortcut, TextInput,
+    TextStyleOverrides, VAlign, WidgetId,
 };
 
 /// One row inside a [`Menu`](crate::Menu): a check-mark gutter and the label left, an optional
@@ -102,10 +107,10 @@ impl<'a> MenuItem<'a> {
         let shortcut_text = item.shortcut;
         let gap = item.gap;
         let check_gap = item.check_gap;
-        let check_side = item.check_side();
+        let check_side = domain::length_at_least(item.check_size, 1.0);
         let ticked = self.checked || self.selection == Selection::Selected;
-        let check = ticked.then(|| item.check_polyline());
-        let check_width = domain::length_at_least(item.check_width, 0.0);
+        let check = ticked.then_some(item.check_points);
+        let check_width = item.check_width;
         let plan = item.plan(&response, self.selection, theme.text);
         let look = self.widget.wear(ui, plan);
         let text_style = look.text;
@@ -123,11 +128,12 @@ impl<'a> MenuItem<'a> {
             MenuShortcut::None => None,
             MenuShortcut::Hint(shortcut) => Some(shortcut),
             MenuShortcut::Activate(shortcut) => {
-                ui.click_on(shortcut, id);
+                let struck = On::Shortcut(shortcut, OpenEdit::Commit);
+                response.handle(ui, struck, id, click_by_chord);
                 Some(shortcut)
             }
         };
-        let shortcut_label = shortcut.map(|s| ui.fmt(format_args!("{s}")));
+        let shortcut_label = shortcut.map(|s| ui.intern_fmt(format_args!("{s}")));
 
         let body = |ui: &mut Recorder| {
             Widget::hstack()
@@ -140,12 +146,7 @@ impl<'a> MenuItem<'a> {
                         .size((check_side, check_side))
                         .record(ui, None, |ui| {
                             if let Some(points) = check {
-                                ui.add_shape(
-                                    Shape::polyline(&points),
-                                    Stroke::new(text_style.color, check_width)
-                                        .with_cap(LineCap::Round)
-                                        .with_join(LineJoin::Round),
-                                );
+                                tick::paint(ui, points, check_side, check_width, text_style.color);
                             }
                         });
                     Text::new(label)
@@ -173,6 +174,16 @@ impl<'a> MenuItem<'a> {
 
         response.closes_overlay(ui)
     }
+}
+
+/// Click the row `id`, whose chord was struck.
+fn click_by_chord(
+    id: &mut WidgetId,
+    (): &mut (),
+    _: WidgetInput<'_>,
+    ctx: &mut HandlerCtx<'_, Infallible>,
+) {
+    ctx.commands.click(*id);
 }
 
 impl Configure for MenuItem<'_> {

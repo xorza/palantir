@@ -16,7 +16,7 @@ use crate::ui::end_event::EndEvent;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::routing::came::Came;
-use crate::ui::routing::route::{EventSource, KeyMatch, On, OpenEdit, Taker, WidgetEdge};
+use crate::ui::routing::route::{Awaited, EventSource, KeyMatch, OpenEdit, Taker, WidgetEdge};
 use crate::ui::routing::to_action::{EventToAction, ToAction};
 use crate::ui::value_event::ValueEvent;
 use crate::ui::window::Window;
@@ -71,7 +71,7 @@ impl<E> Response<E> {
         edge: WidgetEdge,
         row: impl Fn(Came<'_>) -> A + 'static,
     ) -> Self {
-        ui.row(On::Edge(self.id, edge), move |came, _| Some(row(came)));
+        ui.row(Awaited::Edge(self.id, edge), move |came, _| Some(row(came)));
         self
     }
 
@@ -81,7 +81,7 @@ impl<E> Response<E> {
     where
         E: 'static,
     {
-        let events = On::Event(EventSource::of::<E>(self.id));
+        let events = Awaited::Event(EventSource::of::<E>(self.id));
         ui.row(events, move |came, window| map(came.event(), window));
         self
     }
@@ -227,13 +227,13 @@ impl<E: EndEvent> Response<E> {
 /// focus takes: a focused button keeps its Enter.
 impl<A: 'static> Ui<A> {
     /// Have `row` take what `on` waits for, heard where the record stands.
-    fn row(&mut self, on: On, row: impl Fn(Came<'_>, &Window) -> Option<A> + 'static) {
+    fn row(&mut self, on: Awaited, row: impl Fn(Came<'_>, &Window) -> Option<A> + 'static) {
         let slot = self.rows.push(row);
         self.recorder.route(on, Taker::Row(slot));
     }
 
     fn key_row(&mut self, on: KeyMatch, map: impl ToAction<KeyPress, A>) {
-        self.row(On::Key(on), move |came, _| Some(map(came.key())));
+        self.row(Awaited::Key(on), move |came, _| Some(map(came.key())));
     }
 
     /// `shortcut` was pressed, its modifiers exactly, OS repeats among them. The open edit hands
@@ -261,7 +261,7 @@ impl<A: 'static> Ui<A> {
     /// `key` came up, or was held as the window lost the keyboard. Not routed: a fact of the
     /// keyboard.
     pub fn on_key_release(&mut self, key: Key, map: impl ToAction<(), A>) {
-        self.row(On::KeyUp(key), move |_, _| Some(map(())));
+        self.row(Awaited::KeyUp(key), move |_, _| Some(map(())));
     }
 
     /// Every press that comes, whoever it is for, but one an overlay cuts off from the layer this
@@ -273,7 +273,9 @@ impl<A: 'static> Ui<A> {
     /// The pointer events of `wake`, wherever they land, but one an overlay cuts off from the layer
     /// this is recorded in. A frame's moves come as one, the last.
     pub fn on_pointer(&mut self, wake: PointerWake, map: impl ToAction<PointerEvent, A>) {
-        self.row(On::Pointer(wake), move |came, _| Some(map(came.pointer())));
+        self.row(Awaited::Pointer(wake), move |came, _| {
+            Some(map(came.pointer()))
+        });
     }
 
     /// The person asked to close this window, or to quit the app, as the end of the session does,
@@ -282,6 +284,6 @@ impl<A: 'static> Ui<A> {
     /// what is typed in it first. As iced's `exit_on_close_request(false)` with `close_requests`
     /// ([docs](https://docs.rs/iced/latest/iced/window/fn.close_requests.html)).
     pub fn on_close_request(&mut self, map: impl ToAction<(), A>) {
-        self.row(On::CloseRequest, move |_, _| Some(map(())));
+        self.row(Awaited::CloseRequest, move |_, _| Some(map(())));
     }
 }

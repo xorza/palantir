@@ -5,15 +5,17 @@ use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::widgets::material_box::MaterialBox;
+use crate::widgets::popup;
 use crate::widgets::text::Text;
-use palantir_core::parts::{KeyMatch, MaterialBox, On};
+use crate::widgets::valid;
 use palantir_core::widget::{
-    Barrier, ConfigureDefaults, HandlerCtx, OverlayScope, OverlaySpec, Recorder, Widget,
+    Barrier, ConfigureDefaults, HandlerCtx, On, OverlayScope, OverlaySpec, Recorder, Widget,
     WidgetInput,
 };
 use palantir_core::{
-    Anchor, Chrome, Configure, Key, Layer, PointerButton, PointerEvent, PointerWake, Recording,
-    Response, Sense, Shortcut, TextInput, TextWrap, TooltipTheme, WidgetId,
+    Anchor, Chrome, Configure, Key, Layer, PointerEvent, PointerWake, Recording, Response, Sense,
+    Shortcut, TextInput, TextWrap, TooltipTheme, WidgetId,
 };
 
 /// Per-trigger state; times are Ui-time, immune to the `MAX_ANIMATION_DT` clamp on idle wakes.
@@ -34,8 +36,10 @@ enum TooltipState {
 
 /// The last tooltip of the app, on show or gone, which lets the next one skip its delay. A visible
 /// bubble asks for no frame, so the time counts from the frame that hides it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum LastTooltip {
+    #[default]
+    None,
     /// The one on `trigger`, as long as the last pass recorded its bubble: a trigger that left the
     /// tree, or lost its tooltip, shows none.
     Shown {
@@ -49,9 +53,11 @@ impl LastTooltip {
     /// Whether a tooltip reached at `now` shows at once, within `warmup` of the last.
     fn warms(ui: &Recorder, now: Duration, warmup: Duration) -> bool {
         match ui.singleton::<Self>() {
-            None => false,
+            None | Some(Self::None) => false,
             Some(&Self::HiddenAt(at)) => now.saturating_sub(at) < warmup,
-            Some(&Self::Shown { bubble, .. }) => !warmup.is_zero() && ui.cascade().contains(bubble),
+            Some(&Self::Shown { bubble, .. }) => {
+                !warmup.is_zero() && ui.layout_rect(bubble).is_some()
+            }
         }
     }
 }
@@ -132,7 +138,7 @@ impl<'a> Tooltip<'a> {
             material: theme.material.as_ref(),
         }
         .unless(self.chrome.as_ref());
-        panel.validate();
+        panel.assert_valid();
         let delay = self.delay.unwrap_or(theme.delay);
         let warmup = theme.warmup;
         let gap = theme.gap;
@@ -148,9 +154,9 @@ impl<'a> Tooltip<'a> {
         let active_trigger = attached && pointer_over;
         // A drag that leaves the trigger and comes back shows nothing over the value it drags.
         let held = attached
-            && PointerButton::ALL
+            && [self.trigger.left, self.trigger.right, self.trigger.middle]
                 .iter()
-                .any(|&button| self.trigger.button(button).is_held());
+                .any(|press| press.is_held());
 
         let now = ui.now();
 
@@ -161,13 +167,10 @@ impl<'a> Tooltip<'a> {
             .copied()
             .unwrap_or_default();
         if active_trigger {
-            ui.handle(On::Pointer(PointerWake::BUTTONS), trigger_id, (), dismiss);
-            ui.handle(
-                On::Key(KeyMatch::Overheard(Shortcut::key(Key::Escape))),
-                trigger_id,
-                (),
-                dismiss,
-            );
+            let escape = On::Overheard(Shortcut::key(Key::Escape));
+            self.trigger
+                .handle(ui, On::Pointer(PointerWake::BUTTONS), (), dismiss)
+                .handle(ui, escape, (), dismiss);
         }
         let state = if held {
             TooltipState::Dismissed
@@ -195,8 +198,8 @@ impl<'a> Tooltip<'a> {
         };
         let visible = state == TooltipState::Visible;
 
-        if visible {
-            ui.hold_anchor(trigger_id, trigger_rect);
+        if visible && ui.rect(trigger_id) == trigger_rect {
+            popup::track_anchor(ui, trigger_id);
         }
         if visible && let Some(trigger_rect) = trigger_rect {
             let anchor = Anchor::below(trigger_rect).with_gap(gap);
@@ -217,13 +220,15 @@ impl<'a> Tooltip<'a> {
             let scope = OverlayScope::claim(ui, spec, &mut bubble);
             if prev != TooltipState::Visible {
                 let bubble = bubble.resolve(ui);
-                ui.set_singleton(LastTooltip::Shown {
-                    trigger: trigger_id,
-                    bubble,
+                ui.with_singleton::<LastTooltip, _>(|_, last| {
+                    *last = LastTooltip::Shown {
+                        trigger: trigger_id,
+                        bubble,
+                    };
                 });
             }
             let _ = scope.record(ui, |ui| {
-                bubble.record_box(ui, panel, |ui| {
+                bubble.record_material(ui, Some(panel.chrome), panel.material, |ui| {
                     Text::new(label)
                         .style(&text)
                         .text_wrap(TextWrap::Wrap)
@@ -235,10 +240,11 @@ impl<'a> Tooltip<'a> {
         // Its state is `Dismissed` already where a press or Escape hid it.
         if !visible && prev != TooltipState::Idle {
             // A neighbor that showed first this frame keeps its claim.
-            if matches!(ui.singleton(), Some(&LastTooltip::Shown { trigger, .. }) if trigger == trigger_id)
-            {
-                ui.set_singleton(LastTooltip::HiddenAt(now));
-            }
+            ui.with_singleton::<LastTooltip, _>(|_, last| {
+                if matches!(last, LastTooltip::Shown { trigger, .. } if *trigger == trigger_id) {
+                    *last = LastTooltip::HiddenAt(now);
+                }
+            });
         }
         if state != prev {
             ui.with_state::<TooltipState, _>(trigger_id, |_, s| *s = state);
@@ -277,8 +283,8 @@ impl Tooltip<'_> {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
+        valid::chrome(&chrome);
         self.chrome = Some(chrome);
         self
     }

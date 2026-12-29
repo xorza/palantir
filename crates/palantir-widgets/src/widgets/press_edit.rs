@@ -2,8 +2,8 @@
 
 use glam::Vec2;
 
+use crate::widgets::domain::vec2;
 use crate::widgets::edit::Edit;
-use palantir_core::parts::vec2;
 use palantir_core::widget::{HandlerCtx, WidgetInput};
 use palantir_core::{KeyPress, PointerButton, WidgetId, Window};
 
@@ -72,7 +72,8 @@ impl<P: PointedValue> PressEdit<P> {
         ctx: &mut HandlerCtx<'_, Edit<P::Value>>,
     ) {
         let window = ctx.window;
-        if input.ends() && window.is_disabled(self.id) {
+        // A disabled widget gets what ends a gesture alone.
+        if window.response_for(self.id).disabled {
             *held = None;
             return;
         }

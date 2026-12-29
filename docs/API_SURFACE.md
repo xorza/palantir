@@ -193,7 +193,7 @@ Block
     struct Block: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn show(self, ui: &mut Recorder) -> Response
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
 
 Border
     struct Border: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -260,8 +260,10 @@ Chrome
     struct Chrome: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Border>, From<Brush>, From<Gradient>, From<Paint>, From<RgbaF32>, From<Shadow>, From<SrgbaU8>, Lerp, PartialEq, Serialize
         pub corners: Corners
         pub paint: Paint
+        pub const fn validate(&self) -> Result<(), PaintError>
         pub const NONE: Self
         pub const fn is_noop(&self) -> bool
+        pub fn content_inset(&self, padding: Spacing) -> Spacing
         pub fn new(paint: impl Into<Paint>) -> Self
         pub fn rounded(paint: impl Into<Paint>, corners: impl Into<Corners>) -> Self
         pub fn with_corners(self, corners: impl Into<Corners>) -> Self
@@ -1130,7 +1132,7 @@ Grid
         pub fn new() -> Self
         pub const fn rows(self, rows: &'a [Track]) -> Self
         pub const fn cols(self, cols: &'a [Track]) -> Self
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
 
 GridCell
@@ -1294,6 +1296,7 @@ Image
         pub fn from_png(bytes: &[u8]) -> Result<Self>  [features: png]
         pub fn write_png(&self, out: impl Write) -> Result<()>  [features: png]
         pub fn fill_with(&mut self, texel: impl FnMut(UVec2) -> SrgbaU8)
+        pub fn fill_color_plane(&mut self, model: ColorModel, hue: f32)
         pub fn row_mut(&mut self, row: u32) -> &mut [SrgbaU8]
         pub fn repeat_row(&mut self, row: u32)
         pub fn fitted(&self, max_side: NonZeroU32) -> Self
@@ -1325,6 +1328,7 @@ ImagePaint
         pub fn new(handle: ImageHandle) -> Self
         pub const fn fit(self, fit: Fit) -> Self
         pub const fn tile(self, offset: Vec2, scale: Vec2) -> Self
+        pub const fn tile_size(self, size: Vec2) -> Self
         pub const fn min_filter(self, min_filter: ImageFilter) -> Self
         pub const fn mag_filter(self, mag_filter: ImageFilter) -> Self
         pub const fn downsample(self, downsample: ImageDownsample) -> Self
@@ -1598,6 +1602,7 @@ Material
         pub const fn with_min_luminance(self, luminance: f32) -> Self
         pub fn with_min_luminance_for(self, ink: RgbaF32, fill: RgbaF32) -> Self
         pub const fn at_rest(self) -> Self
+        pub const fn validate(&self) -> Result<(), PaintError>
         impl From<Material> for MaterialPaint
         impl PaintedBy<Material> for CircleShape
         impl PaintedBy<Material> for RectShape
@@ -1630,7 +1635,7 @@ Menu
         pub fn close(commands: &mut UiCommands, trigger: WidgetId)
         pub fn is_open(window: &Window, trigger: WidgetId) -> bool
         pub fn style(self, s: impl Into<Option<&'a MenuTheme>>) -> Self
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
         pub const fn landing(self, landing: MenuLanding) -> Self
 
 MenuBar
@@ -1738,8 +1743,8 @@ Modal
     struct Modal<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a ModalTheme>>) -> Self
-        pub const fn chrome(self, chrome: Chrome) -> Self
-        pub const fn scrim(self, scrim: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
+        pub fn scrim(self, scrim: Chrome) -> Self
         pub const fn click_outside(self, click_outside: ClickOutside) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 
@@ -1880,6 +1885,21 @@ PaintCurve
         pub const fn new(curve: fn(f32) -> f32) -> Self
         pub fn apply(self, phase: f32) -> f32
 
+PaintError
+    enum PaintError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
+        Corners
+        Color
+        GradientCenter
+        GradientRadius
+        GradientAngle
+        BorderWidth
+        ShadowOffset
+        ShadowBlur
+        ShadowSpread
+        BackdropBlur
+        Luminance
+        EffectParams
+
 PaintRepeat
     enum PaintRepeat: Clone, Copy, Debug, Eq, PartialEq
         Once { started_at: Duration }
@@ -1924,7 +1944,7 @@ Panel
         pub fn wrap_stack(axis: Axis) -> Self
         pub fn zstack() -> Self
         pub fn canvas() -> Self
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
 
 ParamMismatch
     enum ParamMismatch: Clone, Debug, Display, Eq, PartialEq
@@ -2074,7 +2094,7 @@ Popup
     struct Popup<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
         pub fn beside<E>(self, target: &Response<E>, anchor: impl FnOnce(Rect) -> Anchor) -> Self
@@ -2091,7 +2111,7 @@ PopupTrigger
     struct PopupTrigger<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn on<E>(trigger: &Response<E>) -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
         pub fn popup_id(trigger: WidgetId) -> WidgetId
         pub fn open(commands: &mut UiCommands, trigger: WidgetId)
@@ -2309,8 +2329,14 @@ Response
         impl Response
             pub const fn idle(id: WidgetId) -> Self
         impl<E> Response<E>
+            pub const fn making<M>(self) -> Response<M>
             pub const fn hovered(&self) -> bool
             pub const fn is_pressed(&self) -> bool
+        impl<E: 'static> Response<E>
+            pub fn handle<P: 'static, S: Default + 'static>(self, ui: &mut Recorder, on: On, props: P, handler: Handler<P, S, E>) -> Self
+            pub fn handle_events<P: 'static, S: Default + 'static, V: 'static>(self, ui: &mut Recorder, part: &Response<V>, props: P, handler: EventHandler<P, S, V, E>) -> Self
+            pub fn pass_events(self, ui: &mut Recorder, part: &Self) -> Self
+        impl<E> Response<E>
             pub fn on_click<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<Click, A>) -> Self
             pub fn on_double_click<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<Click, A>) -> Self
             pub fn on_right_click<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<Click, A>) -> Self
@@ -2346,6 +2372,7 @@ RgbaF32
         pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self
         pub const fn srgb(r: f32, g: f32, b: f32) -> Self
         pub const fn srgba(r: f32, g: f32, b: f32, a: f32) -> Self
+        pub const fn over(self, under: Self) -> Self
         pub const fn luminance(self) -> f32
         pub const fn contrast_ratio(self, other: Self) -> f32
         pub const fn with_alpha(self, a: f32) -> Self
@@ -2382,7 +2409,7 @@ Scroll
         pub fn content_margin(self, m: impl Into<Spacing>) -> Self
         pub fn zoom_config(self, config: ZoomConfig) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
         pub fn offset(window: &Window, id: WidgetId) -> Vec2
         pub fn set_offset(commands: &mut UiCommands, id: WidgetId, offset: Vec2)
         pub fn pan_by(commands: &mut UiCommands, id: WidgetId, delta: Vec2)
@@ -2963,6 +2990,11 @@ Text
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub fn show(self, ui: &mut Recorder) -> Response
 
+TextAffinity
+    enum TextAffinity: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+        Upstream
+        Downstream
+
 TextEdit
     struct TextEdit<'a>: Configure, ConfigureDefaults (blanket), Debug
         pub fn new(value: impl Into<TextInput<'a>>) -> Self
@@ -3013,13 +3045,23 @@ TextInput
         Borrowed(&'a str)
         Owned(String)
         Interned(InternedStr)
+        pub const fn is_empty(&self) -> bool
         impl<'a, T: AsRef<str> + ?Sized> From<&'a T> for TextInput<'a>
+
+TextPos
+    struct TextPos: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+        pub byte: usize
+        pub affinity: TextAffinity
+        pub const fn upstream(byte: usize) -> Self
+        pub const fn downstream(byte: usize) -> Self
 
 TextProbe
     struct TextProbe<'a>: Debug
         pub const fn size(&self) -> Size
-        pub fn caret_at(&self, byte_offset: usize) -> Caret
-        pub fn byte_at(&self, pos: Vec2) -> usize
+        pub fn caret(&self, pos: TextPos) -> Caret
+        pub fn hit(&self, point: Vec2) -> TextPos
+        pub fn row_range(&self, pos: TextPos) -> Range<TextPos>
+        pub fn is_rtl(&self, pos: TextPos) -> bool
         pub fn selection_rects(&self, range: Range<usize>, out: &mut Vec<Rect>)
 
 TextRun
@@ -3171,7 +3213,7 @@ Tooltip
         pub const fn delay(self, delay: Duration) -> Self
         pub const fn when_disabled(self, when_disabled: bool) -> Self
         pub fn show(self, ui: &mut Recorder) -> TooltipResponse
-        pub const fn chrome(self, chrome: Chrome) -> Self
+        pub fn chrome(self, chrome: Chrome) -> Self
         pub fn bubble_id(trigger: WidgetId) -> WidgetId
 
 TooltipResponse
@@ -3245,7 +3287,10 @@ UiCommands
         pub fn focus(&mut self, id: WidgetId)
         pub fn clear_focus(&mut self)
         pub fn focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
+        pub fn click(&mut self, id: WidgetId)
         pub fn commit_edit(&mut self)
+        pub fn type_into(&mut self, id: WidgetId, text: &str)
+        pub fn end_edit(&mut self, id: WidgetId, end: EditEnd)
         pub fn change_state<S: Default + 'static>(&mut self, id: WidgetId, change: impl FnOnce(&mut S) + 'static)
         pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
         pub fn close_window(&mut self, token: WindowToken)
@@ -3343,14 +3388,21 @@ Window
         pub fn geometry(&self) -> WindowGeometry
         pub fn gpu_pass_stats(&self) -> &GpuPassStats
         pub fn is_window_open(&self, token: WindowToken) -> bool
+        pub fn scroll_content(&self, id: WidgetId) -> Option<Size>
         pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
         pub fn singleton<S: 'static>(&self) -> Option<&S>
         pub fn rect(&self, id: WidgetId) -> Option<Rect>
         pub fn layout_rect(&self, id: WidgetId) -> Option<Rect>
         pub fn is_within(&self, id: WidgetId, ancestor: WidgetId) -> bool
+        pub fn is_shown(&self, id: WidgetId) -> bool
+        pub fn response_for(&self, id: WidgetId) -> Response
+        pub fn is_focus_lent(&self, id: WidgetId) -> bool
+        pub fn content_floor(&self, id: WidgetId) -> Option<Size>
+        pub fn probe_text<'a>(&'a self, run: TextRun<'a>) -> TextProbe<'a>
         pub const fn focused(&self) -> Option<WidgetId>
         pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
         pub const fn display(&self) -> Display
+        pub fn arranged_scale(&self) -> Option<f32>
         pub const fn record_frame_idx(&self) -> u64
         pub fn double_click_interval(&self) -> Duration
         pub const fn render_frame_idx(&self) -> u64
@@ -3582,6 +3634,9 @@ widget::EndEvent
     trait EndEvent: 'static
         fn ended(&self) -> Option<EditEnd>
 
+widget::EventHandler
+    type EventHandler<P, S, V, E> = fn(&mut P, &mut S, &V, &mut HandlerCtx<'_, E>)
+
 widget::Handler
     type Handler<P, S, E> = fn(&mut P, &mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>)
 
@@ -3601,9 +3656,20 @@ widget::LookPlan
     struct LookPlan: Debug
         pub fn new(look: &WidgetLook, pick: impl Hash, defaults: SlotDefaults, response: &Response, text: TextStyle) -> Self
 
+widget::On
+    enum On: Clone, Copy, Debug, Eq, PartialEq
+        Input(WidgetId)
+        FocusIn(WidgetId)
+        Shortcut(Shortcut, OpenEdit)
+        Within(KeyFilter, WidgetId)
+        Overheard(Shortcut)
+        Pointer(PointerWake)
+
 widget::OverlayScope
     struct OverlayScope: Debug
         pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self
+        pub fn is_cancelled(ui: &mut Recorder, owner: WidgetId) -> bool
+        pub const fn opened(&self) -> bool
         pub fn record<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 
 widget::OverlaySpec
@@ -3612,6 +3678,15 @@ widget::OverlaySpec
         pub anchor: Option<Anchor>
         pub barrier: Barrier
 
+widget::Place
+    type Place<P> = fn(&P, &mut PlacedChildren<'_>)
+
+widget::PlacedChildren
+    struct PlacedChildren<'a>: Debug
+        pub size: Size
+        pub content: Option<Size>
+        pub rects: &'a mut [Rect]
+
 widget::Recorder
     struct Recorder: Debug, Deref, Recording
         pub fn key_held(&mut self, key: Key) -> bool
@@ -3619,17 +3694,22 @@ widget::Recorder
         pub const fn request_repaint(&mut self)
         pub fn request_repaint_after(&mut self, after: Duration)
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>>
+        pub fn gpu_view(&mut self, paint: Rc<RefCell<dyn GpuPaint>>, content: ViewContent)
+        pub fn intern_fmt(&mut self, args: Arguments<'_>) -> InternedStr
         pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
         pub fn text(&self, text: InternedStr) -> &str
         pub fn response_for(&self, id: WidgetId) -> Response
         pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
+        pub fn tracked<P: 'static, T: Copy + PartialEq + 'static>(&mut self, props: P, read: fn(&P, &Window) -> T) -> T
         pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>)
         pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn drop_target(&self) -> Option<WidgetId>
         pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
-        pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
-        pub fn ime_preedit(&self) -> Option<ImePreedit<'_>>
+        pub const fn set_focus(&mut self, id: WidgetId)
+        pub fn request_ime_area(&mut self, id: WidgetId, caret: Rect)
+        pub fn ime_preedit(&self, id: WidgetId) -> Option<ImePreedit<'_>>
+        pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
         pub const fn pointer_pos(&mut self) -> Option<Vec2>
         pub const fn modifiers(&mut self) -> Modifiers
 
@@ -3638,11 +3718,22 @@ widget::Selection
         Unselected
         Selected
 
+widget::TexelSurface
+    struct TexelSurface<K>: Default
+        impl<K: PartialEq> TexelSurface<K>
+            pub fn fill(&mut self, ui: &Recorder, size: UVec2, key: K, fill: fn(&K, &mut Image)) -> &ImageHandle
+        impl<K: Debug> Debug for TexelSurface<K>
+
 widget::ValueEvent
     trait ValueEvent: 'static
         type Value
         fn changed(&self, id: WidgetId, window: &Window) -> Option<Self::Value>
         fn committed(&self, id: WidgetId, window: &Window) -> Option<Self::Value>
+
+widget::ViewContent
+    enum ViewContent: Clone, Copy, Debug, Eq, PartialEq
+        Changed
+        Unchanged
 
 widget::Widget
     struct Widget: Configure, ConfigureDefaults (blanket), Debug
@@ -3656,15 +3747,23 @@ widget::Widget
         pub fn zstack() -> Self
         pub fn canvas() -> Self
         pub fn grid() -> Self
+        pub fn scroll(axis: Axis) -> Self
+        pub fn scroll_layers(axes: BVec2) -> Self
+        pub fn placed() -> Self
         pub fn resolve(&mut self, ui: &mut Recorder) -> WidgetId
         pub fn response(&mut self, ui: &mut Recorder) -> Response
         pub fn respond<P: 'static, S: Default + 'static, E: 'static>(&mut self, ui: &mut Recorder, props: P, handler: Handler<P, S, E>) -> Response<E>
         pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response
         pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook
         pub fn record<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> R
+        pub fn record_material<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, material: Option<&Material>, body: impl FnOnce(&mut U) -> R) -> R
+        pub fn split_frame(&mut self, id: WidgetId) -> Self
+        pub fn split_body(&mut self, id: WidgetId) -> Self
+        pub const fn configured_as(self, from: Self) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn authored(&self) -> Authored<'_>
         pub fn grid_tracks(&mut self, ui: &mut Recorder, rows: &[Track], cols: &[Track])
+        pub fn place_by<P: Pod>(&mut self, ui: &mut Recorder, viewport: Option<WidgetId>, props: P, place: Place<P>)
         impl Configure for &mut Widget
 
 widget::WidgetInput
@@ -3706,6 +3805,9 @@ widget::domain::is_extent
 widget::domain::is_factor
     const fn is_factor(v: f32) -> bool
 
+widget::domain::is_font_length
+    const fn is_font_length(v: f32) -> bool
+
 widget::domain::is_fraction
     const fn is_fraction(v: f32) -> bool
 
@@ -3729,6 +3831,9 @@ widget::domain::is_positive
 
 widget::domain::is_refractive_index
     const fn is_refractive_index(n: f32) -> bool
+
+widget::is_hard_break
+    const fn is_hard_break(c: char) -> bool
 
 ```
 

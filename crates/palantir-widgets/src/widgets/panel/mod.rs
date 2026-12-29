@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{Axis, Chrome, Configure, InnerResponse, Recording};
 
@@ -91,8 +92,8 @@ impl Panel {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
+        valid::chrome(&chrome);
         self.chrome = Some(chrome);
         self
     }

@@ -6,6 +6,7 @@ use crate::text::font_weight::FontWeight;
 use crate::text::glyph_font::GlyphFont;
 use crate::text::run::TextRun;
 use crate::text::shaper::TextShaper;
+use crate::text::text_pos::TextPos;
 use crate::text::wrap::TextWrap;
 use glam::Vec2;
 
@@ -38,29 +39,29 @@ fn probing_a_run_maps_bytes_and_positions_both_ways() {
 
         for byte in 0..=5 {
             assert_eq!(
-                probe.caret_at(byte).x,
+                probe.caret(TextPos::downstream(byte)).x,
                 byte as f32 * EM,
                 "caret at byte {byte}",
             );
         }
 
         assert_eq!(
-            probe.byte_at(Vec2::new(3.0, 0.0)),
+            probe.hit(Vec2::new(3.0, 0.0)).byte,
             0,
             "left half of glyph 0"
         );
         assert_eq!(
-            probe.byte_at(Vec2::new(5.0, 0.0)),
+            probe.hit(Vec2::new(5.0, 0.0)).byte,
             1,
             "right half of glyph 0"
         );
         assert_eq!(
-            probe.byte_at(Vec2::new(3.0 * EM, 0.0)),
+            probe.hit(Vec2::new(3.0 * EM, 0.0)).byte,
             3,
             "exactly on a boundary"
         );
         assert_eq!(
-            probe.byte_at(Vec2::new(999.0, 0.0)),
+            probe.hit(Vec2::new(999.0, 0.0)).byte,
             5,
             "past the end clamps"
         );
@@ -158,7 +159,7 @@ fn an_unusable_face_probes_to_nothing() {
         let probe = shaper.layout(&run(size, line_height));
         assert_eq!(probe.size(), Size::ZERO, "{label} must measure nothing");
         assert_eq!(
-            probe.caret_at(3).x,
+            probe.caret(TextPos::downstream(3)).x,
             0.0,
             "{label} must put every caret at the origin",
         );

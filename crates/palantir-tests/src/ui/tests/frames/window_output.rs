@@ -162,10 +162,10 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
     );
 }
 
-/// IME is a level asked for each pass, like the cursor, by a caret in the asking widget's space,
-/// which the frame's own layout places: 10,20 in a widget 30 down is 10,50, and moves with it in the
-/// frame that moves it. A widget the frame does not record has it off; a non-offset caret panics
-/// where passed.
+/// IME is a level asked for each pass, like the cursor, by a caret in the space of the focused widget
+/// or of a part of it, which the frame's own layout places: 10,20 in a widget 30 down is 10,50, and
+/// moves with it in the frame that moves it. A widget the frame does not record, and one that does
+/// not hold the focus, have it off; a non-offset caret panics where passed.
 #[test]
 fn request_ime_is_a_per_pass_level() {
     use palantir_core::Rect;
@@ -180,9 +180,17 @@ fn request_ime_is_a_per_pass_level() {
             .id(id)
             .size(20.0)
             .margin((0.0, y, 0.0, 0.0))
-            .show(ui, |_| {});
+            .focusable(true)
+            .show(ui, |ui| {
+                Panel::zstack()
+                    .id(id.with("part"))
+                    .size(5.0)
+                    .margin((0.0, 7.0, 0.0, 0.0))
+                    .show(ui, |_| {});
+            });
     };
     let mut h = Harness::mono(SURFACE);
+    h.ui_mut().set_focus(a);
     h.frame(|ui| {
         assert_eq!(ui.ime_area(), None, "each pass starts with it off");
         ui.request_ime_area(a, caret);
@@ -205,14 +213,41 @@ fn request_ime_is_a_per_pass_level() {
     h.frame(|ui| ui.request_ime_area(a, caret));
     assert_eq!(h.ui().ime_area(), None, "the frame records no such widget");
 
-    // The host sees which widget composes.
-    for owner in [a, b] {
+    // The host sees which widget composes, a part of it standing for it, also a part new this frame;
+    // the asks of others change nothing, ahead of its own or after it.
+    let part = |id: WidgetId| id.with("part");
+    for (owner, by, y) in [
+        (a, a, 0.0),
+        (b, b, 0.0),
+        (b, part(b), 7.0),
+        (a, part(a), 7.0),
+    ] {
+        let other = if owner == a { b } else { a };
+        h.ui_mut().set_focus(owner);
+        for shown in [false, true] {
+            h.frame(|ui| {
+                ui.request_ime_area(part(other), caret);
+                record(ui, owner, 30.0);
+                ui.request_ime_area(by, caret);
+                if shown {
+                    ui.request_ime_area(other, caret);
+                    ui.request_ime_area(part(other), caret);
+                }
+                record(ui, other, 60.0);
+            });
+            let rect = down(30.0 + y).unwrap();
+            assert_eq!(
+                h.ui().placed_ime_area(),
+                Some(ImeArea { owner, rect }),
+                "{by:?}, others shown before: {shown}"
+            );
+        }
         h.frame(|ui| {
+            ui.request_ime_area(other, caret);
             record(ui, owner, 30.0);
-            ui.request_ime_area(owner, caret);
+            record(ui, other, 60.0);
         });
-        let rect = down(30.0).unwrap();
-        assert_eq!(h.ui().placed_ime_area(), Some(ImeArea { owner, rect }));
+        assert_eq!(h.ui().placed_ime_area(), None, "the focused one asks not");
     }
 
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {

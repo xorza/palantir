@@ -3,8 +3,7 @@
 use std::ops::Range;
 
 use crate::widgets::text_edit::unicode;
-use palantir_core::ImePreedit;
-use palantir_core::parts::{TextAffinity, TextPos};
+use palantir_core::{ImePreedit, TextAffinity, TextPos};
 
 /// What the input method is composing, copied out of `Ui` so the pass can show it while
 /// holding `&mut Recorder`, and the buffer shown with it.

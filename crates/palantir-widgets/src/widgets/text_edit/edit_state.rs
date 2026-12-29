@@ -5,7 +5,7 @@ use std::ops;
 
 use crate::widgets::text_edit::history::History;
 use crate::widgets::text_edit::unicode::floor_grapheme_boundary;
-use palantir_core::parts::TextPos;
+use palantir_core::TextPos;
 
 #[derive(Clone, Default, Debug)]
 #[doc(hidden)]
@@ -108,7 +108,7 @@ impl EditState {
 #[cfg(test)]
 mod tests {
     use crate::widgets::text_edit::edit_state::EditState;
-    use palantir_core::parts::TextPos;
+    use palantir_core::TextPos;
 
     /// A caret inside a grapheme cluster or code point moves to its start, past the end it clamps,
     /// and one that moved loses its side.

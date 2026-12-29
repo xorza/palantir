@@ -165,7 +165,8 @@ fn input_method(ui: &mut Ui, k: Kit, checks: &Checks) {
         .show(ui)
         .on_change(ui, |text| Action::Checks(ChecksAction::Type(text)));
     let composing = ui
-        .ime_preedit()
+        .focused()
+        .and_then(|field| ui.ime_preedit(field))
         .map_or_else(String::new, |preedit| preedit.text.to_owned());
     let line = fmt!(
         ui,

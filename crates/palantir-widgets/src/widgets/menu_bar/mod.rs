@@ -8,13 +8,13 @@ use glam::Vec2;
 
 use crate::widgets::menu::Menu;
 use crate::widgets::popup::Popup;
-use palantir_core::parts::{KeyMatch, On};
+use crate::widgets::popup::menu_landing::MenuLanding;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, OverlayScope, Selection, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, On, OverlayScope, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    Axis, Configure, InnerResponse, Key, MenuBarTheme, MenuLanding, MenuTheme, OpenEdit,
-    OverlayClose, PointerButton, PointerEvent, PointerWake, Recording, Sense, Shape, Shortcut,
+    Axis, Configure, InnerResponse, Key, MenuBarTheme, MenuTheme, OpenEdit, OverlayClose,
+    PointerButton, PointerEvent, PointerWake, Recording, Response, Sense, Shape, Shortcut,
     SizeSpec, TextInput, Theme, UiCommands, WidgetId, Window,
 };
 
@@ -58,6 +58,8 @@ struct MenuBarRow {
     /// Refilled each frame, so its buffer is reused.
     titles: Vec<WidgetId>,
     open: Option<OpenMenu>,
+    /// The title whose menu [`MenuBar::open`] asked for, until the bar records.
+    asked: Option<WidgetId>,
 }
 
 /// The bar's open menu.
@@ -65,7 +67,8 @@ struct MenuBarRow {
 struct OpenMenu {
     title: WidgetId,
     landing: MenuLanding,
-    /// Where the pointer was as it opened: until it moves, it switches to no other menu.
+    /// Where the pointer was in the title as it opened: until it moves, it switches to no other
+    /// menu.
     pointer: Option<Vec2>,
 }
 
@@ -80,12 +83,23 @@ impl MenuBarRow {
         self.open.is_some_and(|open| open.title == title)
     }
 
-    const fn open(&mut self, window: &Window, title: WidgetId, landing: MenuLanding) {
+    fn open(&mut self, window: &Window, title: WidgetId, landing: MenuLanding) {
         self.open = Some(OpenMenu {
             title,
             landing,
-            pointer: window.input().peek_pointer_pos(),
+            pointer: window.response_for(title).pointer_local,
         });
+    }
+
+    /// Open the menu asked for, over what `window` shows as the bar records. Gives the title the
+    /// focus goes along to.
+    fn open_asked(&mut self, window: &Window) -> Option<WidgetId> {
+        let next = self.asked.take()?;
+        let carries = self.open.is_some_and(|open| open.carries_focus(window));
+        if !self.is_at(next) {
+            self.open(window, next, MenuLanding::First);
+        }
+        (carries && window.rect(next).is_some()).then_some(next)
     }
 
     /// The title under `at`.
@@ -135,9 +149,9 @@ impl BarPart {
                 let focused = window.focused().filter(|focus| row.titles.contains(focus));
                 if let Some(title) = focused
                     && !row.is_at(title)
-                    && !window.input().is_disabled(title)
+                    && !window.response_for(title).disabled
                 {
-                    ctx.commands.acted_by_key();
+                    ctx.commands.focus(title);
                     row.open(window, title, landing);
                 }
             }
@@ -163,9 +177,9 @@ impl BarPart {
                 let Some(at) = row.titles.iter().position(|&id| id == title) else {
                     return;
                 };
-                let to = if press.key.same_key(Key::ArrowRight) {
+                let to = if press.key == Key::ArrowRight {
                     (at + 1) % len
-                } else if press.key.same_key(Key::ArrowLeft) {
+                } else if press.key == Key::ArrowLeft {
                     (at + len - 1) % len
                 } else {
                     return;
@@ -176,7 +190,7 @@ impl BarPart {
                 }
                 let to = row.titles[to];
                 if row.open.is_some_and(|open| open.carries_focus(window)) {
-                    ctx.commands.focus_by_key(to);
+                    ctx.commands.focus(to);
                 }
                 row.open(window, to, MenuLanding::First);
             }
@@ -194,8 +208,9 @@ impl BarPart {
                 let Some(open) = row.open else {
                     return;
                 };
+                let still = open.pointer == window.response_for(open.title).pointer_local;
                 // Nothing covers the barrier, as a dialog the menu opened does.
-                if open.pointer == Some(at) || window.input().hovered() != Some(barrier) {
+                if still || !window.response_for(barrier).pointer_over {
                     return;
                 }
                 let Some(over) = row
@@ -204,7 +219,7 @@ impl BarPart {
                 else {
                     return;
                 };
-                if open.carries_focus(window) || window.input().is_pressed(barrier) {
+                if open.carries_focus(window) || window.response_for(barrier).left.is_held() {
                     ctx.commands.focus(over);
                 }
                 row.open(window, over, MenuLanding::First);
@@ -245,8 +260,15 @@ impl<'a> MenuBar<'a> {
         ui: &mut U,
         body: impl FnOnce(&mut MenuBarMenus<'_, U>) -> R,
     ) -> InnerResponse<R> {
-        let bar = self.widget.resolve(ui.recorder());
-        let mut titles = ui.with_state::<MenuBarRow, _>(bar, |_, row| mem::take(&mut row.titles));
+        let response = self.widget.response(ui.recorder());
+        let bar = response.id;
+        let mut titles = ui.with_state::<MenuBarRow, _>(bar, |ui, row| {
+            let ui = ui.recorder();
+            if let Some(title) = row.open_asked(ui) {
+                ui.set_focus(title);
+            }
+            mem::take(&mut row.titles)
+        });
         titles.clear();
 
         let theme = Rc::clone(ui.recorder().theme());
@@ -261,17 +283,13 @@ impl<'a> MenuBar<'a> {
                 (Key::ArrowDown, MenuLanding::First),
                 (Key::ArrowUp, MenuLanding::Last),
             ] {
+                let struck = On::Shortcut(Shortcut::key(key), OpenEdit::Keep);
                 let opens = BarPart::Bar(landing);
-                ui.recorder().handle(
-                    On::Key(KeyMatch::Shortcut(Shortcut::key(key), OpenEdit::Keep)),
-                    bar,
-                    opens,
-                    BarPart::update,
-                );
+                response.handle(ui.recorder(), struck, opens, BarPart::update);
             }
             body(&mut MenuBarMenus {
                 ui,
-                bar,
+                bar: response,
                 theme: &theme,
                 style,
                 menu_style: self.menu_style,
@@ -294,7 +312,7 @@ impl<'a> MenuBar<'a> {
 #[derive(Debug)]
 pub struct MenuBarMenus<'u, U> {
     ui: &'u mut U,
-    bar: WidgetId,
+    bar: Response,
     theme: &'u Theme,
     style: &'u MenuBarTheme,
     menu_style: Option<&'u MenuTheme>,
@@ -310,22 +328,23 @@ impl<U: Recording> MenuBarMenus<'_, U> {
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let ui = &mut *self.ui;
-        let bar = self.bar;
+        let whole = self.bar;
+        let bar = whole.id;
         let label = ui.recorder().intern(label.into());
         let title = MenuBar::title_id(bar, ui.recorder().text(label));
         self.titles.push(title);
         let mut widget = Widget::leaf().id(title).sense(Sense::CLICK).focusable(true);
         let response = widget.activation_response(ui.recorder(), Activation::Button);
-        ui.recorder().handle(
+        whole.handle(
+            ui.recorder(),
             On::Input(title),
-            bar,
             BarPart::Title(title),
             BarPart::update,
         );
         let open = MenuBarRow::open_menu(ui.recorder(), bar).filter(|open| open.title == title);
         let menu = Menu::menu_id(title);
         // A modal opened after the menu closes it in this pass, so the title drops its open look too.
-        let looks_open = open.is_some() && !OverlayScope::cancelled(ui.recorder(), menu);
+        let looks_open = open.is_some() && !OverlayScope::is_cancelled(ui.recorder(), menu);
         let plan = self
             .style
             .title
@@ -349,22 +368,19 @@ impl<U: Recording> MenuBarMenus<'_, U> {
             .show_open(ui, |ui| {
                 let inner = body(ui);
                 // Taken from the menu's own layer, as the menu cuts the bar's off.
-                ui.recorder().handle(
+                whole.handle(
+                    ui.recorder(),
                     On::Pointer(PointerWake::MOVE),
-                    bar,
                     barrier,
                     BarPart::update,
                 );
                 inner
             })?;
         let ui = ui.recorder();
-        ui.handle(On::Input(menu), bar, BarPart::Menu(title), BarPart::update);
-        ui.handle(
-            On::Input(Popup::barrier_id(menu)),
-            bar,
-            barrier,
-            BarPart::update,
-        );
+        let on_barrier = On::Input(Popup::barrier_id(menu));
+        whole
+            .handle(ui, On::Input(menu), BarPart::Menu(title), BarPart::update)
+            .handle(ui, on_barrier, barrier, BarPart::update);
         Some(shown)
     }
 }
@@ -375,25 +391,19 @@ impl MenuBar<'static> {
     /// does not show opens nothing.
     pub fn open(commands: &mut UiCommands, bar: WidgetId, label: &str) {
         let next = Self::title_id(bar, label);
-        commands.change_state_in::<MenuBarRow>(bar, move |row, window, commands| {
-            let carries = row.open.is_some_and(|open| open.carries_focus(window));
-            if carries && window.rect(next).is_some() {
-                commands.focus(next);
-            }
-            if !row.is_at(next) {
-                row.open(window, next, MenuLanding::First);
-            }
-        });
+        commands.change_state::<MenuBarRow>(bar, move |row| row.asked = Some(next));
     }
 
     /// Close the open menu of the bar `bar`.
     pub fn close(commands: &mut UiCommands, bar: WidgetId) {
-        commands.change_state::<MenuBarRow>(bar, |row| row.open = None);
+        commands.change_state::<MenuBarRow>(bar, |row| (row.open, row.asked) = (None, None));
     }
 
     /// Whether the bar `bar` has a menu open. Allocates no row.
     pub fn is_open(window: &Window, bar: WidgetId) -> bool {
-        MenuBarRow::open_menu(window, bar).is_some()
+        window
+            .state::<MenuBarRow>(bar)
+            .is_some_and(|row| row.open.is_some() || row.asked.is_some())
     }
 
     /// The title of the bar `bar`'s menu reading `label`. Keyed by its text, so a menu added or

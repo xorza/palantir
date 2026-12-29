@@ -77,8 +77,8 @@ impl sealed::DrawWith<RgbaF32> for TextShape<'_> {
     /// line height are each a [length](crate::widget::domain::is_length).
     #[track_caller]
     fn prepare(&self, color: RgbaF32) -> RgbaF32 {
-        color.validate();
-        self.font.validate();
+        color.assert_valid();
+        self.font.assert_valid();
         color
     }
 

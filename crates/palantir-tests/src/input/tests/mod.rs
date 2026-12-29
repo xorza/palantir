@@ -14,15 +14,13 @@ mod wake;
 
 use glam::UVec2;
 
-use palantir_core::suite_internals::{Heard, listen};
-use palantir_core::{Configure, KeyFilter, Layer, Recording, Ui, WidgetId};
+use palantir_core::suite_internals::{Heard, claim_layer, listen};
+use palantir_core::{Configure, Layer, Recording, Ui, WidgetId};
 use palantir_widgets::{Button, Panel};
 
-/// `widget` as an overlay's claim on its layer, as `OverlayScope::claim` stamps a root: a
-/// scope taking every key, which cuts the planes below off.
+/// `widget` as an overlay's claim on its layer.
 fn claiming<W: Configure>(mut widget: W) -> W {
-    let claim = widget.configure().input_scope(KeyFilter::ALL);
-    claim.node.flags.set_blocks_below(true);
+    claim_layer(widget.configure());
     widget
 }
 

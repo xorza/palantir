@@ -336,7 +336,7 @@ fn content_margin_does_not_shift_content_that_fits() {
     assert_eq!(
         h.ui()
             .scroll_content(WidgetId::from_hash("scroll").with("viewport")),
-        Size::new(80.0, 80.0),
+        Some(Size::new(80.0, 80.0)),
         "the margin stays out of the content size",
     );
 

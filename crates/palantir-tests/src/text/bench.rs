@@ -6,8 +6,8 @@ use palantir_core::internals::{
 };
 use palantir_core::parts::{ShapedText, TextShapeRequest, WidgetIdSet};
 use palantir_core::{
-    Align, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, TextRun, TextShaper, TextWrap,
-    VAlign, WidgetId,
+    Align, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, TextPos, TextRun, TextShaper,
+    TextWrap, VAlign, WidgetId,
 };
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::case_group::CaseGroup;
@@ -409,7 +409,7 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
             let mut rects = Vec::new();
             let mut frame = || {
                 let probe = shaper.layout(&run);
-                let caret = probe.caret_at(text.len());
+                let caret = probe.caret(TextPos::downstream(text.len()));
                 probe.selection_rects(start..text.len(), &mut rects);
                 (caret, rects.len())
             };
@@ -421,9 +421,9 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
         let text = document(LINES);
         let run = field(&text);
         let shaper = TextShaper::new();
-        let caret = shaper.layout(&run).caret_at(LAST);
+        let caret = shaper.layout(&run).caret(TextPos::downstream(LAST));
         let point = Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5);
-        let hit = || shaper.layout(&run).byte_at(point);
+        let hit = || shaper.layout(&run).hit(point).byte;
         assert_eq!(hit(), LAST);
         b.iter(hit);
     });
@@ -435,8 +435,10 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
             let mut rects = Vec::new();
             let mut step = || {
                 let probe = shaper.layout(&run);
-                let caret = probe.caret_at(text.len());
-                let hit = probe.byte_at(Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5));
+                let caret = probe.caret(TextPos::downstream(text.len()));
+                let hit = probe
+                    .hit(Vec2::new(caret.x, caret.y_top + caret.line_height * 0.5))
+                    .byte;
                 probe.selection_rects(0..text.len(), &mut rects);
                 (hit, rects.len())
             };
@@ -457,7 +459,9 @@ fn bench_probe(group: &mut CaseGroup<'_>) {
             write!(text, "{tick:08}").unwrap();
             tick = tick.wrapping_add(1);
             shaper.tick_frame();
-            shaper.layout(&field(&text)).caret_at(text.len())
+            shaper
+                .layout(&field(&text))
+                .caret(TextPos::downstream(text.len()))
         };
         let caret = edit();
         assert_eq!(

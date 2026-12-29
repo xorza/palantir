@@ -6,6 +6,10 @@
 //! The callback lives in the `Ui`'s [`GpuViews`](crate::gpu_paint::gpu_views::GpuViews)
 //! store; the backend looks it up by owner as it paints, and keeps the texture of a culled
 //! unchanged view by reading its retention roster from the whole store.
+//!
+//! **A view is its node's**, one to a node, so the call that records it takes no id. Refused: an id
+//! beside it, which may name another node than the one that draws, and the painter then finds no
+//! row.
 
 #![expect(
     clippy::disallowed_types,
@@ -14,11 +18,11 @@
 
 pub(crate) mod gpu_frame_ctx;
 pub(crate) mod gpu_init_ctx;
-pub(crate) mod gpu_paint_ref;
 pub(crate) mod gpu_views;
 
 use crate::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
 use crate::gpu_paint::gpu_init_ctx::GpuInitCtx;
+use std::fmt;
 
 /// Implemented by app code on its persistent renderer to draw raw `wgpu` content into a
 /// `GpuView`. `'static` because rendering happens after
@@ -37,4 +41,25 @@ pub trait GpuPaint: 'static {
 
     /// Renders into the off-screen target with your own pass(es) on `ctx.encoder`.
     fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>);
+}
+
+/// By name, so a widget that holds a renderer derives `Debug`.
+impl fmt::Debug for dyn GpuPaint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("GpuPaint")
+    }
+}
+
+#[doc(hidden)]
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::gpu_paint::GpuPaint;
+    use crate::gpu_paint::gpu_frame_ctx::GpuFrameCtx;
+
+    #[derive(Debug)]
+    pub struct NoopPaint;
+
+    impl GpuPaint for NoopPaint {
+        fn paint(&mut self, _ctx: &mut GpuFrameCtx<'_>) {}
+    }
 }

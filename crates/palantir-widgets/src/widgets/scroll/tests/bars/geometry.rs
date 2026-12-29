@@ -8,19 +8,19 @@ use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
+use crate::widgets::scroll::pan_axes::PanAxes;
+use crate::widgets::scroll::scrollbars_def::ScrollbarsDef;
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{ScrollAxes, ScrollbarsDef};
 use palantir_core::{Axis, Configure, Rect, Size, SizeSpec, Sizing, Spacing, WheelDelta, WidgetId};
 use palantir_host::Harness;
 
 fn vertical_def(offset: f32) -> ScrollbarsDef {
     ScrollbarsDef {
-        content: WidgetId::from_hash("geometry"),
         offset: Vec2::new(0.0, offset),
         zoom: 1.0,
-        axes: ScrollAxes::VERTICAL,
+        axes: PanAxes::VERTICAL,
         reserve: Spacing::ZERO,
         padding: Spacing::ZERO,
         bar_thickness: 8.0,
@@ -191,7 +191,7 @@ fn the_def_deflates_scales_and_skips_axes_it_does_not_pan() {
     // both: 278² / 1000 = 77.28 → 77.
     assert_eq!(def.thumb(Axis::X, outer, content), None);
     let both = ScrollbarsDef {
-        axes: ScrollAxes::BOTH,
+        axes: PanAxes::BOTH,
         ..def
     };
     let across = both
@@ -213,7 +213,7 @@ fn two_overlay_bars_leave_the_corner_between_them() {
     let content = Size::new(800.0, 800.0);
     let outer = Size::new(200.0, 200.0);
     let both = ScrollbarsDef {
-        axes: ScrollAxes::BOTH,
+        axes: PanAxes::BOTH,
         ..vertical_def(0.0)
     };
     let far = |edge| Spacing::new(0.0, 0.0, edge, edge);

@@ -3,11 +3,11 @@
 use std::rc::Rc;
 
 use crate::widgets::edit::Edit;
+use crate::widgets::tick;
+use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 use palantir_core::widget::{Recorder, Widget};
-use palantir_core::{
-    CheckboxTheme, Configure, LineCap, LineJoin, Response, Shape, Stroke, TextInput,
-};
+use palantir_core::{CheckboxTheme, Configure, Response, TextInput};
 
 /// Boolean toggle of a bool the app keeps. A click on the row or Space flips it, which
 /// [`on_change`](palantir_core::Response::on_change) hands over:
@@ -66,12 +66,9 @@ impl<'a> Checkbox<'a> {
         let on = self.on;
         self.row.show_flip(ui, face, on, |ui, _| {
             if on {
-                ui.add_shape(
-                    Shape::polyline(&slot.check_polyline()),
-                    Stroke::new(slot.toggle.indicator, slot.check_stroke())
-                        .with_cap(LineCap::Round)
-                        .with_join(LineJoin::Round),
-                );
+                let side = toggle_row::box_side(&slot.toggle);
+                let color = slot.toggle.indicator;
+                tick::paint(ui, slot.check_points, side, slot.check_width, color);
             }
         })
     }

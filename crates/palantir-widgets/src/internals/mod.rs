@@ -8,7 +8,6 @@ pub(crate) mod given;
 pub(crate) mod size_trio;
 
 pub use crate::internals::dock_fixture::DockFixture;
-pub use crate::widgets::color_field::fill;
 pub use crate::widgets::scroll::scroll_state::ScrollState;
 pub use crate::widgets::text_edit::edit_state::EditState;
 pub use crate::widgets::text_edit::field_state::TextEditState;

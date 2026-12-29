@@ -40,18 +40,6 @@ impl NodeFlags {
         | Self::ARROW_MASK
         | Self::BLOCKS_BELOW;
     pub(crate) const WIDTH: u32 = Self::ALL.bit_width();
-    /// What a node that takes over another's slot takes from it ([`Self::adopt`]): whether the
-    /// slot is disabled and whether it is a Tab stop.
-    const ADOPTED: u32 = Self::DISABLED | Self::NOT_TAB_STOP;
-    /// What such a node keeps of its own: how it senses, focuses, clips, scopes keys and moves
-    /// focus by arrows.
-    const OWN: u32 = Self::SENSE_MASK
-        | Self::CLIP_MASK
-        | Self::FOCUSABLE
-        | Self::SCOPE_MASK
-        | Self::ARROW_MASK
-        | Self::BLOCKS_BELOW;
-
     #[inline]
     pub(crate) const fn bits(self) -> u32 {
         self.bits
@@ -162,22 +150,12 @@ impl NodeFlags {
     }
 
     #[inline]
-    pub(crate) const fn adopt(&mut self, from: Self) {
-        self.bits = (self.bits & !Self::ADOPTED) | (from.bits & Self::ADOPTED);
-    }
-
-    #[inline]
     pub const fn set_key_filter(&mut self, f: KeyFilter) {
         self.bits = (self.bits & !Self::SCOPE_MASK)
             | (((f.bits() as u32) << Self::SCOPE_SHIFT) & Self::SCOPE_MASK);
     }
 }
 
-const _: () = assert!(
-    NodeFlags::ADOPTED & NodeFlags::OWN == 0
-        && NodeFlags::ADOPTED | NodeFlags::OWN == NodeFlags::ALL,
-    "every flag is adopted or kept, not both",
-);
 const _: () = assert!(
     (ClipMode::Rounded as u32) <= (NodeFlags::CLIP_MASK >> NodeFlags::CLIP_SHIFT),
     "ClipMode discriminant exceeds 2 bits",

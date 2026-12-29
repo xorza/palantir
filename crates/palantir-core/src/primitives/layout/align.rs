@@ -173,8 +173,7 @@ impl Align {
     /// alignment offset, `size` unchanged. `Auto`/`Stretch` collapse to start and overflow clamps
     /// the offset to zero, pinning oversized content to the leading edge. Callers read `.min` back
     /// as the bare offset, so glyphs, caret and selection wash shift together.
-    #[doc(hidden)]
-    pub fn place_in(self, outer: Rect, content: Size) -> Rect {
+    pub(crate) fn place_in(self, outer: Rect, content: Size) -> Rect {
         let dx = self.axis(Axis::X).offset_in(outer.size.w, content.w);
         let dy = self.axis(Axis::Y).offset_in(outer.size.h, content.h);
         Rect::new(

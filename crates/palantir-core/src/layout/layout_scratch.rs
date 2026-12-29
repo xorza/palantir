@@ -9,6 +9,7 @@ use crate::layout::drivers::stack::stack_scratch::StackScratch;
 use crate::layout::drivers::wrapstack::WrapScratch;
 use crate::layout::measure_cols::MeasureCols;
 use crate::layout::plane_layout::PlaneLayout;
+use crate::primitives::geometry::rect::Rect;
 use crate::scene::tree::Tree;
 use glam::Vec2;
 use std::ops::Range;
@@ -55,6 +56,9 @@ pub struct LayoutScratch {
     pub(super) local: Vec<Vec2>,
     /// Inner-box origins of the nodes a translated replay is inside, innermost last. Drained by every replay.
     pub(super) replay_origins: Vec<ReplayOrigin>,
+    /// The rects of the children of the placed widgets being arranged, the innermost's last; drained
+    /// as each ends.
+    pub(super) placed_rects: Vec<Rect>,
     /// Snapshot arena row of each node whose subtree measure was restored from the cache this frame. `None` makes arrange run the drivers.
     pub(super) arrange_src: Vec<Option<NonMaxU32>>,
     /// Whether this frame rebuilds the measure snapshot rather than reusing the previous one. Decided at the top of [`LayoutEngine::run`](crate::layout::engine::LayoutEngine::run).
@@ -76,7 +80,10 @@ impl LayoutScratch {
             arrange_src,
             local,
             replay_origins: _,
+            // Emptied here too: a `Place` that panicked left its rects.
+            placed_rects,
         } = self;
+        placed_rects.clear();
         measure.resize_for(n);
         arrange_src.clear();
         arrange_src.resize(n, None);
@@ -182,6 +189,7 @@ pub(crate) mod suite_internals {
                 measure,
                 local,
                 replay_origins,
+                placed_rects,
                 arrange_src,
                 cache_rebuild: _,
             } = self;
@@ -191,6 +199,7 @@ pub(crate) mod suite_internals {
                 + measure.scratch_bytes()
                 + heap::vec_bytes(local)
                 + heap::vec_bytes(replay_origins)
+                + heap::vec_bytes(placed_rects)
                 + heap::vec_bytes(arrange_src)
         }
     }

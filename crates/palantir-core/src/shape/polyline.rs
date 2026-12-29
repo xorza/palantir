@@ -45,7 +45,7 @@ impl<'a> PolylineShape<'a> {
     /// Panics unless every component of `rect` is an [offset](crate::widget::domain::is_offset).
     #[track_caller]
     pub const fn at(mut self, rect: Rect) -> Self {
-        rect.validate();
+        rect.assert_valid();
         self.placement.local_rect = Some(rect);
         self
     }
@@ -114,7 +114,7 @@ pub const COLOR_PRODUCT_RULE: &str =
 const fn check_colors(colors: &[RgbaF32]) {
     let mut i = 0;
     while i < colors.len() {
-        colors[i].validate();
+        colors[i].assert_valid();
         i += 1;
     }
 }
@@ -159,7 +159,7 @@ impl sealed::DrawWith<Stroke> for PolylineShape<'_> {
     /// times the stroke's color is a color.
     #[track_caller]
     fn prepare(&self, stroke: Stroke) -> Stroke {
-        stroke.validate();
+        stroke.assert_valid();
         assert!(stroke.ramp.is_none(), "a polyline draws no ramp");
         assert!(stroke.dash.is_none(), "a polyline draws no dash");
         match self.colors {

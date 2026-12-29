@@ -44,7 +44,7 @@ impl TriangleShape {
     /// Panics unless every component of `rect` is an [offset](crate::widget::domain::is_offset).
     #[track_caller]
     pub const fn at(mut self, rect: Rect) -> Self {
-        rect.validate();
+        rect.assert_valid();
         self.geometry.placement.local_rect = Some(rect);
         self
     }

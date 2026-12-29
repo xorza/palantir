@@ -4,11 +4,11 @@ use glam::Vec2;
 
 use crate::widgets::axis_keys::{AxisKeys, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::checkerboard::Checkerboard;
-use crate::widgets::color_surface;
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
+use crate::widgets::texel_grid;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use palantir_core::parts::domain;
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{
     ColorCoords, ColorModel, ColorPickerTheme, Configure, Fit, Image, KeyPress, Response, RgbaF32,
@@ -51,10 +51,9 @@ impl ColorStrip<'_, RgbaF32> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub fn alpha(color: RgbaF32) -> Self {
-        color.validate();
         Self {
             area: ValueArea::new(),
-            value: color,
+            value: domain::color(color),
         }
     }
 
@@ -73,7 +72,7 @@ impl<'a, T> ColorStrip<'a, T> {
     /// Panics unless `n` is a power of two from 1 to 16.
     #[track_caller]
     pub const fn texel_size(mut self, n: u32) -> Self {
-        self.area.texel_size = domain::power_of_two_in(n, color_surface::MAX_TEXEL_SIZE);
+        self.area.texel_size = domain::power_of_two_in(n, texel_grid::MAX_TEXEL_SIZE);
         self
     }
 
@@ -140,9 +139,11 @@ impl AreaValue for HueBar {
         self.0.model()
     }
 
-    fn fill(model: ColorModel, image: &mut Image) {
+    fn fill(&model: &ColorModel, image: &mut Image) {
         fill_ramp(image, |along| {
-            model.slice(along).color(1.0, 1.0).to_srgba8()
+            ColorCoords::new(model, along, 1.0, 1.0)
+                .to_color()
+                .to_srgba8()
         });
     }
 
@@ -201,7 +202,7 @@ impl AreaValue for AlphaBar {
         self.0.with_alpha(1.0)
     }
 
-    fn fill(color: RgbaF32, image: &mut Image) {
+    fn fill(color: &RgbaF32, image: &mut Image) {
         fill_ramp(image, |along| color.with_alpha(along).to_srgba8());
     }
 

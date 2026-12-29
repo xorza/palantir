@@ -4,16 +4,18 @@ use std::rc::Rc;
 
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};
-use palantir_core::parts::domain;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
-use palantir_core::{ColorPickerTheme, Configure, Response, RgbaF32, UiCommands, WidgetId, Window};
+use palantir_core::{
+    ColorPickerTheme, Configure, Recording, Response, RgbaF32, UiCommands, WidgetId, Window,
+};
 
 /// The picker the panel of a button last showed.
-#[derive(Clone, Copy, Debug)]
-struct OpenPanel(WidgetId);
+#[derive(Clone, Copy, Debug, Default)]
+struct OpenPanel(Option<WidgetId>);
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
@@ -70,22 +72,23 @@ impl<'a> ColorButton<'a> {
         let picker = self.picker.default_id(id.with("picker"));
         // An open panel may be ahead of an app that takes a color only on its commit.
         let shown = match ui.state(id) {
-            Some(&OpenPanel(panel)) if ColorButton::is_open(ui, id) => {
+            Some(&OpenPanel(Some(panel))) if ColorButton::is_open(ui, id) => {
                 ColorPicker::shown_color(ui, panel, picker.color())
             }
             _ => picker.color(),
         };
         let response = swatch.color(shown).style(slot).default_size(side).show(ui);
+        let response = response.making();
         PopupTrigger::on(&response).style(&slot.popup).show_as(
             ui,
             TriggerOwner::ColorButton,
             |ui: &mut Recorder| {
-                let panel = picker.show(ui).id;
-                ui.set_state(id, OpenPanel(panel));
-                ui.pass_events::<Edit<RgbaF32>>(panel, id);
+                let panel = picker.show(ui);
+                ui.with_state::<OpenPanel, _>(id, |_, open| open.0 = Some(panel.id));
+                response.pass_events(ui, &panel);
             },
         );
-        response.making()
+        response
     }
 }
 

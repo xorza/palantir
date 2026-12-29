@@ -90,12 +90,11 @@ impl Stroke {
     /// [color](crate::widget::domain::is_color), and a dash's two lengths lengths.
     #[inline]
     #[track_caller]
-    #[doc(hidden)]
-    pub const fn validate(&self) {
+    pub(crate) const fn assert_valid(&self) {
         domain::length(self.width);
-        self.color.validate();
+        self.color.assert_valid();
         if let Some(dash) = self.dash {
-            dash.validate();
+            dash.assert_valid();
         }
     }
 }

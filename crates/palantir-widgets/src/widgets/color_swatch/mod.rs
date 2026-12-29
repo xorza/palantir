@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use crate::widgets::checkerboard::Checkerboard;
-use palantir_core::parts::domain;
+use crate::widgets::domain;
+use crate::widgets::valid;
 use palantir_core::widget::{Activation, ConfigureDefaults, Recorder, Selection, Widget};
 use palantir_core::{
     Chrome, ColorPickerTheme, Configure, Response, RgbaF32, Sense, Shape, WidgetId,
@@ -35,10 +36,9 @@ impl<'a> ColorSwatch<'a> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub fn new(color: RgbaF32) -> Self {
-        color.validate();
         Self {
             widget: Widget::leaf().sense(Sense::CLICK).focusable(true),
-            color,
+            color: domain::color(color),
             style: None,
         }
     }
@@ -52,6 +52,11 @@ impl<'a> ColorSwatch<'a> {
     pub(crate) const fn color(mut self, color: RgbaF32) -> Self {
         self.color = color;
         self
+    }
+
+    /// The node that paints the color of the chip `id`.
+    pub(crate) fn face_id(id: WidgetId) -> WidgetId {
+        id.with("face")
     }
 
     pub(crate) fn resolve(&mut self, ui: &mut Recorder) -> WidgetId {
@@ -77,21 +82,19 @@ impl<'a> ColorSwatch<'a> {
             .plan(&response, Selection::Unselected, ui_theme.text);
         let look = widget.wear(ui, plan);
         // The body paints the chrome in a closure, where a panic loses the caller's line.
-        look.chrome.validate();
-        let presses = widget.take_presses();
-        // The body paints the look over the checker; the node keeps its corners, which the focus
-        // ring follows.
+        valid::chrome(&look.chrome);
+        // The frame paints the look over the checker; the widget over it keeps its corners, which the
+        // focus ring follows, and draws its presses over both.
         let Chrome { corners, paint } = look.chrome;
         let node = Chrome::NONE.with_corners(corners);
-        widget.record(ui, Some(&node), |ui| {
+        let frame = widget.split_frame(Self::face_id(response.id));
+        frame.record(ui, None, |ui| {
             let shape = Shape::rect().corners(corners);
             if color.a < 1.0 {
                 Checkerboard::new(theme).paint(ui, shape);
             }
             ui.add_shape(shape, paint.with_fill(color));
-            if let Some(presses) = presses {
-                presses.draw(ui, corners);
-            }
+            widget.record(ui, Some(&node), |_| {});
         });
         response
     }
@@ -106,13 +109,16 @@ impl Configure for ColorSwatch<'_> {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
+    use crate::widgets::color_swatch::ColorSwatch;
     use palantir_core::WidgetId;
     use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
     use palantir_host::Harness;
 
     /// The color the chip `id` shows, its last shape.
     pub(crate) fn color_of<A: 'static>(h: &Harness<A>, id: WidgetId) -> RgbaF16 {
-        let chip = h.node_of(id).expect("the chip recorded");
+        let chip = h
+            .node_of(ColorSwatch::face_id(id))
+            .expect("the chip recorded");
         let tree = h.ui().tree(chip.plane.layer);
         let Some(ShapeRecord::Closed {
             paint: ClosedPaint::Fill(paint),

@@ -113,7 +113,7 @@ impl UiResources {
         &self.0.windows
     }
 
-    pub fn max_image_dimension(&self) -> Option<NonZeroU32> {
+    pub(crate) fn max_image_dimension(&self) -> Option<NonZeroU32> {
         self.0.device.texture_limit().max_dimension()
     }
 

@@ -7,11 +7,13 @@ use std::time::Duration;
 use palantir::UiCommands;
 use palantir::glam::Vec2;
 use palantir::internals::Ui;
+use palantir::widget::{PlacedChildren, Widget};
 use palantir::{
-    Anchor, AnimationSpec, Block, Button, Checkbox, Chrome, ColorCoords, ColorField, ColorPicker,
-    ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal, Panel, Popup,
-    ProgressBar, RadioGroup, RgbaF32, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider,
-    SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip, WidgetId,
+    Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
+    ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal,
+    Panel, Popup, ProgressBar, RadioGroup, Rect, RgbaF32, Scroll, Separator, Shortcut, SizeSpec,
+    Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip,
+    WidgetId,
 };
 use palantir::{Harness, Recording};
 
@@ -43,6 +45,21 @@ fn color_picker_alloc_free() {
             .swatches(SwatchRow::History)
             .auto_id()
             .show(ui);
+    });
+}
+
+/// Reads of two types, many of one, which each pass drops and takes again.
+#[test]
+fn tracked_reads_alloc_free() {
+    let ids: [WidgetId; 32] = std::array::from_fn(|idx| WidgetId::from_hash(("tracked", idx)));
+    Audit::new().run(|ui| {
+        for id in ids {
+            ui.tracked(id, |&id, window| window.is_shown(id));
+            ui.tracked((id, 1.0_f32), |&(id, least), window| {
+                window.rect(id).map(|rect| rect.size.w >= least)
+            });
+            Block::new().id(id).size(4.0).show(ui);
+        }
     });
 }
 
@@ -239,6 +256,40 @@ fn scroll_alloc_free() {
                 });
         });
     }
+}
+
+/// Children placed by a fn, one inside another and one by the content of a viewport.
+#[test]
+fn placed_alloc_free() {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "a `Place` borrows its props, whatever their size"
+    )]
+    fn halves(_: &f32, children: &mut PlacedChildren<'_>) {
+        let content = children.content.unwrap_or(children.size);
+        for rect in &mut *children.rects {
+            *rect = Rect::new(0.0, 0.0, children.size.w * 0.5, content.h * 0.5);
+        }
+    }
+    let view = WidgetId::from_hash("view");
+    let mut frame = 0.0;
+    Audit::new().run(move |ui| {
+        frame += 1.0;
+        Widget::scroll(Axis::Y).id(view).record(ui, None, |ui| {
+            Block::new().id_salt("content").size(80.0).show(ui);
+        });
+        let mut outer = Widget::placed().id_salt("outer").size(100.0);
+        outer.place_by(ui, Some(view), frame, halves);
+        outer.record(ui, None, |ui| {
+            let mut inner = Widget::placed().id_salt("inner");
+            inner.place_by(ui, None, frame, halves);
+            inner.record(ui, None, |ui| {
+                for idx in 0..8 {
+                    Block::new().id_salt(idx).show(ui);
+                }
+            });
+        });
+    });
 }
 
 /// The value and toggle widgets, each alone. The spinner

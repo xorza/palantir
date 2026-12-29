@@ -51,7 +51,7 @@ impl LoweredShadowGeometry {
 
 #[doc(hidden)]
 impl LoweredShadow {
-    /// `shadow` lowered to f16 lanes, saturating: [`Shadow::validate`] holds an authored shadow
+    /// `shadow` lowered to f16 lanes, saturating: [`Chrome::validate`](crate::Chrome::validate) holds an authored shadow
     /// within the lanes, and an animated chrome's tween may overshoot it. A named method, not
     /// `From`, as it loses precision and range.
     #[inline]

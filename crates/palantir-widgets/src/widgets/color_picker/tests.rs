@@ -4,14 +4,14 @@ use crate::internals::given::Given;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::picker_state::PickerState;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
-use crate::widgets::color_surface::ColorSurface;
 use crate::widgets::color_swatch;
+use crate::widgets::domain;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::option_id;
 use crate::widgets::text_edit::TextEdit;
-use palantir_core::internals::color;
 use palantir_core::suite_internals::{assert_close, panic_probe};
+use palantir_core::widget::TexelSurface;
 use palantir_core::{
     ColorCoords, ColorModel, ColorPickerTheme, ColorScheme, Configure, Key, PointerButton,
     Recording, RgbaF32, SrgbaU8, Theme, Ui, WidgetId,
@@ -52,7 +52,7 @@ fn record<'s>(
 #[test]
 fn a_bound_color_that_is_not_finite_is_refused() {
     let color = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
-    let rule = color::CHANNEL_RULE;
+    let rule = domain::COLOR_RULE;
     let line = line!() + 1;
     let site = panic_probe::panic_site(rule, || drop(ColorPicker::new(color)));
     assert_eq!(site, format!("{}:{line}", file!()));
@@ -801,8 +801,8 @@ fn a_press_shows_in_what_records_before_it() {
             }
         };
         let hue_of = |h: &PickerHarness| {
-            h.state::<ColorSurface<(ColorModel, f32)>>(id.with("field"))
-                .and_then(ColorSurface::built_key)
+            h.state::<TexelSurface<(ColorModel, f32)>>(id.with("field"))
+                .and_then(TexelSurface::filled_key)
                 .expect("the field built its texture")
                 .1
         };

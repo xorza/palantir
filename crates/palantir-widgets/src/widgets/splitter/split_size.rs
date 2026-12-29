@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::widgets::domain;
 use crate::widgets::splitter::split_half::SplitHalf;
 use palantir_core::Track;
-use palantir_core::parts::domain;
 use palantir_core::widget::domain::is_length;
 
 /// How a split shares its extent along its axis between its two panes: the value a

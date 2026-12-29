@@ -1936,6 +1936,7 @@ version = "1.0.0"
 dependencies = [
  "bytemuck",
  "glam",
+ "libm",
  "palantir-core",
  "palantir-derive",
  "palantir-host",

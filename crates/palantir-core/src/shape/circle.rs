@@ -44,7 +44,7 @@ impl CircleShape {
     /// Panics unless every component of `rect` is an [offset](crate::widget::domain::is_offset).
     #[track_caller]
     pub const fn at(mut self, rect: Rect) -> Self {
-        rect.validate();
+        rect.assert_valid();
         self.local_rect = Some(rect);
         self
     }
@@ -73,7 +73,7 @@ impl sealed::DrawWith<Stroke> for CircleShape {
 
     #[track_caller]
     fn prepare(&self, stroke: Stroke) -> Stroke {
-        stroke.validate();
+        stroke.assert_valid();
         stroke
     }
 

@@ -4,16 +4,17 @@
 pub(crate) mod split_half;
 pub(crate) mod split_size;
 
+use crate::widgets::axis;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
-use palantir_core::parts::{On, domain};
 use palantir_core::widget::domain::is_invisible;
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Widget, WidgetInput};
 use palantir_core::{
-    Axis, Chrome, ClipMode, Configure, ContentHash, CursorIcon, DragPhase, GridCell, KeyFilter,
-    PointerButton, Recording, Response, Sense, SizeSpec, SplitterTheme, Track, WidgetId, Window,
+    Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, GridCell, KeyFilter, PointerButton,
+    Recording, Response, Sense, SizeSpec, SplitterTheme, Track, WidgetId, Window,
 };
 
 /// Two panes split by a draggable divider: [`Splitter::row`] side by side,
@@ -55,7 +56,7 @@ pub struct Splitter<'a> {
     axis: Axis,
     min_pane: f32,
     min_ratio: f32,
-    of: Option<ContentHash>,
+    of: Option<WidgetId>,
     style: Option<&'a SplitterTheme>,
 }
 
@@ -63,7 +64,7 @@ pub struct Splitter<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct SeamDrag {
     /// The split it drags ([`Splitter::split_key`]).
-    of: Option<ContentHash>,
+    of: Option<WidgetId>,
     /// The first pane's extent as it latched, px: it follows the drag's travel from there, so a
     /// press off the seam's center keeps its grab offset, as a scroll thumb's drag does.
     first: f32,
@@ -132,7 +133,7 @@ impl<'a> Splitter<'a> {
     /// Name the split, for an owner whose ids can pass from one split to another: a drag that began
     /// under another name is dropped. Refused: a divider id from the name, a public change for the
     /// same result.
-    pub(crate) const fn split_key(mut self, key: ContentHash) -> Self {
+    pub(crate) const fn split_key(mut self, key: WidgetId) -> Self {
         self.of = Some(key);
         self
     }
@@ -166,7 +167,10 @@ impl<'a> Splitter<'a> {
         let active_color = theme.rule_active;
 
         let divider_id = id.with("divider");
-        let divider = ui.recorder().response_here(divider_id, response.disabled);
+        let divider = Widget::leaf()
+            .id(divider_id)
+            .disabled(response.disabled)
+            .response(ui.recorder());
         let axis = self.axis;
         let panes = Panes {
             first: id.with("first"),
@@ -192,8 +196,12 @@ impl<'a> Splitter<'a> {
             size,
             first: None,
         };
-        ui.recorder()
-            .handle(On::Input(divider_id), id, moves, SeamMoves::update);
+        let splitter = response.making().handle(
+            ui.recorder(),
+            On::Input(divider_id),
+            moves,
+            SeamMoves::update,
+        );
 
         let bar_fill = if drag.is_some() {
             Some(active_color)
@@ -204,7 +212,12 @@ impl<'a> Splitter<'a> {
         };
         // Mid-drag the pointer leaves the thin bar, whose drag keeps the cursor.
         if bar_fill.is_some() {
-            ui.recorder().request_cursor(CursorIcon::resize_along(axis));
+            // A divider dragged along X is a vertical line, which wants the east-west arrows.
+            let cursor = match axis {
+                Axis::X => CursorIcon::EwResize,
+                Axis::Y => CursorIcon::NsResize,
+            };
+            ui.recorder().request_cursor(cursor);
         }
         let bar_chrome = bar_fill.map_or_default(Chrome::new);
         let rule_chrome = Chrome::new(rule_color);
@@ -212,7 +225,7 @@ impl<'a> Splitter<'a> {
         let [first_track, second_track] = size.tracks(self.min_pane);
         let main_tracks = [first_track, Track::fixed(rule_thickness), second_track];
         let cross_tracks = [Track::FILL];
-        let [rows, cols] = axis.rows_cols(&main_tracks[..], &cross_tracks[..]);
+        let [rows, cols] = axis::rows_cols(axis, &main_tracks[..], &cross_tracks[..]);
         self.widget.grid_tracks(ui.recorder(), rows, cols);
         // The middle track *is* the seam, so the grid owes no spacing; a caller's
         // `gap` would push the panes off the rule.
@@ -236,12 +249,12 @@ impl<'a> Splitter<'a> {
                 .focusable(true)
                 .input_scope(KeyFilter::CARET)
                 .size(SizeSpec::FILL)
-                .margin(axis.compose_spacing(inset, 0.0))
+                .margin(axis::compose_spacing(axis, inset, 0.0))
                 .grid_cell(GridCell::along(axis, 1))
                 .record(ui, Some(&bar_chrome), |_| {});
         });
 
-        response.making()
+        splitter
     }
 }
 
@@ -277,8 +290,8 @@ impl Panes {
     /// The seam where the panes were arranged: past a content floor, that is not where the app's
     /// size puts it. `None` before their first layout, and while they have no extent to share.
     fn seam(self, window: &Window, floors: SeamFloors) -> Option<Seam> {
-        let extent = |pane| Some(self.axis.main(window.layout_rect(pane)?.size));
-        let floor = |pane| Some(self.axis.main(window.content_floor(pane)?));
+        let extent = |pane| Some(axis::main(self.axis, window.layout_rect(pane)?.size));
+        let floor = |pane| Some(axis::main(self.axis, window.content_floor(pane)?));
         let first = extent(self.first)?;
         let span = first + extent(self.second)?;
         (!is_invisible(span)).then_some(Seam {
@@ -345,7 +358,7 @@ impl Seam {
 struct SeamMoves {
     divider: WidgetId,
     panes: Panes,
-    of: Option<ContentHash>,
+    of: Option<WidgetId>,
     floors: SeamFloors,
     /// The size now: as recorded, then as each move leaves it.
     size: SplitSize,
@@ -374,7 +387,8 @@ impl SeamMoves {
         input: WidgetInput<'_>,
         ctx: &mut HandlerCtx<'_, Edit<SplitSize>>,
     ) {
-        let lets_go = input.ends() && ctx.window.is_disabled(self.divider);
+        // A disabled divider gets what ends a drag alone.
+        let lets_go = ctx.window.response_for(self.divider).disabled;
         if lets_go || held.is_some_and(|drag| drag.of != self.of) {
             *held = None;
         }
@@ -396,7 +410,7 @@ impl SeamMoves {
                 return;
             };
             // Panes with no extent hold the size through the frame.
-            let travel = self.panes.axis.main_v(drag.travel);
+            let travel = axis::main_v(self.panes.axis, drag.travel);
             if let Some(seam) = seam
                 && self.move_to(seam, latched.first + travel)
             {

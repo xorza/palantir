@@ -170,7 +170,7 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
                 rec.leaf("range-grid-body", body);
             });
             let size = SizeSpec::new(Sizing::fixed(100.0), Sizing::fixed(60.0));
-            let scroll = Widget::scroll(ScrollAxes::VERTICAL.fit_content(size)).size(size);
+            let scroll = Widget::viewport(ScrollAxes::VERTICAL).size(size);
             rec.node("range-scroll", scroll, |rec| {
                 fixed(rec, "range-scroll-child", (70.0, 90.0));
             });

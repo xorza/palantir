@@ -22,10 +22,10 @@ use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::error::DockError;
 use crate::widgets::dock::split_side::SplitSide;
 use crate::widgets::dock::tab_group::{TabGroup, TabGroupId};
+use crate::widgets::domain;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::reindex;
-use palantir_core::parts::domain;
 use palantir_core::widget::domain::is_length;
 use std::mem;
 

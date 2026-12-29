@@ -50,6 +50,18 @@ fn records_one_gpu_view_shape_at_committed_size() {
     assert_eq!((r.size.w, r.size.h), (150.0, 90.0));
 }
 
+/// A view is looked up by its node, so a second one in the node would take the first one's texture.
+#[test]
+#[should_panic(expected = "a node holds one GPU view")]
+fn a_node_holds_one_gpu_view() {
+    Harness::mono(UVec2::new(8, 8)).frame(|ui| {
+        Panel::vstack().auto_id().show(ui, |ui| {
+            ui.gpu_view(scene(), ViewContent::Changed);
+            ui.gpu_view(scene(), ViewContent::Changed);
+        });
+    });
+}
+
 /// `repaint(false)` keeps the epoch the view last painted at so the backend skips it; the default
 /// re-stamps it every frame. The first frame paints either way (new target).
 #[test]

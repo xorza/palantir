@@ -294,7 +294,7 @@ impl Trees<'_> {
                     ScrollAxes::BOTH,
                 ][usize::from(self.rng.within(0, 2))];
                 let size = SizeSpec::new(self.sizing(), self.sizing());
-                let widget = place(Widget::scroll(axes.fit_content(size)).size(size));
+                let widget = place(Widget::viewport(axes).size(size));
                 rec.node(&id, widget.gap(gap), |rec| {
                     for i in 0..children {
                         let at = Seen {

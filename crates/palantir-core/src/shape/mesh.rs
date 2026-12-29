@@ -34,7 +34,7 @@ impl<'a> MeshShape<'a> {
     /// Panics unless every component of `rect` is an [offset](crate::widget::domain::is_offset).
     #[track_caller]
     pub const fn at(mut self, rect: Rect) -> Self {
-        rect.validate();
+        rect.assert_valid();
         self.placement.local_rect = Some(rect);
         self
     }
@@ -57,7 +57,7 @@ impl sealed::DrawWith<RgbaF32> for MeshShape<'_> {
     /// Unless the tint is a [color](crate::widget::domain::is_color).
     #[track_caller]
     fn prepare(&self, tint: RgbaF32) -> RgbaF32 {
-        tint.validate();
+        tint.assert_valid();
         tint
     }
 

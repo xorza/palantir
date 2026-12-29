@@ -7,11 +7,12 @@ use std::time::Duration;
 
 use glam::Vec2;
 
+use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
+use crate::widgets::scroll::scrollbars_def::{PanBand, ScrollBounds};
 use crate::widgets::text_edit::text_geometry::TextGeometry;
-use palantir_core::parts::{PanBand, ScrollAxes, ScrollBounds, TextPos};
 use palantir_core::{
-    Axis, MotionRole, PaintAnimation, PaintCurve, PaintRepeat, Sense, Size, Spacing,
+    Axis, MotionRole, PaintAnimation, PaintCurve, PaintRepeat, Sense, Size, Spacing, TextPos,
 };
 
 const BLINK_HALF: Duration = Duration::from_millis(500);
@@ -61,9 +62,9 @@ impl ViewState {
         let wheel = mem::take(&mut self.wheel);
         let layout = input.geometry.layout;
         let axes = if layout.multiline {
-            ScrollAxes::VERTICAL
+            PanAxes::VERTICAL
         } else {
-            ScrollAxes::HORIZONTAL
+            PanAxes::HORIZONTAL
         };
         let Some(viewport) = input.viewport else {
             self.scroll = ScrollState::default();

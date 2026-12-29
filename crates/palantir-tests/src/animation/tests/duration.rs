@@ -400,7 +400,7 @@ fn an_overshoot_below_a_floor_paints_the_floor() {
     let mut in_place = Chrome::NONE;
     Chrome::lerp_into(&from, &target, 1.1, &mut in_place);
     assert_eq!(in_place, past);
-    past.validate();
+    assert_eq!(past.validate(), Ok(()));
     assert_eq!(past.paint.border.width, 0.0);
     for frame in 1..=12 {
         let r = map.step(
@@ -408,7 +408,7 @@ fn an_overshoot_below_a_floor_paints_the_floor() {
             spec,
             1.0 / 60.0,
         );
-        r.value.validate();
+        assert_eq!(r.value.validate(), Ok(()));
         if frame == 7 {
             assert_eq!(r.value.corners, Corners::ZERO);
             assert_eq!(r.value.paint.border.width, 0.0);

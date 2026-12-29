@@ -6,7 +6,6 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::widgets::axis_keys::{AxisEnd, Travel};
 use palantir_core::InternedStr;
-use palantir_core::parts::Libm;
 use palantir_core::widget::Recorder;
 
 /// The numeric target a value widget's one body reads and writes, whatever the number's type: an
@@ -420,10 +419,10 @@ impl BoundNum<'_> {
     /// The value at `decimals` places, then `suffix`, interned for this frame.
     pub(crate) fn label(&self, ui: &mut Recorder, decimals: usize, suffix: &str) -> InternedStr {
         match &self.0 {
-            Repr::I32(v) => ui.fmt(format_args!("{}{suffix}", **v)),
-            Repr::I64(v) => ui.fmt(format_args!("{}{suffix}", **v)),
-            Repr::F32(v) => ui.fmt(format_args!("{:.*}{suffix}", decimals, **v)),
-            Repr::F64(v) => ui.fmt(format_args!("{:.*}{suffix}", decimals, **v)),
+            Repr::I32(v) => ui.intern_fmt(format_args!("{}{suffix}", **v)),
+            Repr::I64(v) => ui.intern_fmt(format_args!("{}{suffix}", **v)),
+            Repr::F32(v) => ui.intern_fmt(format_args!("{:.*}{suffix}", decimals, **v)),
+            Repr::F64(v) => ui.intern_fmt(format_args!("{:.*}{suffix}", decimals, **v)),
         }
     }
 
@@ -537,13 +536,18 @@ fn steps_to(bound: f64, anchor: f64, step: f64, inward: fn(f64) -> f64) -> f64 {
     }
 }
 
+/// `10^n` for each count of decimals, all of which an `f64` holds exactly.
+const POWERS_OF_TEN: [f64; MAX_DECIMALS + 1] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+];
+
 /// `10^decimals`; `decimals` is at most [`MAX_DECIMALS`].
-fn decimal_shift(decimals: usize) -> f64 {
+const fn decimal_shift(decimals: usize) -> f64 {
     debug_assert!(
         decimals <= MAX_DECIMALS,
         "decimals is coerced at the setter"
     );
-    10f64.libm_powi(decimals as i32)
+    POWERS_OF_TEN[decimals]
 }
 
 #[cfg(test)]

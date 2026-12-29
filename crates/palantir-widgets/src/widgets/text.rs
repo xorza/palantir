@@ -1,6 +1,6 @@
 //! The standalone text leaf: labels, paragraphs and headings.
 
-use palantir_core::parts::domain;
+use crate::widgets::domain;
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{
     Align, Configure, FontFamily, FontSlant, FontWeight, Response, RgbaF32, Shape, TextInput,
@@ -73,8 +73,7 @@ impl<'a> Text<'a> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub const fn color(mut self, color: RgbaF32) -> Self {
-        color.validate();
-        self.overrides.color = Some(color);
+        self.overrides.color = Some(domain::color(color));
         self
     }
 

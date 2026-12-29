@@ -16,4 +16,5 @@ mod support;
 mod text;
 mod theme_transition;
 mod transparency;
+mod window_reads;
 mod zoomed_text;

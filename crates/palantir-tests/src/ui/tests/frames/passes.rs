@@ -16,8 +16,8 @@ use palantir_core::parts::{
 use palantir_core::suite_internals::{Heard, NoopPaint, captured, listen, panic_probe};
 use palantir_core::{
     App, Chrome, ClipMode, ColorScheme, Commands, Configure, Frame, Image, Key, LoopPolicy,
-    PaintAnimation, PointerButton, PointerWake, Rect, Response, RgbaF32, Sense, Shape, Sizing,
-    WheelDelta, WidgetId, Window, WindowToken,
+    PaintAnimation, PointerButton, PointerWake, Recording, Rect, Response, RgbaF32, Sense, Shape,
+    Sizing, WheelDelta, WidgetId, Window, WindowToken,
 };
 use palantir_host::internals::{MAX_CARRIED_FRAMES, recorded_app};
 use palantir_host::suite_internals::Taking;
@@ -224,6 +224,44 @@ fn a_tracked_size_is_the_one_of_its_own_frame() {
         assert_eq!(widths(&mut h, tracked, true), [narrow], "tracked {tracked}");
         assert_eq!(widths(&mut h, tracked, false), gone, "tracked {tracked}");
         assert_eq!(widths(&mut h, tracked, false), [None], "tracked {tracked}");
+    }
+}
+
+/// A frame records again where its layout gives a tracked read another value, whatever else it
+/// moved, by the read's own props and for a read of the widget's state alike.
+#[test]
+fn a_tracked_read_records_again_only_as_its_value_moves() {
+    let id = WidgetId::from_hash("tracked");
+    let is_wide = |&(id, least): &(WidgetId, f32), window: &Window| {
+        window
+            .layout_rect(id)
+            .is_some_and(|rect| rect.size.w >= least)
+    };
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    for (width, note, expected) in [
+        (200, 0, vec![(false, false, 0), (true, true, 0)]),
+        (200, 0, vec![(true, true, 0)]),
+        (180, 0, vec![(true, true, 0)]),
+        (150, 0, vec![(true, true, 0)]),
+        (149, 0, vec![(true, true, 0), (false, true, 0)]),
+        (99, 0, vec![(false, true, 0), (false, false, 0)]),
+        (99, 7, vec![(false, false, 0), (false, false, 7)]),
+        (99, 7, vec![(false, false, 7)]),
+    ] {
+        h.resize(UVec2::new(width, 100));
+        let mut read = Vec::new();
+        h.frame(|ui| {
+            read.push((
+                ui.tracked((id, 150.0), is_wide),
+                ui.tracked((id, 100.0), is_wide),
+                ui.tracked(id, |&id, window| {
+                    window.state::<u32>(id).copied().unwrap_or_default()
+                }),
+            ));
+            ui.with_state::<u32, _>(id, |_, state| *state = note);
+            Block::new().id(id).size((Sizing::FILL, 10.0)).show(ui);
+        });
+        assert_eq!(read, expected, "{width} px, noted {note}");
     }
 }
 
@@ -855,7 +893,7 @@ fn the_first_pass_reads_what_the_warmup_left() {
         let state = ui.state::<u32>(id).copied();
         reads.push((ui.running_pass(), ui.response_for(id).rect, state));
         probe_button(ui, id);
-        ui.set_state(id, 7_u32);
+        ui.with_state::<u32, _>(id, |_, state| *state = 7);
     });
     let left = Some(Rect::new(0.0, 0.0, 40.0, 40.0));
     assert_eq!(

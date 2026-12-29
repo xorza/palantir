@@ -191,7 +191,10 @@ fn popup_with_scroll_settles_in_one_frame() {
         .endpoint(viewport_id)
         .expect("popup scroll viewport endpoint");
     assert_eq!(viewport.plane.layer, Layer::Popup);
-    assert_eq!(h.ui().scroll_content(viewport_id), Size::new(80.0, 300.0));
+    assert_eq!(
+        h.ui().scroll_content(viewport_id),
+        Some(Size::new(80.0, 300.0))
+    );
     // Later input frames must hit the same rect.
     for _ in 0..3 {
         h.hover(Vec2::new(50.0, 50.0));

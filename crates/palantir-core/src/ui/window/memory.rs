@@ -18,8 +18,8 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// Drop what each widget in `removed` kept, each animation row the record pass
-    /// `last` did not tick, and each view its frame did not record.
+    /// Drop what each widget in `removed` kept, and each animation row and view that the record pass
+    /// `last` did not touch.
     pub fn sweep(&mut self, removed: &WidgetIdSet, last: PassStamp) {
         let Self {
             state,
@@ -28,6 +28,6 @@ impl Memory {
         } = self;
         animation.sweep(last);
         state.sweep_removed(removed);
-        gpu_views.sweep(removed, last.render_frame_idx());
+        gpu_views.sweep(last);
     }
 }

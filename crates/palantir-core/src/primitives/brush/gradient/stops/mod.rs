@@ -38,7 +38,7 @@ impl Stop {
     #[track_caller]
     pub fn new(offset: f32, color: impl Into<RgbaF32>) -> Self {
         let color = color.into();
-        color.validate();
+        color.assert_valid();
         Self {
             offset_u8: num::unit_to_u8(domain::fraction(offset)),
             color: color.to_srgba8(),

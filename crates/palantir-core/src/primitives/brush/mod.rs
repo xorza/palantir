@@ -26,22 +26,12 @@ pub enum Brush {
 }
 
 impl Brush {
+    /// Whether the color or the gradient's geometry holds its kinds; stops are checked when made.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         match self {
             Self::Solid(c) => color::is_color(*c),
             Self::Gradient(g) => g.geometry.is_valid(),
-        }
-    }
-
-    /// Panics unless the color or gradient geometry holds its kinds;
-    /// stops are checked when made.
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        match self {
-            Self::Solid(c) => c.validate(),
-            Self::Gradient(g) => g.geometry.validate(),
         }
     }
 

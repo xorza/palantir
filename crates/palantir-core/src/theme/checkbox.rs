@@ -1,6 +1,5 @@
 //! What a checkbox wears.
 
-use crate::primitives::math::domain;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
 use crate::theme::toggle::{ToggleGeometry, ToggleTheme};
@@ -44,19 +43,5 @@ impl CheckboxTheme {
                 Vec2::new(12.5 / 16.0, 4.5 / 16.0),
             ],
         }
-    }
-
-    /// [`Self::check_points`] scaled to the [box's side](ToggleTheme::box_side), in box-local
-    /// pixels.
-    #[doc(hidden)]
-    pub fn check_polyline(&self) -> [Vec2; 3] {
-        let side = self.toggle.box_side();
-        self.check_points.map(|p| p * side)
-    }
-
-    /// [`Self::check_width`], never negative.
-    #[doc(hidden)]
-    pub const fn check_stroke(&self) -> f32 {
-        domain::length_at_least(self.check_width, 0.0)
     }
 }

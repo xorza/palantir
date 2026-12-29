@@ -18,7 +18,7 @@ impl QuadraticBezier {
     /// Panics unless every control point is an [offset](crate::widget::domain::is_offset).
     #[inline]
     #[track_caller]
-    pub(crate) const fn validate(self) {
+    pub(crate) const fn assert_valid(self) {
         vec2::offset(self.p0);
         vec2::offset(self.p1);
         vec2::offset(self.p2);

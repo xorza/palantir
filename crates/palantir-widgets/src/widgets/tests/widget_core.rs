@@ -40,8 +40,7 @@ use crate::widgets::tabs::tabbed_view::TabbedView;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
 use palantir_core::internals::{IdRecipe, ScopedRecipe, Ui, domain};
-use palantir_core::parts::Node;
-use palantir_core::suite_internals::{NoopPaint, panic_probe};
+use palantir_core::suite_internals::{NoopPaint, id_recipe, panic_probe};
 use palantir_core::widget::ConfigureDefaults;
 use palantir_core::{
     Axis, Border, Chrome, ColorCoords, ColorModel, Configure, RgbaF32, Sense, Spacing,
@@ -49,13 +48,9 @@ use palantir_core::{
 };
 use palantir_host::{Harness, HarnessDepth};
 
-fn node_of<W: Configure>(widget: &mut W) -> &mut Node {
-    &mut widget.configure().node
-}
-
 fn id_of<W: Configure>(mut w: W) -> WidgetId {
     // No parent context: `IdRecipe::raw_id(None)` yields the bare id.
-    w.configure().ident.recipe().raw_id(None)
+    id_recipe(w.configure()).raw_id(None)
 }
 
 #[test]
@@ -63,15 +58,15 @@ fn widget_specific_node_setters_reach_the_inner_node() {
     let transform = TranslateScale::new(Vec2::new(4.0, 5.0), 2.0);
     let mut panel = Panel::hstack().transform(transform);
     let mut grid = Grid::new().transform(transform);
-    assert_eq!(node_of(&mut panel).transform, transform);
-    assert_eq!(node_of(&mut grid).transform, transform);
+    assert_eq!(panel.configure().authored().transform(), transform);
+    assert_eq!(grid.configure().authored().transform(), transform);
 
     let mut item = MenuItem::new("Open").disabled(false);
-    assert!(!node_of(&mut item).flags.is_disabled());
+    assert!(!item.configure().authored().disabled());
 
     let mut scroll = Scroll::both().zoom_config(ZoomConfig::default());
     assert_eq!(
-        node_of(&mut scroll).flags.sense(),
+        scroll.configure().authored().sense(),
         Sense::SCROLL | Sense::PINCH,
     );
 }
@@ -83,10 +78,10 @@ fn widget_specific_node_setters_reach_the_inner_node() {
 #[test]
 fn every_constructor_takes_its_call_site_for_an_id() {
     fn site<W: Configure>(mut widget: W) -> &'static Location<'static> {
-        let IdRecipe::Scoped(ScopedRecipe::Auto(at)) = widget.configure().ident.recipe() else {
-            panic!("no call site: {:?}", widget.configure().ident.recipe());
-        };
-        at
+        match id_recipe(widget.configure()) {
+            IdRecipe::Scoped(ScopedRecipe::Auto(at)) => at,
+            other => panic!("no call site: {other:?}"),
+        }
     }
     let color = RgbaF32::WHITE;
     let coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);

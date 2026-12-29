@@ -154,7 +154,7 @@ impl Demo for CustomWidget {
             });
             // The same as a type of its own, which chains every shared setter: `stepper.rs`.
             let stepper = Stepper::new(self.value).range(0, 100).step(self.step);
-            stepper.show(ui, Self::turn);
+            stepper.show(ui).on_event(ui, Self::turn);
         });
     }
 }

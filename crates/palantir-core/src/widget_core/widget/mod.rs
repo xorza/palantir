@@ -4,7 +4,8 @@
 
 use std::panic::Location;
 
-use glam::Vec2;
+use bytemuck::Pod;
+use glam::{BVec2, Vec2};
 
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
@@ -25,17 +26,18 @@ use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::error::assert_paint;
 use crate::primitives::paint::material::Material;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
 use crate::scene::node::node_mode::NodeMode;
-use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::ResolvedId;
 use crate::shape::Shape;
 use crate::shape::effect_paint::EffectPaint;
@@ -46,7 +48,7 @@ use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 use crate::ui::routing::handler::Handler;
-use crate::ui::routing::route::On;
+use crate::ui::routing::on::On;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
@@ -57,48 +59,12 @@ use crate::widget_core::press_list::PressList;
 /// the id it resolved to, kept because resolution is not pure (`SeenIds` bumps a raw id another
 /// widget opened).
 #[derive(Clone, Copy, Debug)]
-pub enum Ident {
+pub(crate) enum Ident {
     Recipe(IdRecipe),
     Resolved(ResolvedId),
     /// Resolved by a [`Widget::wear`] that took a press effect, which [`Widget::record`] draws
     /// from the widget's [`PressList`]. A variant rather than a flag, so the builder costs no byte.
     Pressed(ResolvedId),
-}
-
-/// The box [`Widget::record_box`] opens a node in: its chrome, over the material it wears, if any.
-#[doc(hidden)]
-#[derive(Clone, Copy, Debug)]
-pub struct MaterialBox<'a> {
-    pub chrome: &'a Chrome,
-    pub material: Option<&'a Material>,
-}
-
-impl<'a> MaterialBox<'a> {
-    /// `own`, a chrome the caller set, which wears no material, or else this box, its theme slot's.
-    #[must_use]
-    pub const fn unless(self, own: Option<&'a Chrome>) -> Self {
-        match own {
-            Some(chrome) => Self {
-                chrome,
-                material: None,
-            },
-            None => self,
-        }
-    }
-
-    /// [`Widget::record_box`]'s check, for a float's `show` to run at its caller: the float records
-    /// in a closure, which names no caller.
-    ///
-    /// # Panics
-    ///
-    /// Unless the chrome and the material hold their kinds.
-    #[track_caller]
-    pub const fn validate(&self) {
-        self.chrome.validate();
-        if let Some(material) = self.material {
-            material.validate();
-        }
-    }
 }
 
 /// What a widget records: its identity, and the node the tree reads. Every widget builder owns
@@ -114,10 +80,8 @@ impl<'a> MaterialBox<'a> {
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show` or `record`"]
 pub struct Widget {
-    #[doc(hidden)]
-    pub ident: Ident,
-    #[doc(hidden)]
-    pub node: Node,
+    pub(crate) ident: Ident,
+    pub(crate) node: Node,
 }
 
 impl Widget {
@@ -185,27 +149,61 @@ impl Widget {
         Self::new(NodeMode::PendingGrid)
     }
 
-    /// Scroll viewport. Children measure unbounded on the axes `axes` pans, and
-    /// [`Window::scroll_content`](crate::Window::scroll_content) reads their extent back next frame. It moves nothing itself: pan
-    /// with a [`transform`](Configure::transform) of the negated offset and clip with
-    /// [`ClipMode::Rect`], as `Scroll` does.
+    /// A viewport over children stacked along `axis`, which it pans: they measure unbounded on it,
+    /// and [`Window::scroll_content`](crate::Window::scroll_content) reads their extent back next
+    /// frame. One that hugs the axis fits its content, up to its maximum and the room it is given;
+    /// it reports no minimum there, so it shrinks and scrolls.
+    ///
+    /// It moves nothing itself: pan with a [`transform`](Configure::transform) of the negated offset
+    /// and clip with [`ClipMode::Rect`], as `Scroll` does.
     #[track_caller]
-    #[doc(hidden)]
-    pub fn scroll(axes: ScrollAxes) -> Self {
+    pub fn scroll(axis: Axis) -> Self {
+        Self::viewport(ScrollAxes::along(axis))
+    }
+
+    /// [`Self::scroll`] over children in layers, as in a [`Self::zstack`], which it pans along
+    /// `axes`. Each takes its place in the viewport by its own alignment, on a panned axis too.
+    #[track_caller]
+    pub fn scroll_layers(axes: BVec2) -> Self {
+        Self::viewport(ScrollAxes::layered(axes))
+    }
+
+    #[track_caller]
+    pub(crate) fn viewport(axes: ScrollAxes) -> Self {
         Self::new(NodeMode::Resolved(LayoutMode::Scroll(axes)))
     }
 
-    /// Bar-overlay container for a [`Self::scroll`] viewport. Its bars arrive through
-    /// [`Self::scrollbar_def`]; recording without them panics.
+    /// A widget whose children go where the fn of its [`Self::place_by`] puts them, once layout knows
+    /// its size: for what stands at a share of a size, as a scroll's thumb does. They add nothing to
+    /// its own size, so give it one.
     ///
-    /// Record it after the viewport on the same layer, typically as its z-stack sibling. It
-    /// reports no size and takes exactly four leaves every frame: vertical track, vertical
-    /// thumb, horizontal track, horizontal thumb. An axis with no bar arranges its two at zero
-    /// size so leaf state survives.
+    /// Each child is measured in the widget's inner size and arranged in the rect the fn gives it,
+    /// whatever its own size says. One given no rect keeps its id and its state at no size, and takes
+    /// no press, so a child that comes and goes records in every frame.
+    ///
+    /// ```
+    /// # use bytemuck::{Pod, Zeroable};
+    /// # use palantir_core::{Configure, Rect, SizeSpec, WidgetId};
+    /// # use palantir_core::widget::{PlacedChildren, Recorder, Widget};
+    /// #[repr(C)]
+    /// #[derive(Clone, Copy, Pod, Zeroable)]
+    /// struct Share(f32);
+    ///
+    /// /// The one child over the leading share of the widget.
+    /// fn fill_share(&Share(share): &Share, children: &mut PlacedChildren<'_>) {
+    ///     let size = children.size;
+    ///     children.rects[0] = Rect::new(0.0, 0.0, size.w * share, size.h);
+    /// }
+    ///
+    /// # fn record(ui: &mut Recorder, id: WidgetId, fill: Widget) {
+    /// let mut track = Widget::placed().id(id).size(SizeSpec::FILL);
+    /// track.place_by(ui, None, Share(0.4), fill_share);
+    /// track.record(ui, None, |ui| fill.record(ui, None, |_| ()));
+    /// # }
+    /// ```
     #[track_caller]
-    #[doc(hidden)]
-    pub fn scrollbars() -> Self {
-        Self::new(NodeMode::PendingScrollbars)
+    pub fn placed() -> Self {
+        Self::new(NodeMode::PendingPlacing)
     }
 
     #[track_caller]
@@ -217,8 +215,7 @@ impl Widget {
     }
 
     /// Whether the caller set no id: no [`Configure::id`], [`Configure::id_salt`] or resolve yet.
-    #[doc(hidden)]
-    pub const fn has_auto_id(&self) -> bool {
+    pub(crate) const fn has_auto_id(&self) -> bool {
         matches!(
             self.ident,
             Ident::Recipe(IdRecipe::Scoped(ScopedRecipe::Auto(_)))
@@ -304,8 +301,8 @@ impl Widget {
         handler: Handler<P, S, E>,
     ) -> Response<E> {
         let response = self.response(ui);
-        ui.handle(On::Input(response.id), response.id, props, handler);
-        response.making()
+        let on = On::Input(response.id);
+        response.making().handle(ui, on, props, handler)
     }
 
     /// [`Self::response`] of a widget that `activation`'s keys left-click while it is focused, so a
@@ -389,10 +386,7 @@ impl Widget {
         request.target
     }
 
-    /// The live presses the look this widget [wears](Self::wear) draws, for a widget whose body
-    /// covers its chrome: it draws them over what it paints, and [`Self::record`] draws none.
-    #[doc(hidden)]
-    pub const fn take_presses(&mut self) -> Option<WornPresses> {
+    const fn take_presses(&mut self) -> Option<WornPresses> {
         let Ident::Pressed(resolved) = self.ident else {
             return None;
         };
@@ -415,7 +409,7 @@ impl Widget {
         body: impl FnOnce(&mut U) -> R,
     ) -> R {
         if let Some(chrome) = chrome {
-            chrome.validate();
+            assert_paint(chrome.validate());
         }
         let resolved = self.resolved(ui.recorder());
         ui.recorder().open_node(resolved, &self.node, chrome);
@@ -430,35 +424,31 @@ impl Widget {
         r
     }
 
-    /// [`Self::record`] in `panel`'s chrome, over its material where it wears one: a frame
-    /// ([`Node::split_frame`]) places the node and draws the chrome's paint over the material as
-    /// one shape, and the node, padded by the chrome's border, fills it and holds the body. The
-    /// body's ids scope to the node as they do without a material.
+    /// [`Self::record`], with `material` under `chrome` where there is one: a
+    /// [frame](Self::split_frame) places the widget and draws the chrome's paint over the material as
+    /// one shape, and the widget, padded by the chrome's border, fills it and holds the body, whose
+    /// ids scope to the widget as they do without a material.
     ///
     /// # Panics
     ///
     /// Unless the chrome and the material hold their kinds.
     #[track_caller]
-    #[doc(hidden)]
-    pub fn record_box<U: Recording, R>(
+    pub fn record_material<U: Recording, R>(
         mut self,
         ui: &mut U,
-        panel: MaterialBox<'_>,
+        chrome: Option<&Chrome>,
+        material: Option<&Material>,
         body: impl FnOnce(&mut U) -> R,
     ) -> R {
-        let MaterialBox { chrome, material } = panel;
         let Some(material) = material else {
-            return self.record(ui, Some(chrome), body);
+            return self.record(ui, chrome, body);
         };
-        debug_assert!(
-            !matches!(self.ident, Ident::Pressed(_)),
-            "a box over a material wears no press"
-        );
+        let chrome = chrome.unwrap_or(&Chrome::NONE);
+        // Here, as the closure below names no caller.
+        assert_paint(chrome.validate());
+        assert_paint(material.validate());
         let id = self.resolve(ui.recorder());
-        let frame = Self {
-            ident: Ident::Recipe(IdRecipe::Verbatim(id.with("frame"))),
-            node: self.node.split_frame(),
-        };
+        let frame = self.split_frame(id.with("frame"));
         let paint = chrome.paint.clone().with_material(material.clone());
         // The border's room and the corners the content clips to, painting nothing.
         let inset = Chrome::rounded(
@@ -470,6 +460,55 @@ impl Widget {
                 .add_shape(Shape::rect().corners(chrome.corners), paint);
             self.record(ui, Some(&inset), body)
         })
+    }
+
+    /// Split off a frame named `id`, which places and sizes this widget in its parent; the widget
+    /// fills it. For a widget that paints more than its chrome takes, under its children or around
+    /// them: record the frame, and the widget last in its body.
+    ///
+    /// The frame, a z-stack, takes the size and its bounds, margin, alignment, position, grid cell
+    /// and visibility. The widget keeps what lays out its children (its kind of panel, padding,
+    /// clip, gaps, justify, child alignment, transform), its id and its input. Set all of these and
+    /// [resolve](Self::resolve) the id ahead of the split: an id by call site or salt is scoped to
+    /// what records around the widget, which the frame then is.
+    ///
+    /// ```
+    /// # use palantir_core::widget::{Recorder, Widget};
+    /// # use palantir_core::{Configure, RgbaF32, Shape};
+    /// # fn show(mut widget: Widget, ui: &mut Recorder) {
+    /// let id = widget.resolve(ui);
+    /// widget.split_frame(id.with("frame")).record(ui, None, |ui| {
+    ///     ui.add_shape(Shape::rect(), RgbaF32::BLACK);
+    ///     widget.record(ui, None, |_| {});
+    /// });
+    /// # }
+    /// ```
+    pub fn split_frame(&mut self, id: WidgetId) -> Self {
+        Self::part(id, self.node.split_frame())
+    }
+
+    /// Split off a body named `id`, which fills this widget and lays out its children. For a widget
+    /// with something beside its children, as a scroll its bars.
+    ///
+    /// The two take what they do in [`Self::split_frame`], with the id and the input kept by this
+    /// widget, the frame here.
+    pub fn split_body(&mut self, id: WidgetId) -> Self {
+        Self::part(id, self.node.split_body())
+    }
+
+    const fn part(id: WidgetId, node: Node) -> Self {
+        Self {
+            ident: Ident::Recipe(IdRecipe::Verbatim(id)),
+            node,
+        }
+    }
+
+    /// This kind of panel, with all else as `from` has it: its id, place, size, input and what it
+    /// sets for its children. For a widget that picks its panel as it shows, after its caller
+    /// configured it.
+    pub const fn configured_as(self, mut from: Self) -> Self {
+        from.node.mode = self.node.mode;
+        from
     }
 
     /// [`Self::response`], then [`Self::record`], for decorative widgets; the response is read
@@ -488,15 +527,6 @@ impl Widget {
         let response = self.response(ui.recorder());
         let inner = self.record(ui, chrome, body);
         InnerResponse { response, inner }
-    }
-
-    /// Fold `sense` into what this widget already senses, for one with a gesture its caller cannot
-    /// turn off (`Scroll`'s zoom needs [`Sense::PINCH`]). [`Configure::sense`]
-    /// would drop the caller's choice, and chain order would decide.
-    #[doc(hidden)]
-    pub const fn add_sense(&mut self, sense: Sense) {
-        let sense = self.node.flags.sense().union(sense);
-        self.node.flags.set_sense(sense);
     }
 
     /// What the caller authored on this widget, for a widget whose default depends on whether
@@ -518,47 +548,30 @@ impl Widget {
         self.node.set_mode(LayoutMode::Grid(id));
     }
 
-    /// Install this bar overlay's definition, interned into the current plane's tree.
+    /// Have `place` put the children of this [`Self::placed`], from `props` and the size the widget
+    /// gets. With a `viewport`, a [`Self::scroll`] recorded before it in the same parent, there or
+    /// deeper, it also reads the extent of the content there, as this frame's layout has it.
+    ///
+    /// `place` runs once in each layout that may move a child: a widget whose props, children and size
+    /// hold keeps the rects it gave. So it takes all it reads as `props`, compared by their bytes.
     ///
     /// # Panics
     ///
-    /// Panics on a widget that is not a [`Self::scrollbars`], or when the viewport
-    /// `def.content` names was not recorded earlier this frame.
-    #[doc(hidden)]
-    pub fn scrollbar_def(&mut self, ui: &mut Recorder, def: ScrollbarsDef) {
-        let id = ui.push_scrollbars_def(def);
-        self.node.set_mode(LayoutMode::Scrollbars(id));
-    }
-
-    /// Pan `axes` in place of those this viewport was built with.
-    ///
-    /// # Panics
-    ///
-    /// Panics on a widget that is not a [`Self::scroll`].
-    #[doc(hidden)]
-    pub fn set_scroll_axes(&mut self, axes: ScrollAxes) {
-        assert!(
-            matches!(self.node.mode, NodeMode::Resolved(LayoutMode::Scroll(_))),
-            "set_scroll_axes on a {:?} node",
-            self.node.mode
-        );
-        self.node.set_mode(LayoutMode::Scroll(axes));
-    }
-
-    /// Size this viewport's `Hug` panned axes to their content ([`ScrollAxes::fit_content`]); an
-    /// authored `Fixed`, `Fill` or max size still wins. Call it once the size is authored.
-    ///
-    /// # Panics
-    ///
-    /// Panics on a widget that is not a [`Self::scroll`].
-    #[doc(hidden)]
-    pub fn fit_scroll_content(&mut self) {
-        let NodeMode::Resolved(LayoutMode::Scroll(axes)) = self.node.mode else {
-            panic!("fit_scroll_content on a {:?} node", self.node.mode);
-        };
-        let size = self.authored().size().unwrap_or_default();
-        self.node
-            .set_mode(LayoutMode::Scroll(axes.fit_content(size)));
+    /// Panics on a widget that is no [`Self::placed`], and unless `viewport` names a
+    /// [`Self::scroll`] or a [`Self::scroll_layers`] recorded earlier in the frame on this layer.
+    /// Recording the widget panics outside a parent that holds the viewport, and with no `place_by`
+    /// at all. The frame panics as it lays out where `place` gives a rect that is not finite or has a
+    /// negative size.
+    #[track_caller]
+    pub fn place_by<P: Pod>(
+        &mut self,
+        ui: &mut Recorder,
+        viewport: Option<WidgetId>,
+        props: P,
+        place: Place<P>,
+    ) {
+        let id = ui.push_placing(viewport, props, place);
+        self.node.set_mode(LayoutMode::Placed(id));
     }
 }
 
@@ -716,11 +729,11 @@ const SEED_PERIOD_S: f64 = 64.0;
 
 /// The live presses of a widget, by the id of the [`PressList`] row they stay in, to draw once.
 #[derive(Debug)]
-pub struct WornPresses(WidgetId);
+struct WornPresses(WidgetId);
 
 impl WornPresses {
     /// Draw each press over what the open node painted so far, inside `corners`.
-    pub fn draw(self, ui: &mut Recorder, corners: Corners) {
+    fn draw(self, ui: &mut Recorder, corners: Corners) {
         let Self(id) = self;
         let presses = ui
             .remove_state::<PressList>(id)
@@ -761,18 +774,30 @@ impl WornPresses {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::primitives::input::key_class::KeyFilter;
     use crate::scene::id_recipe::IdRecipe;
-    use crate::widget_core::widget::Ident;
+    use crate::widget_core::configure::Configure;
+    use crate::widget_core::widget::{Ident, Widget};
 
-    impl Ident {
-        pub fn recipe(self) -> IdRecipe {
-            match self {
-                Self::Recipe(recipe) => recipe,
-                Self::Resolved(resolved) | Self::Pressed(resolved) => {
-                    panic!("{:?} is resolved already", resolved.id())
-                }
+    /// How `widget`, which no contact with `Ui` resolved yet, takes its id.
+    pub fn id_recipe(widget: &Widget) -> IdRecipe {
+        match widget.ident {
+            Ident::Recipe(recipe) => recipe,
+            Ident::Resolved(resolved) | Ident::Pressed(resolved) => {
+                panic!("{:?} is resolved already", resolved.id())
             }
         }
+    }
+
+    /// Make `widget` an overlay's claim on its layer, as `OverlayScope::claim` makes a root: a scope
+    /// that takes every key and cuts the planes below off.
+    pub fn claim_layer(widget: &mut Widget) {
+        widget
+            .configure()
+            .input_scope(KeyFilter::ALL)
+            .node
+            .flags
+            .set_blocks_below(true);
     }
 }
 

@@ -2,9 +2,8 @@
 
 use std::convert::Infallible;
 
-use palantir_core::parts::{KeyMatch, On};
-use palantir_core::widget::{HandlerCtx, Recorder, WidgetInput};
-use palantir_core::{Drag, DragPhase, Key, OpenEdit, Shortcut, WidgetId, Window};
+use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
+use palantir_core::{Drag, DragPhase, Key, OpenEdit, Response, Shortcut, WidgetId, Window};
 
 /// The tab a drag carries, by `K`, the key its owner finds it by: a strip's reorder and a dock's
 /// move keep one each, so the lifecycle is written once. A carry ends at its release, and with no
@@ -32,7 +31,7 @@ impl<K: Copy + PartialEq> TabCarry<K> {
             DragPhase::Moved => false,
             DragPhase::Stopped | DragPhase::Cut => {
                 let carried = self.0.take_if(|carried| *carried == tab).is_some();
-                carried && drag.phase == DragPhase::Stopped && !window.is_disabled(chip)
+                carried && drag.phase == DragPhase::Stopped && !window.response_for(chip).disabled
             }
         }
     }
@@ -51,16 +50,12 @@ impl<K> Default for TabCarry<K> {
 pub(crate) fn give_up_on_escape<S: Default + 'static>(
     ui: &mut Recorder,
     strip: WidgetId,
-    carrier: WidgetId,
+    carrier: Response,
     give_up: fn(&mut S),
 ) {
-    ui.handle(On::Input(strip), carrier, give_up, put_down);
-    ui.handle(
-        On::Key(KeyMatch::Shortcut(ESCAPE, OpenEdit::Keep)),
-        carrier,
-        give_up,
-        put_down,
-    );
+    carrier
+        .handle(ui, On::Input(strip), give_up, put_down)
+        .handle(ui, On::Shortcut(ESCAPE, OpenEdit::Keep), give_up, put_down);
 }
 
 fn put_down<S>(

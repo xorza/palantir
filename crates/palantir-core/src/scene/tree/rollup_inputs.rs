@@ -10,7 +10,7 @@ use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::Tree;
 use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::node_record::NodeRecords;
-use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
+use crate::scene::tree::placings::PlacingDef;
 #[cfg(debug_assertions)]
 use crate::scene::tree::subtree_rollups::SubtreeRollups;
 use crate::shape::paint::chrome_row::ChromeRow;
@@ -29,7 +29,7 @@ pub(super) struct RollupInputs {
     shape_hashes: Vec<ContentHash>,
     grid_tracks: Vec<Track>,
     grid_defs: Vec<GridDef>,
-    scrollbar_defs: Vec<ResolvedScrollbarsDef>,
+    placing_defs: Vec<PlacingDef>,
     rolled: bool,
     /// Whether the tree's rollups were computed from the columns it holds now; set by
     /// `Tree::post_record` and handed to [`Self::rolled`] by the next [`Self::take_from`], so a
@@ -48,7 +48,7 @@ pub(super) struct RecordedCols<'a> {
     pub(super) shape_hashes: &'a mut Vec<ContentHash>,
     pub(super) grid_tracks: &'a mut Vec<Track>,
     pub(super) grid_defs: &'a mut Vec<GridDef>,
-    pub(super) scrollbar_defs: &'a mut Vec<ResolvedScrollbarsDef>,
+    pub(super) placing_defs: &'a mut Vec<PlacingDef>,
 }
 
 /// What changed in the inputs of the rollups from one pass to the next.
@@ -71,7 +71,7 @@ impl RollupInputs {
             shape_hashes,
             grid_tracks,
             grid_defs,
-            scrollbar_defs,
+            placing_defs,
         } = tree;
         mem::swap(&mut self.records, records);
         mem::swap(&mut self.bounds_table, bounds_table);
@@ -80,7 +80,7 @@ impl RollupInputs {
         mem::swap(&mut self.shape_hashes, shape_hashes);
         mem::swap(&mut self.grid_tracks, grid_tracks);
         mem::swap(&mut self.grid_defs, grid_defs);
-        mem::swap(&mut self.scrollbar_defs, scrollbar_defs);
+        mem::swap(&mut self.placing_defs, placing_defs);
         records.clear();
         bounds_table.clear();
         panel_table.clear();
@@ -88,7 +88,7 @@ impl RollupInputs {
         shape_hashes.clear();
         grid_tracks.clear();
         grid_defs.clear();
-        scrollbar_defs.clear();
+        placing_defs.clear();
         self.rolled = mem::replace(&mut self.cur_rolled, false);
     }
 
@@ -111,7 +111,7 @@ impl RollupInputs {
             && all_alike(&tree.bounds_table, &self.bounds_table, PartialEq::eq)
             && all_alike(&tree.grid_tracks, &self.grid_tracks, PartialEq::eq)
             && all_alike(&tree.grid_defs, &self.grid_defs, PartialEq::eq)
-            && all_alike(&tree.scrollbar_defs, &self.scrollbar_defs, PartialEq::eq);
+            && all_alike(&tree.placings.defs, &self.placing_defs, PartialEq::eq);
         if !same_structure {
             return RollupChange::Structure;
         }
@@ -233,16 +233,16 @@ mod tests {
     use crate::common::span::Span;
     use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::geometry::corners::Corners;
+    use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::spacing::Spacing;
     use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::layout::layout_mode::LayoutMode;
-    use crate::primitives::layout::scroll_axes::ScrollAxes;
+    use crate::primitives::layout::placed_children::PlacedChildren;
     use crate::primitives::layout::sizing::SizeSpec;
     use crate::scene::node::layout_core::LayoutCore;
     use crate::scene::node::node_flags::NodeFlags;
     use crate::scene::node::packed_layout_meta::PackedLayoutMeta;
-    use crate::scene::scrollbars_def::ScrollbarsDef;
     use crate::scene::tree::extras_idx::ExtrasIdx;
     use crate::scene::tree::node_id::NodeId;
     use crate::scene::tree::node_record::NodeRecord;
@@ -250,7 +250,6 @@ mod tests {
     use crate::shape::paint::lowered_border::LoweredBorder;
     use crate::shape::paint::lowered_brush::LoweredBrush;
     use crate::shape::paint::lowered_shadow::LoweredShadow;
-    use glam::Vec2;
 
     /// Two empty passes record equal columns, so only the pairing decides: rollups hold once
     /// `post_record` noted them.
@@ -276,7 +275,7 @@ mod tests {
     /// Records `root` over `inner` and `last`, `inner` over `first` and `second`, each node as `edit`
     /// leaves it. The shapes are, in order: `first`'s, `inner`'s after `first`, `inner`'s after
     /// `second`, `last`'s, `root`'s after `last`. A node's index is its row in the chrome and panel
-    /// tables, and the bounds, track, grid and scrollbar tables hold one row each.
+    /// tables, and the bounds, track, grid and placing tables hold one row each.
     fn record(tree: &mut Tree, edit: impl Fn(usize, &mut NodeRecord)) {
         for (id, (subtree_end, shapes)) in [(5, 0..5), (4, 0..3), (3, 0..1), (4, 2..2), (5, 3..4)]
             .into_iter()
@@ -322,20 +321,10 @@ mod tests {
             spans_rows: false,
             spans_cols: false,
         });
-        tree.scrollbar_defs.push(ResolvedScrollbarsDef {
-            def: ScrollbarsDef {
-                content: WidgetId::from_hash("content"),
-                offset: Vec2::ZERO,
-                zoom: 1.0,
-                axes: ScrollAxes::VERTICAL,
-                reserve: Spacing::ZERO,
-                padding: Spacing::ZERO,
-                bar_thickness: 8.0,
-                min_thumb: 16.0,
-            },
-            content: NodeId(1),
-        });
+        tree.push_placing(None, Rect::ZERO, nowhere);
     }
+
+    fn nowhere(_: &Rect, _: &mut PlacedChildren<'_>) {}
 
     fn end(id: u32, end: u32) -> SubtreeEnd {
         let mut subtree = SubtreeEnd::new_open(id, false);
@@ -441,7 +430,9 @@ mod tests {
                 tree.grid_tracks[0] = Track::fixed(9.0);
             }),
             ("grid", |tree| tree.grid_defs[0].spans_rows = true),
-            ("scrollbars", |tree| tree.scrollbar_defs[0].def.zoom = 2.0),
+            ("placing", |tree| {
+                tree.placings.defs[0].hash = ContentHash::of("other");
+            }),
         ];
         for (label, edit) in tables {
             let mut tree = recorded_again(|_, _| {});

@@ -1,27 +1,33 @@
 //! [`Viewports`]: the scrolls a pass recorded, by which one scroll finds those nested in it.
 
-use std::mem;
+use std::collections::VecDeque;
 
 use glam::Vec2;
 
+use crate::widgets::domain;
 use crate::widgets::scroll::PanZoom;
 use crate::widgets::scroll::ScrollFrame;
 use crate::widgets::scroll::ScrollGeometry;
-use crate::widgets::scroll::domain;
 use crate::widgets::scroll::scroll_state::{ScrollState, WheelPan};
+use crate::widgets::scroll::scrollbars_def::PanBand;
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::scroll::zoom_config::ZoomPivot;
-use palantir_core::parts::{PanBand, PassStamp};
 use palantir_core::widget::Recorder;
 use palantir_core::{Axis, Recording, Rect, WidgetId, Window};
 
-/// The scrolls of the pass whose layout is read and those this pass has so far, each noted before
-/// its body, so an outer one stands before the ones inside it.
+/// Each scroll of the window once, as it was last noted: first those of the last pass that this one
+/// has not reached, then those of this one. A scroll is noted before its body, so an outer one
+/// stands before the ones inside it.
 #[derive(Debug, Default)]
 pub(super) struct Viewports {
-    stamp: PassStamp,
-    cur: Vec<Viewport>,
-    last: Vec<Viewport>,
+    rows: VecDeque<Noted>,
+}
+
+/// A scroll's last note, and the frame that made it, by which a scroll that is gone drops out.
+#[derive(Clone, Copy, Debug)]
+struct Noted {
+    frame: u64,
+    viewport: Viewport,
 }
 
 /// One noted scroll. It holds what the scroll authored, never what it measured: a geometry noted
@@ -42,6 +48,16 @@ impl Viewport {
         } else {
             PanBand::Natural
         }
+    }
+
+    /// Where the offset `state` holds comes to rest in the box `window` gives the scroll: where it
+    /// is, unless the box or the content is another than it was settled in.
+    pub(super) fn rests_at(&(viewport, state): &(Self, ScrollState), window: &Window) -> Vec2 {
+        let geometry = viewport.frame.measure(window, viewport.id, &state);
+        let offset = state.offset();
+        geometry.bounds().map_or(offset, |bounds| {
+            bounds.settled(offset, state.zoom(), viewport.band())
+        })
     }
 
     /// Fold `asked` into the offset and the zoom `state` holds. Order matters: they are brought
@@ -90,15 +106,20 @@ impl Viewport {
 }
 
 impl Viewports {
-    /// Note a scroll before its body, in the pass `stamp`. The first note of a new pass makes the
-    /// noted rows the last one's.
-    pub(super) fn note(&mut self, stamp: PassStamp, viewport: Viewport) {
-        if self.stamp != stamp {
-            mem::swap(&mut self.cur, &mut self.last);
-            self.cur.clear();
-            self.stamp = stamp;
+    /// Note a scroll before its body, in `frame`, in place of its last note.
+    pub(super) fn note(&mut self, frame: u64, viewport: Viewport) {
+        while self.rows.front().is_some_and(|row| row.frame + 1 < frame) {
+            self.rows.pop_front();
         }
-        self.cur.push(viewport);
+        // A frame that records as the last did finds each scroll at the front.
+        if let Some(at) = self
+            .rows
+            .iter()
+            .position(|row| row.viewport.id == viewport.id)
+        {
+            self.rows.remove(at);
+        }
+        self.rows.push_back(Noted { frame, viewport });
     }
 
     /// The innermost scroll around focus that can move along `axis`, as the wheel would reach it,
@@ -112,9 +133,10 @@ impl Viewports {
         own: WidgetId,
         state: &ScrollState,
     ) -> Option<WidgetId> {
-        self.cur
+        self.rows
             .iter()
             .rev()
+            .map(|row| row.viewport)
             .find(|row| {
                 let unmoved = ScrollState::default();
                 let state = if row.id == own {
@@ -138,12 +160,10 @@ impl Viewports {
         child: WidgetId,
     ) -> Option<Rect> {
         let mut rect = ui.response_for(child).layout_rect?;
-        for row in self.last.iter().rev() {
-            let Viewport { id, frame, .. } = *row;
-            let between = id != child
-                && id != scroll
-                && ui.cascade().is_within(child, id)
-                && ui.cascade().is_within(id, scroll);
+        for row in self.rows.iter().rev().map(|row| row.viewport) {
+            let Viewport { id, frame, .. } = row;
+            let between =
+                id != child && id != scroll && ui.is_within(child, id) && ui.is_within(id, scroll);
             if !between {
                 continue;
             }
@@ -169,5 +189,54 @@ impl Viewports {
             rect = geometry.shown_at(rect, offset);
         }
         Some(rect)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::widgets::scroll::ScrollFrame;
+    use crate::widgets::scroll::pan_axes::PanAxes;
+    use crate::widgets::scroll::viewports::{Viewport, Viewports};
+    use palantir_core::{Spacing, WidgetId};
+
+    fn viewport(name: &str) -> Viewport {
+        Viewport {
+            id: WidgetId::from_hash(name),
+            frame: ScrollFrame {
+                axes: PanAxes::VERTICAL,
+                reserve: Spacing::ZERO,
+                padding: Spacing::ZERO,
+                content_margin: Spacing::ZERO,
+                bar_thickness: 0.0,
+                min_thumb: 0.0,
+            },
+            zoom: None,
+        }
+    }
+
+    /// A scroll stands once, behind those the pass has not reached yet, in each pass of a frame;
+    /// one that a whole frame did not note is gone at the next.
+    #[test]
+    fn a_scroll_stands_once_in_the_order_of_its_last_note() {
+        let mut viewports = Viewports::default();
+        for (frame, name, expected) in [
+            (1, "a", &["a"][..]),
+            (1, "b", &["a", "b"]),
+            (1, "c", &["a", "b", "c"]),
+            // A second pass of the frame, with a new one between.
+            (1, "a", &["b", "c", "a"]),
+            (1, "d", &["b", "c", "a", "d"]),
+            (1, "b", &["c", "a", "d", "b"]),
+            (1, "c", &["a", "d", "b", "c"]),
+            // The next frame loses `d` and `c`.
+            (2, "a", &["d", "b", "c", "a"]),
+            (2, "b", &["d", "c", "a", "b"]),
+            (3, "a", &["b", "a"]),
+        ] {
+            viewports.note(frame, viewport(name));
+            let ids: Vec<_> = viewports.rows.iter().map(|row| row.viewport.id).collect();
+            let expected: Vec<_> = expected.iter().map(WidgetId::from_hash).collect();
+            assert_eq!(ids, expected, "{name} noted in frame {frame}");
+        }
     }
 }

@@ -368,6 +368,7 @@ pub(crate) mod suite_internals {
     use crate::text::probe::Caret;
     use crate::text::request::suite_internals::TestShape;
     use crate::text::shaped_text::ShapedText;
+    use crate::text::text_pos::TextPos;
     use crate::text::wrap::TextWrap;
     use glam::Vec2;
     use std::cell::Ref;
@@ -411,11 +412,13 @@ pub(crate) mod suite_internals {
         }
 
         pub fn cursor_xy(&self, text: &str, byte_offset: usize, shape: TestShape) -> Caret {
-            self.probe_layout(text, shape, |probe| probe.caret_at(byte_offset))
+            self.probe_layout(text, shape, |probe| {
+                probe.caret(TextPos::downstream(byte_offset))
+            })
         }
 
         pub fn byte_at_xy(&self, text: &str, x: f32, y: f32, shape: TestShape) -> usize {
-            self.probe_layout(text, shape, |probe| probe.byte_at(Vec2::new(x, y)))
+            self.probe_layout(text, shape, |probe| probe.hit(Vec2::new(x, y)).byte)
         }
 
         /// Holds a shared borrow for the caller's scope, proving an encoded-cache hit never

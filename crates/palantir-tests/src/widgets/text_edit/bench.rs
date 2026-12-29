@@ -7,8 +7,7 @@ use std::hint::black_box;
 use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
-use palantir_core::parts::TextPos;
-use palantir_core::{Configure, Recording, WidgetId};
+use palantir_core::{Configure, Recording, TextPos, WidgetId};
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::kind::{Kind, Scale};

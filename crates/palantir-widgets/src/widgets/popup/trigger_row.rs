@@ -5,12 +5,13 @@ use std::convert::Infallible;
 
 use glam::Vec2;
 
+use crate::widgets::popup;
 use crate::widgets::popup::Popup;
-use palantir_core::parts::On;
-use palantir_core::widget::{HandlerCtx, Recorder, WidgetInput};
+use crate::widgets::popup::menu_landing::MenuLanding;
+use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
 use palantir_core::{
-    Anchor, InnerResponse, MenuLanding, OverlayClose, PointerButton, Recording, Rect, Response,
-    UiCommands, WidgetId, Window,
+    Anchor, InnerResponse, OverlayClose, PointerButton, Recording, Response, UiCommands, WidgetId,
+    Window,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,21 +102,13 @@ pub(crate) enum OpensOn {
     SecondaryClick,
 }
 
-/// What a popup reads of its trigger.
+/// The widget a popup hangs from.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Trigger {
-    pub(crate) id: WidgetId,
-    disabled: bool,
-    rect: Option<Rect>,
-}
+pub(crate) struct Trigger(Response);
 
 impl Trigger {
     pub(crate) const fn of<E>(response: &Response<E>) -> Self {
-        Self {
-            id: response.id,
-            disabled: response.disabled,
-            rect: response.rect,
-        }
+        Self(response.making())
     }
 
     /// Record `popup` with `body` while `owner`'s popup of the trigger is open. `opens` says which
@@ -133,11 +126,12 @@ impl Trigger {
         if let Some(on) = opens {
             self.open_by_click(recorder, owner, on);
         }
-        if self.disabled {
-            owner.close_now(recorder, self.id);
+        if self.0.disabled {
+            owner.close_now(recorder, self.0.id);
             return None;
         }
-        let Opened { opening, landing } = recorder.state::<TriggerRow>(self.id)?.0[owner as usize]?;
+        let Opened { opening, landing } =
+            recorder.state::<TriggerRow>(self.0.id)?.0[owner as usize]?;
         let popup = || {
             let popup = popup();
             match landing {
@@ -152,9 +146,9 @@ impl Trigger {
 
     /// Open `owner`'s popup on the click `on` of the trigger.
     fn open_by_click(self, ui: &mut Recorder, owner: TriggerOwner, on: OpensOn) {
-        ui.handle(
-            On::Input(self.id),
-            self.id,
+        self.0.handle(
+            ui,
+            On::Input(self.0.id),
             ByClick { owner, on },
             ByClick::update,
         );
@@ -162,11 +156,11 @@ impl Trigger {
 
     /// Close the row of `owner` as its popup `popup` closes.
     fn close_with(self, ui: &mut Recorder, owner: TriggerOwner, popup: WidgetId) {
-        ui.handle(
+        self.0.handle(
+            ui,
             On::Input(popup),
-            self.id,
             owner,
-            |owner, row: &mut TriggerRow, input, _: &mut HandlerCtx<'_, Infallible>| {
+            |owner, row: &mut TriggerRow, input, _| {
                 if let WidgetInput::Close(_) = input {
                     row.close(*owner);
                 }
@@ -185,8 +179,11 @@ impl Trigger {
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let anchor = match opening {
             Opening::Below => {
-                ui.recorder().hold_anchor(self.id, self.rect);
-                Anchor::below(self.rect?)
+                // A rect that is not the trigger's own came from elsewhere, and no layout moves it.
+                if ui.recorder().rect(self.0.id) == self.0.rect {
+                    popup::track_anchor(ui.recorder(), self.0.id);
+                }
+                Anchor::below(self.0.rect?)
             }
             Opening::At(point) => Anchor::at_point(point),
         };

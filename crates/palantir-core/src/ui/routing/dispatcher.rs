@@ -5,6 +5,7 @@ use std::fmt;
 use std::mem;
 
 use crate::input::Input;
+use crate::input::focus::FocusCause;
 use crate::input::frame_edges::{Edge, PointerAround, PointerStep, ScrollStep, StepKind};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::click::Click;
@@ -18,8 +19,8 @@ use crate::ui::commands::{Command, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::routing::Routing;
-use crate::ui::routing::came::Given;
-use crate::ui::routing::route::{KeyMatch, KeyReaders, On, OpenEdit, Route, Taker};
+use crate::ui::routing::came::Came;
+use crate::ui::routing::route::{Awaited, KeyMatch, KeyReaders, OpenEdit, Route, Taker};
 use crate::ui::routing::routes::Routes;
 use crate::ui::routing::row_store::RowStore;
 use crate::ui::routing::widget_input::WidgetInput;
@@ -30,6 +31,10 @@ use crate::window::window_outbox::WindowOutbox;
 /// answers the one before, as a focus that moves on: past it two widgets answer each other without
 /// end, a logic error.
 const MAX_ANSWERS: usize = 256;
+
+/// How many wholes, one in another, an event goes out through: past it a widget takes its own
+/// events, or two each other's, a logic error.
+const MAX_WHOLES: u32 = 64;
 
 /// Hands each edge of a frame to the routes of the frame on the screen, and carries out what the
 /// handlers ask for.
@@ -47,6 +52,8 @@ pub struct Dispatcher<A> {
     pub outbox: WindowOutbox,
     /// A widget's handler ran this frame, which may have changed what it shows.
     pub handled: bool,
+    /// How many wholes the event on its way has gone out through, 0 between edges.
+    wholes: u32,
 }
 
 impl<A> Default for Dispatcher<A> {
@@ -58,6 +65,7 @@ impl<A> Default for Dispatcher<A> {
             commands: UiCommands::default(),
             outbox: WindowOutbox::default(),
             handled: false,
+            wholes: 0,
         }
     }
 }
@@ -189,8 +197,8 @@ impl<A: 'static> Dispatcher<A> {
                 let closed = matches!(step.kind, StepKind::Clicked { .. })
                     && self.deliver(
                         window,
-                        Given::Bare,
-                        |route, _| matches!(route.on, On::Outside(barrier) if barrier == step.id),
+                        Came::Bare,
+                        |route, _| matches!(route.on, Awaited::Outside(barrier) if barrier == step.id),
                     );
                 met || closed
             }
@@ -209,26 +217,26 @@ impl<A: 'static> Dispatcher<A> {
             Edge::Compose => self.deliver_typed(window, WidgetInput::Compose),
             Edge::KeyUp(key) => self.deliver(
                 window,
-                Given::Bare,
-                |route, _| matches!(route.on, On::KeyUp(of) if of.same_key(key)),
+                Came::Bare,
+                |route, _| matches!(route.on, Awaited::KeyUp(of) if of.same_key(key)),
             ),
             Edge::Watched(event) => {
-                let given = Given::Input(WidgetInput::Pointer(event));
-                self.deliver(window, given, |route, input| {
-                    matches!(route.on, On::Pointer(wake) if wake.takes(event))
+                let came = Came::Input(WidgetInput::Pointer(event));
+                self.deliver(window, came, |route, input| {
+                    matches!(route.on, Awaited::Pointer(wake) if wake.takes(event))
                         && input.hears(route.at.plane)
                 })
             }
         }
     }
 
-    /// Give `given` to each route `takes` picks, in record order. It is asked as each route's turn
+    /// Give `came` to each route `takes` picks, in record order. It is asked as each route's turn
     /// comes, as a commit ahead of it may have changed what the next is granted. Whether any took
     /// it.
     fn deliver(
         &mut self,
         window: &mut Window,
-        given: Given<'_>,
+        came: Came<'_>,
         takes: impl Fn(&Route, &mut Input) -> bool,
     ) -> bool {
         let mut met = false;
@@ -236,51 +244,56 @@ impl<A: 'static> Dispatcher<A> {
         while let Some(route) = self.shown.routes.get(idx) {
             idx += 1;
             if takes(&route, &mut window.input) {
-                met |= self.give(window, route, given);
+                met |= self.give(window, route, came);
             }
         }
         met
     }
 
-    /// Give `given` to the taker of `route`. Whether it took it.
-    fn give(&mut self, window: &mut Window, route: Route, given: Given<'_>) -> bool {
-        if let On::Key(KeyMatch::Shortcut(_, OpenEdit::Commit)) = route.on {
+    /// Give `came` to the taker of `route`. Whether it took it.
+    fn give(&mut self, window: &mut Window, route: Route, came: Came<'_>) -> bool {
+        if let Awaited::Key(KeyMatch::Shortcut(_, OpenEdit::Commit)) = route.on {
             self.commit_edit(window);
         }
         let Self { shown, actions, .. } = self;
         match route.to {
-            Taker::Row(slot) => {
-                let came = shown.routes.handlers.came(given);
-                actions.extend(shown.rows.run(slot, came, window));
-            }
+            Taker::Row(slot) => actions.extend(shown.rows.run(slot, came, window)),
             Taker::Handler(at) => {
                 self.handled = true;
-                let made = shown
-                    .routes
-                    .handlers
-                    .run(at, given, window, &mut self.commands);
-                for event in made {
-                    self.deliver_event(window, Given::Event(event), at.whole);
+                let commands = &mut self.commands;
+                if let Came::Input(WidgetInput::Key(_)) = came {
+                    commands.focus_cause = FocusCause::Keyboard;
                 }
+                let made = shown.routes.handlers.run(at, came, window, commands);
+                commands.focus_cause = FocusCause::Program;
+                let mut idx = 0;
+                while let Some(event) = made.event(idx) {
+                    self.deliver_event(window, Came::Event(event), at.whole);
+                    idx += 1;
+                }
+                self.shown.routes.handlers.put_back(made);
             }
-            Taker::Whole(whole) => self.deliver_event(window, given, whole),
+            Taker::Whole(whole) => self.deliver_event(window, came, whole),
             Taker::Close(overlay, how) => self.commands.close_overlay(overlay, how),
             Taker::Click(id) => {
-                let press = shown.routes.handlers.came(given).key();
-                let input = &mut window.input;
-                // A held press keeps its gesture, and clicks as it lifts.
-                if input.is_disabled(id) || input.is_pressed(id) {
+                let press = came.key();
+                if !window.input.takes_key_click(id) {
                     return false;
                 }
-                if let On::Key(KeyMatch::Strike(..)) = route.on {
-                    input.struck(id);
-                }
-                let click = input.click_by_key(id, press.mods);
-                let click = WidgetInput::Click(PointerButton::Left, click);
-                return self.deliver_input(window, id, click);
+                window.input.struck(id);
+                return self.click(window, id, press.mods);
             }
         }
         true
+    }
+
+    /// Click the widget `id` by a key that acts on it, with `mods` held. Whether anything took it.
+    fn click(&mut self, window: &mut Window, id: WidgetId, mods: Modifiers) -> bool {
+        if !window.input.takes_key_click(id) {
+            return false;
+        }
+        let click = window.input.click_by_key(id, mods);
+        self.deliver_input(window, id, WidgetInput::Click(PointerButton::Left, click))
     }
 
     /// Give `input` to the rows of its edge on the widget `id`, then to the handlers of the widget.
@@ -292,55 +305,65 @@ impl<A: 'static> Dispatcher<A> {
             input if input.ends() => input,
             _ => return false,
         };
-        let given = Given::Input(input);
+        let came = Came::Input(input);
         let rows = self.deliver(
             window,
-            given,
-            |route, _| matches!(route.on, On::Edge(of, edge) if of == id && edge.takes(&input)),
+            came,
+            |route, _| matches!(route.on, Awaited::Edge(of, edge) if of == id && edge.takes(&input)),
         );
         let handlers = self.deliver(
             window,
-            given,
-            |route, _| matches!(route.on, On::Input(of) if of == id),
+            came,
+            |route, _| matches!(route.on, Awaited::Input(of) if of == id),
         );
         rows || handlers
     }
 
     /// Give an event a handler made to those that take it as one of the widget `by`: the one whose
     /// handler it is, or a whole it is a part of.
-    fn deliver_event(&mut self, window: &mut Window, event: Given<'_>, by: WidgetId) {
-        let source = self.shown.routes.handlers.came(event).source(by);
+    ///
+    /// # Panics
+    ///
+    /// Past [`MAX_WHOLES`].
+    fn deliver_event(&mut self, window: &mut Window, event: Came<'_>, by: WidgetId) {
+        assert!(
+            self.wholes < MAX_WHOLES,
+            "widgets take each other's events without end: {by:?}"
+        );
+        self.wholes += 1;
+        let source = event.source(by);
         self.deliver(
             window,
             event,
-            |route, _| matches!(route.on, On::Event(of) if of == source),
+            |route, _| matches!(route.on, Awaited::Event(of) if of == source),
         );
+        self.wholes -= 1;
     }
 
     fn deliver_key(&mut self, window: &mut Window, press: KeyPress, to: KeyReaders) -> bool {
-        let given = Given::Input(WidgetInput::Key(&press));
-        self.deliver(window, given, |route, input| {
+        let came = Came::Input(WidgetInput::Key(&press));
+        self.deliver(window, came, |route, input| {
             route.takes_press(press, to, input)
         })
     }
 
     /// Hand `typed`, of an input method, to the handlers a typed key would reach.
     fn deliver_typed(&mut self, window: &mut Window, typed: WidgetInput<'_>) -> bool {
-        self.deliver(window, Given::Input(typed), |route, input| {
-            matches!(route.on, On::Input(id)
+        self.deliver(window, Came::Input(typed), |route, input| {
+            matches!(route.on, Awaited::Input(id)
                 if input.is_granted_to(KeyClass::Text, id) && !input.is_disabled(id))
         })
     }
 
     /// Ask the app of the close, and keep the window where it was asked.
     fn deliver_close(&mut self, window: &mut Window) {
-        let asks = |route: &Route| matches!(route.on, On::CloseRequest);
+        let asks = |route: &Route| matches!(route.on, Awaited::CloseRequest);
         if !self.shown.routes.iter().any(|route| asks(&route)) {
             return;
         }
         self.commit_edit(window);
         self.answer(window);
-        self.deliver(window, Given::Bare, |route, _| asks(route));
+        self.deliver(window, Came::Bare, |route, _| asks(route));
         self.outbox.veto_close();
     }
 
@@ -368,11 +391,11 @@ impl<A: 'static> Dispatcher<A> {
         }
         if let Some(to) = moved.to {
             met |= self.deliver_input(window, to, WidgetInput::Focus(true));
-            let given = Given::Input(WidgetInput::Focus(true));
+            let came = Came::Input(WidgetInput::Focus(true));
             met |= self.deliver(
                 window,
-                given,
-                |route, input| matches!(route.on, On::FocusIn(around) if input.focus_is_in(around)),
+                came,
+                |route, input| matches!(route.on, Awaited::FocusIn(around) if input.focus_is_in(around)),
             );
         }
         met
@@ -413,16 +436,13 @@ impl<A: 'static> Dispatcher<A> {
             Command::EndEdit(id, end) => {
                 self.deliver_input(window, id, WidgetInput::End(end));
             }
-            Command::Change(change) => change(window, &mut self.commands),
+            Command::Change(change) => change(window),
             Command::Focus(to) => {
                 to.apply(&mut window.input);
                 self.tell_focus(window);
             }
             Command::Click(id) => {
-                let click = window.input.click_by_key(id, Modifiers::NONE);
-                if !window.input.is_disabled(id) {
-                    self.deliver_input(window, id, WidgetInput::Click(PointerButton::Left, click));
-                }
+                self.click(window, id, Modifiers::NONE);
             }
             Command::CloseOverlay(id, how) => {
                 self.deliver_input(window, id, WidgetInput::Close(how));

@@ -162,7 +162,7 @@ impl Cascade {
     }
 
     #[inline]
-    pub fn contains(&self, id: WidgetId) -> bool {
+    pub(crate) fn contains(&self, id: WidgetId) -> bool {
         self.by_id.contains_key(&id)
     }
 
@@ -196,7 +196,7 @@ impl Cascade {
 
     /// True when `descendant` sits inside `ancestor`'s subtree: same plane, within
     /// `[node, subtree_end)`. Self-inclusive; `false` if either id is missing from the latest run.
-    pub fn is_within(&self, descendant: WidgetId, ancestor: WidgetId) -> bool {
+    pub(crate) fn is_within(&self, descendant: WidgetId, ancestor: WidgetId) -> bool {
         let (Some(d), Some(a)) = (self.by_id.get(&descendant), self.by_id.get(&ancestor)) else {
             return false;
         };
@@ -374,7 +374,7 @@ impl Cascade {
     }
 
     /// The overlay `id` sits in: its plane root, unless that root is ordinary content.
-    pub fn overlay_root_of(&self, id: WidgetId) -> Option<WidgetId> {
+    pub(crate) fn overlay_root_of(&self, id: WidgetId) -> Option<WidgetId> {
         self.root_of(id)
             .filter(|row| row.layer != Layer::Main)
             .map(|row| row.id)

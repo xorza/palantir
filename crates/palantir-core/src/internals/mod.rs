@@ -43,7 +43,6 @@ pub use crate::effect::effect_registry::{MaterialFit, ReducedName, ResolvedMater
 pub use crate::input::Input;
 pub use crate::input::capture::{Capture, DRAG_THRESHOLD, PressMotion};
 pub use crate::input::frame_edges::{Edge, PointerAround, PointerStep, StepKind};
-pub use crate::input::listens::PressRules;
 pub use crate::internals::seeded_rng::SeededRng;
 pub use crate::layout::cache::measure_snapshot::{MeasureSnapshot, SubtreeDesc};
 pub use crate::layout::counters::ReplayCounts;
@@ -55,6 +54,7 @@ pub use crate::primitives::identity::icon_id::IconId;
 pub use crate::primitives::identity::icon_set_id::IconSetId;
 pub use crate::primitives::input::interaction::press_edge::PressEdge;
 pub use crate::primitives::input::scroll_targets::ScrollTargets;
+pub use crate::primitives::layout::layout_mode::LayoutMode;
 pub use crate::primitives::layout::placement::{Origin, Placement};
 pub use crate::primitives::math::domain::MAX_LANE;
 pub use crate::primitives::paint::image::image_placement::ImagePlacement;
@@ -95,10 +95,6 @@ pub use crate::ui::internals::Ui;
 pub use crate::ui::window::state::LENT_ROW;
 pub use crate::widget_core::press_list::PressList;
 
-pub mod arrow {
-    pub use crate::primitives::geometry::arrow::points;
-}
-
 pub mod color {
     pub use crate::primitives::color::CHANNEL_RULE;
 }
@@ -109,8 +105,7 @@ pub mod contract {
 
 pub mod domain {
     pub use crate::primitives::math::domain::{
-        ANGLE_RULE, BOUNDS_RULE, EXTENT_RULE, LANE_RULE, LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE,
-        POWER_OF_TWO_RULE,
+        ANGLE_RULE, EXTENT_RULE, LANE_RULE, LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE, is_approx_zero,
     };
 }
 

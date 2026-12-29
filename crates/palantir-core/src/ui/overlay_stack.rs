@@ -106,7 +106,7 @@ impl OverlayStack {
 
     /// The modal `owner` opened: arm the cancel, keeping `owner` and every overlay recording
     /// around it. A second modal in the pass keeps its own too.
-    pub fn arm_cancel(&mut self, owner: WidgetId) {
+    pub(crate) fn arm_cancel(&mut self, owner: WidgetId) {
         let cancel = &mut *self.cancel;
         let keep = cancel
             .armed

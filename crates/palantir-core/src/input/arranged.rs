@@ -46,12 +46,11 @@ impl Arranged {
         }))
     }
 
-    /// The content extent the scroll viewport `id` measured in that pass, before zoom;
-    /// `Size::ZERO` for a non-viewport or a widget not yet laid out.
+    /// The content extent the scroll viewport `id` measured in that pass, before zoom. `None` where
+    /// that pass holds no such widget, and [`Size::ZERO`] for one that is no viewport.
     #[inline]
-    pub(crate) fn scroll_content(&self, id: WidgetId) -> Size {
-        self.cascade
-            .endpoint(id)
-            .map_or(Size::ZERO, |endpoint| self.layout.scroll_content(endpoint))
+    pub(crate) fn scroll_content(&self, id: WidgetId) -> Option<Size> {
+        let at = self.cascade.endpoint(id)?;
+        Some(self.layout.scroll_content(at))
     }
 }

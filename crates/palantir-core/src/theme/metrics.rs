@@ -133,7 +133,7 @@ impl Metrics {
     pub(crate) const fn checked_float(&self) -> Option<&FloatMaterial> {
         let float = self.float_material.as_ref();
         if let Some(float) = float {
-            float.validate();
+            float.assert_valid();
         }
         float
     }

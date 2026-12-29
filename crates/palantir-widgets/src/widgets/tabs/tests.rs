@@ -551,7 +551,11 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
     );
     assert!(in_sight(&h, 3), "appended and selected");
 
-    assert_eq!(passes(&mut h, &[0, 1, 2, 3, 4, 5], 1), 2);
+    assert_eq!(
+        passes(&mut h, &[0, 1, 2, 3, 4, 5], 1),
+        1,
+        "two more chips past it move it nowhere"
+    );
     assert!(in_sight(&h, 1), "premise: back near the start");
     assert_eq!(passes(&mut h, &[2, 3, 4, 5], 1), 2, "the strip got shorter");
     assert!(in_sight(&h, 3), "selected as two tabs before it closed");

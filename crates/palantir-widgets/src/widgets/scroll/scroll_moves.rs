@@ -4,15 +4,17 @@ use std::convert::Infallible;
 
 use glam::Vec2;
 
+use crate::widgets::axis;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::scroll::PanZoom;
+use crate::widgets::scroll::scroll_state;
 use crate::widgets::scroll::scroll_state::{ScrollState, ThumbTravel};
 use crate::widgets::scroll::viewports::{Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::ZoomModifier;
-use palantir_core::parts::{KeyMatch, On, page_step};
-use palantir_core::widget::{HandlerCtx, Recorder, WidgetInput};
+use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
 use palantir_core::{
-    Axis, Drag, KeyPress, Modifiers, PointerButton, ScrollInput, WidgetId, Window, ZoomFactor,
+    Axis, Drag, KeyPress, Modifiers, PointerButton, Response, ScrollInput, WidgetId, Window,
+    ZoomFactor,
 };
 
 /// Moves the scroll of `viewport` by what reaches `part` of it.
@@ -31,42 +33,34 @@ enum Part {
 }
 
 impl ScrollMoves {
-    /// Take the wheel and the keys of the scroll of `viewport`.
+    /// Take the wheel and the keys of `scroll`, whose viewport is `viewport`.
     ///
     /// The keys are those no scope on the focus path claims, so a focused field or arrow group
     /// keeps its arrows. Refused: a scope of the scroll's own, which takes a key class whole and so
     /// would swallow an app's Alt+arrow chords whenever focus sat inside a scroll.
-    pub(super) fn take_input(ui: &mut Recorder, viewport: Viewport) {
-        let id = viewport.id;
+    pub(super) fn take_input(ui: &mut Recorder, scroll: Response, viewport: Viewport) {
+        let id = scroll.id;
         let moves = Self {
             viewport,
             part: Part::View,
         };
-        ui.handle(On::Input(id), id, moves, Self::update);
-        ui.handle(
-            On::Key(KeyMatch::Within(AxisKeys::SCOPE, id)),
-            id,
-            moves,
-            Self::update,
-        );
+        scroll
+            .handle(ui, On::Input(id), moves, Self::update)
+            .handle(ui, On::Within(AxisKeys::SCOPE, id), moves, Self::update);
     }
 
     /// Take the clicks of the track `track` and the drags of the thumb `thumb` on it, the bar along
     /// `axis`.
     pub(super) fn take_bar(
         ui: &mut Recorder,
+        scroll: Response,
         viewport: Viewport,
         axis: Axis,
         track: WidgetId,
         thumb: WidgetId,
     ) {
         for (id, part) in [(track, Part::Track(axis)), (thumb, Part::Thumb(axis))] {
-            ui.handle(
-                On::Input(id),
-                viewport.id,
-                Self { viewport, part },
-                Self::update,
-            );
+            scroll.handle(ui, On::Input(id), Self { viewport, part }, Self::update);
         }
     }
 
@@ -130,15 +124,19 @@ impl ScrollMoves {
                 continue;
             }
             let travel = Travel::of(press, keys);
-            let view = axis.main(bounds.viewport);
-            let reach =
-                (axis.main(bounds.content) + axis.main(margins)) * geometry.bars.zoom + view;
+            let view = axis::main(axis, bounds.viewport);
+            let reach = (axis::main(axis, bounds.content) + axis::main(axis, margins))
+                * geometry.bars.zoom
+                + view;
             let along = match travel.end {
                 Some(AxisEnd::Start) => -reach,
                 Some(AxisEnd::End) => reach,
-                None => travel.steps as f32 * line_px + travel.pages as f32 * page_step(view),
+                None => {
+                    travel.steps as f32 * line_px
+                        + travel.pages as f32 * scroll_state::page_step(view)
+                }
             };
-            pan += axis.compose_point(along, 0.0);
+            pan += axis::compose_point(axis, along, 0.0);
         }
         let asked = PanZoom {
             pan,
@@ -153,7 +151,7 @@ impl ScrollMoves {
         // A scroll disabled mid-drag drops it.
         let travel = geometry
             .thumb(axis, state)
-            .filter(|_| !window.is_disabled(self.viewport.id))
+            .filter(|_| !window.response_for(self.viewport.id).disabled)
             .map(ThumbTravel::of);
         state.apply_thumb_drag(axis, drag, travel, window.arranged_scale());
     }
@@ -161,7 +159,7 @@ impl ScrollMoves {
     fn click_track(&self, state: &mut ScrollState, window: &Window, axis: Axis, at: Vec2) {
         let geometry = self.viewport.frame.measure(window, self.viewport.id, state);
         if let Some(thumb) = geometry.thumb(axis, state) {
-            state.apply_track_page(axis, thumb, axis.main_v(at));
+            state.apply_track_page(axis, thumb, axis::main_v(axis, at));
         }
     }
 

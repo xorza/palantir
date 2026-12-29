@@ -6,12 +6,12 @@
 //!   [`TextPosition`](https://api.flutter.dev/flutter/dart-ui/TextPosition-class.html) and Parley's
 //!   [`Cursor`](https://docs.rs/parley/latest/parley/editing/struct.Cursor.html) hold an affinity.
 //!   Refused: a second field beside a byte, which a writer of the byte leaves stale.
-//! - **The side stays in the crate**: a public [`TextProbe`](crate::TextProbe) answers bytes, until
-//!   a caller outside needs it. Refused: exporting this now, for no caller.
+//! - **A probe takes and gives the side**, so a text field of an app's own places its caret as well as
+//!   the stock one. Refused: a second pair of calls over bytes alone, which drops the side.
 
 /// Which of its two places a byte at a soft wrap or a direction change names, as Flutter's
 /// `TextAffinity`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextAffinity {
     /// After the character before it: the end of the upper row.
     Upstream,
@@ -20,16 +20,19 @@ pub enum TextAffinity {
     Downstream,
 }
 
-/// A byte offset into a text and its side. No `From<usize>`: a caller names the side.
-#[doc(hidden)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// A byte offset into a text and which of its two places it names, as Flutter's `TextPosition`: a
+/// [`TextProbe`](crate::TextProbe) hits one and puts a [`Caret`](crate::Caret) at one. No
+/// `From<usize>`, as a caller names the side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TextPos {
+    /// Into the text, at a character's boundary.
     pub byte: usize,
+    /// Which place, where the byte has two.
     pub affinity: TextAffinity,
 }
 
-#[doc(hidden)]
 impl TextPos {
+    /// `byte`, after the character before it.
     pub const fn upstream(byte: usize) -> Self {
         Self {
             byte,
@@ -37,6 +40,7 @@ impl TextPos {
         }
     }
 
+    /// `byte`, before the character after it: where a caret goes that nothing put on the other side.
     pub const fn downstream(byte: usize) -> Self {
         Self {
             byte,

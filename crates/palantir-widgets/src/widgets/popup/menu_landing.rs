@@ -2,14 +2,8 @@
 
 use std::convert::Infallible;
 
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::keyboard::key::Key;
-use crate::primitives::input::shortcut::Shortcut;
-use crate::primitives::input::tab_end::TabEnd;
-use crate::ui::recorder::Recorder;
-use crate::ui::routing::handler::HandlerCtx;
-use crate::ui::routing::route::On;
-use crate::ui::routing::widget_input::WidgetInput;
+use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
+use palantir_core::{Key, Response, Shortcut, TabEnd, WidgetId};
 
 /// The row a menu the keyboard opens focuses, as WAI-ARIA's menu button and select-only
 /// combobox move visual focus on open
@@ -28,8 +22,7 @@ pub enum MenuLanding {
 impl MenuLanding {
     /// Move focus onto this row of the menu `menu`, which opens in this record, if focus shows the
     /// ring (the keyboard opened it). Focus returns to where it was when the menu closes.
-    #[doc(hidden)]
-    pub fn land(self, ui: &mut Recorder, menu: WidgetId) {
+    pub(crate) fn land(self, ui: &mut Recorder, menu: WidgetId) {
         if !ui.is_focus_visible() {
             return;
         }
@@ -42,9 +35,8 @@ impl MenuLanding {
 
     /// Have the first Up or Down move focus into the menu `menu`, recording now, while it holds none,
     /// as in one the pointer opened: Down to this row, Up to this [`Self::Row`] or else to the last.
-    #[doc(hidden)]
-    pub fn enter_by_arrow(self, ui: &mut Recorder, menu: WidgetId) {
-        ui.handle(On::Input(menu), menu, (self, menu), enter);
+    pub(crate) fn enter_by_arrow(self, ui: &mut Recorder, menu: Response) {
+        menu.handle(ui, On::Input(menu.id), (self, menu.id), enter);
     }
 }
 
@@ -65,10 +57,10 @@ fn enter(
         return;
     }
     match landing {
-        MenuLanding::Row(row) => ctx.commands.focus_by_key(row),
-        MenuLanding::First if down => ctx.commands.focus_within_by_key(menu, TabEnd::First),
+        MenuLanding::Row(row) => ctx.commands.focus(row),
+        MenuLanding::First if down => ctx.commands.focus_within(menu, TabEnd::First),
         MenuLanding::First | MenuLanding::Last => {
-            ctx.commands.focus_within_by_key(menu, TabEnd::Last);
+            ctx.commands.focus_within(menu, TabEnd::Last);
         }
     }
 }

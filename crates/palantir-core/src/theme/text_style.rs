@@ -76,8 +76,7 @@ impl TextStyle {
         Self::from_parts(Palette::stock(scheme), &Metrics::DEFAULT)
     }
 
-    #[doc(hidden)]
-    pub fn metrics_valid(&self) -> bool {
+    pub(crate) fn metrics_valid(&self) -> bool {
         GlyphFont::metrics_are_valid(self.font_size, self.line_height())
     }
 

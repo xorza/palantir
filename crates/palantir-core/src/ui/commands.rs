@@ -7,6 +7,7 @@ use std::mem;
 use std::ops::{Deref, DerefMut};
 
 use crate::input::Input;
+use crate::input::focus::FocusCause;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
@@ -171,22 +172,17 @@ impl<A> Commands<A> {
 #[derive(Debug, Default)]
 pub struct UiCommands {
     list: VecDeque<Command>,
+    /// What a focus asked now moves for: the keyboard while a handler takes a key.
+    pub(super) focus_cause: FocusCause,
 }
 
-/// A change of what a widget keeps as an `S`, by the window as it stands then, which may ask for
-/// more: a name for each closure or fn of that shape. Nothing implements it by hand.
-pub trait StateChange<S>: FnOnce(&mut S, &Window, &mut UiCommands) + 'static {}
-
-impl<S, F> StateChange<S> for F where F: FnOnce(&mut S, &Window, &mut UiCommands) + 'static {}
-
-/// A [`StateChange`] with its state's type erased.
-type WindowChange = Box<dyn FnOnce(&mut Window, &mut UiCommands)>;
+/// A change of what a widget keeps, with its state's type erased.
+type StateChange = Box<dyn FnOnce(&mut Window)>;
 
 /// One thing asked for.
 #[doc(hidden)]
 pub enum Command {
-    /// A change of what a widget keeps, which may ask for more.
-    Change(WindowChange),
+    Change(StateChange),
     Focus(FocusMove),
     CommitEdit,
     EndEdit(WidgetId, EditEnd),
@@ -202,27 +198,26 @@ pub enum Command {
     Ask,
 }
 
-/// A change of the keyboard focus, or of whether its ring shows.
+/// A move of the keyboard focus, and what it is for.
 #[derive(Clone, Copy, Debug)]
-pub enum FocusMove {
-    To(WidgetId),
-    Clear,
+pub struct FocusMove {
+    to: FocusTo,
+    cause: FocusCause,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum FocusTo {
+    /// This widget; `None` for none.
+    Widget(Option<WidgetId>),
+    /// The Tab stop at the end under this widget.
     Within(WidgetId, TabEnd),
-    ToByKey(WidgetId),
-    WithinByKey(WidgetId, TabEnd),
-    /// The focus stays, and its ring shows.
-    ActedByKey,
 }
 
 impl FocusMove {
     pub(super) const fn apply(self, input: &mut Input) {
-        match self {
-            Self::To(id) => input.set_focus(id),
-            Self::Clear => input.clear_focus(),
-            Self::Within(ancestor, end) => input.set_focus_within(ancestor, end),
-            Self::ToByKey(id) => input.move_focus_by_key(id),
-            Self::WithinByKey(ancestor, end) => input.enter_focus_by_key(ancestor, end),
-            Self::ActedByKey => input.acted_by_key(),
+        match self.to {
+            FocusTo::Widget(next) => input.move_focus(next, self.cause),
+            FocusTo::Within(ancestor, end) => input.enter_focus(ancestor, end, self.cause),
         }
     }
 }
@@ -258,46 +253,37 @@ impl UiCommands {
 
     /// Move the keyboard focus to `id`, whatever the [`FocusPolicy`](crate::FocusPolicy). A widget
     /// that cannot take it, one not focusable, disabled or hidden, loses it as the frame ends.
+    ///
+    /// Asked by a [handler](crate::Response::handle) as it takes a key, it shows the focus ring, as
+    /// the keyboard acted, also where the focus stays; else the ring keeps its state.
     pub fn focus(&mut self, id: WidgetId) {
-        self.push(Command::Focus(FocusMove::To(id)));
+        self.move_focus(FocusTo::Widget(Some(id)));
     }
 
     /// Leave nothing focused.
     pub fn clear_focus(&mut self) {
-        self.push(Command::Focus(FocusMove::Clear));
+        self.move_focus(FocusTo::Widget(None));
     }
 
-    /// Move the focus to the Tab stop at `end` under `ancestor`, as the frame's record leaves them.
+    /// Move the focus to the Tab stop at `end` under `ancestor`, as the frame's record leaves them,
+    /// with the ring as [`Self::focus`] has it.
     pub fn focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.push(Command::Focus(FocusMove::Within(ancestor, end)));
+        self.move_focus(FocusTo::Within(ancestor, end));
     }
 
-    /// [`Self::focus`] for a key a widget read as a move of focus: the ring shows.
-    #[doc(hidden)]
-    pub fn focus_by_key(&mut self, id: WidgetId) {
-        self.push(Command::Focus(FocusMove::ToByKey(id)));
+    fn move_focus(&mut self, to: FocusTo) {
+        let cause = self.focus_cause;
+        self.push(Command::Focus(FocusMove { to, cause }));
     }
 
-    /// [`Self::focus_within`] for a key a widget read as a move of focus: the ring shows.
-    pub(crate) fn focus_within_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.push(Command::Focus(FocusMove::WithinByKey(ancestor, end)));
-    }
-
-    /// A key acted on the focused widget: its ring shows.
-    #[doc(hidden)]
-    pub fn acted_by_key(&mut self) {
-        self.push(Command::Focus(FocusMove::ActedByKey));
-    }
-
-    /// Click the widget `id` as a key that acts on it does, whose rows and handler take the click.
-    #[doc(hidden)]
+    /// Click the widget `id` as a key that acts on it does: its rows and its handlers take the click.
+    /// Nothing for a disabled widget, or for one a button holds, which clicks as it lifts.
     pub fn click(&mut self, id: WidgetId) {
         self.push(Command::Click(id));
     }
 
     /// Tell the overlay `id` to close, as `how` says.
-    #[doc(hidden)]
-    pub fn close_overlay(&mut self, id: WidgetId, how: OverlayClose) {
+    pub(crate) fn close_overlay(&mut self, id: WidgetId, how: OverlayClose) {
         self.push(Command::CloseOverlay(id, how));
     }
 
@@ -308,14 +294,15 @@ impl UiCommands {
         self.push(Command::CommitEdit);
     }
 
-    /// Type `text` into the widget `id`: what a key that opened its editor typed.
-    #[doc(hidden)]
+    /// Type `text` into the widget `id`, as
+    /// [`WidgetInput::Typed`](crate::widget::WidgetInput::Typed): what a key that opened its editor
+    /// typed.
     pub fn type_into(&mut self, id: WidgetId, text: &str) {
         self.push(Command::TypeInto(id, text.to_owned()));
     }
 
-    /// End what is being typed in the widget `id`, as `end` says.
-    #[doc(hidden)]
+    /// End what is being typed in the widget `id`, as `end` says: its handlers take a
+    /// [`WidgetInput::End`](crate::widget::WidgetInput::End).
     pub fn end_edit(&mut self, id: WidgetId, end: EditEnd) {
         self.push(Command::EndEdit(id, end));
     }
@@ -327,18 +314,8 @@ impl UiCommands {
         id: WidgetId,
         change: impl FnOnce(&mut S) + 'static,
     ) {
-        self.change_state_in(id, |state, _, _| change(state));
-    }
-
-    /// [`Self::change_state`] by a [`StateChange`], which reads the window and asks for more.
-    #[doc(hidden)]
-    pub fn change_state_in<S: Default + 'static>(
-        &mut self,
-        id: WidgetId,
-        change: impl StateChange<S>,
-    ) {
-        self.push(Command::Change(Box::new(move |window, commands| {
-            window.lend_state(id, |window, state| change(state, window, commands));
+        self.push(Command::Change(Box::new(move |window| {
+            window.lend_state(id, |_, state| change(state));
         })));
     }
 
@@ -356,7 +333,7 @@ impl UiCommands {
     /// [`WindowConfig::with_inner_size`] asks.
     #[track_caller]
     pub fn open_window(&mut self, token: WindowToken, config: WindowConfig) {
-        config.validate();
+        config.assert_valid();
         self.push(Command::OpenWindow(token, Box::new(config)));
     }
 

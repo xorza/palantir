@@ -441,7 +441,10 @@ fn ime(ui: &mut Ui, k: Kit, s: &Page) {
                 .show(ui)
                 .on_change(ui, |v| Action::set(|pages| &mut pages.text_input.ime, v));
             scaffold::well(ui, k, |ui| {
-                let composing = ui.ime_preedit().map(|p| (p.text.to_owned(), p.cursor));
+                let composing = ui
+                    .focused()
+                    .and_then(|field| ui.ime_preedit(field))
+                    .map(|p| (p.text.to_owned(), p.cursor));
                 let (preedit, cursor) = match composing {
                     Some((text, cursor)) => (fmt!(ui, "{text:?}"), cursor),
                     None => (ui.intern("none"), None),

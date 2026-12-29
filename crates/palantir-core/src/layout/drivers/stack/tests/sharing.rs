@@ -31,7 +31,7 @@ fn scroll(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing) {
 /// A vertical scroll over `rows` 50 px rows, fitting them on a `Hug` pan axis.
 fn scroll_rows(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing, rows: u32) {
     let size = SizeSpec::new(Sizing::HUG, pan);
-    let viewport = Widget::scroll(ScrollAxes::VERTICAL.fit_content(size)).size(size);
+    let viewport = Widget::viewport(ScrollAxes::VERTICAL).size(size);
     rec.node(name, viewport, |rec| {
         for i in 0..rows {
             rec.leaf(&format!("{name}{i}"), Widget::leaf().size((120.0, 50.0)));
@@ -208,7 +208,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
             let col = Widget::vstack().size(100.0);
             rec.node("column", col, |rec| {
                 let size = SizeSpec::new(Sizing::FILL, Sizing::FILL);
-                let viewport = Widget::scroll(axes.fit_content(size)).size(size);
+                let viewport = Widget::viewport(axes).size(size);
                 rec.node("scroll", viewport, |rec| {
                     rec.node("row", Widget::hstack(), |rec| {
                         for name in ["one", "two", "three"] {

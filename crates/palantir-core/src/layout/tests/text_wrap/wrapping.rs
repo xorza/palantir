@@ -137,7 +137,7 @@ fn a_hug_scroll_wraps_its_text_at_the_column_width() {
         rec.node("column", col, |rec| {
             rec.node("scroll", Widget::zstack(), |rec| {
                 let axes = ScrollAxes::VERTICAL.fit_content(SizeSpec::default());
-                let viewport = Widget::scroll(axes).size(SizeSpec::FILL);
+                let viewport = Widget::viewport(axes).size(SizeSpec::FILL);
                 rec.node("viewport", viewport, |rec| {
                     let run = TextRun::new(&paragraph, 16.0, TextWrap::WrapWithOverflow);
                     rec.text_leaf("text", Widget::leaf(), run);

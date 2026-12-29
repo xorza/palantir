@@ -8,7 +8,6 @@ use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
-use crate::ui::routing::handler_store::EventAt;
 use crate::ui::routing::route::EventSource;
 use crate::ui::routing::widget_input::WidgetInput;
 
@@ -21,15 +20,6 @@ pub(crate) enum Came<'a> {
     /// What a widget made: the one value here whose type palantir cannot name, as an app picks the
     /// `T` of an `Edit` and the event of a widget of its own.
     Event(&'a dyn Any),
-}
-
-/// A [`Came`] on its way. An event stays in the store of the handler that made it, which the next
-/// handler has to borrow to run.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Given<'a> {
-    Input(WidgetInput<'a>),
-    Bare,
-    Event(EventAt),
 }
 
 /// What came, as the kind the taker's route waits for.

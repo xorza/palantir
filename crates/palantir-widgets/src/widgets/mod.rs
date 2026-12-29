@@ -1,11 +1,13 @@
-//! The bundled widgets: one builder type per widget, each recording a
-//! `Node` and its chrome into the frame.
+//! The bundled widgets: one builder type per widget, each recording a `Widget` and its chrome into
+//! the frame.
 
 #![expect(
     clippy::new_without_default,
     reason = "every widget constructor is `#[track_caller]` to mint the widget id, which a derived `Default` cannot capture, and a hand-written one would only rename `new()`"
 )]
 
+mod arrow;
+mod axis;
 mod axis_keys;
 pub(crate) mod block;
 pub(crate) mod bound_num;
@@ -16,10 +18,10 @@ pub(crate) mod color_button;
 pub(crate) mod color_field;
 pub(crate) mod color_picker;
 pub(crate) mod color_strip;
-mod color_surface;
 pub(crate) mod color_swatch;
 pub(crate) mod combo_box;
 pub(crate) mod dock;
+mod domain;
 pub(crate) mod drag_value;
 pub(crate) mod edit;
 pub(crate) mod editable_label;
@@ -27,6 +29,7 @@ pub(crate) mod expander;
 pub(crate) mod glyph;
 pub(crate) mod gpu_view;
 pub(crate) mod grid;
+pub(crate) mod material_box;
 pub(crate) mod menu;
 pub(crate) mod menu_bar;
 pub(crate) mod modal;
@@ -42,10 +45,13 @@ pub(crate) mod spinner;
 pub(crate) mod splitter;
 pub(crate) mod switch;
 pub(crate) mod tabs;
+mod texel_grid;
 pub(crate) mod text;
 pub(crate) mod text_edit;
+mod tick;
 mod toggle_row;
 pub(crate) mod tooltip;
+mod valid;
 mod value_area;
 
 #[cfg(test)]

@@ -158,14 +158,14 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
             offset: Vec2::ZERO,
             scale: Vec2::splat(2.0),
         },
-        ImagePlacement::TileOf {
+        ImagePlacement::TileSize {
             size: Vec2::splat(12.0),
         },
     ];
     let placed = |paint: ImagePaint, placement| match placement {
         ImagePlacement::Fit(fit) => paint.fit(fit),
         ImagePlacement::Tile { offset, scale } => paint.tile(offset, scale),
-        ImagePlacement::TileOf { size } => paint.tile_of(size),
+        ImagePlacement::TileSize { size } => paint.tile_size(size),
     };
     // Hand-computed: Contain scales min(100/200, 100/100) = 0.5 → 100×50, centered at y = 40 + 25;
     // Natural shows the middle 100 of the 200, UV 0.25 to 0.75, over the node.
@@ -217,7 +217,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
             flags,
             match fit {
                 ImagePlacement::Fit(_) => ImageFlags::NONE,
-                ImagePlacement::Tile { .. } | ImagePlacement::TileOf { .. } => ImageFlags::TILED,
+                ImagePlacement::Tile { .. } | ImagePlacement::TileSize { .. } => ImageFlags::TILED,
             },
             "{fit:?}"
         );

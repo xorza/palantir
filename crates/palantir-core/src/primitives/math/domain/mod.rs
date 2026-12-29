@@ -19,27 +19,20 @@
 //! | [`factor`] | finite, `>= 0` | panic |
 //! | [`is_refractive_index`] | finite, `>= 1` | predicate alone; a lens raises it to 1 |
 //! | [`angle`] | finite | panic |
-//! | [`power_of_two_in`] | a power of two in `1..=max` | panic |
-//! | [`f64::range`] | both ends finite | panic; the order is kept |
-//! | [`f64::bounds`] | neither end NaN, infinity allowed | panic; the ends ordered low to high |
 //! | [`fraction`] | `0..=1` | clamped; non-finite is `0` |
 //! | [`turn`] | `0..1` | wrapped; non-finite is `0` |
 //! | [`one_turn`] | `0..=2π` | wrapped; non-finite is NaN |
-//! | [`idx`] | `0..len` | clamped; no index when `len == 0` |
 //!
 //! Theme files are checked on load by the same predicates, and a file's lengths and offsets also
-//! by [`MAX_FILE_LENGTH`]. A font size and a line height are a crate-private kind of their own,
-//! finite and above [`EPS`], which the shaper and a theme file check alike. [`EPS`] is the one
+//! by [`MAX_FILE_LENGTH`]. A font size and a line height are a kind of their own,
+//! [`is_font_length`], which the shaper and a theme file check alike. [`EPS`] is the one
 //! epsilon for "can the eye resolve this". Everything is `const fn` because the setters that call
-//! it are. [`vec2`] and [`f64`](mod@f64) hold the per-axis and `f64` twins. A type above `math`
-//! holds its own check, as a color does.
+//! it are. [`vec2`] holds the per-axis twins. A type above `math` holds its own check, as a color
+//! does.
 
-pub(crate) mod f64;
 pub(crate) mod vec2;
 
 use std::f64::consts::TAU;
-// [`f64`](mod@f64) hides the type here.
-use std::primitive::f64 as Double;
 
 /// Float comparisons at UI tolerance, below 8-bit color precision and sub-pixel resolution.
 pub const EPS: f32 = 1.0e-4;
@@ -79,11 +72,6 @@ pub(crate) const FACTOR_RULE: &str = "a factor must be finite and not negative";
 #[doc(hidden)]
 pub const ANGLE_RULE: &str = "an angle must be finite";
 pub(crate) const FRACTION_RULE: &str = "a fraction must be in 0..=1";
-#[doc(hidden)]
-pub const POWER_OF_TWO_RULE: &str = "the value must be a power of two no larger than its maximum";
-pub(crate) const RANGE_RULE: &str = "a range must have finite ends";
-#[doc(hidden)]
-pub const BOUNDS_RULE: &str = "bounds must not be NaN";
 
 #[doc(hidden)]
 #[inline]
@@ -165,7 +153,7 @@ pub(crate) const fn is_file_length(v: f32) -> bool {
 /// True if `v` is a font length, a font size or a line height the shaper accepts: finite and
 /// above [`EPS`], at or under which no glyph draws.
 #[inline]
-pub(crate) const fn is_font_length(v: f32) -> bool {
+pub const fn is_font_length(v: f32) -> bool {
     v.is_finite() && v > EPS
 }
 
@@ -282,19 +270,6 @@ pub(crate) const fn angle(v: f32) -> f32 {
     v
 }
 
-#[inline]
-const fn is_power_of_two_in(n: u32, max: u32) -> bool {
-    n.is_power_of_two() && n <= max
-}
-
-/// `n`, which must be a power of two in `1..=max`.
-#[inline]
-#[track_caller]
-pub const fn power_of_two_in(n: u32, max: u32) -> u32 {
-    assert!(is_power_of_two_in(n, max), "{}", POWER_OF_TWO_RULE);
-    n
-}
-
 /// True if `v` is a *fraction* as a file states one: in `0..=1`.
 #[inline]
 pub const fn is_fraction(v: f32) -> bool {
@@ -304,27 +279,10 @@ pub const fn is_fraction(v: f32) -> bool {
 /// `v` as a *fraction*: clamped into `0..=1`, `0` when not finite.
 #[inline]
 pub(crate) const fn fraction(v: f32) -> f32 {
-    fraction_or(v, 0.0)
-}
-
-/// `v` clamped into `0..=1`, or `fallback` where it is not finite (NaN survives `f32::clamp`, an
-/// infinity would clamp to an unmeant end). The fallback is the caller's: unknown progress is
-/// empty, an unknown split is centered.
-///
-/// # Panics
-///
-/// When `fallback` is outside `0..=1`.
-#[inline]
-#[track_caller]
-pub const fn fraction_or(v: f32, fallback: f32) -> f32 {
-    assert!(
-        is_fraction(fallback),
-        "a fraction's fallback must itself be in 0..=1",
-    );
     if v.is_finite() {
         v.clamp(0.0, 1.0)
     } else {
-        fallback
+        0.0
     }
 }
 
@@ -341,24 +299,11 @@ pub(crate) const fn turn(v: f32) -> f32 {
 /// next, which are too coarse for a large one.
 #[inline]
 pub(crate) const fn one_turn(v: f32) -> f32 {
-    let past_whole_turns = v as Double % TAU;
+    let past_whole_turns = v as f64 % TAU;
     if past_whole_turns < 0.0 {
         (past_whole_turns + TAU) as f32
     } else {
         past_whole_turns as f32
-    }
-}
-
-/// `i` as an *index* into `len` items: clamped to the last, `None` when empty. Display only; the
-/// caller's index is untouched.
-#[inline]
-pub const fn idx(i: usize, len: usize) -> Option<usize> {
-    if len == 0 {
-        None
-    } else if i < len {
-        Some(i)
-    } else {
-        Some(len - 1)
     }
 }
 
@@ -367,18 +312,6 @@ pub const fn idx(i: usize, len: usize) -> Option<usize> {
 #[inline]
 pub(crate) const fn raised_to(v: f32, floor: f32) -> f32 {
     if v < floor { floor } else { v }
-}
-
-/// A theme length floored at `min`, a widget design rule rather than validation.
-///
-/// # Panics
-///
-/// When `min` is no length.
-#[inline]
-#[track_caller]
-pub const fn length_at_least(v: f32, min: f32) -> f32 {
-    assert!(is_length(min), "a length's floor must itself be a length");
-    v.max(min)
 }
 
 #[cfg(feature = "suite-internals")]

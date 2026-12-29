@@ -2,6 +2,7 @@
 
 use crate::primitives::color::RgbaF32;
 use crate::primitives::paint::border::Border;
+use crate::primitives::paint::error::assert_paint;
 use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::theme::metrics::Metrics;
 use crate::theme::palette::Palette;
@@ -53,8 +54,8 @@ impl FocusRingTheme {
     #[track_caller]
     pub(crate) fn lowered(&self) -> LoweredRing {
         let outer = Border::new(self.color, self.width);
-        outer.validate();
-        self.inner.validate();
+        assert_paint(outer.validate());
+        assert_paint(self.inner.validate());
         LoweredRing::lower(outer, self.inner)
     }
 }

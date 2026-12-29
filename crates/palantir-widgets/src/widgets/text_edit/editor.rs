@@ -13,8 +13,7 @@ use crate::widgets::text_edit::unicode::{
     floor_grapheme_boundary, line_range_at, next_grapheme_boundary, next_word_boundary,
     prev_grapheme_boundary, prev_word_boundary, sanitize_single_line, word_range_at,
 };
-use palantir_core::Modifiers;
-use palantir_core::parts::{TextAffinity, TextPos};
+use palantir_core::{Modifiers, TextAffinity, TextPos};
 
 /// What the builder configured about the buffer an [`Editor`] edits.
 #[derive(Clone, Copy, Debug)]

@@ -1,12 +1,12 @@
 //! [`SegmentTrack`]: a segmented group's track, its options and the pill that slides under the
 //! checked one.
 
-use crate::widgets::radio_group::{GroupMemory, PillMemory};
-use palantir_core::parts::{LayoutMode, NodeMode};
+use crate::widgets::axis;
+use crate::widgets::radio_group::{GroupMemory, Headed, PillMemory};
 use palantir_core::widget::{ConfigureDefaults, Lerp, Recorder, Widget};
 use palantir_core::{
     AnimationRequest, AnimationSlot, Axis, Chrome, Configure, MotionRole, Paint, Recording,
-    SegmentedTheme, Sizing, Track, WidgetId,
+    SegmentedTheme, SizeSpec, Sizing, Track, WidgetId,
 };
 
 const SLOT: AnimationSlot = AnimationSlot::new("pill");
@@ -40,23 +40,26 @@ impl SegmentTrack<'_> {
     pub(super) fn record<U: Recording>(
         self,
         ui: &mut U,
-        mut widget: Widget,
+        widget: Widget,
         memory: &mut GroupMemory,
+        headed: Headed,
         options: impl FnOnce(&mut U, &mut GroupMemory, Option<f32>),
     ) {
         let Self { id, slot, axis } = self;
-        let count = memory.skipped.len();
-        let headed = memory.checked;
-        let pill = headed.map(|target| self.pill(ui.recorder(), &mut memory.pill, target, count));
-        widget.node.mode = NodeMode::Resolved(LayoutMode::ZStack);
+        let Headed { checked, count } = headed;
+        let pill = checked.map(|target| self.pill(ui.recorder(), &mut memory.pill, target, count));
+        let mut widget = Widget::zstack().configured_as(widget);
         widget.configure().default_padding(slot.track_padding);
         widget.record(ui, Some(&slot.track), |ui| {
             if let Some(Pill { at, chrome }) = &pill {
                 let rest = (count - 1) as f32;
-                let along = |weight: f32| axis.compose_sizing(Sizing::fill(weight), Sizing::FILL);
+                let along = |weight: f32| match axis {
+                    Axis::X => SizeSpec::new(Sizing::fill(weight), Sizing::FILL),
+                    Axis::Y => SizeSpec::new(Sizing::FILL, Sizing::fill(weight)),
+                };
                 Widget::stack(axis)
                     .id(id.with("pill_row"))
-                    .size(axis.compose_sizing(Sizing::FILL, Sizing::FILL))
+                    .size(SizeSpec::FILL)
                     .record(ui, None, |ui| {
                         Widget::leaf()
                             .id(id.with("pill_before"))
@@ -79,19 +82,14 @@ impl SegmentTrack<'_> {
             // records the frame again below.
             memory.tracks.clear();
             memory.tracks.resize(count.max(1), Track::FILL);
-            let [rows, cols] = axis.rows_cols(memory.tracks.as_slice(), &[Track::FILL][..]);
+            let [rows, cols] = axis::rows_cols(axis, memory.tracks.as_slice(), &[Track::FILL][..]);
             let mut row = Widget::grid();
-            row.configure()
-                .id(id.with("options"))
-                .size(axis.compose_sizing(Sizing::FILL, Sizing::FILL));
+            row.configure().id(id.with("options")).size(SizeSpec::FILL);
             row.grid_tracks(ui.recorder(), rows, cols);
             row.record(ui, None, |ui| {
                 options(ui, memory, pill.as_ref().map(|pill| pill.at));
             });
         });
-        if memory.checked != headed || memory.skipped.len() != count {
-            ui.recorder().request_relayout();
-        }
     }
 
     /// The pill heading for segment `target` of `count`: its place and its chrome, faded in after

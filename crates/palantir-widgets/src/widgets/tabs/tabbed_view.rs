@@ -3,12 +3,12 @@
 use std::hash::Hash;
 use std::rc::Rc;
 
+use crate::widgets::domain;
 use crate::widgets::panel::Panel;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
-use palantir_core::parts::domain;
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{
     Configure, InnerResponse, MenuTheme, Recording, SizeSpec, TabsTheme, WidgetId,
@@ -160,10 +160,10 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
         } = self;
         let shown = domain::idx(selected, options.len());
         widget.configure().default_size(SizeSpec::FILL);
-        let response = widget.response(ui.recorder());
+        let response = widget.response(ui.recorder()).making();
         let strip_id = TabbedView::strip_id(response.id);
         let inner = widget.record(ui, None, |ui| {
-            ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
+            let strip = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
                 buf.items.clear();
                 buf.items.reserve(options.len());
                 for (idx, option) in options.iter().enumerate() {
@@ -181,10 +181,9 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                     .overflow(overflow)
                     .style(t)
                     .menu_style(menu_style)
-                    .show(ui, |ui, chip| chip.show_label(ui.recorder()));
+                    .show(ui, |ui, chip| chip.show_label(ui.recorder()))
             });
-            ui.recorder()
-                .pass_events::<TabOperation>(strip_id, response.id);
+            response.pass_events(ui.recorder(), &strip);
             Panel::vstack()
                 .id(response.id.with("content"))
                 .size(SizeSpec::FILL)
@@ -199,10 +198,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
                 })
                 .inner
         });
-        InnerResponse {
-            response: response.making(),
-            inner,
-        }
+        InnerResponse { response, inner }
     }
 }
 

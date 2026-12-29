@@ -3,8 +3,8 @@
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::WidgetId;
 
-/// A widget's ask for IME text, as a record pass makes it: the frame's layout, which runs after,
-/// says where the caret stands.
+/// The ask for IME text of the focused widget, as a record pass makes it: the frame's layout, which
+/// runs after, says where the caret stands.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ImeRequest {
     pub(crate) owner: WidgetId,

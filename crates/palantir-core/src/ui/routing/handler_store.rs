@@ -6,7 +6,7 @@ use std::fmt;
 use crate::common::type_slots::{Slot, TypeSlots};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::commands::UiCommands;
-use crate::ui::routing::came::{Came, Given};
+use crate::ui::routing::came::Came;
 use crate::ui::routing::handler::{EventHandler, Handler, HandlerCtx};
 use crate::ui::window::Window;
 
@@ -21,34 +21,53 @@ pub(crate) struct HandlerAt {
     pub(super) whole: WidgetId,
 }
 
-/// An event the last run of a store's handlers made.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct EventAt {
+/// The events of one run, out of their store while they are handed on, so that a handler of the same
+/// type can run meanwhile, as a whole in a whole of its own kind does.
+pub(super) struct Made {
     store: u32,
-    idx: u32,
+    batch: Box<dyn Batch>,
+}
+
+impl Made {
+    pub(super) fn event(&self, idx: usize) -> Option<&dyn Any> {
+        self.batch.event(idx)
+    }
+}
+
+/// A `Vec` of events, with their type erased.
+trait Batch: Any {
+    fn event(&self, idx: usize) -> Option<&dyn Any>;
+}
+
+impl<E: 'static> Batch for Vec<E> {
+    fn event(&self, idx: usize) -> Option<&dyn Any> {
+        let event = self.get(idx)?;
+        Some(event)
+    }
 }
 
 /// The handlers of one type, with the type erased.
 trait Handling: Any {
     fn clear(&mut self);
-    /// Run the handler `at` over `came`; its events stay until the next run. Returns how many it
-    /// made.
+    /// Run the handler `at` over `came`. Returns the events it made.
     fn run(
         &mut self,
         at: HandlerAt,
         came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
-    ) -> u32;
-    fn event(&self, idx: u32) -> &dyn Any;
+    ) -> Box<dyn Batch>;
+    /// Take back what [`Self::run`] gave, for a later run to fill.
+    fn put_back(&mut self, batch: Box<dyn Batch>);
 }
 
 /// Handlers `F` of one type, a [`Handler`] or an [`EventHandler`], each with what its widget was
 /// shown with.
 struct Handlers<P, S, F, E> {
     list: Vec<(P, F)>,
-    /// What the last run made.
-    events: Vec<E>,
+    /// The `Vec<E>`s no run fills now, emptied: as many as runs of this type ever stood in one
+    /// another.
+    spare: Vec<Box<dyn Batch>>,
     /// Hands a handler its argument, the input or the event: `F` alone decides which.
     call: fn(F, &mut P, &mut S, Came<'_>, &mut HandlerCtx<'_, E>),
 }
@@ -62,7 +81,6 @@ where
 {
     fn clear(&mut self) {
         self.list.clear();
-        self.events.clear();
     }
 
     fn run(
@@ -71,9 +89,13 @@ where
         came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
-    ) -> u32 {
-        let Self { list, events, call } = self;
-        events.clear();
+    ) -> Box<dyn Batch> {
+        let Self { list, spare, call } = self;
+        let mut batch = match spare.pop() {
+            Some(batch) => batch,
+            None => Box::new(Vec::<E>::new()),
+        };
+        let events = events_of(batch.as_mut());
         let (props, handler) = &mut list[at.slot.idx as usize];
         window.lend_state(at.whole, |window, state| {
             let ctx = &mut HandlerCtx {
@@ -83,12 +105,20 @@ where
             };
             call(*handler, props, state, came, ctx);
         });
-        u32::try_from(self.events.len()).expect("fewer events than a list holds")
+        batch
     }
 
-    fn event(&self, idx: u32) -> &dyn Any {
-        &self.events[idx as usize]
+    fn put_back(&mut self, mut batch: Box<dyn Batch>) {
+        events_of::<E>(batch.as_mut()).clear();
+        self.spare.push(batch);
     }
+}
+
+fn events_of<E: 'static>(batch: &mut dyn Batch) -> &mut Vec<E> {
+    let batch: &mut dyn Any = batch;
+    batch
+        .downcast_mut()
+        .expect("a store fills batches of its own type")
 }
 
 impl fmt::Debug for HandlerStore {
@@ -142,7 +172,7 @@ impl HandlerStore {
             || {
                 Box::new(Handlers {
                     list: Vec::new(),
-                    events: Vec::new(),
+                    spare: Vec::new(),
                     call,
                 })
             },
@@ -156,39 +186,21 @@ impl HandlerStore {
         }
     }
 
-    /// Run the handler `at`. Returns the events it made, there until the next run of its type.
+    /// Run the handler `at` over `came`. Returns the events it made, to [put back](Self::put_back)
+    /// once they are handed on.
     pub(super) fn run(
         &mut self,
         at: HandlerAt,
-        given: Given<'_>,
+        came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
-    ) -> impl Iterator<Item = EventAt> + use<> {
+    ) -> Made {
         let store = at.slot.store;
-        let (handlers, came) = match given {
-            Given::Input(input) => (self.0.get_mut(store), Came::Input(input)),
-            Given::Bare => (self.0.get_mut(store), Came::Bare),
-            Given::Event(from) => {
-                // Its run clears the events it reads. One that only gives them on is a
-                // [`Taker::Whole`](crate::ui::routing::route::Taker::Whole).
-                assert_ne!(
-                    store, from.store,
-                    "a handler of events makes another type of them than it takes"
-                );
-                let [handlers, makers] = self.0.get_two(store, from.store);
-                (handlers, Came::Event(makers.event(from.idx)))
-            }
-        };
-        let made = handlers.run(at, came, window, commands);
-        (0..made).map(move |idx| EventAt { store, idx })
+        let batch = self.0.get_mut(store).run(at, came, window, commands);
+        Made { store, batch }
     }
 
-    /// What `given` is, to read.
-    pub(super) fn came<'a>(&'a self, given: Given<'a>) -> Came<'a> {
-        match given {
-            Given::Input(input) => Came::Input(input),
-            Given::Bare => Came::Bare,
-            Given::Event(at) => Came::Event(self.0.get(at.store).event(at.idx)),
-        }
+    pub(super) fn put_back(&mut self, made: Made) {
+        self.0.get_mut(made.store).put_back(made.batch);
     }
 }

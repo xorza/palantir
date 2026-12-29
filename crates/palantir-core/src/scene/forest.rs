@@ -4,7 +4,8 @@
 use crate::common::tracy;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::layout_mode::{GridDefId, ScrollbarsDefId};
+use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
+use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::placement::Placement;
 use crate::primitives::layout::track::Track;
 use crate::scene::endpoint::Endpoint;
@@ -14,12 +15,11 @@ use crate::scene::node::Node;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::per_plane::PerPlane;
 use crate::scene::plane::Plane;
-use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::{CollisionRecord, ResolvedId, SeenIds};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::paint_animations::PaintAnimationEntry;
+use crate::scene::tree::placings::PlacingViewport;
 use crate::scene::tree::recording_scratch::{PendingRoot, RecordingScratch};
-use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
 use crate::scene::tree::{NodeChrome, Tree};
 use crate::shape::draw::Draw;
 use crate::shape::paint_animation::PaintAnimation;
@@ -27,6 +27,7 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::record_store::Resolve;
 use crate::text::family_keys::FamilyKeys;
+use bytemuck::Pod;
 
 /// One arena per [`Plane`]; recording dispatches to `trees[cur_plane]`.
 #[doc(hidden)]
@@ -73,28 +74,36 @@ impl Forest {
         self.trees[plane].push_grid_def(rows, cols)
     }
 
-    /// Interns a bar overlay's definition into the current plane's tree, with its viewport
-    /// resolved to the node recorded this pass, so the viewport must already be open.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the viewport was not recorded earlier this frame.
-    #[inline]
-    pub(crate) fn push_scrollbars_def(&mut self, def: ScrollbarsDef) -> ScrollbarsDefId {
+    /// [`Widget::place_by`](crate::widget_core::widget::Widget::place_by) into the current plane's
+    /// tree, with its viewport resolved to the node recorded this pass.
+    #[track_caller]
+    pub(crate) fn push_placing<P: Pod>(
+        &mut self,
+        viewport: Option<WidgetId>,
+        props: P,
+        place: Place<P>,
+    ) -> PlacingId {
         let plane = self.cur_plane();
-        let Some(viewport) = self.ids.endpoint(def.content) else {
-            panic!(
-                "scrollbar overlay names viewport {:?}, which was not recorded earlier this frame",
-                def.content,
+        let viewport = viewport.map(|id| {
+            let Some(viewport) = self.ids.endpoint(id) else {
+                panic!(
+                    "a placed widget names the viewport {id:?}, not recorded earlier this frame"
+                );
+            };
+            // Layout reads the content from the widget's own plane.
+            assert_eq!(
+                viewport.plane, plane,
+                "a placed widget and the viewport {id:?} it names record on one layer",
             );
-        };
-        // The driver reads the viewport's extent from its own plane's table.
-        debug_assert_eq!(
-            viewport.plane, plane,
-            "a scrollbar overlay and its viewport must record on one plane",
-        );
-        let content = viewport.node;
-        self.trees[plane].push_scrollbars_def(ResolvedScrollbarsDef { def, content })
+            let node = viewport.node;
+            let mode = LayoutMode::from(self.trees[plane].records.layout()[node.idx()].meta);
+            assert!(
+                matches!(mode, LayoutMode::Scroll(_)),
+                "a placed widget names {id:?}, a {mode:?} and no viewport",
+            );
+            PlacingViewport { id, node }
+        });
+        self.trees[plane].push_placing(viewport, props, place)
     }
 
     /// Resolves `recipe` against the open parent into the id this frame records under.

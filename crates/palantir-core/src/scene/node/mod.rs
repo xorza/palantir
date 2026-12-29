@@ -38,9 +38,8 @@ use glam::Vec2;
 /// the widget's, never the node's.
 ///
 /// [`Widget`]: crate::widget_core::widget::Widget
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Node {
+pub(crate) struct Node {
     pub mode: NodeMode,
 
     /// Themable fields are `None` until set, so widgets layer theme defaults under user intent;
@@ -231,45 +230,6 @@ impl Node {
         self.child_align = self.child_align.or(value);
     }
 
-    /// Takes over `from`'s placement (position in the parent and Tab order) and whether the slot
-    /// is disabled, nothing else ([`NodeFlags::adopt`]); for a widget handing its slot to a second
-    /// node (`DragValue`'s chip to `TextEdit`) or recording as two nodes
-    /// (`Scroll`). Margin is the one `Option`: `None` keeps the adopting node's default.
-    ///
-    /// The destructure is exhaustive so a new field must be given a side.
-    pub fn adopt_placement(&mut self, from: Self) {
-        let Self {
-            mode: _,
-            // Box extent, not placement: the adopting node sizes itself.
-            size: _,
-            min_size: _,
-            max_size: _,
-            padding: _,
-            clip: _,
-            gaps: _,
-            justify: _,
-            child_align: _,
-            flags,
-            transform: _,
-            margin,
-            align,
-            pos,
-            grid,
-            visibility,
-            tab_idx,
-        } = from;
-
-        if let Some(margin) = margin {
-            self.set_margin(margin);
-        }
-        self.align = align;
-        self.pos = pos;
-        self.grid = grid;
-        self.visibility = visibility;
-        self.flags.adopt(flags);
-        self.tab_idx = tab_idx;
-    }
-
     /// Installs this node's layout mode once the payload a builder chain couldn't carry exists;
     /// see [`NodeMode::accepts`].
     ///
@@ -316,27 +276,76 @@ impl Node {
         }
     }
 
-    /// Split off a frame around this node that places and sizes it (size bounds, margin,
-    /// alignment, position, grid cell, visibility), as a z-stack this node fills. This node keeps
-    /// what lays out and senses its children. A node's shapes paint inside its padding's clip, so
-    /// a box whose shape covers it whole draws in the frame and pads and clips here.
+    /// Split off the [frame](NodeSplit::frame) of this node, which is left its
+    /// [body](NodeSplit::body).
     pub(crate) fn split_frame(&mut self) -> Self {
-        let frame = Self {
-            size: self.size.replace(SizeSpec::from(Sizing::FILL)),
-            min_size: self.min_size.take(),
-            max_size: self.max_size.take(),
-            margin: self.margin.take(),
-            align: self.align,
-            pos: self.pos,
-            grid: self.grid,
-            visibility: self.visibility,
-            ..Self::new(NodeMode::Resolved(LayoutMode::ZStack))
-        };
-        self.align = Align::new(HAlign::Auto, VAlign::Auto);
-        self.pos = Vec2::ZERO;
-        self.grid = GridCell::default();
-        self.visibility = Visibility::Visible;
+        let NodeSplit { frame, body } = self.split();
+        *self = self.kept_as(body);
         frame
+    }
+
+    /// Split off the [body](NodeSplit::body) of this node, which is left its
+    /// [frame](NodeSplit::frame).
+    pub(crate) fn split_body(&mut self) -> Self {
+        let NodeSplit { frame, body } = self.split();
+        *self = self.kept_as(frame);
+        body
+    }
+
+    /// `half` of this node, with the input and the Tab order, which stay with the node split.
+    const fn kept_as(&self, half: Self) -> Self {
+        Self {
+            flags: self.flags,
+            tab_idx: self.tab_idx,
+            ..half
+        }
+    }
+
+    /// The destructure is exhaustive, so a new field must be given a side.
+    fn split(&self) -> NodeSplit {
+        let Self {
+            mode,
+            size,
+            min_size,
+            max_size,
+            padding,
+            margin,
+            clip,
+            gaps,
+            justify,
+            align,
+            child_align,
+            pos,
+            grid,
+            // Kept by the node split (`kept_as`).
+            flags: _,
+            tab_idx: _,
+            visibility,
+            transform,
+        } = *self;
+        NodeSplit {
+            frame: Self {
+                size,
+                min_size,
+                max_size,
+                margin,
+                align,
+                pos,
+                grid,
+                visibility,
+                ..Self::new(NodeMode::Resolved(LayoutMode::ZStack))
+            },
+            body: Self {
+                size: Some(SizeSpec::FILL),
+                padding,
+                clip,
+                gaps,
+                justify,
+                child_align,
+                transform,
+                ..Self::new(mode.sized(size.unwrap_or_default()))
+            },
+        }
     }
 
     /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` fields to
@@ -367,6 +376,15 @@ impl Node {
             },
         }
     }
+}
+
+/// A node taken apart ([`Node::split`]).
+#[derive(Debug)]
+struct NodeSplit {
+    /// Places and sizes the two in their parent, as a z-stack.
+    frame: Node,
+    /// Fills the frame, and lays out, clips and transforms the children.
+    body: Node,
 }
 
 #[inline]

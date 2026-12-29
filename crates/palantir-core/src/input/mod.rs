@@ -5,7 +5,7 @@
 
 pub(crate) mod arranged;
 pub(crate) mod capture;
-mod focus;
+pub(crate) mod focus;
 pub(crate) mod frame_edges;
 mod ime;
 pub(crate) mod input_queue;
@@ -218,11 +218,6 @@ impl Input {
         Handover::of(&mut self.told.focused, shown)
     }
 
-    /// Whether the rows were told of the focus where it is now.
-    pub(crate) fn focus_is_told(&self) -> bool {
-        self.told.focused == self.focus.focused()
-    }
-
     /// The hover the rows were not told of yet, told now. A disabled widget is hovered by none.
     pub(crate) fn take_hover_handover(&mut self) -> Option<Handover> {
         let hovered = self.hovered().filter(|&id| !self.is_disabled(id));
@@ -230,7 +225,7 @@ impl Input {
     }
 
     /// Whether the arranged frame holds `id` disabled, itself or by an ancestor.
-    pub fn is_disabled(&self, id: WidgetId) -> bool {
+    pub(crate) fn is_disabled(&self, id: WidgetId) -> bool {
         let cascade = &self.arranged.cascade;
         cascade
             .endpoint(id)
@@ -278,7 +273,7 @@ impl Input {
 
     /// `at`, a point of the surface, in `id`'s own space from its corner; the corner where the
     /// arranged frame holds no `id`.
-    pub fn local_point(&self, id: WidgetId, at: Vec2) -> Vec2 {
+    pub(crate) fn local_point(&self, id: WidgetId, at: Vec2) -> Vec2 {
         let Some(place) = self.arranged.cascade.endpoint(id) else {
             return Vec2::ZERO;
         };
@@ -404,36 +399,36 @@ impl Input {
     /// Move focus to the Tab stop at `end` under `ancestor` at the end of this frame. See
     /// [`Recorder::set_focus_within`](crate::widget::Recorder::set_focus_within).
     pub(crate) const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
+        self.enter_focus(ancestor, end, FocusCause::Program);
+    }
+
+    /// Move focus to the Tab stop at `end` under `ancestor` at the end of this frame, for `cause`.
+    pub(crate) const fn enter_focus(&mut self, ancestor: WidgetId, end: TabEnd, cause: FocusCause) {
         self.focus.enter_within(FocusEntry {
             within: ancestor,
             end,
-            cause: FocusCause::Program,
+            cause,
         });
     }
 
-    /// [`Self::set_focus_within`] for a key a widget read as a move of focus.
-    pub(crate) const fn enter_focus_by_key(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.focus.enter_within(FocusEntry {
-            within: ancestor,
-            end,
-            cause: FocusCause::Keyboard,
-        });
+    /// Move focus to `id`, for `cause`. Does not re-route this pass; see [`Scopes`].
+    pub(crate) const fn move_focus(&mut self, id: Option<WidgetId>, cause: FocusCause) {
+        if matches!(cause, FocusCause::Keyboard) {
+            self.levels_moved = true;
+        }
+        self.focus.move_to(id, cause);
     }
 
-    /// [`Self::set_focus`] for a key a widget read as a move of focus.
-    pub(crate) const fn move_focus_by_key(&mut self, id: WidgetId) {
-        self.focus.move_to(Some(id), FocusCause::Keyboard);
-    }
-
-    /// See [`Focus::acted_by_key`].
-    pub(crate) const fn acted_by_key(&mut self) {
-        self.levels_moved = true;
-        self.focus.acted_by_key();
+    /// Whether a key that acts on the widget `id` clicks it now: a held press keeps its gesture, and
+    /// clicks as it lifts.
+    pub(crate) fn takes_key_click(&self, id: WidgetId) -> bool {
+        !self.is_disabled(id) && !self.is_pressed(id)
     }
 
     /// A key activated the widget `id`: its focus ring and its press effect show.
     pub(crate) fn struck(&mut self, id: WidgetId) {
-        self.acted_by_key();
+        self.levels_moved = true;
+        self.focus.show_ring();
         self.struck.push(id);
     }
 
@@ -465,13 +460,6 @@ impl Input {
     #[inline]
     pub(crate) const fn pointer_pos(&mut self) -> Option<Vec2> {
         self.level_reads.pointer = true;
-        self.pointer.pos
-    }
-
-    /// [`Self::pointer_pos`] that asks for no frame: right only where something else guarantees the
-    /// frame, and stale for paint drawn from each move.
-    #[inline]
-    pub const fn peek_pointer_pos(&self) -> Option<Vec2> {
         self.pointer.pos
     }
 
@@ -509,18 +497,7 @@ impl Input {
     /// Move keyboard focus to `id` now. See [`UiCommands::focus`](crate::UiCommands::focus).
     #[inline]
     pub const fn set_focus(&mut self, id: WidgetId) {
-        self.move_focus(Some(id));
-    }
-
-    /// Leave nothing focused. See [`UiCommands::clear_focus`](crate::UiCommands::clear_focus).
-    #[inline]
-    pub(crate) const fn clear_focus(&mut self) {
-        self.move_focus(None);
-    }
-
-    /// Move focus. Does not re-route this pass; see [`Scopes`].
-    const fn move_focus(&mut self, id: Option<WidgetId>) {
-        self.focus.move_to(id, FocusCause::Program);
+        self.move_focus(Some(id), FocusCause::Program);
     }
 
     /// Whether a row recorded on `plane` hears what no scope routes.
@@ -542,7 +519,7 @@ impl Input {
     }
 
     /// Whether a button that went down on `id` is held.
-    pub fn is_pressed(&self, id: WidgetId) -> bool {
+    pub(crate) fn is_pressed(&self, id: WidgetId) -> bool {
         PointerButton::ALL
             .iter()
             .any(|&button| self.pointer.capture(button).pressed_on() == Some(id))
@@ -1291,6 +1268,12 @@ pub(crate) mod suite_internals {
     use std::time::Duration;
 
     impl Input {
+        /// [`Self::pointer_pos`] that asks for no frame: right only where something else guarantees the
+        /// frame, and stale for paint drawn from each move.
+        pub const fn peek_pointer_pos(&self) -> Option<Vec2> {
+            self.pointer.pos
+        }
+
         /// Take `event` with no row recorded.
         pub fn feed(&mut self, event: InputEvent<'_>) -> InputDelta {
             self.on_input(

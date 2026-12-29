@@ -1,7 +1,5 @@
 //! The pointer shape a widget asks the host to show.
 
-use crate::primitives::layout::axis::Axis;
-
 /// The mouse cursor a widget wants shown this frame, requested via
 /// [`Recorder::request_cursor`](crate::widget::Recorder::request_cursor). A backend-agnostic subset that grows as
 /// widgets need.
@@ -28,16 +26,4 @@ pub enum CursorIcon {
     NsResize,
     /// The gesture under way cannot land here.
     NotAllowed,
-}
-
-impl CursorIcon {
-    /// The resize cursor for a divider dragged along `axis`: dragging along X moves a vertical
-    /// divider, which wants the east-west arrows.
-    #[doc(hidden)]
-    pub const fn resize_along(axis: Axis) -> Self {
-        match axis {
-            Axis::X => Self::EwResize,
-            Axis::Y => Self::NsResize,
-        }
-    }
 }

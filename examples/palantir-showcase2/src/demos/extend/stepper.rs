@@ -2,10 +2,10 @@
 //! crate would.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Recorder, Widget, WidgetInput};
+use palantir::widget::{On, Recorder, Widget, WidgetInput};
 use palantir::{
-    Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin, Response,
-    RgbaF32, Sense, Shape, Stroke, Text, ToAction, Ui, VAlign, WidgetId, fmt,
+    Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin,
+    PointerButton, Response, RgbaF32, Sense, Shape, Stroke, Text, VAlign, WidgetId, fmt,
 };
 
 use crate::look::tokens::M;
@@ -105,29 +105,33 @@ impl Stepper {
         self
     }
 
-    /// Record it. `map` makes the app's action of each turn, a button's and a key's alike.
-    pub(crate) fn show<A: 'static>(
-        mut self,
-        ui: &mut Ui<A>,
-        map: impl ToAction<Turn, A> + Copy,
-    ) -> Response<Turn> {
+    pub(crate) fn show(mut self, ui: &mut Recorder) -> Response<Turn> {
         let keys = self.keys;
-        let response = self
+        let stepper = self
             .widget
             .respond(ui, keys, |keys, (): &mut (), input, ctx| {
                 if let WidgetInput::Key(press) = input {
                     ctx.events.extend(keys.turn(press.key));
                 }
-            })
-            .on_event(ui, map);
-        let id = response.id;
-        let button = |ui: &mut Ui<A>, name: &str, glyph: Glyph, by: i32| {
-            StepButton {
+            });
+        let id = stepper.id;
+        let button = |ui: &mut Recorder, name: &str, glyph: Glyph, by: i32| {
+            let button = StepButton {
                 id: id.with(name),
                 glyph,
             }
-            .show(ui)
-            .on_click(ui, move |_| map(keys.by(by)));
+            .show(ui);
+            let turn = keys.by(by);
+            stepper.handle(
+                ui,
+                On::Input(button.id),
+                turn,
+                |turn, (): &mut (), input, ctx| {
+                    if let WidgetInput::Click(PointerButton::Left, _) = input {
+                        ctx.events.push(*turn);
+                    }
+                },
+            );
         };
 
         // Straight into the record store — no `String` is built at all.
@@ -144,7 +148,7 @@ impl Stepper {
                 .show(ui);
             button(ui, "plus", Glyph::Plus, keys.step);
         });
-        response
+        stepper
     }
 }
 

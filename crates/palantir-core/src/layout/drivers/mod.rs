@@ -6,16 +6,16 @@
 mod canvas;
 pub(crate) mod grid;
 mod per_axis_hug;
+mod placing;
 mod scroll;
-mod scrollbars;
 pub(crate) mod stack;
 pub(crate) mod wrapstack;
 mod zstack;
 
 use crate::layout::drivers::canvas::Canvas;
 use crate::layout::drivers::grid::Grid;
+use crate::layout::drivers::placing::Placing;
 use crate::layout::drivers::scroll::Scroll;
-use crate::layout::drivers::scrollbars::Scrollbars;
 use crate::layout::drivers::stack::Stack;
 use crate::layout::drivers::wrapstack::WrapStack;
 use crate::layout::drivers::zstack::ZStack;
@@ -49,7 +49,7 @@ pub(super) fn measure(
         LayoutMode::Canvas => Canvas::new(node).measure(pass, inner_avail),
         LayoutMode::Grid(def) => Grid::new(node, def).measure(pass, inner_avail),
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).measure(pass, inner_avail),
-        LayoutMode::Scrollbars(def) => Scrollbars::new(node, def).measure(pass, inner_avail),
+        LayoutMode::Placed(id) => Placing::new(node, id).measure(pass, inner_avail),
     }
 }
 
@@ -66,7 +66,7 @@ pub(super) fn arrange(pass: &mut LayoutPass<'_>, node: NodeId, mode: LayoutMode,
         LayoutMode::Canvas => Canvas::new(node).arrange(pass, inner),
         LayoutMode::Grid(def) => Grid::new(node, def).arrange(pass, inner),
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).arrange(pass, inner),
-        LayoutMode::Scrollbars(def) => Scrollbars::new(node, def).arrange(pass, inner),
+        LayoutMode::Placed(id) => Placing::new(node, id).arrange(pass, inner),
     }
 }
 
@@ -87,8 +87,8 @@ pub(super) fn intrinsic(
         LayoutMode::Canvas => Canvas::new(node).intrinsic(pass, query),
         LayoutMode::Grid(def) => Grid::new(node, def).intrinsic(pass, query),
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).intrinsic(pass, query),
-        // Bars are absolutely placed in a reserved gutter and never floor their scroll.
-        LayoutMode::Scrollbars(_) => IntrinsicRange::ZERO,
+        // Its children add nothing to its size.
+        LayoutMode::Placed(_) => IntrinsicRange::ZERO,
     })
 }
 
@@ -106,9 +106,7 @@ pub(crate) fn outside_input(
     mode: LayoutMode,
 ) -> Option<Size> {
     match mode {
-        LayoutMode::Scrollbars(def) => {
-            Some(Scrollbars::new(node, def).viewport_content(tree, layout))
-        }
+        LayoutMode::Placed(id) => Placing::new(node, id).viewport_content(tree, layout),
         LayoutMode::Leaf
         | LayoutMode::Stack(_)
         | LayoutMode::WrapStack(_)
@@ -123,36 +121,30 @@ pub(crate) fn outside_input(
 mod tests {
     use crate::layout::drivers;
     use crate::layout::plane_layout::PlaneLayout;
+    use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::size::Size;
-    use crate::primitives::geometry::spacing::Spacing;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::layout::axis::Axis;
     use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
+    use crate::primitives::layout::placed_children::PlacedChildren;
     use crate::primitives::layout::scroll_axes::ScrollAxes;
-    use crate::scene::scrollbars_def::ScrollbarsDef;
     use crate::scene::tree::Tree;
     use crate::scene::tree::node_id::NodeId;
-    use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
-    use glam::Vec2;
+    use crate::scene::tree::placings::PlacingViewport;
 
-    /// `Scrollbars` is the sole driver reading outside its subtree: it answers its viewport's
-    /// content, node 1's here, and so never replays. Every other driver answers `None`.
+    /// A placed widget that names a viewport reads the content of that, node 1 here, and so never
+    /// replays. It is the sole one: every other driver answers `None`, one that names none among them.
     #[test]
-    fn only_scrollbars_reads_outside_its_subtree() {
+    fn only_a_placed_widget_reads_outside_its_subtree() {
+        fn nowhere(_: &Rect, _: &mut PlacedChildren<'_>) {}
+
         let mut tree = Tree::default();
-        let def = tree.push_scrollbars_def(ResolvedScrollbarsDef {
-            def: ScrollbarsDef {
-                content: WidgetId::from_hash("viewport"),
-                offset: Vec2::ZERO,
-                zoom: 1.0,
-                axes: ScrollAxes::BOTH,
-                reserve: Spacing::ZERO,
-                padding: Spacing::ZERO,
-                bar_thickness: 4.0,
-                min_thumb: 8.0,
-            },
-            content: NodeId(1),
-        });
+        let viewport = PlacingViewport {
+            id: WidgetId::from_hash("viewport"),
+            node: NodeId(1),
+        };
+        let beside = tree.push_placing(Some(viewport), Rect::ZERO, nowhere);
+        let alone = tree.push_placing(None, Rect::ZERO, nowhere);
         let content = Size::new(30.0, 70.0);
         let mut layout = PlaneLayout::default();
         layout.scroll_content = vec![Size::ZERO, content];
@@ -167,6 +159,7 @@ mod tests {
             LayoutMode::Canvas,
             LayoutMode::Grid(GridDefId::from_idx(0)),
             LayoutMode::Scroll(ScrollAxes::BOTH),
+            LayoutMode::Placed(alone),
         ];
         for mode in slot_pure {
             assert_eq!(
@@ -175,10 +168,6 @@ mod tests {
                 "{mode:?} arranges from its own subtree, so it may replay",
             );
         }
-        assert_eq!(
-            outside(LayoutMode::Scrollbars(def)),
-            Some(content),
-            "Scrollbars reads its viewport's scroll_content and must never replay",
-        );
+        assert_eq!(outside(LayoutMode::Placed(beside)), Some(content));
     }
 }

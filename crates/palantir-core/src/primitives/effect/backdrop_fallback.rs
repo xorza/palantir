@@ -48,13 +48,6 @@ impl BackdropFallback {
             Self::Brush(brush) => brush.is_valid(),
         }
     }
-
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        if let Self::Brush(brush) = self {
-            brush.validate();
-        }
-    }
 }
 
 /// Two brushes blend as a [`Brush`] does; the theme's surface and a brush switch at `t = 0.5`, as

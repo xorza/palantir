@@ -14,7 +14,7 @@ use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::iter::{TreeItem, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::NodeRecords;
-use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
+use crate::scene::tree::placings::PlacingDef;
 use crate::shape::paint::chrome_row::ChromeRow;
 use crate::shape::shapes::Shapes;
 use std::hash::{Hash, Hasher as _};
@@ -29,7 +29,7 @@ pub(super) struct RollupPass<'a> {
     pub(super) chrome_table: &'a [ChromeRow],
     pub(super) grid_tracks: &'a [Track],
     pub(super) grid_defs: &'a [GridDef],
-    pub(super) scrollbar_defs: &'a [ResolvedScrollbarsDef],
+    pub(super) placing_defs: &'a [PlacingDef],
     pub(super) node: &'a mut [ContentHash],
     pub(super) subtree: &'a mut [ContentHash],
     pub(super) layout_subtree: &'a mut [ContentHash],
@@ -160,10 +160,8 @@ impl RollupPass<'_> {
             LayoutMode::Grid(id) => {
                 self.grid_defs[id.idx()].hash_visual(self.grid_tracks, &mut layout_hasher);
             }
-            LayoutMode::Scrollbars(id) => {
-                self.scrollbar_defs[id.idx()]
-                    .def
-                    .hash_visual(&mut layout_hasher);
+            LayoutMode::Placed(id) => {
+                self.placing_defs[id.idx()].hash.hash(&mut layout_hasher);
             }
         }
         let layout_hash = ContentHash::finish(&layout_hasher);

@@ -76,8 +76,11 @@ impl TwoFields {
             .on_input(InputEvent::ImePreedit(ImePreedit { text, cursor: None }));
     }
 
+    /// What the focused field composes.
     fn composing(&self) -> Option<&str> {
-        self.h.ui().ime_preedit().map(|preedit| preedit.text)
+        let ui = self.h.ui();
+        let preedit = ui.ime_preedit(ui.focused()?)?;
+        Some(preedit.text)
     }
 }
 
@@ -225,7 +228,7 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
         cursor: Some(Span::new(3, 3)),
     }));
     h.frame(|ui| record(ui, &mut buf));
-    let preedit = h.ui().ime_preedit().expect("a live composition");
+    let preedit = h.ui().ime_preedit(field()).expect("a live composition");
     assert_eq!(
         (preedit.text, preedit.cursor),
         ("かな", Some(Span::new(3, 3)))
@@ -248,13 +251,13 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
             cursor: Some(cursor),
         }));
         h.frame(|ui| record(ui, &mut buf));
-        let shown = h.ui().ime_preedit().map(|p| (p.text, p.cursor));
+        let shown = h.ui().ime_preedit(field()).map(|p| (p.text, p.cursor));
         assert_eq!(shown, want.map(|(text, at)| (text, Some(at))), "{text:?}");
     }
 
     h.insert_text("仮名");
     h.frame(|ui| record(ui, &mut buf));
-    assert_eq!(h.ui().ime_preedit(), None, "a commit ends it");
+    assert_eq!(h.ui().ime_preedit(field()), None, "a commit ends it");
     assert_eq!(buf, "仮名");
 
     h.on_input(InputEvent::ImePreedit(ImePreedit {
@@ -262,17 +265,21 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
         cursor: None,
     }));
     h.frame(|ui| record(ui, &mut buf));
-    assert!(h.ui().ime_preedit().is_some());
+    assert!(h.ui().ime_preedit(field()).is_some());
     h.ui_mut().clear_focus();
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(
-        h.ui().ime_preedit(),
+        h.ui().ime_preedit(field()),
         None,
         "it is the focused widget's alone"
     );
     h.ui_mut().set_focus(field());
     h.frame(|ui| record(ui, &mut buf));
-    assert_eq!(h.ui().ime_preedit(), None, "focus that left retired it");
+    assert_eq!(
+        h.ui().ime_preedit(field()),
+        None,
+        "focus that left retired it"
+    );
 }
 
 /// A commit behind a held key waits with it, keeping its text (the queue copied it, the host's

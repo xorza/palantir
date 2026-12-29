@@ -1,5 +1,6 @@
 //! A decorated leaf rectangle: chrome, size, margin, no body.
 
+use crate::widgets::valid;
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{Chrome, Configure, Response};
 
@@ -33,8 +34,8 @@ impl Block {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
+        valid::chrome(&chrome);
         self.chrome = Some(chrome);
         self
     }

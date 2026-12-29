@@ -5,9 +5,15 @@ use std::ops::{Range, RangeInclusive};
 
 use glam::Vec2;
 
+use crate::widgets::axis;
+use crate::widgets::domain;
+use crate::widgets::scroll::pan_axes::PanAxes;
+use crate::widgets::scroll::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::parts::{BarGeometry, PanBand, ScrollAxes, ScrollBounds, domain, page_step};
-use palantir_core::{Axis, Display, Drag, DragPhase, Sense, TranslateScale, WidgetId, ZoomFactor};
+use palantir_core::{
+    Axis, Display, Drag, DragPhase, ScrollDelta, Sense, Size, TranslateScale, WheelDelta, WidgetId,
+    ZoomFactor,
+};
 
 /// The farthest an offset no box clamps is held, px: past any content, and finite at any zoom and
 /// display scale, so neither a pan to the end asked every frame nor a jump there overflows.
@@ -16,6 +22,18 @@ const HELD_MAX: f32 = 1e18;
 /// The zooms a scroll holds between frames: wide of any [`ZoomConfig`] in use, and near enough to
 /// each other that an offset at [`HELD_MAX`] stays finite as it is restated from one to another.
 const HELD_ZOOM: RangeInclusive<f32> = 1e-9..=1e9;
+
+/// One page along a viewport `view` long, as far as a wheel turns it.
+pub(super) const fn page_step(view: f32) -> f32 {
+    let page = ScrollDelta {
+        wheel: WheelDelta {
+            pages: Vec2::X,
+            ..WheelDelta::ZERO
+        },
+        ..ScrollDelta::NONE
+    };
+    page.pan(0.0, Size::new(view, 0.0)).x
+}
 
 /// Where a viewport is scrolled to, and the interaction state that moves it.
 ///
@@ -92,7 +110,7 @@ impl Default for ScrollState {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WheelPan {
     pub(crate) bounds: ScrollBounds,
-    pub(crate) axes: ScrollAxes,
+    pub(crate) axes: PanAxes,
     pub(crate) delta: Vec2,
     pub(crate) band: PanBand,
 }
@@ -180,7 +198,7 @@ impl ScrollState {
 
     /// Drop the offset along an axis `axes` does not pan. An offset outlives the axes it was set
     /// under, as the zoom its config.
-    pub(super) fn coerce_axes(&mut self, axes: ScrollAxes) {
+    pub(super) fn coerce_axes(&mut self, axes: PanAxes) {
         for (axis, offset) in [(Axis::X, &mut self.offset.x), (Axis::Y, &mut self.offset.y)] {
             if !axes.pans(axis) {
                 *offset = 0.0;
@@ -223,18 +241,13 @@ impl ScrollState {
     /// content overflows at this zoom, or a content margin widens the range. An axis it cannot pan
     /// lets the wheel reach the container behind. One that zooms takes every axis it pans, as the
     /// wheel zooms it whatever fits.
-    pub(crate) fn wheel_sense(
-        &self,
-        bounds: ScrollBounds,
-        axes: ScrollAxes,
-        band: PanBand,
-    ) -> Sense {
+    pub(crate) fn wheel_sense(&self, bounds: ScrollBounds, axes: PanAxes, band: PanBand) -> Sense {
         let range = bounds.offsets(self.zoom, PanBand::Natural);
         let mut sense = Sense::NONE;
         for axis in [Axis::X, Axis::Y] {
             let moves = match band {
                 PanBand::ZoomRubberBand => true,
-                PanBand::Natural => axis.main_v(range.hi) > axis.main_v(range.lo),
+                PanBand::Natural => axis::main_v(axis, range.hi) > axis::main_v(axis, range.lo),
             };
             sense.set(Self::sense_along(axis), axes.pans(axis) && moves);
         }
@@ -258,10 +271,10 @@ impl ScrollState {
     }
 
     /// Move by `delta` on each axis `axes` pans, with no box to clamp in.
-    pub(super) fn pan_boxless(&mut self, axes: ScrollAxes, delta: Vec2) {
+    pub(super) fn pan_boxless(&mut self, axes: PanAxes, delta: Vec2) {
         let along = |axis: Axis| {
             if axes.pans(axis) {
-                axis.main_v(delta)
+                axis::main_v(axis, delta)
             } else {
                 0.0
             }
@@ -309,7 +322,7 @@ impl ScrollState {
             // Projected into the bar domain: the thumb expresses only `[0, max_off]`, so a raw
             // offset below zero (in a `content_margin` band) would spend the gesture's start
             // climbing back to 0.
-            let start = axis.main_v(self.offset);
+            let start = axis::main_v(axis, self.offset);
             self.drag_anchor = Some(DragAnchor {
                 axis,
                 start: travel.map_or(start, |t| t.domain.clamp(start)),
@@ -330,11 +343,11 @@ impl ScrollState {
             self.drag_anchor = None;
             return;
         };
-        let delta = axis.main_v(drag.travel);
+        let delta = axis::main_v(axis, drag.travel);
         if anchor.scale != scale {
             anchor = DragAnchor {
                 axis,
-                start: travel.domain.clamp(axis.main_v(self.offset)),
+                start: travel.domain.clamp(axis::main_v(axis, self.offset)),
                 from: delta,
                 scale,
             };
@@ -353,7 +366,7 @@ impl ScrollState {
     /// A click at `click_main` along the track of the bar `thumb` pages toward it as Page Up and
     /// Down do; a click on the thumb does nothing.
     pub(super) fn apply_track_page(&mut self, axis: Axis, thumb: BarGeometry, click_main: f32) {
-        let cur = axis.main_v(self.offset);
+        let cur = axis::main_v(axis, self.offset);
         // Both directions clamp through the bar domain so the thumb can follow.
         let domain = BarDomain::new(thumb.max_offset);
         let page = page_step(thumb.view);

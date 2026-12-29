@@ -1,7 +1,7 @@
 use glam::UVec2;
 use glam::Vec2;
 use palantir_core::internals::{
-    ClosedGeometry, DrawWith, MaterialRead, Resolve, ResolvedMaterial, WornMaterial, color, domain,
+    ClosedGeometry, DrawWith, MaterialRead, Resolve, ResolvedMaterial, WornMaterial,
 };
 use palantir_core::parts::{
     ClosedPaint, CurveRamp, EffectId, EffectRegistry, GradientId, LoweredBrush, LoweredMaterial,
@@ -11,8 +11,8 @@ use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{Lerp, Widget};
 use palantir_core::{
     BackdropReach, Border, Brush, Chrome, ColorRamp, Corners, Gradient, GradientGeometry,
-    Interpolation, Material, MaterialPaint, Paint, RadialGeometry, Reduction, Reductions, RgbaF32,
-    Shadow, ShadowKind, Shape, Spread, Stop,
+    Interpolation, Material, MaterialPaint, Paint, PaintError, RadialGeometry, Reduction,
+    Reductions, RgbaF32, Shadow, ShadowKind, Shape, Spread, Stop,
 };
 use palantir_host::Harness;
 use std::collections::HashSet;
@@ -31,26 +31,26 @@ fn with_corners(corners: Corners) -> Chrome {
     }
 }
 
-/// The ways a `Chrome` can carry a NaN, one per field, each with the rule its check refuses it by;
+/// The ways a `Chrome` can carry a NaN, one per field, each with what its check refuses it for;
 /// no no-op predicate owns the question.
-fn nan_chromes() -> [(&'static str, Chrome, &'static str); 4] {
+fn nan_chromes() -> [(&'static str, Chrome, PaintError); 4] {
     [
         (
             "corners",
             // The constructors refuse a NaN radius; a blend at a NaN weight still makes one, as
             // the floor its blend is coerced to keeps a NaN.
             with_corners(Corners::lerp(&Corners::ZERO, &Corners::all(4.0), f32::NAN)),
-            Corners::LANES.rule,
+            PaintError::Corners,
         ),
         (
             "fill",
             Chrome::new(RgbaF32::srgba(1.0, f32::NAN, 1.0, 1.0)),
-            color::CHANNEL_RULE,
+            PaintError::Color,
         ),
         (
             "stroke",
             Chrome::new(RgbaF32::WHITE).with_border(Border::new(RgbaF32::WHITE, f32::NAN)),
-            domain::LENGTH_RULE,
+            PaintError::BorderWidth,
         ),
         (
             "shadow",
@@ -59,7 +59,7 @@ fn nan_chromes() -> [(&'static str, Chrome, &'static str); 4] {
                 blur: f32::NAN,
                 ..Shadow::default()
             }),
-            domain::LENGTH_RULE,
+            PaintError::ShadowBlur,
         ),
     ]
 }
@@ -305,9 +305,9 @@ fn chrome_lowering_keeps_an_authored_field() {
 /// a NaN in any field panics there, by its field's rule, rather than drawing quietly wrong.
 #[test]
 fn a_nan_chrome_field_panics_at_the_record_door() {
-    for (_, authored, rule) in nan_chromes() {
+    for (_, authored, error) in nan_chromes() {
         let mut h = Harness::mono(UVec2::new(40, 40));
-        panic_probe::assert_panics_with(rule, || {
+        panic_probe::assert_panics_with(&error.to_string(), || {
             h.frame(|ui| {
                 Widget::leaf().record(ui, Some(&authored), |_| {});
             });

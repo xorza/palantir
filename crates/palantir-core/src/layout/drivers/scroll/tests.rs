@@ -4,7 +4,7 @@
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder};
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -14,7 +14,7 @@ const SURFACE: Size = Size::new(400.0, 300.0);
 /// A scroll node panning `axes`, sized `size`, fitting its content on each `Hug` panned axis,
 /// as the `Scroll` widget builds its viewport.
 fn scroll(axes: ScrollAxes, size: (Sizing, Sizing)) -> Widget {
-    Widget::scroll(axes.fit_content(SizeSpec::new(size.0, size.1))).size(size)
+    Widget::viewport(axes).size(size)
 }
 
 fn rows(rec: &mut NodeRecorder<'_>, prefix: &str, count: u32, size: (Sizing, Sizing)) {

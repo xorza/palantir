@@ -14,7 +14,7 @@ pub enum LayoutMode {
     Canvas,
     Grid(GridDefId),
     Scroll(ScrollAxes),
-    Scrollbars(ScrollbarsDefId),
+    Placed(PlacingId),
 }
 
 /// An index into `Tree::grid_defs`, whose rows are too large for the 16 bits `LayoutMode` packs.
@@ -48,12 +48,12 @@ impl GridDefId {
     }
 }
 
-/// An index into `Tree::scrollbar_defs`, as [`GridDefId`].
+/// An index into [`Placings`](crate::scene::tree::placings::Placings), as [`GridDefId`].
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ScrollbarsDefId(NonMaxU16);
+pub struct PlacingId(NonMaxU16);
 
-impl ScrollbarsDefId {
+impl PlacingId {
     pub(crate) const fn to_raw(self) -> u16 {
         NonMaxU16::to_raw(Some(self.0))
     }

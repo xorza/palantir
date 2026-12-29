@@ -29,9 +29,10 @@ const _: () = assert!(
 
 impl LayoutCore {
     pub(super) fn from_node(node: &Node) -> Self {
-        let mode = node.mode.resolved();
+        let size = node.size.unwrap_or_default();
+        let mode = node.mode.sized(size).resolved();
         Self {
-            size: node.size.unwrap_or_default(),
+            size,
             padding: node.padding.unwrap_or(Spacing::ZERO),
             margin: node.margin.unwrap_or(Spacing::ZERO),
             meta: PackedLayoutMeta::new(mode, node.align, node.visibility),
@@ -59,7 +60,7 @@ impl LayoutCore {
     /// in their own column, and folding them into the tail word saves a write per node.
     /// Destructured, so a new field fails to compile until it is hashed. The mode's tag is here,
     /// its payload is not: [`Tree`](crate::scene::tree::Tree)'s rollup hashes each payload in one
-    /// exhaustive match, as a grid's and a scrollbar's live in side tables.
+    /// exhaustive match, as a grid's and a placed widget's live in side tables.
     #[inline]
     pub(crate) fn hash_with_flags<H: hash::Hasher>(&self, flags: NodeFlags, h: &mut H) {
         let Self {

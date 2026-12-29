@@ -9,7 +9,7 @@ use crate::primitives::input::pointer::PointerEvent;
 use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::routing::handler_store::HandlerStore;
-use crate::ui::routing::route::{KeyMatch, On, Route, Taker};
+use crate::ui::routing::route::{Awaited, KeyMatch, Route, Taker};
 
 /// What a record routed, but for the closures of its rows: kept until the next record, as the tree
 /// is, over paint-only frames too, so an edge meets the frame on the screen. As GPUI calls the
@@ -20,7 +20,7 @@ use crate::ui::routing::route::{KeyMatch, On, Route, Taker};
 pub struct Routes {
     /// In record order.
     list: Vec<Route>,
-    /// What the [`On::Pointer`]s of the list take, as each move of the pointer asks.
+    /// What the [`Awaited::Pointer`]s of the list take, as each move of the pointer asks.
     pointer: PointerWake,
     pub(crate) handlers: HandlerStore,
 }
@@ -28,18 +28,18 @@ pub struct Routes {
 impl Listens for Routes {
     fn hears_press(&self, press: KeyPress, input: &Input) -> bool {
         self.list.iter().any(|route| match route.on {
-            On::Key(on) => {
+            Awaited::Key(on) => {
                 on.matches(press) && on.focus_holder().is_none_or(|id| input.focus_is_in(id))
             }
-            On::Escape(_) => Shortcut::key(Key::Escape).matches(press),
-            On::Input(id) => input.is_granted_to(press.class(), id),
+            Awaited::Escape(_) => Shortcut::key(Key::Escape).matches(press),
+            Awaited::Input(id) => input.is_granted_to(press.class(), id),
             _ => false,
         })
     }
 
     fn names_press(&self, press: KeyPress) -> bool {
         self.list.iter().any(|route| match route.on {
-            On::Key(on) => match on {
+            Awaited::Key(on) => match on {
                 KeyMatch::Shortcut(..) | KeyMatch::Key(_) | KeyMatch::Overheard(_) => {
                     on.matches(press)
                 }
@@ -52,7 +52,7 @@ impl Listens for Routes {
     fn hears_release(&self, key: Key) -> bool {
         self.list
             .iter()
-            .any(|route| matches!(route.on, On::KeyUp(of) if of.same_key(key)))
+            .any(|route| matches!(route.on, Awaited::KeyUp(of) if of.same_key(key)))
     }
 
     fn hears_pointer(&self, event: PointerEvent) -> bool {
@@ -68,8 +68,8 @@ impl Routes {
     }
 
     /// Have `to` take what `on` waits for, heard at `at`.
-    pub(crate) fn push(&mut self, on: On, at: KeyReader, to: Taker) {
-        if let On::Pointer(wake) = on {
+    pub(crate) fn push(&mut self, on: Awaited, at: KeyReader, to: Taker) {
+        if let Awaited::Pointer(wake) = on {
             self.pointer = self.pointer.union(wake);
         }
         self.list.push(Route::new(on, at, to));

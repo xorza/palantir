@@ -1,11 +1,14 @@
 //! [`Recorder`], a record in progress, and [`Recording`], the calls on it that run a body. It records
 //! through `Node` and shapes, never through a widget, so it sits below the authoring layer.
 
+use std::cell::RefCell;
 use std::fmt;
 use std::ops::Deref;
 use std::panic::Location;
+use std::rc::Rc;
 use std::time::Duration;
 
+use bytemuck::Pod;
 use glam::Vec2;
 
 use crate::animation::animated::Animated;
@@ -14,7 +17,8 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::common::tracy;
 use crate::display::frame_pacing;
-use crate::gpu_paint::gpu_views::RecordedView;
+use crate::gpu_paint::GpuPaint;
+use crate::gpu_paint::gpu_views::ViewContent;
 use crate::input::key_reader::KeyReader;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -25,9 +29,9 @@ use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
-use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::input::tab_end::TabEnd;
-use crate::primitives::layout::layout_mode::{GridDefId, ScrollbarsDefId};
+use crate::primitives::layout::layout_mode::{GridDefId, PlacingId};
+use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::paint::chrome::Chrome;
@@ -38,7 +42,6 @@ use crate::scene::id_recipe::IdRecipe;
 use crate::scene::layer::Layer;
 use crate::scene::node::Node;
 use crate::scene::node::inherited::Inherited;
-use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::seen_ids::ResolvedId;
 use crate::scene::tree::NodeChrome;
 use crate::shape::PaintedBy;
@@ -51,12 +54,11 @@ use crate::ui::added_shape::AddedShape;
 use crate::ui::frame_asks::{FrameAsks, RecordWake};
 use crate::ui::frame_cause::FrameCause;
 use crate::ui::layer_scope::LayerScope;
-use crate::ui::layout_reads::{LayoutReads, PannedContent, RowFit, ScrollHold};
+use crate::ui::layout_reads::LayoutReads;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
 use crate::ui::record_pass::RecordPass;
-use crate::ui::routing::handler::{EventHandler, Handler};
-use crate::ui::routing::route::{EventSource, KeyMatch, On, OpenEdit, Taker, WidgetEdge};
+use crate::ui::routing::route::{Awaited, KeyMatch, Taker, WidgetEdge};
 use crate::ui::routing::routes::Routes;
 use crate::ui::window;
 use crate::ui::window::Window;
@@ -148,7 +150,7 @@ impl Recorder {
         if scale != kept_at {
             self.window.input.restate_scale(kept_at, scale);
         }
-        if self.layout_reads.is_stale(&self.window.input.arranged) {
+        if self.layout_reads.is_stale(&self.window) {
             self.asks.relayout = true;
         }
     }
@@ -165,53 +167,11 @@ impl Recorder {
         self.window.input.key_held(key)
     }
 
-    /// Have `handler` take what `on` waits for until the next record, for the widget `whole`: with
-    /// `props`, what the widget was shown with, and the state and the events of `whole`. A part of
-    /// a widget, as a bar's title, has its own by its id: `On::Input(title)`.
-    #[doc(hidden)]
-    pub fn handle<P: 'static, S: Default + 'static, E: 'static>(
-        &mut self,
-        on: On,
-        whole: WidgetId,
-        props: P,
-        handler: Handler<P, S, E>,
-    ) {
-        debug_assert!(
-            !matches!(on, On::Event(_)),
-            "`handle_events` takes the events of a widget"
-        );
-        let at = self.routes.handlers.hold_input(whole, props, handler);
-        self.route(on, Taker::Handler(at));
-    }
-
-    /// Have `handler` take each event `V` the widget `part` makes, after the part's own handler and
-    /// ahead of the record too, with the state `S` and the events `E` of the widget `whole` it is a
-    /// part of: a color picker takes a move of its hue bar so.
-    #[doc(hidden)]
-    pub fn handle_events<P: 'static, S: Default + 'static, V: 'static, E: 'static>(
-        &mut self,
-        part: WidgetId,
-        whole: WidgetId,
-        props: P,
-        handler: EventHandler<P, S, V, E>,
-    ) {
-        let at = self.routes.handlers.hold_events(whole, props, handler);
-        self.route(On::Event(EventSource::of::<V>(part)), Taker::Handler(at));
-    }
-
-    /// Have each event `E` the widget `part` makes be one the widget `whole` it is a part of makes,
-    /// as a tabbed view gives what its strip does.
-    #[doc(hidden)]
-    pub fn pass_events<E: 'static>(&mut self, part: WidgetId, whole: WidgetId) {
-        debug_assert_ne!(part, whole, "a widget would pass its events to itself");
-        self.route(On::Event(EventSource::of::<E>(part)), Taker::Whole(whole));
-    }
-
     /// Close the overlay `overlay` on Escape and on a press on its barrier.
     pub(crate) fn dismiss_by(&mut self, barrier: WidgetId, overlay: WidgetId) {
         let close = Taker::Close(overlay, OverlayClose::Dismissed);
-        self.route(On::Outside(barrier), close);
-        self.route(On::Escape(overlay), close);
+        self.route(Awaited::Outside(barrier), close);
+        self.route(Awaited::Escape(overlay), close);
     }
 
     /// Have a click of the widget `id` close the innermost overlay recording now, if there is one.
@@ -219,29 +179,22 @@ impl Recorder {
         if let Some(overlay) = self.overlays.innermost() {
             let click = WidgetEdge::Click(PointerButton::Left);
             let close = Taker::Close(overlay, OverlayClose::Requested);
-            self.route(On::Edge(id, click), close);
+            self.route(Awaited::Edge(id, click), close);
         }
     }
 
     /// Have a strike of `keys` click the widget `id` while the focus is in it, where its scope is
     /// granted the press.
     pub(crate) fn activate_on(&mut self, keys: KeyFilter, id: WidgetId) {
-        self.route(On::Key(KeyMatch::Strike(keys, id)), Taker::Click(id));
-    }
-
-    /// Have `shortcut` click the widget `id`, heard where the record stands.
-    #[doc(hidden)]
-    pub fn click_on(&mut self, shortcut: Shortcut, id: WidgetId) {
-        let on = KeyMatch::Shortcut(shortcut, OpenEdit::Commit);
-        self.route(On::Key(on), Taker::Click(id));
+        self.route(Awaited::Key(KeyMatch::Strike(keys, id)), Taker::Click(id));
     }
 
     /// Have `to` take what `on` waits for, heard where the record stands. The keys a widget gets for
     /// the focus in it are heard as its own child does, as it has no scope of its own to be granted
     /// them.
-    pub(super) fn route(&mut self, on: On, to: Taker) {
+    pub(super) fn route(&mut self, on: Awaited, to: Taker) {
         let holder = match on {
-            On::Key(on) => on.focus_holder(),
+            Awaited::Key(on) => on.focus_holder(),
             _ => None,
         };
         let at = KeyReader {
@@ -249,57 +202,6 @@ impl Recorder {
             parent: holder.or_else(|| self.forest.cur_parent_id()),
         };
         self.routes.push(on, at, to);
-    }
-
-    /// Record this frame again after its layout, once at most (roughly a 2x frame), for what a
-    /// widget knows only once its body ran or a child was laid out. What is read off the layout goes
-    /// through [`LayoutReads`], which asks only where the layout moved it. Asked in the frame's
-    /// second pass, it asks for the next frame.
-    #[doc(hidden)]
-    pub const fn request_relayout(&mut self) {
-        self.asks.relayout = true;
-    }
-
-    /// Record this frame again if `hold`'s offset does not rest where it is in this frame's layout.
-    #[doc(hidden)]
-    pub fn hold_scroll(&mut self, hold: ScrollHold) {
-        self.layout_reads.hold_scroll(hold);
-    }
-
-    /// Record this frame again if its layout moves `trigger`, whose [`Response`] an overlay hangs
-    /// from. A rect that is not the one `trigger` has now came from elsewhere, and no layout makes
-    /// it true.
-    #[doc(hidden)]
-    pub fn hold_anchor(&mut self, trigger: WidgetId, rect: Option<Rect>) {
-        if self.window.input.arranged.cascade.screen_rect(trigger) == rect {
-            self.hold_widget(trigger);
-        }
-    }
-
-    /// Whether `fit`'s content overflows its room; this frame records again if its layout answers
-    /// otherwise.
-    #[doc(hidden)]
-    pub fn hold_fit(&mut self, fit: RowFit) -> bool {
-        let overflows = fit.overflows(&self.window.input.arranged);
-        self.layout_reads.fit(fit, overflows);
-        overflows
-    }
-
-    /// The view `panned` has in its widget's box of the last layout, `None` before the first; this
-    /// frame records again if its layout gives another box and the content pans in either, or if it
-    /// wraps and the width is another.
-    #[doc(hidden)]
-    pub fn hold_view(&mut self, panned: PannedContent) -> Option<Size> {
-        let size = self.window.input.arranged.size(panned.widget);
-        self.layout_reads.view(panned, size);
-        size.map(|size| panned.view(size))
-    }
-
-    /// Record this frame again if its layout moves `widget`, which an overlay hangs from.
-    #[doc(hidden)]
-    pub fn hold_widget(&mut self, widget: WidgetId) {
-        let rect = self.window.input.arranged.cascade.screen_rect(widget);
-        self.layout_reads.anchor(widget, rect);
     }
 
     /// Request the mouse cursor for this frame. Last writer wins; reset to
@@ -386,12 +288,23 @@ impl Recorder {
         Some(AddedShape::new(self, slot, reads_time))
     }
 
-    /// Record `view`: refresh its row in the window's `GpuViews` and append an image shape
-    /// carrying the row's target and `epoch` to the active node.
-    #[doc(hidden)]
-    pub fn gpu_view(&mut self, view: RecordedView) {
-        let frame = self.window.clock.render_frame_idx();
-        let target = self.window.memory.gpu_views.record(view, frame);
+    /// Fill the node being recorded with raw `wgpu` content: `paint` draws into a texture of the
+    /// node's size, which composites as an image does. [`ViewContent::Unchanged`] keeps the pixels
+    /// the last paint left. The texture lives while the node keeps recording the view, and a
+    /// different `paint` takes a new one. `GpuView` is the stock widget over it.
+    ///
+    /// # Panics
+    ///
+    /// With no node open, and on a second view in one node.
+    #[track_caller]
+    pub fn gpu_view(&mut self, paint: Rc<RefCell<dyn GpuPaint>>, content: ViewContent) {
+        let node = self.forest.cur_parent_id().expect(Forest::NO_OPEN_NODE);
+        let at = self.pass_stamp();
+        let target = self
+            .window
+            .memory
+            .gpu_views
+            .record(node, paint, content, at);
         self.forest.add_gpu_view(target.id, target.epoch);
     }
 
@@ -400,10 +313,9 @@ impl Recorder {
     ///
     /// Valid only for the pass that minted it, in this window; holding it into a later pass or
     /// another window panics.
-    #[doc(hidden)]
     #[must_use]
     #[inline]
-    pub fn fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
+    pub fn intern_fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
         self.forest.record_store.text.intern_fmt(args)
     }
 
@@ -475,13 +387,14 @@ impl Recorder {
         self.forest.push_grid_def(rows, cols)
     }
 
-    /// Intern a bar overlay's definition into the current layer. Called by
-    /// [`Widget::scrollbar_def`].
-    ///
-    /// [`Widget::scrollbar_def`]: crate::widget::Widget::scrollbar_def
-    #[inline]
-    pub(crate) fn push_scrollbars_def(&mut self, def: ScrollbarsDef) -> ScrollbarsDefId {
-        self.forest.push_scrollbars_def(def)
+    #[track_caller]
+    pub(crate) fn push_placing<P: Pod>(
+        &mut self,
+        viewport: Option<WidgetId>,
+        props: P,
+        place: Place<P>,
+    ) -> PlacingId {
+        self.forest.push_placing(viewport, props, place)
     }
 
     /// The [`Response`] of the widget `id`, wherever it is recorded. `rect` and `disabled` are the
@@ -497,8 +410,7 @@ impl Recorder {
     /// The [`Response`] of the widget `id` this pass records in the scope open now, `disabled` by
     /// its own flag or by the widget it is a part of: all this frame's, so one enabled now shows so
     /// at once.
-    #[doc(hidden)]
-    pub fn response_here(&self, id: WidgetId, disabled: bool) -> Response {
+    pub(crate) fn response_here(&self, id: WidgetId, disabled: bool) -> Response {
         let mut response = self.window.input.response(id, self.newest_pos());
         response.settle_disabled(disabled || self.recording_inherited().disabled);
         response
@@ -522,9 +434,41 @@ impl Recorder {
     /// # }
     /// ```
     pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size> {
-        let size = self.window.input.arranged.size(id);
-        self.layout_reads.size(id, size);
-        size
+        self.tracked(id, |&id, window| window.input.arranged.size(id))
+    }
+
+    /// What `read` gives of `props` and the window, for content drawn from it. Where this frame's
+    /// layout has it give another value, the frame records again, so what is drawn is true in the
+    /// same frame; a value that stays costs no second pass. [`Self::tracked_size`] is this for the
+    /// size of one widget, and says what a value that never settles does.
+    ///
+    /// `read` runs now and again once the frame is laid out, so it takes all it needs as `props`. It
+    /// may read the widget's [state](Window::state), which the record in between may have changed.
+    ///
+    /// ```
+    /// # use palantir_core::{WidgetId, Window};
+    /// # use palantir_core::widget::Recorder;
+    /// /// Whether the content of the scroll `list` is higher than its `pane`.
+    /// fn overflows(&(list, pane): &(WidgetId, WidgetId), window: &Window) -> bool {
+    ///     let room = window.layout_rect(pane).map(|rect| rect.size.h);
+    ///     let content = window.scroll_content(list).map(|size| size.h);
+    ///     room.zip(content).is_some_and(|(room, content)| content > room)
+    /// }
+    ///
+    /// # fn record(ui: &mut Recorder, list: WidgetId, pane: WidgetId) {
+    /// if ui.tracked((list, pane), overflows) {
+    ///     // Record a shadow at its foot.
+    /// }
+    /// # }
+    /// ```
+    pub fn tracked<P: 'static, T: Copy + PartialEq + 'static>(
+        &mut self,
+        props: P,
+        read: fn(&P, &Window) -> T,
+    ) -> T {
+        let value = read(&props, &self.window);
+        self.layout_reads.track(props, read, value);
+        value
     }
 
     /// Say that this pass drew something to the center of the widget `id`, taken to stand `center` from
@@ -556,8 +500,7 @@ impl Recorder {
     }
 
     /// What the next node recorded inherits: whether the scope around it is disabled or invisible.
-    #[doc(hidden)]
-    pub fn recording_inherited(&self) -> Inherited {
+    pub(crate) fn recording_inherited(&self) -> Inherited {
         self.forest.inherited()
     }
 
@@ -569,8 +512,7 @@ impl Recorder {
     ///
     /// While the row is lent to a [`Self::with_state`] body.
     #[track_caller]
-    #[doc(hidden)]
-    pub fn set_state<S: 'static>(&mut self, id: WidgetId, value: S) {
+    pub(crate) fn set_state<S: 'static>(&mut self, id: WidgetId, value: S) {
         self.window.memory.state.set(id, value);
     }
 
@@ -580,20 +522,8 @@ impl Recorder {
     ///
     /// While the row is lent to a [`Self::with_state`] body.
     #[track_caller]
-    #[doc(hidden)]
-    pub fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S> {
+    pub(crate) fn remove_state<S: 'static>(&mut self, id: WidgetId) -> Option<S> {
         self.window.memory.state.remove::<S>(id)
-    }
-
-    /// Store `value` as the one `S`, in place of any; sugar over [`Self::set_state`].
-    ///
-    /// # Panics
-    ///
-    /// While `S` is lent to a [`Self::with_singleton`] body.
-    #[track_caller]
-    #[doc(hidden)]
-    pub fn set_singleton<S: 'static>(&mut self, value: S) {
-        self.set_state(window::singleton_id::<S>(), value);
     }
 
     /// Advance the animation row `request` names toward its target and return the current value,
@@ -653,10 +583,8 @@ impl Recorder {
     }
 
     /// Whether the keys of this pass are the widget `id`'s to read: focus is within it, and was as
-    /// the pass opened. What gates each read of a focused widget's keys.
-    #[inline]
-    #[doc(hidden)]
-    pub fn holds_keys(&self, id: WidgetId) -> bool {
+    /// the pass opened.
+    fn holds_keys(&self, id: WidgetId) -> bool {
         self.window.input.holds_keys(id)
     }
 
@@ -703,8 +631,10 @@ impl Recorder {
     /// it. A widget that cannot take focus (not focusable, disabled or hidden) loses it as the
     /// frame ends. The focus ring keeps its state: shown after a key moved the focus, hidden after a
     /// press.
+    ///
+    /// For a widget that settles where the focus is as it records, as an overlay does as it opens;
+    /// an app and a handler ask it by [`UiCommands::focus`](crate::UiCommands::focus).
     #[inline]
-    #[doc(hidden)]
     pub const fn set_focus(&mut self, id: WidgetId) {
         self.window.input.set_focus(id);
     }
@@ -716,41 +646,43 @@ impl Recorder {
         }
     }
 
-    /// Ask for IME text for the widget `id` this frame, with `caret` the rect beside which the
-    /// platform places its candidate list, in logical px from the origin of the widget's
-    /// [layout rect](Response::layout_rect). The frame's own layout places it, so the list follows a
-    /// widget that moves in the same frame. A level asked for every frame it is wanted; a frame with
-    /// no call, or that does not record `id`, turns IME off.
+    /// Ask for IME text for the focused widget this frame, with `caret` the rect beside which the
+    /// platform places its candidate list, in logical px from the origin of the
+    /// [layout rect](Response::layout_rect) of `id`: the focused widget, or a part of it the caret
+    /// moves with. The frame's own layout places it, so the list follows a widget that moves in the
+    /// same frame. A level asked for every frame it is wanted; a frame with no call, or that does
+    /// not record `id`, turns IME off. Nothing for a widget the keys of this frame do not go to, as
+    /// one the focus just came to.
     ///
     /// # Panics
     ///
     /// Panics unless every component of `caret` is an [offset](crate::widget::domain::is_offset).
-    #[inline]
     #[track_caller]
-    pub const fn request_ime_area(&mut self, id: WidgetId, caret: Rect) {
-        self.request_ime_area_in(id, id, caret);
+    pub fn request_ime_area(&mut self, id: WidgetId, caret: Rect) {
+        caret.assert_valid();
+        let Some(owner) = self.focused().filter(|&owner| self.holds_keys(owner)) else {
+            return;
+        };
+        // One no layout holds yet is told apart once this frame's does (`Window::placed_ime_area`).
+        if self.layout_rect(id).is_none() || self.is_in(id, owner) {
+            let part = id;
+            self.window.levels.ime = Some(ImeRequest { owner, part, caret });
+        }
     }
 
-    /// [`Self::request_ime_area`] for the widget `owner`, with `caret` from the origin of the layout
-    /// rect of `part`, a widget in it.
-    #[doc(hidden)]
+    /// The input method's uncommitted text, for the widget `id` to draw at its caret: what its
+    /// commit types, so without control characters. `None` for a widget the keys of this frame do
+    /// not go to.
     #[inline]
-    #[track_caller]
-    pub const fn request_ime_area_in(&mut self, owner: WidgetId, part: WidgetId, caret: Rect) {
-        caret.validate();
-        self.window.levels.ime = Some(ImeRequest { owner, part, caret });
-    }
-
-    /// The input method's uncommitted text, for the focused widget to draw at its caret: what its
-    /// commit types, so without control characters.
-    #[inline]
-    pub fn ime_preedit(&self) -> Option<ImePreedit<'_>> {
+    pub fn ime_preedit(&self, id: WidgetId) -> Option<ImePreedit<'_>> {
+        if !self.holds_keys(id) {
+            return None;
+        }
         self.window.input.ime_preedit()
     }
 
     /// Move focus at the end of this frame to the Tab stop at `end` under `ancestor`: the first, or
     /// the last, as a list End opens lands on its last row.
-    #[doc(hidden)]
     pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
         self.window.input.set_focus_within(ancestor, end);
     }
@@ -891,6 +823,12 @@ pub(crate) mod internals {
     use crate::ui::recorder::Recorder;
 
     impl Recorder {
+        /// Record this frame again after its layout, whether or not anything moved, for a scene
+        /// that needs a second pass.
+        pub const fn request_relayout(&mut self) {
+            self.asks.relayout = true;
+        }
+
         pub const fn forest(&self) -> &Forest {
             &self.forest
         }
@@ -927,6 +865,7 @@ pub(crate) mod internals {
 pub(crate) mod suite_internals {
     use crate::animation::AnimationMap;
     use crate::input::Input;
+    use crate::input::focus::FocusCause;
     use crate::layout::plane_layout::PlaneLayout;
     use crate::primitives::geometry::rect::Rect;
     use crate::scene::endpoint::Endpoint;
@@ -943,7 +882,7 @@ pub(crate) mod suite_internals {
         }
 
         pub const fn clear_focus(&mut self) {
-            self.window.input.clear_focus();
+            self.window.input.move_focus(None, FocusCause::Program);
         }
 
         pub const fn record_store(&self) -> &RecordStore {

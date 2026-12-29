@@ -1,6 +1,7 @@
 //! The determinate progress bar: a rounded track with an accent fill sized to a 0..1 fraction.
 
-use palantir_core::parts::domain;
+use crate::widgets::domain;
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{Chrome, Configure, Corners, ProgressBarTheme, Response, Sizing};
 
@@ -50,7 +51,7 @@ impl<'a> ProgressBar<'a> {
         let track = Chrome::rounded(theme.track, radius);
         let fill_chrome = Chrome::rounded(theme.fill, radius);
         // The fill records in a closure, where a panic loses the caller's line.
-        fill_chrome.validate();
+        valid::chrome(&fill_chrome);
 
         let id = widget.resolve(ui);
         widget

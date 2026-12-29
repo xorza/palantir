@@ -309,7 +309,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             let (kind, fit) = match placement {
                 ImagePlacement::Fit(fit) => (0, *fit as u8),
                 ImagePlacement::Tile { .. } => (1, 0),
-                ImagePlacement::TileOf { .. } => (2, 0),
+                ImagePlacement::TileSize { .. } => (2, 0),
             };
             h.write_u64(
                 Word::new()
@@ -330,7 +330,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                     offset.hash_eq(h);
                     scale.hash_eq(h);
                 }
-                ImagePlacement::TileOf { size } => size.hash_visual(h),
+                ImagePlacement::TileSize { size } => size.hash_visual(h),
             }
         }
         // The handle's `view_box` is constant per `(set, icon)`, and `IconSetId` carries a

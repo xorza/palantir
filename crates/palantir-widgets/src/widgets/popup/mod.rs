@@ -1,19 +1,20 @@
 //! The anchored floating body: the widget and the press-outside policy.
 
+pub(crate) mod menu_landing;
 pub(crate) mod popup_trigger;
 pub(crate) mod trigger_row;
 
 use std::rc::Rc;
 
-use glam::Vec2;
-
-use palantir_core::parts::MaterialBox;
+use crate::widgets::material_box::MaterialBox;
+use crate::widgets::popup::menu_landing::MenuLanding;
+use crate::widgets::valid;
 use palantir_core::widget::{
     Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Recorder, Widget,
 };
 use palantir_core::{
-    Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, MenuLanding, OverlayClose,
-    PopupTheme, Recording, Rect, Response, Sense, Spacing, WidgetId,
+    Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, OverlayClose, PopupTheme,
+    Recording, Rect, Response, Sense, WidgetId,
 };
 
 /// A side-layer container placed relative to a screen-space anchor, drawn above `Main`, escaping
@@ -103,8 +104,8 @@ impl<'a> Popup<'a> {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
+        valid::chrome(&chrome);
         self.chrome = Some(chrome);
         self
     }
@@ -120,8 +121,7 @@ impl<'a> Popup<'a> {
     pub const fn layer(mut self, layer: Layer) -> Self {
         assert!(
             !matches!(layer, Layer::Main),
-            "{}",
-            Layer::MAIN_IS_NO_OVERLAY
+            "an overlay records above `Layer::Main`, which is ordinary content"
         );
         self.layer = layer;
         self
@@ -205,16 +205,15 @@ impl<'a> Popup<'a> {
                 material: slot.material.as_ref(),
             })
             .unless(chrome.as_ref());
-        panel.validate();
+        panel.assert_valid();
         // Resolved before the layer switch so the body and barrier ids are scoped to the
         // trigger's site, not the side layer's root.
         let id = widget.resolve(ui.recorder());
-        let margin = widget.authored().margin().unwrap_or(Spacing::ZERO);
         let anchor = place.map(|place| {
             if let Some(widget) = place.widget {
-                ui.recorder().hold_widget(widget);
+                track_anchor(ui.recorder(), widget);
             }
-            Self::landed(ui.recorder(), id, place.anchor, margin)
+            place.anchor
         });
         let barrier_id = Self::barrier_id(id);
         // Takes the pointer and the keys from lower layers together, or neither.
@@ -234,10 +233,12 @@ impl<'a> Popup<'a> {
             .default_clip(theme.panel_clip)
             .default_padding(slot.padding);
         let opened = scope.opened();
-        let shown = scope.record(ui, |ui| widget.record_box(ui, panel, body));
+        let shown = scope.record(ui, |ui| {
+            widget.record_material(ui, Some(panel.chrome), panel.material, body)
+        });
         if let Some(landing) = landing {
             if arrow_entry {
-                landing.enter_by_arrow(ui.recorder(), id);
+                landing.enter_by_arrow(ui.recorder(), shown.response.making());
             }
             if opened {
                 landing.land(ui.recorder(), id);
@@ -254,48 +255,12 @@ struct Place {
     widget: Option<WidgetId>,
 }
 
-/// Where an open popup asked to sit, and where its first frame landed it.
-#[derive(Clone, Copy, Debug)]
-struct Landing {
-    asked: Anchor,
-    landed: Option<Vec2>,
+/// Record this frame again if its layout moves `widget`, which an overlay hangs from.
+pub(crate) fn track_anchor(ui: &mut Recorder, widget: WidgetId) {
+    ui.tracked(widget, |&widget, window| window.rect(widget));
 }
 
 impl Popup<'_> {
-    /// The anchor the popup `id` records at. A point anchor (a context menu at the pointer) sits
-    /// at `asked` on its first frame, then at the point that frame landed it
-    /// ([`Anchor::held_at`]): the window shifts
-    /// an anchored body to fit each frame, so a body that grows or shrinks would move under the
-    /// pointer. Held there, it moves only when it stops fitting or is asked elsewhere. Win32's
-    /// `TrackPopupMenu` places a menu at a point once
-    /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu>). A
-    /// rect anchor (a list under its button) is placed each frame, flipping to the other side if
-    /// the body outgrows one. The anchor places the body's `margin` box, so the landed point is
-    /// the body's rect grown by it.
-    fn landed(ui: &mut Recorder, id: WidgetId, asked: Anchor, margin: Spacing) -> Anchor {
-        if !asked.is_point() {
-            return asked;
-        }
-        let held = ui
-            .state::<Landing>(id)
-            .copied()
-            .filter(|landing| landing.asked == asked);
-        let landed = match held {
-            Some(Landing {
-                landed: Some(point),
-                ..
-            }) => Some(point),
-            // The popup recorded at `asked` last frame, so its rect is where it landed.
-            Some(Landing { landed: None, .. }) => ui
-                .response_for(id)
-                .rect
-                .map(|rect| rect.inflated_by(margin).min),
-            None => None,
-        };
-        ui.set_state(id, Landing { asked, landed });
-        landed.map_or(asked, |point| asked.held_at(point))
-    }
-
     pub(crate) const fn landing(mut self, landing: MenuLanding) -> Self {
         self.landing = Some(landing);
         self

@@ -193,13 +193,6 @@ fn band_fraction_offsets_by_half_the_band() {
     }
     assert_eq!(domain::band_fraction(15.0, 20.0, 20.0), 0.0);
     assert_eq!(domain::band_fraction(15.0, 10.0, 20.0), 0.0);
-    // Per component: 60 on 120 beside 20 on 40 with a 10 band reads (0.5, 0.5).
-    let point = vec2::band_fraction(
-        Vec2::new(60.0, 20.0),
-        Vec2::new(120.0, 40.0),
-        Vec2::new(20.0, 10.0),
-    );
-    assert_eq!(point, Vec2::splat(0.5), "{point}");
 }
 
 /// A lane is what rounds to a finite f16: below 65520 in magnitude, the largest f32 under it
@@ -327,82 +320,20 @@ fn each_validating_kind_takes_its_domain_and_refuses_the_rest() {
     }
 }
 
-/// Kinds over other types and a kind's fallback: a count starts at one, a power of two stays under
-/// its maximum.
+/// A kind of two axes checks both.
 #[test]
-fn compound_kinds_check_every_part() {
-    panic_probe::assert_panics_with("a fraction's fallback must itself be in 0..=1", || {
-        domain::fraction_or(0.5, 2.0)
-    });
-    panic_probe::assert_panics_with("a length's floor must itself be a length", || {
-        domain::length_at_least(1.0, -1.0)
-    });
-
-    for n in [1, 2, 4, 8, 16] {
-        assert_eq!(domain::power_of_two_in(n, 16), n);
-    }
-    for n in [0, 3, 12, 32] {
-        assert!(!domain::is_power_of_two_in(n, 16), "{n}");
-        panic_probe::assert_panics_with("must be a power of two", || {
-            domain::power_of_two_in(n, 16)
-        });
-    }
-
+fn vec2_kinds_check_every_axis() {
     assert_eq!(vec2::offset(Vec2::new(1.0, -1.0)), Vec2::new(1.0, -1.0));
-    assert!(!vec2::is_length(Vec2::new(1.0, -1.0)));
-    panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
-        vec2::length(Vec2::new(0.0, f32::NAN))
-    });
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
         vec2::offset(Vec2::new(f32::INFINITY, 0.0))
     });
-    assert_eq!(
-        vec2::lane(Vec2::new(65504.0, -65504.0)),
-        Vec2::new(65504.0, -65504.0)
-    );
-    panic_probe::assert_panics_with(domain::LANE_RULE, || vec2::lane(Vec2::new(0.0, -65520.0)));
-}
-
-/// The `f64` twins: a positive value is finite and above zero, subnormals and `f64::MAX`
-/// included; a range's ends are validated and its order kept; bounds take an infinite end and
-/// come back low to high.
-#[test]
-fn f64_twins_take_their_domain_and_refuse_the_rest() {
-    for v in [1e-310, f64::MIN_POSITIVE, 1.0, f64::MAX] {
-        assert!(domain::f64::is_positive(v), "takes {v}");
-        assert_eq!(domain::f64::positive(v).to_bits(), v.to_bits());
-    }
-    for v in [0.0, -0.0, -1e-310, -1.0, f64::NAN, f64::INFINITY] {
-        assert!(!domain::f64::is_positive(v), "refuses {v}");
-        panic_probe::assert_panics_with(domain::POSITIVE_RULE, || domain::f64::positive(v));
-    }
-    assert_eq!(domain::f64::range(3.0..=1.0), 3.0..=1.0);
-    assert_eq!(domain::f64::range(-1.0..=2.0), -1.0..=2.0);
-    assert_eq!(domain::f64::range(5.0..=5.0), 5.0..=5.0);
-    for bad in [f64::NAN..=1.0, 0.0..=f64::INFINITY, f64::NEG_INFINITY..=0.0] {
-        assert!(!domain::f64::is_range(&bad), "{bad:?}");
-        panic_probe::assert_panics_with("a range must have finite ends", || {
-            domain::f64::range(bad.clone())
-        });
-    }
-    assert_eq!(domain::f64::bounds(3.0..=1.0), 1.0..=3.0);
-    assert_eq!(
-        domain::f64::bounds(f64::INFINITY..=0.0),
-        0.0..=f64::INFINITY
-    );
-    assert_eq!(
-        domain::f64::bounds(f64::NEG_INFINITY..=f64::INFINITY),
-        f64::NEG_INFINITY..=f64::INFINITY
-    );
-    for bad in [f64::NAN..=1.0, 0.0..=f64::NAN] {
-        assert!(!domain::f64::is_bounds(&bad), "{bad:?}");
-        panic_probe::assert_panics_with(domain::BOUNDS_RULE, || domain::f64::bounds(bad.clone()));
-    }
+    assert!(vec2::is_lane(Vec2::new(65504.0, -65504.0)));
+    assert!(!vec2::is_lane(Vec2::new(65520.0, 0.0)));
+    assert!(!vec2::is_lane(Vec2::new(0.0, -65520.0)));
 }
 
 /// The coercing kinds are total: a fraction clamps and reads non-finite as `0`;
-/// a turn wraps (`1.25 - 1 = 0.25`) and a hair below zero lands on `0`; an index
-/// clamps, or is `None` with no items.
+/// a turn wraps (`1.25 - 1 = 0.25`) and a hair below zero lands on `0`.
 #[test]
 fn coercing_kinds_are_total() {
     for (v, want) in [
@@ -436,55 +367,6 @@ fn coercing_kinds_are_total() {
     ] {
         assert_eq!(domain::turn(v), want, "turn({v})");
     }
-
-    for (i, len, want) in [
-        (0, 3, Some(0)),
-        (2, 3, Some(2)),
-        (3, 3, Some(2)),
-        (usize::MAX, 3, Some(2)),
-        (0, 0, None),
-        (5, 0, None),
-    ] {
-        assert_eq!(domain::idx(i, len), want, "index({i}, {len})");
-    }
-}
-
-/// The screen for caller-supplied shares: out-of-range clamps to the end overshot, and a value
-/// naming no share (NaN, infinities) takes the caller's neutral.
-#[test]
-fn fraction_or_clamps_in_range_and_falls_back_outside_the_finite() {
-    let cases: &[(f32, f32, f32)] = &[
-        (0.0, 0.5, 0.0),
-        (0.25, 0.5, 0.25),
-        (1.0, 0.5, 1.0),
-        (-0.3, 0.5, 0.0),
-        (1.7, 0.5, 1.0),
-        (f32::NAN, 0.5, 0.5),
-        (f32::INFINITY, 0.5, 0.5),
-        (f32::NEG_INFINITY, 0.5, 0.5),
-        (f32::NAN, 0.0, 0.0),
-        (f32::INFINITY, 1.0, 1.0),
-    ];
-    assert_eq!(
-        vec2::fraction_or(Vec2::new(1.7, f32::NAN), Vec2::new(0.5, 0.25)),
-        Vec2::new(1.0, 0.25),
-        "each component clamps or falls back on its own",
-    );
-    for &(value, fallback, want) in cases {
-        assert_eq!(
-            domain::fraction_or(value, fallback),
-            want,
-            "fraction_or({value}, {fallback})",
-        );
-    }
-}
-
-/// A themed length floors at the widget's minimum and keeps anything above it.
-#[test]
-fn length_at_least_floors() {
-    assert_eq!(domain::length_at_least(0.5, 1.0), 1.0);
-    assert_eq!(domain::length_at_least(3.0, 1.0), 3.0);
-    assert_eq!(domain::length_at_least(0.0, 0.0), 0.0);
 }
 
 /// An angle wraps into one turn whichever way it runs: 1e9 is 159 154 943 turns and 0.5774 rad,

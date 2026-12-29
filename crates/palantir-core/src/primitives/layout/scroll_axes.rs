@@ -18,7 +18,6 @@ pub(crate) enum ScrollChildLayout {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ScrollAxes(u16);
 
-#[doc(hidden)]
 impl ScrollAxes {
     const PAN_X: u16 = 0b0001;
     const PAN_Y: u16 = 0b0010;
@@ -26,23 +25,29 @@ impl ScrollAxes {
     const FIT_Y: u16 = 0b1000;
     const LAYERED: u16 = 0b1_0000;
 
-    pub const HORIZONTAL: Self = Self(Self::PAN_X);
-    pub const VERTICAL: Self = Self(Self::PAN_Y);
-    /// Layered, as neither axis is the one to flow along.
-    pub const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y | Self::LAYERED);
+    pub(crate) const HORIZONTAL: Self = Self(Self::PAN_X);
+    pub(crate) const VERTICAL: Self = Self(Self::PAN_Y);
 
-    /// These axes over children that each take the viewport's box by their own alignment, on the
-    /// panned axis too, where a flow starts at its edge.
-    #[must_use]
-    pub const fn layered(self) -> Self {
-        Self(self.0 | Self::LAYERED)
+    /// `axis` alone, over children that flow along it.
+    pub(crate) const fn along(axis: Axis) -> Self {
+        match axis {
+            Axis::X => Self::HORIZONTAL,
+            Axis::Y => Self::VERTICAL,
+        }
     }
 
-    /// Sizes to content on each panned axis `size` hugs, as a `Hug`
-    /// `Scroll` does, bounded by `max_size` and the parent's
+    /// `axes` over children that each take the viewport's box by their own alignment, on a panned
+    /// axis too, where a flow starts at its edge.
+    pub(crate) const fn layered(axes: BVec2) -> Self {
+        let x = if axes.x { Self::PAN_X } else { 0 };
+        let y = if axes.y { Self::PAN_Y } else { 0 };
+        Self(x | y | Self::LAYERED)
+    }
+
+    /// Sizes to content on each panned axis `size` hugs too, bounded by `max_size` and the parent's
     /// space; min size stays zero. A hug on a non-panning axis is dropped.
     #[must_use]
-    pub const fn fit_content(self, size: SizeSpec) -> Self {
+    pub(crate) const fn fit_content(self, size: SizeSpec) -> Self {
         let fit_x = if size.w().is_hug() && self.0 & Self::PAN_X != 0 {
             Self::FIT_X
         } else {
@@ -53,10 +58,10 @@ impl ScrollAxes {
         } else {
             0
         };
-        Self(self.0 & !(Self::FIT_X | Self::FIT_Y) | fit_x | fit_y)
+        Self(self.0 | fit_x | fit_y)
     }
 
-    pub const fn pans(self, axis: Axis) -> bool {
+    pub(crate) const fn pans(self, axis: Axis) -> bool {
         let bit = match axis {
             Axis::X => Self::PAN_X,
             Axis::Y => Self::PAN_Y,
@@ -80,12 +85,6 @@ impl ScrollAxes {
     #[inline]
     pub(crate) const fn from_bits(bits: u16) -> Self {
         Self(bits)
-    }
-
-    /// The pan flags alone, for a hash that must see no other.
-    #[inline]
-    pub(crate) const fn pan_bits(self) -> u16 {
-        self.0 & (Self::PAN_X | Self::PAN_Y)
     }
 
     #[inline]
@@ -119,6 +118,16 @@ impl ScrollAxes {
 }
 
 #[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::primitives::layout::scroll_axes::ScrollAxes;
+
+    impl ScrollAxes {
+        /// Layered, as neither axis is the one to flow along.
+        pub(crate) const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y | Self::LAYERED);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::primitives::layout::sizing::Sizing;
@@ -139,7 +148,7 @@ mod tests {
         };
         for (axes, x, y, want_x, want_y) in cases {
             let fitted = axes.fit_content(hugs(x, y));
-            assert_eq!(fitted.pan_bits(), axes.pan_bits(), "{axes:?} ({x}, {y})");
+            assert_eq!(fitted.pan_mask(), axes.pan_mask(), "{axes:?} ({x}, {y})");
             assert_eq!(
                 (fitted.contributes(Axis::X), fitted.contributes(Axis::Y)),
                 (want_x, want_y),
@@ -155,7 +164,8 @@ mod tests {
             ScrollAxes::BOTH
                 .fit_content(hugs(true, true))
                 .fit_content(hugs(false, true)),
-            ScrollAxes::BOTH.fit_content(hugs(false, true)),
+            ScrollAxes::BOTH.fit_content(hugs(true, true)),
+            "a body that fills its frame keeps what the frame hugs",
         );
         let pans = |axes: ScrollAxes| (axes.pans(Axis::X), axes.pans(Axis::Y));
         assert_eq!(pans(ScrollAxes::HORIZONTAL), (true, false));
@@ -171,17 +181,23 @@ mod tests {
             (ScrollAxes::VERTICAL, ScrollChildLayout::Flow(Axis::Y)),
             (ScrollAxes::HORIZONTAL, ScrollChildLayout::Flow(Axis::X)),
             (ScrollAxes::BOTH, ScrollChildLayout::Layered),
-            (ScrollAxes::HORIZONTAL.layered(), ScrollChildLayout::Layered),
+            (
+                ScrollAxes::layered(BVec2::new(true, false)),
+                ScrollChildLayout::Layered,
+            ),
         ];
         for (axes, want) in cases {
             let fitted = axes.fit_content(SizeSpec::HUG);
             assert_eq!(axes.child_layout(), want, "{axes:?}");
             assert_eq!(fitted.child_layout(), want, "{axes:?}, fitted");
-            assert_eq!(fitted.pan_bits(), axes.pan_bits(), "{axes:?}");
+            assert_eq!(fitted.pan_mask(), axes.pan_mask(), "{axes:?}");
         }
-        assert_eq!(
-            ScrollAxes::HORIZONTAL.layered().pan_bits(),
-            ScrollAxes::HORIZONTAL.pan_bits()
-        );
+        for (x, y) in [(false, false), (true, false), (false, true), (true, true)] {
+            let axes = ScrollAxes::layered(BVec2::new(x, y));
+            assert_eq!((axes.pans(Axis::X), axes.pans(Axis::Y)), (x, y));
+        }
+        assert_eq!(ScrollAxes::layered(BVec2::TRUE), ScrollAxes::BOTH);
+        assert_eq!(ScrollAxes::along(Axis::X), ScrollAxes::HORIZONTAL);
+        assert_eq!(ScrollAxes::along(Axis::Y), ScrollAxes::VERTICAL);
     }
 }

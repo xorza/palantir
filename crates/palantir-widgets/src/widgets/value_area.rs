@@ -5,12 +5,10 @@ use std::rc::Rc;
 use glam::Vec2;
 
 use crate::widgets::axis_keys::AxisKeys;
-use crate::widgets::color_surface;
-use crate::widgets::color_surface::ColorSurface;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
-use palantir_core::parts::On;
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use crate::widgets::texel_grid;
+use palantir_core::widget::{ConfigureDefaults, On, Recorder, TexelSurface, Widget};
 use palantir_core::{
     ColorPickerTheme, Configure, Fit, Image, ImagePaint, Recording, Response, Sense, Shape, Size,
     SizeSpec, Sizing, Spacing, WidgetId,
@@ -36,7 +34,7 @@ pub(crate) trait AreaValue: PointedValue {
     fn themed(theme: &ColorPickerTheme) -> Size;
     fn surface(&self) -> Self::Surface;
     /// Fills the texture for `surface`, sRGB-encoded.
-    fn fill(surface: Self::Surface, image: &mut Image);
+    fn fill(surface: &Self::Surface, image: &mut Image);
     /// Paints under the texture; nothing by default.
     fn underlay(&self, _ui: &mut Recorder, _theme: &ColorPickerTheme) {}
     /// Where the value's handle stands.
@@ -103,7 +101,7 @@ impl ValueArea<'_> {
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
                 .input_scope(AxisKeys::SCOPE),
-            texel_size: color_surface::TEXEL_SIZE,
+            texel_size: texel_grid::TEXEL_SIZE,
             style: None,
         }
     }
@@ -134,14 +132,12 @@ impl ValueArea<'_> {
             PressEdit::show_held(ui, id, &mut value);
         }
 
-        let texels = color_surface::texture_size(size, texel_size, ui);
+        let texels = texel_grid::texture_size(size, texel_size, ui);
         let surface = value.surface();
         widget.record(ui, None, |ui| {
             value.underlay(ui, theme);
-            let image = ui.with_state::<ColorSurface<V::Surface>, _>(id, |ui, built| {
-                built
-                    .ensure(ui, texels, surface, |image| V::fill(surface, image))
-                    .clone()
+            let image = ui.with_state::<TexelSurface<V::Surface>, _>(id, |ui, built| {
+                built.fill(ui, texels, surface, V::fill).clone()
             });
             ui.add_shape(Shape::rect(), ImagePaint::new(image).fit(Fit::Fill));
             value.handle_at().record(ui, id, |ui| V::handle(ui, theme));
@@ -149,13 +145,10 @@ impl ValueArea<'_> {
                 ui.add_shape(Shape::rect(), theme.disabled_veil);
             }
         });
-        ui.handle(
-            On::Input(id),
-            id,
-            PressEdit { id, value },
-            PressEdit::update,
-        );
-        response.making()
+        let moves = PressEdit { id, value };
+        response
+            .making()
+            .handle(ui, On::Input(id), moves, PressEdit::update)
     }
 }
 
@@ -164,13 +157,13 @@ mod tests {
     use crate::internals::given::Given;
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
-    use crate::widgets::color_surface::ColorSurface;
     use crate::widgets::edit::Edit;
     use glam::UVec2;
     use palantir_core::suite_internals::assert_close;
+    use palantir_core::widget::TexelSurface;
     use palantir_core::{
-        ColorCoords, ColorModel, Configure, Key, Layer, PointerButton, Rect, Response, RgbaF32,
-        Size, Ui, WidgetId,
+        ColorCoords, ColorModel, Configure, Image, Key, Layer, PointerButton, Rect, Response,
+        RgbaF32, Size, Ui, WidgetId,
     };
     use palantir_host::Harness;
 
@@ -305,9 +298,11 @@ mod tests {
                     .show(ui);
             });
             assert!(!report.repaint_requested, "{size:?}");
-            let surface = h.state::<ColorSurface<(ColorModel, f32)>>(id);
+            let surface = h.state::<TexelSurface<(ColorModel, f32)>>(id);
             assert_eq!(
-                surface.and_then(ColorSurface::built_size),
+                surface
+                    .and_then(TexelSurface::filled_image)
+                    .map(Image::size),
                 Some(texels),
                 "{size:?}"
             );

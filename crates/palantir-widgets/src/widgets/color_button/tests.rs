@@ -90,8 +90,8 @@ fn the_chip_toggles_its_panel() {
 /// `texel_size` is one texel per `n` px, rounded up.
 #[test]
 fn panel_settings_reach_the_picker() {
-    use crate::widgets::color_surface::ColorSurface;
-    use palantir_core::ColorModel;
+    use palantir_core::widget::TexelSurface;
+    use palantir_core::{ColorModel, Image};
 
     type Settings = fn(ColorPicker<'_>) -> ColorPicker<'_>;
     const OWN: [RgbaF32; 2] = [RgbaF32::WHITE, RgbaF32::BLACK];
@@ -152,8 +152,9 @@ fn panel_settings_reach_the_picker() {
         let field = h.rect(picker.with("field")).expect("the field").size;
         let built = h
             .ui()
-            .state::<ColorSurface<(ColorModel, f32)>>(picker.with("field"))
-            .and_then(ColorSurface::built_size)
+            .state::<TexelSurface<(ColorModel, f32)>>(picker.with("field"))
+            .and_then(TexelSurface::filled_image)
+            .map(Image::size)
             .expect("the field built its texture");
         let want = UVec2::new(
             (field.w / texel as f32).ceil() as u32,

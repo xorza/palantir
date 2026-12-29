@@ -4,17 +4,17 @@ use std::borrow::Cow;
 use std::convert::Infallible;
 use std::rc::Rc;
 
+use crate::widgets::domain;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
-use palantir_core::parts::{KeyMatch, On, domain};
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter,
-    OpenEdit, PointerButton, Response, RgbaF32, Sense, Shortcut, Sizing, TextEditTheme, TextInput,
-    TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
+    OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, Sizing, TextEditTheme,
+    TextInput, TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -111,8 +111,7 @@ impl<'a> EditableLabel<'a> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub const fn color(mut self, color: RgbaF32) -> Self {
-        color.validate();
-        self.overrides.color = Some(color);
+        self.overrides.color = Some(domain::color(color));
         self
     }
 
@@ -201,9 +200,9 @@ impl<'a> EditableLabel<'a> {
             // An editor that no session goes with never had one, as where another widget took its
             // opening focus.
             if editable && (ui.focused() == Some(id) || TextEdit::in_session(ui, id)) {
-                return self.show_editor(ui, id);
+                return self.show_editor(ui, response.making());
             }
-            ui.set_state(id, EditableLabelState::default());
+            ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
             TextEdit::abandon(ui, id);
         }
         self.show_label(ui, response, editable)
@@ -220,10 +219,9 @@ impl<'a> EditableLabel<'a> {
     ) -> Response<TextEvent> {
         let id = response.id;
         if editable {
-            ui.handle(On::Input(id), id, id, open_editor);
-            ui.handle(
-                On::Key(KeyMatch::Shortcut(OPENS, OpenEdit::Keep)),
-                id,
+            response.handle(ui, On::Input(id), id, open_editor).handle(
+                ui,
+                On::Shortcut(OPENS, OpenEdit::Keep),
                 id,
                 open_editor,
             );
@@ -271,15 +269,14 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    fn show_editor(self, ui: &mut Recorder, id: WidgetId) -> Response<TextEvent> {
-        ui.handle_events(
-            id,
-            id,
+    fn show_editor(self, ui: &mut Recorder, editor: Response<TextEvent>) -> Response<TextEvent> {
+        let id = editor.id;
+        let label: Response = editor.making();
+        label.handle_events(
+            ui,
+            &editor,
             (),
-            |(),
-             state: &mut EditableLabelState,
-             event: &TextEvent,
-             _: &mut HandlerCtx<'_, Infallible>| {
+            |(), state: &mut EditableLabelState, event, _| {
                 if let TextEvent::Ended(_) = event {
                     state.editing = false;
                 }

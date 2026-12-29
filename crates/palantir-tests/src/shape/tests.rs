@@ -5,8 +5,8 @@ use palantir_core::parts::LoweredShadow;
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     BackdropEffect, Border, ColorRamp, Corners, CubicBezier, Dash, EffectName, EffectPaint,
-    GlyphFont, Gradient, ImagePaint, Material, Mesh, Paint, QuadraticBezier, Rect, RgbaF32, Shadow,
-    ShadowKind, Shape, Stroke, suite_internals,
+    GlyphFont, Gradient, ImagePaint, Material, Mesh, Paint, PaintError, QuadraticBezier, Rect,
+    RgbaF32, Shadow, ShadowKind, Shape, Stroke, suite_internals,
 };
 use palantir_host::Harness;
 
@@ -45,7 +45,7 @@ fn builders_refuse_what_they_check() {
             ));
         });
     }
-    panic_probe::assert_panics_with(domain::ANGLE_RULE, || {
+    panic_probe::assert_panics_with(&PaintError::GradientAngle.to_string(), || {
         check(&(
             Shape::rect().at(ok_rect),
             Gradient::linear(N, [white, RgbaF32::BLACK]),
@@ -60,17 +60,20 @@ fn builders_refuse_what_they_check() {
     panic_probe::assert_panics_with(color::CHANNEL_RULE, || {
         paint().fallback(RgbaF32::new(f32::INFINITY, 0.0, 0.0, 1.0))
     });
-    panic_probe::assert_panics_with(domain::ANGLE_RULE, || {
+    panic_probe::assert_panics_with(&PaintError::GradientAngle.to_string(), || {
         paint().fallback(Gradient::linear(N, [white, RgbaF32::BLACK]))
     });
     let half = Vec2::splat(0.5);
     let radial = |center, radius| Gradient::radial(center, radius, [white, RgbaF32::BLACK]);
-    for (center, radius) in [(Vec2::new(wide, 0.5), half), (half, Vec2::new(0.5, wide))] {
-        panic_probe::assert_panics_with(domain::LANE_RULE, || {
+    for (center, radius, error) in [
+        (Vec2::new(wide, 0.5), half, PaintError::GradientCenter),
+        (half, Vec2::new(0.5, wide), PaintError::GradientRadius),
+    ] {
+        panic_probe::assert_panics_with(&error.to_string(), || {
             check(&(Shape::rect().at(ok_rect), radial(center, radius)));
         });
     }
-    panic_probe::assert_panics_with(domain::LANE_RULE, || {
+    panic_probe::assert_panics_with(&PaintError::GradientCenter.to_string(), || {
         check(&(
             Shape::rect().at(ok_rect),
             Gradient::conic(Vec2::new(0.5, -wide), 0.0, [white, RgbaF32::BLACK]),
@@ -80,59 +83,62 @@ fn builders_refuse_what_they_check() {
         Shape::rect().at(ok_rect),
         radial(Vec2::splat(-65504.0), Vec2::splat(65504.0)),
     ));
-    for filter in [
-        Material::blur(wide),
-        Material::blur(1.0).with_max_luminance(wide),
+    for (filter, error) in [
+        (Material::blur(wide), PaintError::BackdropBlur),
+        (
+            Material::blur(1.0).with_max_luminance(wide),
+            PaintError::Luminance,
+        ),
     ] {
-        panic_probe::assert_panics_with(domain::LANE_RULE, || {
+        panic_probe::assert_panics_with(&error.to_string(), || {
             check(&(Shape::rect().at(ok_rect), filter));
         });
     }
-    for (rule, shadow) in [
+    for (error, shadow) in [
         (
-            domain::LENGTH_RULE,
+            PaintError::ShadowBlur,
             Shadow {
                 blur: N,
                 ..Shadow::default()
             },
         ),
         (
-            domain::LANE_RULE,
+            PaintError::ShadowBlur,
             Shadow {
                 blur: wide,
                 ..Shadow::default()
             },
         ),
         (
-            domain::LANE_RULE,
+            PaintError::ShadowSpread,
             Shadow {
                 spread: wide,
                 ..Shadow::default()
             },
         ),
         (
-            domain::LANE_RULE,
+            PaintError::ShadowSpread,
             Shadow {
                 spread: -wide,
                 ..Shadow::default()
             },
         ),
         (
-            domain::LANE_RULE,
+            PaintError::ShadowOffset,
             Shadow {
                 offset: Vec2::new(wide, 0.0),
                 ..Shadow::default()
             },
         ),
         (
-            domain::LANE_RULE,
+            PaintError::ShadowOffset,
             Shadow {
                 offset: Vec2::new(0.0, -wide),
                 ..Shadow::default()
             },
         ),
     ] {
-        panic_probe::assert_panics_with(rule, || {
+        panic_probe::assert_panics_with(&error.to_string(), || {
             check(&(
                 Shape::rect(),
                 Shadow {

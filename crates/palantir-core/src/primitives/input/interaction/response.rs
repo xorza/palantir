@@ -172,9 +172,9 @@ impl Response {
 }
 
 impl<E> Response<E> {
-    /// This response as one of a widget that makes `F`s.
-    #[doc(hidden)]
-    pub const fn making<F>(self) -> Response<F> {
+    /// This response, of a widget that makes the events `M`: the rows it takes are those of an `M`,
+    /// and its handlers give one. A widget that makes events of two types has one of each.
+    pub const fn making<M>(self) -> Response<M> {
         Response {
             id: self.id,
             rect: self.rect,
@@ -222,18 +222,7 @@ impl<E> Response<E> {
         self.pointer_over && !self.disabled
     }
 
-    /// How a **runtime** `button` stands; for a known button read its field.
-    #[inline]
-    #[doc(hidden)]
-    pub const fn button(&self, button: PointerButton) -> PressState {
-        match button {
-            PointerButton::Left => self.left,
-            PointerButton::Right => self.right,
-            PointerButton::Middle => self.middle,
-        }
-    }
-
-    /// [`Self::button`], mutably; the one way the router writes a slot, so the enum's declaration
+    /// The slot of a runtime `button`; the one way the router writes one, so the enum's declaration
     /// order is no silent contract.
     #[inline]
     pub(crate) const fn button_mut(&mut self, button: PointerButton) -> &mut PressState {
@@ -249,5 +238,24 @@ impl<E> Response<E> {
     #[inline]
     pub const fn is_pressed(&self) -> bool {
         self.left.is_held() && self.hovered()
+    }
+}
+
+#[doc(hidden)]
+#[cfg(feature = "suite-internals")]
+mod suite_internals {
+    use crate::primitives::input::interaction::press_state::PressState;
+    use crate::primitives::input::interaction::response::Response;
+    use crate::primitives::input::pointer::PointerButton;
+
+    impl<E> Response<E> {
+        /// How a **runtime** `button` stands; for a known button read its field.
+        pub const fn button(&self, button: PointerButton) -> PressState {
+            match button {
+                PointerButton::Left => self.left,
+                PointerButton::Right => self.right,
+                PointerButton::Middle => self.middle,
+            }
+        }
     }
 }

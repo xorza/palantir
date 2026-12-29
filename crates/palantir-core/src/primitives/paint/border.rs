@@ -4,6 +4,7 @@ use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::PX_SETTLE_EPS;
 use crate::primitives::math::domain;
 use crate::primitives::math::domain::is_invisible;
+use crate::primitives::paint::error::PaintError;
 use palantir_derive::{Animatable, Lerp};
 
 /// A box's edge: one color and one width, painted inside the box's boundary, as CSS's `border`
@@ -29,13 +30,22 @@ impl Border {
         domain::is_length(self.width) & color::is_color(self.color)
     }
 
-    /// Panics unless the width is a [length](domain::length) and the color a
-    /// [color](crate::widget::domain::is_color).
+    /// What [`Self::is_valid`] refuses the border for.
+    pub(crate) const fn broken(&self) -> PaintError {
+        if domain::is_length(self.width) {
+            PaintError::Color
+        } else {
+            PaintError::BorderWidth
+        }
+    }
+
     #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        domain::length(self.width);
-        self.color.validate();
+    pub(crate) const fn validate(&self) -> Result<(), PaintError> {
+        if self.is_valid() {
+            Ok(())
+        } else {
+            Err(self.broken())
+        }
     }
 
     /// Coerce the width to a length, as a curve overshooting below zero leaves it.

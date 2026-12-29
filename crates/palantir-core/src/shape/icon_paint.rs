@@ -46,7 +46,7 @@ impl IconPaint {
     /// Panics unless `tint` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub const fn tint(mut self, tint: RgbaF32) -> Self {
-        tint.validate();
+        tint.assert_valid();
         self.tint = tint;
         self
     }

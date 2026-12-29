@@ -1,20 +1,23 @@
 //! The `Ui`'s live-`GpuView` bookkeeping.
 
-use crate::gpu_paint::gpu_paint_ref::GpuPaintRef;
+use crate::animation::pass_stamp::PassStamp;
+use crate::gpu_paint::GpuPaint;
 use crate::primitives::identity::texture_id::TextureId;
-use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
+use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
+use std::cell::RefCell;
 use std::collections::hash_map::Entry;
+use std::rc::Rc;
 
 #[derive(Debug)]
 pub struct GpuViewEntry {
     pub(crate) texture_id: TextureId,
-    pub paint: GpuPaintRef,
+    pub paint: Rc<RefCell<dyn GpuPaint>>,
     /// Bumped only on a repaint request, so a static view's hash is stable and the encoder culls
     /// it.
     epoch: u64,
-    /// The last frame that recorded the view: another widget can take its id, so the id still
+    /// The last pass that recorded the view: another widget can take its id, so the id still
     /// recorded does not say that the view is.
-    recorded_at: u64,
+    recorded_at: PassStamp,
 }
 
 impl GpuViewEntry {
@@ -26,19 +29,13 @@ impl GpuViewEntry {
     }
 }
 
-#[doc(hidden)]
+/// Whether what a [GPU view](crate::widget::Recorder::gpu_view) shows moved since its last record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewContent {
+    /// The view paints in this frame.
     Changed,
+    /// The view keeps its texture, unless its size or scale moved, and damages nothing.
     Unchanged,
-}
-
-#[doc(hidden)]
-#[derive(Debug)]
-pub struct RecordedView {
-    pub id: WidgetId,
-    pub paint: GpuPaintRef,
-    pub content: ViewContent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,18 +56,30 @@ pub struct GpuViews {
 }
 
 impl GpuViews {
-    /// Upserts the view's row and returns its target and `epoch`: bumped to `frame` on
-    /// [`ViewContent::Changed`], else held so the encoder culls the view. First sight always
-    /// paints. A different callback is a different view and takes a fresh `TextureId`, as the
-    /// backend target and its `GpuPaint::init` are keyed on the id.
-    pub fn record(&mut self, view: RecordedView, frame: u64) -> RecordedTarget {
-        let RecordedView { id, paint, content } = view;
-        match self.entries.entry(id) {
+    /// Upserts the row of the view in `node`, recorded in the pass `at`, and returns its target and
+    /// `epoch`: bumped to the frame on [`ViewContent::Changed`], else held so the encoder culls the
+    /// view. First sight always paints. A different callback is a different view and takes a fresh
+    /// `TextureId`, as the backend target and its `GpuPaint::init` are keyed on the id.
+    ///
+    /// # Panics
+    ///
+    /// On a second view of one node in one pass, as the row holds one.
+    #[track_caller]
+    pub fn record(
+        &mut self,
+        node: WidgetId,
+        paint: Rc<RefCell<dyn GpuPaint>>,
+        content: ViewContent,
+        at: PassStamp,
+    ) -> RecordedTarget {
+        let frame = at.render_frame_idx();
+        match self.entries.entry(node) {
             Entry::Occupied(e) => {
                 let entry = e.into_mut();
-                let replaced = entry.paint != paint;
+                assert!(entry.recorded_at != at, "a node holds one GPU view");
+                let replaced = !Rc::ptr_eq(&entry.paint, &paint);
                 entry.paint = paint;
-                entry.recorded_at = frame;
+                entry.recorded_at = at;
                 if replaced {
                     entry.texture_id = TextureId::reserve();
                 }
@@ -84,7 +93,7 @@ impl GpuViews {
                     texture_id: TextureId::reserve(),
                     paint,
                     epoch: frame,
-                    recorded_at: frame,
+                    recorded_at: at,
                 })
                 .target(),
         }
@@ -97,11 +106,9 @@ impl GpuViews {
             .expect("a painted GpuView was recorded this frame")
     }
 
-    /// Drop each view frame `frame` did not record, and each whose widget is in `removed`, as one
-    /// its first pass recorded and its last did not.
-    pub fn sweep(&mut self, removed: &WidgetIdSet, frame: u64) {
-        self.entries
-            .retain(|id, view| view.recorded_at == frame && !removed.contains(id));
+    /// Drop each view the frame's `last` pass did not record.
+    pub fn sweep(&mut self, last: PassStamp) {
+        self.entries.retain(|_, view| view.recorded_at == last);
     }
 
     /// Fills `out` with every view *recorded*, unlike `frame_targets`, which culls unchanged
@@ -116,28 +123,33 @@ impl GpuViews {
 
 #[cfg(test)]
 mod tests {
-    use crate::gpu_paint::gpu_paint_ref::GpuPaintRef;
-    use crate::gpu_paint::gpu_views::{GpuViews, RecordedTarget, RecordedView, ViewContent};
-    use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
+    use crate::animation::pass_stamp::PassStamp;
+    use crate::gpu_paint::GpuPaint;
+    use crate::gpu_paint::gpu_views::{GpuViews, RecordedTarget, ViewContent};
+    use crate::gpu_paint::suite_internals::NoopPaint;
+    use crate::primitives::identity::widget_id::WidgetId;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
-    fn view(id: WidgetId, paint: GpuPaintRef, content: ViewContent) -> RecordedView {
-        RecordedView { id, paint, content }
+    fn noop() -> Rc<RefCell<dyn GpuPaint>> {
+        Rc::new(RefCell::new(NoopPaint))
     }
 
     #[test]
     fn a_replaced_callback_takes_a_fresh_target() {
-        let id = WidgetId::from_hash("view");
+        let node = WidgetId::from_hash("view");
+        let [one, two, three] = [1, 2, 3].map(|frame| PassStamp::new(frame, 1));
         let mut views = GpuViews::default();
-        let first = GpuPaintRef::noop();
+        let first = noop();
 
-        let first_target = views.record(view(id, first.clone(), ViewContent::Changed), 1);
+        let first_target = views.record(node, Rc::clone(&first), ViewContent::Changed, one);
         assert_eq!(
-            views.view(id).texture_id,
+            views.view(node).texture_id,
             first_target.id,
             "the shape names the row's target"
         );
 
-        let held = views.record(view(id, first, ViewContent::Unchanged), 2);
+        let held = views.record(node, first, ViewContent::Unchanged, two);
         assert_eq!(
             held,
             RecordedTarget {
@@ -147,7 +159,7 @@ mod tests {
             "one callback, one target, and no repaint it did not ask for"
         );
 
-        let replaced = views.record(view(id, GpuPaintRef::noop(), ViewContent::Unchanged), 3);
+        let replaced = views.record(node, noop(), ViewContent::Unchanged, three);
         assert_ne!(
             replaced.id, first_target.id,
             "a new callback must not inherit a target init already ran against",
@@ -155,32 +167,35 @@ mod tests {
         assert_eq!(replaced.epoch, 3, "and it paints on the frame it arrived");
     }
 
-    /// A sweep keeps the views its frame recorded: one whose widget the frame removed goes, though
-    /// a pass of it recorded the view, and so does one whose id another widget took, which removes
-    /// no id.
+    /// A sweep keeps the views its last pass recorded: one that the frame's first pass alone
+    /// recorded goes, and so does one that only an earlier frame did.
     #[test]
-    fn a_sweep_keeps_the_views_its_frame_recorded() {
+    fn a_sweep_keeps_the_views_its_last_pass_recorded() {
         let (gone, kept) = (WidgetId::from_hash("gone"), WidgetId::from_hash("kept"));
-        let removal: WidgetIdSet = [gone].into_iter().collect();
-        for (removed, recorded_again) in [(removal, true), (WidgetIdSet::default(), false)] {
+        let first = PassStamp::new(1, 1);
+        let [relayout, last] = [1, 2].map(|pass| PassStamp::new(2, pass));
+        for in_first_pass in [true, false] {
             let mut views = GpuViews::default();
-            let paint = GpuPaintRef::noop();
+            let paint = noop();
             let mut live = Vec::new();
+            let record = |views: &mut GpuViews, id, at| {
+                views.record(id, Rc::clone(&paint), ViewContent::Changed, at);
+            };
             for id in [gone, kept] {
-                views.record(view(id, paint.clone(), ViewContent::Changed), 1);
+                record(&mut views, id, first);
             }
-            views.sweep(&WidgetIdSet::default(), 1);
+            views.sweep(first);
             views.collect_live_targets(&mut live);
             assert_eq!(live.len(), 2);
 
-            if recorded_again {
-                views.record(view(gone, paint.clone(), ViewContent::Unchanged), 2);
+            if in_first_pass {
+                record(&mut views, gone, relayout);
             }
-            views.record(view(kept, paint, ViewContent::Unchanged), 2);
+            record(&mut views, kept, last);
             let target = views.view(kept).texture_id;
-            views.sweep(&removed, 2);
+            views.sweep(last);
             views.collect_live_targets(&mut live);
-            assert_eq!(live, [target], "removed: {recorded_again}");
+            assert_eq!(live, [target], "in the first pass: {in_first_pass}");
         }
     }
 }

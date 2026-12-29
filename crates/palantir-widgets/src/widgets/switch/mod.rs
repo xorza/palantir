@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
+use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
-use palantir_core::parts::domain;
 use palantir_core::widget::{Lerp, Recorder, Widget};
 use palantir_core::{
     AnimationRequest, Chrome, Configure, Response, Spacing, SwitchTheme, TextInput,
@@ -103,7 +104,7 @@ impl SwitchTrack {
             disabled,
         } = toggle;
         // The track's content box starts where the layout's fold of its border puts it.
-        let [border, ..] = chrome.fold_padding(Spacing::ZERO).to_array();
+        let [border, ..] = chrome.content_inset(Spacing::ZERO).to_array();
         let geometry = self.knob(border);
         let knob_id = id.with("knob");
         // One row from off to on, as Flutter's `Switch` runs one position. The ends are read each
@@ -132,7 +133,7 @@ impl SwitchTrack {
 
     const fn from_theme(theme: &SwitchTheme) -> Self {
         Self {
-            height: theme.toggle.box_side(),
+            height: toggle_row::box_side(&theme.toggle),
             inset: domain::length_at_least(theme.knob_inset, 0.0),
             aspect: theme.track_aspect,
         }

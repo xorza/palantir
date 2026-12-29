@@ -4,14 +4,12 @@
 
 - accessibility through AccessKit
 - prototype: build content once its size is known, no relayout
-- built-in widgets on the public API alone
 
 ## API
 
 - request wgpu features and limits
 - register a mesh once
-- widget authoring
-- custom panels
+- custom panels: the measure half, a size from the children's; `Widget::placed` has the other
 - built-in colors
 
 ## Rendering

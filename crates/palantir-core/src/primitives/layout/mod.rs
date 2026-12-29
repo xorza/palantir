@@ -10,6 +10,7 @@ pub(crate) mod grid_cell;
 pub(crate) mod justify;
 pub(crate) mod layout_mode;
 pub(crate) mod offer;
+pub(crate) mod placed_children;
 pub(crate) mod placement;
 pub(crate) mod scroll_axes;
 pub(crate) mod sizing;

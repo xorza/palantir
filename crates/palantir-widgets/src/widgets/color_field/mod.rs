@@ -3,11 +3,11 @@
 use glam::Vec2;
 
 use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
-use crate::widgets::color_surface;
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
+use crate::widgets::texel_grid;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use palantir_core::parts::{HUE_BLOCK, domain};
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{
     ColorCoords, ColorModel, ColorPickerTheme, Configure, Image, Key, KeyPress, Rect, Response,
@@ -78,7 +78,7 @@ impl<'a> ColorField<'a> {
     /// Panics unless `n` is a power of two from 1 to 16.
     #[track_caller]
     pub const fn texel_size(mut self, n: u32) -> Self {
-        self.area.texel_size = domain::power_of_two_in(n, color_surface::MAX_TEXEL_SIZE);
+        self.area.texel_size = domain::power_of_two_in(n, texel_grid::MAX_TEXEL_SIZE);
         self
     }
 
@@ -156,8 +156,8 @@ impl AreaValue for Field {
         (self.0.model(), self.0.hue())
     }
 
-    fn fill((model, hue): Self::Surface, image: &mut Image) {
-        fill(image, model, hue);
+    fn fill(&(model, hue): &Self::Surface, image: &mut Image) {
+        image.fill_color_plane(model, hue);
     }
 
     fn handle_at(&self) -> HandleAt {
@@ -171,23 +171,6 @@ impl AreaValue for Field {
         for (radius, color) in [(radius, theme.handle_outer), (inner, theme.handle_inner)] {
             let ring = Rect::from_center_size(Vec2::ZERO, Size::from(2.0 * radius));
             ui.add_shape(Shape::circle().at(ring), Stroke::new(color, width));
-        }
-    }
-}
-
-// Every texel shares the hue, so its gamut solve belongs outside the loop, and every texel of a
-// column its saturation, so that column's solve belongs outside the rows.
-#[doc(hidden)]
-pub fn fill(image: &mut Image, model: ColorModel, hue: f32) {
-    let slice = model.slice(hue);
-    let size = image.size().as_vec2();
-    let width = image.size().x as usize;
-    let texels = image.texels_mut();
-    for start in (0..width).step_by(HUE_BLOCK) {
-        let cols = start..width.min(start + HUE_BLOCK);
-        let block = slice.block(cols.clone().map(|col| (col as f32 + 0.5) / size.x));
-        for (row, line) in texels.chunks_exact_mut(width).enumerate() {
-            block.row(1.0 - (row as f32 + 0.5) / size.y, &mut line[cols.clone()]);
         }
     }
 }

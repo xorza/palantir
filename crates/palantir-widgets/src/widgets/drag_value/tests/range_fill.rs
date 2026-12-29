@@ -111,31 +111,45 @@ fn the_fill_follows_a_held_scrub() {
     }
 }
 
-/// A transform the caller gives the chip moves its box and its fill with it: translated 10 px
-/// right, the fill still starts at the chip's left edge and spans a quarter of it.
+/// A transform the caller gives moves the figures alone, as [`Configure::transform`] says of any
+/// widget: translated 10 px right, the box stays at 0 with a range fill and without, and under the
+/// editor that opens in it, and the fill stays at its left edge.
 #[test]
-fn a_transform_moves_the_fill_with_the_chip() {
+fn a_transform_leaves_the_box_and_the_fill_in_place() {
     let id = WidgetId::from_hash("range-fill-moved");
-    let mut h = Harness::mono(UVec2::new(300, 60));
-    let value = 0.25;
-    let show = |h: &mut Harness| {
-        h.frame(|ui| {
-            DragValue::new(value)
+    for range_fill in [false, true] {
+        let mut h = Harness::mono(UVec2::new(300, 60));
+        let show = |ui: &mut Ui<_>| {
+            DragValue::new(0.25)
                 .range(0.0..=1.0)
-                .range_fill(true)
+                .range_fill(range_fill)
                 .size((100.0, 30.0))
                 .transform(TranslateScale::new(Vec2::new(10.0, 0.0), 1.0))
                 .id(id)
                 .show(ui);
-        });
-    };
-    show(&mut h);
-    show(&mut h);
-    let chip = h.rect(id).expect("the chip");
-    let fill = h.rect(id.with("fill")).expect("the fill");
-    assert_eq!(chip.min.x, 10.0);
-    assert_eq!(fill.min, chip.min);
-    assert_eq!(fill.size.w, 25.0);
+        };
+        h.frame(show);
+        h.frame(show);
+        let chip = h.rect(id).expect("the chip");
+        assert_eq!(chip.min.x, 0.0, "range fill {range_fill}");
+        if range_fill {
+            let fill = h.rect(id.with("fill")).expect("the fill");
+            assert_eq!(fill.min, chip.min);
+            assert_eq!(fill.size.w, 25.0);
+        }
+
+        h.ui_mut().set_focus(id);
+        h.key(Key::Enter);
+        h.frame(show);
+        assert!(
+            matches!(
+                h.state::<DragValueState>(id),
+                Some(DragValueState::Editing { .. })
+            ),
+            "premise: the editor is open"
+        );
+        assert_eq!(h.rect(id), Some(chip), "range fill {range_fill}");
+    }
 }
 
 /// No fill shows while the setter is off, while an end of the range is infinite, or while the

@@ -54,8 +54,7 @@ pub enum WidgetInput<'a> {
 
 impl WidgetInput<'_> {
     /// Whether a disabled widget still gets it, as it ends what the widget began while it was not.
-    #[doc(hidden)]
-    pub const fn ends(&self) -> bool {
+    pub(crate) const fn ends(&self) -> bool {
         match self {
             Self::Hover(on) | Self::Focus(on) => !*on,
             Self::Drag(_, drag) => drag.ended(),

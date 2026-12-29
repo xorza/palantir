@@ -49,6 +49,8 @@ command key its only substitution.
   composition for a Tab, a key for a click, as the app may move the focus by it. Cost: one frame,
   once a gesture. Refused: holding the pointer's leaving alone, with which a press reads the place a
   later move took it to.
+- **A click by command waits for a held button**, as one by key does: the press clicks as it lifts.
+  Refused: a click at once, which gives two for one press.
 - **Held moves merge, but for the one that made a press a drag**, so a drag out and back inside one
   frame is no click. The queue follows each press from its arrival. Refused: the origins of the
   presses in flight, which miss a press that is itself held.
@@ -93,6 +95,9 @@ command key its only substitution.
   ([`:focus-visible`](https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo)). Refused: a
   second flag for "opened by key", a fact to keep in step that hides from a person which control the
   key acted on.
+- **A focus a handler moves as it takes a key shows the ring**, by the one `UiCommands::focus`, so a
+  widget of an app's cannot forget it. Refused: a call of its own for a key, beside the one for the
+  rest, which each widget has to pick.
 - **Tab enters the overlay that takes the keys**, from what lies under it or from no focus, and
   Escape gives the focus back. Refused: Tab walking on under it, out of sight; Tab as the one way
   in, which leaves a popup a key opened with no focus.

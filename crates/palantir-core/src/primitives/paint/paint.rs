@@ -8,6 +8,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::math::domain::is_invisible;
 use crate::primitives::paint::border::Border;
+use crate::primitives::paint::error::PaintError;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::shadow::Shadow;
@@ -99,30 +100,30 @@ impl Paint {
         }
     }
 
-    /// The test [`Self::validate`] makes, without naming the rule a part breaks.
+    /// Whether the fill, the border and the shadow hold their kinds, in one branch-free test.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         self.fill.is_valid() & self.border.is_valid() & self.shadow.is_valid()
     }
 
-    /// Panics unless its fill, border and shadow each pass their own check: one branch-free test,
-    /// the checks that name the broken rule only on the cold path.
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        if !self.is_valid() {
-            self.reject();
+    /// What [`Self::is_valid`] refuses the paint for.
+    pub(crate) const fn broken(&self) -> PaintError {
+        if !self.fill.is_valid() {
+            PaintError::of_brush(&self.fill)
+        } else if !self.border.is_valid() {
+            self.border.broken()
+        } else {
+            self.shadow.broken()
         }
     }
 
-    #[cold]
-    #[inline(never)]
-    #[track_caller]
-    pub(crate) const fn reject(&self) -> ! {
-        self.fill.validate();
-        self.border.validate();
-        self.shadow.validate();
-        panic!("`Paint::is_valid` refused a paint whose parts each pass their check");
+    #[inline]
+    pub(crate) const fn validate(&self) -> Result<(), PaintError> {
+        if self.is_valid() {
+            Ok(())
+        } else {
+            Err(self.broken())
+        }
     }
 
     pub(crate) fn has_nan(&self) -> bool {

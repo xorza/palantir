@@ -3,9 +3,8 @@
 use std::ops::Range;
 
 use crate::widgets::text_edit::text_layout::TextLayout;
-use palantir_core::parts::TextPos;
 use palantir_core::widget::Recorder;
-use palantir_core::{Caret, Rect, Size};
+use palantir_core::{Caret, Rect, Size, TextPos};
 
 #[derive(Clone, Copy, Debug)]
 struct Probed {

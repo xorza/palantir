@@ -99,7 +99,7 @@ impl Corners {
     /// no lane is infinite.
     #[inline]
     #[track_caller]
-    pub(crate) const fn validate(self) {
+    pub(crate) const fn assert_valid(self) {
         assert!(self.is_valid(), "{}", Self::LANES.rule);
     }
 

@@ -71,6 +71,10 @@ cascade.
   again in each. The host's `build` closure gives it. Not `Clone`, or a clone would open the record
   again. Refused: a handle from `Window`, which the record reads; a third parameter of each hook, as
   GPUI's `App`.
+- **A texture a widget computes is filled in its record**, by a `TexelSurface` in its state: nothing
+  is read or decoded, and only a moved key or size fills. The fill is a plain fn of the key, so it
+  cannot read what the key leaves out and miss a move of it. Refused: `Assets` in the record, for the
+  reason above; a closure, which captures what the key does not hold.
 - **A setting holds for the window whose record says it**, preferences and scale too, so nothing is
   written app-wide in the middle of a frame; an app says the same in each window.
 - **What a record measures of itself stays in the window**, by `with_state`: a curve sampled from an
@@ -181,13 +185,22 @@ cascade.
   pairs that can meet are one table in `Route::new`, debug-asserted as the record makes the route,
   not once its edge comes. Refused: an enum of takers for each kind of edge, which has the compiler
   hold the table, for four enums and a loop of the dispatcher for each; a place kept by a key's
-  route alone, which takes a second enum of what a widget may wait for.
+  route alone.
+- **What a handler waits for is an enum of its own, `On`**, each case one a widget of an app's can
+  use, which a route takes as an `Awaited`. Refused: one enum for both, which shows an app the cases
+  that panic in its hands, as an overlay's Escape or a row's edge, and the type of a route's event,
+  which `Response::handle_events` reads off its part.
+- **A handler is made on the whole's `Response`**, so the compiler holds it to the events of the
+  whole; a widget known by its id alone gets one through `response_for(id).making()`. Refused: a
+  call of the recorder that takes the id, where a wrong event type loses the event with no word.
 - **A handler has two shapes, over input and over an event.** Refused: one, generic over what it
   takes, which needs a trait with a lifetime of its own to name `WidgetInput<'_>`.
 - **The rows of an edge run ahead of the widget's handler**, though the handler is recorded first: a
   click is the app's before the widget's answer to it.
-- **An event is passed on by its place** (`Given`) and read where it is taken. Refused: a borrow of
-  it handed down, which holds the store of its maker while the next handler has to run in it.
+- **The events of a run leave their store while they are handed on**, and go back empty for the next
+  run to fill, so a whole takes a kind of event it also makes, one in another at any depth. Refused:
+  an event passed on by its place in the store, whose next run clears it: a widget in one of its own
+  kind would panic or read another event.
 - **No code is kept but what the next edges need, and all of it is.** Refused: a record for each
   edge with nothing drawn, as Unity's IMGUI, whose `OnGUI` is called ["one call per
   event"](https://docs.unity3d.com/ScriptReference/MonoBehaviour.OnGUI.html), with which nothing is
@@ -311,10 +324,10 @@ What a window is made of, and which part answers for what.
   ```text
   {edit_end, frame_cause, loop_policy, overlay_close, overlay_stack, record_pass,
    resolved_preferences, ui_preferences}
-    → {end_event, frame_asks, frame_report, host_facts, layout_reads, resources, window_settings}
+    → {end_event, frame_asks, frame_report, host_facts, resources, window_settings}
     → {window, assets} → {commands, value_event} → routing
-    → {recorder, added_shape, layer_scope, rows, Ui, frame, app, shown_frame,
-       inspected_widget, frame_stats_readout}
+    → {recorder, added_shape, layer_scope, layout_reads, rows, handling, Ui, frame, app,
+       shown_frame, inspected_widget, frame_stats_readout}
   ```
 
   What records is the one group whose files name each other: a recorder, its handles and its `Ui`
@@ -351,38 +364,40 @@ Why a frame runs, and what may read one.
   both running; with one window it still goes idle. Refused: another window at its next frame,
   which leaves an idle one on the old picture; the images' epoch in `LoadEpochs`, with which an
   update in every record keeps even a single window running, as a font loaded each frame does.
-- **A stale read of the last layout asks for a relayout, in one place** (`LayoutReads`): a scroll's
-  clamp, an overlay's anchor, whether a tab strip's chips fit, the view a text field's text pans
-  or wraps in, the size a color texture is built at and a dock hands a tab's
-  body, and the center of a widget something is drawn to are checked against the layout the pass
-  made. Flutter does the same for a scroll, whose
-  viewport is laid out again where `applyContentDimensions` returns false
+- **A stale read of the last layout asks for a relayout, in one place** (`Recorder::tracked`): what
+  a widget reads of the window is a named fn of its props, run again on the layout the pass made,
+  and another answer records the frame again. A scroll's clamp, an overlay's anchor, whether a tab
+  strip's chips fit, the view a text field's text pans or wraps in, a radio group's Tab stop and the
+  size a color texture is built at are each such a read, and an app's widget has the same. Flutter
+  does it for a scroll, whose viewport is laid out again where `applyContentDimensions` returns
+  false
   ([docs](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html)).
-  Refused: clamping in the cascade, which leaves the state, the bars and the hit test on another
-  offset; resolving an anchor in layout, as a trigger's screen rect holds the scroll and zoom the
-  cascade works out after it; a guess of the widget an app's own rect came from, which an app that
-  places a popup at one names (`Popup::beside`) and one that draws from a size asks for
-  (`Ui::tracked_size`), or draws to one's center says where it took it to be
-  (`Recorder::expect_center`); every read of `Response::layout_rect` tracked, with which a hit test
-  or a drag that reads one records twice for nothing; the frame after for it, which nothing asks for
-  once the resize ends; a text field that tracks its size only where it wraps, scrolls, holds the
-  focus or is not aligned to the start, as a state the list missed would show a frame late. Cost:
-  such a widget's first frame, and each frame of a drag that resizes one, records twice.
-- **A text field sees its box only through how its text wraps and scrolls** (`Recorder::hold_view`):
-  it states how large its text is and whether it wrapped it in the view's width, and gets the view
-  back. The frame records again where the text pans in the old view or the new one, by the bounds
-  the scroll itself settles in, or wraps and the width is another. Other text shows alike in both,
-  so a resize of a single line, or of a multi-line field's height, records once. Where the text
-  stands is the layout's: a click and the input method's caret read the text's own node. Refused:
-  the field's size read as it records, which records each frame of a resize twice; the width held
-  by a read of its own, a second statement of one box; the text's offset kept by the field, a
-  second answer to what the layout places, stale once the field takes another size.
+  Refused: a method for each kind of read, which an app's widget cannot add to; a closure, a type of
+  its own at each call and so a list of one read each; clamping in the cascade, which leaves the
+  state, the bars and the hit test on another offset; resolving an anchor in layout, as a trigger's
+  screen rect holds the scroll and zoom the cascade works out after it; a guess of the widget an
+  app's own rect came from, which an app that places a popup at one names (`Popup::beside`) and one
+  that draws to a center says where it took it to be (`Recorder::expect_center`); every read of
+  `Response::layout_rect` tracked, with which a hit test or a drag that reads one records twice for
+  nothing; the frame after for it, which nothing asks for once the resize ends; a text field that
+  tracks its size only where it wraps, scrolls, holds the focus or is not aligned to the start, as a
+  state the list missed would show a frame late. Cost: such a widget's first frame, and each frame
+  of a drag that moves what it reads, records twice.
+- **A read gives what the record draws from, not all it stands on.** A text field reads the view its
+  text pans in, or only the width it wrapped the text in where the view holds all of it, so a resize
+  of a single line, or of a multi-line field's height, records once. Where the text stands is the
+  layout's: a click and the input method's caret read the text's own node. Refused: the field's size
+  read as it records, which records each frame of a resize twice; the text's offset kept by the
+  field, a second answer to what the layout places, stale once the field takes another size.
 - **The input method's caret is asked for in its widget's space, and the frame's own layout places
-  it** (`Ui::request_ime_area`), as Flutter gives the engine the caret beside the field's transform
+  it** (`Recorder::request_ime_area`), as Flutter gives the engine the caret beside the field's transform
   after layout
   ([`editable_text.dart`](https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/editable_text.dart)).
   Refused: a surface rect from the widget, which stands where the layout before put it; a relayout
   where the widget moved, which records each frame of a scroll twice.
+- **The input method serves the widget the keys go to, and no other**: an ask names the part the
+  caret moves with, and the widget it is of is the focused one. Refused: the asker's word for it,
+  with which each field has to check that it holds the keys before it asks.
 - **A hover the layout moved takes the next frame, at most 8 in a row.** Flutter hit-tests every
   mouse again after a frame, as "all objects have potentially moved"
   ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).
@@ -411,10 +426,11 @@ Why a frame runs, and what may read one.
   of `update`, which would have to know what each window shows to stop a hidden spinner's frames;
   iced's [`window::frames`](https://docs.rs/iced/latest/iced/window/fn.frames.html), a subscription
   whose each frame is a message, an action with nothing to do for a view that only reads the clock.
-- **Another pass is asked by what was read, never by an app outright** (`Ui::tracked_size`,
-  `Recorder::expect_center`), so it comes only where the layout moved that. A widget of palantir's
-  asks outright for what only its recorded body tells, as a radio group's Tab stop. Refused: a public
-  `request_relayout`, as egui's `request_discard`, which asks whether or not anything moved.
+- **Another pass is asked by what was read, never outright** (`Recorder::tracked`,
+  `Recorder::expect_center`), by an app or by a widget of palantir's, so it comes only where the
+  value moved. What only a recorded body tells, as a radio group's options, is a read of the
+  widget's own state. Refused: a public `request_relayout`, as egui's `request_discard`, which asks
+  whether or not anything moved.
 - **A frame that runs the app drops the delayed repaints asked before it**; the app asks again in
   each record that still needs one, so a poll that asks in every record is one wake. egui resets
   its delay to `Duration::MAX` as a pass begins and keeps the least ask of the pass

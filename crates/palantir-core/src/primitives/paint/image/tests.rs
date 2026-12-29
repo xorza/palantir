@@ -1,5 +1,7 @@
 use crate::internals::panic_probe;
 use crate::internals::seeded_rng::SeededRng;
+use crate::primitives::color::color_coords::ColorCoords;
+use crate::primitives::color::color_model::ColorModel;
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
@@ -18,7 +20,7 @@ use std::num::NonZeroU32;
 /// - `Natural`: intrinsic 100×50, centered; 300×100 crops to the middle 200 of its 300, so
 ///   `uv_size.x = 2/3`, `uv_min.x = 1/6`, on one axis alone.
 /// - `Tile`: raw UV, full rect.
-/// - `TileOf` 12×10: the full rect, on 162×14 px 162 / 12 = 13.5 by 14 / 10 = 1.4 repeats from
+/// - `TileSize` 12×10: the full rect, on 162×14 px 162 / 12 = 13.5 by 14 / 10 = 1.4 repeats from
 ///   its top left.
 #[test]
 fn image_fit_modes_resolve_to_expected_rects_and_uv() {
@@ -83,10 +85,10 @@ fn image_fit_modes_resolve_to_expected_rects_and_uv() {
     }
 
     let bar = Rect::new(5.0, 7.0, 162.0, 14.0);
-    let tile_of = ImagePlacement::TileOf {
+    let tile_size = ImagePlacement::TileSize {
         size: Vec2::new(12.0, 10.0),
     };
-    let got = tile_of.resolve(bar, image);
+    let got = tile_size.resolve(bar, image);
     assert_eq!(
         (got.rect, got.uv_min, got.uv_size),
         (bar, Vec2::ZERO, Vec2::new(13.5, 1.4))
@@ -481,4 +483,42 @@ fn a_png_past_the_limit_is_refused() {
         Image::from_png(&header).unwrap_err().to_string(),
         png::DecodingError::LimitsExceeded.to_string()
     );
+}
+
+/// The texture is sRGB-encoded (as `Rgba8UnormSrgb` decodes on sample); linear bytes would paint
+/// far too bright. A texel at `s = 0.25, v = 0.5` on hue 0 has HSV `R = v`, `G = B = v(1 - s)` as
+/// encoded components 0.5 and 0.375, so 128 and 96 (188 and 166 if read as linear).
+#[test]
+fn a_plane_is_srgb_encoded() {
+    let mut image = Image::blank(UVec2::new(2, 3));
+    image.fill_color_plane(ColorModel::Hsv, 0.0);
+    assert_eq!(image.texels()[2], SrgbaU8::rgb(128, 96, 96));
+}
+
+/// The plane solves each column once and skips the decode and encode of HSV, and still writes
+/// the bytes of `ColorCoords::to_color` at every texel's center: both models, hues on either
+/// side of a sector edge, past a turn and of no turn, and widths that leave a partial column
+/// block.
+#[test]
+fn a_plane_matches_the_color_of_every_texel() {
+    for model in ColorModel::ALL {
+        for hue in [0.0, 0.1, 1.0 / 6.0, 0.62, 0.999, 1.25, f32::NAN] {
+            for size in [UVec2::new(1, 1), UVec2::new(16, 3), UVec2::new(37, 23)] {
+                let mut image = Image::blank(size);
+                image.fill_color_plane(model, hue);
+                let mut expected = Image::blank(size);
+                expected.fill_with(|at| {
+                    let share = (at.as_vec2() + 0.5) / size.as_vec2();
+                    ColorCoords::new(model, hue, share.x, 1.0 - share.y)
+                        .to_color()
+                        .to_srgba8()
+                });
+                assert_eq!(
+                    image.texels(),
+                    expected.texels(),
+                    "{model:?} at hue {hue}, {size}"
+                );
+            }
+        }
+    }
 }

@@ -19,7 +19,7 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tooltip::Tooltip;
 use glam::{UVec2, Vec2};
-use palantir_core::internals::{Ui, color};
+use palantir_core::internals::Ui;
 use palantir_core::widget::Lerp;
 use palantir_core::{Chrome, Configure, Rect, RgbaF32, WidgetId};
 use palantir_host::Harness;
@@ -36,50 +36,50 @@ fn own_id() -> WidgetId {
 /// corner constructors refuse both, so the corners come from blends, which can make them.
 #[test]
 fn chrome_setters_check_the_chrome() {
-    use palantir_core::internals::domain;
     use palantir_core::suite_internals::panic_probe;
     use palantir_core::widget::Animatable;
-    use palantir_core::{Border, Corners, Shadow};
+    use palantir_core::{Border, Corners, PaintError, Shadow};
 
-    let bad: [(&str, Chrome); 6] = [
+    let bad: [(PaintError, Chrome); 6] = [
         (
-            color::CHANNEL_RULE,
+            PaintError::Color,
             Chrome::new(RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0)),
         ),
         (
-            domain::LENGTH_RULE,
+            PaintError::BorderWidth,
             Chrome::new(RgbaF32::WHITE).with_border(Border::new(RgbaF32::WHITE, -1.0)),
         ),
         (
-            Corners::LANES.rule,
+            PaintError::Corners,
             Chrome::rounded(
                 RgbaF32::WHITE,
                 Corners::lerp(&Corners::ZERO, &Corners::all(1.0), f32::NAN),
             ),
         ),
         (
-            Corners::LANES.rule,
+            PaintError::Corners,
             Chrome::rounded(
                 RgbaF32::WHITE,
                 Animatable::sub(&Corners::all(1.0), &Corners::all(2.0)),
             ),
         ),
         (
-            domain::LENGTH_RULE,
+            PaintError::ShadowBlur,
             Chrome::new(RgbaF32::WHITE).with_shadow(Shadow {
                 blur: f32::NAN,
                 ..Shadow::default()
             }),
         ),
         (
-            domain::LANE_RULE,
+            PaintError::ShadowSpread,
             Chrome::new(RgbaF32::WHITE).with_shadow(Shadow {
                 spread: 65520.0,
                 ..Shadow::default()
             }),
         ),
     ];
-    for (rule, chrome) in bad {
+    for (error, chrome) in bad {
+        let rule = &error.to_string();
         panic_probe::assert_panics_with(rule, || Panel::vstack().chrome(chrome.clone()));
         panic_probe::assert_panics_with(rule, || Block::new().chrome(chrome.clone()));
     }
@@ -96,6 +96,7 @@ fn widget_setters_check_their_kinds() {
     use crate::widgets::color_swatch::ColorSwatch;
     use crate::widgets::dock::dock_state::DockState;
     use crate::widgets::dock::dock_view::DockView;
+    use crate::widgets::domain::{BOUNDS_RULE, COLOR_RULE, POWER_OF_TWO_RULE};
     use crate::widgets::drag_value::DragValue;
     use crate::widgets::editable_label::EditableLabel;
     use crate::widgets::separator::Separator;
@@ -158,7 +159,7 @@ fn widget_setters_check_their_kinds() {
     ];
     for set in color_cases {
         set(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
-        panic_probe::assert_panics_with(color::CHANNEL_RULE, || set(NAN_RED));
+        panic_probe::assert_panics_with(COLOR_RULE, || set(NAN_RED));
     }
     let shown_colors: [(u32, fn(RgbaF32)); 2] = [
         (line!(), |c| drop(ColorSwatch::new(c))),
@@ -166,7 +167,7 @@ fn widget_setters_check_their_kinds() {
     ];
     for (line, show) in shown_colors {
         show(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
-        let site = panic_probe::panic_site(color::CHANNEL_RULE, || show(NAN_RED));
+        let site = panic_probe::panic_site(COLOR_RULE, || show(NAN_RED));
         assert_eq!(site, format!("{}:{line}", file!()), "at the caller");
     }
     let texel_cases: [fn(u32); 2] = [
@@ -182,7 +183,7 @@ fn widget_setters_check_their_kinds() {
     for set in texel_cases {
         set(16);
         for bad in [0, 3, 32] {
-            panic_probe::assert_panics_with(domain::POWER_OF_TWO_RULE, || set(bad));
+            panic_probe::assert_panics_with(POWER_OF_TWO_RULE, || set(bad));
         }
     }
 
@@ -199,7 +200,7 @@ fn widget_setters_check_their_kinds() {
             });
         }
     }
-    panic_probe::assert_panics_with(domain::BOUNDS_RULE, || {
+    panic_probe::assert_panics_with(BOUNDS_RULE, || {
         let value = 0.0_f64;
         drop(DragValue::new(value).range(f64::NAN..=1.0));
     });

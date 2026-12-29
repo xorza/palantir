@@ -8,8 +8,7 @@ use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::unicode;
 use crate::widgets::text_edit::view_state::ViewState;
-use palantir_core::parts::TextPos;
-use palantir_core::{EditEnd, Rect};
+use palantir_core::{EditEnd, Rect, TextPos};
 
 #[doc(hidden)]
 #[derive(Clone, Default, Debug)]

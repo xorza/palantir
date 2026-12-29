@@ -141,7 +141,7 @@ impl Shape {
     pub fn polyline(points: &[Vec2]) -> PolylineShape<'_> {
         let shape = PolylineShape::new(points);
         // One check of the folded box covers every point.
-        shape.bbox.validate();
+        shape.bbox.assert_valid();
         shape
     }
 
@@ -152,7 +152,7 @@ impl Shape {
     /// As [`Self::line`].
     #[track_caller]
     pub const fn cubic_bezier(bezier: CubicBezier) -> CurveShape {
-        bezier.validate();
+        bezier.assert_valid();
         CurveShape::new(bezier)
     }
 
@@ -163,7 +163,7 @@ impl Shape {
     /// As [`Self::line`].
     #[track_caller]
     pub const fn quadratic_bezier(bezier: QuadraticBezier) -> CurveShape {
-        bezier.validate();
+        bezier.assert_valid();
         CurveShape::new(CubicBezier::of_quadratic(bezier))
     }
 

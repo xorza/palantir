@@ -132,8 +132,19 @@ impl LayoutPass<'_> {
         &mut self.engine.scratch.wrap
     }
 
+    #[inline]
+    pub(super) fn count_place_call(&mut self) {
+        self.engine.scratch.counters.place_called();
+    }
+
+    /// The rects of the children of the placed widgets being arranged, the innermost's last.
+    #[inline]
+    pub(super) const fn placed_rects_mut(&mut self) -> &mut Vec<Rect> {
+        &mut self.engine.scratch.placed_rects
+    }
+
     /// Content extent of a scroll viewport, written by `Scroll::measure` and read by
-    /// `Scrollbars::arrange` to size its thumbs.
+    /// `Placing::arrange` for a widget that names it.
     #[inline]
     pub(super) fn scroll_content(&self, node: NodeId) -> Size {
         self.out.scroll_content[node.idx()]

@@ -8,6 +8,7 @@ use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::frosted_params::FrostedParams;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::identity::effect_id::EffectId;
+use crate::primitives::paint::error::PaintError;
 use crate::primitives::paint::material::Material;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::shape::Shape;
@@ -35,7 +36,8 @@ fn captured(material: &Material) -> LoweredMaterial {
     captured_in(&mut RecordStore::default(), material)
 }
 
-/// A rect, a circle and a triangle take the same checks: each case panics with its kind's rule.
+/// A material is refused for the field that breaks its rule, and a rect, a circle and a triangle
+/// panic with that rule.
 #[test]
 fn a_material_out_of_its_kinds_panics_where_it_enters() {
     let base = Material::blur(1.0);
@@ -46,19 +48,20 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
             noise: 0.0,
         },
     );
-    for (material, rule) in [
-        (Material::blur(-1.0), "a length must"),
-        (base.clone().with_max_luminance(-0.1), "a factor must"),
+    for (material, error) in [
+        (Material::blur(-1.0), PaintError::BackdropBlur),
+        (base.clone().with_max_luminance(-0.1), PaintError::Luminance),
         (
             base.clone().with_min_luminance(f32::INFINITY),
-            "a factor must",
+            PaintError::Luminance,
         ),
         (
             base.with_fallback(RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0)),
-            "a color must",
+            PaintError::Color,
         ),
-        (nan, "a material's parameters must be finite"),
+        (nan, PaintError::EffectParams),
     ] {
+        assert_eq!(material.validate(), Err(error));
         for entry in ["rect", "circle", "triangle"] {
             let panic = std::panic::catch_unwind(|| match entry {
                 "rect" => _ = DrawWith::prepare(&Shape::rect(), material.clone()),
@@ -74,7 +77,7 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
                 .map(String::as_str)
                 .or_else(|| panic.downcast_ref::<&str>().copied())
                 .unwrap_or_default();
-            assert!(message.contains(rule), "{entry} {material:?}: {message}");
+            assert_eq!(message, error.to_string(), "{entry} {material:?}");
         }
     }
 }

@@ -2,9 +2,8 @@
 
 use glam::{UVec2, Vec2};
 
-use crate::widgets::color_surface::ColorSurface;
-use palantir_core::parts::domain;
-use palantir_core::widget::Recorder;
+use crate::widgets::domain;
+use palantir_core::widget::{Recorder, TexelSurface};
 use palantir_core::{
     ColorPickerTheme, ImageFilter, ImagePaint, Recording, RectShape, RgbaF32, SrgbaU8,
 };
@@ -44,8 +43,8 @@ impl Checkerboard {
     /// Paint the pattern over `shape`, its squares counted from the shape's top left: two shapes
     /// at any size.
     pub(crate) fn paint(&self, ui: &mut Recorder, shape: RectShape) {
-        let mask = ui.with_singleton::<ColorSurface<Mask>, _>(|ui, mask| {
-            mask.ensure(ui, Mask::SIDE, Mask, |image| {
+        let mask = ui.with_singleton::<TexelSurface<Mask>, _>(|ui, mask| {
+            mask.fill(ui, Mask::SIDE, Mask, |_, image| {
                 image.texels_mut().copy_from_slice(&Mask::TEXELS);
             })
             .clone()
@@ -54,7 +53,7 @@ impl Checkerboard {
         ui.add_shape(
             shape,
             ImagePaint::new(mask)
-                .tile_of(Vec2::splat(2.0 * self.cell))
+                .tile_size(Vec2::splat(2.0 * self.cell))
                 .min_filter(ImageFilter::Nearest)
                 .mag_filter(ImageFilter::Nearest)
                 .tint(self.dark),

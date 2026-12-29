@@ -74,7 +74,7 @@ impl TextStore {
         InternedStr::new(Span::new(start as u32, text.len() as u32), self.epoch)
     }
 
-    /// Formats `args` into the arena; backs [`crate::widget::Recorder::fmt`].
+    /// Formats `args` into the arena; backs [`crate::widget::Recorder::intern_fmt`].
     #[must_use]
     pub(crate) fn intern_fmt(&mut self, args: fmt::Arguments<'_>) -> InternedStr {
         let start = self.bytes.len();

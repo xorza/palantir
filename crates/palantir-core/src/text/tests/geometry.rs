@@ -272,7 +272,7 @@ fn a_selection_of_an_aligned_line_starts_at_the_block() {
             let glyphs_w: f32 = run.glyphs.iter().map(|glyph| glyph.w).sum();
             assert_eq!(run.glyphs[0].x, (100.0 - glyphs_w) * share, "{halign:?}");
             layout.selection_rects(0..2, &mut rects);
-            let ends = [0, 2].map(|at| layout.caret_at(at).x);
+            let ends = [0, 2].map(|at| layout.caret(TextPos::downstream(at)).x);
             assert_eq!(rects.len(), 1, "{halign:?}");
             assert_eq!(rects[0].min.x, 0.0, "{halign:?}");
             assert_eq!([rects[0].min.x, rects[0].max().x], ends, "{halign:?}");
@@ -470,16 +470,16 @@ fn a_truncated_run_hits_inside_its_kept_prefix() {
     assert_eq!(probe.size().w, width, "premise: the run is cut to \"é…\"");
     // The kept `é` advances 9.328125: x left of its midpoint 4.6640625
     // answers byte 0, the rest (ellipsis included) answers the cut at byte 2.
-    assert_eq!(probe.caret_at(2).x, 9.328125);
+    assert_eq!(probe.caret(TextPos::downstream(2)).x, 9.328125);
     let mut x = -2.0;
     while x < width + 4.0 {
         let want = if x < 4.6640625 { 0 } else { 2 };
-        assert_eq!(probe.byte_at(Vec2::new(x, 5.0)), want, "x {x}");
+        assert_eq!(probe.hit(Vec2::new(x, 5.0)).byte, want, "x {x}");
         x += 0.5;
     }
     assert_eq!(
-        probe.caret_at(8).x,
-        probe.caret_at(2).x,
+        probe.caret(TextPos::downstream(8)).x,
+        probe.caret(TextPos::downstream(2)).x,
         "past the cut sits at the cut"
     );
 }
@@ -505,7 +505,7 @@ fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
     // The cut shaped on its own: the same glyphs at the same advances.
     let cut_end = m
         .layout(&TextRun::new(&shown, font))
-        .caret_at(shown.len())
+        .caret(TextPos::downstream(shown.len()))
         .x;
     let (prefix, suffix) = shown.split_once('\u{2026}').expect("premise: a middle cut");
     let line_end = text.find('\n').unwrap();
@@ -518,28 +518,30 @@ fn a_middle_cut_run_maps_its_kept_suffix_to_the_source() {
 
     let probe = m.layout(&run);
     assert_eq!(
-        probe.caret_at(line_end).x,
+        probe.caret(TextPos::downstream(line_end)).x,
         cut_end,
         "the line's end is the cut's end"
     );
     assert_eq!(
-        probe.byte_at(Vec2::new(probe.size().w + 2.0, 5.0)),
+        probe.hit(Vec2::new(probe.size().w + 2.0, 5.0)).byte,
         line_end
     );
     for byte in suffix_start..line_end {
-        let caret = probe.caret_at(byte).x;
-        let next = probe.caret_at(byte + 1).x;
+        let caret = probe.caret(TextPos::downstream(byte)).x;
+        let next = probe.caret(TextPos::downstream(byte + 1)).x;
         assert!(caret < next, "byte {byte} advances: {caret} then {next}");
         assert_eq!(
-            probe.byte_at(Vec2::new(f32::midpoint(caret, next) - 0.25, 5.0)),
+            probe
+                .hit(Vec2::new(f32::midpoint(caret, next) - 0.25, 5.0))
+                .byte,
             byte,
             "byte {byte}"
         );
     }
     let dropped = usize::midpoint(prefix.len(), suffix_start);
     assert_eq!(
-        probe.caret_at(dropped).x,
-        probe.caret_at(prefix.len()).x,
+        probe.caret(TextPos::downstream(dropped)).x,
+        probe.caret(TextPos::downstream(prefix.len())).x,
         "a dropped byte sits at the cut"
     );
 }
@@ -569,19 +571,21 @@ fn a_middle_cut_of_ellipses_maps_by_the_recorded_cut() {
     );
     let cut_end = m
         .layout(&TextRun::new(&shown, font))
-        .caret_at(shown.len())
+        .caret(TextPos::downstream(shown.len()))
         .x;
     let probe = m.layout(&run);
     assert_eq!(
-        probe.caret_at(text.len()).x,
+        probe.caret(TextPos::downstream(text.len())).x,
         cut_end,
         "the source's end is the cut's end"
     );
     for byte in text.len() - ".onnx".len()..text.len() {
-        let caret = probe.caret_at(byte).x;
-        let next = probe.caret_at(byte + 1).x;
+        let caret = probe.caret(TextPos::downstream(byte)).x;
+        let next = probe.caret(TextPos::downstream(byte + 1)).x;
         assert_eq!(
-            probe.byte_at(Vec2::new(f32::midpoint(caret, next) - 0.25, 5.0)),
+            probe
+                .hit(Vec2::new(f32::midpoint(caret, next) - 0.25, 5.0))
+                .byte,
             byte,
             "byte {byte}"
         );
@@ -656,7 +660,8 @@ fn the_lines_of_an_unbounded_run_align_against_the_widest() {
         for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
             let probe = m.layout(&run(wrap, align));
             assert_eq!(probe.size(), left, "{wrap:?} {align:?}");
-            let [wide_end, tail, tail_end] = [11, 13, 17].map(|byte| probe.caret_at(byte).x);
+            let [wide_end, tail, tail_end] =
+                [11, 13, 17].map(|byte| probe.caret(TextPos::downstream(byte)).x);
             match align.halign() {
                 HAlign::Right => assert_eq!(tail_end, wide_end, "{wrap:?}"),
                 HAlign::Center => assert!(
@@ -682,9 +687,12 @@ fn unbounded_hebrew_lines_share_their_right_edge() {
         align: Align::default(),
         max_width: None,
     });
-    assert_eq!(probe.caret_at(11).x, probe.caret_at(0).x);
+    assert_eq!(
+        probe.caret(TextPos::downstream(11)).x,
+        probe.caret(TextPos::downstream(0)).x
+    );
     // The size is in whole pixels.
-    assert_eq!(probe.caret_at(0).x.ceil(), probe.size().w);
+    assert_eq!(probe.caret(TextPos::downstream(0)).x.ceil(), probe.size().w);
 }
 
 /// A width-bounded run measures its glyphs, not the distance from the wrap target's left edge.
@@ -730,7 +738,7 @@ fn row_bytes(probe: &TextProbe<'_>, pos: TextPos) -> ops::Range<usize> {
 
 /// A wrap that drops nothing leaves one byte on two rows, and the side says which: twenty `a`s
 /// eight to a row, at a width half an `a` past eight, break at 8 and 16. A hit answers the side of
-/// the row it was on, and the public caret the lower one.
+/// the row it was on.
 #[test]
 fn a_byte_at_a_soft_wrap_has_two_places() {
     let m = TextShaper::new();
@@ -744,7 +752,6 @@ fn a_byte_at_a_soft_wrap_has_two_places() {
         };
         assert_eq!(caret(TextPos::upstream(8)), (8.0 * a, 0.0));
         assert_eq!(caret(TextPos::downstream(8)), (0.0, line_height));
-        assert_eq!(probe.caret_at(8), probe.caret(TextPos::downstream(8)));
         for (pos, row) in [
             (TextPos::upstream(8), 0..8),
             (TextPos::downstream(8), 8..16),
@@ -834,7 +841,7 @@ fn a_blank_a_wrap_dropped_sits_at_the_end_of_its_row() {
             assert_eq!(row_bytes(&probe, TextPos::downstream(byte)), row, "premise");
         }
         let at = |byte| {
-            let Caret { x, y_top, .. } = probe.caret_at(byte);
+            let Caret { x, y_top, .. } = probe.caret(TextPos::downstream(byte));
             (x, y_top)
         };
         let end = 9.4609375 + 9.328125 + 2.0 * 3.875 + 9.59375;

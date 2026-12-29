@@ -5,7 +5,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::math::domain;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::look::WidgetLook;
@@ -56,12 +55,6 @@ pub struct ToggleTheme {
 }
 
 impl ToggleTheme {
-    /// [`Self::box_size`] floored at one pixel, so a box too small to see still takes a hit.
-    #[doc(hidden)]
-    pub const fn box_side(&self) -> f32 {
-        domain::length_at_least(self.box_size, 1.0)
-    }
-
     /// The checked or unchecked pack, then its state (`active` = pressed).
     pub(crate) const fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
         selection

@@ -86,7 +86,7 @@ impl Anchor {
     /// Beside `rect` on `side`, flush with its start edge and touching it.
     #[track_caller]
     const fn on_side(rect: Rect, side: AnchorSide) -> Self {
-        rect.validate();
+        rect.assert_valid();
         Self {
             rect,
             target: AnchorTarget::Rect,
@@ -111,16 +111,14 @@ impl Anchor {
     }
 
     /// Whether [`Self::at_point`] made the anchor. A rect that collapsed to no size stays a rect.
-    #[doc(hidden)]
-    pub const fn is_point(self) -> bool {
+    pub(crate) const fn is_point(self) -> bool {
         matches!(self.target, AnchorTarget::Point)
     }
 
     /// The anchor of a body that landed with its origin at `point`: it stays there while it fits
     /// the bounds, else lands as this one places it. It measures to the room this one gives, as
     /// the point says nothing of which side it landed on.
-    #[doc(hidden)]
-    pub const fn held_at(self, point: Vec2) -> Self {
+    pub(crate) const fn held_at(self, point: Vec2) -> Self {
         Self {
             target: AnchorTarget::Held(point),
             ..self

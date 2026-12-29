@@ -99,9 +99,8 @@ impl Size {
     }
 
     /// Less `s` on each side, clamped at zero.
-    #[doc(hidden)]
     #[inline]
-    pub fn deflated_by(self, s: Spacing) -> Self {
+    pub(crate) fn deflated_by(self, s: Spacing) -> Self {
         let [l, t, r, b] = s.to_array();
         Self {
             w: (self.w - (l + r)).max(0.0),

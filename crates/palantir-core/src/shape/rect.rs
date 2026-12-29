@@ -35,7 +35,7 @@ impl RectShape {
     /// Panics unless every component of `rect` is an [offset](crate::widget::domain::is_offset).
     #[track_caller]
     pub const fn at(mut self, rect: Rect) -> Self {
-        rect.validate();
+        rect.assert_valid();
         self.local_rect = Some(rect);
         self
     }
@@ -49,7 +49,7 @@ impl RectShape {
     #[track_caller]
     pub fn corners(mut self, corners: impl Into<Corners>) -> Self {
         let corners = corners.into();
-        corners.validate();
+        corners.assert_valid();
         self.corners = corners;
         self
     }

@@ -62,8 +62,7 @@ impl KeyPress {
     }
 
     /// Whether this press typed its [`Self::text`], the one rule the key classifier and text fields share.
-    #[doc(hidden)]
-    pub fn types_text(self) -> bool {
+    pub(crate) fn types_text(self) -> bool {
         !self.text.is_empty() && self.mods.compose_text(PLATFORM)
     }
 }

@@ -487,7 +487,7 @@ fn widget_text_inputs_lower_exact_bytes() {
         Text::new(interned)
             .id(WidgetId::from_hash("interned"))
             .show(ui);
-        let formatted = ui.fmt(format_args!("formatted {}", 7));
+        let formatted = ui.intern_fmt(format_args!("formatted {}", 7));
         Text::new(formatted)
             .id(WidgetId::from_hash("formatted"))
             .show(ui);

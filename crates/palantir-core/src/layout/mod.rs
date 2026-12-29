@@ -23,6 +23,17 @@
 //!   ([source](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/WrapPanel.cs)).
 //!   Refused: an endless offer where the final width may be smaller, with which text overflows in a
 //!   grid that a stack would wrap.
+//! - **A widget places its children by a named fn over plain bytes**
+//!   ([`Widget::placed`](crate::widget_core::widget::Widget::placed)), once sizes are known, and a
+//!   scroll's bars are one such widget. It is the arrange half of a custom panel; iced and Masonry
+//!   have the whole of it
+//!   ([iced](https://github.com/iced-rs/iced/blob/master/core/src/widget.rs),
+//!   [Masonry](https://github.com/linebender/xilem/blob/main/masonry_core/src/core/widget.rs)). The
+//!   props are `Pod`, as an effect's parameters are, so they hash and compare with no trait of ours.
+//!   Refused: bars placed at record by
+//!   [`Recorder::tracked`](crate::ui::recorder::Recorder::tracked), which records a scroll twice in
+//!   the frame it mounts and in each that resizes it; a layout mode for bars alone; `Hash` for the
+//!   props, which `f32` lacks.
 //! - **A cut label is as wide as its glyphs**, and its offer's class tells one cut from another.
 //!   Refused: a label as wide as the offer it was cut to, which moves what follows it by up to a
 //!   glyph and a marker.

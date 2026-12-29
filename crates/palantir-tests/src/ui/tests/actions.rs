@@ -1,5 +1,6 @@
 //! The rows of a record, the actions they give `App::update`, and the commands it asks for.
 
+use std::array;
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
@@ -11,10 +12,11 @@ use glam::{UVec2, Vec2};
 use crate::ui::tests::support;
 use palantir_core::internals::DRAG_THRESHOLD;
 use palantir_core::parts::FrameProcessing;
+use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{HandlerCtx, Widget, WidgetInput};
 use palantir_core::{
     App, Click, Commands, Configure, DragPhase, Frame, InputEvent, Key, KeyFilter, KeyText,
-    Modifiers, OpenEdit, PointerButton, PointerEvent, PointerWake, Rect, Screenshot,
+    Modifiers, OpenEdit, PointerButton, PointerEvent, PointerWake, Rect, Response, Screenshot,
     ScreenshotError, Sense, Shortcut, Sizing, TabEnd, Ui, UserScale, WheelDelta, WidgetId, Window,
     WindowCommand, WindowSettings, WindowToken,
 };
@@ -551,6 +553,119 @@ fn the_rows_of_an_edge_run_ahead_of_its_handler() {
     assert_eq!(h.take_actions(), ["clicked"]);
 }
 
+/// A focus a handler moves shows its ring for a key and keeps it as it is for a click, whether it goes
+/// to another widget, into one, or stays.
+#[test]
+fn a_focus_moved_for_a_key_shows_its_ring() {
+    let inner = b().with("inner");
+    for (to, lands) in [(a(), a()), (inner, inner), (b(), inner)] {
+        let record = |ui: &mut Ui<String>| {
+            let mut from = Widget::leaf()
+                .id(a())
+                .size(40.0)
+                .sense(Sense::CLICK)
+                .focusable(true);
+            let _: Response<String> = from.respond(ui, to, |&mut to, (): &mut (), input, ctx| {
+                if let WidgetInput::Key(_) | WidgetInput::Click(..) = input {
+                    if to == b() {
+                        ctx.commands.focus_within(to, TabEnd::First);
+                    } else {
+                        ctx.commands.focus(to);
+                    }
+                }
+            });
+            from.input_scope(KeyFilter::TEXT).record(ui, None, |_| ());
+            Panel::vstack().id(b()).show(ui, |ui| {
+                Panel::vstack()
+                    .id(inner)
+                    .size(40.0)
+                    .focusable(true)
+                    .show(ui, |_| ());
+            });
+        };
+        for by_key in [false, true] {
+            let mut h = harness::<String>();
+            h.frame(record);
+            h.click(INSIDE);
+            h.frame(record);
+            assert!(!h.ui().is_focus_visible(), "{to:?}: premise");
+            if by_key {
+                h.ui_mut().set_focus(a());
+                h.key(Key::Char('x'));
+                h.frame(record);
+            }
+            assert_eq!(h.ui().focused(), Some(lands), "{to:?}, by a key: {by_key}");
+            assert_eq!(h.ui().is_focus_visible(), by_key, "{to:?}");
+        }
+    }
+}
+
+/// With nothing focused no ring shows, also after a key cleared the focus, so the press after it,
+/// which asks for no frame, changes nothing a record reads.
+#[test]
+fn no_ring_shows_with_nothing_focused() {
+    let record = |ui: &mut Ui<String>| {
+        let mut from = Widget::leaf().id(a()).size(40.0).focusable(true);
+        let _: Response<String> = from.respond(ui, (), |(), (): &mut (), input, ctx| {
+            if let WidgetInput::Key(_) = input {
+                ctx.commands.clear_focus();
+            }
+        });
+        from.input_scope(KeyFilter::TEXT).record(ui, None, |_| ());
+    };
+    let mut h = harness::<String>();
+    h.frame(record);
+    h.key(Key::Tab);
+    h.frame(record);
+    assert!(h.ui().is_focus_visible(), "premise: Tab shows it");
+    h.key(Key::Char('x'));
+    h.frame(record);
+    let shown = |h: &Harness<String>| (h.ui().focused(), h.ui().is_focus_visible());
+    assert_eq!(shown(&h), (None, false));
+    let asked = h.press(OUTSIDE, PointerButton::Left);
+    assert!(!asked.repaint_requested);
+    assert_eq!(shown(&h), (None, false));
+}
+
+/// A click by command is the widget's own: its handler and its rows take it. One disabled takes
+/// none, and one a button holds clicks once, as it lifts.
+#[test]
+fn a_click_by_command_goes_as_a_key_s_does() {
+    for (disabled, held, clicks) in [(false, false, 1), (true, false, 0), (false, true, 1)] {
+        let record = |ui: &mut Ui<String>| {
+            let mut widget = Widget::leaf()
+                .id(a())
+                .size(40.0)
+                .sense(Sense::CLICK)
+                .disabled(disabled);
+            let response = widget.respond(ui, (), |(), (): &mut (), input, ctx| {
+                if let WidgetInput::Click(PointerButton::Left, _) = input {
+                    ctx.events.push(());
+                }
+            });
+            widget.record(ui, None, |_| ());
+            response
+                .on_event(ui, |()| "made".to_owned())
+                .on_click(ui, |_| "clicked".to_owned());
+        };
+        let mut h = harness::<String>();
+        h.prime(2, record);
+        if held {
+            h.press(INSIDE, PointerButton::Left);
+            h.frame(record);
+        }
+        h.command(|commands| commands.click(a()));
+        h.frame(record);
+        if held {
+            assert_eq!(h.take_actions(), [""; 0], "it waits for the button");
+            h.release(PointerButton::Left);
+            h.frame(record);
+        }
+        let want = ["clicked", "made"].repeat(clicks);
+        assert_eq!(h.take_actions(), want, "disabled {disabled}, held {held}");
+    }
+}
+
 /// Two widgets that hand the focus back and forth would never end.
 #[test]
 #[should_panic(expected = "widgets answer each other's commands without end")]
@@ -573,14 +688,23 @@ fn a_whole_gives_on_what_its_part_makes() {
     let (whole, outer) = (WidgetId::from_hash("whole"), WidgetId::from_hash("outer"));
     let record = |ui: &mut Ui<String>| {
         counter(ui, a(), None);
-        ui.pass_events::<u32>(a(), whole);
-        ui.pass_events::<u32>(whole, outer);
-        ui.handle_events(a(), whole, (), |(), (): &mut (), _: &String, ctx| {
-            ctx.events.push(9_u32);
-        });
-        ui.handle_events(a(), whole, 1, |first, (): &mut (), count: &u32, ctx| {
-            ctx.events.push(*count == *first);
-        });
+        let [part, inner, outermost] =
+            [a(), whole, outer].map(|id| ui.response_for(id).making::<u32>());
+        inner.pass_events(ui, &part);
+        outermost.pass_events(ui, &inner);
+        inner.handle_events(
+            ui,
+            &part.making(),
+            (),
+            |(), (): &mut (), _: &String, ctx| {
+                ctx.events.push(9);
+            },
+        );
+        inner
+            .making()
+            .handle_events(ui, &part, 1, |first, (): &mut (), count, ctx| {
+                ctx.events.push(*count == *first);
+            });
         ui.response_for(whole)
             .making::<u32>()
             .on_event(ui, |count| format!("whole {count}"))
@@ -607,24 +731,83 @@ fn a_whole_gives_on_what_its_part_makes() {
     );
 }
 
-/// The run of a handler clears the events it would read.
+/// A whole may give the kind of event its part does, one part in another through handlers of one
+/// type: each event a handler makes goes all the way out before the one made after it.
 #[test]
-#[should_panic(expected = "a handler of events makes another type of them than it takes")]
-fn a_handler_over_the_events_of_its_own_kind_panics() {
-    let (whole, outer) = (WidgetId::from_hash("whole"), WidgetId::from_hash("outer"));
+fn a_whole_makes_its_part_s_kind_of_event_at_any_depth() {
+    let ids: [WidgetId; 4] = array::from_fn(|depth| WidgetId::from_hash(("nested", depth)));
     let record = |ui: &mut Ui<String>| {
-        counter(ui, a(), None);
-        for (part, whole) in [(a(), whole), (whole, outer)] {
-            ui.handle_events(part, whole, (), |(), (): &mut (), count: &u32, ctx| {
-                ctx.events.push(*count);
+        let mut inner = Widget::leaf().id(ids[0]).size(40.0).sense(Sense::CLICK);
+        let response = inner.respond(ui, (), |(), (): &mut (), input, ctx| {
+            if let WidgetInput::Click(..) = input {
+                ctx.events.extend([1_u32, 5]);
+            }
+        });
+        inner.record(ui, None, |_| ());
+        let mut part = response;
+        for (depth, &id) in ids.iter().enumerate().skip(1) {
+            let whole = ui.response_for(id).making::<u32>();
+            whole.handle_events(ui, &part, 10, |by, (): &mut (), count, ctx| {
+                ctx.events.extend([*count * *by, *count * *by + 1]);
             });
+            whole.on_event(ui, move |count| format!("{depth}: {count}"));
+            part = whole;
         }
     };
     let mut h = harness::<String>();
-    h.frame(record);
+    h.prime(2, record);
     h.click(INSIDE);
-    h.key(Key::Char('x'));
     h.frame(record);
+    let mut want = Vec::new();
+    for count in [1, 5] {
+        for one in [count * 10, count * 10 + 1] {
+            want.push(format!("1: {one}"));
+            for two in [one * 10, one * 10 + 1] {
+                want.push(format!("2: {two}"));
+                want.extend([two * 10, two * 10 + 1].map(|three| format!("3: {three}")));
+            }
+        }
+    }
+    assert_eq!(h.take_actions(), want);
+}
+
+/// A widget that takes its own events, or two that take each other's, would never end, in any
+/// build.
+#[test]
+fn widgets_that_take_each_other_s_events_panic() {
+    let [first, second] = ["first", "second"].map(WidgetId::from_hash);
+    for (passes, other) in [
+        (true, first),
+        (false, first),
+        (true, second),
+        (false, second),
+    ] {
+        let record = |ui: &mut Ui<String>| {
+            let mut widget = Widget::leaf().id(first).size(40.0).sense(Sense::CLICK);
+            let _: Response<u32> = widget.respond(ui, (), |(), (): &mut (), input, ctx| {
+                if let WidgetInput::Click(..) = input {
+                    ctx.events.push(1);
+                }
+            });
+            widget.record(ui, None, |_| ());
+            for (part, whole) in [(first, other), (other, first)] {
+                let [part, whole] = [part, whole].map(|id| ui.response_for(id).making::<u32>());
+                if passes {
+                    whole.pass_events(ui, &part);
+                } else {
+                    whole.handle_events(ui, &part, (), |(), (): &mut (), count, ctx| {
+                        ctx.events.push(*count);
+                    });
+                }
+            }
+        };
+        panic_probe::assert_panics_with("widgets take each other's events without end", || {
+            let mut h = harness::<String>();
+            h.prime(2, record);
+            h.click(INSIDE);
+            h.frame(record);
+        });
+    }
 }
 
 /// A chord's row has the open edit hand over first, unless it says to leave it; a close request's

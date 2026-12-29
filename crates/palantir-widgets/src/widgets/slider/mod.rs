@@ -7,10 +7,10 @@ use glam::Vec2;
 
 use crate::widgets::axis_keys::{AxisKeys, Travel};
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
-use palantir_core::parts::{On, domain};
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, On, Recorder, Widget};
 use palantir_core::{
     Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, SliderTheme, VAlign,
 };
@@ -115,14 +115,11 @@ impl<'a, T: Numeric> Slider<'a, T> {
             PressEdit::show_held(ui, id, &mut moves);
         }
         let fraction = self.range.fraction_of(moves.value.bind().read().widen());
-        ui.handle(
-            On::Input(id),
-            id,
-            PressEdit { id, value: moves },
-            PressEdit::update,
-        );
         record(self.widget, ui, theme, &response, fraction);
-        response.making()
+        let moves = PressEdit { id, value: moves };
+        response
+            .making()
+            .handle(ui, On::Input(id), moves, PressEdit::update)
     }
 }
 

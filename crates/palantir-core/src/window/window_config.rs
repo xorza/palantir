@@ -74,7 +74,7 @@ impl WindowConfig {
     /// As [`Self::with_inner_size`].
     #[track_caller]
     #[doc(hidden)]
-    pub const fn validate(&self) {
+    pub const fn assert_valid(&self) {
         if let Some(size) = self.inner_size {
             assert_window_size(size);
         }

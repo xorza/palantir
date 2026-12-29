@@ -8,13 +8,14 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::tab_end::TabEnd;
 
 /// What moved focus, which decides whether the focus ring shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FocusCause {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FocusCause {
     /// Tab, an arrow group, or an arrow into a menu: the ring shows, as CSS `:focus-visible` does.
     Keyboard,
     /// A press: the ring hides.
     Pointer,
     /// The app or a widget: the ring keeps its state.
+    #[default]
     Program,
 }
 
@@ -23,6 +24,8 @@ pub(super) enum FocusCause {
 #[derive(Debug, Default)]
 pub(super) struct Focus {
     focused: Option<WidgetId>,
+    /// Whether a holder shows its ring. It outlasts the holder, so the focus an overlay gives back
+    /// comes with it.
     visible: bool,
     /// What [`Self::shown`] was as the last record pass opened, which its widgets read.
     read: Option<(WidgetId, bool)>,
@@ -59,9 +62,10 @@ impl Focus {
         self.focused
     }
 
+    /// Whether the holder shows its ring.
     #[inline]
     pub(super) const fn visible(&self) -> bool {
-        self.visible
+        self.visible && self.focused.is_some()
     }
 
     /// Whether focus is within `id` now and was as the frame's keys were routed: only then are they
@@ -112,7 +116,7 @@ impl Focus {
 
     /// A key acted on the focused widget: its ring shows, though focus did not move
     /// (`src/input/AGENTS.md`).
-    pub(super) const fn acted_by_key(&mut self) {
+    pub(super) const fn show_ring(&mut self) {
         self.visible = true;
     }
 

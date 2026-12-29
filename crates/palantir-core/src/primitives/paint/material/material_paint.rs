@@ -1,5 +1,6 @@
 //! [`MaterialPaint`]: a box's paint over the material it wears.
 
+use crate::primitives::paint::error::PaintError;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::paint::Paint;
 
@@ -25,24 +26,25 @@ pub struct MaterialPaint {
 }
 
 impl MaterialPaint {
-    /// Panics unless the paint and the material each hold their kinds: one branch-free test, the
-    /// checks that name the broken rule only on the cold path, as [`Paint`]'s.
+    /// Whether the paint and the material hold their kinds: one branch-free test, the broken rule
+    /// sought on the cold path alone, as [`Chrome`](crate::Chrome)'s.
     #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        if !(self.paint.is_valid() & self.material.is_valid()) {
-            self.reject();
+    pub(crate) const fn validate(&self) -> Result<(), PaintError> {
+        if self.paint.is_valid() & self.material.is_valid() {
+            Ok(())
+        } else {
+            Err(self.broken())
         }
     }
 
-    /// [`Self::validate`]'s cold half: panics with the rule a part breaks.
     #[cold]
     #[inline(never)]
-    #[track_caller]
-    const fn reject(&self) -> ! {
-        self.paint.validate();
-        self.material.validate();
-        panic!("`MaterialPaint::validate` refused a paint whose parts each pass their check");
+    const fn broken(&self) -> PaintError {
+        if self.paint.is_valid() {
+            self.material.broken()
+        } else {
+            self.paint.broken()
+        }
     }
 }
 

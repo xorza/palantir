@@ -17,7 +17,7 @@ pub enum TextInput<'a> {
 }
 
 impl TextInput<'_> {
-    #[doc(hidden)]
+    /// Whether there is no text, for a widget that records none then.
     pub const fn is_empty(&self) -> bool {
         match self {
             Self::Borrowed(text) => text.is_empty(),

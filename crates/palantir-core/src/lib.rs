@@ -62,7 +62,7 @@ pub use glam;
 pub use bytemuck;
 
 /// Format text into the frame's record store with no `String`: `fmt!(ui, "…", args…)` is
-/// [`Recorder::fmt`](widget::Recorder::fmt) over `format_args!`.
+/// [`Recorder::intern_fmt`](widget::Recorder::intern_fmt) over `format_args!`.
 ///
 /// ```
 /// # use palantir_core::{GlyphFont, RgbaF32, Shape, Ui, fmt};
@@ -79,7 +79,7 @@ macro_rules! fmt {
     ($ui:expr, $($args:tt)*) => {
         match ::core::format_args!($($args)*) {
             // Bound first, so an argument may read the `ui` this then writes.
-            args => $crate::widget::Recorder::fmt($ui, args),
+            args => $crate::widget::Recorder::intern_fmt($ui, args),
         }
     };
 }
@@ -91,23 +91,27 @@ macro_rules! fmt {
 /// ([`Animatable`](widget::Animatable) on [`Recorder::animate`](widget::Recorder::animate)) sits here too, as an app names it only
 /// to implement it.
 ///
-/// Shipped widgets also use crate-private internals that a widget of your own composes instead:
-/// the scroll viewport through `Scroll`, and the GPU view through `GpuView`.
+/// The shipped widgets stand on this and the crate root alone, so a widget of your own can do what
+/// they do.
 pub mod widget {
+    pub use crate::gpu_paint::gpu_views::ViewContent;
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
+    pub use crate::primitives::layout::placed_children::{Place, PlacedChildren};
     pub use crate::primitives::math::animatable::Animatable;
     pub use crate::primitives::math::lerp::Lerp;
+    pub use crate::text::hard_lines::is_hard_break;
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::selection::Selection;
     pub use crate::ui::end_event::EndEvent;
     pub use crate::ui::recorder::Recorder;
-    pub use crate::ui::routing::handler::Handler;
-    pub use crate::ui::routing::handler::HandlerCtx;
+    pub use crate::ui::routing::handler::{EventHandler, Handler, HandlerCtx};
+    pub use crate::ui::routing::on::On;
     #[expect(
         clippy::module_name_repetitions,
         reason = "what a widget takes, apart from the window's own input"
     )]
     pub use crate::ui::routing::widget_input::WidgetInput;
+    pub use crate::ui::texel_surface::TexelSurface;
     pub use crate::ui::value_event::ValueEvent;
     pub use crate::widget_core::activation::Activation;
     pub use crate::widget_core::configure::ConfigureDefaults;
@@ -131,6 +135,7 @@ pub mod widget {
     /// | [`is_angle`](domain::is_angle) | finite |
     /// | [`is_color`](domain::is_color) | every channel a lane |
     /// | [`is_fraction`](domain::is_fraction) | `0..=1` |
+    /// | [`is_font_length`](domain::is_font_length) | finite and above `EPS`: a font size or a line height that draws |
     ///
     /// [`EPS`](domain::EPS) is the one epsilon for "can the eye resolve this",
     /// [`is_invisible`](domain::is_invisible) a magnitude that paints nothing by it, and
@@ -138,8 +143,9 @@ pub mod widget {
     pub mod domain {
         pub use crate::primitives::color::is_color;
         pub use crate::primitives::math::domain::{
-            EPS, band_fraction, is_angle, is_extent, is_factor, is_fraction, is_invisible, is_lane,
-            is_length, is_length_lane, is_offset, is_positive, is_refractive_index,
+            EPS, band_fraction, is_angle, is_extent, is_factor, is_font_length, is_fraction,
+            is_invisible, is_lane, is_length, is_length_lane, is_offset, is_positive,
+            is_refractive_index,
         };
     }
 }
@@ -242,6 +248,7 @@ pub use primitives::math::num::Number;
 pub use primitives::paint::border::Border;
 pub use primitives::paint::chrome::Chrome;
 pub use primitives::paint::content_type::ContentType;
+pub use primitives::paint::error::PaintError;
 pub use primitives::paint::image::Image;
 pub use primitives::paint::image::error::ImageDataError;
 pub use primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
@@ -285,6 +292,7 @@ pub use text::probe::Caret;
 pub use text::probe::TextProbe;
 pub use text::run::TextRun;
 pub use text::shaper::TextShaper;
+pub use text::text_pos::{TextAffinity, TextPos};
 pub use text::wrap::TextWrap;
 pub use theme::Theme;
 pub use theme::button::ButtonTheme;
@@ -355,7 +363,6 @@ pub use ui::window_settings::WindowSettings;
 pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;
 pub use widget_core::inner_response::InnerResponse;
-pub use widget_core::menu_landing::MenuLanding;
 pub use window::cursor_icon::CursorIcon;
 pub use window::error::ScreenshotError;
 pub use window::screenshot::Screenshot;

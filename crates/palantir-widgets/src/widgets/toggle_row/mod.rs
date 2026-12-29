@@ -1,12 +1,13 @@
 //! The shared `HStack [box, label]` behind the toggle widgets.
 
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
-use palantir_core::parts::On;
+use crate::widgets::valid;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, Recorder, Selection, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
     Chrome, Configure, Corners, PointerButton, Response, Sense, Sizing, TextInput, TextStyle,
@@ -35,10 +36,15 @@ pub(crate) struct ToggleFace<'a> {
     pub(crate) pill: Option<f32>,
 }
 
+/// The side of a toggle's box, a pixel at least, so a box too small to see still takes a hit.
+pub(crate) const fn box_side(theme: &ToggleTheme) -> f32 {
+    domain::length_at_least(theme.box_size, 1.0)
+}
+
 impl<'a> ToggleFace<'a> {
-    /// A square box of the [side](ToggleTheme::box_side) `theme` gives, its corners the theme's.
+    /// A square box of the [side](box_side) `theme` gives, its corners the theme's.
     pub(crate) fn square(theme: &'a ToggleTheme) -> Self {
-        let side = Sizing::fixed(theme.box_side());
+        let side = Sizing::fixed(box_side(theme));
         Self {
             theme,
             boxed: Widget::leaf().size((side, side)),
@@ -90,7 +96,7 @@ impl ToggleRow<'_> {
             look.chrome.corners = Corners::all(radius);
         }
         // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
-        look.chrome.validate();
+        valid::chrome(&look.chrome);
         widget
             .configure()
             .default_gap(theme.gap)
@@ -130,8 +136,9 @@ impl ToggleRow<'_> {
     ) -> Response<Edit<bool>> {
         let glyph = None::<fn(&mut Recorder, &TextStyle)>;
         let response = self.show(ui, face, on, glyph, paint);
-        ui.handle(On::Input(response.id), response.id, on, flip);
-        response.making()
+        response
+            .making()
+            .handle(ui, On::Input(response.id), on, flip)
     }
 }
 

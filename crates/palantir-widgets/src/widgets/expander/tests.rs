@@ -6,6 +6,7 @@ use std::time;
 
 use glam::{UVec2, Vec2};
 
+use crate::widgets::arrow::{self, points};
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::expander::{Expander, ExpanderState, SLOT_OPEN};
@@ -13,8 +14,6 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use palantir_core::internals::Ui;
-use palantir_core::internals::arrow::points;
-use palantir_core::parts::arrow;
 use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::ConfigureDefaults;
 use palantir_core::{
@@ -410,15 +409,6 @@ fn a_quarter_turn_points_the_arrow_at_the_label() {
         assert_close(got.x, want.x, 1e-6, residue);
         assert_close(got.y, want.y, 1e-6, residue);
     }
-
-    let t = Theme::stock(ColorScheme::Dark).expander;
-    assert_eq!(t.arrow_angle(0.0), t.arrow_closed_angle);
-    assert_eq!(t.arrow_angle(1.0), t.arrow_open_angle);
-    assert_eq!(
-        t.arrow_angle(2.0),
-        t.arrow_open_angle,
-        "openness past 1 clamps to open"
-    );
 }
 
 /// The reveal clips against the body's whole height through each frame of a collapse and a reveal,

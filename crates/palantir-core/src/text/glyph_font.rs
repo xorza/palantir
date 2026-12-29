@@ -28,8 +28,7 @@ impl GlyphFont {
     /// small to draw is a length: a size that eases or scales to 0 shows nothing.
     #[inline]
     #[track_caller]
-    #[doc(hidden)]
-    pub const fn validate(&self) {
+    pub(crate) const fn assert_valid(&self) {
         domain::length(self.font_size);
         domain::length(self.line_height);
     }

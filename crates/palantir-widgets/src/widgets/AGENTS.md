@@ -21,6 +21,11 @@ API", hold here too.
   axis. Refused: a macro, which hides the API from a reader of the source; a mixin trait of
   default methods, which takes `const` off each setter and adds a trait each caller imports.
 - **Node values a widget supplies** go through `default_*` in `show`, so a caller's setter wins.
+- **A widget of two nodes splits its own**, by `Widget::split_frame` or `split_body`, named by what
+  comes off: core gives each setting to one half in one place, so a fill, a material, a scroll's
+  bars and an app's own widget keep their caller's place, size and input alike. Refused: each widget
+  parting its settings by hand, which had three answers for one `transform`; one split with an enum
+  for the half that keeps the id.
 - **State between frames** lives in the state map under the widget's id, driven from outside by
   associated functions that take the id: a read the `Window` (`Menu::is_open`), a write the commands
   (`Menu::open`).
@@ -74,8 +79,9 @@ API", hold here too.
   an id beside a state the response derefs to, `Deref` being for smart pointers alone
   ([C-DEREF](https://rust-lang.github.io/api-guidelines/predictability.html#only-smart-pointers-implement-deref-c-deref)).
 - **A wrapper finishes the widget it wraps through its public setters**. Widgets of the crate that
-  cooperate do so through a `pub(crate)` protocol documented on the widget that offers it.
-  Refused: publishing those hooks, a protocol no app needs that each refactor would break.
+  cooperate, as a drag value and the text field in it, do so through `pub(crate)` fns documented on
+  the widget that offers them. Each is built on core's public API, so an app writes its own.
+  Refused: those fns public too, a second API as large as core's for widgets.
 
 ## Input and values
 
@@ -126,24 +132,26 @@ API", hold here too.
   option's own rows, as a browser fires `click` on a radio an arrow picks
   ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)).
 - **A part of a widget has a handler of its own, with the whole's state and events**, as a bar's
-  title or an overlay's barrier: `Recorder::handle(On::Input(part), whole, ..)`, private to
-  palantir.
-  Refused: one handler that asks each time which part was hit.
+  title or an overlay's barrier: `whole.handle(ui, On::Input(part), ..)`, on the whole's
+  `Response`, whose type holds the handler to the whole's events. Refused: one handler that asks
+  each time which part was hit; a call of the recorder that names the whole by its id, with which
+  nothing ties the events a handler makes to the rows the whole takes.
 - **A whole handles its parts' events** by the same kind of fn over an event in place of the input,
-  `Recorder::handle_events(part, whole, ..)`, private too. Refused: the whole reading its parts as
-  it records, a frame late.
+  `whole.handle_events(ui, &part, ..)`, which takes the type of the event from the part's
+  `Response`. Refused: the whole reading its parts as it records, a frame late.
 - **Parts that change one state meet in one `update`**, over an enum with a case for what each
   gives: `PickerInput` of the color picker, `BarPart` of the menu bar. The part names its case as it
   is recorded, and one `match` says all that happens to the state. The dock's parts each keep a
   state of their own, so each has its fn.
 - **A whole that gives its part's event as its own passes it on by a route**,
-  `Recorder::pass_events`, as a tabbed view does its strip's. Refused: a handler that pushes what it
+  `Response::pass_events`, as a tabbed view does its strip's. Refused: a handler that pushes what it
   is handed.
-- **A composite of an app's own takes one `map`** for its parts' clicks and its own keys: `show(ui,
-  map)`, generic over the app's action, so it serves any app. Refused: `handle_events` made public,
-  the whole's state and events in each handler; a second target for the rows,
-  `on_click(&mut ui.parts_of(&whole), ..)`, whose rows give the whole's events: harder
-  to read than the closure, and each row generic over whom it gives to.
+- **A composite of an app's own is made as the stock ones are**: its `show` gives a `Response` of its
+  own events, a turn or a value, and its handlers take the input and the events of its parts, by
+  `Response::handle` and `Response::handle_events`. So it hangs on an app's rows as any widget does,
+  and knows no action. Refused: one `map` to the app's action through `show(ui, map)`, by which a
+  composite is generic over each app, copies a closure to each part, and gives no event that a
+  composite around it could take.
 - **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,
   `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
   snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an
@@ -196,6 +204,10 @@ API", hold here too.
   into each body, a second route to the same close.
 - **An overlay a modal cancels is gone in the modal's frame**, and its `on_close` runs as that frame
   ends, for the next `update`: only the record says that a modal opened.
+- **What each overlay does is its scope's** (`OverlayScope::claim`): a root that is the barrier
+  senses as one and closes the menus open before it, and a body asked for at a point stays where it
+  landed. So an app's overlay behaves as `Modal` and `Popup` do. Refused: a call for each, which an
+  overlay of an app's has to know of.
 
 ## Behavior
 

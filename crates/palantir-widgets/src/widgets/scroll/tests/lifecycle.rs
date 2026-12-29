@@ -13,7 +13,7 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::Ui;
 use palantir_core::{
     Axis, ClipMode, Configure, Drag, DragPhase, Layer, Modifiers, Recording, Size, SizeSpec,
-    WheelDelta, WidgetId,
+    TranslateScale, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -357,4 +357,22 @@ fn thumb_drag_anchors_in_the_bar_domain_not_the_offset_domain() {
         2.0,
         "the first tracked pixel must move the thumb, not repay the band",
     );
+}
+
+/// The pan is the transform of a scroll's descendants, so an authored one has no place.
+#[test]
+#[should_panic(expected = "a `Scroll` owns its descendants' transform")]
+fn a_scroll_refuses_an_authored_transform() {
+    Harness::mono(UVec2::new(100, 100)).frame(|ui| {
+        Scroll::vertical()
+            .transform(TranslateScale::from_scale(2.0))
+            .show(ui, |_| {});
+    });
+}
+
+/// The builder sets no clip the caller did not: `show` lays the rect clip under the caller's.
+#[test]
+fn a_new_scroll_has_no_authored_clip() {
+    let mut scroll = Scroll::both();
+    assert_eq!(scroll.configure().authored().clip(), None);
 }

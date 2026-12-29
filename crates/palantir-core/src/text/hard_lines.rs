@@ -13,7 +13,9 @@
 
 use std::iter;
 
-/// Whether `c` ends a hard line.
+/// Whether `c` ends a hard line, for a text field that keeps to one line or steps by lines: a
+/// mandatory break of [UAX #14](https://www.unicode.org/reports/tr14/#LB4) or a paragraph separator of
+/// [UAX #9](https://www.unicode.org/reports/tr9/#P1). A `\r\n` is one break of two.
 pub const fn is_hard_break(c: char) -> bool {
     matches!(
         c,

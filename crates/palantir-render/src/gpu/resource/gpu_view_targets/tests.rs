@@ -4,9 +4,9 @@ use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::gpu::test_gpu::headless_test_gpu;
 use crate::renderer::render_buffer::render_target_draw::{FrameViews, RenderTargetDraw};
 use glam::UVec2;
-use palantir_core::parts::{
-    GpuPaintRef, GpuViews, RecordedView, TextureId, ViewContent, WidgetIdSet,
-};
+use palantir_core::parts::{GpuViews, PassStamp, TextureId};
+use palantir_core::suite_internals::NoopPaint;
+use palantir_core::widget::ViewContent;
 use palantir_core::{GpuFrameCtx, GpuPaint, TextShaper, WidgetId};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,18 +30,11 @@ fn an_unchanged_stamp_skips_the_paint_and_a_bucket_keeps_the_texture() {
     let gpu = headless_test_gpu();
     let mut targets = GpuViewTargets::new(TextureBinding::new(&gpu));
     let paints = Rc::new(Cell::new(0));
-    let paint = GpuPaintRef::new(Rc::new(RefCell::new(CountingPaint(Rc::clone(&paints)))));
+    let paint = Rc::new(RefCell::new(CountingPaint(Rc::clone(&paints))));
     let view = WidgetId::from_hash("counted");
     let mut callbacks = GpuViews::default();
     let id = callbacks
-        .record(
-            RecordedView {
-                id: view,
-                paint,
-                content: ViewContent::Changed,
-            },
-            1,
-        )
+        .record(view, paint, ViewContent::Changed, PassStamp::new(1, 1))
         .id;
     let owner = RenderOwners::default().reserve();
     let shaper = TextShaper::new();
@@ -139,16 +132,15 @@ fn a_submit_evicts_its_owners_dead_targets_alone() {
     let mut owners = RenderOwners::default();
     let (a, b) = (owners.reserve(), owners.reserve());
     let shaper = TextShaper::new();
+    let paint: Rc<RefCell<dyn GpuPaint>> = Rc::new(RefCell::new(NoopPaint));
     let view = |views: &mut GpuViews, name: &str| {
         let owner = WidgetId::from_hash(name);
         let id = views
             .record(
-                RecordedView {
-                    id: owner,
-                    paint: GpuPaintRef::noop(),
-                    content: ViewContent::Changed,
-                },
-                1,
+                owner,
+                Rc::clone(&paint),
+                ViewContent::Changed,
+                PassStamp::new(1, 1),
             )
             .id;
         RenderTargetDraw {
@@ -188,26 +180,31 @@ fn a_submit_evicts_its_owners_dead_targets_alone() {
         ids.sort_unstable();
         ids
     };
-    let sweep = |views: &mut GpuViews, gone: &RenderTargetDraw| {
-        views.sweep(&[gone.owner].into_iter().collect::<WidgetIdSet>(), 1);
+    // Frame `frame` records the views in `kept` alone.
+    let sweep = |views: &mut GpuViews, frame: u64, kept: &[RenderTargetDraw]| {
+        let at = PassStamp::new(frame, 1);
+        for draw in kept {
+            views.record(draw.owner, Rc::clone(&paint), ViewContent::Unchanged, at);
+        }
+        views.sweep(at);
     };
     submit(a, &views_a, &[one, three]);
     assert_eq!(
         submit(b, &views_b, &[two]),
         sorted(vec![one.id, two.id, three.id])
     );
-    sweep(&mut views_a, &three);
+    sweep(&mut views_a, 2, &[one]);
     assert_eq!(
         submit(a, &views_a, &[]),
         sorted(vec![one.id, two.id]),
         "unpainted, still recorded"
     );
-    sweep(&mut views_a, &one);
+    sweep(&mut views_a, 3, &[]);
     assert_eq!(
         submit(a, &views_a, &[]),
         [two.id],
         "b's survives a's submit"
     );
-    sweep(&mut views_b, &two);
+    sweep(&mut views_b, 2, &[]);
     assert_eq!(submit(b, &views_b, &[]), []);
 }

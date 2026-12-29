@@ -4,8 +4,8 @@ use glam::UVec2;
 use crate::widgets::menu::menu_item::MenuItem;
 use palantir_core::parts::LoweredBrush;
 use palantir_core::{
-    ColorScheme, InputEvent, KeyText, Layer, Palette, PressState, Reduction, Reductions, Response,
-    Size, Spacing,
+    ColorScheme, Engagement, InputEvent, KeyText, Layer, Palette, PressState, Reduction,
+    Reductions, Size, Spacing,
 };
 use palantir_host::Harness;
 
@@ -416,11 +416,15 @@ fn the_open_title_wears_the_open_look() {
         ("pressed", pressed),
         ("disabled", disabled),
     ] {
-        assert_eq!(theme.look(&state, Selection::Selected), hovered, "{label}");
+        assert_eq!(
+            theme.selected.pick(&state, Engagement::Pressed),
+            hovered,
+            "{label}"
+        );
     }
     let rest = Response::idle(WidgetId::from_hash("probe"));
     assert_eq!(
-        theme.look(&rest, Selection::Unselected),
+        theme.unselected.pick(&rest, Engagement::Pressed),
         &theme.unselected.normal
     );
     assert_ne!(hovered, &theme.unselected.normal);

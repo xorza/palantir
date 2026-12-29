@@ -4,12 +4,12 @@ use std::convert::Infallible;
 
 use palantir_core::internals::{
     AnimationRow, BoundsExtras, CascadeInputHash, ChromeRow, Draw, EntryRow, ExtrasIdx, HitRow,
-    IdEntry, LayoutCore, MAX_STOPS, MeasureSnapshot, NodeFlags, NodeRecord, NodeSnapshot,
-    PackedLayoutMeta, PaintRow, PanelExtras, RecordedText, Ui,
+    IdEntry, LayoutCore, LayoutMode, MAX_STOPS, MeasureSnapshot, NodeFlags, NodeRecord,
+    NodeSnapshot, PackedLayoutMeta, PaintRow, PanelExtras, RecordedText, Ui,
 };
 use palantir_core::parts::{
-    CollapsedDamage, DamageRegion, LayoutMode, LoweredBorder, LoweredPaint, LoweredShadow,
-    MeshVertex, Node, RecordedGradient, ShapeRecord, ShapedText, ShapedTextRef, TextShapeKey,
+    CollapsedDamage, DamageRegion, LoweredBorder, LoweredPaint, LoweredShadow, MeshVertex,
+    RecordedGradient, ShapeRecord, ShapedText, ShapedTextRef, TextShapeKey,
 };
 use palantir_core::widget::{LookPlan, Widget};
 use palantir_core::{
@@ -53,12 +53,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3304;
+const UI_SIZE: usize = 3208;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7240;
+const WINDOW_FRAMES_SIZE: usize = 7184;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -81,7 +81,6 @@ const PINS: &[Pin] = &[
     pin::<ExtrasIdx>("scene::ExtrasIdx", 12, 4),
     pin::<BoundsExtras>("scene::BoundsExtras", 36, 4),
     pin::<PanelExtras>("scene::PanelExtras", 20, 4),
-    pin::<Node>("scene::Node", 104, 4),
     // A rect's shadow and material, 18 and 40 of them, set the row's size.
     pin::<ShapeRecord>("shape::ShapeRecord", 144, 8),
     pin::<RecordedText>("shapes::RecordedText", 16, 8),
@@ -149,7 +148,7 @@ const PINS: &[Pin] = &[
     pin::<Text<'static>>("widgets::Text", 272, 8),
     pin::<Slider<'static, f64>>("widgets::Slider", 184, 8),
     pin::<ProgressBar<'static>>("widgets::ProgressBar", 144, 8),
-    pin::<Splitter<'static>>("widgets::Splitter", 176, 8),
+    pin::<Splitter<'static>>("widgets::Splitter", 168, 8),
     pin::<Panel>("widgets::Panel", 256, 8),
     pin::<Block>("widgets::Block", 256, 8),
     pin::<Grid<'_>>("widgets::Grid", 288, 8),
@@ -160,7 +159,7 @@ const PINS: &[Pin] = &[
     pin::<Modal<'static>>("widgets::Modal", 400, 8),
     pin::<Tooltip<'static>>("widgets::Tooltip", 440, 8),
     pin::<GpuView>("widgets::GpuView", 152, 8),
-    pin::<Menu<'static>>("widgets::Menu", 416, 8),
+    pin::<Menu<'static>>("widgets::Menu", 512, 8),
     pin::<MenuItem<'static>>("widgets::MenuItem", 176, 8),
     pin::<ShapedText>("layout::ShapedText", 48, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 32, 8),

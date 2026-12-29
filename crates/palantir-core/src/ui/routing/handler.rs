@@ -9,8 +9,9 @@ use crate::ui::window::Window;
 /// `E`, and moves `P` on, so two keys in one frame add up.
 pub type Handler<P, S, E> = fn(&mut P, &mut S, WidgetInput<'_>, &mut HandlerCtx<'_, E>);
 
-/// [`Handler`] of the events `V` a part of the widget makes, in place of input.
-pub(crate) type EventHandler<P, S, V, E> = fn(&mut P, &mut S, &V, &mut HandlerCtx<'_, E>);
+/// [`Handler`] of the events `V` a part of the widget makes, in place of input
+/// ([`Response::handle_events`](crate::Response::handle_events)).
+pub type EventHandler<P, S, V, E> = fn(&mut P, &mut S, &V, &mut HandlerCtx<'_, E>);
 
 /// What a handler of a widget works with beside the widget's state and the edge. The fields are
 /// public so a handler borrows them apart.

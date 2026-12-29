@@ -12,8 +12,8 @@ pub(crate) mod iter;
 pub(crate) mod node_id;
 pub(crate) mod node_record;
 pub(crate) mod paint_animations;
+pub(crate) mod placings;
 pub(crate) mod recording_scratch;
-pub(crate) mod resolved_scrollbars_def;
 mod rollup_inputs;
 mod rollup_pass;
 pub(crate) mod root_slot;
@@ -30,7 +30,8 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, ScrollbarsDefId};
+use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
+use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
@@ -46,8 +47,8 @@ use crate::scene::tree::iter::{Child, ChildIter, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::{NodeRecord, NodeRecords};
 use crate::scene::tree::paint_animations::PaintAnimations;
+use crate::scene::tree::placings::{PlacingViewport, Placings};
 use crate::scene::tree::recording_scratch::{OpenFrame, RecordingScratch};
-use crate::scene::tree::resolved_scrollbars_def::ResolvedScrollbarsDef;
 #[cfg(debug_assertions)]
 use crate::scene::tree::rollup_inputs::RollupCheck;
 use crate::scene::tree::rollup_inputs::{RecordedCols, RollupChange, RollupInputs};
@@ -61,6 +62,7 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::shapes::Shapes;
+use bytemuck::Pod;
 
 /// A single plane's arena. Planes share no storage, so `Recorder::layer` records straight into its
 /// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
@@ -81,8 +83,8 @@ pub struct Tree {
 
     pub(crate) grid_tracks: Vec<Track>,
     pub(crate) grid_defs: Vec<GridDef>,
-    /// Side table for [`LayoutMode::Scrollbars`]; the def is too wide to pack.
-    pub(crate) scrollbar_defs: Vec<ResolvedScrollbarsDef>,
+    /// Side table for [`LayoutMode::Placed`].
+    pub(crate) placings: Placings,
 
     pub roots: Vec<RootSlot>,
 
@@ -166,7 +168,7 @@ impl Tree {
                 },
             grid_tracks,
             grid_defs,
-            scrollbar_defs,
+            placings,
             roots,
             paint_animations,
             backdrops,
@@ -185,8 +187,9 @@ impl Tree {
             shape_hashes,
             grid_tracks,
             grid_defs,
-            scrollbar_defs,
+            placing_defs: &mut placings.defs,
         });
+        placings.clear_props();
         *focus_ring = LoweredRing::NONE;
         shape_records.clear();
         paint_animations.clear();
@@ -264,7 +267,7 @@ impl Tree {
             chrome_table: &self.chrome_table,
             grid_tracks: &self.grid_tracks,
             grid_defs: &self.grid_defs,
-            scrollbar_defs: &self.scrollbar_defs,
+            placing_defs: &self.placings.defs,
             node,
             subtree,
             layout_subtree,
@@ -294,10 +297,13 @@ impl Tree {
         }
     }
 
-    pub(crate) fn push_scrollbars_def(&mut self, def: ResolvedScrollbarsDef) -> ScrollbarsDefId {
-        let id = ScrollbarsDefId::from_idx(self.scrollbar_defs.len());
-        self.scrollbar_defs.push(def);
-        id
+    pub(crate) fn push_placing<P: Pod>(
+        &mut self,
+        viewport: Option<PlacingViewport>,
+        props: P,
+        place: Place<P>,
+    ) -> PlacingId {
+        self.placings.push(viewport, props, place)
     }
 
     pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
@@ -368,10 +374,10 @@ impl Tree {
                 id.idx() < self.grid_defs.len(),
                 "LayoutMode::Grid id {id:?} references no grid_def — only Grid::show should push grid nodes",
             ),
-            LayoutMode::Scrollbars(id) => debug_assert!(
-                id.idx() < self.scrollbar_defs.len(),
-                "LayoutMode::Scrollbars id {id:?} references no scrollbar_def — only Widget::scrollbar_def installs one",
-            ),
+            LayoutMode::Placed(id) => self
+                .placings
+                .def(id)
+                .check_parent(parent_frame.map(|f| f.node)),
             _ => {}
         }
 
@@ -394,7 +400,7 @@ impl Tree {
         if let Some(chrome) = chrome {
             // A border paints inside the arranged rect, so `padding` grows by it here, and the
             // `LayoutCore` hash invalidates `MeasureCache` when it shifts.
-            cols.layout.padding = chrome.fold_padding(cols.layout.padding);
+            cols.layout.padding = chrome.content_inset(cols.layout.padding);
             // Mirrors the noop gate of `RecordStore::record`.
             let needs_chrome_row = !chrome.is_noop()
                 || !ring.is_noop()

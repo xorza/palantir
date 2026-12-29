@@ -1,9 +1,10 @@
 //! One drop or inset shadow behind a chrome or shape.
 
-use crate::primitives::color::RgbaF32;
+use crate::primitives::color::{self, RgbaF32};
 use crate::primitives::math::animatable::PX_SETTLE_EPS;
 use crate::primitives::math::domain::{self, vec2};
 use crate::primitives::math::nan;
+use crate::primitives::paint::error::PaintError;
 use glam::Vec2;
 use palantir_derive::{Animatable, Lerp};
 
@@ -60,16 +61,18 @@ impl Shadow {
         domain::are_lanes([r, g, b, a, x, y, self.blur, self.spread]) & domain::is_extent(self.blur)
     }
 
-    /// Panics unless the color is a [color](crate::widget::domain::is_color), offset and spread are
-    /// [offsets](domain::offset), and blur is a [length](domain::length), each a
-    /// [lane](domain::lane): the lowered shadow packs all four into f16 lanes.
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        self.color.validate();
-        vec2::lane(vec2::offset(self.offset));
-        domain::lane(domain::length(self.blur));
-        domain::lane(domain::offset(self.spread));
+    /// What [`Self::is_valid`] refuses the shadow for. The lowered shadow packs all four into f16
+    /// lanes.
+    pub(crate) const fn broken(&self) -> PaintError {
+        if !color::is_color(self.color) {
+            PaintError::Color
+        } else if !vec2::is_lane(self.offset) {
+            PaintError::ShadowOffset
+        } else if !domain::is_length_lane(self.blur) {
+            PaintError::ShadowBlur
+        } else {
+            PaintError::ShadowSpread
+        }
     }
 
     /// Coerce the blur to a length, as a curve overshooting below zero leaves it: CSS clamps an

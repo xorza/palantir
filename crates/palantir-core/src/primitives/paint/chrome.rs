@@ -9,6 +9,7 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::border::Border;
+use crate::primitives::paint::error::PaintError;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use palantir_derive::{Animatable, Lerp};
@@ -44,26 +45,35 @@ pub struct Chrome {
 }
 
 impl Chrome {
-    /// Panics unless its corners and its paint each pass their own check. One branch-free test of
-    /// every part, the checks that name the broken rule only on the cold path: `Widget::record`
-    /// runs it on every chromed widget each frame, where the part checks one by one took 4.4 % of
-    /// a CPU frame (`docs/PERF.md`, "The CPU frame").
+    /// Whether the box holds the kinds [`Self`] lists.
+    ///
+    /// A widget that records its box later or in a closure asks where its caller hands the box over,
+    /// and panics there, as [`Widget::record`](crate::widget::Widget::record) then names no line of
+    /// the caller's.
+    ///
+    /// # Errors
+    ///
+    /// The first rule a part breaks.
+    // One branch-free test of every part, the broken rule sought on the cold path alone:
+    // `Widget::record` runs it on every chromed widget each frame, where the part checks one by one
+    // took 4.4 % of a CPU frame (`docs/PERF.md`, "The CPU frame").
     #[inline]
-    #[track_caller]
-    #[doc(hidden)]
-    pub const fn validate(&self) {
-        if !(self.corners.is_valid() & self.paint.is_valid()) {
-            self.reject();
+    pub const fn validate(&self) -> Result<(), PaintError> {
+        if self.corners.is_valid() & self.paint.is_valid() {
+            Ok(())
+        } else {
+            Err(self.broken())
         }
     }
 
-    /// [`Self::validate`]'s cold half: panics with the rule a part breaks.
     #[cold]
     #[inline(never)]
-    #[track_caller]
-    const fn reject(&self) -> ! {
-        self.corners.validate();
-        self.paint.reject();
+    const fn broken(&self) -> PaintError {
+        if self.corners.is_valid() {
+            self.paint.broken()
+        } else {
+            PaintError::Corners
+        }
     }
 
     /// An explicit override to suppress theme chrome.
@@ -83,8 +93,7 @@ impl Chrome {
     /// rect before the tree has it. Goes through the f16 lanes [`Spacing`] stores, so a
     /// fractional border, as one a look animates, rounds here as it does in the layout.
     #[inline]
-    #[doc(hidden)]
-    pub fn fold_padding(&self, padding: Spacing) -> Spacing {
+    pub fn content_inset(&self, padding: Spacing) -> Spacing {
         let ring = self.paint.border_inset();
         if ring == 0.0 {
             return padding;
@@ -256,7 +265,6 @@ impl Animatable for Option<Chrome> {
 
 #[cfg(test)]
 mod tests {
-    use crate::internals::panic_probe;
     use crate::primitives::brush::gradient::gradient_geometry::GradientGeometry;
     use glam::Vec2;
 
@@ -317,11 +325,10 @@ mod tests {
         assert_eq!(with_shadow.corners, base.corners);
     }
 
-    /// `validate`'s one branch-free test refuses exactly what the part checks one by one refuse,
-    /// and panics with the same rule at the caller: each scalar of each part swept over the
-    /// special values of its kinds, around a chrome that holds every part.
+    /// Each scalar of each part, swept over the special values of its kinds around a chrome that
+    /// holds every part, is refused where its kind refuses it, as the field that breaks its rule.
     #[test]
-    fn validate_refuses_what_the_part_checks_refuse() {
+    fn validate_names_the_field_that_breaks_its_rule() {
         type Set = fn(&mut Chrome, f32);
         fn fill(chrome: &mut Chrome, idx: usize) -> &mut f32 {
             match (&mut chrome.paint.fill, idx) {
@@ -343,30 +350,59 @@ mod tests {
         const LENGTH_LANE: usize = 7;
         const ANGLE: usize = 3;
         const LENGTH: usize = 5;
-        let sets: [(Set, usize); 7] = [
-            (|c, v| c.paint.border.width = v, LENGTH),
-            (|c, v| c.paint.border.color.g = v, LANE),
-            (|c, v| c.paint.shadow.color.b = v, LANE),
-            (|c, v| c.paint.shadow.offset.x = v, LANE),
-            (|c, v| c.paint.shadow.offset.y = v, LANE),
-            (|c, v| c.paint.shadow.blur = v, LENGTH_LANE),
-            (|c, v| c.paint.shadow.spread = v, LANE),
+        let sets: [(Set, usize, PaintError); 7] = [
+            (
+                |c, v| c.paint.border.width = v,
+                LENGTH,
+                PaintError::BorderWidth,
+            ),
+            (|c, v| c.paint.border.color.g = v, LANE, PaintError::Color),
+            (|c, v| c.paint.shadow.color.b = v, LANE, PaintError::Color),
+            (
+                |c, v| c.paint.shadow.offset.x = v,
+                LANE,
+                PaintError::ShadowOffset,
+            ),
+            (
+                |c, v| c.paint.shadow.offset.y = v,
+                LANE,
+                PaintError::ShadowOffset,
+            ),
+            (
+                |c, v| c.paint.shadow.blur = v,
+                LENGTH_LANE,
+                PaintError::ShadowBlur,
+            ),
+            (
+                |c, v| c.paint.shadow.spread = v,
+                LANE,
+                PaintError::ShadowSpread,
+            ),
         ];
         let ink = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
         // Each kind of fill, with what its two scalars refuse.
-        let fills: [(Brush, [usize; 2]); 4] = [
-            (ink.into(), [LANE, LANE]),
+        let fills: [(Brush, [(usize, PaintError); 2]); 4] = [
+            (
+                ink.into(),
+                [(LANE, PaintError::Color), (LANE, PaintError::Color)],
+            ),
             (
                 Gradient::linear(0.5, [ink, RgbaF32::WHITE]).into(),
-                [ANGLE, ANGLE],
+                [(ANGLE, PaintError::GradientAngle); 2],
             ),
             (
                 Gradient::centered_radial([ink, RgbaF32::WHITE]).into(),
-                [LANE, LENGTH_LANE],
+                [
+                    (LANE, PaintError::GradientCenter),
+                    (LENGTH_LANE, PaintError::GradientRadius),
+                ],
             ),
             (
                 Gradient::conic(Vec2::splat(0.5), 0.5, [ink, RgbaF32::WHITE]).into(),
-                [LANE, ANGLE],
+                [
+                    (LANE, PaintError::GradientCenter),
+                    (ANGLE, PaintError::GradientAngle),
+                ],
             ),
         ];
         // Each kind's edges: a sign, zero, the lane's last value and the first past it, and the
@@ -390,34 +426,28 @@ mod tests {
                 .with_fill(brush)
                 .with_border(Border::new(RgbaF32::BLACK, 2.0))
                 .with_shadow(Shadow::drop(RgbaF32::BLACK, Vec2::new(0.0, 4.0), 6.0));
-            assert_eq!(panic_probe::caught(|| held.validate()), Ok(()));
-            let fill_sets: [(Set, usize); 2] = [
-                (|c, v| *fill(c, 0) = v, fill_refusals[0]),
-                (|c, v| *fill(c, 1) = v, fill_refusals[1]),
+            assert_eq!(held.validate(), Ok(()));
+            let [first, second] = fill_refusals;
+            let fill_sets: [(Set, usize, PaintError); 2] = [
+                (|c, v| *fill(c, 0) = v, first.0, first.1),
+                (|c, v| *fill(c, 1) = v, second.0, second.1),
             ];
-            for (set, refusals) in fill_sets.into_iter().chain(sets) {
+            for (set, refusals, error) in fill_sets.into_iter().chain(sets) {
                 let mut refused = 0;
                 for v in values {
                     let mut chrome = held.clone();
                     set(&mut chrome, v);
-                    let parts = panic_probe::caught(|| {
-                        chrome.paint.fill.validate();
-                        chrome.paint.border.validate();
-                        chrome.corners.validate();
-                        chrome.paint.shadow.validate();
-                    });
-                    let whole = panic_probe::caught(|| chrome.validate());
-                    assert_eq!(whole, parts, "{chrome:?}");
-                    if let Err(rule) = parts {
+                    if chrome.validate().is_err() {
                         refused += 1;
-                        let line = line!() + 1;
-                        let site = panic_probe::panic_site(&rule, || chrome.validate());
-                        assert_eq!(site, format!("{}:{line}", file!()), "{rule}");
+                        assert_eq!(chrome.validate(), Err(error), "{chrome:?}");
                     }
                 }
-                assert_eq!(refused, refusals, "{held:?}");
+                assert_eq!(refused, refusals, "{error:?} of {held:?}");
             }
         }
+        let mut chrome = Chrome::rounded(ink, 4.0);
+        chrome.corners = Corners::lerp(&Corners::ZERO, &Corners::all(1.0), f32::NAN);
+        assert_eq!(chrome.validate(), Err(PaintError::Corners));
     }
 
     #[test]

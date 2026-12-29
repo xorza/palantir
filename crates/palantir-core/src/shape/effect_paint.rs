@@ -11,6 +11,7 @@ use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, Effect
 use crate::primitives::effect::effect_name::{CheckedEffectName, EffectName};
 use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::math::domain;
+use crate::primitives::paint::error::{PaintError, assert_paint};
 use crate::shape::PaintedBy;
 use crate::shape::circle::CircleShape;
 use crate::shape::closed_shape::ClosedShape;
@@ -141,7 +142,7 @@ impl<U: EffectParams> EffectPaint<U, BackdropEffect> {
     #[track_caller]
     pub fn fallback(mut self, fallback: impl Into<Brush>) -> Self {
         let fallback = fallback.into();
-        fallback.validate();
+        assert_paint(PaintError::check_brush(&fallback));
         self.read.fallback = BackdropFallback::Brush(fallback);
         self
     }

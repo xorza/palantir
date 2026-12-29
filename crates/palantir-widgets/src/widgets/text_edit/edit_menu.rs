@@ -7,9 +7,8 @@ use crate::widgets::text_edit::edit_action::{ActionAvailability, EditAction};
 use crate::widgets::text_edit::field_edit::FieldEdit;
 use crate::widgets::text_edit::field_state::TextEditState;
 use crate::widgets::text_edit::text_event::TextEvent;
-use palantir_core::parts::On;
-use palantir_core::widget::{HandlerCtx, Recorder, WidgetInput};
-use palantir_core::{Configure, EditEnd, OverlayClose, PointerButton, Response, WidgetId, Window};
+use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
+use palantir_core::{Configure, EditEnd, PointerButton, Response, WidgetId, Window};
 
 /// The open menu of a field: its rows and the field's own chords act on the field, whose session goes
 /// on under it. As it closes the focus goes back, but not from where the app moved it meanwhile.
@@ -23,11 +22,11 @@ impl EditMenu {
     /// Record the menu while it is open.
     pub(super) fn show(
         ui: &mut Recorder,
-        response: &Response,
+        editor: Response<TextEvent>,
         state: &TextEditState,
         field: FieldEdit,
     ) {
-        let menu = Menu::context(response).show(ui, |ui| {
+        let menu = Menu::context(&editor).show(ui, |ui| {
             for item in EditAction::MENU {
                 if item.separator_before {
                     MenuSeparator::new().show(ui);
@@ -42,12 +41,8 @@ impl EditMenu {
                     row = row.shortcut_hint(shortcut);
                 }
                 let row = row.show(ui);
-                ui.handle(
-                    On::Input(row.id),
-                    field.id,
-                    (field, item.action),
-                    run_on_click,
-                );
+                let act = (field, item.action);
+                editor.handle(ui, On::Input(row.id), act, run_on_click);
             }
         });
         if let Some(menu) = menu {
@@ -55,7 +50,7 @@ impl EditMenu {
                 menu: menu.response.id,
                 field,
             };
-            ui.handle(On::Input(menu.menu), field.id, menu, Self::update);
+            editor.handle(ui, On::Input(menu.menu), menu, Self::update);
         }
     }
 
@@ -84,8 +79,7 @@ impl EditMenu {
                 if let Some(action) = EditAction::from_keypress(press) {
                     self.field.run(action, state, ctx);
                     if EditAction::MENU.iter().any(|item| item.action == action) {
-                        ctx.commands
-                            .close_overlay(self.menu, OverlayClose::Requested);
+                        Menu::close(ctx.commands, self.field.id);
                     }
                 }
             }

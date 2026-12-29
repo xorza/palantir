@@ -73,7 +73,7 @@ impl Dash {
 
     #[inline]
     #[track_caller]
-    pub(crate) const fn validate(self) {
+    pub(crate) const fn assert_valid(self) {
         domain::length(self.on);
         domain::length(self.off);
     }
@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(plain.dash, None);
         let dashed = plain.with_dash(Dash::new(6.0, 4.0));
         assert_eq!(dashed.dash, Some(Dash { on: 6.0, off: 4.0 }));
-        dashed.validate();
+        dashed.assert_valid();
         let text = ron::to_string(&dashed).unwrap();
         assert_eq!(ron::from_str::<Stroke>(&text).unwrap(), dashed);
         assert!(!ron::to_string(&plain).unwrap().contains("dash"));
@@ -122,6 +122,6 @@ mod tests {
     fn a_dash_of_negative_length_is_refused_where_it_enters_a_shape() {
         Stroke::new(RgbaF32::WHITE, 2.0)
             .with_dash(Dash::new(-1.0, 4.0))
-            .validate();
+            .assert_valid();
     }
 }

@@ -76,7 +76,7 @@ const PRIMITIVES_ORDER: [&[&str]; 8] = [
 ];
 
 /// `ui`'s submodules in order, as `crates/palantir-core/src/ui/AGENTS.md` draws it.
-const UI_ORDER: [&[&str]; 6] = [
+const UI_ORDER: [&[&str]; 7] = [
     &[
         "edit_end",
         "frame_cause",
@@ -92,7 +92,6 @@ const UI_ORDER: [&[&str]; 6] = [
         "frame_asks",
         "frame_report",
         "host_facts",
-        "layout_reads",
         "resources",
         "window_settings",
     ],
@@ -100,17 +99,20 @@ const UI_ORDER: [&[&str]; 6] = [
     &["commands", "value_event"],
     &["routing"],
     &UI_RECORDS,
+    &["texel_surface"],
 ];
 
 /// What records: the recorder, its handles and the `Ui` over it, which sits in the module root. One
 /// concept, so its files name each other.
-const UI_RECORDS: [&str; 11] = [
+const UI_RECORDS: [&str; 13] = [
     "added_shape",
     "app",
     "frame",
     "frame_stats_readout",
+    "handling",
     "inspected_widget",
     "layer_scope",
+    "layout_reads",
     "mod",
     "recorder",
     "rows",
@@ -244,7 +246,7 @@ impl Order {
 }
 
 /// The sources of the crate `name` of the workspace.
-fn sources(name: &str) -> PathBuf {
+pub(super) fn sources(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join(name)
@@ -262,7 +264,7 @@ const GATES: [&str; 3] = [
 /// `mod internals` or a `mod tests`, which may reach past the order as a bench and a test do. A
 /// gated module ends at the brace `rustfmt` puts at the start of its line. By lines, so a checkout
 /// with CRLF line endings, as a Windows runner's is, reads as any other.
-fn shipped(text: &str) -> impl Iterator<Item = &str> {
+pub(super) fn shipped(text: &str) -> impl Iterator<Item = &str> {
     let mut lines = text.lines();
     let mut gated = false;
     iter::from_fn(move || {
@@ -354,7 +356,7 @@ fn circle(mut imports: BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>
 
 /// A bench or a test sits outside the order wherever its file lies, as a file of its own or a
 /// folder of them.
-fn ships(path: &Path) -> bool {
+pub(super) fn ships(path: &Path) -> bool {
     !path.components().any(|part| {
         let part = part.as_os_str();
         ["tests", "tests.rs", "bench", "bench.rs"]
@@ -369,7 +371,7 @@ fn module_of(path: &Path) -> &str {
     top.to_str().unwrap().trim_end_matches(".rs")
 }
 
-fn rust_files(root: &Path) -> Vec<PathBuf> {
+pub(super) fn rust_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {

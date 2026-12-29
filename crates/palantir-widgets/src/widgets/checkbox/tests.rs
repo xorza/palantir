@@ -2,11 +2,12 @@ use glam::{UVec2, Vec2};
 
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
+use crate::widgets::toggle_row;
 use palantir_core::parts::StrokeGeometry;
 use palantir_core::{Configure, Theme, WidgetId};
 use palantir_host::Harness;
 
-/// The tick is themed: `CheckboxTheme::check_points` holds it in unit space and `check_polyline`
+/// The tick is themed: `CheckboxTheme::check_points` holds it in unit space and `tick::paint`
 /// scales it by the box's side, `box_size` held to a pixel, so the drawn polyline tracks both and
 /// stays inside the box.
 #[test]
@@ -75,7 +76,7 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     // A box below a pixel paints at a pixel, and the tick scales by that pixel, inside the box:
     // `3.5 / 16`, `7 / 16` and `12.5 / 16` of one px, not of the quarter px the theme asks.
     let tiny = sized(0.25);
-    assert_eq!(tiny.toggle.box_side(), 1.0);
+    assert_eq!(toggle_row::box_side(&tiny.toggle), 1.0);
     assert_eq!(
         drawn(tiny),
         vec![

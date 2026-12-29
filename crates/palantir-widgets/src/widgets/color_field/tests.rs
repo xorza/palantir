@@ -8,13 +8,11 @@ use std::array;
 use glam::{UVec2, Vec2};
 
 use crate::internals::given::Given;
-use crate::widgets::color_field::{ColorField, fill};
+use crate::widgets::color_field::ColorField;
 use crate::widgets::edit::Edit;
 use palantir_core::parts::{Damage, RenderPlan, thread as threads};
 use palantir_core::widget::Lerp;
-use palantir_core::{
-    ColorCoords, ColorModel, Configure, Image, PointerButton, RgbaF32, SrgbaU8, WidgetId,
-};
+use palantir_core::{ColorCoords, ColorModel, Configure, Image, PointerButton, RgbaF32, WidgetId};
 use palantir_host::Harness;
 
 const FIELD: UVec2 = UVec2::new(208, 160);
@@ -129,42 +127,6 @@ fn keys_walk_both_axes() {
     }
 }
 
-/// The texture is sRGB-encoded (as `Rgba8UnormSrgb` decodes on sample); linear bytes would paint far too
-/// bright. A texel at `s = 0.25, v = 0.5` on hue 0 has HSV `R = v`, `G = B = v(1 - s)` as encoded
-/// components 0.5 and 0.375, so 128 and 96 (188 and 166 if read as linear).
-#[test]
-fn texels_are_srgb_encoded() {
-    let mut image = Image::blank(UVec2::new(2, 3));
-    fill(&mut image, ColorModel::Hsv, 0.0);
-    assert_eq!(image.texels()[2], SrgbaU8::rgb(128, 96, 96));
-}
-
-/// The fill solves each column once and skips the decode and encode of HSV, and still writes
-/// the bytes of `slice.color(s, v).to_srgba8()` at every texel's center: both models, hues on
-/// either side of a sector edge, and widths that leave a partial column block.
-#[test]
-fn the_fill_matches_the_color_of_every_texel() {
-    for model in ColorModel::ALL {
-        for hue in [0.0, 0.1, 1.0 / 6.0, 0.62, 0.999] {
-            for size in [UVec2::new(1, 1), UVec2::new(16, 3), UVec2::new(37, 23)] {
-                let mut image = Image::blank(size);
-                fill(&mut image, model, hue);
-                let slice = model.slice(hue);
-                let mut expected = Image::blank(size);
-                expected.fill_with(|at| {
-                    let share = (at.as_vec2() + 0.5) / size.as_vec2();
-                    slice.color(share.x, 1.0 - share.y).to_srgba8()
-                });
-                assert_eq!(
-                    image.texels(),
-                    expected.texels(),
-                    "{model:?} at hue {hue}, {size}"
-                );
-            }
-        }
-    }
-}
-
 #[test]
 fn a_hue_change_repaints_the_whole_field() {
     let id = WidgetId::from_hash("field-repaint");
@@ -259,7 +221,7 @@ fn worst_errors(model: ColorModel, hue: f32) -> [SampleError; 3] {
             (pixels.y as f32 / texel_size as f32).ceil() as u32,
         );
         let mut image = Image::blank(size);
-        fill(&mut image, model, hue);
+        image.fill_color_plane(model, hue);
         let texels: Vec<RgbaF32> = image
             .texels()
             .iter()
@@ -268,13 +230,14 @@ fn worst_errors(model: ColorModel, hue: f32) -> [SampleError; 3] {
             .collect();
         (size, texels)
     });
-    let slice = model.slice(hue);
     let mut worst = [(); 3].map(|()| SampleError::default());
     for row in 0..pixels.y {
         let v = (row as f32 + 0.5) / pixels.y as f32;
         for col in 0..pixels.x {
             let u = (col as f32 + 0.5) / pixels.x as f32;
-            let want = slice.color(u, 1.0 - v).to_srgba8();
+            let want = ColorCoords::new(model, hue, u, 1.0 - v)
+                .to_color()
+                .to_srgba8();
             for ((size, texels), worst) in fields.iter().zip(&mut worst) {
                 let shown = sample(texels, *size, u, v).to_srgba8();
                 for (a, b) in [(shown.r, want.r), (shown.g, want.g), (shown.b, want.b)] {
@@ -337,8 +300,8 @@ fn texel_size_four_tracks_the_exact_color() {
 /// The field's surface lives on its own id, so it leaves with the field.
 #[test]
 fn the_surface_leaves_with_the_field() {
-    use crate::widgets::color_surface::ColorSurface;
     use palantir_core::ColorModel;
+    use palantir_core::widget::TexelSurface;
 
     let id = WidgetId::from_hash("leaving-field");
     let coords = ColorCoords::default();
@@ -348,7 +311,7 @@ fn the_surface_leaves_with_the_field() {
     });
     let surface = |h: &Harness| {
         h.ui()
-            .state::<ColorSurface<(ColorModel, f32)>>(id)
+            .state::<TexelSurface<(ColorModel, f32)>>(id)
             .is_some()
     };
     assert!(surface(&h), "built while the field records");

@@ -2,11 +2,12 @@ use crate::internals::panic_probe;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::{GridDefId, ScrollbarsDefId};
+use crate::primitives::layout::layout_mode::{GridDefId, PlacingId};
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::scene::node::*;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
+use glam::BVec2;
 
 /// Every packed field reads back what it was set to, alone and with every other set, so a bit that
 /// leaks into a neighbor shows.
@@ -91,29 +92,6 @@ fn flag_setters_round_trip_each_field_independently() {
     }
 }
 
-/// A node adopting another's placement takes its Tab-order stop bit and index and its disabled
-/// bit, and none of its other flags.
-#[test]
-fn adopt_placement_carries_the_tab_order() {
-    let from = Widget::leaf()
-        .tab_stop(false)
-        .tab_idx(7)
-        .disabled(true)
-        .sense(Sense::CLICK)
-        .node;
-    let mut to = Widget::leaf().focusable(true).node;
-    to.adopt_placement(from);
-    assert!(!to.flags.is_tab_stop());
-    assert_eq!(to.tab_idx, 7);
-    assert!(to.flags.is_disabled(), "a disabled slot stays disabled");
-    assert!(to.flags.is_focusable(), "its own flags stay");
-    assert_eq!(
-        to.flags.sense(),
-        Sense::NONE,
-        "the source's sense does not travel"
-    );
-}
-
 #[test]
 fn unconfigured_and_explicit_default_values_remain_distinct() {
     let inherited = Widget::leaf();
@@ -147,7 +125,7 @@ fn unconfigured_and_explicit_default_values_remain_distinct() {
     assert_eq!(cols.bounds, BoundsExtras::DEFAULT);
 }
 
-/// `set_mode` refines a node, never re-kinds it: a pending grid or bar overlay takes only its own
+/// `set_mode` refines a node, never re-kinds it: a pending grid or placed widget takes only its own
 /// definition, a resolved mode only a fresh payload of its own kind.
 #[test]
 fn set_mode_refines_a_node_and_never_rekinds_it() {
@@ -160,16 +138,15 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
     grid.set_mode(LayoutMode::Grid(grid_id));
     assert_eq!(grid.mode, NodeMode::Resolved(LayoutMode::Grid(grid_id)));
 
-    let mut bars = Node::new(NodeMode::PendingScrollbars);
-    panic_probe::assert_panics_with(
-        "scrollbar overlay recorded before its definition was installed",
-        || LayoutCore::from_node(&bars),
-    );
-    let bars_id = ScrollbarsDefId::from_idx(7);
-    bars.set_mode(LayoutMode::Scrollbars(bars_id));
+    let mut placed = Node::new(NodeMode::PendingPlacing);
+    panic_probe::assert_panics_with("a placed widget was recorded with no `place_by`", || {
+        LayoutCore::from_node(&placed)
+    });
+    let placing_id = PlacingId::from_idx(3);
+    placed.set_mode(LayoutMode::Placed(placing_id));
     assert_eq!(
-        bars.mode,
-        NodeMode::Resolved(LayoutMode::Scrollbars(bars_id))
+        placed.mode,
+        NodeMode::Resolved(LayoutMode::Placed(placing_id))
     );
 
     let mut refined = Node::new(NodeMode::Resolved(LayoutMode::Scroll(ScrollAxes::VERTICAL)));
@@ -181,8 +158,8 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
     panic_probe::assert_panics_with("ZStack installed on a PendingGrid node", || {
         Node::new(NodeMode::PendingGrid).set_mode(LayoutMode::ZStack);
     });
-    panic_probe::assert_panics_with("installed on a PendingScrollbars node", || {
-        Node::new(NodeMode::PendingScrollbars).set_mode(LayoutMode::Grid(grid_id));
+    panic_probe::assert_panics_with("installed on a PendingPlacing node", || {
+        Node::new(NodeMode::PendingPlacing).set_mode(LayoutMode::Grid(grid_id));
     });
     panic_probe::assert_panics_with("installed on a Resolved(Stack(Y)) node", || {
         Node::new(NodeMode::Resolved(LayoutMode::Stack(Axis::Y)))
@@ -309,4 +286,31 @@ fn themed_bounds_yield_to_authored_ones() {
     });
     panic_probe::assert_panics_with(domain::LENGTH_LANE_RULE, || set().fill_gap(f32::NAN));
     panic_probe::assert_panics_with(domain::LENGTH_LANE_RULE, || set().fill_line_gap(f32::NAN));
+}
+
+/// A viewport that hugs an axis it pans fits its content on that axis alone, by itself and as the
+/// body of a split, whose own size is the frame's.
+#[test]
+fn a_viewport_fits_its_content_where_it_hugs() {
+    let hug = (Sizing::HUG, Sizing::HUG);
+    let cases = [
+        (hug, [true, true]),
+        ((Sizing::HUG, Sizing::FILL), [true, false]),
+        ((Sizing::fixed(10.0), Sizing::HUG), [false, true]),
+        ((Sizing::FILL, Sizing::fixed(10.0)), [false, false]),
+    ];
+    for (size, fits) in cases {
+        let viewport = || Widget::scroll_layers(BVec2::TRUE).size(size);
+        let whole = viewport();
+        let body = viewport().split_body(WidgetId::from_hash("body"));
+        let mut framed = viewport();
+        let _ = framed.split_frame(WidgetId::from_hash("frame"));
+        for widget in [whole, body, framed] {
+            let core = LayoutCore::from_node(&widget.node);
+            let LayoutMode::Scroll(axes) = LayoutMode::from(core.meta) else {
+                panic!("a viewport");
+            };
+            assert_eq!([Axis::X, Axis::Y].map(|axis| axes.contributes(axis)), fits);
+        }
+    }
 }

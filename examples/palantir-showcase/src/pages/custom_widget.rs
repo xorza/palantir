@@ -5,11 +5,11 @@
 //! beside the demo is what shows it reaches no further.
 
 use palantir::glam::Vec2;
-use palantir::widget::{Recorder, Widget, WidgetInput};
+use palantir::widget::{On, Recorder, Widget, WidgetInput};
 use palantir::{
     AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, KeyFilter,
-    LineCap, LineJoin, Panel, PolylineShape, Response, RgbaF32, Sense, Shape, SizeSpec, Sizing,
-    Stroke, Text, ToAction, Track, VAlign, WidgetId, Window, fmt,
+    LineCap, LineJoin, Panel, PointerButton, PolylineShape, Response, RgbaF32, Sense, Shape,
+    SizeSpec, Sizing, Stroke, Text, Track, VAlign, WidgetId, Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -82,14 +82,18 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
                         .id(volume_id())
                         .range(s.lo as i32, s.hi as i32)
                         .step(s.step as i32)
-                        .show(ui, |turn| {
+                        .show(ui)
+                        .on_event(ui, |turn| {
                             Action::knob(move |pages| turn.apply(&mut pages.custom_widget.volume))
                         });
                 });
                 labeled(ui, k, "count", |ui| {
-                    Stepper::new(s.count).range(-10, 10).show(ui, |turn| {
-                        Action::knob(move |pages| turn.apply(&mut pages.custom_widget.count))
-                    });
+                    Stepper::new(s.count)
+                        .range(-10, 10)
+                        .show(ui)
+                        .on_event(ui, |turn| {
+                            Action::knob(move |pages| turn.apply(&mut pages.custom_widget.count))
+                        });
                 });
             });
         });
@@ -127,7 +131,8 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
                 ui.intern("Stepper::new(volume)"),
                 range,
                 step,
-                ui.intern("    .show(ui, Action::Volume);"),
+                ui.intern("    .show(ui)"),
+                ui.intern("    .on_event(ui, Action::Volume);"),
             ];
             for (i, line) in lines.into_iter().enumerate() {
                 Text::new(line)
@@ -178,14 +183,15 @@ fn surface(ui: &mut Ui, k: Kit) {
             "what ↑ ↓ Home End do, ahead of the record",
         ),
         (
+            api!(type On),
+            "a button's click, heard as the stepper's own",
+        ),
+        (
             api!(WidgetId::with as fn(WidgetId, &'static str) -> WidgetId),
             "key child nodes off the parent id",
         ),
         (api!(Window::theme), "the live theme its buttons wear"),
-        (
-            api!(type Response),
-            "what the buttons' clicks and the keys hang on",
-        ),
+        (api!(type Response), "what the app takes the turns from"),
     ];
     Section::new("The authoring surface it uses").show(ui, k, |ui| {
         scaffold::well(ui, k, |ui| {
@@ -318,29 +324,33 @@ impl Stepper {
         self
     }
 
-    /// Record it. `map` makes the app's action of each turn, a button's and a key's alike.
-    fn show<A: 'static>(
-        mut self,
-        ui: &mut palantir::Ui<A>,
-        map: impl ToAction<Turn, A> + Copy,
-    ) -> Response<Turn> {
+    fn show(mut self, ui: &mut Recorder) -> Response<Turn> {
         let keys = self.keys;
-        let response = self
+        let stepper = self
             .widget
             .respond(ui, keys, |keys, (): &mut (), input, ctx| {
                 if let WidgetInput::Key(press) = input {
                     ctx.events.extend(keys.turn(press.key));
                 }
-            })
-            .on_event(ui, map);
-        let id = response.id;
-        let button = |ui: &mut palantir::Ui<A>, name: &str, glyph: Glyph, by: i32| {
-            StepButton {
+            });
+        let id = stepper.id;
+        let button = |ui: &mut Recorder, name: &str, glyph: Glyph, by: i32| {
+            let button = StepButton {
                 id: id.with(name),
                 glyph,
             }
-            .show(ui)
-            .on_click(ui, move |_| map(keys.by(by)));
+            .show(ui);
+            let turn = keys.by(by);
+            stepper.handle(
+                ui,
+                On::Input(button.id),
+                turn,
+                |turn, (): &mut (), input, ctx| {
+                    if let WidgetInput::Click(PointerButton::Left, _) = input {
+                        ctx.events.push(*turn);
+                    }
+                },
+            );
         };
 
         // Straight into the record store — no `String` is built at all.
@@ -357,7 +367,7 @@ impl Stepper {
                 .show(ui);
             button(ui, "plus", Glyph::Plus, keys.step);
         });
-        response
+        stepper
     }
 }
 

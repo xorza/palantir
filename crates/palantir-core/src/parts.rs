@@ -36,8 +36,7 @@ pub use crate::effect::effect_module::EffectModule;
 pub use crate::effect::effect_registry::{
     ChangesSince, EffectChange, EffectRegistry, LoadedModules,
 };
-pub use crate::gpu_paint::gpu_paint_ref::GpuPaintRef;
-pub use crate::gpu_paint::gpu_views::{GpuViews, RecordedView, ViewContent};
+pub use crate::gpu_paint::gpu_views::GpuViews;
 pub use crate::icons::icon_raster_key::IconRasterKey;
 pub use crate::icons::icon_rasterizer::IconRasterizer;
 pub use crate::icons::icon_registry::IconRegistry;
@@ -53,7 +52,6 @@ pub use crate::layout::plane_layout::PlaneLayout;
 pub use crate::layout::text::text_runs::TextRuns;
 pub use crate::primitives::brush::fill_kind::FillKind;
 pub use crate::primitives::brush::gradient::color_ramp::RampColors;
-pub use crate::primitives::color::color_model::HUE_BLOCK;
 pub use crate::primitives::color::rgba_f16::RgbaF16;
 pub use crate::primitives::effect::effect_kind::KindId;
 pub use crate::primitives::geometry::circular_arc::{ArcExtent, CircularArc};
@@ -68,8 +66,6 @@ pub use crate::primitives::identity::icon_ref::IconRef;
 pub use crate::primitives::identity::texture_id::TextureId;
 pub use crate::primitives::identity::widget_id::WidgetIdSet;
 pub use crate::primitives::input::interaction::scroll_delta::page_step;
-pub use crate::primitives::layout::layout_mode::LayoutMode;
-pub use crate::primitives::layout::scroll_axes::ScrollAxes;
 pub use crate::primitives::math::libm_ext::{Libm, LibmVec2};
 pub use crate::primitives::math::num::F32Px;
 pub use crate::primitives::packed::fill_axis::FillAxis;
@@ -82,9 +78,6 @@ pub use crate::primitives::paint::material::lens_optics::{
 pub use crate::primitives::paint::raster_image::RasterOutcome;
 pub use crate::primitives::text::interned_text::InternedText;
 pub use crate::scene::forest::Forest;
-pub use crate::scene::node::Node;
-pub use crate::scene::node::node_mode::NodeMode;
-pub use crate::scene::scrollbars_def::{BarGeometry, PanBand, ScrollBounds, ScrollbarsDef};
 pub use crate::scene::tree::Tree;
 pub use crate::scene::tree::iter::TreeItem;
 pub use crate::scene::tree::node_id::NodeId;
@@ -114,7 +107,6 @@ pub use crate::shape::record_store::recorded_gradient::RecordedGradient;
 pub use crate::shape::record_store::recorded_gradients::GradientId;
 pub use crate::shape::stroke_bounds::{MITER_LIMIT, StrokeJoints, StrokeReach};
 pub use crate::text::font_scan::FontScan;
-pub use crate::text::hard_lines::is_hard_break;
 pub use crate::text::key::TextShapeKey;
 pub use crate::text::raster_edge_max::RasterEdgeMax;
 pub use crate::text::request::TextShapeRequest;
@@ -122,20 +114,16 @@ pub use crate::text::run_placement::RunPlacement;
 pub use crate::text::shaped_ref::ShapedTextRef;
 pub use crate::text::shaped_text::ShapedText;
 pub use crate::text::subpixel_origin::SubpixelOrigin;
-pub use crate::text::text_pos::{TextAffinity, TextPos};
 pub use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, TEXT_SCALE_STEP};
 pub use crate::ui::commands::{Answer, Ask, Command};
 pub use crate::ui::frame_asks::{FrameAsks, RecordWake};
 pub use crate::ui::frame_cause::FrameCause;
 pub use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
 pub use crate::ui::host_facts::HostFacts;
-pub use crate::ui::layout_reads::{PannedContent, RowFit, ScrollHold};
 pub use crate::ui::record_pass::RecordPass;
 pub use crate::ui::resources::{LoadEpochs, UiResources};
 pub use crate::ui::routing::dispatcher::Dispatcher;
-pub use crate::ui::routing::route::{KeyMatch, On};
 pub use crate::ui::window::window_clock::{MAX_ANIMATION_DT, WindowClock};
-pub use crate::widget_core::widget::MaterialBox;
 pub use crate::window::ime_area::ImeArea;
 pub use crate::window::screenshot::{MAX_PENDING_SCREENSHOTS, ScreenshotId, ScreenshotRequest};
 pub use crate::window::window_commands::WindowCommands;
@@ -146,27 +134,12 @@ pub mod antialias {
     pub use crate::primitives::paint::antialias::turned_reach;
 }
 
-pub mod arrow {
-    pub use crate::primitives::geometry::arrow::rotated;
-}
-
 pub mod contract {
     pub use crate::effect::contract::MATERIAL_FLAG;
 }
 
 pub mod corners {
     pub use crate::primitives::geometry::corners::fit;
-}
-
-pub mod domain {
-    pub use crate::primitives::math::domain::{
-        fraction_or, idx, is_approx_zero, length, length_at_least, positive, power_of_two_in,
-        share_of,
-    };
-
-    pub mod f64 {
-        pub use crate::primitives::math::domain::f64::{bounds, positive, range};
-    }
 }
 
 pub mod extent {
@@ -206,7 +179,7 @@ pub mod tracy {
 }
 
 pub mod vec2 {
-    pub use crate::primitives::math::domain::vec2::{band_fraction, fraction_or, offset};
+    pub use crate::primitives::math::domain::vec2::offset;
 }
 
 pub mod wgsl {

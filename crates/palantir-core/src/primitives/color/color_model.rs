@@ -36,8 +36,7 @@ impl ColorModel {
     pub const ALL: [Self; 2] = [Self::Okhsv, Self::Hsv];
 
     /// This model's slice at `hue`, with the per-hue solve done once; see [`HueSlice`].
-    #[doc(hidden)]
-    pub fn slice(self, hue: f32) -> HueSlice {
+    pub(crate) fn slice(self, hue: f32) -> HueSlice {
         match self {
             Self::Okhsv => HueSlice::Okhsv(okhsv::slice(hue)),
             Self::Hsv => HueSlice::Hsv(hue),
@@ -49,13 +48,13 @@ impl ColorModel {
 /// and the Okhsv per-hue gamut solve is costly, so it happens once here. Take one from
 /// [`ColorModel::slice`].
 #[derive(Clone, Copy, Debug)]
-pub enum HueSlice {
+pub(crate) enum HueSlice {
     Okhsv(OkhsvSlice),
     Hsv(f32),
 }
 
 impl HueSlice {
-    pub fn color(self, s: f32, v: f32) -> RgbaF32 {
+    pub(crate) fn color(self, s: f32, v: f32) -> RgbaF32 {
         match self {
             Self::Okhsv(slice) => slice.color(s, v),
             Self::Hsv(hue) => hsv::color(hue, s, v),
@@ -64,7 +63,7 @@ impl HueSlice {
 
     /// This hue at each saturation of `saturations`, at most [`HUE_BLOCK`], which clamp: what every
     /// value of those columns shares, solved once.
-    pub fn block(self, saturations: impl ExactSizeIterator<Item = f32>) -> HueBlock {
+    pub(crate) fn block(self, saturations: impl ExactSizeIterator<Item = f32>) -> HueBlock {
         debug_assert!(
             saturations.len() <= HUE_BLOCK,
             "{} columns in a block",
@@ -78,12 +77,12 @@ impl HueSlice {
 }
 
 /// Columns a `HueBlock` holds: a cache line of 8-bit texels.
-pub const HUE_BLOCK: usize = 16;
+pub(crate) const HUE_BLOCK: usize = 16;
 
 /// Up to [`HUE_BLOCK`] columns of one hue, side by side, answering a row of them at once. Take
 /// one from [`HueSlice::block`].
 #[derive(Clone, Copy, Debug)]
-pub enum HueBlock {
+pub(crate) enum HueBlock {
     Okhsv(OkhsvBlock),
     Hsv(HsvBlock),
 }
@@ -91,7 +90,7 @@ pub enum HueBlock {
 impl HueBlock {
     /// `slice.color(s, v).to_srgba8()` for each column's saturation `s`, into `out`, a texel a
     /// column from the first; `v` clamps to `0..1`.
-    pub fn row(&self, v: f32, out: &mut [SrgbaU8]) {
+    pub(crate) fn row(&self, v: f32, out: &mut [SrgbaU8]) {
         debug_assert!(
             out.len() <= HUE_BLOCK,
             "{} texels in a block's row",

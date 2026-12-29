@@ -73,6 +73,7 @@ fn scroll_viewport_endpoint(ui: &Ui, outer_id: WidgetId) -> Endpoint {
 
 pub(super) fn scroll_content(ui: &Ui, outer_id: WidgetId) -> Size {
     ui.scroll_content(outer_id.with("viewport"))
+        .expect("the scroll is laid out")
 }
 
 pub(super) fn scroll_viewport(ui: &Ui, outer_id: WidgetId) -> Size {

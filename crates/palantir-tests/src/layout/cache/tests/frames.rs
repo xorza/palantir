@@ -591,7 +591,7 @@ fn measure_cache_restores_intrinsics_so_localized_change_skips_sibling_rewalk() 
                         }
                     });
                 // Tiny sibling whose text changes each frame at constant mono width, so layout is stable and `heavy` stays a hit.
-                let label = ui.fmt(format_args!("tick {tick:04}"));
+                let label = ui.intern_fmt(format_args!("tick {tick:04}"));
                 Text::new(label).id_salt("tiny").show(ui);
             });
     }
@@ -647,7 +647,7 @@ fn measure_cache_hit_restores_the_floor_its_parent_reads() {
                                 .text_wrap(TextWrap::WrapWithOverflow)
                                 .show(ui);
                             });
-                        let label = ui.fmt(format_args!("tick {tick}"));
+                        let label = ui.intern_fmt(format_args!("tick {tick}"));
                         Text::new(label).id_salt("label").show(ui);
                     });
             });

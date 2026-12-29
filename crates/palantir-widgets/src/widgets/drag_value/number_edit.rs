@@ -205,7 +205,7 @@ impl<T: Numeric> NumberDrag<T> {
             // move nor commit.
             WidgetInput::Drag(PointerButton::Left, drag) => {
                 let scale = window.arranged_scale();
-                if matches!(state, DragValueState::Idle) && !window.is_disabled(self.id) {
+                if matches!(state, DragValueState::Idle) && !window.response_for(self.id).disabled {
                     *state = DragValueState::Scrubbing(Scrub {
                         gesture: Gesture::from(self.value.bind().stored()),
                         travel: 0.0,
@@ -217,7 +217,7 @@ impl<T: Numeric> NumberDrag<T> {
                     return;
                 };
                 // One that ends on a chip disabled since is dropped.
-                if !window.is_disabled(self.id) {
+                if !window.response_for(self.id).disabled {
                     scrub.follow(drag.travel.x, scale);
                     self.value = scrub.value(self.value, self.rule);
                     scrub.gesture.reach(self.value, ctx.events);

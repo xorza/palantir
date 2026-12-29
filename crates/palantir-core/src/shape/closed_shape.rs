@@ -2,6 +2,7 @@
 //! effect each cover the one way, so each paint draws over every such shape through one impl.
 
 use crate::primitives::effect::effect_kind::ErasedRead;
+use crate::primitives::paint::error::assert_paint;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::material_paint::MaterialPaint;
 use crate::primitives::paint::paint::Paint;
@@ -30,7 +31,7 @@ impl<S: ClosedShape, P: Into<Paint>> DrawWith<P> for S {
     #[track_caller]
     fn prepare(&self, paint: P) -> Paint {
         let paint = paint.into();
-        paint.validate();
+        assert_paint(paint.validate());
         self.check_fill(&paint);
         paint
     }
@@ -51,7 +52,7 @@ impl<S: ClosedShape> DrawWith<MaterialPaint> for S {
 
     #[track_caller]
     fn prepare(&self, paint: MaterialPaint) -> MaterialPaint {
-        paint.validate();
+        assert_paint(paint.validate());
         self.check_fill(&paint.paint);
         paint
     }

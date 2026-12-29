@@ -45,8 +45,7 @@ impl Axis {
             Self::Y => Self::X,
         }
     }
-    #[doc(hidden)]
-    pub const fn main(self, s: Size) -> f32 {
+    pub(crate) const fn main(self, s: Size) -> f32 {
         match self {
             Self::X => s.w,
             Self::Y => s.h,
@@ -58,8 +57,7 @@ impl Axis {
             Self::Y => s.w,
         }
     }
-    #[doc(hidden)]
-    pub const fn main_v(self, v: Vec2) -> f32 {
+    pub(crate) const fn main_v(self, v: Vec2) -> f32 {
         match self {
             Self::X => v.x,
             Self::Y => v.y,
@@ -81,13 +79,6 @@ impl Axis {
     pub(crate) fn spacing(self, s: Spacing) -> f32 {
         self.main(s.sums())
     }
-    #[doc(hidden)]
-    pub const fn compose_sizing(self, main: Sizing, cross: Sizing) -> SizeSpec {
-        match self {
-            Self::X => SizeSpec::new(main, cross),
-            Self::Y => SizeSpec::new(cross, main),
-        }
-    }
     /// Build a `Size` from main- and cross-axis lengths.
     pub(crate) const fn compose_size(self, main: f32, cross: f32) -> Size {
         match self {
@@ -95,27 +86,8 @@ impl Axis {
             Self::Y => Size::new(cross, main),
         }
     }
-    /// A `Spacing` with `main` on main-axis sides and `cross` on cross-axis sides; inverse of
-    /// [`Self::spacing`] (a `Splitter`'s grab bar overhangs along the split axis only).
-    #[doc(hidden)]
-    pub fn compose_spacing(self, main: f32, cross: f32) -> Spacing {
-        match self {
-            Self::X => Spacing::new(main, cross, main, cross),
-            Self::Y => Spacing::new(cross, main, cross, main),
-        }
-    }
-    /// Order a main/cross pair as grid APIs take them, `[rows, cols]`; `Axis::X` distributes along
-    /// columns, so its main list is the column list.
-    #[doc(hidden)]
-    pub const fn rows_cols<T>(self, main: T, cross: T) -> [T; 2] {
-        match self {
-            Self::X => [cross, main],
-            Self::Y => [main, cross],
-        }
-    }
     /// Build a `Vec2` from main- and cross-axis positions.
-    #[doc(hidden)]
-    pub const fn compose_point(self, main: f32, cross: f32) -> Vec2 {
+    pub(crate) const fn compose_point(self, main: f32, cross: f32) -> Vec2 {
         match self {
             Self::X => Vec2::new(main, cross),
             Self::Y => Vec2::new(cross, main),
@@ -139,5 +111,20 @@ pub(crate) struct AxisExtent {
 impl AxisExtent {
     pub(crate) const fn new(start: f32, len: f32) -> Self {
         Self { start, len }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::primitives::layout::axis::Axis;
+    use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+
+    impl Axis {
+        pub(crate) const fn compose_sizing(self, main: Sizing, cross: Sizing) -> SizeSpec {
+            match self {
+                Self::X => SizeSpec::new(main, cross),
+                Self::Y => SizeSpec::new(cross, main),
+            }
+        }
     }
 }

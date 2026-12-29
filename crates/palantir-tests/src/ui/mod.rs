@@ -6,3 +6,5 @@ mod inspected_widget;
 mod resources;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod texel_surface;

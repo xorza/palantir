@@ -5,7 +5,6 @@ use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
@@ -59,15 +58,6 @@ pub struct ExpanderTheme {
 }
 
 impl ExpanderTheme {
-    #[doc(hidden)]
-    pub fn arrow_angle(&self, openness: f32) -> f32 {
-        Lerp::lerp(
-            &self.arrow_closed_angle,
-            &self.arrow_open_angle,
-            openness.clamp(0.0, 1.0),
-        )
-    }
-
     /// A header transparent at rest, picking up a surface fill on hover.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let radius = Corners::all(m.radius.control);

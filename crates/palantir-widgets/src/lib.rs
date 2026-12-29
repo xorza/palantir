@@ -58,6 +58,7 @@ pub use widgets::menu_bar::{MenuBar, MenuBarMenus};
 pub use widgets::modal::Modal;
 pub use widgets::panel::Panel;
 pub use widgets::popup::Popup;
+pub use widgets::popup::menu_landing::MenuLanding;
 pub use widgets::popup::popup_trigger::PopupTrigger;
 pub use widgets::progress_bar::ProgressBar;
 pub use widgets::radio_group::{RadioGroup, RadioLook, RadioOption, RadioOptions};

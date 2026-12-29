@@ -284,13 +284,13 @@ fn an_empty_run_is_answered_at_the_boundary_and_shapes_nothing() {
         // requested height.
         shaper.probe_layout("", params, |probe| {
             assert_eq!(probe.size(), Size::ZERO);
-            let caret = probe.caret_at(0);
+            let caret = probe.caret(TextPos::downstream(0));
             assert_eq!(caret.x, 0.0);
             assert_eq!(caret.y_top, 0.0);
             // `TextShapeKey` quantizes leading to 1/64 px: the band is round(19.2 × 64) / 64.
             assert_eq!(caret.line_height, 19.203125);
             assert_eq!(
-                probe.byte_at(Vec2::new(37.0, 5.0)),
+                probe.hit(Vec2::new(37.0, 5.0)).byte,
                 0,
                 "every point is byte 0"
             );
@@ -512,7 +512,7 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
     let left = shaper.layout(&run(HAlign::Left));
     let block_w = left.size().w;
     assert_eq!(
-        left.caret_at(empty_line_byte).x,
+        left.caret(TextPos::downstream(empty_line_byte)).x,
         0.0,
         "a left-aligned empty line starts at the block's left edge",
     );
@@ -521,7 +521,7 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
 
     let right = shaper.layout(&run(HAlign::Right));
     assert_eq!(
-        right.caret_at(empty_line_byte).x,
+        right.caret(TextPos::downstream(empty_line_byte)).x,
         block_w,
         "a right-aligned empty line puts the caret where the first typed \
          glyph will land",
@@ -529,7 +529,10 @@ fn a_glyphless_line_takes_its_caret_from_the_run_not_the_key() {
     drop(right);
 
     let center = shaper.layout(&run(HAlign::Center));
-    assert_eq!(center.caret_at(empty_line_byte).x, block_w * 0.5);
+    assert_eq!(
+        center.caret(TextPos::downstream(empty_line_byte)).x,
+        block_w * 0.5
+    );
 }
 
 /// A run offered the width it reports keeps its line. Twenty JetBrains Mono cells of 8.4 px are

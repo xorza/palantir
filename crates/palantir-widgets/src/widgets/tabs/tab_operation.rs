@@ -1,8 +1,8 @@
 //! [`TabOperation`]: what a tab strip hands the app.
 
+use crate::widgets::domain;
 use crate::widgets::tabs::reindex;
 use crate::widgets::tabs::tab_move::TabMove;
-use palantir_core::parts::domain;
 use palantir_core::widget::ValueEvent;
 use palantir_core::{WidgetId, Window};
 

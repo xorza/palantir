@@ -1,5 +1,8 @@
 //! [`OverlayScope`] — a dismissible overlay's claim on its layer.
 
+use glam::Vec2;
+
+use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
@@ -8,10 +11,9 @@ use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::ui::overlay_close::OverlayClose;
-use crate::ui::recorder::Recorder;
-use crate::ui::recorder::Recording;
+use crate::ui::recorder::{Recorder, Recording};
 use crate::ui::routing::handler::HandlerCtx;
-use crate::ui::routing::route::On;
+use crate::ui::routing::on::On;
 use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
@@ -38,8 +40,7 @@ impl Barrier {
     /// What a barrier senses: every pointer interaction, so pan, scroll and pinch cannot leak to
     /// the host, but no drag, so a press on it never latches one and is a click however far it
     /// slips, while it lifts over the barrier too.
-    #[doc(hidden)]
-    pub const SENSE: Sense = Sense::ABSORB_POINTER.difference(Sense::DRAG);
+    const SENSE: Sense = Sense::ABSORB_POINTER.difference(Sense::DRAG);
 
     /// What a press on the barrier and Escape do; `None` with no barrier to press.
     const fn click_outside(self) -> Option<ClickOutside> {
@@ -87,21 +88,30 @@ impl OverlayScope {
     /// taken, so a popup under a modal does not dismiss on the same Escape; `FOCUS` stays out so
     /// Tab walks the overlay's own stops.
     ///
-    /// A light-dismiss overlay a modal cancels this pass records collapsed, with no barrier and
-    /// no claim, and closes as [`OverlayClose::Dismissed`].
+    /// A [`Barrier::Root`] root senses as a barrier, on top of what it senses, and as it opens it
+    /// closes the light-dismiss overlays open before it. One of those records collapsed, with no
+    /// barrier and no claim, and closes as [`OverlayClose::Dismissed`].
+    ///
+    /// An overlay asked for [at a point](Anchor::at_point) sits there on its first frame, then where
+    /// that frame landed it: the window shifts an anchored body to fit each frame, so a body that
+    /// grows or shrinks would move under the pointer. Held there, it moves only when it stops fitting
+    /// or is asked elsewhere. Win32's `TrackPopupMenu` places a menu at a point once
+    /// (<https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu>). A rect
+    /// anchor (a list under its button) is placed each frame, flipping to the other side if the body
+    /// outgrows one.
     ///
     /// # Panics
     ///
     /// For a `spec.layer` of [`Layer::Main`], which is no overlay ([`Recorder::layer`]).
     #[track_caller]
-    pub fn claim(ui: &mut Recorder, spec: OverlaySpec, root: &mut Widget) -> Self {
+    pub fn claim(ui: &mut Recorder, mut spec: OverlaySpec, root: &mut Widget) -> Self {
         assert!(spec.layer != Layer::Main, "{}", Layer::MAIN_IS_NO_OVERLAY);
         let owner = root.resolve(ui);
         let shown = Self::was_shown(ui, owner);
         let seen = !ui.recording_inherited().invisible && root.authored().visibility().is_visible();
         let opened = seen && !shown;
         let dismissible = matches!(spec.barrier, Barrier::Surface(_, ClickOutside::Dismiss));
-        let cancelled = dismissible && Self::cancelled(ui, owner);
+        let cancelled = dismissible && Self::is_cancelled(ui, owner);
         if dismissible && seen && shown && !cancelled {
             ui.overlays().note_recorded(owner);
         }
@@ -112,6 +122,17 @@ impl OverlayScope {
                 .input_scope(KeyFilter::ALL.difference(KeyFilter::FOCUS));
             // The claim, which cuts the planes below off.
             root.node.flags.set_blocks_below(true);
+        }
+        if let Barrier::Root(_) = spec.barrier {
+            let sense = root.authored().sense().union(Barrier::SENSE);
+            root.configure().sense(sense);
+            if opened {
+                ui.overlays().arm_cancel(owner);
+            }
+        }
+        if let Some(asked) = spec.anchor {
+            let margin = root.authored().margin().unwrap_or(Spacing::ZERO);
+            spec.anchor = Some(Landing::settle(ui, owner, asked, margin));
         }
         Self {
             owner,
@@ -127,14 +148,14 @@ impl OverlayScope {
     }
 
     /// Whether a modal's cancel closes the light-dismiss overlay `owner` now: it was open before
-    /// this frame, and the modal did not open inside it.
-    #[doc(hidden)]
-    pub fn cancelled(ui: &mut Recorder, owner: WidgetId) -> bool {
+    /// this frame, and the modal did not open inside it. For what is drawn as open beside it, as the
+    /// title of a menu.
+    pub fn is_cancelled(ui: &mut Recorder, owner: WidgetId) -> bool {
         Self::was_shown(ui, owner) && ui.overlays().cancels(owner)
     }
 
-    /// Whether the overlay opens this frame.
-    #[doc(hidden)]
+    /// Whether the overlay opens this frame: it shows now, and did not in the last. For what it does
+    /// once, as the focus it takes.
     pub const fn opened(&self) -> bool {
         self.opened
     }
@@ -188,11 +209,44 @@ impl OverlayScope {
                 _ => {}
             }
         }
-        ui.handle(On::Input(self.owner), self.owner, (), hand_over_close);
+        let owner = ui.response_for(self.owner).making();
         InnerResponse {
-            response: ui.response_for(self.owner).making(),
+            response: owner.handle(ui, On::Input(self.owner), (), hand_over_close),
             inner,
         }
+    }
+}
+
+/// Where an open overlay asked to sit, and where its first frame landed it.
+#[derive(Clone, Copy, Debug)]
+struct Landing {
+    asked: Anchor,
+    landed: Option<Vec2>,
+}
+
+impl Landing {
+    /// The anchor the overlay `id` records at. One at a point is held where it landed
+    /// ([`Anchor::held_at`]); it places the body's `margin` box, so that point is the corner of the
+    /// body's rect grown by it.
+    fn settle(ui: &mut Recorder, id: WidgetId, asked: Anchor, margin: Spacing) -> Anchor {
+        if !asked.is_point() {
+            return asked;
+        }
+        let held = ui
+            .state::<Self>(id)
+            .copied()
+            .filter(|landing| landing.asked == asked);
+        let landed = match held {
+            Some(Self {
+                landed: Some(point),
+                ..
+            }) => Some(point),
+            // The overlay recorded at `asked` last frame, so its rect is where it landed.
+            Some(Self { landed: None, .. }) => ui.rect(id).map(|rect| rect.inflated_by(margin).min),
+            None => None,
+        };
+        ui.set_state(id, Self { asked, landed });
+        landed.map_or(asked, |point| asked.held_at(point))
     }
 }
 

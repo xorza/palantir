@@ -13,15 +13,18 @@ use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
+use crate::scene::node::Node;
 use crate::scene::node::node_mode::NodeMode;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Ident;
 use crate::widget_core::widget::Widget;
-use glam::Vec2;
+use crate::widget_core::widget::suite_internals::id_recipe;
+use glam::{BVec2, Vec2};
 use std::num::NonZeroU16;
 
 /// The `default_*` family fills in only where the caller stayed silent (the trait's half of "explicit wins, the theme fills the rest"). A `#[track_caller]` auto id must not count as set, or `default_id` is unreachable.
@@ -223,11 +226,7 @@ fn constructors_install_layout_modes() {
         assert_eq!(widget.node.mode, NodeMode::Resolved(expected));
     }
     assert_eq!(Widget::grid().node.mode, NodeMode::PendingGrid);
-    assert_eq!(Widget::scrollbars().node.mode, NodeMode::PendingScrollbars);
-    assert_eq!(
-        Widget::scroll(ScrollAxes::VERTICAL).node.mode,
-        NodeMode::Resolved(LayoutMode::Scroll(ScrollAxes::VERTICAL)),
-    );
+    assert_eq!(Widget::placed().node.mode, NodeMode::PendingPlacing);
 }
 
 #[test]
@@ -339,5 +338,240 @@ fn position_validates_its_kind_and_a_grid_span_keeps_its_cell() {
             NonZeroU16::new(3).unwrap(),
             NonZeroU16::new(4).unwrap()
         ),
+    );
+}
+
+/// A split, and which half of its node each setter lands on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Half {
+    Frame,
+    Body,
+    /// The one the caller split, a frame or a body.
+    Split,
+}
+
+/// What a caller sets on a widget goes, exactly, to one node of the two a split leaves: its place
+/// and its size to the frame, what lays out its children to the body, and its input to the one
+/// that keeps its id. Each row's expectation is the bare split with only that field changed, so a
+/// field given to both, to the wrong one or to neither fails. [`Widget::configured_as`] keeps each
+/// under another panel.
+#[test]
+fn a_split_gives_each_setting_to_one_half() {
+    type Row = (&'static str, fn(Widget) -> Widget, Half, fn(&mut Node));
+    let rows: [Row; 25] = [
+        (
+            "size",
+            |w| w.size((120.0, Sizing::HUG)),
+            Half::Frame,
+            |n| n.size = Some((Sizing::fixed(120.0), Sizing::HUG).into()),
+        ),
+        (
+            "min_size",
+            |w| w.min_size(Size::new(10.0, 20.0)),
+            Half::Frame,
+            |n| n.min_size = Some(Size::new(10.0, 20.0)),
+        ),
+        (
+            "max_size",
+            |w| w.max_size(Size::new(300.0, 400.0)),
+            Half::Frame,
+            |n| n.max_size = Some(Size::new(300.0, 400.0)),
+        ),
+        (
+            "padding",
+            |w| w.padding(4.0),
+            Half::Body,
+            |n| n.padding = Some(Spacing::all(4.0)),
+        ),
+        (
+            "margin",
+            |w| w.margin(-2.0),
+            Half::Frame,
+            |n| n.margin = Some(Spacing::all(-2.0)),
+        ),
+        (
+            "position",
+            |w| w.at(Vec2::new(7.0, 9.0)),
+            Half::Frame,
+            |n| n.pos = Vec2::new(7.0, 9.0),
+        ),
+        (
+            "grid_cell",
+            |w| {
+                w.grid_cell(
+                    GridCell::at(1, 2)
+                        .with_span(NonZeroU16::new(2).unwrap(), NonZeroU16::new(3).unwrap()),
+                )
+            },
+            Half::Frame,
+            |n| {
+                n.grid = GridCell::at(1, 2)
+                    .with_span(NonZeroU16::new(2).unwrap(), NonZeroU16::new(3).unwrap());
+            },
+        ),
+        ("gap", |w| w.gap(3.0), Half::Body, |n| n.gaps.set_gap(3.0)),
+        (
+            "line_gap",
+            |w| w.line_gap(5.0),
+            Half::Body,
+            |n| n.gaps.set_line_gap(5.0),
+        ),
+        (
+            "justify",
+            |w| w.justify(Justify::SpaceBetween),
+            Half::Body,
+            |n| n.justify = Some(Justify::SpaceBetween),
+        ),
+        (
+            "align",
+            |w| w.align(Align::CENTER),
+            Half::Frame,
+            |n| n.align = Align::CENTER,
+        ),
+        (
+            "child_align",
+            |w| w.child_align(Align::CENTER),
+            Half::Body,
+            |n| n.child_align = Align::CENTER,
+        ),
+        (
+            "sense",
+            |w| w.sense(Sense::CLICK),
+            Half::Split,
+            |n| n.flags.set_sense(Sense::CLICK),
+        ),
+        (
+            "disabled",
+            |w| w.disabled(true),
+            Half::Split,
+            |n| n.flags.set_disabled(true),
+        ),
+        (
+            "focusable",
+            |w| w.focusable(true),
+            Half::Split,
+            |n| n.flags.set_focusable(true),
+        ),
+        (
+            "tab_stop",
+            |w| w.tab_stop(false),
+            Half::Split,
+            |n| n.flags.set_tab_stop(false),
+        ),
+        (
+            "arrow_focus",
+            |w| w.arrow_focus(Axis::Y),
+            Half::Split,
+            |n| n.flags.set_arrow_focus(Some(Axis::Y)),
+        ),
+        (
+            "tab_idx",
+            |w| w.tab_idx(-3),
+            Half::Split,
+            |n| n.tab_idx = -3,
+        ),
+        (
+            "input_scope",
+            |w| w.input_scope(KeyFilter::ALL),
+            Half::Split,
+            |n| n.flags.set_key_filter(KeyFilter::ALL),
+        ),
+        (
+            "visibility",
+            |w| w.visibility(Visibility::Hidden),
+            Half::Frame,
+            |n| n.visibility = Visibility::Hidden,
+        ),
+        (
+            "collapsed",
+            |w| w.visibility(Visibility::Collapsed),
+            Half::Frame,
+            |n| n.visibility = Visibility::Collapsed,
+        ),
+        (
+            "clip",
+            |w| w.clip(ClipMode::None),
+            Half::Body,
+            |n| n.clip = Some(ClipMode::None),
+        ),
+        (
+            "rounded clip",
+            |w| w.clip(ClipMode::Rounded),
+            Half::Body,
+            |n| n.clip = Some(ClipMode::Rounded),
+        ),
+        // A themed default writes the same field as the setter; one row proves it routes too.
+        (
+            "default_padding",
+            |w| w.default_padding(6.0),
+            Half::Body,
+            |n| n.padding = Some(Spacing::all(6.0)),
+        ),
+        (
+            "transform",
+            |w| w.transform(TranslateScale::from_scale(2.0)),
+            Half::Body,
+            |n| n.transform = TranslateScale::from_scale(2.0),
+        ),
+    ];
+
+    let part_id = WidgetId::from_hash("part");
+    let bare = || Widget::vstack().id(WidgetId::from_hash("own"));
+    // The two nodes of a split of `widget`, and which of them is the caller's.
+    let split = |mut widget: Widget, own: Half| {
+        let own_id = id_recipe(&widget).raw_id(None);
+        let part = match own {
+            Half::Body => widget.split_frame(part_id),
+            _ => widget.split_body(part_id),
+        };
+        assert_eq!(id_recipe(&part).raw_id(None), part_id);
+        assert_eq!(id_recipe(&widget).raw_id(None), own_id);
+        match own {
+            Half::Body => [part.node, widget.node],
+            _ => [widget.node, part.node],
+        }
+    };
+    let as_canvas = |widget: Widget| Widget::canvas().configured_as(widget);
+
+    for own in [Half::Frame, Half::Body] {
+        let [frame, body] = split(bare(), own);
+        assert_eq!(frame, Widget::zstack().node);
+        assert_eq!(body, Widget::vstack().size(SizeSpec::FILL).node);
+        for (setter, apply, half, expect) in rows {
+            let [mut want_frame, mut want_body] = [frame, body];
+            expect(match if half == Half::Split { own } else { half } {
+                Half::Frame => &mut want_frame,
+                _ => &mut want_body,
+            });
+            assert!(
+                want_frame != frame || want_body != body,
+                "`{setter}` row expects the bare split",
+            );
+            let [got_frame, got_body] = split(apply(bare()), own);
+            assert_eq!(got_frame, want_frame, "`{setter}` on the frame");
+            assert_eq!(got_body, want_body, "`{setter}` on the body");
+        }
+    }
+    for (setter, apply, _, expect) in rows {
+        let got = as_canvas(apply(bare()));
+        let mut want = Widget::canvas().node;
+        expect(&mut want);
+        assert_eq!(got.node, want, "`{setter}` under another panel");
+        assert_eq!(id_recipe(&got).raw_id(None), WidgetId::from_hash("own"));
+    }
+}
+
+#[test]
+fn a_viewport_flows_along_one_axis_or_layers() {
+    let mode = |widget: Widget| widget.node.mode;
+    let scroll = |axes| NodeMode::Resolved(LayoutMode::Scroll(axes));
+    assert_eq!(
+        mode(Widget::scroll(Axis::X)),
+        scroll(ScrollAxes::HORIZONTAL)
+    );
+    assert_eq!(mode(Widget::scroll(Axis::Y)), scroll(ScrollAxes::VERTICAL));
+    assert_eq!(
+        mode(Widget::scroll_layers(BVec2::TRUE)),
+        scroll(ScrollAxes::BOTH)
     );
 }

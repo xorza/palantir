@@ -4,6 +4,7 @@ use std::mem;
 
 use glam::Vec2;
 
+use crate::widgets::domain;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor, Toward};
@@ -11,11 +12,11 @@ use crate::widgets::text_edit::field_state::TextEditState;
 use crate::widgets::text_edit::history::EditKind;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout::{LayoutInput, TextLayout};
-use palantir_core::parts::TextPos;
+use palantir_core::widget::domain::is_font_length;
 use palantir_core::widget::{HandlerCtx, WidgetInput};
 use palantir_core::{
-    Align, Caret, Click, EditEnd, GlyphFont, Key, KeyFilter, KeyPress, Modifiers, PointerButton,
-    PointerEvent, Size, Spacing, TextProbe, WidgetId, Window,
+    Align, Caret, Click, EditEnd, GlyphFont, Key, KeyClass, KeyFilter, KeyPress, Modifiers,
+    PointerButton, PointerEvent, Size, Spacing, TextPos, TextProbe, WidgetId, Window,
 };
 
 /// Edits the draft of the field `id` as its input says, over what the field was shown with.
@@ -48,6 +49,25 @@ pub(crate) struct Face {
     pub(crate) padding: Spacing,
     pub(crate) caret_width: f32,
     pub(crate) text_align: Option<Align>,
+}
+
+impl Face {
+    /// This face, or `None` where it is too small to draw: it shapes nothing, and the caret and the
+    /// selection derive from it.
+    ///
+    /// # Panics
+    ///
+    /// Unless the font's size and line height are [lengths](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub(crate) const fn drawn(self) -> Option<Self> {
+        let size = domain::length(self.font.font_size);
+        let line_height = domain::length(self.font.line_height);
+        if is_font_length(size) && is_font_length(line_height) {
+            Some(self)
+        } else {
+            None
+        }
+    }
 }
 
 impl FieldEdit {
@@ -279,7 +299,7 @@ impl FieldEdit {
             let layout = self.laid_out(face, window);
             let view = window
                 .layout_rect(self.id)
-                .map_or(Size::ZERO, |rect| rect.size.deflated_by(layout.padding));
+                .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size);
             state.view.wheel += turned.delta.pan(layout.font.line_height, view);
         }
         if !state.held {
@@ -300,8 +320,13 @@ impl FieldEdit {
                 self.release(state, ctx);
             }
             WidgetInput::Pointer(PointerEvent::Moved(at)) => {
-                let local = window.input().local_point(self.id, at);
-                self.drag_to(face, state, local, ctx);
+                // Of the move, as the pointer may have left the window since.
+                let field = window.response_for(self.id);
+                if let Some(rect) = field.layout_rect {
+                    let corner = field.transform.apply_point(rect.min);
+                    let local = field.transform.inverse_vector(at - corner);
+                    self.drag_to(face, state, local, ctx);
+                }
             }
             WidgetInput::Key(&press) if self.filter.takes(press.class()) => {
                 self.key(face, press, state, ctx);
@@ -324,10 +349,10 @@ impl FieldEdit {
 }
 
 /// Whether `press` types its text. The keys with a meaning of their own in a field answer first.
-/// Command chords type nothing even if the platform reports text, as macOS does for Cmd+A
-/// (`KeyPress::types_text`).
+/// Command chords type nothing even if the platform reports text, as macOS does for Cmd+A.
 pub(super) fn types(press: KeyPress) -> bool {
-    press.types_text()
+    !press.text.is_empty()
+        && matches!(press.class(), KeyClass::Text | KeyClass::Space)
         && !matches!(
             press.key,
             Key::Enter

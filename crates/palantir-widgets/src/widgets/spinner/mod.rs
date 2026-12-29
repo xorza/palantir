@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use palantir_core::parts::domain;
+use crate::widgets::domain;
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
@@ -53,8 +53,7 @@ impl<'a> Spinner<'a> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub const fn color(mut self, color: RgbaF32) -> Self {
-        color.validate();
-        self.color = Some(color);
+        self.color = Some(domain::color(color));
         self
     }
 
@@ -81,14 +80,14 @@ impl<'a> Spinner<'a> {
         let diameter =
             domain::length_at_least(fixed.map_or(theme.diameter, Vec2::min_element), 1.0);
         let extent = fixed.unwrap_or_else(|| Vec2::splat(diameter));
-        let width = self
-            .width
-            .unwrap_or_else(|| (diameter * theme.width_ratio).max(theme.min_stroke_width));
-        let stroke = Stroke::new(self.color.unwrap_or(theme.color), width)
+        // The arc draws in a closure, where a panic loses the caller's line.
+        let width = domain::length(
+            self.width
+                .unwrap_or_else(|| (diameter * theme.width_ratio).max(theme.min_stroke_width)),
+        );
+        let stroke = Stroke::new(domain::color(self.color.unwrap_or(theme.color)), width)
             .with_ramp(comet())
             .with_cap(LineCap::Round);
-        // The arc draws in a closure, where a panic loses the caller's line.
-        stroke.validate();
         let sweep = theme.sweep;
         let period = theme.period;
         self.widget

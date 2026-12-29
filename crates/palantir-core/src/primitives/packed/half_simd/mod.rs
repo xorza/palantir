@@ -10,8 +10,8 @@
 //!
 //! - **A lane holds ±65504, and nothing packs past it.** A value someone authors is refused where
 //!   it enters unless it rounds to a finite f16 ([`domain::is_lane`]): [`domain::lane`] on top
-//!   of its own kind, [`domain::length_lane`], `RgbaF32::validate`, `Spacing`'s constructors and
-//!   `Corners::validate`. The rule is the rounding, not `<= 65504`, so a check of a packed lane
+//!   of its own kind, [`domain::length_lane`], `RgbaF32::assert_valid`, `Spacing`'s constructors and
+//!   `Corners::assert_valid`. The rule is the rounding, not `<= 65504`, so a check of a packed lane
 //!   agrees with one of the f32 before it. A value the crate derives from valid ones (a tween's
 //!   overshoot, a sum, a scale to physical px) saturates where it packs
 //!   ([`F16x4::from_lanes_saturating`], [`F16x4::scaled_saturating`]), which moves only a length

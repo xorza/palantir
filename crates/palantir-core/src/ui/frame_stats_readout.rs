@@ -25,7 +25,7 @@ use crate::ui::recorder::Recorder;
 use crate::ui::recorder::Recording;
 
 /// The GPU-time segment: empty until timestamp readback yields a value. A `Display` shim so the
-/// readout reaches the arena through one [`Recorder::fmt`], allocation-free per pass.
+/// readout reaches the arena through one [`Recorder::intern_fmt`], allocation-free per pass.
 #[derive(Debug)]
 struct GpuSegment(Option<Duration>);
 
@@ -49,7 +49,7 @@ pub(crate) fn record(ui: &mut Recorder) {
     let gpu = GpuSegment(gpu);
     // `settle/frame` reads as a ratio across a gesture: a double-recording drag advances both
     // halves, one that stops advances only the right.
-    let label = ui.fmt(format_args!(
+    let label = ui.intern_fmt(format_args!(
         "f {render_frame_idx} · {fps:>4.0} fps · settle {settle_frames}/{record_frame_idx}{gpu}"
     ));
     let style = TextStyle {

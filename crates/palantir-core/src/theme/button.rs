@@ -156,8 +156,7 @@ impl ButtonTheme {
     /// The resting or the selected pack, then its state: `active` = pressed. Disabled wins over
     /// hover and press, pressed over hover.
     #[inline(always)]
-    #[doc(hidden)]
-    pub const fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
+    pub(crate) const fn look(&self, response: &Response, selection: Selection) -> &WidgetLook {
         selection
             .pack(&self.unselected, &self.selected)
             .pick(response, Engagement::Pressed)

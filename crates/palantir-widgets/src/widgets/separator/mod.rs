@@ -1,6 +1,6 @@
 //! The thin divider rule, on either axis.
 
-use palantir_core::parts::domain;
+use crate::widgets::domain;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
     Align, Axis, Chrome, Configure, HAlign, Response, RgbaF32, SeparatorTheme, SizeSpec, Sizing,
@@ -61,8 +61,7 @@ impl<'a> Separator<'a> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub const fn color(mut self, color: RgbaF32) -> Self {
-        color.validate();
-        self.color = Some(color);
+        self.color = Some(domain::color(color));
         self
     }
 

@@ -68,7 +68,7 @@ fn the_alpha_texture_is_the_color_at_every_alpha() {
     let color = RgbaF32::hex(0x4cd3ff);
     let want = color.to_srgba8();
     let mut image = Image::blank(UVec2::new(4, 2));
-    AlphaBar::fill(color, &mut image);
+    AlphaBar::fill(&color, &mut image);
     let texels = image.texels();
     for texel in texels {
         assert_eq!(
@@ -85,7 +85,7 @@ fn the_alpha_texture_is_the_color_at_every_alpha() {
 fn every_row_of_a_bar_is_the_first_row() {
     let size = UVec2::new(6, 3);
     let mut image = Image::blank(size);
-    HueBar::fill(ColorModel::Okhsv, &mut image);
+    HueBar::fill(&ColorModel::Okhsv, &mut image);
     let texels = image.texels();
     let row = size.x as usize;
     assert_eq!(texels.len(), row * size.y as usize);
@@ -99,11 +99,13 @@ fn the_hue_texture_follows_the_model() {
     for model in ColorModel::ALL {
         let size = UVec2::new(8, 1);
         let mut image = Image::blank(size);
-        HueBar::fill(model, &mut image);
+        HueBar::fill(&model, &mut image);
         let texels = image.texels();
         for col in 0..size.x {
             let hue = (col as f32 + 0.5) / size.x as f32;
-            let want = model.slice(hue).color(1.0, 1.0).to_srgba8();
+            let want = ColorCoords::new(model, hue, 1.0, 1.0)
+                .to_color()
+                .to_srgba8();
             assert_eq!(texels[col as usize], want, "{model:?} at hue {hue}");
         }
     }
@@ -176,7 +178,7 @@ fn page_and_arrow_keys_step_the_alpha_bar() {
 /// The bar's texture and backdrop image live on its own id and leave with it.
 #[test]
 fn the_surface_leaves_with_the_bar() {
-    use crate::widgets::color_surface::ColorSurface;
+    use palantir_core::widget::TexelSurface;
 
     let id = WidgetId::from_hash("leaving-bar");
     let coords = ColorCoords::default();
@@ -184,7 +186,7 @@ fn the_surface_leaves_with_the_bar() {
     h.frame(|ui| {
         ColorStrip::hue(coords).id(id).show(ui);
     });
-    let surface = |h: &Harness| h.ui().state::<ColorSurface<ColorModel>>(id).is_some();
+    let surface = |h: &Harness| h.ui().state::<TexelSurface<ColorModel>>(id).is_some();
     assert!(surface(&h), "built while the bar records");
     h.frame(|_| {});
     assert!(!surface(&h), "swept with the bar");

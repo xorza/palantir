@@ -4,21 +4,22 @@
 use std::convert::Infallible;
 use std::rc::Rc;
 
+use crate::widgets::arrow;
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
-use palantir_core::parts::On;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, Recorder, Selection, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    ButtonTheme, ComboBoxTheme, Configure, Justify, Key, KeyFilter, LineCap, LineJoin, MenuLanding,
-    MenuTheme, PointerButton, Response, Sense, Shape, Shortcut, ShortcutMods, Sizing, Stroke,
-    TextInput, UiCommands, VAlign, WidgetId, Window,
+    ButtonTheme, ComboBoxTheme, Configure, Justify, Key, KeyFilter, LineCap, LineJoin, MenuTheme,
+    PointerButton, Response, Sense, Shape, Shortcut, ShortcutMods, Sizing, Stroke, TextInput,
+    UiCommands, VAlign, WidgetId, Window,
 };
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
@@ -132,7 +133,7 @@ where
         let landing = shown.map_or(MenuLanding::First, |pick| {
             MenuLanding::Row(option_id(list, pick))
         });
-        ui.handle(On::Input(id), id, (), open_by_key);
+        response.handle(ui, On::Input(id), id, open_by_key);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = Rc::clone(ui.theme());
@@ -162,7 +163,7 @@ where
                 .id(id.with("arrow"))
                 .size(geometry.arrow_size);
             arrow.record(ui, None, |ui| {
-                let points = geometry.chevron_points();
+                let points = arrow::points(geometry.arrow_size);
                 ui.add_shape(
                     Shape::polyline(&points),
                     Stroke::new(arrow_color, geometry.arrow_width)
@@ -183,6 +184,7 @@ where
             .layout_rect
             .map_or(0.0, |rect| rect.size.w * response.transform.scale())
             .min(ui.display().logical_rect().size.w);
+        let combo = response.making();
         Menu::below(&response)
             .id(list)
             .style(self.menu_style)
@@ -201,7 +203,7 @@ where
                             let row = option_id(list, idx);
                             let selected = shown == Some(idx);
                             if !selected {
-                                ui.handle(On::Input(row), id, option, pick_on_click);
+                                combo.handle(ui, On::Input(row), option, pick_on_click);
                             }
                             MenuItem::new(label)
                                 .id(row)
@@ -212,7 +214,7 @@ where
                     });
             });
 
-        response.making()
+        combo
     }
 }
 
@@ -228,9 +230,9 @@ fn pick_on_click<T: Clone>(
     }
 }
 
-/// Opens the list on the key of a closed combo box, each on its row.
+/// Opens the list of the combo box `id` on the key of a closed one, each on its row.
 fn open_by_key(
-    (): &mut (),
+    id: &mut WidgetId,
     row: &mut TriggerRow,
     input: WidgetInput<'_>,
     ctx: &mut HandlerCtx<'_, Infallible>,
@@ -251,7 +253,7 @@ fn open_by_key(
         return;
     };
     if !row.is_shown(TriggerOwner::ComboBox) {
-        ctx.commands.acted_by_key();
+        ctx.commands.focus(*id);
         row.put(TriggerOwner::ComboBox, Opening::Below, landing);
     }
 }

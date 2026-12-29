@@ -3,6 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::internals::given::Given;
+use crate::widgets::axis;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::edit::Edit::{Changed, Committed};
@@ -11,8 +12,8 @@ use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::splitter::{Seam, SeamFloors, Splitter};
 use palantir_core::{
-    Axis, ColorScheme, Configure, ContentHash, CursorIcon, InputEvent, Key, Layer, Modifiers,
-    PointerButton, Sizing, SplitterTheme, Theme, TranslateScale, WidgetId,
+    Axis, ColorScheme, Configure, CursorIcon, InputEvent, Key, Layer, Modifiers, PointerButton,
+    Sizing, SplitterTheme, Theme, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -180,7 +181,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         (Axis::Y, SplitHalf::Second, 0.55),
     ] {
         let label = format!("{axis:?} {rigid_half:?}");
-        let along = |main: f32| axis.compose_point(main, 50.0);
+        let along = |main: f32| axis::compose_point(axis, main, 50.0);
         let extent = |main: Sizing, cross: Sizing| match axis {
             Axis::X => (main, cross),
             Axis::Y => (cross, main),
@@ -213,7 +214,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         };
         h.hover(along(past));
         assert_eq!(frame(&mut h, &mut size), [Changed(ratio(want))], "{label}");
-        let main_of = |id: WidgetId| axis.main(h.layout_rect(id).unwrap().size);
+        let main_of = |id: WidgetId| axis::main(axis, h.layout_rect(id).unwrap().size);
         let shrinking = match rigid_half {
             SplitHalf::First => "first",
             SplitHalf::Second => "second",
@@ -222,7 +223,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         assert_eq!(main_of(split_id().with("rigid")), 180.0, "{label}");
         let divider = h.rect(split_id().with("divider")).unwrap();
         assert_eq!(
-            axis.main_v(divider.center()),
+            axis::main_v(axis, divider.center()),
             want * 400.0 + 0.5,
             "{label}: the divider stands on the pane's edge"
         );
@@ -676,7 +677,7 @@ fn a_gesture_back_to_its_start_commits_nothing() {
 /// splitter shows and keeps that one's size.
 #[test]
 fn a_drag_ends_with_the_split_it_began_on() {
-    let named = |name: u8| move |size| floored_row(size).split_key(ContentHash::of(name));
+    let named = |name: u8| move |size| floored_row(size).split_key(WidgetId::from_hash(name));
     let mut h = Harness::acting(SURFACE);
     let mut size = SplitSize::HALF;
     frame_of(&mut h, &mut size, named(1));

@@ -73,10 +73,13 @@ impl ImagePaint {
 
     /// Repeat the image from the rect's top left, one repeat `size` logical px whatever the rect's
     /// own size, which only the frame's layout knows.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless each axis of `size` is [positive](crate::widget::domain::is_positive).
     #[track_caller]
-    #[doc(hidden)]
-    pub const fn tile_of(mut self, size: Vec2) -> Self {
-        self.placement = ImagePlacement::TileOf {
+    pub const fn tile_size(mut self, size: Vec2) -> Self {
+        self.placement = ImagePlacement::TileSize {
             size: Vec2::new(domain::positive(size.x), domain::positive(size.y)),
         };
         self
@@ -108,7 +111,7 @@ impl ImagePaint {
     /// Panics unless `tint` is a [color](crate::widget::domain::is_color).
     #[track_caller]
     pub const fn tint(mut self, tint: RgbaF32) -> Self {
-        tint.validate();
+        tint.assert_valid();
         self.tint = tint;
         self
     }

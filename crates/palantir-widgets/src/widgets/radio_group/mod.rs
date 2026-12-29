@@ -7,17 +7,18 @@ mod segment_track;
 use std::convert::Infallible;
 use std::rc::Rc;
 
+use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
+use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
-use palantir_core::parts::{LayoutMode, NodeMode, On, domain};
-use palantir_core::widget::{HandlerCtx, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, RadioTheme, Recording, Rect,
-    Response, SegmentedTheme, Shape, Shortcut, TextInput, Track, WidgetId,
+    Response, SegmentedTheme, Shape, Shortcut, TextInput, Track, WidgetId, Window,
 };
 
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
@@ -117,23 +118,34 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
     ) -> Response<Edit<T>> {
         let response = self.widget.response(ui.recorder());
         let id = response.id;
-        ui.recorder().handle(On::Input(id), id, id, walk_by_key);
+        response.handle(ui.recorder(), On::Input(id), (), walk_by_key);
+        let group = response.making();
         // An `Rc` bump, so the slots outlive the `&mut Recorder` the record takes.
         let theme = Rc::clone(ui.recorder().theme());
         let Self {
-            mut widget,
+            widget,
             axis,
             selected,
             look,
         } = self;
+        let entry = ui
+            .recorder()
+            .tracked(id, |&id, window| GroupMemory::entry_of(id, window));
+        let headed = match look {
+            RadioLook::Pip(_) => Headed::default(),
+            RadioLook::Segment(_) => ui
+                .recorder()
+                .tracked(id, |&id, window| Headed::of(id, window)),
+        };
         ui.with_state::<GroupMemory, _>(id, |ui, memory| match look {
             RadioLook::Pip(slot) => {
-                widget.node.mode = NodeMode::Resolved(LayoutMode::Stack(axis));
                 let run = OptionsRun {
-                    group: id,
+                    group,
                     selected,
                     look: OptionLook::Pip(slot.unwrap_or(&theme.radio)),
+                    entry,
                 };
+                let widget = Widget::stack(axis).configured_as(widget);
                 widget.record(ui, None, |ui| run.record(ui, memory, body));
             }
             RadioLook::Segment(slot) => {
@@ -142,36 +154,39 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
                     ui,
                     widget,
                     memory,
+                    headed,
                     |ui, memory, pill_at| {
                         OptionsRun {
-                            group: id,
+                            group,
                             selected,
                             look: OptionLook::Segment {
                                 slot,
                                 pill_at,
                                 axis,
                             },
+                            entry,
                         }
                         .record(ui, memory, body);
                     },
                 );
             }
         });
-        response.making()
+        group
     }
 }
 
 /// One record of a group's options: the group, the value it shows and the look they take.
 #[derive(Debug)]
 struct OptionsRun<'r, T> {
-    group: WidgetId,
+    group: Response<Edit<T>>,
     selected: &'r T,
     look: OptionLook<'r>,
+    /// The Tab stop, while the checked option is none ([`GroupMemory::entry`]).
+    entry: Option<u32>,
 }
 
 impl<T> OptionsRun<'_, T> {
-    /// Records the options `body` records against last frame's `memory` and refills it with this
-    /// frame's.
+    /// Records the options `body` records and fills `memory` with them.
     fn record<U: Recording>(
         self,
         ui: &mut U,
@@ -182,24 +197,19 @@ impl<T> OptionsRun<'_, T> {
             group,
             selected,
             look,
+            entry,
         } = self;
-        let entry = memory.entry();
-        memory.skipped.clear();
+        memory.options.clear();
         let mut options = RadioOptions {
             selected,
             group,
             look,
             entry,
             checked: None,
-            skipped: &mut memory.skipped,
+            options: &mut memory.options,
         };
         body(ui, &mut options);
-        let checked = options.checked;
-        memory.checked = checked;
-        // The Tab stop is known only once the body has recorded its options.
-        if memory.entry() != entry {
-            ui.recorder().request_relayout();
-        }
+        memory.checked = options.checked;
     }
 }
 
@@ -210,10 +220,10 @@ impl<T> Configure for RadioGroup<'_, T> {
     }
 }
 
-/// An arrow, Home or End moves the focus to an option of `group` and clicks it, as a browser clicks
+/// An arrow, Home or End moves the focus to an option of the group and clicks it, as a browser clicks
 /// the radio an arrow lands on, so a pick has one way in.
 fn walk_by_key(
-    group: &mut WidgetId,
+    (): &mut (),
     memory: &mut GroupMemory,
     input: WidgetInput<'_>,
     ctx: &mut HandlerCtx<'_, Infallible>,
@@ -224,11 +234,13 @@ fn walk_by_key(
     if !Shortcut::key(press.key).matches(press) {
         return;
     }
-    let focused = (0..memory.skipped.len())
-        .find(|&idx| ctx.window.is_focus_within(option_id(*group, idx as u32)));
-    if let Some(target) = focused.and_then(|at| memory.reached_by(press.key, at)) {
-        let option = option_id(*group, target);
-        ctx.commands.focus_by_key(option);
+    let focused = memory
+        .options
+        .iter()
+        .position(|&option| ctx.window.is_focus_within(option));
+    if let Some(target) = focused.and_then(|at| memory.reached_by(ctx.window, press.key, at)) {
+        let option = memory.options[target];
+        ctx.commands.focus(option);
         ctx.commands.click(option);
     }
 }
@@ -261,17 +273,39 @@ pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
     group.with(("option", idx))
 }
 
-/// What a group keeps from its last frame: which of the options its body recorded no key reaches,
-/// disabled or hidden by themselves or by a scope around them, in record order, and the one that
-/// showed checked. An arrow steps among last frame's options. The mask is cleared and filled each
-/// frame, so it allocates only when the group grows.
+/// What a group keeps from its last frame: the options its body recorded, in record order, and the
+/// one that showed checked. An arrow steps among last frame's options. The list is cleared and
+/// filled each frame, so it allocates only when the group grows.
 #[derive(Debug, Default)]
 struct GroupMemory {
-    skipped: Vec<bool>,
+    options: Vec<WidgetId>,
     checked: Option<u32>,
     pill: PillMemory,
     /// A segment track's grid tracks, one per option, refilled each frame.
     tracks: Vec<Track>,
+}
+
+/// What a segment track draws of its group's options: the one its pill heads for, and their count.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Headed {
+    checked: Option<u32>,
+    count: usize,
+}
+
+impl Headed {
+    fn of(group: WidgetId, window: &Window) -> Self {
+        window
+            .state::<GroupMemory>(group)
+            .map_or_else(Self::default, |memory| Self {
+                checked: memory.checked,
+                count: memory.options.len(),
+            })
+    }
+}
+
+/// Whether a key reaches `option`, disabled or hidden neither by itself nor by a scope around it.
+fn is_reached(window: &Window, option: WidgetId) -> bool {
+    window.is_shown(option) && !window.response_for(option).disabled
 }
 
 /// What a segment track's pill keeps between frames: the segment it last headed for, and how
@@ -287,12 +321,12 @@ impl GroupMemory {
     /// first for Home, the next for Right or Down, the previous for Left or Up, wrapping, as APG's
     /// radio group skips a disabled radio. `None` for another key, or where an arrow reaches no
     /// other option.
-    fn reached_by(&self, key: Key, focused: usize) -> Option<u32> {
-        let count = self.skipped.len();
-        let reached = |idx: &usize| !self.skipped[*idx];
+    fn reached_by(&self, window: &Window, key: Key, focused: usize) -> Option<usize> {
+        let count = self.options.len();
+        let reached = |idx: &usize| is_reached(window, self.options[*idx]);
         let step = match key {
-            Key::End => return (0..count).rfind(reached).map(|idx| idx as u32),
-            Key::Home => return (0..count).find(reached).map(|idx| idx as u32),
+            Key::End => return (0..count).rfind(reached),
+            Key::Home => return (0..count).find(reached),
             Key::ArrowRight | Key::ArrowDown => 1,
             Key::ArrowLeft | Key::ArrowUp => count - 1,
             _ => return None,
@@ -300,17 +334,20 @@ impl GroupMemory {
         (1..count)
             .map(|hop| (focused + hop * step) % count)
             .find(reached)
-            .map(|idx| idx as u32)
+    }
+
+    fn entry_of(group: WidgetId, window: &Window) -> Option<u32> {
+        window.state::<Self>(group)?.entry(window)
     }
 
     /// The Tab stop while no reachable option is checked: the first reachable one.
-    fn entry(&self) -> Option<u32> {
+    fn entry(&self, window: &Window) -> Option<u32> {
         match self.checked {
-            Some(checked) if !self.skipped[checked as usize] => None,
+            Some(checked) if is_reached(window, self.options[checked as usize]) => None,
             _ => self
-                .skipped
+                .options
                 .iter()
-                .position(|&skipped| !skipped)
+                .position(|&option| is_reached(window, option))
                 .map(|idx| idx as u32),
         }
     }
@@ -332,13 +369,13 @@ enum OptionLook<'s> {
 #[derive(Debug)]
 pub struct RadioOptions<'g, T> {
     selected: &'g T,
-    group: WidgetId,
+    group: Response<Edit<T>>,
     look: OptionLook<'g>,
     /// The Tab stop while last frame checked no reachable option ([`GroupMemory::entry`]).
     entry: Option<u32>,
     checked: Option<u32>,
-    /// Whether no key reaches each recorded option ([`GroupMemory`]), in record order.
-    skipped: &'g mut Vec<bool>,
+    /// Those recorded so far ([`GroupMemory`]).
+    options: &'g mut Vec<WidgetId>,
 }
 
 impl<'g, T> RadioOptions<'g, T> {
@@ -356,7 +393,7 @@ impl<'g, T> RadioOptions<'g, T> {
                 axis,
             } => {
                 let idx =
-                    u32::try_from(self.skipped.len()).expect("a group holds under 2^32 options");
+                    u32::try_from(self.options.len()).expect("a group holds under 2^32 options");
                 let place = SegmentPlace { axis, idx, pill_at };
                 OptionWidget::Segment(SegmentOption::new(slot, place))
             }
@@ -371,7 +408,7 @@ impl<'g, T> RadioOptions<'g, T> {
 }
 
 /// One option of a [`RadioGroup`], from [`RadioOptions::option`]. Its id is the group's with its
-/// index, so it takes none of its own.
+/// index, unless its `Configure` sets another.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct RadioOption<'o, 'g, T> {
@@ -388,6 +425,15 @@ enum OptionWidget<'o> {
         slot: &'o RadioTheme,
     },
     Segment(SegmentOption<'o>),
+}
+
+impl OptionWidget<'_> {
+    const fn node(&mut self) -> &mut Widget {
+        match self {
+            Self::Pip { row, .. } => &mut row.widget,
+            Self::Segment(segment) => &mut segment.widget,
+        }
+    }
 }
 
 impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
@@ -409,10 +455,6 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
 
     /// Records the option, with its [icon](Self::icon) before the label. An option latches: a click
     /// on the checked one changes nothing. A pick is the [group](RadioGroup::show)'s to tell.
-    ///
-    /// # Panics
-    ///
-    /// When the caller set the option's id, which its group sets.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
         let icon = self.icon.map(glyph::icon);
@@ -427,8 +469,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     ///
     /// # Panics
     ///
-    /// When the caller set the option's id, which its group sets, or an [icon](Self::icon), as
-    /// an option paints one glyph.
+    /// When the caller set an [icon](Self::icon), as an option paints one glyph.
     #[track_caller]
     pub fn show_with(self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response {
         assert!(
@@ -439,31 +480,25 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     }
 
     #[track_caller]
-    fn record(mut self, ui: &mut Recorder, glyph: Option<impl GlyphPaint>) -> Response {
-        let node = self.configure();
-        let auto_id = node.has_auto_id();
-        let own = node.authored();
-        let inherited = ui.recording_inherited();
-        let skipped = own.disabled()
-            || !own.visibility().is_visible()
-            || inherited.disabled
-            || inherited.invisible;
-        assert!(auto_id, "a radio option takes its id from its group");
+    fn record(self, ui: &mut Recorder, glyph: Option<impl GlyphPaint>) -> Response {
         let Self {
             options,
             value,
-            widget,
+            mut widget,
             icon: _,
         } = self;
-        let idx = u32::try_from(options.skipped.len()).expect("a group holds under 2^32 options");
-        options.skipped.push(skipped);
-        let id = option_id(options.group, idx);
+        let idx = u32::try_from(options.options.len()).expect("a group holds under 2^32 options");
+        let node = widget.node();
+        node.configure()
+            .default_id(option_id(options.group.id, idx));
+        let id = node.resolve(ui);
+        options.options.push(id);
         let checked = *options.selected == value;
-        let tab_stop = (checked && !skipped) || options.entry == Some(idx);
+        node.configure()
+            .tab_stop(checked || options.entry == Some(idx));
         let shown = match widget {
-            OptionWidget::Pip { mut row, slot } => {
-                row.widget.configure().id(id).tab_stop(tab_stop);
-                let pip = slot.toggle.box_side();
+            OptionWidget::Pip { row, slot } => {
+                let pip = toggle_row::box_side(&slot.toggle);
                 let face = ToggleFace {
                     pill: Some(pip * 0.5),
                     ..ToggleFace::square(&slot.toggle)
@@ -481,17 +516,11 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
                     }
                 })
             }
-            OptionWidget::Segment(mut segment) => {
-                segment.widget.configure().id(id).tab_stop(tab_stop);
-                segment.show(ui, checked, glyph)
-            }
+            OptionWidget::Segment(segment) => segment.show(ui, checked, glyph),
         };
-        ui.handle(
-            On::Input(id),
-            options.group,
-            Pick { idx, value },
-            Pick::update,
-        );
+        options
+            .group
+            .handle(ui, On::Input(id), Pick { idx, value }, Pick::update);
         if checked {
             options.checked = Some(idx);
         }
@@ -502,10 +531,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
 impl<T> Configure for RadioOption<'_, '_, T> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
-        match &mut self.widget {
-            OptionWidget::Pip { row, .. } => row.widget.configure(),
-            OptionWidget::Segment(segment) => segment.widget.configure(),
-        }
+        self.widget.node()
     }
 }
 

@@ -1,7 +1,7 @@
 //! What is known about an editor's text box before the shape probe runs.
 
-use palantir_core::parts::extent;
-use palantir_core::{Align, GlyphFont, HAlign, Size, Spacing, TextRun, TextWrap, VAlign};
+use glam::Vec2;
+use palantir_core::{Align, GlyphFont, HAlign, Rect, Size, Spacing, TextRun, TextWrap, VAlign};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LayoutInput {
@@ -30,8 +30,9 @@ pub(super) struct TextLayout {
 }
 
 impl TextLayout {
-    /// The box the block aligns by: floored at one line ([`extent::block_height`]), so an empty
-    /// field is as high as its first character, as Flutter's `RenderEditable` floors at
+    /// The box the block aligns by: floored at one line, as
+    /// [`TextStyle::block_height`](palantir_core::TextStyle::block_height) measures it, so an
+    /// empty field is as high as its first character, as Flutter's `RenderEditable` floors at
     /// `preferredLineHeight`; widened by [`Self::caret_reserve`], [`Self::caret_lead`] of it
     /// before the glyphs.
     ///
@@ -42,9 +43,7 @@ impl TextLayout {
     pub(super) fn block_size(&self, display: Size) -> Size {
         Size::new(
             display.w + self.caret_reserve(),
-            display
-                .h
-                .max(extent::block_height(self.font.line_height, 1)),
+            display.h.max(self.font.line_height.ceil()),
         )
     }
 
@@ -79,7 +78,12 @@ impl TextLayout {
         let caret_room = caret_room(input.caret_width);
         // Each inset clamps at zero, or an over-constrained field has a negative wrap width.
         let wrap_width = input.size.filter(|_| input.multiline).map(|size| {
-            let inner = size.deflated_by(input.padding);
+            let inner = Rect {
+                min: Vec2::ZERO,
+                size,
+            }
+            .deflated_by(input.padding)
+            .size;
             (inner.w - caret_reserve(caret_room)).max(0.0)
         });
         let text_align = input.text_align.unwrap_or(if input.multiline {

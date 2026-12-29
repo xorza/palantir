@@ -5,8 +5,10 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::widgets::domain;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::tabs::tab_carry::{self, TabCarry};
@@ -15,15 +17,15 @@ use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_move::TabMove;
 use crate::widgets::tabs::tab_operation::TabOperation;
-use palantir_core::parts::{On, RowFit, domain};
+use palantir_core::widget::domain::EPS;
 use palantir_core::widget::{
-    ConfigureDefaults, HandlerCtx, Recorder, Selection, Widget, WidgetInput,
+    ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
     Align, Chrome, ClipMode, CloseShown, Configure, Engagement, Key, KeyFilter, KeyPress, Layer,
-    LineCap, MenuLanding, MenuTheme, PointerButton, Recording, Rect, Response, RgbaF32, Sense,
-    Shape, Shortcut, ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TabsTheme, TextStyle,
-    VAlign, WidgetId, Window,
+    LineCap, MenuTheme, PointerButton, Recording, Rect, Response, RgbaF32, Sense, Shape, Shortcut,
+    ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TabsTheme, TextStyle, VAlign, WidgetId,
+    Window,
 };
 
 /// What a strip does with more chips than fit.
@@ -166,22 +168,14 @@ impl<'a> TabStrip<'a> {
     /// targets meanwhile. `None` for a dock's strip, as the dock carries its tabs itself.
     pub fn dragging(window: &Window, strip: WidgetId) -> Option<TabKey> {
         let carried = window.state::<StripState>(strip)?.carry.carried();
-        carried.filter(|&key| !window.is_disabled(Self::chip_id(strip, key)))
+        carried.filter(|&key| !window.response_for(Self::chip_id(strip, key)).disabled)
     }
 
     /// Where the chip keyed `key` would be uncut: its arranged rect under its transform, so a chip
     /// the band pans out of sight keeps its whole extent.
     fn chip_extent(window: &Window, strip: WidgetId, key: TabKey) -> Option<Rect> {
-        let arranged = &window.input().arranged;
-        let chip = Self::chip_id(strip, key);
-        let size = arranged.size(chip)?;
-        arranged.on_surface(
-            chip,
-            Rect {
-                min: Vec2::ZERO,
-                size,
-            },
-        )
+        let chip = window.response_for(Self::chip_id(strip, key));
+        Some(chip.transform.apply_rect(chip.layout_rect?))
     }
 
     /// The slot a drop at `x` addresses among the chips keyed `keys`, from their uncut extents: a
@@ -227,9 +221,8 @@ impl<'a> TabStrip<'a> {
         let keys = || items.iter().map(|item| item.key);
         let recorder = ui.recorder();
         let last = recorder.state::<StripState>(id);
-        let same_chips = last.is_some_and(|last| last.keys.iter().copied().eq(keys()));
-        let last_shown = last.and_then(|last| last.shown);
-        let had_chevron = last.is_some_and(|last| last.chevron);
+        let last_selected = last.and_then(|last| last.selected);
+        let last_reveal = last.and_then(|last| last.reveal);
         let (carrying, caret) = match drag {
             ChipDrag::Reorder => {
                 let carrying = !response.disabled
@@ -249,41 +242,54 @@ impl<'a> TabStrip<'a> {
         // Beside chips that do not fit without it, or while its menu is open. The room is the whole
         // row's, so whether it shows cannot turn on whether it did.
         let chevron = overflow == TabOverflow::Menu
-            && (ui.recorder().hold_fit(RowFit {
-                content: Scroll::viewport_id(Self::band_id(id)),
-                room: id.with("row"),
-                inset: t.strip_padding.sums().w,
-            }) || Menu::is_open(ui.recorder(), id.with("overflow")));
+            && (ui.recorder().tracked(
+                RowFit {
+                    content: Scroll::viewport_id(Self::band_id(id)),
+                    room: id.with("row"),
+                    inset: t.strip_padding.sums().w,
+                },
+                RowFit::overflows,
+            ) || Menu::is_open(ui.recorder(), id.with("overflow")));
+        // A chip whoever selected it is revealed until the layout leaves it where a reveal took it
+        // to be, and not again, so a wheel away from it stays.
         let selected_key = selected.map(|slot| items[slot].key);
-        // A chip whoever selected it is revealed until it was, once, so a wheel away from it stays.
-        let reveal = selected_key.filter(|_| selected_key != last_shown);
-        let mut shown = selected_key;
-        if let Some(key) = reveal {
-            let chip = ui
-                .recorder()
-                .response_for(Self::chip_id(id, key))
-                .layout_rect;
-            // The last pass's rects are another list's where a tab came, went or moved with the
-            // selection, and another band's where the chevron came or went beside it.
-            let settled = chip.is_some() && same_chips && had_chevron == chevron;
-            if !settled || chip.is_some_and(|chip| chip.size.w <= 0.0) {
-                shown = last_shown;
-            }
-            // A strip mounts at its first chip, which needs no pass to come into sight.
-            let mounts_shown = response.layout_rect.is_none() && selected == Some(0);
-            if !settled && !mounts_shown {
-                ui.recorder().request_relayout();
+        let mut under_way = if selected_key == last_selected {
+            last_reveal
+        } else {
+            selected_key.map(|_| Reveal::default())
+        };
+        let mut reveal = None;
+        if let (Some(key), Some(Reveal { taken })) = (selected_key, under_way) {
+            let chip = Self::chip_id(id, key);
+            let place = (chip, Self::band_id(id));
+            // A strip mounts at its first chip, which needs no pass to come into sight, and one out
+            // of sight reveals its chip once it is back.
+            let in_sight = widget.authored().visibility().is_visible()
+                && response
+                    .layout_rect
+                    .map_or_else(|| selected != Some(0), |rect| rect.size.w > 0.0);
+            let at = if in_sight {
+                ui.recorder().tracked(place, chip_in_band)
+            } else {
+                chip_in_band(&place, ui.recorder())
+            };
+            if at.is_some() && at == taken {
+                under_way = None;
+            } else if at.is_some() {
+                reveal = Some(chip);
+                under_way = Some(Reveal { taken: at });
             }
         }
         let strip_chrome = t.strip.clone();
         let rule = Chrome::new(t.rule);
         let rule_thickness = t.rule_thickness;
 
+        let strip = response.making();
         let pass = StripPass {
             theme: t,
             menu_style,
             ambient,
-            strip: id,
+            strip,
             items,
             selected,
             cap: if focused {
@@ -302,7 +308,7 @@ impl<'a> TabStrip<'a> {
             row.record(ui, None, |ui| {
                 Scroll::horizontal()
                     .id(Self::band_id(id))
-                    .revealing(reveal.map(|key| Self::chip_id(id, key)))
+                    .revealing(reveal)
                     .size(SizeSpec::FILL_W)
                     .bar_mode(BarMode::Hidden)
                     .padding(t.strip_padding)
@@ -329,8 +335,8 @@ impl<'a> TabStrip<'a> {
         });
         let ui = ui.recorder();
         ui.with_state::<StripState, _>(id, |_, state| {
-            state.shown = shown;
-            state.chevron = chevron;
+            state.selected = selected_key;
+            state.reveal = under_way;
             state.keys.clear();
             state.keys.extend(keys());
         });
@@ -338,13 +344,13 @@ impl<'a> TabStrip<'a> {
             len: items.len(),
             selected,
         };
-        ui.handle(On::Input(id), id, travels, Travels::update);
+        strip.handle(ui, On::Input(id), travels, Travels::update);
         if carrying && matches!(drag, ChipDrag::Reorder) {
-            tab_carry::give_up_on_escape(ui, id, id, |state: &mut StripState| {
+            tab_carry::give_up_on_escape(ui, id, response, |state: &mut StripState| {
                 state.carry.give_up();
             });
         }
-        response.making()
+        strip
     }
 }
 
@@ -373,20 +379,73 @@ impl Configure for TabStrip<'_> {
 struct StripState {
     /// The chip a reorder drag carries.
     carry: TabCarry<TabKey>,
-    /// The selected chip last panned into sight.
-    shown: Option<TabKey>,
+    /// The chip last recorded as selected.
+    selected: Option<TabKey>,
+    /// The reveal of that chip, while it is under way.
+    reveal: Option<Reveal>,
     /// The chips last recorded, in order.
     keys: Vec<TabKey>,
-    /// Whether the overflow chevron was recorded beside them, which narrows their band.
-    chevron: bool,
+}
+
+/// A pan of the band to the selected chip, and where it took the chip to be; `None` before a layout
+/// held it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Reveal {
+    taken: Option<ChipPlace>,
+}
+
+/// Where a chip stands in its band, wherever the band is panned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ChipPlace {
+    start: f32,
+    width: f32,
+    band: f32,
+}
+
+/// Where the layout holds a chip in its band; `None` where it gave the chip no width.
+fn chip_in_band(&(chip, band): &(WidgetId, WidgetId), window: &Window) -> Option<ChipPlace> {
+    let chip = window.layout_rect(chip).filter(|rect| rect.size.w > 0.0)?;
+    let band = window.layout_rect(band)?;
+    Some(ChipPlace {
+        start: chip.min.x - band.min.x,
+        width: chip.size.w,
+        band: band.size.w,
+    })
+}
+
+/// Chips that scroll along x in a room of another widget's width.
+#[derive(Clone, Copy, Debug)]
+struct RowFit {
+    /// The scroll viewport whose content they are.
+    content: WidgetId,
+    room: WidgetId,
+    /// What the room keeps for itself of its width.
+    inset: f32,
+}
+
+impl RowFit {
+    /// Whether the chips are wider than their room; not before the room's first layout.
+    fn overflows(&self, window: &Window) -> bool {
+        let content = window.scroll_content(self.content);
+        let room = window.layout_rect(self.room);
+        // Compared at `EPS` so an exact fit can't flicker.
+        content
+            .zip(room)
+            .is_some_and(|(content, room)| content.w > (room.size.w - self.inset).max(0.0) + EPS)
+    }
 }
 
 /// Have a click of `part` of `strip` give `operation`: of a chip, a close button, a row of the
 /// overflow menu.
-fn give_on_click(ui: &mut Recorder, part: WidgetId, strip: WidgetId, operation: TabOperation) {
-    ui.handle(
+fn give_on_click(
+    ui: &mut Recorder,
+    part: WidgetId,
+    strip: Response<TabOperation>,
+    operation: TabOperation,
+) {
+    strip.handle(
+        ui,
         On::Input(part),
-        strip,
         operation,
         |operation, (): &mut (), input, ctx| {
             if let WidgetInput::Click(PointerButton::Left, _) = input {
@@ -488,7 +547,7 @@ struct StripPass<'a> {
     theme: &'a TabsTheme,
     menu_style: Option<&'a MenuTheme>,
     ambient: TextStyle,
-    strip: WidgetId,
+    strip: Response<TabOperation>,
     items: &'a [TabItem],
     selected: Option<usize>,
     /// The selection cap's color, as the strip's focus picks it.
@@ -500,13 +559,13 @@ impl StripPass<'_> {
     /// The part of the band a chip can be seen in: its rect clipped by ancestors and deflated by
     /// the band's padding.
     fn band_clip(&self, ui: &Recorder) -> Option<Rect> {
-        let band = ui.response_for(TabStrip::band_id(self.strip)).rect?;
+        let band = ui.response_for(TabStrip::band_id(self.strip.id)).rect?;
         Some(band.deflated_by(self.theme.strip_padding))
     }
 
     /// A small glyph button wearing [`TabsTheme::close`], from its last frame's state.
-    fn glyph_button(&self, ui: &Recorder, id: WidgetId) -> GlyphButton {
-        let response = ui.response_here(id, false);
+    fn glyph_button(&self, ui: &mut Recorder, id: WidgetId) -> GlyphButton {
+        let response = Widget::leaf().id(id).response(ui);
         let look = self.theme.close.pick(&response, Engagement::Pressed);
         GlyphButton {
             chrome: look.chrome.clone(),
@@ -530,8 +589,8 @@ impl StripPass<'_> {
         let t = self.theme;
         let item = self.items[slot];
         let selected = self.selected == Some(slot);
-        let chip_id = TabStrip::chip_id(self.strip, item.key);
-        let close_id = TabStrip::close_id(self.strip, item.key);
+        let chip_id = TabStrip::chip_id(self.strip.id, item.key);
+        let close_id = TabStrip::close_id(self.strip.id, item.key);
         let sense = if item.draggable {
             Sense::CLICK | Sense::DRAG
         } else {
@@ -632,12 +691,12 @@ impl StripPass<'_> {
         }
         if item.draggable && matches!(self.drag, ChipDrag::Reorder) {
             let key = item.key;
-            ui.handle(
-                On::Input(chip_id),
-                strip,
-                Carries { strip, slot, key },
-                Carries::update,
-            );
+            let carries = Carries {
+                strip: strip.id,
+                slot,
+                key,
+            };
+            strip.handle(ui, On::Input(chip_id), carries, Carries::update);
         }
     }
 
@@ -646,7 +705,7 @@ impl StripPass<'_> {
     /// out of sight. Recorded in the tooltip layer, over whatever the drag crosses.
     fn caret(&self, ui: &mut Recorder, slot: usize) {
         let t = self.theme;
-        let strip = self.strip;
+        let strip = self.strip.id;
         let Some(clip) = self.band_clip(ui) else {
             return;
         };
@@ -682,7 +741,7 @@ impl StripPass<'_> {
     fn overflow_menu(&self, ui: &mut Recorder) {
         let strip = self.strip;
         let items = self.items;
-        let button_id = strip.with("overflow");
+        let button_id = strip.id.with("overflow");
         let chevron = self.glyph_button(ui, button_id);
         let t = self.theme;
         let [_, _, band_r, band_b] = t.strip_padding.to_array();

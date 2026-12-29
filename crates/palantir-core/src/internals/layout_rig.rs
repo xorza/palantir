@@ -13,6 +13,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::track::Track;
 use crate::primitives::reduction::Reductions;
 use crate::scene::endpoint::Endpoint;
@@ -20,7 +21,6 @@ use crate::scene::forest::Forest;
 use crate::scene::id_recipe::IdRecipe;
 use crate::scene::node::Node;
 use crate::scene::plane::Plane;
-use crate::scene::scrollbars_def::ScrollbarsDef;
 use crate::scene::tree::NodeChrome;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
@@ -33,6 +33,7 @@ use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::TextShaper;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::widget::Widget;
+use bytemuck::Pod;
 use glam::Vec2;
 
 /// A forest, the layout engine and the layout it writes, kept across runs as a window keeps them
@@ -223,18 +224,20 @@ impl NodeRecorder<'_> {
         self.node(id, widget, body);
     }
 
-    /// Record `widget`, a [`Widget::scrollbars`] overlay over the viewport `def` names, which
-    /// this run recorded, under the id `id`.
-    pub fn scrollbars(
+    /// [`Widget::place_by`] over this forest: `widget` a [`Widget::placed`], `viewport` the id of a
+    /// scroll recorded in this run.
+    #[track_caller]
+    pub fn place_by<P: Pod>(
         &mut self,
-        id: &str,
         mut widget: Widget,
-        def: ScrollbarsDef,
-        body: impl FnOnce(&mut Self),
-    ) {
-        let def = self.forest.push_scrollbars_def(def);
-        widget.node.set_mode(LayoutMode::Scrollbars(def));
-        self.node(id, widget, body);
+        viewport: Option<&str>,
+        props: P,
+        place: Place<P>,
+    ) -> Widget {
+        let viewport = viewport.map(WidgetId::from_hash);
+        let id = self.forest.push_placing(viewport, props, place);
+        widget.node.set_mode(LayoutMode::Placed(id));
+        widget
     }
 
     /// Record `widget`'s node under the id `id`, holding `run` and no children.

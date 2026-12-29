@@ -2,7 +2,7 @@
 
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, ScrollbarsDefId};
+use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::visibility::Visibility;
 
@@ -27,7 +27,7 @@ impl PackedLayoutMeta {
     const TAG_CANVAS: u8 = 4;
     const TAG_GRID: u8 = 5;
     const TAG_SCROLL: u8 = 6;
-    const TAG_SCROLLBARS: u8 = 7;
+    const TAG_PLACED: u8 = 7;
 
     #[inline(always)]
     pub(super) fn new(mode: LayoutMode, align: Align, visibility: Visibility) -> Self {
@@ -96,7 +96,7 @@ impl From<LayoutMode> for PackedLayoutMeta {
             LayoutMode::Canvas => (Self::TAG_CANVAS, 0),
             LayoutMode::Grid(id) => (Self::TAG_GRID, id.to_raw()),
             LayoutMode::Scroll(axes) => (Self::TAG_SCROLL, axes.to_bits()),
-            LayoutMode::Scrollbars(id) => (Self::TAG_SCROLLBARS, id.to_raw()),
+            LayoutMode::Placed(id) => (Self::TAG_PLACED, id.to_raw()),
         };
         Self(u32::from(payload) | (u32::from(tag) << Self::TAG_SHIFT))
     }
@@ -116,9 +116,8 @@ impl From<PackedLayoutMeta> for LayoutMode {
                 GridDefId::from_raw(payload).expect("packed grid mode has no definition id"),
             ),
             PackedLayoutMeta::TAG_SCROLL => Self::Scroll(ScrollAxes::from_bits(payload)),
-            PackedLayoutMeta::TAG_SCROLLBARS => Self::Scrollbars(
-                ScrollbarsDefId::from_raw(payload)
-                    .expect("packed scrollbars mode has no definition id"),
+            PackedLayoutMeta::TAG_PLACED => Self::Placed(
+                PlacingId::from_raw(payload).expect("packed placed mode has no definition id"),
             ),
             tag => unreachable!("packed layout mode tag {tag} is invalid"),
         }
@@ -134,7 +133,7 @@ const _: () = assert!(
 mod tests {
     use crate::primitives::layout::align::{Align, HAlign, VAlign};
     use crate::primitives::layout::axis::Axis;
-    use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, ScrollbarsDefId};
+    use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
     use crate::primitives::layout::scroll_axes::ScrollAxes;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
     use crate::primitives::layout::visibility::Visibility;
@@ -157,7 +156,7 @@ mod tests {
             LayoutMode::Scroll(ScrollAxes::VERTICAL),
             LayoutMode::Scroll(ScrollAxes::HORIZONTAL),
             LayoutMode::Scroll(fitted),
-            LayoutMode::Scrollbars(ScrollbarsDefId::from_idx(7)),
+            LayoutMode::Placed(PlacingId::from_idx(9)),
         ];
         let looks = [
             (Align::new(HAlign::Auto, VAlign::Auto), Visibility::Visible),

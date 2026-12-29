@@ -343,22 +343,32 @@ fn a_cleared_group_keeps_a_tab_stop() {
     }
 }
 
-/// The group sets each option's id, so an id of the caller's is refused, in every build.
+/// An option of the caller's id is reached by it: an arrow goes from an option of the group's id to
+/// it, picks it, and on to the next one of the group's.
 #[test]
-fn an_option_refuses_an_id_of_its_own() {
-    let mut h = Harness::mono(UVec2::new(200, 100));
-    panic_probe::assert_panics_with("a radio option takes its id from its group", || {
-        h.frame(|ui| {
-            RadioGroup::new(&Some(Pick::A))
+fn an_option_of_the_callers_id_is_walked_as_any() {
+    let own = WidgetId::from_hash("own");
+    let mut h = Harness::acting(UVec2::new(400, 200));
+    let mut cur = Some(Pick::A);
+    let mut walk = |h: &mut Harness<Picking>| {
+        h.frame_over(&mut cur, |ui, cur| {
+            RadioGroup::new(cur)
                 .id(group())
                 .show(ui, |ui, options| {
-                    options
-                        .option(Some(Pick::A))
-                        .id(WidgetId::from_hash("own"))
-                        .show(ui);
-                });
-        });
-    });
+                    options.option(Some(Pick::A)).show(ui);
+                    options.option(Some(Pick::B)).id(own).show(ui);
+                    options.option(Some(Pick::C)).show(ui);
+                })
+                .on_event(ui, |edit| edit);
+        })
+    };
+    walk(&mut h);
+    h.ui_mut().set_focus(option(0));
+    for (pick, id) in [(Pick::B, own), (Pick::C, option(2)), (Pick::A, option(0))] {
+        h.key(Key::ArrowDown);
+        assert_eq!(walk(&mut h), step(pick));
+        assert_eq!(h.ui().focused(), Some(id), "{pick:?}");
+    }
 }
 
 /// Each look reads the slot its variant carries, and the theme's while that is `None`: the pip's

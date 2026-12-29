@@ -19,7 +19,7 @@ pub enum ImagePlacement {
     Tile { offset: Vec2, scale: Vec2 },
     /// Repeat from the paint rect's top left, one repeat `size` logical px, as CSS
     /// `background-size` sizes a repeated background: the repeat count follows the rect.
-    TileOf { size: Vec2 },
+    TileSize { size: Vec2 },
 }
 
 #[doc(hidden)]
@@ -47,7 +47,7 @@ impl ImagePlacement {
     pub const fn is_tiled(self) -> bool {
         match self {
             Self::Fit(_) => false,
-            Self::Tile { .. } | Self::TileOf { .. } => true,
+            Self::Tile { .. } | Self::TileSize { .. } => true,
         }
     }
 
@@ -56,7 +56,7 @@ impl ImagePlacement {
         match self {
             Self::Fit(_) => false,
             Self::Tile { offset, scale } => offset.is_nan() || scale.is_nan(),
-            Self::TileOf { size } => size.is_nan(),
+            Self::TileSize { size } => size.is_nan(),
         }
     }
 
@@ -103,7 +103,7 @@ impl ImagePlacement {
                 uv_min: offset,
                 uv_size: scale,
             },
-            Self::TileOf { size } => FitRect {
+            Self::TileSize { size } => FitRect {
                 rect: base,
                 uv_min: Vec2::ZERO,
                 uv_size: Vec2::new(bw / size.x, bh / size.y),

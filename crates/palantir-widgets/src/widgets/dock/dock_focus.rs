@@ -5,9 +5,8 @@ use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_state::DockState;
 use crate::widgets::dock::dock_tab::{self, DockTab};
 use crate::widgets::dock::tab_group::TabGroupId;
-use palantir_core::parts::On;
-use palantir_core::widget::{HandlerCtx, Recorder, WidgetInput};
-use palantir_core::{WidgetId, Window};
+use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
+use palantir_core::{Recording, Response, WidgetId};
 
 /// Kept on the dock's own id. The focus that comes into another pane focuses its group, ahead of
 /// the record; a record that finds the focus in another pane than the focused group's so shows an
@@ -27,8 +26,6 @@ impl DockFocus {
     pub(super) fn settle<T: DockTab>(ui: &mut Recorder, dock: WidgetId, state: &DockState<T>) {
         let last = ui.state::<Self>(dock).copied().unwrap_or_default();
         let focused = state.focused();
-        // One moved in this record, ahead of the dock, focuses its group first.
-        let told = ui.focus_is_told();
         // A move of a tab takes its body to another pane than the one it was last arranged in.
         let body = state
             .groups()
@@ -53,39 +50,33 @@ impl DockFocus {
             .filter(|&group| held.is_none() && state.group(group).is_none());
         let left_behind = closed
             .is_some_and(|group| ui.focused().is_none() || ui.is_focus_within(group.pane_id(dock)));
-        let passed_by = told && held.is_some_and(|group| group != focused);
-        let held = if left_behind || passed_by {
+        // One an operation moved, and not the focus, which tells its group itself.
+        let moved = last.focused != Some(focused);
+        let elsewhere = held.is_some_and(|group| group != focused);
+        let away = ui.is_focus_lent(dock);
+        let held = if left_behind || (moved && elsewhere) {
             ui.set_focus(focused.pane_id(dock));
             Some(focused)
-        } else if told && !Self::is_away(ui, dock) {
+        } else if !elsewhere && !away {
             held
         } else {
             last.held
         };
-        let focused = Some(focused);
-        ui.set_state(dock, Self { held, focused });
-    }
-
-    /// Whether an overlay over the dock has the focus, or is about to: it is on a widget the last
-    /// pass did not record, or on none while a close gives it back. It says nothing yet of which
-    /// pane holds it.
-    fn is_away(window: &Window, dock: WidgetId) -> bool {
-        let cascade = window.cascade();
-        match window.focused() {
-            Some(focus) => {
-                !cascade.contains(focus)
-                    || cascade.overlay_root_of(focus) != cascade.overlay_root_of(dock)
-            }
-            None => window.focus_returns_into(dock),
-        }
+        // Kept while the focus is away, so an operation of that time still takes it along.
+        let focused = last.focused.filter(|_| away).or(Some(focused));
+        ui.with_state::<Self, _>(dock, |_, row| *row = Self { held, focused });
     }
 }
 
-/// Focus `group` of the dock `dock` as the keyboard focus comes into its pane.
-pub(super) fn follow_into_pane<T: DockTab>(ui: &mut Recorder, dock: WidgetId, group: TabGroupId) {
-    ui.handle(
-        On::FocusIn(group.pane_id(dock)),
-        dock,
+/// Focus `group` of `dock` as the keyboard focus comes into its pane.
+pub(super) fn follow_into_pane<T: DockTab>(
+    ui: &mut Recorder,
+    dock: Response<DockOperation<T>>,
+    group: TabGroupId,
+) {
+    dock.handle(
+        ui,
+        On::FocusIn(group.pane_id(dock.id)),
         group,
         focus_group::<T>,
     );

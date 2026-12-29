@@ -1,7 +1,7 @@
 use glam::{UVec2, Vec2};
 use palantir_core::widget::{Barrier, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    ClickOutside, Configure, Key, Layer, OverlayClose, Sense, SizeSpec, Ui, WidgetId,
+    Anchor, ClickOutside, Configure, Key, Layer, OverlayClose, Rect, Sense, SizeSpec, Ui, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_host::suite_internals::Taking;
@@ -141,6 +141,85 @@ fn a_disabled_overlay_keeps_its_way_out() {
                 let got = h.take_actions();
                 assert_eq!(got, Vec::from_iter(want), "{barrier:?} by {way:?}");
             }
+        }
+    }
+}
+
+/// The root that is its own barrier takes every pointer interaction but a drag, though it senses
+/// nothing by itself, and as it opens it closes the popup open before it, which one with no barrier
+/// does not.
+#[test]
+fn a_root_that_is_the_barrier_covers_the_page_and_closes_what_stood_over_it() {
+    let [root_id, popup_id] = ["test.overlay", "test.popup"].map(WidgetId::from_hash);
+    let block = ClickOutside::Block;
+    for (barrier, closes) in [(Barrier::Root(block), true), (Barrier::None, false)] {
+        let record = |ui: &mut Ui<OverlayClose>, open: bool| {
+            Popup::new()
+                .id(popup_id)
+                .size(10.0)
+                .show(ui, |_| {})
+                .response
+                .on_close(ui, |how| how);
+            if open {
+                let mut root = Widget::zstack().id(root_id).size(SizeSpec::FILL);
+                let spec = OverlaySpec {
+                    layer: Layer::Modal,
+                    anchor: None,
+                    barrier,
+                };
+                OverlayScope::claim(ui, spec, &mut root)
+                    .record(ui, |ui| root.record(ui, None, |_| {}));
+            }
+        };
+        let mut h = Harness::acting(UVec2::new(200, 100));
+        h.prime(2, |ui| record(ui, false));
+        h.frame(|ui| record(ui, true));
+        h.frame(|ui| record(ui, true));
+        let want = closes.then_some(OverlayClose::Dismissed);
+        assert_eq!(h.take_actions(), Vec::from_iter(want), "{barrier:?}");
+        h.hover(Vec2::new(100.0, 50.0));
+        h.frame(|ui| record(ui, true));
+        let over = h.ui().response_for(root_id).pointer_over;
+        assert_eq!(over, closes, "{barrier:?}");
+    }
+}
+
+/// An overlay asked for at a point stands where its first frame landed it while its body grows, and
+/// moves as it is asked elsewhere: 20 wide at 190 of 200, it lands at 180, and shrunk to 5 stays
+/// there. One below a rect is placed each frame.
+#[test]
+fn an_overlay_at_a_point_stays_where_it_landed() {
+    let id = WidgetId::from_hash("test.overlay");
+    let record = |ui: &mut Ui<OverlayClose>, anchor: Anchor, width: f32| {
+        let mut root = Widget::zstack().id(id).size((width, 10.0));
+        let spec = OverlaySpec {
+            layer: Layer::Popup,
+            anchor: Some(anchor),
+            barrier: Barrier::None,
+        };
+        OverlayScope::claim(ui, spec, &mut root).record(ui, |ui| root.record(ui, None, |_| {}));
+    };
+    let point = |x: f32| Anchor::at_point(Vec2::new(x, 20.0));
+    let rect = Anchor::below(Rect::new(190.0, 20.0, 0.0, 0.0));
+    for (shown, lefts) in [
+        (
+            [
+                (point(190.0), 20.0),
+                (point(190.0), 5.0),
+                (point(50.0), 5.0),
+            ],
+            [180.0, 180.0, 50.0],
+        ),
+        (
+            [(rect, 20.0), (rect, 5.0), (rect, 20.0)],
+            [180.0, 190.0, 180.0],
+        ),
+    ] {
+        let mut h = Harness::acting(UVec2::new(200, 100));
+        for ((anchor, width), left) in shown.into_iter().zip(lefts) {
+            h.frame(|ui| record(ui, anchor, width));
+            h.frame(|ui| record(ui, anchor, width));
+            assert_eq!(h.rect(id).unwrap().min.x, left, "{anchor:?}, {width} wide");
         }
     }
 }

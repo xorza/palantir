@@ -17,11 +17,11 @@ use crate::widgets::text_edit::unicode::{
     prev_word_boundary, word_range_at,
 };
 use palantir_core::internals::Ui;
-use palantir_core::parts::{Clipboard, NodeId, ShapeRecord, TextPos};
+use palantir_core::parts::{Clipboard, NodeId, ShapeRecord};
 use palantir_core::suite_internals::ClipboardAsk;
 use palantir_core::{
-    Configure, Key, KeyPress, Layer, Modifiers, PLATFORM, Platform, Sizing, Spacing, UiCommands,
-    WidgetId,
+    Configure, Key, KeyPress, Layer, Modifiers, PLATFORM, Platform, Sizing, Spacing, TextPos,
+    UiCommands, WidgetId,
 };
 use palantir_host::Harness;
 

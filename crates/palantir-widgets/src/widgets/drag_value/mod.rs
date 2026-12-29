@@ -4,23 +4,22 @@ mod number_edit;
 
 use std::ops::RangeInclusive;
 
-use glam::Vec2;
-
 use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::bound_num::{self, MAX_DECIMALS, Numeric};
+use crate::widgets::domain;
 use crate::widgets::drag_value::number_edit::{
     DragValueState, NumberDrag, NumberRule, TypesNumber,
 };
 use crate::widgets::edit::Edit;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::field_edit::Face;
+use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
-use palantir_core::parts::{Node, On, domain};
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{On, Recorder, Widget};
 use palantir_core::{
-    Align, Border, Chrome, ClipMode, Configure, DragValueTheme, EditEnd, GridCell, KeyFilter,
-    Recording, Rect, Response, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Spacing, TextInput,
-    TextWrap, TranslateScale, UiCommands, Visibility, WidgetId, Window,
+    Align, Border, Chrome, ClipMode, Configure, DragValueTheme, EditEnd, KeyFilter, Recording,
+    Response, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, TextInput, TextWrap, UiCommands,
+    WidgetId, Window,
 };
 
 /// A numeric field over a number the app keeps, which you scrub by dragging horizontally: each pixel of
@@ -189,8 +188,8 @@ impl<'a, T: Numeric> DragValue<'a, T> {
     /// to a bounded end of the range. Each is a committed edit.
     #[track_caller]
     pub fn show(mut self, ui: &mut Recorder) -> Response<Edit<T>> {
-        let required = self.required_sense();
-        self.widget.add_sense(required);
+        let sense = self.widget.authored().sense().union(self.required_sense());
+        self.widget.configure().sense(sense);
         let response = self.widget.response(ui);
         let id = response.id;
         if DragValue::is_editing(ui, id) {
@@ -198,16 +197,16 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             // opening focus.
             let edits = self.editable && !response.disabled;
             if edits && (ui.focused() == Some(id) || TextEdit::in_session(ui, id)) {
-                return self.show_editing(ui, id, response.layout_rect);
+                return self.show_editing(ui, response.making());
             }
-            ui.set_state(id, DragValueState::Idle);
+            ui.with_state::<DragValueState, _>(id, |_, state| *state = DragValueState::Idle);
             TextEdit::abandon(ui, id);
         }
-        self.show_chip(ui, response)
+        self.show_chip(ui, response.making())
     }
 
     #[track_caller]
-    fn show_chip(mut self, ui: &mut Recorder, response: Response) -> Response<Edit<T>> {
+    fn show_chip(mut self, ui: &mut Recorder, response: Response<Edit<T>>) -> Response<Edit<T>> {
         let id = response.id;
         let drag = NumberDrag {
             id,
@@ -215,7 +214,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             rule: self.rule,
             editable: self.editable,
         };
-        ui.handle(On::Input(id), id, drag, NumberDrag::update);
+        response.handle(ui, On::Input(id), drag, NumberDrag::update);
         if !response.disabled {
             self.show_reached(ui, id);
         }
@@ -236,7 +235,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
 
         let theme = ui.theme();
         let style = self.style.unwrap_or(&theme.drag_value);
-        let plan = style.plan(&response, theme.text);
+        let plan = style.plan(&response.making(), theme.text);
         let caret_width = style.caret_width;
         let fill_color = if response.disabled {
             style.range_fill_disabled
@@ -251,18 +250,17 @@ impl<'a, T: Numeric> DragValue<'a, T> {
                 self.text_align.halign(),
             );
             self.widget.configure().padding(padding);
-            let font = look.text.font();
-            if look.text.metrics_valid() {
+            let face = Face {
+                font: look.text.font(),
+                padding,
+                caret_width,
+                text_align: Some(self.text_align),
+            };
+            if let Some(face) = face.drawn() {
                 // A second key typed into the chip in one frame is the editor's, which the first
                 // opened and no record shows yet.
-                let face = Face {
-                    font,
-                    padding,
-                    caret_width,
-                    text_align: Some(self.text_align),
-                };
-                TextEdit::stand_by(ui, id, face);
-                self.handle_typing(ui, id);
+                TextEdit::stand_by(ui, response.making(), face);
+                self.handle_typing(ui, response);
             }
         }
 
@@ -288,7 +286,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
                 self.widget.record(ui, Some(&look.chrome), figures);
             }
         }
-        response.making()
+        response
     }
 
     /// Take the value of the gesture under way, to show.
@@ -298,20 +296,21 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         }
     }
 
-    fn handle_typing(&self, ui: &mut Recorder, id: WidgetId) {
+    fn handle_typing(&self, ui: &mut Recorder, field: Response<Edit<T>>) {
         let (value, rule) = (self.value, self.rule);
-        let typing = TypesNumber { id, value, rule };
-        ui.handle_events(id, id, typing, TypesNumber::update);
+        let typing = TypesNumber {
+            id: field.id,
+            value,
+            rule,
+        };
+        let editor = field.making::<TextEvent>();
+        field.handle_events(ui, &editor, typing, TypesNumber::update);
     }
 
     /// Edit mode: the inline `TextEdit` over the same `id`.
-    fn show_editing(
-        mut self,
-        ui: &mut Recorder,
-        id: WidgetId,
-        prev_rect: Option<Rect>,
-    ) -> Response<Edit<T>> {
-        self.handle_typing(ui, id);
+    fn show_editing(mut self, ui: &mut Recorder, field: Response<Edit<T>>) -> Response<Edit<T>> {
+        let id = field.id;
+        self.handle_typing(ui, field);
         // The editor wears the chip's looks and box, or the field resizes on click; an unstyled
         // `TextEdit` would wear `theme.text_edit`.
         let editor = self
@@ -323,10 +322,12 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         // values scroll. Before the first chip frame, use the field's own sizing.
         let min_size = self.widget.authored().min_size().unwrap_or(Size::ZERO);
         let sizes = self.widget.authored().size().unwrap_or_default();
-        let held_w = prev_rect.map(|r| Sizing::fixed(r.size.w.max(min_size.w)));
+        let held_w = field
+            .layout_rect
+            .map(|r| Sizing::fixed(r.size.w.max(min_size.w)));
         let width = held_w.unwrap_or_else(|| sizes.w());
         self.show_reached(ui, id);
-        let text = ui.fmt(format_args!("{}", self.value.bind().edit_text()));
+        let text = ui.intern_fmt(format_args!("{}", self.value.bind().edit_text()));
         let edit = TextEdit::new(text)
             .while_editing()
             .id(id)
@@ -356,11 +357,11 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         Some(bound_num::share_of(value, min, max))
     }
 
-    /// Record the chip over its range `fill`, as two nodes, the way [`Scroll`](crate::Scroll)
-    /// splits: a layered box takes the chip's placement and wears its chrome's fill and shadow; a
-    /// row of two weighted leaves lays the fill out over that box, clipped to its corners, as a
-    /// [`Slider`](crate::Slider)'s are; and the chip fills the box over them, wearing the border,
-    /// which so draws over the fill's edge. Cost: an inset shadow lies under the fill, not over it.
+    /// Record the chip over its range `fill`, as two nodes: a frame places the chip and wears its
+    /// chrome's fill and shadow; a row of two weighted leaves lays the fill out over that box,
+    /// clipped to its corners, as a [`Slider`](crate::Slider)'s are; and the chip fills the box over
+    /// them, wearing the border, which so draws over the fill's edge. Cost: an inset shadow lies
+    /// under the fill, not over it.
     fn record_range_fill<U: Recording>(
         mut self,
         ui: &mut U,
@@ -369,7 +370,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
     ) {
         let id = self.widget.resolve(ui.recorder());
         let chrome = fill.chrome;
-        let RangeWrappers { outer, chip } = RangeWrappers::split(&self.widget, id);
+        let outer = self.widget.split_frame(id.with("range"));
         let field = chrome.clone().with_border(Border::NONE);
         let edge =
             Chrome::rounded(RgbaF32::TRANSPARENT, chrome.corners).with_border(chrome.paint.border);
@@ -391,7 +392,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
                         .size((rest, Sizing::FILL))
                         .record(ui, None, |_| {});
                 });
-            chip.record(ui, Some(&edge), figures);
+            self.widget.record(ui, Some(&edge), figures);
         });
     }
 }
@@ -403,78 +404,6 @@ struct RangeFill<'c> {
     fraction: f32,
     color: RgbaF32,
     chrome: &'c Chrome,
-}
-
-/// The two `Widget`s a drag value with a range fill records: an outer `ZStack` (sizing,
-/// placement, visibility, transform, the chip's fill) and the chip filling it (identity, input,
-/// padding, border, text).
-#[derive(Debug)]
-struct RangeWrappers {
-    outer: Widget,
-    chip: Widget,
-}
-
-impl RangeWrappers {
-    /// Split the chip `widget` of id `id` into the two. The destructure is exhaustive, so a new
-    /// `Node` field must be given a side.
-    fn split(widget: &Widget, id: WidgetId) -> Self {
-        let Widget { ident, node } = *widget;
-        let Node {
-            mode,
-            size,
-            min_size,
-            max_size,
-            padding,
-            margin,
-            clip,
-            gaps,
-            justify,
-            align,
-            child_align,
-            pos,
-            grid,
-            flags,
-            visibility,
-            transform,
-            tab_idx,
-        } = node;
-        let mut outer = Widget::zstack().id(id.with("range"));
-        outer.node = Node {
-            size,
-            min_size,
-            max_size,
-            margin,
-            align,
-            pos,
-            grid,
-            visibility,
-            transform,
-            ..outer.node
-        };
-        let chip = Widget {
-            ident,
-            node: Node {
-                mode,
-                size: Some(SizeSpec::FILL),
-                min_size: None,
-                max_size: None,
-                padding,
-                margin: Some(Spacing::ZERO),
-                clip,
-                gaps,
-                justify,
-                align: Align::default(),
-                child_align,
-                pos: Vec2::ZERO,
-                grid: GridCell::default(),
-                flags,
-                visibility: Visibility::Visible,
-                transform: TranslateScale::IDENTITY,
-                tab_idx,
-            },
-        };
-        Self { outer, chip }
-    }
 }
 
 /// Driving a drag value's editor from outside, by its id, under GTK4's names.

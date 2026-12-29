@@ -93,9 +93,15 @@ and so do the submodules of `primitives`:
   example target of `palantir`, a second place for the same kind of thing.
 - **The four promise no stability**: `palantir` pins them with `=`, and their READMEs say so, as
   Slint's [`i-slint-core`](https://docs.rs/i-slint-core).
-- **What only another palantir crate names is under `parts`**, a `#[doc(hidden)]` module of core and
-  of render, by name. A method or a field of an app's type that another crate needs is
-  `#[doc(hidden)] pub`. Refused: plain `pub`, 220 more things for an app to read past; internal
+- **The widgets stand on core's public API alone**, so an app can write any of them itself, as in
+  Flutter ["no layer has privileged access to the layer
+  below"](https://docs.flutter.dev/resources/architectural-overview). A test holds each shipped line
+  of them to it (`internals::widgets_public`). What one of them needs is a public call that serves
+  any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
+  own is as good; a call for each caller, twice as many as the general ones.
+- **What only render or a host names of core is under `parts`**, a `#[doc(hidden)]` module of core
+  and of render, by name. A method or a field of an app's type that they need is
+  `#[doc(hidden)] pub`. Refused: plain `pub`, the frame's insides for an app to read past; internal
   traits, one per type and an import at each use.
 - **A type the app never names is `#[doc(hidden)]` where it is declared**, so `missing_docs` still
   asks a doc of each item an app reads. Refused: the lint off in core and render, whose items the
@@ -242,6 +248,15 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   `widget` type's methods hand out. `widget::domain` exports each kind's predicate, which a
   `# Panics` doc links, item by item; the checkers that assert stay crate-private, as a caller wants
   to test a value, not to panic on it.
+- **`validate` returns why a value is refused, `assert_valid` panics with it**, the second
+  crate-private, as naga's
+  [`Validator::validate`](https://docs.rs/naga/latest/naga/valid/struct.Validator.html#method.validate)
+  returns its error. `Chrome::validate` and `Material::validate` give a `PaintError`, a case for
+  each rule, which a widget that records its box in a closure panics with at its
+  caller: its setter is so no `const fn`, which costs nothing, as no widget's constructor is one.
+  Refused: a public check that panics, which its name does not say; a public `is_valid`,
+  which leaves each widget to word the rule; an error for each of the two types and one for a brush
+  in both, three exports for one match.
 - **An exported item that breaks a rule below is a bug.** `cargo surface` writes the surface to
   `docs/API_SURFACE.md`, which CI compares with the tree
   (`cargo install --locked --git https://github.com/xorza/drive`).

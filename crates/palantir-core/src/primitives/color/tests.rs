@@ -246,9 +246,9 @@ fn color_parse_rejects_malformed_input() {
 /// to exactly.
 #[test]
 fn a_color_checks_every_channel() {
-    RgbaF32::new(2.0, -1.0, 0.0, 1.0).validate();
+    RgbaF32::new(2.0, -1.0, 0.0, 1.0).assert_valid();
     let brightest = RgbaF32::new(65504.0, 65504.0, 65504.0, 1.0);
-    brightest.validate();
+    brightest.assert_valid();
     assert_eq!(RgbaF32::from(brightest.to_f16()), brightest);
     for channel in 0..4 {
         for bad in [f32::NAN, f32::INFINITY, 65520.0, -65520.0] {
@@ -256,7 +256,7 @@ fn a_color_checks_every_channel() {
             lanes[channel] = bad;
             let c = RgbaF32::new(lanes[0], lanes[1], lanes[2], lanes[3]);
             assert!(!is_color(c), "channel {channel} = {bad}");
-            panic_probe::assert_panics_with(CHANNEL_RULE, || c.validate());
+            panic_probe::assert_panics_with(CHANNEL_RULE, || c.assert_valid());
         }
     }
 }

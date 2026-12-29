@@ -200,8 +200,7 @@ impl RgbaF32 {
     /// the lowering clamps.
     #[inline]
     #[track_caller]
-    #[doc(hidden)]
-    pub const fn validate(self) {
+    pub(crate) const fn assert_valid(self) {
         assert!(is_color(self), "{}", CHANNEL_RULE);
     }
 
@@ -294,7 +293,6 @@ impl RgbaF32 {
     /// `self` over `under`, both straight: the one color that paints what the two do in turn, as
     /// source-over is associative and every blend is linear. An alpha out of `0..=1` counts as it
     /// paints, clamped. Exactly opaque over an opaque color.
-    #[doc(hidden)]
     pub const fn over(self, under: Self) -> Self {
         let own = self.a.clamp(0.0, 1.0);
         let shown = 1.0 - own;

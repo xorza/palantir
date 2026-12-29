@@ -289,7 +289,7 @@ fn paint_only_preserves_record_store_for_retained_shapes() {
                     RgbaF32::srgb(0.0, 0.0, 1.0),
                 ])))
                 .show(ui);
-            let label = ui.fmt(format_args!("retained {}", 7));
+            let label = ui.intern_fmt(format_args!("retained {}", 7));
             Text::new(label)
                 .id(WidgetId::from_hash("retained-text"))
                 .show(ui);

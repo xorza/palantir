@@ -2,7 +2,8 @@
 
 use std::rc::Rc;
 
-use palantir_core::parts::MaterialBox;
+use crate::widgets::material_box::MaterialBox;
+use crate::widgets::valid;
 use palantir_core::widget::{Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
     Align, Chrome, ClickOutside, Configure, InnerResponse, Layer, ModalTheme, OverlayClose,
@@ -64,8 +65,8 @@ impl<'a> Modal<'a> {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
-        chrome.validate();
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
+        valid::chrome(&chrome);
         self.chrome = Some(chrome);
         self
     }
@@ -78,8 +79,8 @@ impl<'a> Modal<'a> {
     ///
     /// Panics unless `scrim` passes its checks, as a widget's `chrome` does.
     #[track_caller]
-    pub const fn scrim(mut self, scrim: Chrome) -> Self {
-        scrim.validate();
+    pub fn scrim(mut self, scrim: Chrome) -> Self {
+        valid::chrome(&scrim);
         self.scrim = Some(scrim);
         self
     }
@@ -119,8 +120,8 @@ impl<'a> Modal<'a> {
             material: theme.panel_material.as_ref(),
         }
         .unless(self.chrome.as_ref());
-        dim.validate();
-        panel_box.validate();
+        dim.assert_valid();
+        panel_box.assert_valid();
         let theme_padding = theme.padding;
         let theme_min_width = theme.min_width;
 
@@ -134,19 +135,17 @@ impl<'a> Modal<'a> {
         let mut root = Widget::zstack()
             .id(root_id)
             .size(SizeSpec::FILL)
-            .child_align(Align::CENTER)
-            .sense(Barrier::SENSE);
+            .child_align(Align::CENTER);
         let spec = OverlaySpec {
             layer: Layer::Modal,
             anchor: None,
             barrier: Barrier::Root(self.click_outside),
         };
         let scope = OverlayScope::claim(ui.recorder(), spec, &mut root);
-        if scope.opened() {
-            ui.recorder().overlays().arm_cancel(root_id);
-        }
         scope.record(ui, |ui| {
-            root.record_box(ui, dim, |ui| panel.record_box(ui, panel_box, body))
+            root.record_material(ui, Some(dim.chrome), dim.material, |ui| {
+                panel.record_material(ui, Some(panel_box.chrome), panel_box.material, body)
+            })
         })
     }
 }

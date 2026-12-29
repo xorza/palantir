@@ -3,7 +3,7 @@
 use crate::primitives::brush::gradient::conic_geometry::ConicGeometry;
 use crate::primitives::brush::gradient::linear_geometry::LinearGeometry;
 use crate::primitives::brush::gradient::radial_geometry::RadialGeometry;
-use crate::primitives::math::domain::{self, vec2};
+use crate::primitives::math::domain;
 
 /// Which kind a [`Gradient`](crate::Gradient) is, with the geometry of that kind: the renderer
 /// draws exactly these three.
@@ -27,6 +27,8 @@ impl GradientGeometry {
         }
     }
 
+    /// Whether the geometry holds its kinds ([`domain`]). A center and a radius pack into f16 lanes,
+    /// so each is a [lane](domain::is_lane) too.
     #[inline]
     pub(crate) const fn is_valid(&self) -> bool {
         match self {
@@ -39,26 +41,6 @@ impl GradientGeometry {
                 center,
                 start_angle,
             }) => domain::are_lanes([center.x, center.y]) & domain::is_angle(*start_angle),
-        }
-    }
-
-    /// Panics unless the geometry holds its kinds ([`domain`]). A center and a radius pack into
-    /// f16 lanes, so each is a [lane](domain::lane) too.
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn validate(&self) {
-        match self {
-            Self::Linear(g) => {
-                domain::angle(g.angle);
-            }
-            Self::Radial(g) => {
-                vec2::lane(vec2::offset(g.center));
-                vec2::lane(vec2::length(g.radius));
-            }
-            Self::Conic(g) => {
-                vec2::lane(vec2::offset(g.center));
-                domain::angle(g.start_angle);
-            }
         }
     }
 

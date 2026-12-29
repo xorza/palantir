@@ -2,10 +2,12 @@
 
 use std::rc::Rc;
 
+use crate::widgets::arrow;
 use crate::widgets::edit::Edit;
 use crate::widgets::text::Text;
-use palantir_core::parts::{On, arrow};
-use palantir_core::widget::{Activation, ConfigureDefaults, HandlerCtx, Widget, WidgetInput};
+use palantir_core::widget::{
+    Activation, ConfigureDefaults, HandlerCtx, Lerp, On, Widget, WidgetInput,
+};
 use palantir_core::{
     AnimationRequest, AnimationSlot, AnimationSpec, ClipMode, Configure, ExpanderTheme,
     InnerResponse, PointerButton, Recording, Response, Sense, Shape, Size, SizeSpec, Spacing,
@@ -122,8 +124,12 @@ impl<'a> Expander<'a> {
             let plan = t.plan(&state, ambient);
             let look = header.wear(ui.recorder(), plan);
 
-            ui.recorder()
-                .handle(On::Input(header_id), header_id, start_open, toggle_on_click);
+            let toggles = state.making().handle(
+                ui.recorder(),
+                On::Input(header_id),
+                start_open,
+                toggle_on_click,
+            );
             // An open one keeps a row, which `is_open` reads, its body among the readers; one that never
             // opened mints none.
             if open && stored.is_none_or(|s| s.open.is_none()) {
@@ -143,7 +149,8 @@ impl<'a> Expander<'a> {
             // and a close shows the body until it rests at 0, not while its swing dips under 0.
             let openness = swing.value.clamp(0.0, 1.0);
             let showing = open || !swing.settled;
-            let [a, b, c] = arrow::rotated(t.arrow_size, t.arrow_angle(openness));
+            let angle = Lerp::lerp(&t.arrow_closed_angle, &t.arrow_open_angle, openness);
+            let [a, b, c] = arrow::rotated(t.arrow_size, angle);
             let text = look.text;
             let label = ui.recorder().intern(label);
             header.record(ui, Some(&look.chrome), |ui| {
@@ -190,7 +197,7 @@ impl<'a> Expander<'a> {
                 reveal.record(ui, None, |ui| body_panel.record(ui, None, body))
             });
             Pass {
-                header: state,
+                header: toggles,
                 showing,
                 inner,
             }
@@ -221,7 +228,7 @@ impl<'a> Expander<'a> {
         }
 
         InnerResponse {
-            response: pass.header.making(),
+            response: pass.header,
             inner: pass.inner,
         }
     }
@@ -256,7 +263,7 @@ impl Configure for Expander<'_> {
 
 #[derive(Debug)]
 struct Pass<R> {
-    header: Response,
+    header: Response<Edit<bool>>,
     showing: bool,
     inner: Option<R>,
 }

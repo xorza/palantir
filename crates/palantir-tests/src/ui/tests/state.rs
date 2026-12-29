@@ -152,17 +152,3 @@ fn a_singleton_is_lent_across_widget_calls_and_kept() {
         "kept across frames"
     );
 }
-
-/// `set_singleton` stores the one `S`, over the one before.
-#[test]
-fn a_singleton_is_set_over() {
-    #[derive(Debug, PartialEq)]
-    struct Shared(u32);
-
-    let mut h = Harness::mono(SURFACE);
-    assert_eq!(h.ui().singleton::<Shared>(), None);
-    h.ui_mut().set_singleton(Shared(4));
-    assert_eq!(h.ui().singleton::<Shared>(), Some(&Shared(4)));
-    h.ui_mut().set_singleton(Shared(7));
-    assert_eq!(h.ui().singleton::<Shared>(), Some(&Shared(7)));
-}

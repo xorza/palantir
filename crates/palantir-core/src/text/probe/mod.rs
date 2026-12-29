@@ -136,16 +136,10 @@ impl<'a> TextProbe<'a> {
         TextPos::downstream(0)
     }
 
-    /// Where the caret sits at `byte_offset`, clamped to the run. A byte where a soft wrap drops
-    /// nothing names the end of one row and the start of the next, and this answers the start of
-    /// the next; a byte whose blank the wrap dropped sits at the end of the row before it.
-    pub fn caret_at(&self, byte_offset: usize) -> Caret {
-        self.caret(TextPos::downstream(byte_offset))
-    }
-
-    /// [`Self::caret_at`] on the side `pos` names. The mono and empty-text path is 1D
-    /// (`y_top = 0`, flat per-byte `x`).
-    #[doc(hidden)]
+    /// Where the caret sits at `pos`, clamped to the run. A byte at a soft wrap that drops nothing
+    /// ends one row and starts the next, and one where the direction turns has two places on a row:
+    /// the side of `pos` picks. A byte whose blank the wrap dropped sits at the end of the row before
+    /// it, whichever the side.
     pub fn caret(&self, pos: TextPos) -> Caret {
         let Some(shaped) = self.shaped() else {
             return Caret {
@@ -169,17 +163,9 @@ impl<'a> TextProbe<'a> {
         }
     }
 
-    /// The byte offset `pos` lands on, in run-local coordinates (click-to-caret), clamped to the
-    /// run: past an edge of a row, that edge's end of it. At a soft wrap the end of the upper row
-    /// and the start of the lower are one byte, which [`Self::caret_at`] puts on the lower.
-    pub fn byte_at(&self, pos: Vec2) -> usize {
-        self.hit(pos).byte
-    }
-
-    /// [`Self::byte_at`] with the side `point` hit it from, so [`Self::caret`] answers on the row
-    /// under the point. The mono and empty-text path scans one dimension by
-    /// `x ÷ 0.5·font_size` and ignores `y`.
-    #[doc(hidden)]
+    /// The position `point` lands on, in run-local coordinates (click-to-caret), clamped to the run:
+    /// past an edge of a row, that edge's end of it. It names the side the point hit, so
+    /// [`Self::caret`] answers on the row under the point.
     pub fn hit(&self, point: Vec2) -> TextPos {
         let Some(Shaped { left, lines }) = self.shaped() else {
             return self.unshaped_hit(point.x);
@@ -202,8 +188,7 @@ impl<'a> TextProbe<'a> {
     }
 
     /// The first and last position on the visual row `pos` sits on, the blanks its wrap dropped
-    /// left out; the whole text on the 1D mono and empty-text path.
-    #[doc(hidden)]
+    /// left out; the whole of an empty text.
     pub fn row_range(&self, pos: TextPos) -> Range<TextPos> {
         let Some(Shaped { lines, .. }) = self.shaped() else {
             return TextPos::downstream(0)..TextPos::upstream(self.text.len());
@@ -214,9 +199,8 @@ impl<'a> TextProbe<'a> {
     }
 
     /// Whether the hard line at `pos` runs from right to left: the direction of its paragraph, which
-    /// its first strong character sets, whatever the run under `pos` reads. False on the mono and
-    /// empty-text path.
-    #[doc(hidden)]
+    /// its first strong character sets, whatever the run under `pos` reads. False for an
+    /// empty text.
     pub fn is_rtl(&self, pos: TextPos) -> bool {
         self.shaped().is_some_and(|Shaped { lines, .. }| {
             let cursor = lines.cursor(pos.byte);
@@ -245,7 +229,7 @@ impl<'a> TextProbe<'a> {
         for run in runs.take_while(|run| run.line_i <= selection.end.line) {
             push_run_selection_rects(&run, &selection, out);
         }
-        // Back from buffer space to block-local, as `caret_at` reports.
+        // Back from buffer space to block-local, as `caret` reports.
         for rect in out {
             rect.min.x -= left;
         }

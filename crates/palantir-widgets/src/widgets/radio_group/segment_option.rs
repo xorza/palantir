@@ -3,13 +3,14 @@
 
 use std::rc::Rc;
 
+use crate::widgets::axis;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
 use palantir_core::{
-    AnimationRequest, AnimationSlot, Axis, Configure, GridCell, Justify, Response, SegmentedTheme,
-    Sense, Sizing, TextInput, TextWrap, VAlign, WidgetLook,
+    AnimationRequest, AnimationSlot, Axis, Configure, Engagement, GridCell, Justify, Response,
+    SegmentedTheme, Sense, SizeSpec, TextInput, TextWrap, VAlign, WidgetLook,
 };
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -40,9 +41,7 @@ impl<'o> SegmentOption<'o> {
     #[track_caller]
     pub(super) fn new(slot: &'o SegmentedTheme, place: SegmentPlace) -> Self {
         let mut widget = Widget::hstack().sense(Sense::CLICK).focusable(true);
-        widget
-            .configure()
-            .default_size(place.axis.compose_sizing(Sizing::FILL, Sizing::FILL));
+        widget.configure().default_size(SizeSpec::FILL);
         Self {
             widget,
             label: TextInput::default(),
@@ -71,16 +70,16 @@ impl<'o> SegmentOption<'o> {
         let plan = slot.segment.plan(&response, selection, theme.text);
         let mut look = widget.wear(ui, plan);
         let ink = |look: &WidgetLook| look.text.color.unwrap_or(theme.text.color);
-        let rest = ink(slot.segment.look(&response, Selection::Unselected));
+        let rest = ink(slot.segment.unselected.pick(&response, Engagement::Pressed));
         let rest = ui
             .animate(
                 AnimationRequest::new(id, REST_INK, rest),
                 slot.segment.defaults.transition,
             )
             .value;
-        let lit_ink = ink(slot.segment.look(&response, Selection::Selected));
+        let lit_ink = ink(slot.segment.selected.pick(&response, Engagement::Pressed));
         look.text.color = Lerp::lerp(&rest, &lit_ink, coverage(pill_at, idx, checked));
-        let [row, col] = axis.rows_cols(idx, 0);
+        let [row, col] = axis::rows_cols(axis, idx, 0);
         let cell = |at: u32| u16::try_from(at).expect("a track holds under 2^16 options");
         widget
             .configure()

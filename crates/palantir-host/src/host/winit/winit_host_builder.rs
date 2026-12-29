@@ -44,7 +44,7 @@ where
     /// As [`UiCommands::open_window`](palantir_core::UiCommands::open_window).
     #[track_caller]
     pub fn window(mut self, window: WindowConfig) -> Self {
-        window.validate();
+        window.assert_valid();
         self.config.window = window;
         self
     }

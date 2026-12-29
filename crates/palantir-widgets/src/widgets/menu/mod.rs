@@ -7,13 +7,15 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::widgets::domain::vec2;
+use crate::widgets::material_box::MaterialBox;
 use crate::widgets::popup::Popup;
+use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
-use palantir_core::parts::{MaterialBox, vec2};
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
-    Axis, Chrome, Configure, InnerResponse, Layer, MenuLanding, MenuTheme, OverlayClose, Recording,
-    Response, Size, Theme, UiCommands, WidgetId, Window,
+    Axis, Chrome, Configure, InnerResponse, Layer, MenuTheme, OverlayClose, Recording, Response,
+    Size, Theme, UiCommands, WidgetId, Window,
 };
 
 /// A menu: a popup of [`MenuItem`](crate::MenuItem) rows on [`Layer::Menu`], in the menu
@@ -224,7 +226,7 @@ impl<'a> Menu<'a> {
     ///
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn chrome(mut self, chrome: Chrome) -> Self {
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
         self.popup = self.popup.chrome(chrome);
         self
     }

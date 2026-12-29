@@ -4,7 +4,6 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
 use crate::theme::look::WidgetLook;
 use crate::theme::look::engagement::Engagement;
@@ -106,20 +105,6 @@ impl MenuItemTheme {
                 press: None,
             },
         }
-    }
-
-    /// [`Self::check_size`] as the gutter takes it: a pixel at least.
-    #[doc(hidden)]
-    pub const fn check_side(&self) -> f32 {
-        domain::length_at_least(self.check_size, 1.0)
-    }
-
-    /// [`Self::check_points`] scaled to the [gutter's side](Self::check_side), in gutter-local
-    /// pixels.
-    #[doc(hidden)]
-    pub fn check_polyline(&self) -> [Vec2; 3] {
-        let side = self.check_side();
-        self.check_points.map(|p| p * side)
     }
 
     /// The ink a resting live row's shortcut hint paints over `ambient`, the dimmest a menu paints.

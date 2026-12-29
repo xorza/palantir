@@ -13,14 +13,16 @@ pub(crate) mod field_edit;
 pub(crate) mod field_state;
 mod history;
 mod paint_input;
+mod panned_text;
 pub(crate) mod text_event;
 mod text_geometry;
 pub(crate) mod text_layout;
 pub(crate) mod unicode;
 mod view_state;
 
-use glam::Vec2;
+use glam::{BVec2, Vec2};
 
+use crate::widgets::domain;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::composition::Shown;
 use crate::widgets::text_edit::edit_menu::EditMenu;
@@ -28,11 +30,11 @@ use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::field_edit::{Face, FieldEdit, Presence};
 use crate::widgets::text_edit::field_state::TextEditState;
 use crate::widgets::text_edit::paint_input::{CaretPaint, PaintInput};
+use crate::widgets::text_edit::panned_text::PannedText;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::view_state::{SeenEdit, ViewUpdateInput};
-use palantir_core::parts::{On, PannedContent, ScrollAxes, domain};
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, On, Recorder, Widget};
 use palantir_core::{
     Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, PointerWake,
     Recording, Rect, Response, RgbaF32, Sense, TextEditTheme, TextInput, TextStyleOverrides,
@@ -92,7 +94,7 @@ impl<'a> TextEdit<'a> {
         // so its height is a floor no scroll beside it squeezes, as an HTML `<input>` keeps its
         // line; `show` has a multi-line field pan both ways. `show` narrows `SCROLL` to the
         // overflow axis before the node records.
-        let widget = Widget::scroll(ScrollAxes::HORIZONTAL.layered())
+        let widget = Widget::scroll_layers(BVec2::new(true, false))
             .sense(Sense::CLICK | Sense::DRAG | Sense::SCROLL)
             .focusable(true);
         Self {
@@ -128,8 +130,7 @@ impl<'a> TextEdit<'a> {
     /// Panics unless `color` is a [color](palantir_core::widget::domain::is_color).
     #[track_caller]
     pub const fn color(mut self, color: RgbaF32) -> Self {
-        color.validate();
-        self.field.overrides.color = Some(color);
+        self.field.overrides.color = Some(domain::color(color));
         self
     }
 
@@ -248,7 +249,21 @@ impl<'a> TextEdit<'a> {
     /// handing its slot to its editor mid-gesture. Size, padding and transform stay the editor's; a
     /// `None` margin keeps its themed default.
     pub(crate) fn adopt_placement(mut self, from: &Widget) -> Self {
-        self.field.widget.node.adopt_placement(from.node);
+        let from = from.authored();
+        let field = self
+            .field
+            .widget
+            .configure()
+            .align(from.align())
+            .at(from.pos())
+            .grid_cell(from.grid_cell())
+            .visibility(from.visibility())
+            .disabled(from.disabled())
+            .tab_stop(from.tab_stop())
+            .tab_idx(from.tab_idx());
+        if let Some(margin) = from.margin() {
+            field.margin(margin);
+        }
         self
     }
 
@@ -300,8 +315,10 @@ impl TextEdit<'static> {
         });
     }
 
-    /// Have the field `id`, not shown, take the input of its widget once it is [open](Self::open).
-    pub(crate) fn stand_by(ui: &mut Recorder, id: WidgetId, face: Face) {
+    /// Have the field of `editor`, not shown, take the input of its widget once it is
+    /// [open](Self::open).
+    pub(crate) fn stand_by(ui: &mut Recorder, editor: Response<TextEvent>, face: Face) {
+        let id = editor.id;
         let edit = FieldEdit {
             id,
             face: Some(face),
@@ -313,7 +330,7 @@ impl TextEdit<'static> {
             filter: KeyFilter::TEXT_FIELD | KeyFilter::ESCAPE,
             presence: Presence::WhileEditing,
         };
-        ui.handle(On::Input(id), id, edit, FieldEdit::update);
+        editor.handle(ui, On::Input(id), edit, FieldEdit::update);
     }
 
     /// Drop the session of the field `id` with nothing committed, as its widget stops showing it.
@@ -340,7 +357,7 @@ impl Field<'_> {
             max_chars: self.max_chars,
         };
         if self.multiline {
-            self.widget.set_scroll_axes(ScrollAxes::BOTH);
+            self.widget = Widget::scroll_layers(BVec2::TRUE).configured_as(self.widget);
         } else {
             // A field that was multi-line may hold a break in its draft.
             Editor::new(&mut state.draft, &mut state.edit, rules, now).enforce_single_line();
@@ -372,20 +389,19 @@ impl Field<'_> {
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);
-        look.text.font().validate();
         // `Tree::open_node` folds chrome stroke width into the stored padding and the encoder's
         // clip mask deflates by it, so glyph and caret coordinates must use that value or the
         // top glyph row is scissored away.
         let padding = look
             .chrome
-            .fold_padding(self.widget.authored().padding().unwrap());
-        // A face too small to draw shapes nothing, and caret and selection derive from the face.
-        let face = look.text.metrics_valid().then(|| Face {
+            .content_inset(self.widget.authored().padding().unwrap());
+        let face = Face {
             font: look.text.font(),
             padding,
             caret_width,
             text_align: self.text_align,
-        });
+        }
+        .drawn();
         let edit = FieldEdit {
             id,
             face,
@@ -394,7 +410,9 @@ impl Field<'_> {
             filter,
             presence: self.presence,
         };
-        ui.handle(On::Input(id), id, edit, FieldEdit::update);
+        let editor = response
+            .making()
+            .handle(ui, On::Input(id), edit, FieldEdit::update);
         let Some(face) = face else {
             // It records no menu, so none may stay open.
             EditMenu::close_now(ui, id);
@@ -411,15 +429,13 @@ impl Field<'_> {
         };
         if state.edit.drag_anchor.is_some() {
             // A press selects from its first move on, short of the threshold a drag starts at.
-            ui.handle(On::Pointer(PointerWake::MOVE), id, edit, FieldEdit::update);
+            editor.handle(ui, On::Pointer(PointerWake::MOVE), edit, FieldEdit::update);
         }
-        // In the box of the last layout; `hold_view` below says what another one changes.
+        // In the box of the last layout; `ViewFit` below says what another one changes.
         let layout = edit.laid_out(face, ui);
-        EditMenu::show(ui, &response, state, edit);
+        EditMenu::show(ui, editor, state, edit);
 
-        let takes_keys = ui.holds_keys(id);
-        let preedit = if takes_keys { ui.ime_preedit() } else { None };
-        let cursor = state.composition.roll(preedit, self.multiline);
+        let cursor = state.composition.roll(ui.ime_preedit(id), self.multiline);
         let composing = cursor.is_some();
         let in_session = state.held;
         let selection = state.edit.selection_range();
@@ -455,12 +471,14 @@ impl Field<'_> {
             },
             &mut state.selection_rects,
         );
-        let viewport = ui.hold_view(PannedContent {
-            widget: id,
+        let panned = PannedText {
+            field: id,
             padding,
             content: geometry.scroll_content(),
             wraps: self.multiline,
-        });
+        };
+        ui.tracked(panned, PannedText::fit);
+        let viewport = panned.view(ui);
         let view = state.view.update(ViewUpdateInput {
             geometry,
             viewport,
@@ -473,7 +491,7 @@ impl Field<'_> {
             },
             now,
         });
-        if takes_keys {
+        if in_session {
             // The caret in the block's own space, at the scroll its follow just settled.
             let caret = geometry.caret_pos;
             let local = Rect::new(caret.x, caret.y_top, caret_width, caret.line_height);
@@ -482,7 +500,7 @@ impl Field<'_> {
                 .scroll
                 .transform(Vec2::ZERO, ui.display())
                 .apply_rect(local);
-            ui.request_ime_area_in(id, FieldEdit::block_id(id), caret);
+            ui.request_ime_area(FieldEdit::block_id(id), caret);
         }
         let sense = self.widget.authored().sense();
         self.widget

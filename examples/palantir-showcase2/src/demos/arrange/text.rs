@@ -307,7 +307,7 @@ impl Column {
                 .with_max_width(rect.size.w);
             let caret = {
                 let probe = ui.probe_text(run);
-                probe.caret_at(probe.byte_at(pos))
+                probe.caret(probe.hit(pos))
             };
             let line = Rect::new(caret.x - 1.0, caret.y_top, 2.0, caret.line_height);
             ui.add_shape(Shape::rect().at(line), k.t.accent);

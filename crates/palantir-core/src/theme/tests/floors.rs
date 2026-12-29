@@ -9,6 +9,7 @@ use crate::primitives::effect::lens::Lens;
 use crate::primitives::math::domain;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
+use crate::primitives::paint::error::PaintError;
 use crate::primitives::paint::material::Material;
 use crate::primitives::paint::material::ink_bound::fallback_alpha;
 use crate::theme::Theme;
@@ -628,7 +629,7 @@ fn from_parts_refuses_a_malformed_float_material() {
         }),
         ..Metrics::DEFAULT
     };
-    panic_probe::assert_panics_with("a length must", || {
+    panic_probe::assert_panics_with(&PaintError::BackdropBlur.to_string(), || {
         _ = Theme::from_parts(p, &blurred);
     });
     let opaque = Theme::from_parts(p, &with_alpha(1.0));

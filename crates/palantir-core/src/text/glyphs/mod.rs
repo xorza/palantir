@@ -74,7 +74,7 @@ impl<'a> TextGlyphs<'a> {
             font,
             raster_factor,
         } = line;
-        font.validate();
+        font.assert_valid();
         domain::factor(raster_factor);
         let font = ShapingFont::new(font, self.cosmic.families());
         // One of the two crate edges for a run with nothing to shape; see
@@ -105,7 +105,7 @@ impl<'a> TextGlyphs<'a> {
     /// [length](crate::widget::domain::is_length).
     #[track_caller]
     pub fn measure(&mut self, text: &str, font: GlyphFont) -> Size {
-        font.validate();
+        font.assert_valid();
         let font = ShapingFont::new(font, self.cosmic.families());
         TextShapeRequest::unbounded(text, font).map_or(Size::ZERO, |request| {
             self.cosmic.root(request, WrapFloor::Skip).extent.size

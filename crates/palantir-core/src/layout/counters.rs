@@ -15,7 +15,8 @@ pub struct ReplayCounts {
 }
 
 /// What the layout pass did this `run`. Reset by [`Self::begin_pass`] once per run,
-/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs` alone counts over runs.
+/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs` and `place_calls` count over
+/// runs.
 #[derive(Debug, Default)]
 pub struct LayoutCounters {
     intrinsic_computes: TestOnly<u32>,
@@ -23,6 +24,7 @@ pub struct LayoutCounters {
     /// *where* it hit.
     cache_hits: TestOnly<Vec<WidgetId>>,
     kept_runs: TestOnly<u32>,
+    place_calls: TestOnly<u32>,
     replays: TestOnly<ReplayCounts>,
 }
 
@@ -42,6 +44,12 @@ impl LayoutCounters {
     #[inline]
     pub(crate) fn kept_last_run(&mut self) {
         self.kept_runs.edit(|runs| *runs += 1);
+    }
+
+    /// A placed widget's fn ran.
+    #[inline]
+    pub(crate) fn place_called(&mut self) {
+        self.place_calls.edit(|calls| *calls += 1);
     }
 
     #[inline]
@@ -83,6 +91,10 @@ pub(crate) mod suite_internals {
 
         pub const fn kept_runs(&self) -> u32 {
             *self.kept_runs.get()
+        }
+
+        pub const fn place_calls(&self) -> u32 {
+            *self.place_calls.get()
         }
 
         pub fn cache_hits(&self) -> &[WidgetId] {
