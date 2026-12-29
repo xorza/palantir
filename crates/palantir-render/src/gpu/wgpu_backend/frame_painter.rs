@@ -261,7 +261,7 @@ impl<'a> FramePainter<'a> {
             .quads(pass, self.backend.programs.quad.dim());
     }
 
-    const fn overlay_draw(&self) -> OverlayDraw<'a> {
+    fn overlay_draw(&self) -> OverlayDraw<'a> {
         let backend = self.backend;
         let pipelines = self.pipelines.unclipped();
         OverlayDraw {

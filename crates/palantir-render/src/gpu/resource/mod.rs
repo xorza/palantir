@@ -6,6 +6,7 @@
 
 #[cfg(feature = "internals")]
 pub(crate) mod bench;
+pub(crate) mod build_cell;
 pub(crate) mod color_pass;
 pub(crate) mod decaying_texture;
 pub(crate) mod dynamic_buffer;

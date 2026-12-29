@@ -227,7 +227,7 @@ impl Fixture {
         Self {
             backend: TextBackend::new(&g.gpu, shaper),
             program,
-            pipelines: RasterVariants::NONE,
+            pipelines: RasterVariants::default(),
             pool: AtlasPool::new(PoolConfig {
                 lists: bench_configs(),
                 rows: RowTableConfig::of_device(g.gpu.max_texture_dimension().get()),
@@ -282,7 +282,7 @@ impl Fixture {
             }
             self.atlas.commit(&mut ctx, &mut self.pool);
             self.program.ensure(
-                &mut self.pipelines,
+                &self.pipelines,
                 ctx.gpu,
                 VariantTarget {
                     format: TARGET_FORMAT.get(),

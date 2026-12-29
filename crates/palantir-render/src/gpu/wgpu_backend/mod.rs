@@ -458,14 +458,9 @@ impl WgpuBackend {
 
     /// The pipelines this frame draws through and the set of `format` lacks, built before its
     /// passes borrow it: the pre-clear, the overlays and a core's rim draw solid quads.
-    fn ensure_pipelines(
-        &mut self,
-        format: TargetFormat,
-        buffer: &RenderBuffer,
-        clipping: Clipping,
-    ) {
+    fn ensure_pipelines(&self, format: TargetFormat, buffer: &RenderBuffer, clipping: Clipping) {
         self.pipelines
-            .get_mut(&format)
+            .get(&format)
             .expect("a window notes its target's format before it records")
             .ensure(
                 &self.gpu,

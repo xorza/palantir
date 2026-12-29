@@ -17,7 +17,7 @@ use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use palantir_core::parts::wgsl;
 
 /// The two pipelines one swapchain format draws raster quads with.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct RasterVariants {
     /// Unturned quads, drawn texel for texel.
     flat: ClipVariant,
@@ -26,12 +26,6 @@ pub(crate) struct RasterVariants {
 }
 
 impl RasterVariants {
-    /// No pipeline built.
-    pub(crate) const NONE: Self = Self {
-        flat: ClipVariant::NONE,
-        spun: ClipVariant::NONE,
-    };
-
     pub(crate) const fn variant(&self, form: RasterForm) -> &ClipVariant {
         match form {
             RasterForm::Flat => &self.flat,
@@ -39,23 +33,16 @@ impl RasterVariants {
         }
     }
 
-    pub(crate) const fn variant_mut(&mut self, form: RasterForm) -> &mut ClipVariant {
-        match form {
-            RasterForm::Flat => &mut self.flat,
-            RasterForm::Spun => &mut self.spun,
-        }
-    }
-
     /// The pair a frame of `clipping` binds, which its census built, the spun half where it turns a
     /// raster, drawing through `atlas`, the pool's atlas group.
-    pub(crate) const fn pair<'a>(
+    pub(crate) fn pair<'a>(
         &'a self,
         clipping: Clipping,
         atlas: &'a wgpu::BindGroup,
     ) -> RasterPipelinePair<'a> {
         RasterPipelinePair {
             flat: self.flat.get(clipping),
-            spun: self.spun.built(clipping),
+            spun: self.spun.cell(clipping).get(),
             atlas,
         }
     }
@@ -180,17 +167,16 @@ pub(crate) mod internals {
         /// Builds what `variants` lacks of `draws`, with no backend around it.
         pub(crate) fn ensure(
             &self,
-            variants: &mut RasterVariants,
+            variants: &RasterVariants,
             gpu: &Gpu,
             target: VariantTarget,
             draws: RasterDraws,
         ) {
-            let clipping = target.clipping;
             for &form in draws.forms() {
-                let variant = variants.variant_mut(form);
-                if !variant.is_built(clipping) {
-                    variant.place(clipping, self.recipe(target, form).build(gpu));
-                }
+                variants
+                    .variant(form)
+                    .cell(target.clipping)
+                    .get_or_build(|| self.recipe(target, form).build(gpu));
             }
         }
     }

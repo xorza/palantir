@@ -89,18 +89,18 @@ fn a_quad_reads_its_page_by_every_read() {
     let frame = FrameGroup::new(&gpu, binding, RowTexture::new(&gpu, 1).row_view());
     let size = UVec2::new(u32::from(SIDE) * MAX_PAGES as u32, 4 * u32::from(SIDE));
     let target = gpu.target("palantir.test.raster.pages", size);
-    let mut variants = RasterVariants::NONE;
+    let variants = RasterVariants::default();
     let built = VariantTarget {
         format: target.texture().format(),
         clipping: Clipping::Off,
     };
-    program.ensure(&mut variants, &gpu, built, RasterDraws::Flat);
+    program.ensure(&variants, &gpu, built, RasterDraws::Flat);
     let pair = variants.pair(Clipping::Off, group.group());
     assert!(
         pair.spun.is_none(),
         "a frame that turns no raster builds no spun pipeline"
     );
-    program.ensure(&mut variants, &gpu, built, RasterDraws::FlatAndSpun);
+    program.ensure(&variants, &gpu, built, RasterDraws::FlatAndSpun);
     let pair = variants.pair(Clipping::Off, group.group());
     assert!(pair.spun.is_some());
 

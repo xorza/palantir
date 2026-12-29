@@ -1,14 +1,15 @@
 //! The pipelines of the effects a host loaded, built where a use becomes known.
 
 use crate::device::gpu::Gpu;
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
-use crate::gpu::pipeline::effect_pipeline::effect_device::{EffectDevice, EffectTarget};
+use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
+use crate::gpu::pipeline::effect_pipeline::effect_device::EffectDevice;
+use crate::gpu::resource::build_cell::BuildCell;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
 use palantir_core::parts::{BitSet, ChangesSince, EffectChange, EffectId, EffectRegistry, KindId};
-use std::mem;
+use std::{iter, mem};
 
 /// The pipelines a backend draws effects with, on its device. It reads the host's
 /// [`EffectRegistry`] and builds the pipelines some use wants at one place, the start of a
@@ -38,8 +39,8 @@ pub struct WgpuEffectStore {
     pub formats: Vec<FormatEffects>,
     pub kinds: Vec<KindId>,
     /// Each loaded effect's compiled text, at its id, once a form builds: one parse and
-    /// validation per effect, which costs about what a pipeline does; dropped at a reload.
-    shaders: Vec<Option<wgpu::ShaderModule>>,
+    /// validation per effect, which costs about what a pipeline does; empty again at a reload.
+    shaders: Vec<BuildCell<wgpu::ShaderModule>>,
     /// The forms some use wanted, at each key's [`EffectKey::slot`].
     wanted: BitSet,
     /// The wanted forms the next [`Self::prepare`] builds.
@@ -47,21 +48,12 @@ pub struct WgpuEffectStore {
     since: ChangesSince,
 }
 
-/// Every pipeline one format draws effects with: [`ClipVariant::NONE`] where none is built.
+/// Every pipeline one format draws effects with, at each key's [`EffectKey::slot`].
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct FormatEffects {
     format: wgpu::TextureFormat,
     pub effects: Vec<ClipVariant>,
-}
-
-/// One half of a wanted form's pipeline, for the format at `format` of
-/// [`WgpuEffectStore::formats`].
-#[derive(Clone, Copy, Debug)]
-struct EffectBuild {
-    key: EffectKey,
-    format: usize,
-    clipping: Clipping,
 }
 
 impl WgpuEffectStore {
@@ -88,9 +80,12 @@ impl WgpuEffectStore {
         if self.for_format(format).is_some() {
             return;
         }
+        let slots = self.kinds.len() * EffectKey::FORMS;
         self.formats.push(FormatEffects {
             format,
-            effects: vec![ClipVariant::NONE; self.kinds.len() * EffectKey::FORMS],
+            effects: iter::repeat_with(ClipVariant::default)
+                .take(slots)
+                .collect(),
         });
         let wanted: Vec<EffectKey> = self.wanted.ones().map(EffectKey::of_slot).collect();
         self.build(gpu, effects, &wanted);
@@ -111,47 +106,29 @@ impl WgpuEffectStore {
     }
 
     /// Builds what every format lacks of `keys`.
-    fn build(&mut self, gpu: &Gpu, effects: &EffectRegistry, keys: &[EffectKey]) {
+    fn build(&self, gpu: &Gpu, effects: &EffectRegistry, keys: &[EffectKey]) {
         let modules = effects.modules();
         let mut missing = Vec::new();
         for &key in keys {
-            for (format, built) in self.formats.iter().enumerate() {
-                let variant = &built.effects[key.slot()];
-                missing.extend(
-                    Clipping::ALL
-                        .into_iter()
-                        .filter(|&clipping| !variant.is_built(clipping))
-                        .map(|clipping| EffectBuild {
-                            key,
-                            format,
+            let effect = key.effect;
+            for FormatEffects { format, effects } in &self.formats {
+                for clipping in Clipping::ALL {
+                    let cell = effects[key.slot()].cell(clipping);
+                    if cell.get().is_none() {
+                        let target = VariantTarget {
+                            format: *format,
                             clipping,
-                        }),
-                );
+                        };
+                        let shader = &self.shaders[effect.idx()];
+                        let build = self.device.build(modules.get(effect), shader, key, target);
+                        missing.push((cell, build));
+                    }
+                }
             }
         }
-        for EffectBuild { key, .. } in &missing {
-            self.shaders[key.effect.idx()].get_or_insert_with(|| {
-                EffectDevice::shader(gpu, key.effect, modules.get(key.effect))
-            });
-        }
-        let targets: Vec<EffectTarget<'_>> = missing
-            .iter()
-            .map(|build| EffectTarget {
-                module: modules.get(build.key.effect),
-                shader: self.shaders[build.key.effect.idx()]
-                    .as_ref()
-                    .expect("compiled above"),
-                key: build.key,
-                format: self.formats[build.format].format,
-                clipping: build.clipping,
-            })
-            .collect();
-        let built = gpu
-            .pipeline_builds()
-            .run(&targets, |&target| self.device.build(gpu, target));
-        for (build, pipeline) in missing.into_iter().zip(built) {
-            self.formats[build.format].effects[build.key.slot()].place(build.clipping, pipeline);
-        }
+        gpu.pipeline_builds().run(&missing, |(cell, build)| {
+            cell.get_or_build(|| build.run(gpu));
+        });
     }
 
     /// Whether some use wants an effect that reads what lies under it.
@@ -195,22 +172,22 @@ impl WgpuEffectStore {
         );
         if id.idx() == self.kinds.len() {
             self.kinds.push(kind);
-            self.shaders.push(None);
+            self.shaders.push(BuildCell::default());
             let slots = self.kinds.len() * EffectKey::FORMS;
             self.wanted.grow(slots);
             for built in &mut self.formats {
-                built.effects.resize(slots, ClipVariant::NONE);
+                built.effects.resize_with(slots, ClipVariant::default);
             }
             return;
         }
         self.kinds[id.idx()] = kind;
-        self.shaders[id.idx()] = None;
+        self.shaders[id.idx()] = BuildCell::default();
         // A reloaded effect's wanted forms drop their pipelines and build the new module at the
         // next prepare.
         let first = EffectKey::FORMS * id.idx();
         for key in (first..first + EffectKey::FORMS).map(EffectKey::of_slot) {
             for built in &mut self.formats {
-                built.effects[key.slot()] = ClipVariant::NONE;
+                built.effects[key.slot()] = ClipVariant::default();
             }
             if self.wanted.contains(key.slot()) && !self.pending.contains(&key) {
                 self.pending.push(key);
@@ -246,7 +223,7 @@ pub(crate) mod suite_internals {
         ) -> bool {
             let formats = &self.formats;
             assert!(!formats.is_empty(), "a frame drew to a format");
-            let built = |format| of(format).is_built(clipping);
+            let built = |format| of(format).cell(clipping).get().is_some();
             let first = built(&formats[0]);
             assert!(formats.iter().all(|format| built(format) == first));
             first
