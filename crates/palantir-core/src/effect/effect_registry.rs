@@ -65,7 +65,7 @@ pub enum EffectChange<'a> {
         id: EffectId,
         module: &'a EffectModule,
     },
-    /// `id`'s box wants building before the next frame draws, for every format and device.
+    /// `id`'s box wants building ahead of a draw, for every format and device.
     Wanted(EffectId),
 }
 
@@ -81,6 +81,7 @@ pub enum ChangesSince {
 #[derive(Debug)]
 pub struct LoadedModules<'a>(Ref<'a, Effects>);
 
+#[doc(hidden)]
 impl LoadedModules<'_> {
     pub fn get(&self, id: EffectId) -> &EffectModule {
         &self.0.loaded[id.idx()].module
@@ -402,8 +403,8 @@ impl EffectRegistry {
         self.effects.borrow().get(name).map(|loaded| loaded.types)
     }
 
-    /// Wants the effect loaded under `name` built before the next frame draws, with each
-    /// alternative its source names, so no frame after builds them again.
+    /// Wants the effect loaded under `name` built ahead of a draw, with each alternative its source
+    /// names, so no frame after builds them again.
     ///
     /// # Panics
     ///
@@ -484,7 +485,7 @@ impl EffectRegistry {
         }
     }
 
-    /// Wants the effect `effect` names built before the next frame draws, as [`Self::want`].
+    /// Wants the effect `effect` names built ahead of a draw, as [`Self::want`].
     ///
     /// # Panics
     ///

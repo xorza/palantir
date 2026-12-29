@@ -132,10 +132,10 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
 
 - **A frame builds the pipelines it draws, and the host's worker the rest** (`AheadBuilds`): the
   first window waits for what its first frame draws alone, and no frame shows late. After a frame
-  the worker takes what a new format left: what most apps draw, the general shadow, the slowest by
-  far, last of it, then the rare ones. The effects and the blur's passes still build in the frame
-  that first wants them. Refused: all of the common set before the first window, whose first frame
-  then took 21 s in place of 2.3 on a single-board computer with no driver cache
+  the worker takes what a new format, a load or a theme left: what most apps draw, the general
+  shadow, the slowest by far, last of it, then the rare ones, the blur's passes and the effects some
+  use wants. Refused: all of the common set before the first window, whose first frame then took
+  21 s in place of 2.3 on a single-board computer with no driver cache
   (`docs/research/2026-12-29-pipeline-builds.md`); each at the first frame that draws it, with
   nothing built ahead, so the first menu always waits; a pipeline that draws alike until the exact
   one is built, as Godot's ubershaders, where every pipeline is already the only one of its draw.
@@ -143,8 +143,8 @@ How palantir draws, from the renderer's instance streams through wgpu: the decis
   for it; what an app never draws is built for nothing.
 - **A pipeline's place is a cell a frame or the worker fills, whichever comes first** (`BuildCell`),
   std's [`OnceLock`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html), which runs one build
-  and has the others wait for it. A queued job holds its cell weakly, so a lost device cancels what
-  it drops.
+  and has the others wait for it. A queued job holds its cell weakly, so a reload or a lost device
+  cancels what it drops.
 - **A host with no worker builds the common set up front**: every headless one, so a test, a shot or
   a bench meets no build in the frames it reads, and any on OpenGL, whose one context a build holds
   from the frame.

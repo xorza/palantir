@@ -5,6 +5,7 @@ use crate::gpu::backdrop::backdrop_blur::{BackdropBlur, LEVEL_FORMAT, ResidualLo
 use crate::gpu::resource::build_cell::BuildCell;
 use crate::gpu::resource::pipeline_recipe::PipelineRecipe;
 use crate::gpu::resource::texture_binding::Filtering;
+use palantir_core::parts::Worker;
 
 /// A pass of the blur, by how it reads its source: filtering for the levels and captures whose
 /// format filters, loading for one that does not (`Rgba32Float` without `FLOAT32_FILTERABLE`).
@@ -36,7 +37,7 @@ impl BlurPass {
 }
 
 #[derive(Debug)]
-pub(super) struct BlurPipelines {
+pub(crate) struct BlurPipelines {
     /// Each pass's pipeline, at its [`BlurPass::idx`].
     cells: [BuildCell<wgpu::RenderPipeline>; BlurPass::ALL.len()],
     shader: BuildCell<wgpu::ShaderModule>,
@@ -62,7 +63,7 @@ impl BlurPipelines {
     }
 
     /// Builds every pass not built yet.
-    pub(super) fn ensure(&self, gpu: &Gpu) {
+    pub(crate) fn ensure(&self, gpu: &Gpu) {
         let missing: Vec<BlurPass> = BlurPass::ALL
             .into_iter()
             .filter(|pass| self.cells[pass.idx()].get().is_none())
@@ -73,6 +74,18 @@ impl BlurPipelines {
         gpu.pipeline_builds().run(&missing, |&pass| {
             self.cells[pass.idx()].get_or_build(|| self.build(pass).run(gpu));
         });
+    }
+
+    /// Queues on `worker` every pass not built yet.
+    pub(crate) fn build_ahead(&self, gpu: &Gpu, worker: &Worker) {
+        for pass in BlurPass::ALL {
+            let cell = &self.cells[pass.idx()];
+            if cell.get().is_none() {
+                let build = self.build(pass);
+                let gpu = gpu.clone();
+                cell.build_ahead(worker, move || build.run(&gpu));
+            }
+        }
     }
 
     /// The pipeline of `pass`, which [`Self::ensure`] built.
@@ -136,6 +149,21 @@ impl BlurBuild {
         }
         .build(gpu)
         .pipeline
+    }
+}
+
+#[cfg(feature = "suite-internals")]
+pub(crate) mod suite_internals {
+    use crate::gpu::backdrop::backdrop_blur::blur_pipelines::BlurPipelines;
+
+    impl BlurPipelines {
+        /// The passes built.
+        pub(crate) fn built(&self) -> usize {
+            self.cells
+                .iter()
+                .filter(|cell| cell.get().is_some())
+                .count()
+        }
     }
 }
 

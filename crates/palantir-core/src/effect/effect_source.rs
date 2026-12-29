@@ -58,7 +58,7 @@ pub struct EffectSource<U: EffectParams, K: EffectKind = ColorEffect> {
     pub(crate) image_slots: u8,
     pub(crate) reduced_motion: ReducedEffect<U, K>,
     pub(crate) power_saver: ReducedEffect<U, K>,
-    /// Whether the pipelines build at the next frame, before anything draws the effect.
+    /// Whether the pipelines build ahead of any draw of the effect.
     pub(crate) prebuild: bool,
     pub(crate) reach: fn(&U) -> BackdropReach,
 }
@@ -91,11 +91,13 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
         self
     }
 
-    /// Builds the effect's pipelines at the next frame, before anything draws it: for an effect a
-    /// shape draws at a moment where a build would show as a stutter. `false`, the default, builds
-    /// them at the first frame that draws the effect, or after a theme that names it is set
-    /// ([`Assets::load_theme`](crate::Assets::load_theme)), so an effect no use reaches builds
-    /// nothing. Every build runs at the start of a frame's GPU phase, before any pass.
+    /// Builds the effect's pipelines ahead of any draw of it: for an effect a shape draws at a
+    /// moment where a build would show as a stutter. A windowed host builds them on a thread of its
+    /// own once the next frame is out, and a headless one, or any on OpenGL, in that frame.
+    /// `false`, the default, builds them at the first frame that draws the effect, or ahead too
+    /// once a theme that names it is set ([`Assets::load_theme`](crate::Assets::load_theme)), so an
+    /// effect no use reaches builds nothing. A frame that draws an effect not built yet waits for
+    /// it, so none shows late.
     pub const fn prebuild(mut self, prebuild: bool) -> Self {
         self.prebuild = prebuild;
         self

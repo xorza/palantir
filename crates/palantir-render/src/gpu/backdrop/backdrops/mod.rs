@@ -26,6 +26,7 @@ use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::scratch_cache::{EvictedScratch, ScratchId};
 use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
+use crate::gpu::backdrop::backdrop_blur::blur_pipelines::BlurPipelines;
 use crate::gpu::backdrop::backdrop_blur::{BackdropBlur, BlurJob, ResultTarget, TargetSource};
 use crate::gpu::backdrop::spectrum_tables::SpectrumTables;
 use crate::gpu::pipeline::effect_pipeline::backdrop_groups::{
@@ -310,11 +311,21 @@ impl Backdrops {
         self.resources.is_some()
     }
 
-    /// Makes the device side ahead of the first frame with a backdrop, whose five pipelines would
-    /// hold that frame (`docs/PERF.md`, "The pipelines are built up front, side by side").
-    pub(crate) fn make_ready(&mut self, gpu: &Gpu) {
-        self.resources
+    /// Makes the device side ahead of the first frame with a backdrop, and hands out the blur's
+    /// pipelines, which it leaves to build.
+    pub(crate) fn make_ready(&mut self, gpu: &Gpu) -> &BlurPipelines {
+        let resources = self
+            .resources
             .get_or_insert_with(|| BackdropResources::new(gpu, &self.binding));
+        &resources.blur.pipelines
+    }
+
+    /// The blur's pipelines, which a frame that blurs builds where nothing has; `None` before
+    /// [`Self::make_ready`].
+    pub(crate) fn passes(&self) -> Option<&BlurPipelines> {
+        self.resources
+            .as_ref()
+            .map(|resources| &resources.blur.pipelines)
     }
 
     /// The groups the last prepared frame's backdrops read through; `None` before the first.

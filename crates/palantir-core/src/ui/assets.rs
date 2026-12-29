@@ -147,11 +147,11 @@ impl Assets {
     /// again replaces it. The WGSL is parsed with palantir's prelude and validated, `fn effect` is
     /// checked against the contract ([`EffectSource`]), and its parameter struct against `U`,
     /// member for member. On a host with a device, its pipelines build when its source says
-    /// ([`EffectSource::prebuild`]), and a wanted effect reloaded builds again before its next
-    /// frame. Every window runs another frame for a load, so load an effect on a change: a load each
-    /// frame keeps them running. Names that start with `palantir.` are palantir's stock effects
-    /// ([`EffectName::RIPPLE`]). Refused: a handle that unloads an effect when it
-    /// drops, a second route to one effect beside its name.
+    /// ([`EffectSource::prebuild`]), and a wanted effect reloaded builds again as one marked to
+    /// prebuild. Every window runs another frame for a load, so load an effect on a change: a load
+    /// each frame keeps them running. Names that start with `palantir.` are palantir's stock
+    /// effects ([`EffectName::RIPPLE`]). Refused: a handle that unloads an effect when it drops, a
+    /// second route to one effect beside its name.
     ///
     /// # Errors
     ///

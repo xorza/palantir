@@ -80,7 +80,7 @@ fn the_blur_builds_with_the_theme_that_wants_it() {
         float_material: None,
         ..Metrics::DEFAULT
     };
-    for (metrics, ready) in [(Metrics::DEFAULT, true), (opaque, false)] {
+    for (metrics, passes) in [(Metrics::DEFAULT, 5), (opaque, 0)] {
         let mut host = OffscreenHost::builder(gpu.handles())
             .shaper(TextShaper::test_mono())
             .build();
@@ -95,6 +95,6 @@ fn the_blur_builds_with_the_theme_that_wants_it() {
                 ui.add_shape(Shape::rect(), RgbaF32::WHITE);
             }),
         );
-        assert_eq!(host.device.backend.backdrops_ready(), ready);
+        assert_eq!(host.device.backend.blur_passes_built(), passes);
     }
 }

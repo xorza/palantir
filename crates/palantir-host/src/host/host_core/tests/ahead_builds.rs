@@ -16,11 +16,14 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::Worker;
 use palantir_core::suite_internals::{ONE_COLOR, Under};
 use palantir_core::{
-    Assets, Chrome, ClipMode, Configure, DebugOverlayConfig, Gradient, IconPaint, IconTable, Image,
-    ImagePaint, Mesh, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8,
-    Stroke, TextShaper, WindowSettings, WindowToken,
+    Assets, Chrome, ClipMode, Configure, DebugOverlayConfig, EffectName, EffectPaint, EffectSource,
+    Gradient, IconPaint, IconTable, Image, ImagePaint, Material, Mesh, MotionRole, PaintAnimation,
+    Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8, Stroke, TextShaper, WindowSettings,
+    WindowToken,
 };
-use palantir_render::internals::{HiddenFragments, TestGpu, isolated_headless_test_gpu};
+use palantir_render::internals::{
+    Clipping, HiddenFragments, ShapeForm, TestGpu, isolated_headless_test_gpu,
+};
 use palantir_render::parts::{AheadBuilds, OwnedTarget};
 use palantir_render::{Gpu, TargetFormat};
 use palantir_widgets::Panel;
@@ -171,8 +174,44 @@ impl Rig {
         })
     }
 
+    fn load(&self, name: EffectName<()>, rgb: &str) {
+        let text = format!(
+            "fn effect(input: EffectInput) -> EffectOutput {{
+                return effect_over(vec4<f32>({rgb}, 1.0));
+            }}"
+        );
+        Assets::new(self.core.cpu.resources.clone())
+            .load_effect(name, EffectSource::new(text).prebuild(true))
+            .unwrap();
+    }
+
+    fn effect(&mut self, name: EffectName<()>) -> SrgbaU8 {
+        let image = self.frame(WindowSettings::default(), |ui: &mut Ui| {
+            ui.add_shape(Shape::rect(), EffectPaint::new(name, ()));
+        });
+        image.texel(UVec2::splat(48))
+    }
+
+    /// The gradient of a box under a blur.
+    fn blur(&mut self) -> Image {
+        self.frame(WindowSettings::default(), |ui: &mut Ui| {
+            ui.add_shape(
+                Shape::rect(),
+                Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]),
+            );
+            ui.add_shape(Shape::rect(), Material::blur(3.0));
+        })
+    }
+
+    /// Whether each effect's box is built, the half `clipping` binds.
+    fn effects(&self, clipping: Clipping) -> Vec<bool> {
+        let store = self.core.device.backend.effect_store();
+        store.built_effects(ShapeForm::Box, clipping)
+    }
+
     fn build_ahead(&mut self, worker: &Worker) {
-        self.core.device.backend.build_ahead(worker);
+        let effects = self.core.cpu.resources.effects();
+        self.core.device.backend.build_ahead(effects, worker);
     }
 
     fn built(&self) -> usize {
@@ -239,6 +278,76 @@ fn a_worker_builds_what_no_frame_drew() {
         drain(&worker);
         assert_eq!(rig.built(), all, "held: {held}");
     }
+}
+
+/// What a load or a theme wants waits for the worker, and a frame that draws some of it first
+/// builds that alone: blue (id 4) in the half it binds, then the frost (2) the stock themes wear,
+/// with the blur's five passes, for the pixels of a host that built all up front. Red (5) reloads
+/// as green while its old build waits: the worker builds the new text alone, which the next frame
+/// draws. OpenGL has all that is wanted from the first frame on.
+#[test]
+fn a_frame_draws_an_effect_the_worker_has_yet_to_build() {
+    const BLUE: EffectName<()> = EffectName::named("blue").expect("the name fits");
+    const RED: EffectName<()> = EffectName::named("red").expect("the name fits");
+    let gpu = isolated_headless_test_gpu();
+    let mut plain = Rig::new(&gpu, AheadBuilds::UpFront);
+    let blurred = plain.blur();
+    let wanted = [false, false, true, false, true, true];
+    let takes_worker = takes_worker(&gpu);
+    let so_far = |drawn: [bool; 6]| if takes_worker { drawn } else { wanted };
+
+    let worker = Worker::new("test-worker");
+    let release = hold(&worker);
+    let mut rig = Rig::new(&gpu, AheadBuilds::OnWorker);
+    rig.load(BLUE, "0.0, 0.0, 1.0");
+    rig.load(RED, "1.0, 0.0, 0.0");
+    rig.one_box();
+    assert_eq!(rig.effects(Clipping::Off), so_far([false; 6]));
+    rig.build_ahead(&worker);
+
+    assert_eq!(rig.effect(BLUE), SrgbaU8::rgb(0, 0, 255));
+    let blue = so_far([false, false, false, false, true, false]);
+    assert_eq!(rig.effects(Clipping::Off), blue);
+    assert_eq!(rig.effects(Clipping::On), so_far([false; 6]));
+    let passes = if takes_worker { 0 } else { 5 };
+    assert_eq!(rig.core.device.backend.blur_passes_built(), passes);
+    assert_eq!(rig.blur(), blurred);
+    let drawn = so_far([false, false, true, false, true, false]);
+    assert_eq!(rig.effects(Clipping::Off), drawn);
+    assert_eq!(rig.core.device.backend.blur_passes_built(), 5);
+
+    rig.load(RED, "0.0, 1.0, 0.0");
+    rig.one_box();
+    rig.build_ahead(&worker);
+    assert_eq!(rig.effects(Clipping::Off), drawn);
+    drop(release);
+    drain(&worker);
+    assert_eq!(rig.effects(Clipping::Off), wanted);
+    assert_eq!(rig.effects(Clipping::On), wanted);
+    assert_eq!(rig.effect(RED), SrgbaU8::rgb(0, 255, 0));
+}
+
+/// Each of 20 effects marked to prebuild is built once the worker is through, though their 40 jobs
+/// queue at once behind the format's own.
+#[test]
+fn every_prebuilt_effect_is_built_ahead() {
+    let gpu = isolated_headless_test_gpu();
+    let worker = Worker::new("test-worker");
+    let release = hold(&worker);
+    let mut rig = Rig::new(&gpu, AheadBuilds::OnWorker);
+    for number in 0..20 {
+        let name = format!("e{number}").leak();
+        rig.load(EffectName::named(name).unwrap(), "1.0, 0.0, 0.0");
+    }
+    rig.one_box();
+    rig.build_ahead(&worker);
+    drop(release);
+    drain(&worker);
+    // The stock four come first, of which the themes wear the frost (2).
+    let mut wanted = vec![false, false, true, false];
+    wanted.extend([true; 20]);
+    assert_eq!(rig.effects(Clipping::Off), wanted);
+    assert_eq!(rig.effects(Clipping::On), wanted);
 }
 
 /// The quad that dims what a partial frame left takes no clip in a frame whose draws take one: a

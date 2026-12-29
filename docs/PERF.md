@@ -630,7 +630,8 @@ do not compare.
   warm, and the first with frosted glass 324 to 347 ms and 2 ms, where a plain frame takes 0.35 ms.
   Built with the format and the theme, on a thread a core, they take 0.4 to 0.5 ms and 1.3 to
   1.4 ms cold, and the launch's first frame 622 to 682 ms cold against 588 to 644, 9.2 to 11 ms
-  warm against 7.7 to 8.2. Not measured on OpenGL, which builds one after another.
+  warm against 7.7 to 8.2. Not measured on OpenGL, which builds one after another. A windowed host
+  builds them on its worker since 2026-12-29 ([facts](research/2026-12-29-pipeline-builds.md)).
 - **A draw inside its clips names none** (same host as the clip above): `clip_pass/gpu/inside`
   −12 %, at `clip_frame/cpu/*/scrolling` +3 to +4 %.
 

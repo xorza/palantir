@@ -1,26 +1,32 @@
 //! The pipelines of the effects a host loaded, built where a use becomes known.
 
+use crate::device::ahead_builds::AheadBuilds;
 use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
-use crate::gpu::pipeline::effect_pipeline::effect_device::EffectDevice;
+use crate::gpu::pipeline::effect_pipeline::effect_device::{EffectBuild, EffectDevice};
 use crate::gpu::resource::build_cell::BuildCell;
+use crate::gpu::resource::pipeline_recipe::Pipeline;
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::effect_draw_row::EffectKey;
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::render_buffer::template_cover::TemplateCover;
-use palantir_core::parts::{BitSet, ChangesSince, EffectChange, EffectId, EffectRegistry, KindId};
-use std::{iter, mem};
+use palantir_core::parts::{
+    BitSet, ChangesSince, EffectChange, EffectId, EffectModule, EffectRegistry, KindId,
+    LoadedModules, Worker,
+};
+use std::iter;
 
 /// The pipelines a backend draws effects with, on its device. It reads the host's
-/// [`EffectRegistry`] and builds the pipelines some use wants at one place, the start of a
-/// frame's GPU phase ([`Self::prepare`]), before any pass: the box form of an effect a load wants
-/// and of each effect a window's themes name, and the form of each draw a frame holds. A theme's
-/// effects so build before a press can reach them, and nothing builds that no use wants, as a
-/// pipeline-state cache with a warm-up does (Unity's `ShaderVariantCollection.WarmUp`, Unreal's
-/// PSO precaching). Refused: building at the load or the theme set, which a later one replaces
-/// for nothing; at the first press, which stutters, the reason Flutter wrote Impeller; on a
-/// worker, which shows an effect late; every form at a want, two pipelines where a press and a
-/// material draw a box. Cost: an effect's first triangle builds at the frame that draws it.
+/// [`EffectRegistry`] and builds the pipelines some use wants: the box form of an effect a load
+/// wants and of each effect a window's themes name, and the form of each draw a frame holds. What a
+/// frame draws builds at the start of its GPU phase ([`Self::prepare`]), before any pass, so no
+/// effect shows late; the rest on the host's worker after it ([`Self::build_ahead`]), or in that
+/// frame too on a host with none. A theme's effects so build before a press can reach them, and
+/// nothing builds that no use wants, as a pipeline-state cache with a warm-up does (Unity's
+/// `ShaderVariantCollection.WarmUp`, Unreal's PSO precaching). Refused: building at the load or the
+/// theme set, which a later one replaces for nothing; at the first press, which stutters, the
+/// reason Flutter wrote Impeller; every form at a want, two pipelines where a press and a material
+/// draw a box. Cost: an effect's first triangle builds at the frame that draws it.
 ///
 /// Each wanted form builds both halves of its [`ClipVariant`], as
 /// [`FormatPipelines`](crate::gpu::pipeline::format_pipelines::FormatPipelines) does and for its
@@ -43,7 +49,8 @@ pub struct WgpuEffectStore {
     shaders: Vec<BuildCell<wgpu::ShaderModule>>,
     /// The forms some use wanted, at each key's [`EffectKey::slot`].
     wanted: BitSet,
-    /// The wanted forms the next [`Self::prepare`] builds.
+    /// The wanted forms some format may lack, which the next [`Self::prepare`] or
+    /// [`Self::build_ahead`] sees to.
     pending: Vec<EffectKey>,
     since: ChangesSince,
 }
@@ -69,13 +76,9 @@ impl WgpuEffectStore {
         }
     }
 
-    /// Builds every wanted form for a new `format` before the frame that paints it.
-    pub(crate) fn ensure_format(
-        &mut self,
-        gpu: &Gpu,
-        effects: &EffectRegistry,
-        format: wgpu::TextureFormat,
-    ) {
+    /// Makes room for a new `format`, which lacks every wanted form, before the frame that paints
+    /// it.
+    pub(crate) fn note_format(&mut self, effects: &EffectRegistry, format: wgpu::TextureFormat) {
         self.read(effects);
         if self.for_format(format).is_some() {
             return;
@@ -87,48 +90,98 @@ impl WgpuEffectStore {
                 .take(slots)
                 .collect(),
         });
-        let wanted: Vec<EffectKey> = self.wanted.ones().map(EffectKey::of_slot).collect();
-        self.build(gpu, effects, &wanted);
+        self.pending.clear();
+        self.pending
+            .extend(self.wanted.ones().map(EffectKey::of_slot));
     }
 
     /// The start of a frame's GPU phase: reads what `effects` changed, wants each key of `keys`,
-    /// the frame's draws, and builds what the wanted forms lack for each format.
-    pub(crate) fn prepare(&mut self, gpu: &Gpu, effects: &EffectRegistry, keys: &[EffectKey]) {
+    /// the frame's draws, and builds what they lack for `target`; all that is wanted, for every
+    /// format, where no worker does (`ahead`).
+    pub(crate) fn prepare(
+        &mut self,
+        gpu: &Gpu,
+        effects: &EffectRegistry,
+        keys: &[EffectKey],
+        target: VariantTarget,
+        ahead: AheadBuilds,
+    ) {
         self.read(effects);
         for &key in keys {
             self.want(key);
         }
+        if ahead == AheadBuilds::UpFront && !self.pending.is_empty() {
+            fill(gpu, &self.lacking(&effects.modules()).collect::<Vec<_>>());
+            self.pending.clear();
+        }
+        let VariantTarget { format, clipping } = target;
+        let drawn = self
+            .for_format(format)
+            .expect("a window notes its target's format before it records");
+        let mut lacking: Vec<EffectKey> = Vec::new();
+        for &key in keys {
+            let built = drawn.effects[key.slot()].cell(clipping).get().is_some();
+            if !built && !lacking.contains(&key) {
+                lacking.push(key);
+            }
+        }
+        if !lacking.is_empty() {
+            let modules = effects.modules();
+            let builds = lacking
+                .into_iter()
+                .filter_map(|key| self.build_of(modules.get(key.effect), drawn, key, clipping));
+            fill(gpu, &builds.collect::<Vec<_>>());
+        }
+    }
+
+    /// Queues on `worker` every wanted form some format lacks.
+    pub(crate) fn build_ahead(&mut self, gpu: &Gpu, effects: &EffectRegistry, worker: &Worker) {
+        self.read(effects);
         if self.pending.is_empty() {
             return;
         }
-        let pending = mem::take(&mut self.pending);
-        self.build(gpu, effects, &pending);
+        for (cell, build) in self.lacking(&effects.modules()) {
+            let gpu = gpu.clone();
+            cell.build_ahead(worker, move || build.run(&gpu));
+        }
+        self.pending.clear();
     }
 
-    /// Builds what every format lacks of `keys`.
-    fn build(&self, gpu: &Gpu, effects: &EffectRegistry, keys: &[EffectKey]) {
-        let modules = effects.modules();
-        let mut missing = Vec::new();
-        for &key in keys {
-            let effect = key.effect;
-            for FormatEffects { format, effects } in &self.formats {
-                for clipping in Clipping::ALL {
-                    let cell = effects[key.slot()].cell(clipping);
-                    if cell.get().is_none() {
-                        let target = VariantTarget {
-                            format: *format,
-                            clipping,
-                        };
-                        let shader = &self.shaders[effect.idx()];
-                        let build = self.device.build(modules.get(effect), shader, key, target);
-                        missing.push((cell, build));
-                    }
-                }
-            }
+    /// The cells of the pending forms that stand empty, both halves in every format, each with its
+    /// build.
+    fn lacking<'s>(
+        &'s self,
+        modules: &'s LoadedModules<'_>,
+    ) -> impl Iterator<Item = (&'s BuildCell<Pipeline>, EffectBuild)> {
+        self.pending.iter().flat_map(move |&key| {
+            let module = modules.get(key.effect);
+            self.formats.iter().flat_map(move |format| {
+                Clipping::ALL
+                    .into_iter()
+                    .filter_map(move |clipping| self.build_of(module, format, key, clipping))
+            })
+        })
+    }
+
+    /// The cell of the half `clipping` binds of `key`'s form in `format`, with the build of it from
+    /// `module`; `None` where it is built.
+    fn build_of<'s>(
+        &'s self,
+        module: &EffectModule,
+        format: &'s FormatEffects,
+        key: EffectKey,
+        clipping: Clipping,
+    ) -> Option<(&'s BuildCell<Pipeline>, EffectBuild)> {
+        let cell = format.effects[key.slot()].cell(clipping);
+        if cell.get().is_some() {
+            return None;
         }
-        gpu.pipeline_builds().run(&missing, |(cell, build)| {
-            cell.get_or_build(|| build.run(gpu));
-        });
+        let target = VariantTarget {
+            format: format.format,
+            clipping,
+        };
+        let shader = &self.shaders[key.effect.idx()];
+        Some((cell, self.device.build(module, shader, key, target)))
     }
 
     /// Whether some use wants an effect that reads what lies under it.
@@ -151,7 +204,7 @@ impl WgpuEffectStore {
     }
 
     /// Takes what `effects` changed since the last read: a new effect grows every format's table
-    /// and a reloaded one drops its pipelines and builds its wanted forms again.
+    /// and a reloaded one drops its pipelines and wants its forms again.
     fn read(&mut self, effects: &EffectRegistry) {
         let since = self.since;
         effects.drain_changes(since, |change| match change {
@@ -200,6 +253,13 @@ impl WgpuEffectStore {
             self.pending.push(key);
         }
     }
+}
+
+/// Fills each cell from its build, side by side where the backend takes it.
+fn fill(gpu: &Gpu, builds: &[(&BuildCell<Pipeline>, EffectBuild)]) {
+    gpu.pipeline_builds().run(builds, |(cell, build)| {
+        cell.get_or_build(|| build.run(gpu));
+    });
 }
 
 #[cfg(feature = "suite-internals")]

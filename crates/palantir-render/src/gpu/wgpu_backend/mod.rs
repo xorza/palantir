@@ -61,7 +61,7 @@ use crate::gpu::frame::frame_passes::{FramePasses, FrameShape};
 use crate::gpu::frame::gpu_timings::{FrameTiming, GpuTimings};
 use crate::gpu::frame::submission::{Route, Submission};
 use crate::gpu::pipeline::blit_pipeline::BlitPipeline;
-use crate::gpu::pipeline::clip_variant::Clipping;
+use crate::gpu::pipeline::clip_variant::{Clipping, VariantTarget};
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
 use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
 use crate::gpu::pipeline::effect_pipeline::{EffectPipeline, EffectStores, EffectUpload};
@@ -153,8 +153,9 @@ pub struct WgpuBackend {
     pipelines: FxHashMap<TargetFormat, FormatPipelines>,
     /// Who builds what no frame has drawn yet, on this device.
     ahead: AheadBuilds,
-    /// The formats met since the last [`Self::build_ahead`]; always empty where nobody calls it.
-    unqueued: Vec<TargetFormat>,
+    /// The sets met since the last [`Self::build_ahead`]; always empty where nobody calls it. The
+    /// effect store holds its own.
+    unqueued: Vec<AheadSet>,
     /// What timing this device can do; `Some` when the host opted in, and a device without
     /// timestamps then times frames on the CPU clock ([`GpuTimings`]).
     timing: Option<TimingSupport>,
@@ -173,13 +174,21 @@ struct CanvasCut<'a> {
     rects: &'a PartialScissors,
 }
 
+/// A set of pipelines a worker builds what is left of.
+#[derive(Clone, Copy, Debug)]
+enum AheadSet {
+    Format(TargetFormat),
+    Blur,
+}
+
 /// What [`WgpuBackend::upload_frame`] uploads for: the submission, its stream, the target's
-/// format, and the display frame.
+/// format, whether its draws name rounded clips, and the display frame.
 #[derive(Debug)]
 struct FrameUpload<'s, 'a> {
     submission: &'s Submission<'a>,
     stream: &'s mut RenderStream,
     format: TargetFormat,
+    clipping: Clipping,
     frame: u64,
 }
 
@@ -275,22 +284,35 @@ impl WgpuBackend {
             let pipelines = FormatPipelines::new(format.get());
             match self.ahead {
                 AheadBuilds::UpFront => pipelines.build_common(&self.gpu, &self.programs),
-                AheadBuilds::OnWorker => self.unqueued.push(format),
+                AheadBuilds::OnWorker => self.unqueued.push(AheadSet::Format(format)),
             }
             self.pipelines.insert(format, pipelines);
         }
         self.blit.ensure(&self.gpu, format.get());
-        self.effect_store
-            .ensure_format(&self.gpu, effects, format.get());
+        self.effect_store.note_format(effects, format.get());
     }
 
     /// Queue on `worker` what the frames since the last call left to build: all a format they met
-    /// lacks. After a frame, so what it draws is built by then, over all cores. Nothing is left on
-    /// a backend that builds up front.
-    pub fn build_ahead(&mut self, worker: &Worker) {
-        for format in self.unqueued.drain(..) {
-            self.pipelines[&format].build_ahead(&self.gpu, &self.programs, worker);
+    /// lacks, the effects a load or a theme wants, and the blur's passes. After a frame, so what it
+    /// draws is built by then, over all cores. Nothing is left on a backend that builds up front.
+    pub fn build_ahead(&mut self, effects: &EffectRegistry, worker: &Worker) {
+        if self.ahead == AheadBuilds::UpFront {
+            return;
         }
+        let gpu = &self.gpu;
+        for set in self.unqueued.drain(..) {
+            match set {
+                AheadSet::Format(format) => {
+                    self.pipelines[&format].build_ahead(gpu, &self.programs, worker);
+                }
+                AheadSet::Blur => self
+                    .backdrops
+                    .passes()
+                    .expect("queued once they are ready")
+                    .build_ahead(gpu, worker),
+            }
+        }
+        self.effect_store.build_ahead(gpu, effects, worker);
     }
 
     /// Render one frame of `stream` into `target`. Skip frames never reach this method.
@@ -335,12 +357,18 @@ impl WgpuBackend {
                 label: Some("palantir.renderer.main"),
             });
 
+        let clipping = if buffer.clips_drawn {
+            Clipping::On
+        } else {
+            Clipping::Off
+        };
         self.upload_frame(
             &mut encoder,
             FrameUpload {
                 submission: &submission,
                 stream: &mut *stream,
                 format,
+                clipping,
                 frame,
             },
         );
@@ -403,11 +431,6 @@ impl WgpuBackend {
             surface_view.is_some(),
             "a view of the target exactly where a pass writes it"
         );
-        let clipping = if buffer.clips_drawn {
-            Clipping::On
-        } else {
-            Clipping::Off
-        };
         self.ensure_pipelines(format, buffer, clipping);
         if submission.dims_undamaged() || outlines_damage {
             self.pipelines[&format].ensure(
@@ -527,6 +550,7 @@ impl WgpuBackend {
             submission,
             stream,
             format,
+            clipping,
             frame,
         } = upload;
         let Submission {
@@ -594,10 +618,22 @@ impl WgpuBackend {
             },
         );
         self.programs.curve.upload(&mut ctx, &buffer.curves);
-        self.effect_store
-            .prepare(ctx.gpu, effects, buffer.effects.key());
+        self.effect_store.prepare(
+            ctx.gpu,
+            effects,
+            buffer.effects.key(),
+            VariantTarget {
+                format: format.get(),
+                clipping,
+            },
+            self.ahead,
+        );
         if !self.backdrops.is_ready() && self.effect_store.wants_backdrop() {
-            self.backdrops.make_ready(ctx.gpu);
+            let passes = self.backdrops.make_ready(ctx.gpu);
+            match self.ahead {
+                AheadBuilds::UpFront => passes.ensure(ctx.gpu),
+                AheadBuilds::OnWorker => self.unqueued.push(AheadSet::Blur),
+            }
         }
         self.programs.effect.upload(
             &mut ctx,
@@ -963,6 +999,7 @@ pub(crate) mod suite_internals {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas::page_list::MAX_PAGES;
     use crate::gpu::atlas::page_list::PageList;
+    use crate::gpu::backdrop::backdrop_blur::blur_pipelines::BlurPipelines;
     use crate::gpu::frame::gpu_timings::FrameTiming;
     use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
     use crate::gpu::pipeline::format_pipelines::FormatPipelines;
@@ -1008,8 +1045,9 @@ pub(crate) mod suite_internals {
                 .count()
         }
 
-        pub const fn backdrops_ready(&self) -> bool {
-            self.backdrops.is_ready()
+        /// The blur's passes built.
+        pub fn blur_passes_built(&self) -> usize {
+            self.backdrops.passes().map_or(0, BlurPipelines::built)
         }
 
         pub const fn effect_store(&self) -> &WgpuEffectStore {

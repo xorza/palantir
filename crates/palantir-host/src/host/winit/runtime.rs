@@ -324,7 +324,8 @@ impl<T: App + 'static> WinitRuntime<T> {
             if win.is_surface_lost() {
                 win.renew_surface(&self.surfaces);
             }
-            self.core.device.backend.build_ahead(&self.worker);
+            let effects = self.core.cpu.resources.effects();
+            self.core.device.backend.build_ahead(effects, &self.worker);
         }
         if single_window {
             tracy::mark_main_frame();

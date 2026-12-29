@@ -33,7 +33,9 @@ pub use crate::effect::contract::{
     BACKDROPS_GROUP, HALO_OVERRIDE, IMAGES_GROUP, TRIANGLE_OVERRIDE, WORDS_GROUP,
 };
 pub use crate::effect::effect_module::EffectModule;
-pub use crate::effect::effect_registry::{ChangesSince, EffectChange, EffectRegistry};
+pub use crate::effect::effect_registry::{
+    ChangesSince, EffectChange, EffectRegistry, LoadedModules,
+};
 pub use crate::gpu_paint::gpu_paint_ref::GpuPaintRef;
 pub use crate::gpu_paint::gpu_views::{GpuViews, RecordedView, ViewContent};
 pub use crate::icons::icon_raster_key::IconRasterKey;
