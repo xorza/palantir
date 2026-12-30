@@ -1,7 +1,7 @@
 # System preferences: color scheme and double-click time (2026-10-31)
 
-Facts behind `host/winit/system_follow.rs`, which read them through `mundy` until
-2026-12-18, when palantir's own watches took its place.
+Facts behind palantir's watch of the system's settings
+(`crates/palantir-host/src/host/winit/system_follow.rs`).
 
 ## winit 0.30.13
 
@@ -41,37 +41,6 @@ Facts behind `host/winit/system_follow.rs`, which read them through `mundy` unti
   the group answers without them, and `WheelScrollLines` 7 and `DoubleClickInterval` 650 come back as
   7 lines and 650 ms; that no change is signaled was not
   (<https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/settings.cpp>).
-
-## Crates (crates.io and GitHub, 2026-10-31)
-
-| Crate | Version, date | Reads | Change source | Users |
-|---|---|---|---|---|
-| `mundy` | 0.2.3, 2026-04-30; Apache-2.0 | scheme, contrast, reduced motion and transparency, accent, double-click time, scrollbar visibility | Linux portal signal; macOS KVO; Windows `UISettings` | `iced_winit`, `freya-winit`, `neovide` |
-| `dark-light` | 3.0.0, 2026-08-12 | scheme | Linux portal; macOS polls once a second | — |
-| `system-theme` | 0.3.0, 2026-01-21 | scheme | — | 16 stars, 4.5k downloads |
-| `ashpd` | 0.13.13 | every portal, Linux only | async | `rfd` and others |
-
-- `mundy` maps the portal's 0, unknown values and read errors to `NoPreference`, and errors
-  are silent unless its `log` feature is on (`src/freedesktop/mod.rs`). It reads the GNOME
-  double-click key through the portal.
-- `mundy` with `async-io`, `callback`, `color-scheme`, `double-click-interval`, counted by
-  `cargo tree` against palantir's `Cargo.lock`: Linux 36 crates new (the `zbus` 5 and
-  `async-*` family), macOS 9, Windows 7. `windows` 0.62 and `objc2-app-kit` 0.3 are in the lock
-  already.
-- `iced_winit` 0.14 takes the scheme from winit on macOS and Windows and from `mundy` on Linux,
-  behind its optional `linux-theme-detection` feature.
-
-## `mundy` in the winit host (measured 2026-10-31, a Linux desktop)
-
-- `Preferences::once_blocking(ColorScheme | DoubleClickInterval)` through the portal: 20.3 ms
-  for the first read of a process (the D-Bus connection), then 1.0–1.4 ms; answers `Dark` and
-  400 ms on that desktop.
-- A clean release build of `mundy` with palantir's features, alone in a scratch crate: 16.7 s on
-  16 threads. palantir's `Cargo.lock` gains 46 package entries across the three targets.
-- `Preferences::subscribe` runs its future on a thread `mundy` spawns ("mundy subscription
-  thread", `src/async_rt.rs`) on every non-wasm target, so the callback is never on the main
-  thread; `once_blocking` and `subscribe` are called on the main thread, as `mundy`'s caveats
-  ask for macOS.
 
 ## Double-click time and distance elsewhere
 
@@ -122,14 +91,6 @@ Facts behind `host/winit/system_follow.rs`, which read them through `mundy` unti
   whether the machine runs on battery, which is not a request to save.
 - Measured on a Linux desktop with `busctl`: the portal answers `power-saver-enabled` `b false`
   and `version` `u 1`; `ActiveProfile` `s "performance"`; `OnBattery` `b false`.
-- **`mundy` 0.2.3** (the latest on crates.io, 2026-04-30) reads no power state: its features are
-  accent color, color scheme, contrast, double-click time, reduced motion, reduced transparency
-  and scrollbar visibility.
-- In palantir's `Cargo.lock` already: `zbus` 5.19.0 (through `mundy`, Linux), `objc2-foundation`
-  0.3.2, `windows` 0.62.2. `ashpd` is not.
-- **`zbus` 6** (6.0.0 on 2026-10-16, 6.2.1 the latest on 2026-11-08) has no blocking API, and
-  `mundy` 0.2.3 still depends on `zbus` 5, so a direct `zbus` 6 would build a second D-Bus stack.
-
 - **What the reference implementations do.** GLib reads power-profiles-daemon's `ActiveProfile`
   (`"power-saver"`, compared exactly) on the system bus and watches the name, reporting off when
   it vanishes; it uses the portal only when `glib_should_use_portal()` holds, inside a sandbox
@@ -186,6 +147,10 @@ Facts behind `host/winit/system_follow.rs`, which read them through `mundy` unti
   `level` and the times to charge and discharge, not a mode
   (<https://drafts.csswg.org/mediaqueries-5/>,
   <https://developer.mozilla.org/docs/Web/API/Battery_Status_API>).
+
+## Reading the portal (measured 2026-10-31, a Linux desktop)
+
+The first read of a process takes 20.3 ms, the D-Bus connection, and a later one 1.0 to 1.4 ms.
 
 ## palantir's own watches for the desktop's settings (measured 2026-12-18)
 

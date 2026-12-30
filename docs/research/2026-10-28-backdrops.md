@@ -133,36 +133,18 @@ Hosts: a mobile AMD iGPU ran RADV on Linux; two Apple laptops, on Metal.
 
 ## Measured: the capture, replay against split (2026-10-28)
 
-`integration/backdrop_frame/gpu/*/scrolling` (three panes, 2560×1440, every
-pane recaptured each frame) and `modal/scrolling` (one pane over a 4K
-window), wall time per frame, against the same cases with the main pass split
-at each pane's barrier (`*_split`). The split frames match the replay's bit
-for bit (`a_split_main_pass_paints_what_the_replay_paints`).
+`integration/backdrop_frame/gpu/*`, wall time per frame: the draws below a backdrop replayed into its
+own target, against the main pass split at each pane's barrier. Both paint the same bits.
 
 | case | mobile AMD iGPU replay | split | Apple laptop replay | split |
 |---|---|---|---|---|
-| blur | 6.44 ms | 4.74 ms | 2.32 ms | 2.00 ms |
-| frosted | 6.46 ms | 4.82 ms | 2.32 ms | 2.01 ms |
-| glass | 13.41 ms | 13.08 ms | 5.13 ms | 4.89 ms |
-| modal 4K | 10.18 ms | 9.60 ms | 5.51 ms | 4.88 ms |
+| blur, whole frame | 6.44 ms | 4.74 ms | 2.32 ms | 2.00 ms |
+| glass, whole frame | 13.41 ms | 13.08 ms | 5.13 ms | 4.89 ms |
+| modal 4K, whole frame | 10.18 ms | 9.60 ms | 5.51 ms | 4.88 ms |
+| blur, two panes of a partial frame | 3.9–4.1 ms | 3.9–4.0 ms | 1.58–1.60 ms | 1.67–1.68 ms |
 
-The Apple laptop runs are in ABBA order and each pair agrees within 1 %; the mobile AMD iGPU runs are one pass each.
-The Apple laptop is a tiler: there a split stores and loads the whole attachment and still wins.
-
-Partial frames (`*/under`, two panes recapture; `*/sliding`, one or none),
-ABBA on both hosts:
-
-| case | mobile AMD iGPU replay | split | Apple laptop replay | split |
-|---|---|---|---|---|
-| blur under | 3.9–4.1 ms | 3.9–4.0 ms | 1.58–1.60 ms | 1.67–1.68 ms |
-| frosted under | 3.7–4.1 ms | 3.8–4.2 ms | 1.58–1.60 ms | 1.67–1.68 ms |
-| glass under | 10.27–10.30 ms | 10.08–10.23 ms | 3.69–3.71 ms | 3.77–3.78 ms |
-| blur sliding | 1.86 ms | 1.77–1.79 ms | 0.402 ms | 0.402 ms |
-| glass sliding | 5.53–5.60 ms | 5.01–5.42 ms | 1.60–1.61 ms | 1.61–1.62 ms |
-
-On the Apple laptop the split costs a partial frame about 6 % with two captures: the
-tiler stores and loads the whole attachment for a small footprint. On the
-mobile AMD iGPU the two agree within the run-to-run drift.
+The Apple laptop is a tiler, so a split stores and loads the whole attachment: it still wins the
+whole frames and loses about 6 % of a partial one.
 
 ## Measured: a blur pass has a fixed cost (2026-10-29)
 
@@ -216,10 +198,3 @@ glass look's 0.06. Moving read 1.548 ms with a 1.13–2.28 ms interval, too nois
 
 A sum over the reads alone, four reads across a 2.3 px spread, gave a pixel at a white edge
 `(0, 1.52, 0.33)` linear: x̄ and z̄ came from a read at 420 nm and ȳ from one at 510 nm.
-
-## Measured: the wider `Chrome` (2026-10-28)
-
-`Chrome` grew from 124 to 160 bytes with `backdrop_filter` (`ChromeRow` 64 to 80). On the AMD
-mobile AMD iGPU the cascade benches did not move, and the frame fixture's CPU frames, which hold no pane,
-rose about 2 % (`frame/cpu/cached` 131–135 µs to 135–137 µs), against up to 2.6 % between two
-base runs.

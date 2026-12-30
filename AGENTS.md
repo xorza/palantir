@@ -59,10 +59,8 @@ and so do the submodules of `primitives`:
 ```
 
 - **The order is stated one level down only where layers exist**, in `primitives`, `gpu`, `ui`,
-  `host` and `host::window_frames`; the widgets are held to no import circle. matklad asks for the
-  absence of a dependency to be called out
-  ([ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)). Refused: tiers for
-  the widgets, a list each new one edits; the check on every folder, as `shape`, `layout` and `text`
+  `host` and `host::window_frames`; the widgets are held to no import circle. Refused: tiers for the
+  widgets, a list each new one edits; the check on every folder, as `shape`, `layout` and `text`
   hold circles inside one concept.
 - **Color is a layer of its own, below geometry and brushes**, as a colored mesh, an effect's
   parameters and a brush all hold one. Linebender splits its crates so: `color`, then
@@ -76,10 +74,9 @@ and so do the submodules of `primitives`:
   `palantir-host` names no widget. `ui`, `theme` and `widget_core` stay in core, as
   [`masonry_core`](https://github.com/linebender/xilem/tree/main/masonry_core) holds the app, the
   passes and the widget base, so `Response` stays one type. Refused: one crate, where any module
-  calls any `pub(crate)` item; the winit host apart, as egui, iced and masonry have it, one more
-  crate that hides nothing more here and can be cut later on its own; `ui` and `gpu` apart as well,
-  which hides 4 % more and turns 300 items more `pub`
-  ([facts](docs/research/2026-12-28-crates.md)).
+  calls any `pub(crate)` item; the winit host apart, as egui, iced and masonry have it, which hides
+  nothing more here and can be cut later on its own; `ui` and `gpu` apart as well, which turns 300
+  items more `pub` ([facts](docs/research/2026-12-28-crates.md)).
 - **`palantir` re-exports the four by name and holds no code**, as
   [iced](https://github.com/iced-rs/iced/blob/master/src/lib.rs) and
   [masonry](https://github.com/linebender/xilem/blob/main/masonry/src/lib.rs) do: an app keeps one
@@ -88,9 +85,7 @@ and so do the submodules of `primitives`:
   nobody chose.
 - **`crates/` holds the library, its derive and its tests, `examples/` the apps built on it**, each
   a package named as its folder, as [iced](https://github.com/iced-rs/iced/tree/master/examples) and
-  [ratatui](https://github.com/ratatui/ratatui/tree/main/examples) keep theirs. Refused: the
-  showcases in `crates/`, as egui has its demo crates, among what an app depends on; `counter` as an
-  example target of `palantir`, a second place for the same kind of thing.
+  [ratatui](https://github.com/ratatui/ratatui/tree/main/examples) keep theirs.
 - **The four promise no stability**: `palantir` pins them with `=`, and their READMEs say so, as
   Slint's [`i-slint-core`](https://docs.rs/i-slint-core).
 - **The widgets stand on core's public API alone**, so an app can write any of them itself, as in
@@ -100,12 +95,10 @@ and so do the submodules of `primitives`:
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
 - **The stacks, wrap stacks, layers and canvas stand on the public `Layout`**, the trait an app's
-  own panel implements, though they live in core. Two tests hold them to it: `panels` is below the
-  tree and the passes in the module order, and none uses what the children keep from an app
-  (`internals::boundary`). What one of them needs is a public call, as for the widgets. The module
-  doc of `panels` holds the decisions, and why the grid and the scroll are no layouts. Refused: a
-  crate for them, which first needs one of `primitives` below it, with up to 600 items turned `pub`,
-  for an order the test holds already.
+  own panel implements, though they live in core; tests hold them to it. What one of them needs is a
+  public call, as for the widgets. The module doc of `panels` holds the decisions, and why the grid
+  and the scroll are no layouts. Refused: a crate for them, which would turn up to 600 items `pub`
+  for an order the tests hold already.
 - **What palantir's crates share is under `parts`**, a module of core and of render that the facade
   does not re-export, so what an app cannot name it cannot call, which the compiler checks: Rust has
   no visibility between `pub(crate)` and `pub`
@@ -115,21 +108,17 @@ and so do the submodules of `primitives`:
   honor and the compiler does not
   ([cargo-semver-checks](https://predr.ag/blog/checking-semver-for-doc-hidden-items/)).
 - **An app's handle is a newtype over its insides, and the inner type gives them**, as
-  `WindowParts::of(&window)`. As Slint's `Window(pub(crate) WindowInner)`
-  ([`api.rs`](https://github.com/slint-ui/slint/blob/master/internal/core/api.rs)) with
-  `WindowInner::from_pub`
-  ([`window.rs`](https://github.com/slint-ui/slint/blob/master/internal/core/window.rs)), and
+  `WindowParts::of(&window)`, as Slint's `Window(pub(crate) WindowInner)`
+  ([`api.rs`](https://github.com/slint-ui/slint/blob/master/internal/core/api.rs)) and
   [C-NEWTYPE-HIDE](https://rust-lang.github.io/api-guidelines/future-proofing.html). Refused: a
-  method that takes a token only palantir's crates can name, Slint's `InternalToken`, which stays
-  among the app's methods; an extension trait, one per type and an import at each use; a view struct
-  of borrowed fields, built at each access and twice, for `&` and `&mut`.
+  method that takes a token only palantir's crates can name, which stays among the app's methods; an
+  extension trait, one per type and an import at each use; a view struct of borrowed fields, built
+  at each access and twice, for `&` and `&mut`.
 - **A handle holds all its fields in its parts**, its private ones too, so one borrow lends any two:
   the host sweeps a window's memory while it reads the forest beside it. Refused: a `Recorder` with
   its `Window` outside of its parts, which cannot lend both.
 - **A handle whose fields only its own crate reads has no parts type**: what another crate does with
   it is a function of `parts` that takes it, as `parts::commands::next_command(&mut commands)`.
-  Refused: a parts type for each of `Commands`, `TextGlyphs` and `RenderTarget`, a type to learn
-  that lends no field.
 - **A rule about a plain value that only drawing or a host needs is a function of `parts`**, as
   `parts::corners::fit`, or a constructor of the internal type it makes, as
   `FillAxis::of(&gradient)`; core calls the same one. Refused: a parts type for each value, whose
@@ -140,9 +129,8 @@ and so do the submodules of `primitives`:
   re-exports that rustc's `missing_docs` does not follow, so the lint is on in the facade alone.
   Refused: the lint in core, render, host and widgets, which asks a doc of whatever `parts` lists; a
   doc on each internal field, which restates its name.
-- **`window_frames` is the host's whole.** Refused: its record half in core, which keeps some 35
-  items private there; the presenter hands the record its damage base, its screenshots and its debug
-  marks, so that is another design.
+- **`window_frames` is the host's whole.** Refused: its record half in core, as the presenter hands
+  the record its damage base, its screenshots and its debug marks.
 - **The system clipboard is the host's**, behind core's `SystemClipboard`, as egui and iced keep
   arboard in their winit crates.
 - **The device is render's, and `GpuPaint` alone is core's with wgpu**, as `Window` keeps the
@@ -204,16 +192,11 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   ([gfx-rs/wgpu#9760](https://github.com/gfx-rs/wgpu/issues/9760)). It opens before Vulkan on the
   CPU is taken. Refused: one instance of every backend, which has each Vulkan machine pay for it.
 - **wgpu comes patched from [a fork](https://github.com/xorza/wgpu)** through `[patch.crates-io]`,
-  with fixes of its GL backend that no release holds yet: immediates lost on a pipeline switch,
-  every draw lost once a second device closes, unclipped depth and line polygons left on by another
-  device, 32-bit float formats refused as targets and for filtering, `WM_CLOSE` to the hidden
-  window, an NVIDIA context held at OpenGL 3.3, which has no compute, a device that fails to open
-  where OpenGL is too old for compute, textures with mips refused as targets below OpenGL 4.2,
-  texture copies that take over 100 ms on NVIDIA, and a GPU reset or a failed swap not told as a
-  loss; and, on every backend, a wait that ends the process on a device it finds lost. The patch
-  goes with the first release that holds them. Refused: `git` beside `version` on the dependency, as
-  an app that uses wgpu too then holds two of it. Cost: cargo reads a patch from the root workspace
-  alone, so an app that runs on OpenGL, or paints offscreen, states it too.
+  with fixes of its GL backend, and of a wait that ends the process on a lost device, that no
+  release holds yet; the fork's commits say what each fixes. The patch goes with the first release
+  that holds them. Refused: `git` beside `version` on the dependency, as an app that uses wgpu too
+  then holds two of it. Cost: cargo reads a patch from the root workspace alone, so an app that runs
+  on OpenGL, or paints offscreen, states it too.
 - **Vulkan, Metal and GL; no Direct3D**, by the owner's choice. A machine with neither Vulkan nor a
   GL whose fragment shaders read storage buffers gets a refusal that names why; compute is not asked
   for, as no pipeline here uses it. CI runs Mesa's lavapipe on Windows, as
@@ -226,38 +209,29 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 
 ## Dependencies
 
-- **A crate stays for what palantir should not write**: the GPU, windows, text shaping, SVG and
-  the clipboard. The system's settings and its memory pressure are read here, one `SystemWatch` a
-  platform, as the power-saver mode already needed a file for each. What palantir needs a small
-  part of is written here, as `executor`, `bit_set`, the `Soa` derive and the glyph rasterizer over
-  skrifa's outlines are, where a crate costs more of the tree than its code saves. Refused: a git
-  dependency, which `cargo publish` refuses.
+- **A crate stays for what palantir should not write**: the GPU, windows, text shaping, SVG and the
+  clipboard. What palantir needs a small part of is written here, where a crate costs more of the
+  tree than its code saves. Refused: a git dependency, which `cargo publish` refuses.
 - **A thread starts through `common::thread`**, which names it; `clippy.toml` refuses the direct
   calls. One thread waits for everything a platform's `SystemWatch` follows, and none where the
   system calls back by itself, as macOS does. Refused: a thread for each source, which sleeps
   beside the others.
-- **One worker does ahead of time what would stall a frame** (`common::worker`): a winit host's
-  `palantir-worker` scans the fonts, then builds the pipelines no frame has drawn. Work moves there
-  only where a frame can go on without it; what a frame needs now it does itself, split over all
-  cores by `thread::map_each`, or waits for where the worker has begun it. Bevy keeps the same two
-  apart, as a pool for work "that may span across multiple frames"
-  ([`AsyncComputeTaskPool`](https://docs.rs/bevy/latest/bevy/tasks/struct.AsyncComputeTaskPool.html))
-  and one for work due in the frame. One thread, first in, first out, as no frame waits for the
-  queue, with room for every pipeline of two formats and 200 effects; iced has one as well
-  ([`cache.rs`](https://github.com/iced-rs/iced/blob/master/wgpu/src/image/cache.rs)). Refused: to
-  skip a draw until its pipeline is ready, as Bevy does
-  ([`get_render_pipeline`](https://docs.rs/bevy/latest/bevy/render/render_resource/struct.PipelineCache.html))
-  and Unreal by default
-  ([PSO precaching](https://dev.epicgames.com/documentation/en-us/unreal-engine/pso-precaching-for-unreal-engine)),
-  which shows a window with no text; an enum of all jobs, which would have core name render's types;
-  a `Future`, which needs an executor; one the backend owns, which a lost device would end; an app's
-  jobs on it, as a long one would hold up palantir's and `Window::waker` serves an app's own thread.
-  Cost: a quit waits for the job that runs, up to 10 s on a single-board computer's first launch.
+- **One worker does ahead of time what would stall a frame** (`common::worker`): it scans the fonts,
+  then builds the pipelines no frame has drawn. Work moves there only where a frame can go on
+  without it; what a frame needs now it does itself, or waits for where the worker has begun it, as
+  Bevy keeps a pool apart for work "that may span across multiple frames"
+  ([`AsyncComputeTaskPool`](https://docs.rs/bevy/latest/bevy/tasks/struct.AsyncComputeTaskPool.html)).
+  - Refused: to skip a draw until its pipeline is ready, as Bevy and Unreal do ([PSO
+    precaching](https://dev.epicgames.com/documentation/en-us/unreal-engine/pso-precaching-for-unreal-engine)),
+    which shows a window with no text; an enum of all jobs, which would have core name render's
+    types; one the backend owns, which a lost device would end; an app's jobs on it, as a long one
+    would hold up palantir's.
+  - Cost: a quit waits for the job that runs, seconds on a single-board computer's first launch.
 - **SVG icons and glyphs rasterize in the frame**, as their size is known only there and late they
-  would leave a hole: 0.01 to 0.4 ms for an icon
-  (`docs/research/2026-12-29-pipeline-builds.md`). iced rasterizes SVGs in the frame beside its
-  image worker too ([`vector.rs`](https://github.com/iced-rs/iced/blob/master/wgpu/src/image/vector.rs)).
-  Cost: one drawn at 1024 px takes 3 to 4 ms of its first frame on a laptop.
+  would leave a hole; iced rasterizes SVGs in the frame too
+  ([`vector.rs`](https://github.com/iced-rs/iced/blob/master/wgpu/src/image/vector.rs)). Cost: a
+  very large icon takes milliseconds of its first frame
+  (`docs/research/2026-12-29-pipeline-builds.md`).
 - **Work a person waits to see takes a `Worker` of its own**, under another name, as a text
   editor's parses or a PNG's decode: on a first launch it would queue behind the pipelines, about a
   minute on a single-board computer.
@@ -275,21 +249,15 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   shapes and order.
 - **`palantir::widget` holds what only a widget's author names**: an item sits there only when no
   root-exported method takes or returns it, or only a root trait's methods name it, for the trait's
-  implementors, as `Configure`'s name `Widget`; so the shapes and paints `Ui::add_shape` takes
-  are at the root. A trait that only bounds a root method's parameter (`Animatable` on
-  `Ui::animate`) stays in `widget`, as an app names it only to implement it, and so does what only a
-  `widget` type's methods hand out. `widget::domain` exports each kind's predicate, which a
-  `# Panics` doc links, item by item; the checkers that assert stay crate-private, as a caller wants
-  to test a value, not to panic on it.
+  implementors. A trait that only bounds a root method's parameter (`Animatable` on `Ui::animate`)
+  stays in `widget`, as an app names it only to implement it. `widget::domain` exports each kind's
+  predicate; the checkers that assert stay crate-private, as a caller wants to test a value, not to
+  panic on it.
 - **`validate` returns why a value is refused, `assert_valid` panics with it**, the second
   crate-private, as naga's
   [`Validator::validate`](https://docs.rs/naga/latest/naga/valid/struct.Validator.html#method.validate)
-  returns its error. `Chrome::validate` and `Material::validate` give a `PaintError`, a case for
-  each rule, which a widget that records its box in a closure panics with at its
-  caller: its setter is so no `const fn`, which costs nothing, as no widget's constructor is one.
-  Refused: a public check that panics, which its name does not say; a public `is_valid`,
-  which leaves each widget to word the rule; an error for each of the two types and one for a brush
-  in both, three exports for one match.
+  returns its error. Refused: a public check that panics, which its name does not say; a public
+  `is_valid`, which leaves each widget to word the rule.
 - **An exported item that breaks a rule below is a bug.** `cargo surface` writes the surface to
   `docs/API_SURFACE.md`, which CI compares with the tree, and fails on an item with no doc
   (`cargo install --locked --git https://github.com/xorza/drive`).
@@ -433,12 +401,9 @@ The gate, from the root, each an alias in `.cargo/config.toml`, `gate-doc` besid
 cargo fmt --all && { cargo gate-doc & cargo gate-lint && cargo gate-lint-nowinit && cargo gate-ship && cargo gate-ship-nowinit && cargo gate-test && cargo gate-test-nowinit && cargo gate-doctest && wait $!; }
 ```
 
-`gate-doc` runs rustdoc on one core for most of a minute, so it starts after `fmt` and runs beside
-the other lanes, in a build directory of its own, as cargo locks one for each command; the rest keep
-one, as each already fills the cores. `wait $!` makes the chain's status `gate-doc`'s too; a chain
-that fails before it leaves `gate-doc` to finish and print alone. Refused: a driver that schedules
-the lanes, a program in each repository for one parallel lane; each lane in a directory of its own,
-which competes for the cores it saves and builds the dependencies once more each.
+`gate-doc` runs rustdoc on one core for most of a minute, so it runs beside the other lanes, in a
+build directory of its own, as cargo locks one for each command. `wait $!` makes the chain's status
+`gate-doc`'s too; a chain that fails before it leaves `gate-doc` to finish and print alone.
 
 **Run it once the work asked for is done, and before each push**: master takes direct
 pushes, and CI runs the same lanes on three OSes. A filtered `cargo gate-test <name>` is the
@@ -451,8 +416,7 @@ another copy of the crates.
   a failure leaves its images in `examples/palantir-showcase/tests/visual/output/<name>/`.
 - **The gate runs the visual tests that need no golden**, on every system: those that probe pixels
   or hold one render to another, the only check that a partial repaint equals a full one pixel for
-  pixel. A test that draws a golden is `#[ignore]`d. Refused: a Windows lane without them, a second
-  gate to keep, for the time a software adapter takes there.
+  pixel. A test that draws a golden is `#[ignore]`d.
 - **A change a user can see** ends with `cargo shot2 SCRIPT` over the new showcase, or `cargo shot
   SCRIPT` over the old, `--against DIR` marking what moved; goldens are a test, never a viewer.
 - **A change in how keys, chords or the input method reach a window** runs `cargo gate-window` on
@@ -464,22 +428,18 @@ another copy of the crates.
   `examples/palantir-showcase/benches/AGENTS.md` before measuring.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, x64 at x86-64-v3 as a local
   gate builds. Refused: a `RUSTFLAGS` env, which replaces the config's flags.
-- **The tests without `winit` run on every OS**, as those with it do. Refused: Linux alone, as clippy
-  sees that the build holds elsewhere and not that its tests pass. Cost: about a third of the time of
-  the Windows gate, for tests that are mostly the same.
+- **The tests without `winit` run on every OS**, as those with it do. Refused: Linux alone, as
+  clippy sees that the build holds elsewhere and not that its tests pass.
 - **Every test needs a GPU adapter**; a headless machine a software Vulkan driver (lavapipe).
 - **A slow first Metal call can be the build folder**, which Metal lists: `cargo clean`.
 - **A slow `gate-doc` is the index in `target/doc`**, which rustdoc only adds to: `cargo clean
   --doc`.
 - **`--all-features` is clippy's alone**, as `profile-with-tracy` opens a socket in tests.
-- **A manifest follows the Rust style guide's
-  [Cargo.toml conventions](https://doc.rust-lang.org/nightly/style-guide/cargo.html)**: keys
-  version-sorted in each section, `[package]`'s `name` and `version` first and `description` last,
-  no blank line inside a section, and an array or inline table on its key's line when it fits in
-  100 columns, else an array one item a line and a table a section of its own. Sections run in the
-  [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s order, `[workspace]`
-  leading a virtual manifest as `[package]` leads the rest. Refused: dependencies grouped by blank
-  lines or by origin, an order no tool holds and each edit drifts from.
+- **A manifest follows the Rust style guide's [Cargo.toml
+  conventions](https://doc.rust-lang.org/nightly/style-guide/cargo.html)**, its sections in the
+  [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s order. Refused:
+  dependencies grouped by blank lines or by origin, an order no tool holds and each edit drifts
+  from.
 
 ## Non-shipping code
 
@@ -489,20 +449,18 @@ it on, through those that build a test. No crate dev-depends on itself: the edge
 each crate's unit tests after its library.
 
 - **`palantir-tests` holds the tests that need a crate above their own**, most of which lay out
-  widgets through `Harness`, and the benches that need one, each at the place of the code it covers:
-  a folder mirrors its crate's. One library, its tests linked once
+  widgets through `Harness`, and the benches that need one; a folder mirrors its crate's. One
+  library, its tests linked once
   ([matklad](https://matklad.github.io/2021/02/27/delete-cargo-integration-tests.html)). A test that
   needs its own crate alone sits beside its code. Refused: a dev-dependency on a crate above, with
   which cargo links two copies of a crate, whose types differ
-  ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html#dev-dependency-cycles)); a
-  `tests/` folder per crate, a link each. The one folder is `palantir-host`'s `tests/window`, which
-  needs the main thread, so a program of its own.
+  ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html#dev-dependency-cycles)). The
+  one folder of integration tests is `palantir-host`'s `tests/window`, which needs the main thread.
 - **A bench of what render draws with alone sits in render, beside its code**, and the bench kit
-  with it, in render's `bench`; the one bench target runs them through `palantir-tests`. Render
-  then opens to other crates only what they reach, and `unreachable_pub`, on wherever every feature
-  is, finds the rest. The cost is criterion as an optional dependency, behind `internals`, which no
-  app turns on. Refused: every bench in `palantir-tests`, for which render opened its passes, atlases
-  and composer to every crate; a bench target for render, a second release link.
+  with it; the one bench target runs them through `palantir-tests`. Render then opens to other
+  crates only what they reach. Cost: criterion as an optional dependency, behind `internals`.
+  Refused: every bench in `palantir-tests`, for which render opened its passes to every crate; a
+  bench target for render, a second release link.
 - **`palantir-widgets` tests itself through `palantir-host`**, and the host's tests that drive
   widgets the reverse: neither depends on the other as it ships. The two dev-dependencies are paths
   with no version, which `cargo publish` strips.
@@ -514,11 +472,10 @@ each crate's unit tests after its library.
   - the private `tests`, where the file's own tests alone call it.
 
   Never `any(…)`. What another crate reaches is `pub`, and each crate's own `internals` and
-  `suite_internals` list it by name, so a shipped build hides it. The methods of a helper type stay
-  together, unless one needs the other gate. Refused: one module with a gate on each test-only item,
-  which puts one on each `use` behind it too; one `internals` under one feature for all, as a
-  `TestOnly` helper does not compile in a bench build; every helper in `tests`, which opens it to
-  the crate and leaves files a `tests` that holds no test.
+  `suite_internals` list it by name. The methods of a helper type stay together, unless one needs
+  the other gate. Refused: one module with a gate on each test-only item; one `internals` under one
+  feature for all, as a `TestOnly` helper does not compile in a bench build; every helper in
+  `tests`, which opens it to the crate.
 - **A crate's `internals`** holds the fixtures it shares, **`bench.rs`** sits at the place of the
   code it measures, and core's **`golden`** compares images under `feature = "png"`. The test and
   bench GPUs sit in render's `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one
@@ -534,8 +491,7 @@ each crate's unit tests after its library.
   in the old one's place, which gives up its pages as test scenes. Cost: a change palantir forces on
   a tour lands in both.
 - **The frame benches run over the first showcase's first page**, so a number comes from a screen a
-  person opens; it holds still at rest, and has a field and two widgets to hover. The page holds no
-  bench code. Refused: the new showcase's Settings sample, whose numbers compare with none of the
-  machines measured before; a screen kept for the benches alone, which nobody opens.
+  person opens; the page holds no bench code. Refused: the new showcase's Settings sample, whose
+  numbers compare with none of the machines measured before.
 - **One oracle per property**, over every column it covers, and **one fixture per costly
   resource**, built once per test. No real sleep where the code takes a clock or a waker.

@@ -62,14 +62,13 @@ API", hold here too.
   the value apart from where its press found it, a key when it moved the value, so a click on the
   spot the value holds and a key at a bound commit nothing, nor does a text left as it was.
   Refused: a commit on every release, an undo step that changes nothing.
-- **A gesture shows the value it reached until it ends**, the app's from there: a slider's knob, a
-  color's handle and a scrubbed number stay under the pointer in an app that takes the commits
-  alone, as a browser moves the thumb of a slider whose page hears `change`, which comes as the
-  pointer is released ([change
-  event](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/change_event)), and as a text
-  field shows what is typed. Refused: the app's value throughout, which stands still under such a
-  drag, or has each such app keep a draft; cost: a value the app corrects as it moves reads
-  corrected only at the end, so a grid is the widget's `step`.
+- **A gesture shows the value it reached until it ends**, the app's from there, so a slider's knob
+  stays under the pointer in an app that takes the commits alone, as a browser moves the thumb of a
+  slider whose page hears
+  [`change`](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/change_event). Refused:
+  the app's value throughout, which stands still under such a drag, or has each such app keep a
+  draft. Cost: a value the app corrects as it moves reads corrected only at the end, so a grid is
+  the widget's `step`.
 - **A `Response` is owned**: `show` probes the widget's state once, with no borrow of the `Ui`, so
   one type serves a read, an overlay's anchor and a composite's gathering. Refused: a lazy
   `Response` over `&Ui`, which needs an owned twin of each response and a lifetime on each;
@@ -86,12 +85,9 @@ API", hold here too.
 ## Input and values
 
 - **A widget handles its input ahead of the record**, before its rows, by a fn it hands
-  `Widget::respond`. One mechanism serves a value, a widget's own state and an activation key. As
-  iced's `Widget::update(&mut self, tree, event, .., shell)`, with the widget's state in the tree
-  and its messages in the shell
-  ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). Masonry keeps
-  the widget's part and the app's apart as well: `on_pointer_event` changes the widget, and what it
-  hands `submit_action` goes to the app
+  `Widget::respond`. One mechanism serves a value, a widget's own state and an activation key, as
+  iced's `Widget::update` and Masonry's `on_pointer_event`, which keeps the widget's part and the
+  app's apart as well
   ([`button.rs`](https://github.com/linebender/xilem/blob/main/masonry/src/widgets/button.rs)).
   Refused: a rule for values beside it, two mechanisms for one moment; a trait with a state and an
   event type, a struct and an implementation for each click a widget reports.
@@ -146,12 +142,11 @@ API", hold here too.
 - **A whole that gives its part's event as its own passes it on by a route**,
   `Response::pass_events`, as a tabbed view does its strip's. Refused: a handler that pushes what it
   is handed.
-- **A composite of an app's own is made as the stock ones are**: its `show` gives a `Response` of its
-  own events, a turn or a value, and its handlers take the input and the events of its parts, by
-  `Response::handle` and `Response::handle_events`. So it hangs on an app's rows as any widget does,
-  and knows no action. Refused: one `map` to the app's action through `show(ui, map)`, by which a
-  composite is generic over each app, copies a closure to each part, and gives no event that a
-  composite around it could take.
+- **A composite of an app's own is made as the stock ones are**: its `show` gives a `Response` of
+  its own events, and its handlers take the input and the events of its parts, by `Response::handle`
+  and `Response::handle_events`, so it hangs on an app's rows as any widget does. Refused: one `map`
+  to the app's action through `show(ui, map)`, by which a composite is generic over each app and
+  gives no event that a composite around it could take.
 - **A number widget is generic over its value**, `Slider<T>` over a sealed trait for `f32`, `f64`,
   `i32` and `i64`, as egui's `Numeric`, converted at the edge so one body compiles; an `f32` is
   snapped in `f64`, then rounded once. Refused: one float type, which leaves each caller of an
@@ -233,9 +228,7 @@ API", hold here too.
   which the caret keeps a side at each change of direction and a selection can jump.
 - **A field's edit menu is part of its session**: the session lasts while the field holds the focus
   or its own menu is open, so a pick by mouse and a press outside the menu neither commit nor close
-  an editor; a press on another widget after it ends it. `TextEdit::in_session` is the one answer,
-  for the field and for the widgets that show one while they edit. As Qt's `QLineEdit` sends no
-  `editingFinished` when the focus goes to its own popup
+  an editor. As Qt's `QLineEdit` sends no `editingFinished` when the focus goes to its own popup
   ([source](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qlineedit.cpp)). Refused: a
   menu that takes no focus, which no key could walk.
 - **A shortcut and a close request have the open edit hand over what is typed first**, so a save
@@ -251,13 +244,11 @@ API", hold here too.
   ([source](https://github.com/GNOME/gtk/blob/main/gtk/gtkeditablelabel.c)). An edit that a click
   elsewhere ends leaves the focus where the click put it. Refused: no focus anywhere, where Tab
   starts over and no key reopens the name.
-- **A number field whose text is no number holds the value its edit began with**, so a live and a
-  re-seeding caller agree. Godot's `SpinBox` by default writes nothing where the submitted text does
-  not parse
+- **A number field whose text is no number holds the value its edit began with**, as Godot's
+  `SpinBox` writes nothing where the text does not parse
   ([`spin_box.cpp`](https://github.com/godotengine/godot/blob/master/scene/gui/spin_box.cpp)).
-  Refused: the last number that parsed, which egui's `DragValue` keeps
-  ([`drag_value.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/widgets/drag_value.rs)):
-  a half-typed number becomes the answer, and an emptied field commits a digit.
+  Refused: the last number that parsed, which egui's `DragValue` keeps: a half-typed number becomes
+  the answer, and an emptied field commits a digit.
 - **A menu is built on a popup, never the reverse**: the popup takes a panel and defaults, and the
   menu brings its theme. Refused: menu constructors on the popup, as egui's
   [`Popup`](https://docs.rs/egui/latest/egui/containers/struct.Popup.html) has, since `Menu` is a

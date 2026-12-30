@@ -1,6 +1,6 @@
 # Present damage (2026-12-05)
 
-Facts behind `src/gpu/AGENTS.md`'s *A present names the pixels its frame changed*.
+Facts behind `crates/palantir-render/src/gpu/AGENTS.md`'s *A present names the pixels its frame changed*.
 
 ## wgpu 31
 

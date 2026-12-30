@@ -12,29 +12,24 @@ command key its only substitution.
   symbols on macOS, as [Qt's `NativeText`](https://doc.qt.io/qt-6.5/qkeysequence.html) shows them,
   in [Apple's order](https://daringfireball.net/2026/03/modifier_key_order_for_keyboard_shortcuts),
   names elsewhere.
-- **A person's scroll setting moves a scroll, not a zoom**: a wheel event carries its notches
-  apart from the lines they scroll, and a zoom reads the notches. A host reads the system's
-  setting where the system has one
-  ([Microsoft's sample](https://devblogs.microsoft.com/oldnewthing/20030807-00/?p=42963)), and
-  else a notch is 3 lines, Windows' stock setting and Qt's default
+- **A person's scroll setting moves a scroll, not a zoom**: a wheel event carries its notches apart
+  from the lines they scroll, and a zoom reads the notches. A host reads the system's setting where
+  the system has one ([Microsoft's
+  sample](https://devblogs.microsoft.com/oldnewthing/20030807-00/?p=42963)), and else a notch is 3
+  lines, Windows' stock setting and Qt's default
   ([`qplatformtheme.cpp`](https://github.com/qt/qtbase/blob/dev/src/gui/kernel/qplatformtheme.cpp)),
-  so one wheel scrolls alike on every system; macOS scales the turn itself. KDE's setting comes
-  through its portal, and holds for either wheel. Refused: one line a notch where no setting is
-  stated, a third of the travel elsewhere; GTK's step from the page's size, one more rule for a
-  person who moves between systems; one lane, multiplied, which makes a wheel zoom jump
-  ([GTK #1408](https://gitlab.gnome.org/GNOME/gtk/issues/1408)).
+  so one wheel scrolls alike on every system; macOS scales the turn itself. Refused: one line a
+  notch where no setting is stated; GTK's step from the page's size; one lane, multiplied, which
+  makes a wheel zoom jump ([GTK #1408](https://gitlab.gnome.org/GNOME/gtk/issues/1408)).
 - **Shift turns every scroll sideways**, a wheel's and a touchpad's, on every system, as Firefox
-  ([`all.js`](https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js)), GTK
+  ([`all.js`](https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js)),
+  GTK
   ([`gtkscrolledwindow.c`](https://gitlab.gnome.org/GNOME/gtk/-/blob/main/gtk/gtkscrolledwindow.c))
-  and egui do. As in egui, the two axes add up, so a swipe that is not quite straight does not jump
-  between them, and a touchpad's scroll keeps the Shift it began under, so letting go turns nothing
-  on the way. With the command key held nothing turns, as that zooms by the vertical travel.
-  Refused: a wheel alone, as AppKit and Flutter do: Windows and X11 hand a touchpad's scroll over as
-  a wheel's, so there it turned all the same, and Windows 11 tells the two apart only for a thread
-  that registers for touchpad input, whose contacts winit reads as touches. Cost: it overrides what
-  a Mac does with a touchpad; there Cmd+Shift with a wheel does not zoom, as AppKit has turned the
-  wheel, and the glide after the fingers lift goes by the Shift held at the lift, as winit tells it
-  as a scroll of its own.
+  and egui do. The two axes add up, so a swipe that is not quite straight does not jump between
+  them, and a touchpad's scroll keeps the Shift it began under. With the command key held nothing
+  turns, as that zooms. Refused: a wheel alone, as AppKit and Flutter do, as Windows and X11 hand a
+  touchpad's scroll over as a wheel's. Cost: it overrides what a Mac does with a touchpad, and there
+  Cmd+Shift with a wheel does not zoom.
 - **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A
   reaches it past a focused field. Refused: every chord on an edit letter, which the field swallows
   and does nothing with.
@@ -88,7 +83,8 @@ command key its only substitution.
   navigation starting
   point](https://html.spec.whatwg.org/multipage/interaction.html#sequential-focus-navigation-starting-point).
 - **A key under Option is the layout's own**, and its text what Option composed, so `alt+z` fires on
-  the key that types z. Refused: the composed character, which no chord names.
+  the key that types z (`docs/research/2026-12-28-keys-and-compositions.md`). Refused: the composed
+  character, which no chord names.
 - **A key that acts on a control shows its focus ring**, also where a click gave it the focus, so
   what the key opens takes the focus as after a Tab. Selectors 4 shows focus once a person uses the
   keyboard, though focus itself did not move

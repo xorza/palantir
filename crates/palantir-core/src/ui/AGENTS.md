@@ -16,34 +16,28 @@ cascade.
 ## Who writes what
 
 - **`update` writes the app and reads the window; the record writes the window and reads the app.**
-  `&mut self` with `&Window`, then `&self` with `&mut Ui`: the borrows say the rule, so a widget
-  shown in `update`, a focus moved in the record and an app changed in it do not compile. As iced's
-  `update(&mut State, Message) -> Task` and `view(&State)`
-  ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)). React asks a
-  render to be pure and puts each effect in an event handler ([keeping components
-  pure](https://react.dev/learn/keeping-components-pure)), and Compose "side-effect free", as it may
-  run a function again ([mental
-  model](https://developer.android.com/develop/ui/compose/mental-model)); a relayout runs the record
-  again here too. Refused: one `&mut Window` for both, with which `update` changes what the record
-  is about to write; a panic out of phase, as GPUI's in debug builds.
+  `&mut self` with `&Window`, then `&self` with `&mut Ui`: the borrows say the rule, so breaking it
+  does not compile. As iced's `update(&mut State, Message) -> Task` and `view(&State)`
+  ([`application.rs`](https://github.com/iced-rs/iced/blob/master/src/application.rs)), and as React
+  asks a render to be pure ([keeping components
+  pure](https://react.dev/learn/keeping-components-pure)). Refused: one `&mut Window` for both, with
+  which `update` changes what the record is about to write; a panic out of phase, as GPUI's in debug
+  builds.
 - **What `update` wants done to the window is a command**, carried out in order after it returns. A
   focus, a menu opened from a shortcut, a scroll to a row, a window: each is a widget's or the
-  host's state, which has one writer, palantir. Until it returns `update` sees one frame, unchanged.
-  As iced's `Task` (`focus`, `scroll_to`, `window::close`), Bevy's `Commands`, whose queue is
-  applied in sequence later
-  ([docs](https://docs.rs/bevy_ecs/latest/bevy_ecs/system/struct.Commands.html)), and Makepad's
-  `set_key_focus`, which sets the next focus and not the present one. Refused: `Window::set_focus`,
-  a write to the record's side from `update`; the focus as a field of the app the record reads, as
-  SwiftUI's [`@FocusState`](https://developer.apple.com/documentation/swiftui/focusstate), two
-  owners of one focus that a person's Tab and the app both move.
+  host's state, which has one writer, palantir. As iced's `Task` and Bevy's `Commands`
+  ([docs](https://docs.rs/bevy_ecs/latest/bevy_ecs/system/struct.Commands.html)). Refused:
+  `Window::set_focus`, a write to the record's side from `update`; the focus as a field of the app
+  the record reads, as SwiftUI's
+  [`@FocusState`](https://developer.apple.com/documentation/swiftui/focusstate), two owners of one
+  focus.
 - **A handler's commands are carried out as it returns, `update`'s as `update` does.** So the edge
   after a paste, or after a focus a widget moved, meets what they left.
 - **Commands go to an out-param, not a return value.** The list is kept, so a frame allocates
   nothing. Refused: iced's returned `Task`, a boxed stream.
 - **What a command brings back is an action, in the same frame**: the commit of a field a `focus`
-  leaves, a pasted text, a `send`. `commit_edit` then `send(Land)` is for what comes from outside, a
-  document the desktop hands over. At most 8 rounds a frame, then the rest takes the next one, and a
-  run of such frames is a loop for `LoopPolicy`. Masonry runs its passes again the same way, to a
+  leaves, a pasted text, a `send`. The rounds of a frame are bounded, then the rest takes the next
+  one, and a run of such frames is a loop for `LoopPolicy`, as Masonry runs its passes again to a
   static limit ([pass
   system](https://github.com/linebender/xilem/blob/main/masonry_core/src/doc/pass_system.md)).
 - **The clipboard is written and read by command**, and what is read comes back: to an app as an
@@ -57,13 +51,10 @@ cascade.
   GPUI's `render`, which lets a second record change the app twice.
 - **A window's settings are the one way to its `Ui`**: theme, scale, preferences, vsync, handed to
   `Frame::begin`, which takes the frame. So a widget ahead of the settings, or settings said twice,
-  does not compile. Each record states them anew, so they are a function of the app's state, as the
-  theme at the root of a Flutter tree
-  ([`MaterialApp`](https://api.flutter.dev/flutter/material/MaterialApp/theme.html)). Layout and
-  cascade read the scale after the record, so the frame that changes a setting shows it. All of it
-  is per window. Refused: a hook of its own, as iced's `theme` and `scale_factor`, a second function
-  of the same state; `ui.settings(..)`, whose order only a panic holds; a command, a second copy of
-  what the app holds.
+  does not compile. Each record states them anew, so they are a function of the app's state, and the
+  frame that changes one shows it. Refused: a hook of its own, as iced's `theme` and `scale_factor`,
+  a second function of the same state; `ui.settings(..)`, whose order only a panic holds; a command,
+  a second copy of what the app holds.
 - **A theme is loaded, as an image is**: `Assets::load_theme(theme) -> Result<LoadedTheme,
   ThemeEffectError>`, so no record can state one that names an effect nobody loaded.
 - **What all windows share is `Assets`, which the app owns** and whose loads take `&mut self`. So a
@@ -103,11 +94,9 @@ cascade.
   widget first shows; Makepad's actions are a `Box<dyn ActionTrait>` its reader casts
   ([`action.rs`](https://github.com/makepad/makepad/blob/main/platform/src/action.rs)).
 - **What names no `A` is a type of its own below, `Recorder` and `UiCommands`**, which `&mut Ui<A>`
-  and `&mut Commands<A>` coerce to. So a widget without a body compiles once, in palantir; only what
-  runs a caller's body names `A`, about 40 signatures, each generic over the body already. GPUI's
-  `Context<'a, T>` derefs to its `App` so
-  ([`context.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app/context.rs)). Refused: `A` on
-  every widget, which compiles each again in each app.
+  and `&mut Commands<A>` coerce to, as GPUI's `Context<'a, T>` derefs to its `App`. So a widget
+  without a body compiles once, in palantir. Refused: `A` on every widget, which compiles each again
+  in each app.
 - **`Ui` owns its `Window` between records too**, and the frame cycle lends each out by phase.
   Refused: a `Ui<'w, A>` that borrows the `Window` for one record, which writes `Ui<'_, _>` in each
   helper and adds a pointer to each read. The harness and `OffscreenHost` hand out a `&Window` and
@@ -115,13 +104,10 @@ cascade.
 - **`Ui` has no default for `A`**, so a helper that forgets it says so at its own line. Refused:
   `Ui<A = Infallible>`, where `&mut Ui` in a helper means a type no app has.
 - **What hands a record on to a body is a sealed trait's, `Recording`**, for `Recorder` and `Ui<A>`:
-  `with_state`, `with_singleton`, `layer`. The body gets back the type it was called on and may go
-  on recording. A container's `show` is generic over it, not over `A`, as palantir's own widgets put
-  a `Popup` or a `Scroll` in a bare `Recorder`. Every other method is inherent, on one type. Cost:
-  an import, and `ui.recorder()` where code generic over it calls the rest, as only a named type
-  derefs. Refused: one on each type, two homes for one method; `DerefMut` as its supertrait in place
-  of `recorder()`, which only `&mut Recorder` could meet, so each widget with no body records
-  through a `&mut &mut Recorder`.
+  `with_state`, `with_singleton`, `layer`. The body gets back the type it was called on, and a
+  container's `show` is generic over it, as palantir's own widgets put a `Popup` or a `Scroll` in a
+  bare `Recorder`. Every other method is inherent, on one type. Cost: an import, and `ui.recorder()`
+  where code generic over it calls the rest. Refused: one on each type, two homes for one method.
 - **A read inside a write takes a line of its own**: `let now = ui.now(); ui.request(now)`, as a
   borrow through `DerefMut` is not two-phase. `fmt!` binds its arguments first, so it is exempt.
   Refused: each method again on `Ui`, forwarding.
@@ -129,12 +115,11 @@ cascade.
   does not compile. A level such as whether a label is being edited is a read by id, as
   `Menu::is_open` and `Scroll::offset` are. Refused: a struct for each widget, each with its own
   fields for the same edges.
-- **An event over a value says so by a trait**, `ValueEvent`, and one whose edit can end with nothing
-  changed by `EndEvent`. So `on_change`, `on_commit` and `on_end` are written once, read alike on
-  every widget, and take the event of an app's own widget too. A text event holds no text and reads
-  the draft once a row asks. Refused: an `impl` block of rows beside each event; the rows as methods
-  of the traits, which an app then imports; one general row, which makes each use of a text field a
-  `match`; an `Edit<String>` from a text field, which copies the text at every key.
+- **An event over a value says so by a trait**, `ValueEvent`, and one whose edit can end with
+  nothing changed by `EndEvent`. So `on_change`, `on_commit` and `on_end` are written once, read
+  alike on every widget, and take the event of an app's own widget too. Refused: an `impl` block of
+  rows beside each event; one general row, which makes each use of a text field a `match`; an
+  `Edit<String>` from a text field, which copies the text at every key.
 - **What types do not hold is short.** Two widgets with one id, and a wrong `skip_record`, panic. An
   action whose target is gone is `update`'s to drop. A `Cell` in the app still changes under
   `&self`, which only its author can refuse.
@@ -158,8 +143,8 @@ cascade.
   `'static`: it takes ids, never a borrow of the app. Refused: a row that takes the action itself
   beside one that takes a closure, two forms of each row, and an action that has to be `Clone`.
 - **Closures of one type share one `Vec`**, found by `TypeId` as `TypedStores` finds a widget's
-  state, so a warm frame allocates nothing and no `unsafe` is needed. Refused: a `Box` a row, 8.6 ns
-  against 2.9 to make one (1000 rows of 40 types, on a laptop, 2026-12-24).
+  state, so a warm frame allocates nothing and no `unsafe` is needed. Refused: a `Box` a row, three
+  times as slow to make.
 - **An event route names the type of its events**, beside the widget that makes them, as GPUI keeps a
   `TypeId` with each listener ([`app.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app.rs)): one
   widget may make several, and a taker of another type does not run. Refused: the widget alone, so
@@ -180,16 +165,13 @@ cascade.
   Refused: the app's closure beside a plain `fn` that reads for it, one for each store. A store is
   found by the closure's type, and `.on_change(ui, Some).on_commit(ui, Some)` gives two rows of one,
   so the second would read as the first.
-- **A route is what it waits for, where it was recorded, and one `Taker`**, a row, a handler, a
-  whole, an overlay to close or a widget to click, and the dispatcher has one way to give. The
-  pairs that can meet are one table in `Route::new`, debug-asserted as the record makes the route,
-  not once its edge comes. Refused: an enum of takers for each kind of edge, which has the compiler
-  hold the table, for four enums and a loop of the dispatcher for each; a place kept by a key's
-  route alone.
+- **A route is what it waits for, where it was recorded, and one `Taker`**, and the dispatcher has
+  one way to give. The pairs that can meet are one table in `Route::new`, debug-asserted as the
+  record makes the route. Refused: an enum of takers for each kind of edge, which has the compiler
+  hold the table, for four enums and a loop of the dispatcher for each.
 - **What a handler waits for is an enum of its own, `On`**, each case one a widget of an app's can
-  use, which a route takes as an `Awaited`. Refused: one enum for both, which shows an app the cases
-  that panic in its hands, as an overlay's Escape or a row's edge, and the type of a route's event,
-  which `Response::handle_events` reads off its part.
+  use. Refused: one enum with what a route waits for, which shows an app the cases that panic in its
+  hands.
 - **A handler is made on the whole's `Response`**, so the compiler holds it to the events of the
   whole; a widget known by its id alone gets one through `response_for(id).making()`. Refused: a
   call of the recorder that takes the id, where a wrong event type loses the event with no word.
@@ -202,12 +184,11 @@ cascade.
   an event passed on by its place in the store, whose next run clears it: a widget in one of its own
   kind would panic or read another event.
 - **No code is kept but what the next edges need, and all of it is.** Refused: a record for each
-  edge with nothing drawn, as Unity's IMGUI, whose `OnGUI` is called ["one call per
-  event"](https://docs.unity3d.com/ScriptReference/MonoBehaviour.OnGUI.html), with which nothing is
-  kept or erased. An edge then meets the app of now and not the one on the screen, as `HostHandle`
-  runs tasks over `&mut App` between frames; a field the record left out has no code left to commit
-  what is typed in it; and a click after a scroll in one frame may find its row gone. Refused too: a
-  widget as an object with an `on_event` method, as Masonry and GTK, a trait and a box for each.
+  edge with nothing drawn, as Unity's IMGUI
+  ([`OnGUI`](https://docs.unity3d.com/ScriptReference/MonoBehaviour.OnGUI.html)), with which an edge
+  meets the app of now and not the one on the screen, and a click after a scroll in one frame may
+  find its row gone; a widget as an object with an `on_event` method, as Masonry and GTK, a trait
+  and a box for each.
 - **A change of a widget's state by command is a `Box<dyn FnOnce>`**, one for each `Menu::open` or
   `Scroll::scroll_to` and none for a frame, as Masonry's
   [`mutate_later`](https://docs.rs/crate/masonry_core/latest/source/src/core/contexts.rs). Refused:
@@ -238,22 +219,19 @@ cascade.
   measures a node. Refused: a rect by a command and an action, as iced's operations, a round for
   each number.
 - **A record reads no edge and binds no `&mut` value.** Refused: `if button.clicked()` and
-  `Checkbox::new(&mut bool)` beside the rows, which suit a small app, for two ways for each widget
-  and a second record of each frame with an edge, as what was drawn ahead of the read shows the
-  state before it. Cost: a form of 40 fields needs 40 cases, or one with a field id. Refused too: a
-  derive that writes the cases, whose attributes are more to learn than the enum is to write.
+  `Checkbox::new(&mut bool)` beside the rows, two ways for each widget and a second record of each
+  frame with an edge; a derive that writes the cases, whose attributes are more to learn than the
+  enum is to write. Cost: a form of 40 fields needs 40 cases, or one with a field id.
 - **The edges are kept in the order the queue admits them.** `Save` then a click on `Delete` in one
   frame reach `update` so, and a queue that flushes hides none. Moves and scrolls stay one sum a
   frame, at the place of the last. The list is bounded by the queue's `MAX_HELD`.
 - **palantir's own looks still read a press edge**, as a ripple starts at its point (`PressEdge`).
   It stays crate-private.
 - **A drag steps when what lies under it changes**, with the pointer still: the layout moved the
-  drop target, or a modifier went down or up. So a wire is on its port in the frame the port moves.
-  As a browser sends the boundary events of a pointer over a changed page, the target worked out
-  again ahead of the next frame
-  ([Chromium](https://chromium.googlesource.com/chromium/src/+/c0b6b772d6cb21316b846edabfc77127678a00d2),
-  [Mozilla](https://groups.google.com/a/mozilla.org/g/dev-platform/c/lg9nYOHlnTw)). Refused: the app
-  reading the drop target as it records, which writes in the record.
+  drop target, or a modifier went down or up. As a browser sends the boundary events of a pointer
+  over a changed page
+  ([Chromium](https://chromium.googlesource.com/chromium/src/+/c0b6b772d6cb21316b846edabfc77127678a00d2)).
+  Refused: the app reading the drop target as it records, which writes in the record.
 - **Rows and level reads are the wake list.** An event that meets no row and moves nothing the
   record read starts no frame. The input asks the rows (`Listens`), so it keeps no list of its own.
   A row a press matches counts wherever the press is granted, which the dispatch decides, and an
@@ -278,14 +256,12 @@ cascade.
   window asked from another no longer comes to the front.
 - **A screenshot is a command with a closure**, whose image comes back as an action, as iced's
   `window::screenshot`. Each ask is an image of its own, also of a region asked twice.
-- **`commands.skip_record()` skips the record**, if every round asked so, no handler and no other
-  command ran, no hover, press, focus or watched level moved, and no repaint, animation or change of
-  scheme is due. The other windows then do not follow either. An app that never calls it is always
-  right. A harness records anyway and panics where the cascade's key or the damage differs, so a
-  wrong skip fails a test. Refused: a value `update` returns, which each app writes for a gain few
-  need; the app asking for each record, as GPUI's `notify`, where a forgotten call is a stale
-  window. Cost: a click seldom skips, as the release changes the button's look; a refused chord
-  does.
+- **`commands.skip_record()` skips the record**, if every round asked so and nothing else is due. An
+  app that never calls it is always right. A harness records anyway and panics where the cascade's
+  key or the damage differs, so a wrong skip fails a test. Refused: a value `update` returns, which
+  each app writes for a gain few need; the app asking for each record, as GPUI's `notify`, where a
+  forgotten call is a stale window. Cost: a click seldom skips, as the release changes the button's
+  look.
 
 # Preferences
 
@@ -361,34 +337,27 @@ Why a frame runs, and what may read one.
   share one settings write would each lead the others.
 - **An image update reaches every window at once**: a frame that rewrites or frees an image leads,
   even one that only follows. An app whose two windows each update an image in every record keeps
-  both running; with one window it still goes idle. Refused: another window at its next frame,
-  which leaves an idle one on the old picture; the images' epoch in `LoadEpochs`, with which an
-  update in every record keeps even a single window running, as a font loaded each frame does.
+  both running; with one window it still goes idle. Refused: another window at its next frame, which
+  leaves an idle one on the old picture.
 - **A stale read of the last layout asks for a relayout, in one place** (`Recorder::tracked`): what
   a widget reads of the window is a named fn of its props, run again on the layout the pass made,
-  and another answer records the frame again. A scroll's clamp, an overlay's anchor, whether a tab
-  strip's chips fit, the view a text field's text pans or wraps in, a radio group's Tab stop and the
-  size a color texture is built at are each such a read, and an app's widget has the same. Flutter
-  does it for a scroll, whose viewport is laid out again where `applyContentDimensions` returns
-  false
+  and another answer records the frame again. An app's widget has the same. Flutter lays a viewport
+  out again where `applyContentDimensions` returns false
   ([docs](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html)).
-  Refused: a method for each kind of read, which an app's widget cannot add to; a closure, a type of
-  its own at each call and so a list of one read each; clamping in the cascade, which leaves the
-  state, the bars and the hit test on another offset; resolving an anchor in layout, as a trigger's
-  screen rect holds the scroll and zoom the cascade works out after it; a guess of the widget an
-  app's own rect came from, which an app that places a popup at one names (`Popup::beside`) and one
-  that draws to a center says where it took it to be (`Recorder::expect_center`); every read of
-  `Response::layout_rect` tracked, with which a hit test or a drag that reads one records twice for
-  nothing; the frame after for it, which nothing asks for once the resize ends; a text field that
-  tracks its size only where it wraps, scrolls, holds the focus or is not aligned to the start, as a
-  state the list missed would show a frame late. Cost: such a widget's first frame, and each frame
-  of a drag that moves what it reads, records twice.
+  - An app that places a popup at a rect names the widget the rect came from (`Popup::beside`), and
+    one that draws to a center says where it took it to be (`Recorder::expect_center`).
+  - Refused: a method for each kind of read, which an app's widget cannot add to; clamping in the
+    cascade, which leaves the state, the bars and the hit test on another offset; resolving an
+    anchor in layout, as a trigger's screen rect holds the scroll and zoom the cascade works out
+    after it; every read of `Response::layout_rect` tracked, with which a hit test records twice for
+    nothing.
+  - Cost: such a widget's first frame, and each frame of a drag that moves what it reads, records
+    twice.
 - **A read gives what the record draws from, not all it stands on.** A text field reads the view its
-  text pans in, or only the width it wrapped the text in where the view holds all of it, so a resize
-  of a single line, or of a multi-line field's height, records once. Where the text stands is the
-  layout's: a click and the input method's caret read the text's own node. Refused: the field's size
-  read as it records, which records each frame of a resize twice; the text's offset kept by the
-  field, a second answer to what the layout places, stale once the field takes another size.
+  text pans in, or only the width it wrapped the text in, so a resize of a single line, or of a
+  multi-line field's height, records once. Where the text stands is the layout's. Refused: the
+  text's offset kept by the field, a second answer to what the layout places, stale once the field
+  takes another size.
 - **The input method's caret is asked for in its widget's space, and the frame's own layout places
   it** (`Recorder::request_ime_area`), as Flutter gives the engine the caret beside the field's transform
   after layout
@@ -404,15 +373,12 @@ Why a frame runs, and what may read one.
   Refused: no bound, with which a widget that hides while hovered asks for ever; a second pass,
   inside which it would swing. Past 8, as a relayout carried so, it is a loop, which goes to the
   host's `LoopPolicy`.
-- **An ask carries its cause** (`FrameCause`): a relayout or a hover carried from the frame before,
-  the app's own ask with the line that made it, as egui's `RepaintCause` keeps
-  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)), or anything
-  else; a follow takes the cause of the frame it follows, less the line. A run of carried asks
-  counts only the frames nothing drives, so a wake, a resize or a scroll starts the count again, and
-  two windows in one loop stop each other. Refused: a count of frames alone, which takes a long
-  scroll under a still pointer for a loop, and leaves its last frame stale; a `None` variant, with
-  which a window could be told to follow nothing; a carried frame that leads no window, as its record
-  reads the new hover, which another window may show.
+- **An ask carries its cause** (`FrameCause`), the app's own with the line that made it, as egui's
+  `RepaintCause` keeps
+  ([`context.rs`](https://github.com/emilk/egui/blob/main/crates/egui/src/context.rs)); a follow
+  takes the cause of the frame it follows. A run of carried asks counts only the frames nothing
+  drives, so a wake, a resize or a scroll starts the count again. Refused: a count of frames alone,
+  which takes a long scroll under a still pointer for a loop.
 - **A frame owes the next one where the focus it leaves is not the one its last pass read**, whoever
   moved it. Refused: comparing the focus around the settle alone, which misses an `autofocus`
   recorded after a widget that read it and counts one the settle takes back, for ever.

@@ -1,7 +1,7 @@
 # Image bands (2026-12-25)
 
-What the first band of a streamed image costs, behind `src/gpu/AGENTS.md`'s *A large image uploads
-over several frames where the app asks* and `BAND_USAGE` in `src/gpu/resource/wgpu_image_store.rs`.
+What the first band of a streamed image costs, behind `crates/palantir-render/src/gpu/AGENTS.md`'s *A large image uploads
+over several frames where the app asks* and `BAND_USAGE` in `crates/palantir-render/src/gpu/resource/wgpu_image_store.rs`.
 
 - **wgpu clears a texture whole before its first partial write**: through a render pass where it
   has `RENDER_ATTACHMENT`, else through copies of zeros out of a buffer

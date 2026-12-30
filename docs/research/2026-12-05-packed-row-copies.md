@@ -1,6 +1,6 @@
 # Packed row copies (2026-12-05)
 
-Measurements behind `src/gpu/AGENTS.md`'s *A copy between a buffer and a texture packs its rows*:
+Measurements behind `crates/palantir-render/src/gpu/AGENTS.md`'s *A copy between a buffer and a texture packs its rows*:
 wgpu 31's `Features::UNRESTRICTED_BYTES_PER_ROW` against the 256-byte `bytes_per_row` WebGPU sets.
 Base is palantir at the wgpu 31 upgrade, candidate the same with `CopyPitch`; ABBA per the bench
 rules, wall time.

@@ -1,6 +1,9 @@
 # Option chords and a composition's field (2026-12-28)
 
-Checked by an app of two text fields, in a real window; `cargo gate-window` holds both since.
+Facts behind two rules of `crates/palantir-core/src/input/AGENTS.md` and
+`crates/palantir-host/src/host/AGENTS.md`: a key under Option is the layout's own, and the input
+method moves with the focus. Checked by an app of two text fields, in a real window; `cargo
+gate-window` holds both since.
 
 **Option on macOS**, by key events CoreGraphics makes from the active layout, put in the app's own
 event queue. With nothing focused each chord fires, on the character given; in a focused field the

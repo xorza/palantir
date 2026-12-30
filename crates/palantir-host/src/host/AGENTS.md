@@ -54,14 +54,13 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   through its `on_close_request` row, so what an app does with unsaved work has a test. Refused: a
   close that skips the app, which no desktop makes.
 - **A system's request to quit is a close request to each window, and its answer is whether a window
-  stays**: the quit Apple event on macOS, suspended until the answer, `WM_QUERYENDSESSION` on Windows,
-  the Inhibit portal's query on Linux. As Qt asks inside the message and refuses where the app cancels
+  stays**, on every OS. As Qt asks inside the message and refuses where the app cancels
   ([`qwindowscontext.cpp`](https://github.com/qt/qtbase/blob/dev/src/plugins/platforms/windows/qwindowscontext.cpp))
   and GTK follows the portal
   ([`gtkapplication-dbus.c`](https://github.com/GNOME/gtk/blob/main/gtk/gtkapplication-dbus.c)).
   Refused: an event of its own for the end of a session, which each app would have to answer as it
-  answers a close; a reason for holding it, as palantir writes no text a person reads. Cost: a window
-  with nothing to keep closes though another app may yet stop the logout.
+  answers a close. Cost: a window with nothing to keep closes though another app may yet stop the
+  logout.
 - **An app closes its own window with `close_window`**, and takes a close it is asked for as an
   action (`on_close_request`), so a Quit chord and the title bar's button bring the same one. egui
   has the pair as `Close` and `CancelClose`
@@ -77,12 +76,10 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   from behind others, as the app's prompt shows in it; under Wayland, where no window may raise
   itself, one without the focus asks for attention. Refused: a call the app makes, which each app
   would forget until a person saw nothing.
-- **A step acts as a person does**: a locator hits what the input reaches, at the point its offset
-  names and for a scroll or a pinch too, and a step settles, spaces presses, refuses to pass with no
-  sign and returns an error an agent reads. Playwright acts only where the target is "the hit target
-  of the pointer event at the action point"
-  ([actionability](https://playwright.dev/docs/actionability#receives-events)). Refused: the limits
-  as lines of the docs, with which a test passes on input that never arrived. It changes the
+- **A step acts as a person does**: a locator hits what the input reaches, and a step settles,
+  spaces presses, refuses to pass with no sign and returns an error an agent reads. Playwright acts
+  only where the target is "the hit target of the pointer event at the action point"
+  ([actionability](https://playwright.dev/docs/actionability#receives-events)). A step changes the
   modifiers only when it names some, so a key a person holds stays held.
 - **A call keeps every window command its frames filed**, until the next call that runs one, as a
   click or a play runs a frame for each edge and a close filed in an early one would be lost.
@@ -91,74 +88,63 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: waiting out timers. A caller that must look up meanwhile names its own limit,
   `settle_within`, as `pumpAndSettle` takes a `timeout`. Refused: a callback that says to give up,
   which each host's loop would have to poll.
-- **A window knows of no work off the frame until it wakes it** (`Waker`), as it has nothing to do
-  meanwhile; whether a result is still to come is the question of the test or the driver that wants
-  it, which reads the app, waits for the wake and settles again. Refused: `App::is_busy`, a list
-  each app kept in step by hand with its threads and its wakes, where one left out ended a settle
-  early and one left in hung it; a token the work holds, as Espresso counts work in flight
-  ([`CountingIdlingResource`](https://developer.android.com/reference/androidx/test/espresso/idling/CountingIdlingResource)),
+- **A window knows of no work off the frame until it wakes it** (`Waker`); whether a result is still
+  to come is the question of the test or the driver that wants it, which reads the app, waits for
+  the wake and settles again. Refused: `App::is_busy`, a list each app kept in step by hand, where
+  one left out ended a settle early and one left in hung it; a token the work holds, as Espresso's
+  [`CountingIdlingResource`](https://developer.android.com/reference/androidx/test/espresso/idling/CountingIdlingResource),
   by which every app carries what its tests alone ask. Cost: each driver writes its own wait.
 - **No MCP server in palantir**: an async runtime and a fast-moving dependency, or a protocol to
   keep by hand. A second app with a server would argue for a `palantir-mcp` crate.
 - **A headless host has at most three frames in flight** (`WgpuBackend::make_room`), the limit a
-  window has of its swapchain, as each frame holds its staging until the GPU is done with it: 3 s of
-  an animation that ran ahead held 104 MiB. The frame past it waits for the oldest, so a run goes at
-  the GPU's pace. Refused: a limit inside the upload staging, which would block a window's event
-  loop; a wait for every frame, which leaves the GPU idle while the next one records; a loop that
-  polls for the oldest, whose empty submits queue on the GPU it waits for, and whose sleeps leave
-  that GPU idle (`docs/research/2026-12-24-upload-staging.md`).
+  window has of its swapchain, as each frame holds its staging until the GPU is done with it. The
+  frame past it waits for the oldest. Refused: a limit inside the upload staging, which would block
+  a window's event loop; a wait for every frame, which leaves the GPU idle while the next one
+  records; a loop that polls for the oldest, whose empty submits queue on the GPU it waits for
+  (`docs/research/2026-12-24-upload-staging.md`).
 - **The visual suite stays on `OffscreenHost` with a theme of its own**, as it tests presentation
   paths and no recipe or palette may move a golden.
 - **One clock starts the frames an app drives** (`FrameClock`): its asks, delayed repaints, wakes,
   settings, asked closes and the frames that follow another window's, each of which could lead the
-  next without end. A frame that presented nothing is followed a refresh later, with vsync or
-  without, as only a present waits for the display. Presents under vsync pace themselves, and the
-  clock holds them only once they run 3 refreshes ahead, as where a driver ignores the vsync asked
-  for. Input and the platform start a frame at once. GTK holds the next frame of its one clock "to
-  avoid busy looping" where no vblank does
-  ([`gdkframeclockidle.c`](https://github.com/GNOME/gtk/blob/main/gdk/gdkframeclockidle.c)), and
-  Slint starts every redraw through a throttle
-  ([`frame_throttle.rs`](https://github.com/slint-ui/slint/blob/master/internal/backends/winit/frame_throttle.rs)).
-  Refused: the present alone as the clock, with which a frame that paints nothing runs as fast as a
-  core can; a wait on the window's own asks alone, past which two windows that follow each other ran
-  on; a present of the unchanged frame to wait on, which wakes the GPU and the compositor for
-  nothing; a hold of every frame, which delays input; a wait before each present, which a timer a
-  little late turns into a dropped frame. Cost: an app without vsync cannot time its record on a
-  still picture; on Windows, while a title bar is held still, an animation that paints nothing stops
-  until the next event, as a timer does there (`WinitRuntime::wake_due`).
-- **The input method moves with the focus, before the system hands out the next key**: a click, a tap
-  or a key that may move the focus runs its frame as it arrives (`WinitRuntime::settle_focus`), not
-  at the redraw, which Windows sends once no input waits. As Win32's
+  next without end. A frame that presented nothing is followed a refresh later, as only a present
+  waits for the display; presents under vsync pace themselves unless a driver ignores it. Input and
+  the platform start a frame at once. GTK holds the next frame of its one clock "to avoid busy
+  looping" where no vblank does
+  ([`gdkframeclockidle.c`](https://github.com/GNOME/gtk/blob/main/gdk/gdkframeclockidle.c)).
+  - Refused: the present alone as the clock, with which a frame that paints nothing runs as fast as
+    a core can; a wait on the window's own asks alone, past which two windows that follow each other
+    ran on; a present of the unchanged frame to wait on, which wakes the GPU and the compositor for
+    nothing; a hold of every frame, which delays input.
+  - Cost: an app without vsync cannot time its record on a still picture; on Windows, while a title
+    bar is held still, an animation that paints nothing stops until the next event
+    (`WinitRuntime::wake_due`).
+- **The input method moves with the focus, before the system hands out the next key**: a click, a
+  tap or a key that may move the focus runs its frame as it arrives (`WinitRuntime::settle_focus`),
+  not at the redraw, as Win32's
   [`SetFocus`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus)
-  sends the field its `WM_SETFOCUS`. It runs through the hold of a reduced frame rate: a few frames
-  more for each press. Refused: the input method moved at the press by a mark on each widget that
-  takes text, as Qt's `WA_InputMethodEnabled`, which misses Tab and a focus the app moves; keys held
-  back until the redraw, as the input method has read them by then. Cost: a redraw asked before the
-  click still comes, and shows the same frame again.
+  sends the field its `WM_SETFOCUS`. Refused: the input method moved at the press by a mark on each
+  widget that takes text, as Qt's `WA_InputMethodEnabled`, which misses Tab and a focus the app
+  moves; keys held back until the redraw, as the input method has read them by then
+  (`docs/research/2026-12-28-keys-and-compositions.md`). Cost: a few frames more for each press.
 - **An app that keeps a window running for nothing panics**, in every build, and the message names
   the line that asked (`LoopPolicy`, `IdleRun`); so do a relayout and a hover loop. An app that must
   not end so picks `LoopPolicy::Log` at launch, as Bevy panics on an error by default and lets the
   app replace the handler
   ([`error/handler.rs`](https://github.com/bevyengine/bevy/blob/main/crates/bevy_ecs/src/error/handler.rs)).
-  An idle frame records what the last one did and paints nothing, while no other window changes, as
-  one may ask for the frames another shows. Refused: a frame that paints nothing as the sign, which
-  an animation scrolled out of view gives without end; a frame under a held key or button, which
-  waits for something; a caret's blink as a change, with which a focused field hides
-  the loop; a log alone, which nobody reads while the battery drains; a check in debug builds alone,
-  which makes a build differ. Cost: an app that polls in every frame ends, where
-  one whose work wakes the window sleeps meanwhile.
+  An idle frame records what the last one did and paints nothing, while no other window changes.
+  Refused: a frame that paints nothing as the sign, which an animation scrolled out of view gives
+  without end; a caret's blink as a change, with which a focused field hides the loop; a log alone,
+  which nobody reads while the battery drains. Cost: an app that polls in every frame ends.
 - **A failed acquire retries at once only where a rebuild may mend it**, the first outdated
   swapchain of a size; any other failure backs off, from 16 ms to 500, as each retry records a whole
   frame. A window the acquire finds hidden runs none until it is shown.
-- **A window due is asked one redraw until it comes** (`WindowSet::wake_unasked`): winit joins two
-  asks only until it hands them out, and two windows due together ran three frames a refresh. Each
-  turn of the loop asks again. Refused: one ask alone, with which a redraw the platform dropped
-  stops the window for good.
-- **What the winit loop does next is one value**, `LoopNext`, and its `apply` alone ends the loop, as
-  winit's Windows loop waits by the control flow once more before it reads the exit: seen, an idle app
-  that called `exit()` under `Wait` had not returned 17 s later. A failure and a quit before the first
-  window are one phase of the host, `Ended`. Refused: `Poll` set beside each `exit()`, which the next
-  `about_to_wait` overwrites.
+- **A window due is asked one redraw until it comes** (`WindowSet::wake_unasked`), as winit joins
+  two asks only until it hands them out. Each turn of the loop asks again. Refused: one ask alone,
+  with which a redraw the platform dropped stops the window for good.
+- **What the winit loop does next is one value**, `LoopNext`, and its `apply` alone ends the loop,
+  as winit's Windows loop waits by the control flow once more before it reads the exit, so an idle
+  app that calls `exit()` under `Wait` does not return. Refused: `Poll` set beside each `exit()`,
+  which the next `about_to_wait` overwrites.
 - **A window's place has one owner and one unit a system**, the unit the desktop places windows in:
   points on macOS, whose monitors of any scale share one space of them, and pixels elsewhere.
   `SystemFacts` alone reads it, and a window that fills its screen states the rect it returns to, as
@@ -180,12 +166,11 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 
 - **`WindowFrames` is a root over five parts that own their state**, `Dispatcher`, `UpdateRounds`,
   `Engines`, `FrameSchedule` and `Presenter`, and phases meet only there. As Flutter keeps its
-  `BuildOwner` apart from the `PipelineOwner` that runs layout and paint
-  ([docs](https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html)). Refused: `impl`
-  blocks with view structs over one wide struct, which Matsakis calls "a general, but extreme
-  solution" beside a type factored out ([After
-  NLL](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/));
-  the layout's `Arranged` moved out of `Input`, which threads it through most of its methods.
+  `BuildOwner` apart from its
+  [`PipelineOwner`](https://api.flutter.dev/flutter/rendering/PipelineOwner-class.html). Refused:
+  `impl` blocks with view structs over one wide struct, which Matsakis calls "a general, but extreme
+  solution" ([After
+  NLL](https://smallcultfollowing.com/babysteps/blog/2018/11/01/after-nll-interprocedural-conflicts/)).
 - **Painting runs one way: host → frames → presenter → backend.** The host owns the backend, lends
   it for a frame and calls no window from it, as iced hands its renderer into `UserInterface::draw`
   ([docs](https://docs.rs/iced_runtime/latest/iced_runtime/user_interface/struct.UserInterface.html)).

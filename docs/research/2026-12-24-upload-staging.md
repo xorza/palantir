@@ -1,7 +1,7 @@
 # Upload staging after a burst (2026-12-24, measured 2026-12-28)
 
 What `UploadStaging` cost while it wrapped `wgpu::util::StagingBelt`, and what the pool that
-replaced it does ("After"). The decisions are in `src/gpu/AGENTS.md`, "GPU memory".
+replaced it does ("After"). The decisions are in `crates/palantir-render/src/gpu/AGENTS.md`, "GPU memory".
 
 - **The belt keeps every 1 MiB chunk** it ever made, for as long as the backend lives. A system
   memory warning does not free them either: `WgpuBackend::purge_atlases` leaves the belt alone.
