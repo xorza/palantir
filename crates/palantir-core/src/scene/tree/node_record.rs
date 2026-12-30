@@ -19,8 +19,7 @@ pub struct NodeRecord {
     /// descendants included; a `Span` (not `start` plus the next node) so shapes pushed after the
     /// only child closes still count.
     pub shape_span: Span,
-    /// Exclusive end in NodeId space (one past the last pre-order descendant), packed with the
-    /// Grid flag. See `SubtreeEnd`.
+    /// Exclusive end in NodeId space (one past the last pre-order descendant).
     pub subtree_end: SubtreeEnd,
     /// Immediate parent, or `NodeId::NONE` for a root; with `subtree_end` it answers both tree
     /// directions in one load. Recorded because `open_node` has it in hand.

@@ -112,7 +112,7 @@ impl Demo for Overlays {
                 api!(MenuItem::shortcut),
                 api!(MenuBar::new),
                 api!(Modal::new),
-                api!(type OverlayClose),
+                api!(Response::on_close as fn(_, &'static mut Ui, fn(OverlayClose) -> Action) -> _),
                 api!(Response::closes_overlay as fn(Response, &'static mut Recorder) -> Response),
             ],
         }),

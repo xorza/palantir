@@ -12,7 +12,6 @@ use crate::layout::axis_slot::NodeSlot;
 use crate::layout::cache::ArrangedRows;
 use crate::layout::cache::measure_snapshot::SubtreeKey;
 use crate::layout::drivers;
-use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
 use crate::layout::drivers::placing::placing_scratch::PlacingScratch;
 use crate::layout::engine::LayoutEngine;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
@@ -28,7 +27,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
@@ -111,11 +109,6 @@ impl LayoutPass<'_> {
     }
 
     #[inline]
-    pub(super) const fn grid_tracks_mut(&mut self) -> &mut GridTrackStore {
-        &mut self.engine.scratch.grid.track_state
-    }
-
-    #[inline]
     pub(super) fn count_place_call(&mut self) {
         self.engine.scratch.counters.place_called();
     }
@@ -155,6 +148,19 @@ impl LayoutPass<'_> {
         self.engine.scratch.local[start] = anchor;
         let end = self.input.tree.subtree_end_of(start);
         collapse(&mut self.out.rect[start..end], self.origin + anchor);
+    }
+
+    /// Take `node` away with all in it, as a collapsed subtree, at the corner of its parent's inner
+    /// box: a child its panel puts nowhere. To be called in tree order, as [`Self::arrange`] is.
+    pub(super) fn put_nowhere(&mut self, node: NodeId) {
+        self.zero_subtree(node, Vec2::ZERO);
+        let end = self.input.tree.subtree_end_of(node.idx()) as u32;
+        self.out.nowhere.push(Span::new(node.0, end - node.0));
+    }
+
+    /// Whether `node`, arranged by now, is in a subtree put nowhere.
+    pub(super) fn is_nowhere(&self, node: NodeId) -> bool {
+        self.out.nowhere.holds(node.idx())
     }
 
     #[inline]
@@ -268,7 +274,6 @@ impl LayoutPass<'_> {
         self.engine.scratch.restore_after_cache_hit(
             &hit,
             RestoreTarget {
-                tree,
                 subtree: cur_start..cur_end,
                 plane: self.out,
             },
@@ -318,19 +323,20 @@ impl LayoutPass<'_> {
 
     /// The arena row [`Self::replay_arranged`] copies `node` from: one of a measure-cache hit, whose
     /// size `rendered` has kept, as a new size redistributes `Fill` children. Keyed by `WidgetId`,
-    /// so a subtree that moved still replays.
+    /// so a subtree that moved still replays. One in a subtree put nowhere was not arranged, so it
+    /// has none.
     #[inline]
     fn replay_base(&self, node: NodeId, rendered: Rect) -> Option<NonMaxU32> {
         let base = self.engine.scratch.arrange_src[node.idx()]?;
-        let ArrangedRows { rects, .. } = self.engine.cache.arranged(base.idx(), 1);
-        (rects[0].size == rendered.size).then_some(base)
+        (self.engine.cache.arranged_size(base.idx())? == rendered.size).then_some(base)
     }
 
     /// Replay a measure-cache-hit subtree's arranged rects instead of re-running the drivers, from
     /// the arena rows at `base`, which [`Self::replay_base`] found. Sound because arrange's only
-    /// output is `out.rect` and the slot origins, and the measure hit proves authoring and `desired`
-    /// identical, so arrange is a pure function of the slot. That holds for drivers whose arrange
-    /// stays inside their subtree; the caller gates on [`drivers::outside_input`].
+    /// output is `out.rect`, `out.nowhere` and the slot origins, and the measure hit proves
+    /// authoring and `desired` identical, so arrange is a pure function of the slot. That holds for
+    /// drivers whose arrange stays inside their subtree; the caller gates on
+    /// [`drivers::outside_input`].
     ///
     /// - **Unchanged** rendered rect: a straight `copy_from_slice`.
     /// - **Translated** (same size, moved origin): each rect is rebuilt from its slot origin with
@@ -343,11 +349,16 @@ impl LayoutPass<'_> {
         let start = node.idx();
         let end = tree.subtree_end_of(start);
         let engine = &mut *self.engine;
-        let ArrangedRows { rects, locals } = engine.cache.arranged(base.idx(), end - start);
+        let ArrangedRows {
+            rects,
+            locals,
+            nowhere,
+        } = engine.cache.arranged(base.idx(), end - start);
         // For the next capture alone; the root's own origin is this frame's.
         if engine.scratch.cache_rebuild {
             engine.scratch.local[start + 1..end].copy_from_slice(&locals[1..]);
         }
+        self.out.nowhere.extend_moved(nowhere, base.idx(), start);
         let dst = &mut self.out.rect[start..end];
         if rendered.min == rects[0].min {
             engine.scratch.counters.arrange_copied();
@@ -363,15 +374,7 @@ impl LayoutPass<'_> {
             origin: layouts[start].inner_rect(rendered).min,
         });
         dst[0] = rendered;
-        // As a cold arrange sends every descendant of a grid with no cells to its inner origin.
-        let places_nothing = |layout: LayoutCore| match LayoutMode::from(layout.meta) {
-            LayoutMode::Grid(def) => tree.grid_defs[def.idx()].is_empty(),
-            _ => false,
-        };
-        if places_nothing(layouts[start]) {
-            collapse(&mut dst[1..], layouts[start].inner_rect(rendered).min);
-            return;
-        }
+        let mut gone_rows = nowhere.iter().map(|gone| gone.start as usize).peekable();
         let mut i = start + 1;
         while i < end {
             while origins.last().is_some_and(|open| i >= open.end) {
@@ -384,7 +387,8 @@ impl LayoutPass<'_> {
             let layout = layouts[i];
             let local = locals[i - start];
             let sub_end = tree.subtree_end_of(i);
-            if layout.meta.visibility().is_collapsed() {
+            let gone = gone_rows.next_if_eq(&(base.idx() + i - start)).is_some();
+            if gone || layout.meta.visibility().is_collapsed() {
                 collapse(&mut dst[i - start..sub_end - start], parent + local);
                 i = sub_end;
                 continue;
@@ -397,14 +401,6 @@ impl LayoutPass<'_> {
             };
             dst[i - start] = placed;
             if sub_end > i + 1 {
-                if places_nothing(layout) {
-                    collapse(
-                        &mut dst[i + 1 - start..sub_end - start],
-                        layout.inner_rect(placed).min,
-                    );
-                    i = sub_end;
-                    continue;
-                }
                 origins.push(ReplayOrigin {
                     end: sub_end,
                     origin: layout.inner_rect(placed).min,

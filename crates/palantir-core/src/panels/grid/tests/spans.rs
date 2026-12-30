@@ -4,11 +4,9 @@ use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun}
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
-use crate::scene::plane::Plane;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -544,57 +542,6 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
         );
         assert_eq!(rig.desired("grid").w, most, "{cols:?} takes its most");
     }
-}
-
-/// A grid marks the axes its own cells ask to span, as it records them: an outer grid with a cell
-/// two columns wide spans columns alone, a grid nested in it with a cell two rows tall spans rows
-/// alone, and its tall cell marks nothing on the outer grid; a grid of single cells spans neither.
-#[test]
-fn a_grid_marks_the_axes_its_own_cells_span() {
-    let tracks = [Track::fixed(20.0); 2];
-    let grid_tracks = GridTracks {
-        rows: &tracks,
-        cols: &tracks,
-    };
-    let two = NonZeroU16::new(2).unwrap();
-    let mut rig = LayoutRig::new();
-    rig.run(Size::new(200.0, 200.0), |rec| {
-        rec.grid("outer", Widget::grid(), grid_tracks, |rec| {
-            rec.leaf(
-                "wide",
-                Widget::leaf().grid_cell(GridCell::at(0, 0).with_span(NonZeroU16::MIN, two)),
-            );
-            rec.grid(
-                "inner",
-                Widget::grid().grid_cell((1, 0)),
-                grid_tracks,
-                |rec| {
-                    rec.leaf(
-                        "tall",
-                        Widget::leaf()
-                            .grid_cell(GridCell::at(0, 0).with_span(two, NonZeroU16::MIN)),
-                    );
-                },
-            );
-        });
-        rec.grid("single", Widget::grid(), grid_tracks, |rec| {
-            rec.leaf("a", Widget::leaf().grid_cell((0, 0)));
-            rec.leaf("b", Widget::leaf().grid_cell((1, 1)));
-        });
-    });
-    let spans = |id: &str| {
-        let tree = rig.tree(Plane::MAIN);
-        let LayoutMode::Grid(def) =
-            LayoutMode::from(tree.records.layout()[rig.node(id).idx()].meta)
-        else {
-            panic!("{id} is a grid");
-        };
-        let def = tree.grid_defs[def.idx()];
-        (def.has_spans(Axis::X), def.has_spans(Axis::Y))
-    };
-    assert_eq!(spans("outer"), (true, false), "columns, from its wide cell");
-    assert_eq!(spans("inner"), (false, true), "rows, from its tall cell");
-    assert_eq!(spans("single"), (false, false));
 }
 
 /// A Hug grid holds a Fill column's min-content, by which arrange shares its width. In 200, a

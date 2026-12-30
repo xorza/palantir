@@ -493,6 +493,9 @@ impl CascadeEngine {
         let subtree_hashes = tree.rollups.subtree.as_slice();
         let root_prefix = CascadeCtx::ROOT.prefix();
 
+        let mut nowhere = layout.nowhere.as_slice().iter().map(|gone| gone.start);
+        // Past every node once there is none left.
+        let mut next_gone = nowhere.next().unwrap_or(u32::MAX);
         let mut i: u32 = 0;
         while i < n {
             while let Some(popped) = self.stack.pop_if(|top| i >= top.subtree_end) {
@@ -511,7 +514,12 @@ impl CascadeEngine {
             let attrs = attrs_col[idx];
             let layout_core = layout_col[idx];
 
-            let inherited = parent.inherited.child(attrs, layout_core.meta.visibility());
+            let mut inherited = parent.inherited.child(attrs, layout_core.meta.visibility());
+            // Those in a subtree the walk skipped are behind it.
+            while next_gone <= i {
+                inherited.invisible |= next_gone == i;
+                next_gone = nowhere.next().unwrap_or(u32::MAX);
+            }
             let Inherited {
                 disabled,
                 invisible,

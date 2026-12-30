@@ -7,7 +7,7 @@ use std::time::Duration;
 use palantir::UiCommands;
 use palantir::glam::Vec2;
 use palantir::internals::Ui;
-use palantir::widget::{Layout, Measured, MeasuredChildren, PlacedChildren, Room, Widget};
+use palantir::widget::{Layout, LenReq, MeasureCtx, Measured, PlaceCtx, Room, Widget};
 use palantir::{
     Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal,
@@ -258,33 +258,69 @@ fn scroll_alloc_free() {
     }
 }
 
-/// As large as the children one under another, each put at half the size there is, both worked out
-/// in a list of all of them.
+/// As large as the children one under another, each put at the share of the size there is that its
+/// list holds, all worked out in a list of them, the content width too. It keeps how high each
+/// measured to.
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, bytemuck::NoUninit)]
 struct Halves {
-    /// Another in each frame, so both halves run in each.
+    /// Another in each frame, so every method runs in each.
     frame: f32,
 }
 
 impl Layout for Halves {
+    type List = [f32];
+    type Kept = Vec<f32>;
     type Work = Vec<Rect>;
 
-    fn measure(&self, rows: &mut Vec<Rect>, children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            kept: heights,
+            work: rows,
+            children,
+            ..
+        } = ctx;
         rows.clear();
         let width = children.offer(Axis::X);
         for idx in 0..children.count() {
             let y = rows.last().map_or(0.0, |above: &Rect| above.max().y);
             let size = children.measure(idx, width, Room::ALL).size;
             rows.push(Rect::new(0.0, y, size.w, size.h));
+            heights.push(size.h);
         }
-        let widest = rows.iter().map(|row| row.size.w).fold(0.0, f32::max);
-        Size::new(widest, rows.last().map_or(0.0, |last| last.max().y)).into()
+        Size::new(widest(rows), rows.last().map_or(0.0, |last| last.max().y)).into()
     }
 
-    fn place(&self, halves: &mut Vec<Rect>, children: &mut PlacedChildren<'_>) {
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
+        let MeasureCtx {
+            work: rows,
+            children,
+            ..
+        } = ctx;
+        if axis == Axis::Y {
+            return None;
+        }
+        rows.clear();
+        for idx in 0..children.count() {
+            let width = match req {
+                LenReq::MinContent => children.min_content(idx, axis),
+                LenReq::MaxContent => children.max_content(idx, axis),
+            };
+            rows.push(Rect::new(0.0, 0.0, width, 0.0));
+        }
+        Some(widest(rows))
+    }
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            list: share,
+            kept: heights,
+            work: halves,
+            children,
+        } = ctx;
+        assert_eq!(heights.len(), children.count());
         let content = children.content.unwrap_or(children.size);
-        let half = Rect::new(0.0, 0.0, children.size.w * 0.5, content.h * 0.5);
+        let half = Rect::new(0.0, 0.0, children.size.w * share[0], content.h * share[0]);
         halves.clear();
         halves.resize(children.count(), half);
         for (idx, &half) in halves.iter().enumerate() {
@@ -293,7 +329,12 @@ impl Layout for Halves {
     }
 }
 
-/// Panels of an app's own, one inside another and one by the content of a viewport.
+fn widest(rows: &[Rect]) -> f32 {
+    rows.iter().map(|row| row.size.w).fold(0.0, f32::max)
+}
+
+/// Panels of an app's own, one by the content of a viewport and in it another, in a row that asks
+/// for its content width.
 #[test]
 fn placed_alloc_free() {
     let view = WidgetId::from_hash("view");
@@ -304,14 +345,16 @@ fn placed_alloc_free() {
             Block::new().id_salt("content").size(80.0).show(ui);
         });
         let mut outer = Widget::placed().id_salt("outer").size(100.0);
-        outer.place_by(ui, Some(view), Halves { frame });
+        outer.place_by_list(ui, Some(view), Halves { frame }, [0.5]);
         outer.record(ui, None, |ui| {
-            let mut inner = Widget::placed().id_salt("inner");
-            inner.place_by(ui, None, Halves { frame });
-            inner.record(ui, None, |ui| {
-                for idx in 0..8 {
-                    Block::new().id_salt(idx).size(4.0).show(ui);
-                }
+            Panel::hstack().id_salt("row").show(ui, |ui| {
+                let mut inner = Widget::placed().id_salt("inner");
+                inner.place_by_list(ui, None, Halves { frame }, [0.5]);
+                inner.record(ui, None, |ui| {
+                    for idx in 0..8 {
+                        Block::new().id_salt(idx).size(4.0).show(ui);
+                    }
+                });
             });
         });
     });

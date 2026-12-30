@@ -18,7 +18,7 @@ use crate::scene::plane::Plane;
 use crate::scene::seen_ids::{CollisionRecord, ResolvedId, SeenIds};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::paint_animations::PaintAnimationEntry;
-use crate::scene::tree::placings::PlacingViewport;
+use crate::scene::tree::placings::{EntryOf, PlacingViewport};
 use crate::scene::tree::recording_scratch::{PendingRoot, RecordingScratch};
 use crate::scene::tree::{NodeChrome, Tree};
 use crate::shape::draw::Draw;
@@ -78,6 +78,7 @@ impl Forest {
         &mut self,
         viewport: Option<WidgetId>,
         layout: L,
+        list: impl IntoIterator<Item = EntryOf<L>>,
     ) -> PlacingId {
         let plane = self.cur_plane();
         let viewport = viewport.map(|id| {
@@ -99,7 +100,7 @@ impl Forest {
             );
             PlacingViewport { id, node }
         });
-        self.trees[plane].push_placing(viewport, layout)
+        self.trees[plane].push_placing(viewport, layout, list)
     }
 
     /// Resolves `recipe` against the open parent into the id this frame records under.

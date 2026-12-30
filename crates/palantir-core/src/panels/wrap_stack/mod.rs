@@ -4,8 +4,8 @@
 use crate::panels::justify_offsets::{JustifyOffsets, JustifyRow};
 use crate::panels::layers::Layers;
 use crate::panels::layout::Layout;
-use crate::panels::measured_children::MeasuredChildren;
-use crate::panels::placed_children::PlacedChildren;
+use crate::panels::measure_ctx::MeasureCtx;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::primitives::layout::axis::{Axis, AxisExtent};
 use crate::primitives::layout::gaps::Gaps;
 use crate::primitives::layout::justify::Justify;
@@ -13,7 +13,7 @@ use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::room::Room;
 use crate::primitives::math::num::F32Px;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::NoUninit;
 use std::ops::Range;
 
 /// The children in lines along one axis, a new one where the next child would not fit, each line as
@@ -22,16 +22,15 @@ use std::ops::Range;
 /// A child that fills along the lines takes what it measured to, as one that hugs: nothing says how
 /// the rest of a line is shared. One that fills across them takes the thickness of its line.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 pub(crate) struct WrapStack {
     gap: f32,
     line_gap: f32,
     /// How long the box may grow to hold a child longer than its room, less its padding.
     grows_to: f32,
-    /// [`Axis::bit`], as no enum is `Pod`.
-    axis: u16,
-    /// The place in [`Justify::ALL`].
-    justify: u16,
+    axis: Axis,
+    justify: Justify,
+    _pad: [u8; 2],
 }
 
 impl WrapStack {
@@ -42,20 +41,17 @@ impl WrapStack {
             gap: gaps.gap(),
             line_gap: gaps.line_gap(),
             grows_to,
-            axis: axis.bit(),
-            justify: justify as u16,
+            axis,
+            justify,
+            _pad: [0; 2],
         }
-    }
-
-    fn axis(self) -> Axis {
-        Axis::from_bit(self.axis)
     }
 
     /// The lines of `children` in a box of `room` along them. They break against the longest child
     /// where that is more, as the box grows to it, so that `measure`, which has the offer, and
     /// `place`, which has the box that came of it, break alike.
     fn lines(self, children: &[Measured], room: f32) -> Lines<'_> {
-        let axis = self.axis();
+        let axis = self.axis;
         let longest = children
             .iter()
             .map(|child| axis.main(child.size))
@@ -71,12 +67,15 @@ impl WrapStack {
 }
 
 impl Layout for WrapStack {
+    type List = ();
+    type Kept = ();
     /// What each child measured to.
     type Work = Vec<Measured>;
 
     /// Gives way to nothing: in a smaller box the lines would break elsewhere.
-    fn measure(&self, work: &mut Vec<Measured>, children: &mut MeasuredChildren<'_>) -> Measured {
-        let axis = self.axis();
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx { work, children, .. } = ctx;
+        let axis = self.axis;
         work.clear();
         // Each in all the room, as WPF's `WrapPanel` measures them: a child takes a line of its own
         // at most, so a text wider than that wraps or cuts there.
@@ -104,27 +103,27 @@ impl Layout for WrapStack {
     /// Across the lines, what the one line takes that there is with no bound on its length. Along
     /// them it is left to the measure: a margin under zero can leave the lines shorter than the
     /// longest child.
-    fn content_size(
-        &self,
-        children: &mut MeasuredChildren<'_>,
-        axis: Axis,
-        req: LenReq,
-    ) -> Option<f32> {
-        if axis == self.axis() {
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
+        if axis == self.axis {
             return None;
         }
-        Layers.content_size(children, axis, req)
+        Some(Layers::largest(ctx.children, axis, req))
     }
 
-    fn place(&self, measured: &mut Vec<Measured>, children: &mut PlacedChildren<'_>) {
-        let axis = self.axis();
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            work: measured,
+            children,
+            ..
+        } = ctx;
+        let axis = self.axis;
         let room = axis.main(children.size);
         measured.clear();
         measured.extend((0..children.count()).map(|idx| children.measured(idx)));
         let mut cross = 0.0_f32;
         for line in self.lines(measured, room) {
             let JustifyOffsets { start, gap } = JustifyOffsets::new(
-                Justify::ALL[usize::from(self.justify)],
+                self.justify,
                 JustifyRow {
                     leftover: (room - line.main).max(0.0),
                     gap: self.gap,

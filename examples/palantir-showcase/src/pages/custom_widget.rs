@@ -1,15 +1,15 @@
 //! Authoring from the published API only, as an outside crate would: a widget, `Stepper`
-//! (`[ − ] value [ + ]` over an `i32` of its caller's), and a panel, `Waterfall`.
+//! (`[ − ] value [ + ]` over an `i32` of its caller's), and two panels, `Waterfall` and `Gallery`.
 //!
 //! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
 //! beside the demo is what shows it reaches no further.
 
 use std::ops::RangeInclusive;
 
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{NoUninit, Pod, Zeroable};
 use palantir::glam::Vec2;
 use palantir::widget::{
-    Layout, Measured, MeasuredChildren, On, PlacedChildren, Recorder, Room, Widget, WidgetInput,
+    Layout, MeasureCtx, Measured, On, PlaceCtx, Recorder, Room, Widget, WidgetInput,
 };
 use palantir::{
     AddedShape, Align, Axis, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key,
@@ -45,6 +45,8 @@ pub(crate) struct State {
     step: i64,
     columns: i64,
     gap: i64,
+    row_height: i64,
+    picture_gap: i64,
 }
 
 impl Default for State {
@@ -57,6 +59,8 @@ impl Default for State {
             step: 5,
             columns: 3,
             gap: 8,
+            row_height: 96,
+            picture_gap: 8,
         }
     }
 }
@@ -77,11 +81,20 @@ fn note_id(idx: usize) -> WidgetId {
     WidgetId::from_hash(("showcase::custom_widget::note", idx))
 }
 
+fn gallery_id() -> WidgetId {
+    WidgetId::from_hash("showcase::custom_widget::gallery")
+}
+
+fn picture_id(idx: usize) -> WidgetId {
+    WidgetId::from_hash(("showcase::custom_widget::picture", idx))
+}
+
 fn page(ui: &mut Ui, k: Kit, s: &State) {
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
             demo(ui, k, s);
             waterfall(ui, k, s);
+            gallery(ui, k, s);
         }
         Col::Right => surface(ui, k),
     });
@@ -202,6 +215,60 @@ fn waterfall(ui: &mut Ui, k: Kit, s: &State) {
         });
 }
 
+/// A panel of the page's own, each row of pictures as wide as the panel.
+fn gallery(ui: &mut Ui, k: Kit, s: &State) {
+    Section::new("Gallery")
+        .apis(&[
+            api!(type Layout),
+            api!(
+                Widget::place_by_list
+                    as fn(&mut Widget, &mut Recorder, Option<WidgetId>, Gallery, [f32; 9])
+            ),
+        ])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "Another: it reads the shapes of its pictures from a list, and keeps where each \
+                 row ends from the measure to the place. Resize the window, and the rows fill it \
+                 again.",
+            );
+            knobs(
+                ui,
+                k,
+                [
+                    ("row height", s.row_height, 48.0..=160.0, |s| {
+                        &mut s.row_height
+                    }),
+                    ("gap", s.picture_gap, 0.0..=16.0, |s| &mut s.picture_gap),
+                ],
+            );
+            scaffold::well(ui, k, |ui| {
+                let mut panel = Widget::placed().id(gallery_id()).size(SizeSpec::FILL_W);
+                let layout = Gallery {
+                    row_height: s.row_height as f32,
+                    gap: s.picture_gap as f32,
+                };
+                panel.place_by_list(ui, None, layout, PICTURES.map(|picture| picture.aspect));
+                panel.record(ui, None, |ui| {
+                    let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
+                    for (idx, picture) in PICTURES.into_iter().enumerate() {
+                        Panel::zstack()
+                            .id(picture_id(idx))
+                            .size(SizeSpec::FILL)
+                            .chrome(scaffold::swatch_chrome(colors[idx % colors.len()]))
+                            .child_align(Align::CENTER)
+                            .show(ui, |ui| {
+                                Text::new(picture.label)
+                                    .style(&scaffold::on_swatch_style())
+                                    .show(ui);
+                            });
+                    }
+                });
+            });
+        });
+}
+
 /// Of many lengths, so of many heights in one width.
 const NOTES: [&str; 7] = [
     "1. Measured in the width of a column.",
@@ -211,6 +278,31 @@ const NOTES: [&str; 7] = [
     "5. The panel is as tall as its longest column.",
     "6. Short too.",
     "7. All of it by the trait the stock stacks use.",
+];
+
+#[derive(Clone, Copy, Debug)]
+struct Picture {
+    label: &'static str,
+    /// Its width over its height.
+    aspect: f32,
+}
+
+impl Picture {
+    const fn new(label: &'static str, aspect: f32) -> Self {
+        Self { label, aspect }
+    }
+}
+
+const PICTURES: [Picture; 9] = [
+    Picture::new("3:2", 1.5),
+    Picture::new("1:1", 1.0),
+    Picture::new("3:4", 0.75),
+    Picture::new("2:1", 2.0),
+    Picture::new("5:4", 1.25),
+    Picture::new("3:2", 1.5),
+    Picture::new("3:4", 0.75),
+    Picture::new("1:1", 1.0),
+    Picture::new("2:1", 2.0),
 ];
 
 /// A knob of the page: its name, its value, its range and the field it sets.
@@ -240,7 +332,7 @@ fn knobs<const N: usize>(ui: &mut Ui, k: Kit, knobs: [Knob; N]) {
 
 type Body = fn(&mut Ui);
 
-/// What an outside crate needs to write the same two, each name checked by [`api!`].
+/// What an outside crate needs to write the same three, each name checked by [`api!`].
 fn surface(ui: &mut Ui, k: Kit) {
     let surface = [
         (api!(type Widget), "what it records, built and configured"),
@@ -286,7 +378,10 @@ fn surface(ui: &mut Ui, k: Kit) {
         ),
         (api!(Window::theme), "the live theme its buttons wear"),
         (api!(type Response), "what the app takes the turns from"),
-        (api!(type Layout), "how the waterfall lays out its notes"),
+        (
+            api!(type Layout),
+            "how the waterfall and the gallery lay out",
+        ),
     ];
     Section::new("The authoring surface they use").show(ui, k, |ui| {
         scaffold::well(ui, k, |ui| {
@@ -516,7 +611,7 @@ impl StepButton {
 
 /// Columns of one width; each child goes under the column that ends first.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Waterfall {
     columns: u32,
     gap: f32,
@@ -552,10 +647,17 @@ impl Waterfall {
 }
 
 impl Layout for Waterfall {
+    type List = ();
+    type Kept = ();
     /// How far down each column ends.
     type Work = Vec<f32>;
 
-    fn measure(&self, ends: &mut Vec<f32>, children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            work: ends,
+            children,
+            ..
+        } = ctx;
         self.restart(ends);
         let column = self.column_width(children.offer(Axis::X));
         let (mut widest, mut height) = (0.0_f32, 0.0_f32);
@@ -569,7 +671,12 @@ impl Layout for Waterfall {
         Size::new(widest * self.columns as f32 + self.gaps(), height).into()
     }
 
-    fn place(&self, ends: &mut Vec<f32>, children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            work: ends,
+            children,
+            ..
+        } = ctx;
         self.restart(ends);
         let width = self.column_width(children.size.w);
         for idx in 0..children.count() {
@@ -578,6 +685,101 @@ impl Layout for Waterfall {
             let left = column as f32 * (width + self.gap);
             let slot = Rect::new(left, top, width, height);
             children.place(idx, children.fit(idx, slot));
+        }
+    }
+}
+
+/// Rows of pictures, each row as tall as makes it fill the width. Its list holds the width of each
+/// picture over its height.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct Gallery {
+    /// The tallest a row gets, as a last one that does not fill the width.
+    row_height: f32,
+    gap: f32,
+}
+
+/// A row as the measure broke it, for the place to size again in the width the panel got.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+struct Row {
+    /// The picture after its last.
+    end: u32,
+    /// Its pictures' widths over their heights, added up: its width at a height of 1.
+    aspect: f32,
+}
+
+impl Gallery {
+    fn gaps(self, pictures: usize) -> f32 {
+        self.gap * (pictures - 1) as f32
+    }
+
+    /// The height at which so many pictures, side by side `aspect` wide at a height of 1, fill
+    /// `width`.
+    fn filling_height(self, width: f32, pictures: usize, aspect: f32) -> f32 {
+        (width - self.gaps(pictures)).max(0.0) / aspect
+    }
+}
+
+impl Layout for Gallery {
+    type List = [f32];
+    type Kept = Vec<Row>;
+    type Work = ();
+
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            list: aspects,
+            kept: rows,
+            children,
+            ..
+        } = ctx;
+        let width = children.offer(Axis::X);
+        let mut size = Size::ZERO;
+        let (mut start, mut aspect) = (0, 0.0);
+        for end in 1..=children.count() {
+            aspect += aspects[end - 1];
+            let filling = self.filling_height(width, end - start, aspect);
+            if filling > self.row_height && end < children.count() {
+                continue;
+            }
+            // Only a full row has a height, so its pictures are measured now, not as they come.
+            let height = filling.min(self.row_height);
+            for (idx, picture) in (start..end).zip(&aspects[start..end]) {
+                children.measure(idx, height * picture, height);
+            }
+            let above = if rows.is_empty() { 0.0 } else { self.gap };
+            size.w = size.w.max(height * aspect + self.gaps(end - start));
+            size.h += above + height;
+            rows.push(Row {
+                end: u32::try_from(end).expect("a gallery holds fewer pictures than that"),
+                aspect,
+            });
+            (start, aspect) = (end, 0.0);
+        }
+        size.into()
+    }
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            list: aspects,
+            kept: rows,
+            children,
+            ..
+        } = ctx;
+        let (mut start, mut top) = (0, 0.0);
+        for row in rows {
+            let end = row.end as usize;
+            let height = self
+                .filling_height(children.size.w, end - start, row.aspect)
+                .min(self.row_height);
+            let mut left = 0.0;
+            for (idx, picture) in (start..end).zip(&aspects[start..end]) {
+                let width = height * picture;
+                children.place(idx, Rect::new(left, top, width, height));
+                left += width + self.gap;
+            }
+            top += height + self.gap;
+            start = end;
         }
     }
 }
@@ -596,7 +798,9 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key};
 
-    use crate::pages::custom_widget::{NOTES, StepKeys, note_id, volume_id, waterfall_id};
+    use crate::pages::custom_widget::{
+        NOTES, PICTURES, StepKeys, gallery_id, note_id, picture_id, volume_id, waterfall_id,
+    };
     use crate::shell::Shell;
 
     /// A step lands in the range from inside it, past either end and from a value outside it, by
@@ -685,6 +889,96 @@ mod tests {
                 );
                 ends[column] += note.size.h + gap;
             }
+        }
+    }
+
+    /// In a window of 1000 px the panel is 265 wide. A row takes pictures until filling it makes it
+    /// no taller than asked:
+    ///
+    /// - 48 tall, none between: 1.5 + 1 + 0.75 + 2 = 5.25 would be 50.5 tall, so a fifth of 1.25
+    ///   comes in, 265 / 6.5. The last four, 5.25 again, stay at 48 and end short.
+    /// - 96 tall, 8 between: (265 - 16) / 3.25, (265 - 8) / 3.25, 249 / 3.25 again, and the last,
+    ///   which alone would be 132.5, at 96.
+    /// - 160 tall, 16 between: rows of two, 249 over 2.5, 2.75, 2.75 and 1.75, and the last, which
+    ///   fills the panel alone at 265 / 2.
+    #[test]
+    fn each_row_of_pictures_fills_the_panel() {
+        struct Case {
+            row_height: i64,
+            gap: u8,
+            /// The pictures and the height of each row.
+            rows: &'static [(usize, f32)],
+        }
+
+        let mut h = Harness::builder(UVec2::new(1000, 680)).actions().build();
+        let page = Shell::page_idx("Custom widget").expect("the tour has the page");
+        let mut shell = Shell::open(page, h.assets());
+        let cases = [
+            Case {
+                row_height: 48,
+                gap: 0,
+                rows: &[(5, 265.0 / 6.5), (4, 48.0)],
+            },
+            Case {
+                row_height: 96,
+                gap: 8,
+                rows: &[
+                    (3, 249.0 / 3.25),
+                    (2, 257.0 / 3.25),
+                    (3, 249.0 / 3.25),
+                    (1, 96.0),
+                ],
+            },
+            Case {
+                row_height: 160,
+                gap: 16,
+                rows: &[
+                    (2, 249.0 / 2.5),
+                    (2, 249.0 / 2.75),
+                    (2, 249.0 / 2.75),
+                    (2, 249.0 / 1.75),
+                    (1, 265.0 / 2.0),
+                ],
+            },
+        ];
+        // A division and the sums after it round.
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        for Case {
+            row_height,
+            gap,
+            rows,
+        } in cases
+        {
+            let state = &mut shell.app.pages.custom_widget;
+            state.row_height = row_height;
+            state.picture_gap = gap.into();
+            h.session(&mut shell).settle().unwrap();
+            let rect = |id| h.shown().response_for(id).layout_rect.unwrap();
+            let panel = rect(gallery_id());
+            assert_eq!(panel.size.w, 265.0);
+            let gap = f32::from(gap);
+            let (mut idx, mut top) = (0, 0.0);
+            for &(count, height) in rows {
+                let mut left = 0.0;
+                for _ in 0..count {
+                    let picture = rect(picture_id(idx));
+                    let wide = height * PICTURES[idx].aspect;
+                    let at = picture.min - panel.min;
+                    let what = format!("{row_height} tall, picture {idx}: {picture:?}");
+                    assert!(near(at.x, left), "{what}");
+                    assert!(near(at.y, top), "{what}");
+                    assert!(near(picture.size.w, wide), "{what}");
+                    assert!(near(picture.size.h, height), "{what}");
+                    left += wide + gap;
+                    idx += 1;
+                }
+                top += height + gap;
+            }
+            assert_eq!(idx, PICTURES.len());
+            assert!(
+                near(panel.size.h, top - gap),
+                "{row_height} tall: {panel:?}"
+            );
         }
     }
 }

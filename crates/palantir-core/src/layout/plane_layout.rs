@@ -7,6 +7,7 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::layout::measure_cols::MeasureCols;
+use crate::layout::nowhere::Nowhere;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
@@ -35,6 +36,9 @@ pub struct PlaneLayout {
     pub text_shapes: Vec<ShapedText>,
     /// Per-node `Span` into `text_shapes`; empty for nodes that didn't shape text. Same length as `rect`.
     pub text_spans: Vec<Span>,
+    /// The subtrees a panel put nowhere: gone as collapsed ones are, which their rects of no size do
+    /// not say, as a text paints past its box.
+    pub nowhere: Nowhere,
     /// [`Self::output_hash`], taken once the rects are final, so a run that
     /// keeps its output keeps it too.
     output_hash: ContentHash,
@@ -49,6 +53,7 @@ impl PlaneLayout {
             scroll_content,
             text_shapes,
             text_spans,
+            nowhere,
             // Written again by `finish` once the rects are.
             offer_classes: _,
             content_floors: _,
@@ -62,6 +67,7 @@ impl PlaneLayout {
         text_shapes.clear();
         text_spans.clear();
         text_spans.resize(n, Span::default());
+        nowhere.clear();
     }
 
     /// Summary of the arranged rects and offer classes for the cascade key (`CascadeKey::new`): a

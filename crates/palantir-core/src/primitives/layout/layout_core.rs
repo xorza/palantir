@@ -9,20 +9,13 @@ use crate::primitives::layout::sizing::SizeSpec;
 use std::hash;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 pub struct LayoutCore {
     pub(crate) size: SizeSpec,
     pub padding: Spacing,
     pub margin: Spacing,
     pub meta: PackedLayoutMeta,
 }
-
-// SAFETY: every field is plain data with no padding, as the size assertion below holds.
-unsafe impl bytemuck::NoUninit for LayoutCore {}
-
-const _: () = assert!(
-    size_of::<LayoutCore>() == 2 * size_of::<u32>() + 2 * size_of::<Spacing>() + size_of::<u32>()
-);
 
 impl LayoutCore {
     /// The box this node's content lives in: `rect` less padding, in `rect`'s space.

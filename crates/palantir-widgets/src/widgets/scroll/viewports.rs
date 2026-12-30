@@ -203,7 +203,7 @@ mod tests {
         Viewport {
             id: WidgetId::from_hash(name),
             frame: ScrollFrame {
-                axes: PanAxes::VERTICAL,
+                axes: PanAxes::Vertical,
                 reserve: Spacing::ZERO,
                 padding: Spacing::ZERO,
                 content_margin: Spacing::ZERO,

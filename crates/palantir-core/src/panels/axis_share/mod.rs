@@ -6,25 +6,16 @@
 
 use crate::panels::fill_item::FillItem;
 use crate::panels::hug_item::HugItem;
-use crate::primitives::layout::offer;
 
-/// Share `budget` (the axis less gaps and fixed extents) between `hugs` and `fills`, writing each `size`; returns the least finite budget from which the Hug shares hold ([`HugItem::share`]), moved out by the Fill floors.
+/// Share `budget` (the axis less gaps and fixed extents) between `hugs` and `fills`, writing each
+/// `size`.
 ///
 /// A budget under zero is read as it stands: an item a negative margin pulls out takes less than nothing.
-pub(crate) fn solve<K>(hugs: &mut [HugItem<K>], fills: &mut [FillItem<K>], budget: f32) -> f32 {
+pub(crate) fn solve<K>(hugs: &mut [HugItem<K>], fills: &mut [FillItem<K>], budget: f32) {
     let fill_floors: f32 = fills.iter().map(FillItem::floor).sum();
-    let shares_from = if hugs.is_empty() {
-        0.0
-    } else {
-        HugItem::share(hugs, budget - fill_floors)
-    };
+    HugItem::share(hugs, budget - fill_floors);
     let hugs_total: f32 = hugs.iter().map(|item| item.size).sum();
     FillItem::distribute(fills, budget - hugs_total);
-    if shares_from > 0.0 {
-        offer::before(shares_from, fill_floors)
-    } else {
-        0.0
-    }
 }
 
 #[cfg(test)]

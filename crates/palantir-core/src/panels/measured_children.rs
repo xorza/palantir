@@ -2,11 +2,10 @@
 
 use std::fmt::Debug;
 
+use crate::panels::child_settings::{ChildAt, SettingsTables};
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::layout_child::LayoutChild;
-use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::room::Room;
 
@@ -17,54 +16,43 @@ use crate::primitives::layout::room::Room;
 /// that changes no answer keeps its measure.
 #[derive(Debug)]
 pub struct MeasuredChildren<'a> {
-    children: &'a mut dyn MeasureChild,
-    count: usize,
+    pub(crate) source: &'a mut dyn MeasureChild,
+    pub(crate) offered: &'a mut [OfferedChild],
+    pub(crate) tables: SettingsTables<'a>,
+    /// Which run over `offered` this is, counted from 1.
+    pub(crate) turn: u32,
+    /// How many children the layout measured.
+    pub(crate) measured_count: usize,
 }
 
-/// The children of one widget, each by its place among them, as the pass that measures them or the
-/// one that asks for their content sizes answers. A trait object, as `panels` stands below both.
+/// A child a layout measures.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OfferedChild {
+    pub(crate) child_at: ChildAt,
+    /// The turn that measured it last, 0 for none.
+    pub(crate) measured_in: u32,
+}
+
+/// What a layout asks of a child, by its place among the nodes of the tree, and of the room of the
+/// widget: the pass that measures them answers it, or the one that asks for their content sizes. A
+/// trait object, as `panels` stands below both.
 pub(crate) trait MeasureChild: Debug {
-    fn settings(&self, idx: usize) -> ChildSettings<'_>;
-    fn min_content(&mut self, idx: usize, axis: Axis) -> f32;
-    fn max_content(&mut self, idx: usize, axis: Axis) -> f32;
+    fn min_content(&mut self, node_idx: u32, axis: Axis) -> f32;
+    fn max_content(&mut self, node_idx: u32, axis: Axis) -> f32;
     fn fits(&mut self, axis: Axis, need: f32) -> bool;
     fn offer(&mut self, axis: Axis) -> f32;
-    /// Measures the child in the room `w` by `h`, or answers `None` where it was measured before.
-    fn measure(&mut self, idx: usize, w: Room, h: Room) -> Option<Measured>;
-    /// What the layouts work in, reached through here as the children hold the pass it is kept in.
+    /// Measures the child in the room `w` by `h`.
+    fn measure(&mut self, node_idx: u32, w: Room, h: Room) -> Measured;
+    /// Keeps `words` of the widget for its arrange, or drops them where none follows.
+    fn keep(&mut self, words: &[u32]);
+    /// What the layouts work in, reached through here as the source holds the pass it is kept in.
     fn works(&mut self) -> &mut WorkPool;
 }
 
-/// Where the settings of a child are kept.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ChildSettings<'a> {
-    pub(crate) core: &'a LayoutCore,
-    pub(crate) bounds: &'a BoundsExtras,
-}
-
-impl ChildSettings<'_> {
-    #[inline]
-    pub(crate) const fn child(self) -> LayoutChild {
-        let Self { core, bounds } = self;
-        LayoutChild {
-            size: core.size,
-            max_size: bounds.max_size,
-            margin: core.margin,
-            align: core.meta.align(),
-            pos: bounds.pos,
-            grid_cell: bounds.grid,
-        }
-    }
-}
-
-impl<'a> MeasuredChildren<'a> {
-    pub(crate) fn new(children: &'a mut dyn MeasureChild, count: usize) -> Self {
-        Self { children, count }
-    }
-
+impl MeasuredChildren<'_> {
     /// How many children there are to measure.
     pub const fn count(&self) -> usize {
-        self.count
+        self.offered.len()
     }
 
     /// What child `idx` was set to.
@@ -76,7 +64,7 @@ impl<'a> MeasuredChildren<'a> {
     #[inline]
     pub fn child(&self, idx: usize) -> LayoutChild {
         self.check_idx(idx);
-        self.children.settings(idx).child()
+        self.tables.settings(self.offered[idx].child_at).child()
     }
 
     /// The least child `idx` takes along `axis` without breaking, margin included: the longest word
@@ -88,7 +76,8 @@ impl<'a> MeasuredChildren<'a> {
     #[track_caller]
     pub fn min_content(&mut self, idx: usize, axis: Axis) -> f32 {
         self.check_idx(idx);
-        self.children.min_content(idx, axis)
+        self.source
+            .min_content(self.offered[idx].child_at.node_idx, axis)
     }
 
     /// What child `idx` takes along `axis` with no bound, margin included: a text on one line.
@@ -99,7 +88,8 @@ impl<'a> MeasuredChildren<'a> {
     #[track_caller]
     pub fn max_content(&mut self, idx: usize, axis: Axis) -> f32 {
         self.check_idx(idx);
-        self.children.max_content(idx, axis)
+        self.source
+            .max_content(self.offered[idx].child_at.node_idx, axis)
     }
 
     /// Whether `need`, logical px, fits in the room there is along `axis`.
@@ -110,14 +100,14 @@ impl<'a> MeasuredChildren<'a> {
     #[track_caller]
     pub fn fits(&mut self, axis: Axis, need: f32) -> bool {
         assert!(!need.is_nan(), "a layout asks whether NaN fits");
-        self.children.fits(axis, need)
+        self.source.fits(axis, need)
     }
 
     /// The room there is along `axis`, logical px, less the widget's padding; infinite where
     /// nothing bounds it. A layout that reads it is measured again at each step of a resize, which
     /// [`Room::AllBut`] and [`Self::fits`] spare it.
     pub fn offer(&mut self, axis: Axis) -> f32 {
-        self.children.offer(axis)
+        self.source.offer(axis)
     }
 
     /// Measures child `idx` in the room `w` by `h`, margin included: a number for that much, or a
@@ -131,29 +121,39 @@ impl<'a> MeasuredChildren<'a> {
     /// Panics unless `idx` is below [`Self::count`], on a child measured before in the same run, as
     /// [`Self::min_content`] and [`Self::max_content`] answer ahead of the measure, on a room of
     /// NaN, and on a [`Room::AllBut`] that is not finite.
+    #[inline]
     #[track_caller]
     pub fn measure(&mut self, idx: usize, w: impl Into<Room>, h: impl Into<Room>) -> Measured {
         self.measure_in(idx, w.into(), h.into())
     }
 
+    #[inline]
     #[track_caller]
     fn measure_in(&mut self, idx: usize, w: Room, h: Room) -> Measured {
         self.check_idx(idx);
         w.check();
         h.check();
-        let Some(measured) = self.children.measure(idx, w, h) else {
-            panic!("a layout measures child {idx} a second time");
-        };
-        measured
+        let child = &mut self.offered[idx];
+        assert!(
+            child.measured_in != self.turn,
+            "a layout measures child {idx} a second time",
+        );
+        child.measured_in = self.turn;
+        self.measured_count += 1;
+        self.source.measure(child.child_at.node_idx, w, h)
+    }
+
+    pub(crate) fn keep(&mut self, words: &[u32]) {
+        self.source.keep(words);
     }
 
     pub(crate) fn works(&mut self) -> &mut WorkPool {
-        self.children.works()
+        self.source.works()
     }
 
     #[track_caller]
     fn check_idx(&self, idx: usize) {
-        let count = self.count;
+        let count = self.count();
         assert!(idx < count, "a layout asks for child {idx} of {count}");
     }
 }

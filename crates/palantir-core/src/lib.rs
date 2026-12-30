@@ -54,8 +54,8 @@ pub use wgpu;
 // Re-exported so consumers can name the exact `glam` vectors in the public API.
 pub use glam;
 
-// Re-exported whole: `EffectParams` is a `bytemuck::Pod`, which a consumer derives from the
-// version palantir checks against.
+// Re-exported whole: `EffectParams` is a `bytemuck::Pod` and `Layout` a `bytemuck::NoUninit`, which
+// a consumer derives from the version palantir checks against.
 pub use bytemuck;
 
 /// Format text into the frame's record store with no `String`: `fmt!(ui, "…", args…)` is
@@ -93,8 +93,12 @@ macro_rules! fmt {
 pub mod widget {
     pub use crate::gpu_paint::gpu_views::ViewContent;
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
+    pub use crate::panels::kept_data::KeptData;
     pub use crate::panels::layout::Layout;
+    pub use crate::panels::layout_list::LayoutList;
+    pub use crate::panels::measure_ctx::MeasureCtx;
     pub use crate::panels::measured_children::MeasuredChildren;
+    pub use crate::panels::place_ctx::PlaceCtx;
     pub use crate::panels::placed_children::PlacedChildren;
     pub use crate::primitives::layout::layout_child::LayoutChild;
     pub use crate::primitives::layout::len_req::LenReq;

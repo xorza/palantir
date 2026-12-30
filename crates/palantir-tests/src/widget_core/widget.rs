@@ -7,7 +7,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{PlacedBox, PlacedClosed};
 use palantir_core::suite_internals::panic_probe;
-use palantir_core::widget::{Layout, PlacedChildren, Selection, Widget};
+use palantir_core::widget::{Layout, PlaceCtx, Selection, Widget};
 use palantir_core::{
     AnimationSpec, Axis, ColorScheme, Configure, EffectName, Layer, Material, PointerButton,
     PressEffect, Recording as _, Rect, RgbaF32, Sense, Theme, WidgetId,
@@ -63,13 +63,16 @@ fn a_press_draws_over_a_material() {
 
 /// The one child over the leading share of the widget, and nowhere at a share of 0.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 struct Lead(f32);
 
 impl Layout for Lead {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         if self.0 > 0.0 {
             let size = children.size;
             children.place(0, Rect::new(0.0, 0.0, size.w * self.0, size.h));

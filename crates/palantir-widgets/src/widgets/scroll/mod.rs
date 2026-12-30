@@ -221,19 +221,19 @@ impl<'a> Scroll<'a> {
     /// Scrolls up and down only.
     #[track_caller]
     pub fn vertical() -> Self {
-        Self::over(Widget::scroll(Axis::Y), PanAxes::VERTICAL)
+        Self::over(Widget::scroll(Axis::Y), PanAxes::Vertical)
     }
 
     /// Scrolls left and right only.
     #[track_caller]
     pub fn horizontal() -> Self {
-        Self::over(Widget::scroll(Axis::X), PanAxes::HORIZONTAL)
+        Self::over(Widget::scroll(Axis::X), PanAxes::Horizontal)
     }
 
     /// Scrolls on both axes; required by [`Self::zoom_config`].
     #[track_caller]
     pub fn both() -> Self {
-        Self::over(Widget::scroll_layers(BVec2::TRUE), PanAxes::BOTH)
+        Self::over(Widget::scroll_layers(BVec2::TRUE), PanAxes::Both)
     }
 
     fn over(viewport: Widget, axes: PanAxes) -> Self {

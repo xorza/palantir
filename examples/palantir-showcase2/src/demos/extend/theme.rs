@@ -5,9 +5,8 @@ use std::time::Duration;
 use palantir::Recording;
 use palantir::{
     AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
-    FocusRingTheme, LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook,
-    RgbaF32, SizeSpec, Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, VAlign,
-    WidgetId, Window, WindowSettings,
+    LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook, RgbaF32, SizeSpec,
+    Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, VAlign, WidgetId, Window,
 };
 
 use crate::action::{Action, Ui};
@@ -48,12 +47,10 @@ impl Demo for Themes {
             group: Group::Extend,
             seen_in: &[],
             apis: &[
-                api!(type WindowSettings),
                 api!(type Palette),
                 api!(type Metrics),
                 api!(Theme::from_parts),
                 api!(ButtonTheme::accent),
-                api!(type FocusRingTheme),
                 api!(Window::theme),
                 api!(
                     Assets::load_theme

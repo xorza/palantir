@@ -1,19 +1,16 @@
 //! The layout drivers, and what a pass asks of them: [`measure`], [`arrange`], [`intrinsic`] and
 //! [`outside_input`], each a match over [`LayoutMode`] with no `_` arm, so a new mode answers all
-//! four. [`placing`] runs the [`Layout`](crate::panels::layout::Layout) of a panel, and the grid
-//! and the scroll are drivers of their own. A driver's value holds its node and the config off the
-//! mode.
+//! four. [`placing`] runs the [`Layout`](crate::panels::layout::Layout) of a panel, and the scroll
+//! is a driver of its own. A driver's value holds its node and the config off the mode.
 //!
 //! A driver's measure and arrange, through which a tree nests, are never inlined: the match would
 //! hold the stack of all of them at each level, and a deep tree outgrow the fastest cache.
 //!
 //! Refused: a trait of the four with a visitor to write the match once, an op type a pass.
 
-pub(crate) mod grid;
 pub(crate) mod placing;
 mod scroll;
 
-use crate::layout::drivers::grid::Grid;
 use crate::layout::drivers::placing::Placing;
 use crate::layout::drivers::scroll::Scroll;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
@@ -23,12 +20,15 @@ use crate::layout::node_measure::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::panels::canvas::Canvas;
+use crate::panels::grid::GridLayout;
 use crate::panels::layers::Layers;
+use crate::panels::run_layout::Given;
 use crate::panels::stack::Stack;
 use crate::panels::wrap_stack::WrapStack;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 
@@ -54,7 +54,8 @@ pub(super) fn measure(
         LayoutMode::Canvas => {
             Placing::new(node, &canvas(pass.tree(), node)).measure(pass, inner_avail)
         }
-        LayoutMode::Grid(def) => Grid::new(node, def).measure(pass, inner_avail),
+        LayoutMode::Grid(def) => grid(pass.tree(), node, &grid_layout(pass.tree(), node, def), def)
+            .measure(pass, inner_avail),
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).measure(pass, inner_avail),
         LayoutMode::Placed(id) => {
             pass.count_measure_call();
@@ -78,7 +79,9 @@ pub(super) fn arrange(pass: &mut LayoutPass<'_>, node: NodeId, mode: LayoutMode,
         }
         LayoutMode::ZStack => Placing::new(node, &Layers).arrange(pass, inner),
         LayoutMode::Canvas => Placing::new(node, &canvas(pass.tree(), node)).arrange(pass, inner),
-        LayoutMode::Grid(def) => Grid::new(node, def).arrange(pass, inner),
+        LayoutMode::Grid(def) => {
+            grid(pass.tree(), node, &grid_layout(pass.tree(), node, def), def).arrange(pass, inner);
+        }
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).arrange(pass, inner),
         LayoutMode::Placed(id) => {
             pass.count_place_call();
@@ -109,7 +112,10 @@ pub(super) fn intrinsic(
         LayoutMode::Canvas => {
             Placing::new(node, &canvas(pass.tree(), node)).intrinsic(pass, query, content);
         }
-        LayoutMode::Grid(def) => Grid::new(node, def).intrinsic(pass, query, content),
+        LayoutMode::Grid(def) => {
+            grid(pass.tree(), node, &grid_layout(pass.tree(), node, def), def)
+                .intrinsic(pass, query, content);
+        }
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).intrinsic(pass, query, content),
         LayoutMode::Placed(id) => {
             Placing::placed(pass.tree(), node, id).intrinsic(pass, query, content);
@@ -133,7 +139,27 @@ fn wrap_stack(tree: &Tree, node: NodeId, axis: Axis) -> WrapStack {
     WrapStack::new(axis, panel.gaps, panel.justify, grows_to)
 }
 
-fn canvas(tree: &Tree, node: NodeId) -> Canvas {
+fn grid_layout(tree: &Tree, node: NodeId, def: GridDefId) -> GridLayout {
+    let size = tree.records.layout()[node.idx()].size;
+    GridLayout::new(
+        size,
+        tree.panel(node).gaps,
+        tree.grid_defs[def.idx()].rows.len,
+    )
+}
+
+/// A child stretches to its cell unless it, or the grid, says otherwise.
+fn grid<'t>(
+    tree: &'t Tree,
+    node: NodeId,
+    layout: &'t GridLayout,
+    def: GridDefId,
+) -> Placing<Given<'t, GridLayout>> {
+    let tracks = &tree.grid_tracks[tree.grid_defs[def.idx()].tracks()];
+    Placing::with_list(node, layout, tracks).child_align(Align::STRETCH)
+}
+
+const fn canvas(tree: &Tree, node: NodeId) -> Canvas {
     Canvas::new(tree.records.layout()[node.idx()].size)
 }
 
@@ -183,8 +209,8 @@ mod tests {
             id: WidgetId::from_hash("viewport"),
             node: NodeId(1),
         };
-        let beside = tree.push_placing(Some(viewport), Nowhere);
-        let alone = tree.push_placing(None, Nowhere);
+        let beside = tree.push_placing(Some(viewport), Nowhere, []);
+        let alone = tree.push_placing(None, Nowhere, []);
         let content = Size::new(30.0, 70.0);
         let mut layout = PlaneLayout::default();
         layout.scroll_content = vec![Size::ZERO, content];

@@ -1,15 +1,18 @@
 //! Scenes driven through a mutation per frame, each retained result checked against a cold one
 //! ([`Oracle`](crate::internals::oracle::Oracle)).
 
+use std::time::Duration;
+
 use glam::{UVec2, Vec2};
 
 use crate::internals::oracle::Oracle;
 use crate::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 use palantir_core::internals::{SeededRng, Ui};
 use palantir_core::parts::Damage;
+use palantir_core::widget::{Layout, PlaceCtx, Widget};
 use palantir_core::{
-    Chrome, Configure, Fit, Layer, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, TextWrap, Track,
-    TranslateScale, WidgetId,
+    Chrome, Configure, Fit, GlyphFont, Key, Layer, PaintAnimation, Rect, RgbaF32, Shape, Size,
+    SizeSpec, Sizing, Stroke, TextWrap, Track, TranslateScale, WidgetId,
 };
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
@@ -95,6 +98,110 @@ fn an_offer_moves_what_is_inside_an_unmoved_box() {
     assert_eq!(frame(100.0), (144.0, false));
     assert_eq!(frame(130.0), (104.0, true));
     assert_eq!(frame(100.0), (144.0, true));
+}
+
+/// One child over all of the widget and the others nowhere: the first where it is under 150 px
+/// wide, the second under 250 px, and none past that.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
+struct Pager;
+
+impl Layout for Pager {
+    type List = ();
+    type Kept = ();
+    type Work = ();
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
+        let Size { w, h } = children.size;
+        if let Some(page) = [150.0, 250.0].iter().position(|&end| w < end) {
+            children.place(page, Rect::new(0.0, 0.0, w, h));
+        }
+    }
+}
+
+/// Of two pages under a header the one shown alone has a size, paints and takes the focus, though
+/// the other holds a title of its own, a text, which paints past a box of no size, a turning line
+/// and a 40 x 20 block in a box of none. That holds as the header moves both, and the block has its
+/// size again once its page comes back, of which the box alone would not tell. The width of the
+/// window alone turns the page, and page 2 is none.
+#[test]
+fn a_page_put_nowhere_is_gone_with_all_in_it() {
+    const PAGES: [&str; 2] = ["first", "second"];
+    let id = |page: &str, part: &str| WidgetId::from_hash((page, part));
+    let mut h = Harness::mono(UVec2::new(400, 300));
+    let mut oracle = Oracle::default();
+    let record = |ui: &mut Ui, header: f32| {
+        let root = Panel::vstack().auto_id().size(SizeSpec::FILL);
+        root.show(ui, |ui| {
+            Block::new().auto_id().size((10.0, header)).show(ui);
+            let mut pager = Widget::placed().auto_id().size((Sizing::FILL, 100.0));
+            pager.place_by(ui, None, Pager);
+            pager.record(ui, None, |ui| {
+                for page in PAGES {
+                    Panel::zstack().id(id(page, "page")).show(ui, |ui| {
+                        let line = Shape::line(Vec2::ZERO, Vec2::splat(20.0));
+                        let line = ui.add_shape(line, Stroke::new(RgbaF32::WHITE, 2.0));
+                        line.expect("a line paints")
+                            .animate(PaintAnimation::turn(0.0, 1.0));
+                        let title = Shape::text("title", GlyphFont::new(16.0));
+                        ui.add_shape(title, RgbaF32::WHITE).expect("a title paints");
+                        Text::new("words").id(id(page, "text")).show(ui);
+                        let button = Block::new().id(id(page, "button")).size(10.0);
+                        button.focusable(true).show(ui);
+                        let empty = Panel::zstack().id(id(page, "empty")).size(0.0);
+                        empty.show(ui, |ui| {
+                            let block = Block::new().id(id(page, "block")).size((40.0, 20.0));
+                            block.chrome(fill(RgbaF32::WHITE)).show(ui);
+                        });
+                    });
+                }
+            });
+        });
+    };
+    let steps = [
+        (10.0, 0),
+        (10.0, 0),
+        (30.0, 0),
+        (30.0, 1),
+        (50.0, 1),
+        (50.0, 0),
+        (50.0, 2),
+        (20.0, 2),
+        (20.0, 1),
+    ];
+    for (frame, (header, shown)) in steps.into_iter().enumerate() {
+        let label = format!("frame {frame}, page {shown} under {header}");
+        h.set_time(Duration::from_millis(100 * frame as u64));
+        h.resize(UVec2::new(100 * (shown + 1), 300));
+        h.key(Key::Tab);
+        let report = h.frame_recorded(|ui| record(ui, header));
+        oracle.check_frame(&h, &report, &label);
+        for (at, page) in PAGES.into_iter().enumerate() {
+            let is_shown = at == shown as usize;
+            let block = if is_shown {
+                Rect::new(0.0, header, 40.0, 20.0)
+            } else {
+                Rect::new(0.0, header, 0.0, 0.0)
+            };
+            assert_eq!(h.rect(id(page, "block")), Some(block), "{label}: {page}");
+            for part in ["page", "text", "block"] {
+                let painted = h.frames().damage().prev().contains_key(&id(page, part));
+                assert_eq!(painted, is_shown, "{label}: {part} of {page}");
+            }
+            let node = h.node_for_widget_id(id(page, "page"));
+            let titles = h.ui().plane_layout(Layer::Main).text_spans[node.idx()].len;
+            assert_eq!(titles, u32::from(is_shown), "{label}: title of {page}");
+            let focused = h.ui().focused() == Some(id(page, "button"));
+            assert!(
+                !focused || is_shown || frame == 0,
+                "{label}: focus on {page}"
+            );
+        }
+    }
+    h.key(Key::Tab);
+    h.frame(|ui| record(ui, 20.0));
+    assert_eq!(h.ui().focused(), Some(id(PAGES[1], "button")));
 }
 
 /// A Hug box holds from what its content takes, so a new label moves the class of each box around

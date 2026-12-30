@@ -1,7 +1,10 @@
 //! [`RunLayout`]: a layout of any type, as core runs it.
 
+use crate::panels::kept_data::sealed::KeptWords;
 use crate::panels::layout::Layout;
+use crate::panels::measure_ctx::MeasureCtx;
 use crate::panels::measured_children::MeasuredChildren;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::panels::placed_children::PlacedChildren;
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::layout::axis::Axis;
@@ -9,8 +12,8 @@ use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use glam::Vec2;
 
-/// A [`Layout`] with its type left out, each run in a work of its own from the pool: what an app
-/// gave a widget and what palantir's panels are run by alike.
+/// A layout with its list, each run in a work of its own from the pool: what an app gave a widget
+/// and what palantir's panels are run by alike.
 pub(crate) trait RunLayout {
     /// [`Layout::measure`], its answer finite and with a floor within it.
     fn run_measure(&self, children: &mut MeasuredChildren<'_>) -> Measured;
@@ -21,13 +24,32 @@ pub(crate) trait RunLayout {
         axis: Axis,
         req: LenReq,
     ) -> Option<f32>;
-    fn run_place(&self, works: &mut WorkPool, children: &mut PlacedChildren<'_>);
+    /// [`Layout::place`]; `kept` is what the measure of the same widget left.
+    fn run_place(&self, works: &mut WorkPool, kept: &[u32], children: &mut PlacedChildren<'_>);
 }
 
-impl<L: Layout> RunLayout for L {
+/// A layout and the list it was given.
+pub(crate) struct Given<'t, L: Layout> {
+    pub(crate) layout: &'t L,
+    pub(crate) list: &'t L::List,
+}
+
+impl<L: Layout> RunLayout for Given<'_, L> {
     fn run_measure(&self, children: &mut MeasuredChildren<'_>) -> Measured {
         let mut taken = children.works().take::<L::Work>();
-        let measured = self.measure(&mut taken.work, children);
+        let mut kept = children.works().take::<L::Kept>();
+        kept.work.set_words(&[]);
+        let measured = self.layout.measure(MeasureCtx {
+            list: self.list,
+            kept: &mut *kept.work,
+            work: &mut *taken.work,
+            children,
+        });
+        let words = kept.work.words();
+        if !words.is_empty() {
+            children.keep(words);
+        }
+        children.works().give_back(kept);
         children.works().give_back(taken);
         let Measured { size, floor } = measured;
         assert!(
@@ -51,7 +73,19 @@ impl<L: Layout> RunLayout for L {
         axis: Axis,
         req: LenReq,
     ) -> Option<f32> {
-        let size = self.content_size(children, axis, req)?;
+        let mut taken = children.works().take::<L::Work>();
+        let mut kept = children.works().take::<L::Kept>();
+        kept.work.set_words(&[]);
+        let ctx = MeasureCtx {
+            list: self.list,
+            kept: &mut *kept.work,
+            work: &mut *taken.work,
+            children,
+        };
+        let answer = self.layout.content_size(ctx, axis, req);
+        children.works().give_back(kept);
+        children.works().give_back(taken);
+        let size = answer?;
         assert!(
             size.is_finite(),
             "a layout answers {size} for its {req:?} along {axis:?}, not a finite size",
@@ -59,9 +93,17 @@ impl<L: Layout> RunLayout for L {
         Some(size)
     }
 
-    fn run_place(&self, works: &mut WorkPool, children: &mut PlacedChildren<'_>) {
+    fn run_place(&self, works: &mut WorkPool, kept: &[u32], children: &mut PlacedChildren<'_>) {
         let mut taken = works.take::<L::Work>();
-        self.place(&mut taken.work, children);
+        let mut data = works.take::<L::Kept>();
+        data.work.set_words(kept);
+        self.layout.place(PlaceCtx {
+            list: self.list,
+            kept: &*data.work,
+            work: &mut *taken.work,
+            children,
+        });
+        works.give_back(data);
         works.give_back(taken);
     }
 }

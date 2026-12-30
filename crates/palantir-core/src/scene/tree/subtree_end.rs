@@ -1,37 +1,20 @@
-//! A node's pre-order subtree bound, with the grid flag packed beside it.
+//! A node's pre-order subtree bound.
 
-const SUBTREE_GRID_FLAG: u32 = 1 << 31;
-const SUBTREE_END_MASK: u32 = !SUBTREE_GRID_FLAG;
-
-/// Exclusive pre-order subtree end, with a "subtree (inclusive) contains a `LayoutMode::Grid`
-/// node" flag in the high bit (the low 31 bits hold the end). Packed so the `MeasureCache`
-/// grid-hug fast path tests one load; the raw word is wrapped so no tree-walk can forget the mask
-/// and read `real + 2^31`.
+/// Exclusive pre-order end of a node's subtree.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bytemuck::NoUninit)]
 pub struct SubtreeEnd(u32);
 
 impl SubtreeEnd {
-    /// A just-opened node: end is `id + 1`; the grid flag is set iff the node is itself a Grid.
-    /// Children fold in via [`Self::merge_child`]; the debug assertion on the 31-bit ceiling
-    /// catches overflow before it corrupts the flag.
+    /// Of a node just opened, with no child yet; [`Self::merge_child`] folds each in.
     #[inline]
-    pub(crate) fn new_open(id: u32, is_grid: bool) -> Self {
-        debug_assert!(
-            id & SUBTREE_GRID_FLAG == 0,
-            "NodeId {id} exhausted the 31-bit arena (high bit is the grid flag)",
-        );
-        let end = id + 1;
-        Self(if is_grid {
-            end | SUBTREE_GRID_FLAG
-        } else {
-            end
-        })
+    pub(crate) const fn new_open(id: u32) -> Self {
+        Self(id + 1)
     }
 
     #[inline]
     pub const fn end(self) -> u32 {
-        self.0 & SUBTREE_END_MASK
+        self.0
     }
 
     /// Whether the node at pre-order index `i` has children: its subtree ends right after it
@@ -42,16 +25,11 @@ impl SubtreeEnd {
         self.end() as usize != i + 1
     }
 
-    #[inline]
-    pub(crate) const fn has_grid(self) -> bool {
-        self.0 & SUBTREE_GRID_FLAG != 0
-    }
-
-    /// Folds a just-closed child into this parent end: the larger end, grid flags unioned.
+    /// Folds a just-closed child into this parent end: the larger end.
     #[inline]
     pub(crate) const fn merge_child(&mut self, child: Self) {
-        let (own, theirs) = (self.0 & SUBTREE_END_MASK, child.0 & SUBTREE_END_MASK);
-        let end = if own > theirs { own } else { theirs };
-        self.0 = end | ((self.0 | child.0) & SUBTREE_GRID_FLAG);
+        if child.0 > self.0 {
+            self.0 = child.0;
+        }
     }
 }

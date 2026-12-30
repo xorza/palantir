@@ -20,7 +20,7 @@ fn vertical_def(offset: f32) -> ScrollbarsDef {
     ScrollbarsDef {
         offset: Vec2::new(0.0, offset),
         zoom: 1.0,
-        axes: PanAxes::VERTICAL,
+        axes: PanAxes::Vertical,
         reserve: Spacing::ZERO,
         padding: Spacing::ZERO,
         bar_thickness: 8.0,
@@ -191,7 +191,7 @@ fn the_def_deflates_scales_and_skips_axes_it_does_not_pan() {
     // both: 278² / 1000 = 77.28 → 77.
     assert_eq!(def.thumb(Axis::X, outer, content), None);
     let both = ScrollbarsDef {
-        axes: PanAxes::BOTH,
+        axes: PanAxes::Both,
         ..def
     };
     let across = both
@@ -213,7 +213,7 @@ fn two_overlay_bars_leave_the_corner_between_them() {
     let content = Size::new(800.0, 800.0);
     let outer = Size::new(200.0, 200.0);
     let both = ScrollbarsDef {
-        axes: PanAxes::BOTH,
+        axes: PanAxes::Both,
         ..vertical_def(0.0)
     };
     let far = |edge| Spacing::new(0.0, 0.0, edge, edge);

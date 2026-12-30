@@ -7,7 +7,9 @@ use crate::panels::hug_item::HugItem;
 use crate::panels::justify_offsets::{JustifyOffsets, JustifyRow};
 use crate::panels::layers::Layers;
 use crate::panels::layout::Layout;
+use crate::panels::measure_ctx::MeasureCtx;
 use crate::panels::measured_children::MeasuredChildren;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::panels::placed_children::PlacedChildren;
 use crate::primitives::layout::axis::{Axis, AxisExtent};
 use crate::primitives::layout::justify::Justify;
@@ -16,7 +18,7 @@ use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::room::Room;
 use crate::primitives::math::num::F32Px;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::NoUninit;
 
 /// The children in a row along one axis, which they share through [`axis_share`] as grid tracks do:
 /// the floors of the `Fill` children are set aside, the others give way from what they want toward
@@ -26,13 +28,12 @@ use bytemuck::{Pod, Zeroable};
 /// its children measure, each at its share. A height is what a child measures *to*, so the children
 /// of a column measure in all of it, and their heights are shared as it places them.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 pub(crate) struct Stack {
     gap: f32,
-    /// [`Axis::bit`], as no enum is `Pod`.
-    axis: u16,
-    /// The place in [`Justify::ALL`].
-    justify: u16,
+    axis: Axis,
+    justify: Justify,
+    _pad: [u8; 2],
 }
 
 /// The children of a stack as they share its axis, each by its index, in record order.
@@ -49,21 +50,21 @@ impl Stack {
     pub(crate) const fn new(axis: Axis, gap: f32, justify: Justify) -> Self {
         Self {
             gap,
-            axis: axis.bit(),
-            justify: justify as u16,
+            axis,
+            justify,
+            _pad: [0; 2],
         }
-    }
-
-    fn axis(self) -> Axis {
-        Axis::from_bit(self.axis)
     }
 }
 
 impl Layout for Stack {
+    type List = ();
+    type Kept = ();
     type Work = StackWork;
 
-    fn measure(&self, work: &mut StackWork, children: &mut MeasuredChildren<'_>) -> Measured {
-        let axis = self.axis();
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx { work, children, .. } = ctx;
+        let axis = self.axis;
         let gaps = self.gap.gaps_between(children.count());
         let StackWork {
             fills,
@@ -89,11 +90,13 @@ impl Layout for Stack {
         }
         let squeezed = axis == Axis::X && !hugs.is_empty() && {
             let rest = fills.iter().map(FillItem::floor).sum::<f32>() + gaps;
-            let wants = HugItem::share(hugs, f32::INFINITY);
-            let squeezed = !children.fits(axis, wants + rest);
-            if squeezed {
-                HugItem::share(hugs, children.offer(axis) - rest);
-            }
+            let squeezed = !children.fits(axis, HugItem::wants(hugs) + rest);
+            let budget = if squeezed {
+                children.offer(axis) - rest
+            } else {
+                f32::INFINITY
+            };
+            HugItem::share(hugs, budget);
             squeezed
         };
 
@@ -124,14 +127,13 @@ impl Layout for Stack {
         row.measured(gaps)
     }
 
-    fn content_size(
-        &self,
-        children: &mut MeasuredChildren<'_>,
-        axis: Axis,
-        req: LenReq,
-    ) -> Option<f32> {
-        if axis != self.axis() {
-            return Layers.content_size(children, axis, req);
+    // Inlined into the run that asks for it, where the compiler sees the pass behind the children
+    // and calls it directly: out of line, a tree of small stacks takes a tenth longer to measure.
+    #[inline]
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
+        let children = ctx.children;
+        if axis != self.axis {
+            return Some(Layers::largest(children, axis, req));
         }
         let mut size = 0.0_f32;
         for idx in 0..children.count() {
@@ -143,8 +145,9 @@ impl Layout for Stack {
         Some(size + self.gap.gaps_between(children.count()))
     }
 
-    fn place(&self, work: &mut StackWork, children: &mut PlacedChildren<'_>) {
-        let axis = self.axis();
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx { work, children, .. } = ctx;
+        let axis = self.axis;
         let count = children.count();
         let room = axis.main(children.size) - self.gap.gaps_between(count);
         let mut taken = 0.0_f32;
@@ -163,7 +166,7 @@ impl Layout for Stack {
             (taken, None)
         };
         let JustifyOffsets { start, gap } = JustifyOffsets::new(
-            Justify::ALL[usize::from(self.justify)],
+            self.justify,
             JustifyRow {
                 leftover: (room - taken).max(0.0),
                 gap: self.gap,

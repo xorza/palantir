@@ -2,18 +2,15 @@
 
 use crate::common::span::Span;
 use crate::internals::layout_rig::{GridTracks, LayoutRig, TextRun};
-use crate::layout::drivers::grid::grid_axis::GridAxis;
-use crate::layout::drivers::grid::grid_track_store::{GridAxisId, GridTrackStore};
+use crate::panels::grid::grid_axis::{GridAxis, TrackRanges, TrackShares};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::len_req::LenReq;
-use crate::primitives::layout::offer;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
-use crate::scene::tree::Tree;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -345,45 +342,52 @@ fn grid_hug_rows_floor_at_their_measured_height_when_cramped() {
     assert_eq!(bottom.size.h, 60.0, "row 1 keeps its measured height");
 }
 
-/// `Fixed`/`Hug` resolve; `Fill` stays unresolved so cells see `INF` (WPF defers Fill to arrange).
-/// The solve notes the total it ran against, which arrange's reuse reads.
+/// 200 less the 50 of the Fixed track leaves 150: the Hug takes its 30 and the Fill the other 120.
+/// In 70 there are 20 for a Hug of 10 to 30, and the Fill has none.
 #[test]
-fn resolve_axis_marks_fixed_and_hug_resolved_but_leaves_fill_unresolved() {
+fn a_line_is_shared_by_its_fixed_then_hug_then_fill_tracks() {
     let tracks = [Track::fixed(50.0), Track::HUG, Track::FILL];
-    let mut tree = Tree::default();
-    let def = tree.push_grid_def(&[Track::HUG], &tracks);
-    let mut store = GridTrackStore::default();
-    store.reset_for(&tree);
-    let id = GridAxisId { def, axis: Axis::X };
-    let ranges = store.ranges_mut(id);
-    ranges.min.copy_from_slice(&[0.0, 10.0, 0.0]);
-    ranges.max.copy_from_slice(&[0.0, 30.0, 0.0]);
     let axis = GridAxis {
-        id,
         tracks: &tracks,
         gap: 0.0,
     };
-    store.resolve_axis(axis, 200.0);
+    let ranges = TrackRanges {
+        least: &[50.0, 10.0, 0.0],
+        most: &[50.0, 30.0, 0.0],
+    };
+    let mut sizes = Vec::new();
+    for (total, want) in [(200.0, [50.0, 30.0, 120.0]), (70.0, [50.0, 20.0, 0.0])] {
+        axis.solve(ranges, total, &mut sizes, &mut TrackShares::default());
+        assert_eq!(sizes, want, "in {total}");
+    }
+}
 
-    // 200 - 50 fixed leaves 150; the Hug takes its 30, the Fill the other 120.
-    assert_eq!(store.sizes(id), &[50.0, 30.0, 120.0]);
-    assert_eq!(
-        store.known_span_size(id, Span::new(0, 2), 10.0),
-        50.0 + 10.0 + 30.0,
-        "the fully resolved Fixed + Hug span includes its internal gap",
-    );
-    assert!(
-        store
-            .known_span_size(id, Span::new(1, 2), 10.0)
-            .is_infinite(),
-        "a span containing unresolved Fill remains uncommitted, so its cells see INF",
-    );
-    store.commit_fill(id, &tracks);
-    assert_eq!(
-        store.known_span_size(id, Span::new(2, 1), 10.0),
-        120.0,
-        "a committed Fill track is known",
-    );
+/// Before its cells measure, a row has a size where it is Fixed and gives none of it back: 40 and
+/// the gap of 5 before the next 60. A cell over any other has no bound.
+#[test]
+fn a_track_is_known_ahead_where_it_is_fixed() {
+    let tracks = [
+        Track::fixed(40.0),
+        Track::fixed(60.0),
+        Track::fixed(60.0).with_min(10.0),
+        Track::HUG,
+        Track::FILL,
+    ];
+    let axis = GridAxis {
+        tracks: &tracks,
+        gap: 5.0,
+    };
+    let mut sizes = Vec::new();
+    axis.known_sizes(&mut sizes);
+    let known = [(0, 1, 40.0), (0, 2, 105.0)];
+    let unknown = [(0, 3), (2, 1), (3, 1), (4, 1)].map(|(at, len)| (at, len, f32::INFINITY));
+    for (at, len, want) in known.into_iter().chain(unknown) {
+        assert_eq!(
+            axis.span_size(Span::new(at, len), &sizes),
+            want,
+            "{at}, {len}"
+        );
+    }
 }
 
 /// A span holds each track it crosses at the extent its caller gives, a Fixed track's included:
@@ -392,10 +396,7 @@ fn resolve_axis_marks_fixed_and_hug_resolved_but_leaves_fill_unresolved() {
 #[test]
 fn a_span_holds_a_fixed_track_at_the_extent_given() {
     let tracks = [Track::fixed(300.0).with_min(100.0), Track::FILL];
-    let mut tree = Tree::default();
-    let def = tree.push_grid_def(&[Track::HUG], &tracks);
     let axis = GridAxis {
-        id: GridAxisId { def, axis: Axis::X },
         tracks: &tracks,
         gap: 0.0,
     };
@@ -473,13 +474,7 @@ fn a_span_shares_its_fill_tracks_at_one_fraction() {
             from,
             want,
         } = case;
-        let mut tree = Tree::default();
-        let def = tree.push_grid_def(&[Track::HUG], tracks);
-        let axis = GridAxis {
-            id: GridAxisId { def, axis: Axis::X },
-            tracks,
-            gap,
-        };
+        let axis = GridAxis { tracks, gap };
         let mut extents = from.to_vec();
         let span = Span::new(0, tracks.len() as u32);
         axis.distribute_span(span, 200.0, &mut extents, &mut Vec::new());
@@ -688,36 +683,61 @@ fn a_fill_rows_floor_is_no_more_than_its_extent() {
     assert_eq!(rig.rect("cell").size, Size::new(31.0, 31.0));
 }
 
-/// What a Fill track holds from: content 30 in one. A Hug grid reads no offer for it. A sized one
-/// offered 100 holds from there up, offered 20 it is capped at that offer alone, and offered
-/// nothing finite its answer is for that alone, as a finite offer may cap it.
+/// A Hug row of 40 over a Fill row with a scroll of 30 that gives all of it up, so the grid comes to
+/// 70, which holds from that offer up. Offered 50 it is capped there, by its Fill row's 10 left or as
+/// it hugs, and holds for that offer alone.
 #[test]
-fn a_fill_share_holds_only_where_no_offer_can_cap_it() {
-    let tracks = [Track::FILL];
-    let mut tree = Tree::default();
-    let def = tree.push_grid_def(&[Track::HUG], &tracks);
-    let axis = GridAxis {
-        id: GridAxisId { def, axis: Axis::X },
-        tracks: &tracks,
-        gap: 0.0,
+fn a_fill_row_holds_only_where_no_offer_can_cap_it() {
+    let tracks = GridTracks {
+        rows: &[Track::HUG, Track::FILL],
+        cols: &[Track::fixed(10.0)],
     };
-    for (sizing, avail, extent, stable_from) in [
-        (Sizing::HUG, f32::INFINITY, 30.0, 0.0),
-        (Sizing::HUG, 100.0, 30.0, 0.0),
-        (Sizing::FILL, 100.0, 30.0, 100.0),
-        (Sizing::FILL, 20.0, 20.0, offer::AT_OFFER_ONLY),
-        (Sizing::FILL, f32::INFINITY, 30.0, offer::AT_OFFER_ONLY),
+    for (sizing, offer, height, holds_from) in [
+        (Sizing::HUG, 100.0, 70.0, 70.0),
+        (Sizing::HUG, 50.0, 50.0, f32::INFINITY),
+        (Sizing::FILL, 100.0, 70.0, 70.0),
+        (Sizing::FILL, 70.0, 70.0, 70.0),
+        (Sizing::FILL, 50.0, 50.0, f32::INFINITY),
     ] {
-        let mut store = GridTrackStore::default();
-        store.reset_for(&tree);
-        store.resolve_axis(axis, avail);
-        store.extents_mut(axis.id)[0] = 30.0;
-        let share = axis.fill_share(sizing, avail, &store);
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(100.0, offer), |rec| {
+            let grid = Widget::grid().size((Sizing::HUG, sizing));
+            rec.grid("grid", grid, tracks, |rec| {
+                rec.leaf("hug", Widget::leaf().size((10.0, 40.0)));
+                let scroll = Widget::scroll(Axis::Y).grid_cell((1, 0));
+                rec.node("scroll", scroll, |rec| {
+                    rec.leaf("content", Widget::leaf().size((10.0, 30.0)));
+                });
+            });
+        });
+        let node = rig.node("grid").idx();
+        let stable_from = rig.engine().scratch.measure.stable_from[node].h;
         assert_eq!(
-            (share.extent, share.stable_from),
-            (extent, stable_from),
-            "{sizing:?} at {avail}"
+            (rig.desired("grid").h, stable_from),
+            (height, holds_from),
+            "{sizing:?} at {offer}"
         );
+    }
+}
+
+/// Fill columns of weights 1 and 3, capped at 20 and 30, the first over content of 20: held at one
+/// fraction they are 20 + 60 = 80 wide, and no offer gives them more than their caps, 50. A grid
+/// that hugs is as wide as they hold, and one that fills its parent asks for what they take.
+#[test]
+fn a_hug_grid_holds_its_fill_columns_past_their_caps() {
+    let tracks = GridTracks {
+        rows: &[Track::HUG],
+        cols: &[Track::FILL.with_max(20.0), Track::fill(3.0).with_max(30.0)],
+    };
+    for (sizing, width) in [(Sizing::HUG, 80.0), (Sizing::FILL, 50.0)] {
+        let mut rig = LayoutRig::new();
+        rig.run(Size::new(200.0, 100.0), |rec| {
+            let grid = Widget::grid().size((sizing, Sizing::HUG));
+            rec.grid("grid", grid, tracks, |rec| {
+                rec.leaf("cell", Widget::leaf().size((20.0, 10.0)));
+            });
+        });
+        assert_eq!(rig.desired("grid").w, width, "{sizing:?}");
     }
 }
 

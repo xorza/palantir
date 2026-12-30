@@ -17,6 +17,7 @@ use crate::demos::control::values::Values;
 use crate::demos::extend::custom_panel::CustomPanel;
 use crate::demos::extend::custom_widget::CustomWidget;
 use crate::demos::extend::frames::Frames;
+use crate::demos::extend::gallery::GalleryDemo;
 use crate::demos::extend::testing::Testing;
 use crate::demos::extend::theme::Themes;
 use crate::demos::light::gpu_view::Cubes;
@@ -76,6 +77,7 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Background => Background::ENTRY,
         Page::CustomWidget => CustomWidget::ENTRY,
         Page::CustomPanel => CustomPanel::ENTRY,
+        Page::Gallery => GalleryDemo::ENTRY,
         Page::Theme => Themes::ENTRY,
         Page::Frames => Frames::ENTRY,
         Page::Testing => Testing::ENTRY,
@@ -137,6 +139,7 @@ mod tests {
     use crate::demos::extend::custom_panel::CustomPanel;
     use crate::demos::extend::custom_widget::CustomWidget;
     use crate::demos::extend::frames::Frames;
+    use crate::demos::extend::gallery::GalleryDemo;
     use crate::demos::extend::testing::Testing;
     use crate::demos::extend::theme::Themes;
     use crate::demos::light::gpu_view::Cubes;
@@ -255,6 +258,7 @@ mod tests {
             DemoCheck::of::<Background>(),
             DemoCheck::of::<CustomWidget>(),
             DemoCheck::of::<CustomPanel>(),
+            DemoCheck::of::<GalleryDemo>(),
             DemoCheck::of::<Themes>(),
             DemoCheck::of::<Frames>(),
             DemoCheck::of::<Testing>(),

@@ -69,8 +69,10 @@ fn hiding_marks(text: &str) -> Vec<&str> {
 
 /// The files of core that declare what a `Layout` learns of its children, and what it asks and
 /// answers.
-const LAYOUT_API: [&str; 6] = [
+const LAYOUT_API: [&str; 8] = [
+    "panels/measure_ctx.rs",
     "panels/measured_children.rs",
+    "panels/place_ctx.rs",
     "panels/placed_children.rs",
     "primitives/layout/layout_child.rs",
     "primitives/layout/len_req.rs",
@@ -265,7 +267,10 @@ fn the_panels_learn_of_their_children_what_an_app_can() {
     let root = sources("palantir-core");
     let api = LAYOUT_API.map(|path| fs::read_to_string(root.join(path)).unwrap());
     let names = CrateOnly::declared(&api.each_ref().map(String::as_str));
-    assert!(names.others.contains("rows"), "the scan reads the fields");
+    assert!(
+        names.others.contains("child_rows"),
+        "the scan reads the fields"
+    );
     assert!(
         names.fns.contains("with_width_kept"),
         "the scan reads the methods"

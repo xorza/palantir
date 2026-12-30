@@ -29,7 +29,8 @@ fn assert_warm_matches_cold(h: &mut Harness, message: &str, mut record: impl FnM
     oracle::assert_layout_matches_cold(h, message);
 }
 
-/// Regression: a cache hit at a Grid (or ancestor) must repopulate `GridTrackStore`, or every cell collapses to x=0. Pins single, nested and sibling grids.
+/// A grid places its cells by the ranges its measure kept, so a cache hit at it, or above it, brings
+/// them back: without them every cell stands at x = 0. Single, nested and sibling grids.
 #[test]
 fn cache_hit_preserves_grid_cell_rects() {
     type Build = fn(&mut Ui);
@@ -162,7 +163,8 @@ fn cache_hit_preserves_grid_cell_rects() {
     }
 }
 
-/// Per-driver cache-hit defense. Only Grid retains measure→arrange state; a driver adding some without [`LayoutScratch::restore_after_cache_hit`] desyncs warm from cold.
+/// Every panel stands alike after a cache hit and laid out cold. What one keeps from its measure for
+/// its arrange, as the grid does, a hit has to bring back.
 #[test]
 fn cache_hit_preserves_per_driver_rects() {
     type Build = fn(&mut Ui);

@@ -37,6 +37,7 @@ pub enum Page {
     Background,
     CustomWidget,
     CustomPanel,
+    Gallery,
     Theme,
     Frames,
     Testing,
@@ -44,7 +45,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 39] = [
         Self::Home,
         Self::Settings,
         Self::Develop,
@@ -79,6 +80,7 @@ impl Page {
         Self::Background,
         Self::CustomWidget,
         Self::CustomPanel,
+        Self::Gallery,
         Self::Theme,
         Self::Frames,
         Self::Testing,

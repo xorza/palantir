@@ -19,8 +19,9 @@ pub struct CascadeKey {
     scale: u32,
     /// [`CascadeSource::font_epoch`].
     font_epoch: u32,
-    /// Each plane and its `TreeFingerprint::cascade_static`, and each root's requested layer,
-    /// which the root rows carry: the structural tables' source.
+    /// Each plane, its `TreeFingerprint::cascade_static` and its `PlaneLayout::nowhere`, which
+    /// takes nodes out as their visibility does, and each root's requested layer, which the root
+    /// rows carry: the structural tables' source.
     structure: ContentHash,
     /// Each plane's `PlaneLayout::output_hash`.
     rects: ContentHash,
@@ -47,6 +48,9 @@ impl CascadeKey {
                     .get(),
             );
             tree.fingerprint.cascade_static.hash(&mut structure);
+            let nowhere = layout[plane].nowhere.as_slice();
+            structure.write_usize(nowhere.len());
+            structure.write(bytemuck::cast_slice(nowhere));
             layout[plane].output_hash().hash(&mut rects);
             // Destructured, so a new root input fails to compile until the key names it.
             for &RootSlot {
@@ -77,8 +81,8 @@ impl CascadeKey {
     }
 
     /// Whether a cascade built under `self` keeps its structural tables under `live`: the same
-    /// planes, each with the same static fingerprint and its roots in the same layers, whatever
-    /// the scale, the fonts and the rows.
+    /// planes, each with the same static fingerprint, the same nodes put nowhere and its roots in
+    /// the same layers, whatever the scale, the fonts and the rows.
     pub(crate) fn same_structure(&self, live: &Self) -> bool {
         self.structure == live.structure
     }

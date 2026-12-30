@@ -411,7 +411,13 @@ fn a_row_holds_while_its_children_fit() {
 #[test]
 fn an_overfull_stack_starts_at_its_edge() {
     for axis in [Axis::X, Axis::Y] {
-        for justify in Justify::ALL {
+        for justify in [
+            Justify::Start,
+            Justify::Center,
+            Justify::End,
+            Justify::SpaceBetween,
+            Justify::SpaceAround,
+        ] {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(400.0, 400.0), |rec| {
                 let stack = Widget::stack(axis).size(axis.compose_size(100.0, 50.0));

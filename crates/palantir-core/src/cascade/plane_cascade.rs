@@ -60,7 +60,7 @@ pub struct PlaneCascade {
     /// culls nor damages anything when it moves. A clip-only container's visible rect is here and
     /// in no row, so the answer only ever covers more than the rows do.
     pub subtree_paint_rects: Vec<Rect>,
-    /// Per-node pre-order subtree end (`Tree`'s `subtree_end`, grid flag stripped), snapshotted so
+    /// Per-node pre-order subtree end (`Tree`'s `subtree_end`), snapshotted so
     /// ancestry queries can run against the frozen cascade while the live tree is rebuilt.
     pub subtree_ends: Vec<u32>,
     pub paint_arena: PaintArena,

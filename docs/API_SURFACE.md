@@ -150,7 +150,7 @@ Assets
         pub fn load_theme(&mut self, theme: impl Into<Rc<Theme>>) -> Result<LoadedTheme, ThemeEffectError>
 
 Axis
-    enum Axis: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, PartialEq, Serialize
+    enum Axis: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, NoUninit, PartialEq, Serialize
         X
         Y
 
@@ -1395,7 +1395,7 @@ Interpolation
         Linear
 
 Justify
-    enum Justify: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
+    enum Justify: Clone, Copy, Debug, Default, Eq, Hash, NoUninit, PartialEq
         Start
         Center
         End
@@ -2587,7 +2587,7 @@ Size
         impl<W: Number, H: Number> From<(W, H)> for Size
 
 SizeSpec
-    struct SizeSpec: Clone, Copy, Debug, Default, From<Size>, From<Sizing>, Hash, PartialEq
+    struct SizeSpec: Clone, Copy, Debug, Default, Eq, From<Size>, From<Sizing>, Hash, NoUninit, PartialEq
         pub const FILL: Self
         pub const HUG: Self
         pub const FILL_W: Self
@@ -2599,7 +2599,7 @@ SizeSpec
         impl<W: Into<Sizing>, H: Into<Sizing>> From<(W, H)> for SizeSpec
 
 Sizing
-    struct Sizing: Clone, Copy, Debug, Default, Hash, PartialEq
+    struct Sizing: Clone, Copy, Debug, Default, Eq, Hash, NoUninit, PartialEq
         pub const HUG: Self
         pub const FILL: Self
         pub const fn fixed(value: f32) -> Self
@@ -3238,7 +3238,7 @@ TooltipTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 Track
-    struct Track: Clone, Copy, Debug, Hash, PartialEq
+    struct Track: Clone, Copy, Debug, Hash, NoUninit, PartialEq
         pub const fn new(sizing: Sizing) -> Self
         pub const HUG: Self
         pub const FILL: Self
@@ -3652,12 +3652,17 @@ widget::HandlerCtx
         pub events: &'a mut Vec<E>
         impl<'a, E: Debug> Debug for HandlerCtx<'a, E>
 
+widget::KeptData
+    trait KeptData: KeptWords
+
 widget::Layout
-    trait Layout: Pod
+    trait Layout: NoUninit
+        type List: LayoutList + ?Sized
+        type Kept: KeptData
         type Work: Default + 'static
-        fn measure(&self, work: &mut Self::Work, children: &mut MeasuredChildren<'_>) -> Measured { .. }
-        fn content_size(&self, children: &mut MeasuredChildren<'_>, axis: Axis, req: LenReq) -> Option<f32> { .. }
-        fn place(&self, work: &mut Self::Work, children: &mut PlacedChildren<'_>)
+        fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured { .. }
+        fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> { .. }
+        fn place(&self, ctx: PlaceCtx<'_, '_, Self>)
 
 widget::LayoutChild
     struct LayoutChild: Clone, Copy, Debug, PartialEq
@@ -3667,6 +3672,9 @@ widget::LayoutChild
         pub align: Align
         pub pos: Vec2
         pub grid_cell: GridCell
+
+widget::LayoutList
+    trait LayoutList: StoredList
 
 widget::LenReq
     enum LenReq: Clone, Copy, Debug, Eq, Hash, PartialEq
@@ -3681,6 +3689,14 @@ widget::Lerp
 widget::LookPlan
     struct LookPlan: Debug
         pub fn new(look: &WidgetLook, pick: impl Hash, defaults: SlotDefaults, response: &Response, text: TextStyle) -> Self
+
+widget::MeasureCtx
+    struct MeasureCtx<'a, 'c, L: Layout>
+        pub list: &'a L::List
+        pub kept: &'a mut L::Kept
+        pub work: &'a mut L::Work
+        pub children: &'a mut MeasuredChildren<'c>
+        impl<'a, 'c, L: Debug + Layout> Debug for MeasureCtx<'a, 'c, L> where L::List: Debug, L::Kept: Debug, L::Work: Debug
 
 widget::Measured
     struct Measured: Clone, Copy, Debug, From<Size>, PartialEq
@@ -3719,6 +3735,14 @@ widget::OverlaySpec
         pub layer: Layer
         pub anchor: Option<Anchor>
         pub barrier: Barrier
+
+widget::PlaceCtx
+    struct PlaceCtx<'a, 'c, L: Layout>
+        pub list: &'a L::List
+        pub kept: &'a L::Kept
+        pub work: &'a mut L::Work
+        pub children: &'a mut PlacedChildren<'c>
+        impl<'a, 'c, L: Debug + Layout> Debug for PlaceCtx<'a, 'c, L> where L::List: Debug, L::Kept: Debug, L::Work: Debug
 
 widget::PlacedChildren
     struct PlacedChildren<'a>: Debug
@@ -3812,7 +3836,8 @@ widget::Widget
         pub fn show<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn authored(&self) -> Authored<'_>
         pub fn grid_tracks(&mut self, ui: &mut Recorder, rows: &[Track], cols: &[Track])
-        pub fn place_by<L: Layout>(&mut self, ui: &mut Recorder, viewport: Option<WidgetId>, layout: L)
+        pub fn place_by<L: Layout<List = ()>>(&mut self, ui: &mut Recorder, viewport: Option<WidgetId>, layout: L)
+        pub fn place_by_list<L: Layout<List = [T]>, T: NoUninit>(&mut self, ui: &mut Recorder, viewport: Option<WidgetId>, layout: L, list: impl IntoIterator<Item = T>)
         impl Configure for &mut Widget
 
 widget::WidgetInput

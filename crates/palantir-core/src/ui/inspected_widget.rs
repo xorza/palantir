@@ -1,6 +1,7 @@
 //! [`InspectedWidget`]: the last frame's interactive widgets, as a test or an agent reads them.
 
 use crate::cascade::Cascade;
+use crate::cascade::plane_cascade::PlaneCascade;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
 use crate::primitives::input::sense::Sense;
@@ -26,8 +27,9 @@ pub struct InspectedWidget {
     /// The ancestors' clips hide all of it, so no pointer reaches it.
     pub clipped: bool,
     /// The text its subtree paints, in record order joined by a space, clipped or not. Hidden or
-    /// collapsed descendants are left out, as CSS's `visibility: hidden` leaves an element out of
-    /// `innerText`; a nested listed widget's text is its own.
+    /// collapsed descendants, and those a panel put nowhere, are left out, as CSS's
+    /// `visibility: hidden` leaves an element out of `innerText`; a nested listed widget's text is
+    /// its own.
     pub text: String,
 }
 
@@ -50,6 +52,7 @@ impl InspectedWidget {
                 clipped: row.rect.is_paint_empty(),
                 text: own_text(
                     &forest.trees[endpoint.plane],
+                    &cascade.planes[endpoint.plane],
                     &forest.record_store,
                     endpoint.node.idx(),
                     &listed,
@@ -76,17 +79,22 @@ pub fn visible(frame: ShownFrame<'_>, filter: Option<&str>) -> Vec<InspectedWidg
 
 /// The text shapes under node `root`, leaving out the subtrees of the listed widgets inside it and
 /// of the descendants that do not paint. `root` paints.
-fn own_text(tree: &Tree, store: &RecordStore, root: usize, listed: &WidgetIdSet) -> String {
+fn own_text(
+    tree: &Tree,
+    cascade: &PlaneCascade,
+    store: &RecordStore,
+    root: usize,
+    listed: &WidgetIdSet,
+) -> String {
     let ids = tree.records.widget_id();
     let spans = tree.records.shape_span();
-    let layouts = tree.records.layout();
     let end = tree.subtree_end_of(root);
     // The shape spans of the nearest skipped descendants, ascending: pre-order puts a node's span
     // after its earlier siblings' and inside its parent's.
     let mut skipped = Vec::new();
     let mut node = root + 1;
     while node < end {
-        if listed.contains(&ids[node]) || !layouts[node].meta.visibility().is_visible() {
+        if listed.contains(&ids[node]) || cascade.cascade_inputs[node].invisible() {
             skipped.push(spans[node].range());
             node = tree.subtree_end_of(node);
         } else {

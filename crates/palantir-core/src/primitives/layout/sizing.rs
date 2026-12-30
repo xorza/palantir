@@ -6,6 +6,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain;
 use crate::primitives::math::float_hash;
 use crate::primitives::math::num::Number;
+use bytemuck::NoUninit;
 use glam::BVec2;
 use std::fmt;
 use std::hash;
@@ -21,28 +22,32 @@ use std::hash;
 /// Hug participants share what is left and give way toward their floors in proportion to how far
 /// each can give, and Fill participants divide the rest by `weight`, taking any bound their share
 /// violates while the rest re-divide.
+///
 /// # Which constructors panic, and why
 ///
 /// [`Self::fixed`] and [`Self::fill`] panic on a negative or non-finite value:
 /// clamping would hide the upstream arithmetic that produced it.
 /// [`Self::split`] is total, since widgets feed it numbers from application
 /// code.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-pub struct Sizing(SizingValue);
-
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
-enum SizingValue {
-    Fixed(f32),
-    #[default]
-    Hug,
-    Fill(f32),
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, NoUninit)]
+pub struct Sizing {
+    /// The bits of an `f32`, each kind in patterns no other holds:
+    ///
+    /// - `fixed(v)` is `v` itself, finite and non-negative, with `-0.0` folded to `+0.0`: below
+    ///   `HUG` as an integer.
+    /// - `HUG` is `+∞`.
+    /// - `fill(w)` is `-w`, whose sign bit is set: above `HUG`.
+    bits: u32,
 }
 
 impl Sizing {
     /// Shrink-wrap the content: `min(content, available)`, floored at the smallest extent the
     /// content takes at its laid-out size. Content that can give way, such as a scroll on its
     /// panned axis, still shrinks. The default.
-    pub const HUG: Self = Self(SizingValue::Hug);
+    pub const HUG: Self = Self {
+        bits: f32::INFINITY.to_bits(),
+    };
     /// Take the leftover space at weight `1.0`.
     pub const FILL: Self = Self::fill(1.0);
 
@@ -54,7 +59,9 @@ impl Sizing {
     #[inline]
     #[track_caller]
     pub const fn fixed(value: f32) -> Self {
-        Self(SizingValue::Fixed(domain::length(value)))
+        Self {
+            bits: float_hash::eq_bits(domain::length(value)),
+        }
     }
 
     /// A share of remaining space in proportion to `weight` across `Fill`
@@ -71,9 +78,11 @@ impl Sizing {
     pub const fn fill(weight: f32) -> Self {
         let weight = domain::factor(weight);
         if weight == 0.0 {
-            Self(SizingValue::Fixed(0.0))
+            Self::fixed(0.0)
         } else {
-            Self(SizingValue::Fill(weight))
+            Self {
+                bits: (-weight).to_bits(),
+            }
         }
     }
 
@@ -90,25 +99,27 @@ impl Sizing {
     /// The pixel extent if this is a [`Self::fixed`], else `None`.
     #[inline]
     pub const fn fixed_value(self) -> Option<f32> {
-        match self.0 {
-            SizingValue::Fixed(value) => Some(value),
-            SizingValue::Hug | SizingValue::Fill(_) => None,
+        if self.bits < Self::HUG.bits {
+            Some(f32::from_bits(self.bits))
+        } else {
+            None
         }
     }
 
     /// The weight if this is a [`Self::fill`], else `None`.
     #[inline]
     pub const fn fill_weight(self) -> Option<f32> {
-        match self.0 {
-            SizingValue::Fill(weight) => Some(weight),
-            SizingValue::Fixed(_) | SizingValue::Hug => None,
+        if self.bits > Self::HUG.bits {
+            Some(-f32::from_bits(self.bits))
+        } else {
+            None
         }
     }
 
     /// `true` for [`Self::HUG`].
     #[inline]
     pub const fn is_hug(self) -> bool {
-        matches!(self.0, SizingValue::Hug)
+        self.bits == Self::HUG.bits
     }
 }
 
@@ -119,64 +130,34 @@ impl<T: Number> From<T> for Sizing {
     }
 }
 
-/// One `u64` write: tag in the low byte, payload above it. A raw `bytes_of` would hash the padding
-/// of the inactive variant.
-impl hash::Hash for Sizing {
-    #[inline]
-    fn hash<H: hash::Hasher>(&self, h: &mut H) {
-        let (tag, value) = match self.0 {
-            SizingValue::Fixed(value) => (0u8, value),
-            SizingValue::Hug => (1, 0.0),
-            SizingValue::Fill(value) => (2, value),
-        };
-        h.write_u64(Word::new().u8(tag).u32(float_hash::eq_bits(value)).get());
-    }
-}
-
-/// Per-axis `Sizing`, packed into 8 B (two `u32` slots). Each slot holds the value's `f32` bits;
-/// the tag rides in bit patterns no other variant holds:
-///
-/// - `Fixed(v)` is `v` itself: non-negative, with `-0.0` folded to `+0.0`.
-/// - `Fill(w)` is `-w`: the weight is positive, so the sign bit is set.
-/// - `Hug` is `+∞`, which both others exclude.
-///
-/// `Configure::size` takes `impl Into<SizeSpec>`: `.size(100.0)`, `.size(Sizing::FILL)`,
-/// `.size((Sizing::FILL, 40.0))`, and the named specs, as `.size(SizeSpec::FILL_W)`.
-#[derive(Clone, Copy)]
-pub struct SizeSpec {
-    w_packed: u32,
-    h_packed: u32,
-}
-
-impl Default for SizeSpec {
+impl Default for Sizing {
     #[inline]
     fn default() -> Self {
         Self::HUG
     }
 }
 
-/// `Hug`'s slot; see [`SizeSpec`].
-const HUG_BITS: u32 = f32::INFINITY.to_bits();
-
-#[inline]
-const fn encode_sizing(s: Sizing) -> u32 {
-    match s.0 {
-        SizingValue::Fixed(value) => float_hash::eq_bits(value),
-        SizingValue::Hug => HUG_BITS,
-        SizingValue::Fill(weight) => (-weight).to_bits(),
+impl fmt::Debug for Sizing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(value) = self.fixed_value() {
+            f.debug_tuple("Fixed").field(&value).finish()
+        } else if let Some(weight) = self.fill_weight() {
+            f.debug_tuple("Fill").field(&weight).finish()
+        } else {
+            f.write_str("Hug")
+        }
     }
 }
 
-#[inline]
-const fn decode_sizing(packed: u32) -> Sizing {
-    let value = f32::from_bits(packed);
-    if packed == HUG_BITS {
-        Sizing::HUG
-    } else if value.is_sign_negative() {
-        Sizing(SizingValue::Fill(-value))
-    } else {
-        Sizing(SizingValue::Fixed(value))
-    }
+/// A `Sizing` for each axis.
+///
+/// `Configure::size` takes `impl Into<SizeSpec>`: `.size(100.0)`, `.size(Sizing::FILL)`,
+/// `.size((Sizing::FILL, 40.0))`, and the named specs, as `.size(SizeSpec::FILL_W)`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NoUninit)]
+pub struct SizeSpec {
+    w: Sizing,
+    h: Sizing,
 }
 
 impl SizeSpec {
@@ -192,18 +173,16 @@ impl SizeSpec {
     /// Hug the width and fill the height, as a column in a row does.
     pub const FILL_H: Self = Self::new(Sizing::HUG, Sizing::FILL);
 
-    /// Both axes, packed into eight bytes.
+    /// A sizing for each axis.
     #[inline]
     pub const fn new(w: Sizing, h: Sizing) -> Self {
-        Self {
-            w_packed: encode_sizing(w),
-            h_packed: encode_sizing(h),
-        }
+        Self { w, h }
     }
-    /// Packed 8-byte form: `w_packed` low, `h_packed` high.
+
+    /// The bits of both, `w` low and `h` high.
     #[inline]
     pub(crate) const fn as_u64(self) -> u64 {
-        Word::new().u32(self.w_packed).u32(self.h_packed).get()
+        Word::new().u32(self.w.bits).u32(self.h.bits).get()
     }
 
     /// The axes of a fixed length.
@@ -218,12 +197,12 @@ impl SizeSpec {
     /// The horizontal axis.
     #[inline]
     pub const fn w(self) -> Sizing {
-        decode_sizing(self.w_packed)
+        self.w
     }
     /// The vertical axis.
     #[inline]
     pub const fn h(self) -> Sizing {
-        decode_sizing(self.h_packed)
+        self.h
     }
 
     /// Which axes hug their content, as a lane mask for
@@ -231,22 +210,6 @@ impl SizeSpec {
     #[inline]
     pub(crate) const fn hug_mask(self) -> BVec2 {
         BVec2::new(self.w().is_hug(), self.h().is_hug())
-    }
-}
-
-impl PartialEq for SizeSpec {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.w_packed == other.w_packed && self.h_packed == other.h_packed
-    }
-}
-
-impl fmt::Debug for SizeSpec {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SizeSpec")
-            .field("w", &self.w())
-            .field("h", &self.h())
-            .finish()
     }
 }
 
@@ -320,11 +283,19 @@ mod tests {
         );
     }
 
-    /// Every `Fixed` extent and `Fill` weight round-trips bit for bit, beside a `Hug` on the other
-    /// axis. Values include the smallest subnormal and normal, fractions a lossy packing would drop
+    /// Every `fixed` extent and `fill` weight answers bit for bit, and as its own kind alone. Values
+    /// include the smallest subnormal and normal, fractions a lossy packing would drop
     /// (`4097.7`) and the largest finite value; `-0.0` folds to `+0.0`.
     #[test]
-    fn packing_round_trips_every_value_exactly() {
+    fn a_sizing_answers_its_value_exactly_and_one_kind() {
+        /// The bits of the extent and of the weight, and whether it hugs.
+        fn kinds(sizing: Sizing) -> (Option<u32>, Option<u32>, bool) {
+            (
+                sizing.fixed_value().map(f32::to_bits),
+                sizing.fill_weight().map(f32::to_bits),
+                sizing.is_hug(),
+            )
+        }
         let values = [
             0.0,
             -0.0,
@@ -337,23 +308,21 @@ mod tests {
         ];
         for v in values {
             let folded = if v == 0.0 { 0.0f32 } else { v };
-            let fixed = SizeSpec::new(Sizing::fixed(v), Sizing::HUG);
             assert_eq!(
-                fixed.w().fixed_value().map(f32::to_bits),
-                Some(folded.to_bits()),
-                "Fixed({v:e})",
+                kinds(Sizing::fixed(v)),
+                (Some(folded.to_bits()), None, false),
+                "fixed({v:e})",
             );
-            assert!(fixed.h().is_hug(), "the Hug beside Fixed({v:e})");
             if v > 0.0 {
-                let fill = SizeSpec::new(Sizing::HUG, Sizing::fill(v));
                 assert_eq!(
-                    fill.h().fill_weight().map(f32::to_bits),
-                    Some(v.to_bits()),
-                    "Fill({v:e})",
+                    kinds(Sizing::fill(v)),
+                    (None, Some(v.to_bits()), false),
+                    "fill({v:e})",
                 );
-                assert!(fill.w().is_hug(), "the Hug beside Fill({v:e})");
             }
         }
+        assert_eq!(kinds(Sizing::HUG), (None, None, true));
+        assert_eq!(Sizing::default(), Sizing::HUG);
     }
 
     #[test]

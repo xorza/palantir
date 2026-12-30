@@ -7,7 +7,7 @@ use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::visibility::Visibility;
 
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 pub struct PackedLayoutMeta(u32);
 
 impl PackedLayoutMeta {

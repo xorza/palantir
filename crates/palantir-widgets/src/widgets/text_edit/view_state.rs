@@ -62,9 +62,9 @@ impl ViewState {
         let wheel = mem::take(&mut self.wheel);
         let layout = input.geometry.layout;
         let axes = if layout.multiline {
-            PanAxes::VERTICAL
+            PanAxes::Vertical
         } else {
-            PanAxes::HORIZONTAL
+            PanAxes::Horizontal
         };
         let Some(viewport) = input.viewport else {
             self.scroll = ScrollState::default();

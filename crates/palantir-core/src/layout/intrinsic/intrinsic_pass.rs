@@ -3,7 +3,6 @@
 
 use crate::layout::axis_slot::AxisSlot;
 use crate::layout::drivers;
-use crate::layout::drivers::grid::grid_ctx::GridCtx;
 use crate::layout::drivers::placing::placing_scratch::PlacingScratch;
 use crate::layout::engine::LayoutEngine;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
@@ -40,18 +39,6 @@ impl<'a> IntrinsicPass<'a> {
         self.input.tree
     }
 
-    /// Grid's scratch, whose aggregator `Grid::intrinsic` extends, recurses through and truncates
-    /// back.
-    #[inline]
-    pub(crate) const fn grid_ctx(&mut self) -> &mut GridCtx {
-        &mut self.engine.scratch.grid
-    }
-
-    #[inline]
-    pub(crate) const fn placing(&self) -> &PlacingScratch {
-        &self.engine.scratch.placing
-    }
-
     #[inline]
     pub(crate) const fn placing_mut(&mut self) -> &mut PlacingScratch {
         &mut self.engine.scratch.placing
@@ -78,7 +65,9 @@ impl<'a> IntrinsicPass<'a> {
         &mut self.engine.scratch.measure.intrinsics[node.idx()]
     }
 
-    /// Writes what `query` names, none of it known, to the memo.
+    /// Writes what `query` names, none of it known, to the memo. Never inlined, so that a query the
+    /// memo answers is, into the loops of the panels.
+    #[inline(never)]
     fn answer(&mut self, node: NodeId, query: IntrinsicQuery) {
         let tree = self.input.tree;
         let idx = node.idx();

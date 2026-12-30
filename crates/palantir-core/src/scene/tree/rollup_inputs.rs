@@ -317,15 +317,13 @@ mod tests {
         tree.grid_defs.push(GridDef {
             rows: Span::new(0, 1),
             cols: Span::new(0, 1),
-            spans_rows: false,
-            spans_cols: false,
         });
-        tree.push_placing(None, Nowhere);
+        tree.push_placing(None, Nowhere, []);
     }
 
     fn end(id: u32, end: u32) -> SubtreeEnd {
-        let mut subtree = SubtreeEnd::new_open(id, false);
-        subtree.merge_child(SubtreeEnd::new_open(end - 1, false));
+        let mut subtree = SubtreeEnd::new_open(id);
+        subtree.merge_child(SubtreeEnd::new_open(end - 1));
         subtree
     }
 
@@ -426,7 +424,7 @@ mod tests {
             ("track", |tree| {
                 tree.grid_tracks[0] = Track::fixed(9.0);
             }),
-            ("grid", |tree| tree.grid_defs[0].spans_rows = true),
+            ("grid", |tree| tree.grid_defs[0].rows = Span::new(0, 0)),
             ("placing", |tree| {
                 tree.placings.defs[0].hash = ContentHash::of("other");
             }),

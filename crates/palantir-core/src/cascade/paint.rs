@@ -43,7 +43,7 @@ impl PaintArena {
     }
 
     /// The index into [`Self::rows`] of the row `entry`'s shape painted, or `None` where a clip
-    /// or the `surface` edge hides all of it.
+    /// or the `surface` edge hides all of it, or a panel put its node nowhere.
     #[inline]
     pub(crate) fn shown_animation_row(
         &self,
@@ -51,6 +51,9 @@ impl PaintArena {
         surface: Rect,
     ) -> Option<u32> {
         let span = self.node_spans[entry.node.idx()];
+        if span.len == 0 {
+            return None;
+        }
         // `entry.row` came from the recording counter and `compute_paint_rect` emits rows in the
         // same order, so a miss means they drifted.
         debug_assert!(

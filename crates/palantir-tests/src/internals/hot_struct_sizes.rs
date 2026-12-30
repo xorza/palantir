@@ -58,7 +58,7 @@ const UI_SIZE: usize = 3208;
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7200;
+const WINDOW_FRAMES_SIZE: usize = 7104;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -163,7 +163,7 @@ const PINS: &[Pin] = &[
     pin::<MenuItem<'static>>("widgets::MenuItem", 176, 8),
     pin::<ShapedText>("layout::ShapedText", 48, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 32, 8),
-    pin::<MeasureSnapshot>("layout::MeasureSnapshot", 392, 8),
+    pin::<MeasureSnapshot>("layout::MeasureSnapshot", 440, 8),
     pin::<AnimationRow<AnimatedLook>>("animation::AnimationRow<AnimatedLook>", 256, 8),
     pin::<ContentHash>("common::ContentHash", 8, 8),
     pin::<CascadeInputHash>("cascade::CascadeInputHash", 8, 8),

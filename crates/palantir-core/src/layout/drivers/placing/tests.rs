@@ -3,10 +3,11 @@ use crate::internals::panic_probe;
 use crate::internals::seeded_rng::SeededRng;
 use crate::internals::waterfall::Waterfall;
 use crate::panels::canvas::Canvas;
+use crate::panels::grid::GridLayout;
 use crate::panels::layers::Layers;
 use crate::panels::layout::Layout;
-use crate::panels::measured_children::MeasuredChildren;
-use crate::panels::placed_children::PlacedChildren;
+use crate::panels::measure_ctx::MeasureCtx;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::panels::stack::Stack;
 use crate::panels::wrap_stack::WrapStack;
 use crate::primitives::geometry::rect::Rect;
@@ -24,12 +25,14 @@ use crate::primitives::layout::room::Room;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
+use crate::scene::layer::Layer;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::NoUninit;
 use glam::Vec2;
 use std::fmt::Debug;
+use std::num::NonZeroU16;
 
 const SURFACE: Size = Size::new(400.0, 300.0);
 
@@ -43,13 +46,16 @@ fn calls_in(rig: &mut LayoutRig, run: impl FnOnce(&mut NodeRecorder<'_>)) -> u32
 /// Every child but the last, one after another from the left, each so wide and as high as the
 /// widget.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Columns(f32);
 
 impl Layout for Columns {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let height = children.size.h;
         let mut x = 0.0;
         for idx in 0..children.count() - 1 {
@@ -61,13 +67,16 @@ impl Layout for Columns {
 
 /// [`Columns`] turned: one below another, each so high.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Rows(f32);
 
 impl Layout for Rows {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let width = children.size.w;
         let mut y = 0.0;
         for idx in 0..children.count() - 1 {
@@ -78,7 +87,7 @@ impl Layout for Rows {
 }
 
 /// A widget in a panel at `x` of a canvas, 200 x 100 with a padding of 10, over three
-/// leaves by [`Columns`] of `width`.
+/// children by [`Columns`] of `width`: two leaves, and a row over one.
 fn three(rec: &mut NodeRecorder<'_>, x: f32, width: f32) {
     rec.node("canvas", Widget::canvas().size(SizeSpec::FILL), |rec| {
         rec.node("panel", Widget::zstack().at((x, 0.0)), |rec| {
@@ -87,7 +96,9 @@ fn three(rec: &mut NodeRecorder<'_>, x: f32, width: f32) {
             rec.node("placed", placed, |rec| {
                 rec.leaf("a", Widget::leaf().size((5.0, 5.0)));
                 rec.leaf("b", Widget::leaf().margin(4.0));
-                rec.leaf("c", Widget::leaf().size((30.0, 30.0)));
+                rec.node("c", Widget::hstack().size((30.0, 30.0)), |rec| {
+                    rec.leaf("in c", Widget::leaf().size((30.0, 20.0)));
+                });
             });
         });
     });
@@ -95,7 +106,7 @@ fn three(rec: &mut NodeRecorder<'_>, x: f32, width: f32) {
 
 /// The inner box is 180 x 80 at (10, 10), so columns of 50 stand at 10 and 60, 80 high, whatever
 /// their own size says; a margin comes off the rect. The child left out has no size at the inner
-/// corner. The rects follow the widget and the layout.
+/// corner, nor has what is in it. The rects follow the widget and the layout.
 #[test]
 fn children_go_where_the_layout_puts_them() {
     let mut rig = LayoutRig::new();
@@ -109,11 +120,10 @@ fn children_go_where_the_layout_puts_them() {
         );
         let b = Rect::new(x + 10.0 + width + 4.0, 14.0, width - 8.0, 72.0);
         assert_eq!(rig.rect("b"), b, "{label}");
-        assert_eq!(
-            rig.rect("c"),
-            Rect::new(x + 10.0, 10.0, 0.0, 0.0),
-            "{label}"
-        );
+        for id in ["c", "in c"] {
+            let gone = Rect::new(x + 10.0, 10.0, 0.0, 0.0);
+            assert_eq!(rig.rect(id), gone, "{label}: {id}");
+        }
     }
 }
 
@@ -134,7 +144,7 @@ fn the_children_add_nothing_to_the_size() {
 }
 
 /// A widget of 40 x 40 at the corner, over two leaves by `layout`.
-fn two(rec: &mut NodeRecorder<'_>, layout: impl Layout) {
+fn two(rec: &mut NodeRecorder<'_>, layout: impl Layout<List = ()>) {
     let placed = rec.place_by(Widget::placed().size(40.0), None, layout);
     rec.node("placed", placed, |rec| {
         rec.leaf("a", Widget::leaf());
@@ -161,17 +171,77 @@ fn a_layout_runs_again_for_what_it_reads() {
     assert_eq!(rig.rect("a"), Rect::new(0.0, 0.0, 20.0, 40.0));
     assert_eq!(calls_in(&mut rig, |rec| two(rec, Rows(20.0))), 1);
     assert_eq!(rig.rect("a"), Rect::new(0.0, 0.0, 40.0, 20.0));
+
+    let track = Track::fixed(20.0);
+    for (track, axis, trailing, want, rect) in [
+        (track, Axis::X, false, 1, Rect::new(0.0, 0.0, 20.0, 40.0)),
+        (track, Axis::X, false, 0, Rect::new(0.0, 0.0, 20.0, 40.0)),
+        (track, Axis::Y, false, 1, Rect::new(0.0, 0.0, 40.0, 20.0)),
+        (track, Axis::Y, true, 1, Rect::new(0.0, 20.0, 40.0, 20.0)),
+        (
+            Track::FILL,
+            Axis::Y,
+            true,
+            1,
+            Rect::new(0.0, 0.0, 40.0, 40.0),
+        ),
+    ] {
+        let strip = Strip {
+            track,
+            axis,
+            trailing,
+            _pad: [0; 2],
+        };
+        assert_eq!(calls_in(&mut rig, |rec| two(rec, strip)), want, "{strip:?}");
+        assert_eq!(rig.rect("a"), rect, "{strip:?}");
+    }
+}
+
+/// The first child in a strip of `track` along `axis`, at its far end if `trailing`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct Strip {
+    track: Track,
+    axis: Axis,
+    trailing: bool,
+    _pad: [u8; 2],
+}
+
+impl Layout for Strip {
+    type List = ();
+    type Kept = ();
+    type Work = ();
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
+        let all = self.axis.main(children.size);
+        let extent = self.track.sizing().fixed_value().unwrap_or(all);
+        let at = if self.trailing { all - extent } else { 0.0 };
+        let cross = self.axis.cross(children.size);
+        let rect = match self.axis {
+            Axis::X => Rect::new(at, 0.0, extent, cross),
+            Axis::Y => Rect::new(0.0, at, cross, extent),
+        };
+        children.place(0, rect);
+    }
 }
 
 /// Each child as wide as the number of runs that shared its work.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Runs(u32);
 
 impl Layout for Runs {
+    type List = ();
+    type Kept = ();
     type Work = Vec<u32>;
 
-    fn place(&self, runs: &mut Vec<u32>, children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            work: runs,
+            children,
+            ..
+        } = ctx;
         runs.push(self.0);
         for idx in 0..children.count() {
             children.place(idx, Rect::new(0.0, 0.0, runs.len() as f32, 1.0));
@@ -197,15 +267,364 @@ fn a_work_comes_as_the_last_run_left_it() {
     }
 }
 
+/// Its children in a row, `gap` apart, each at a share of the width there is by what it measured to.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct Shares {
+    gap: f32,
+}
+
+impl Layout for Shares {
+    type List = ();
+    type Kept = Vec<f32>;
+    type Work = ();
+
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            kept: widths,
+            children,
+            ..
+        } = ctx;
+        let mut all = Size::ZERO;
+        for idx in 0..children.count() {
+            let Size { w, h } = children.measure(idx, Room::ALL, Room::ALL).size;
+            widths.push(w);
+            all = Size::new(all.w + w, all.h.max(h));
+        }
+        all.into()
+    }
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            kept: widths,
+            children,
+            ..
+        } = ctx;
+        assert_eq!(widths.len(), children.count());
+        let Size { w, h } = children.size;
+        let share = (w - self.gap * (widths.len() - 1) as f32) / widths.iter().sum::<f32>();
+        let mut x = 0.0;
+        for (idx, width) in widths.iter().enumerate() {
+            children.place(idx, Rect::new(x, 0.0, width * share, h));
+            x += width * share + self.gap;
+        }
+    }
+}
+
+/// A panel puts its children by what it kept of them, in the frame that measured them and in later
+/// ones that only gave it another width, and so does the one inside it. The outer keeps 10, 40 and
+/// 30, and the inner 10 and 30: at a width of 160 each is twice as wide. Another gap measures the
+/// outer again, and the inner keeps what it had.
+#[test]
+fn a_layout_places_by_what_its_last_measure_kept() {
+    let mut rig = LayoutRig::new();
+    for (width, gap, measures, places, want) in [
+        (
+            160.0,
+            0.0,
+            2,
+            2,
+            [(0.0, 20.0), (20.0, 20.0), (40.0, 60.0), (100.0, 60.0)],
+        ),
+        (
+            320.0,
+            0.0,
+            0,
+            2,
+            [(0.0, 40.0), (40.0, 40.0), (80.0, 120.0), (200.0, 120.0)],
+        ),
+        (
+            80.0,
+            0.0,
+            0,
+            2,
+            [(0.0, 10.0), (10.0, 10.0), (20.0, 30.0), (50.0, 30.0)],
+        ),
+        (
+            180.0,
+            10.0,
+            1,
+            2,
+            [(0.0, 20.0), (30.0, 20.0), (50.0, 60.0), (120.0, 60.0)],
+        ),
+        (
+            340.0,
+            10.0,
+            0,
+            2,
+            [(0.0, 40.0), (50.0, 40.0), (90.0, 120.0), (220.0, 120.0)],
+        ),
+    ] {
+        let before = rig.engine().scratch.counters.measure_calls();
+        let placed = calls_in(&mut rig, |rec| {
+            rec.node("room", Widget::zstack().size((width, 100.0)), |rec| {
+                let outer = Widget::placed().size(SizeSpec::FILL);
+                let outer = rec.place_by(outer, None, Shares { gap });
+                rec.node("outer", outer, |rec| {
+                    rec.leaf("a", Widget::leaf().size(10.0));
+                    let inner = rec.place_by(Widget::placed(), None, Shares { gap: 0.0 });
+                    rec.node("inner", inner, |rec| {
+                        rec.leaf("b", Widget::leaf().size(10.0));
+                        rec.leaf("c", Widget::leaf().size(30.0));
+                    });
+                    rec.leaf("d", Widget::leaf().size(30.0));
+                });
+            });
+        });
+        let measured = rig.engine().scratch.counters.measure_calls() - before;
+        assert_eq!(
+            (measured, placed),
+            (measures, places),
+            "{width}, {gap} apart"
+        );
+        let rects = ["a", "b", "c", "d"].map(|id| rig.rect(id));
+        let want = want.map(|(x, w)| Rect::new(x, 0.0, w, 100.0));
+        assert_eq!(rects, want, "{width}, {gap} apart");
+    }
+}
+
+/// Its children one after another in columns as wide as the list says, one entry each.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct ColumnsOf {
+    height: f32,
+}
+
+impl Layout for ColumnsOf {
+    type List = [f32];
+    type Kept = ();
+    type Work = ();
+
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let widths = ctx.list;
+        Size::new(widths.iter().sum(), self.height).into()
+    }
+
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, _: LenReq) -> Option<f32> {
+        let widths = ctx.list;
+        (axis == Axis::X).then(|| widths.iter().sum())
+    }
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            list: widths,
+            children,
+            ..
+        } = ctx;
+        let mut x = 0.0;
+        for (idx, &width) in widths.iter().enumerate() {
+            children.place(idx, Rect::new(x, 0.0, width, self.height));
+            x += width;
+        }
+    }
+}
+
+/// Two panels of one type stand in a row, each by its own list, which its measure, its content
+/// size and its place all read. Equal lists run nothing; one changed entry, or one that moves from
+/// a list to the other, runs the panels it touches. Each has three children, and one past the end
+/// of the list goes nowhere.
+#[test]
+fn each_layout_reads_the_list_it_was_given() {
+    let mut rig = LayoutRig::new();
+    for (a, b, calls, a_xs, b_xs) in [
+        (
+            &[10.0, 20.0][..],
+            &[5.0, 15.0][..],
+            2,
+            &[0.0, 10.0][..],
+            &[30.0, 35.0][..],
+        ),
+        (&[10.0, 20.0], &[5.0, 15.0], 0, &[0.0, 10.0], &[30.0, 35.0]),
+        (&[10.0, 20.0], &[5.0, 40.0], 1, &[0.0, 10.0], &[30.0, 35.0]),
+        (&[20.0, 10.0], &[5.0, 40.0], 1, &[0.0, 20.0], &[30.0, 35.0]),
+        (&[20.0], &[10.0, 5.0, 40.0], 2, &[0.0], &[20.0, 30.0, 35.0]),
+        (&[], &[10.0, 5.0, 40.0], 1, &[], &[0.0, 10.0, 15.0]),
+    ] {
+        let before = rig.engine().scratch.counters.measure_calls();
+        let placed = calls_in(&mut rig, |rec| {
+            rec.node("row", Widget::hstack(), |rec| {
+                for (id, widths) in [("a", a), ("b", b)] {
+                    let layout = ColumnsOf { height: 5.0 };
+                    let widget = rec.place_by_list(Widget::placed(), layout, widths);
+                    rec.node(id, widget, |rec| {
+                        for idx in 0..3 {
+                            rec.leaf(&format!("{id}{idx}"), Widget::leaf());
+                        }
+                    });
+                }
+            });
+        });
+        let measured = rig.engine().scratch.counters.measure_calls() - before;
+        assert_eq!((measured, placed), (calls, calls), "{a:?} and {b:?}");
+        for (id, widths, xs) in [("a", a, a_xs), ("b", b, b_xs)] {
+            let rects: Vec<_> = xs
+                .iter()
+                .zip(widths)
+                .map(|(&x, &w)| Rect::new(x, 0.0, w, 5.0))
+                .collect();
+            assert_eq!(rig.child_rects(id)[..widths.len()], rects, "{widths:?}");
+            let sum = widths.iter().sum();
+            assert_eq!(rig.rect(id).size, Size::new(sum, 5.0), "{widths:?}");
+            assert_eq!(
+                rig.intrinsic(id, Axis::X, LenReq::MinContent),
+                sum,
+                "{widths:?}"
+            );
+        }
+    }
+}
+
+/// 10 px for each entry of its list, which holds nothing.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct Counted;
+
+impl Layout for Counted {
+    type List = [()];
+    type Kept = ();
+    type Work = ();
+
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        Size::new(10.0 * ctx.list.len() as f32, 10.0).into()
+    }
+
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
+}
+
+/// A list whose entries hold no byte is told from another by its length.
+#[test]
+fn a_list_of_empty_entries_is_read_by_its_length() {
+    let mut rig = LayoutRig::new();
+    for (count, width) in [(2, 20.0), (3, 30.0), (0, 0.0)] {
+        calls_in(&mut rig, |rec| {
+            rec.node("root", Widget::zstack(), |rec| {
+                let widget = rec.place_by_list(Widget::placed(), Counted, &vec![(); count]);
+                rec.node("counted", widget, |_| {});
+            });
+        });
+        assert_eq!(rig.rect("counted").size, Size::new(width, 10.0), "{count}");
+    }
+}
+
+/// 10 x 10, with its child as large as the room it was measured in.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct KeepsRoom;
+
+impl Layout for KeepsRoom {
+    type List = ();
+    type Kept = Vec<Size>;
+    type Work = ();
+
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            kept: room,
+            children,
+            ..
+        } = ctx;
+        room.push(Size::new(children.offer(Axis::X), children.offer(Axis::Y)));
+        Size::new(10.0, 10.0).into()
+    }
+
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, _: Axis, _: LenReq) -> Option<f32> {
+        assert_eq!(ctx.kept.as_slice(), []);
+        ctx.kept.push(Size::ZERO);
+        None
+    }
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            kept: room,
+            children,
+            ..
+        } = ctx;
+        let &[size] = room.as_slice() else {
+            panic!("{room:?} is not what one measure keeps");
+        };
+        children.place(0, Rect::new(0.0, 0.0, size.w, size.h));
+    }
+}
+
+/// A row asks for the content width ahead of the measure, by a run with no bound, and only the
+/// measure in the 200 x 50 there are keeps its room.
+#[test]
+fn a_run_for_a_content_size_keeps_nothing() {
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        rec.node("row", Widget::hstack().size((200.0, 50.0)), |rec| {
+            let widget = rec.place_by(Widget::placed(), None, KeepsRoom);
+            rec.node("widget", widget, |rec| rec.leaf("a", Widget::leaf()));
+        });
+    });
+    assert!(rig.engine().scratch.counters.intrinsic_computes() > 0);
+    assert_eq!(rig.rect("a"), Rect::new(0.0, 0.0, 200.0, 50.0));
+}
+
+/// The main plane keeps 10 and 30, and a popup over it 60 and 20. Each gets its own back in the
+/// frames that only change how wide they are.
+#[test]
+fn each_plane_gets_back_what_it_kept() {
+    fn shares(rec: &mut NodeRecorder<'_>, width: f32, ids: [&str; 4], widths: [f32; 2]) {
+        let [room, panel, first, second] = ids;
+        rec.node(room, Widget::zstack().size((width, 100.0)), |rec| {
+            let widget = Widget::placed().size(SizeSpec::FILL);
+            let widget = rec.place_by(widget, None, Shares { gap: 0.0 });
+            rec.node(panel, widget, |rec| {
+                rec.leaf(first, Widget::leaf().size(widths[0]));
+                rec.leaf(second, Widget::leaf().size(widths[1]));
+            });
+        });
+    }
+    let mut rig = LayoutRig::new();
+    for (width, over, measures, want) in [
+        (
+            80.0,
+            80.0,
+            2,
+            [(0.0, 20.0), (20.0, 60.0), (5.0, 60.0), (65.0, 20.0)],
+        ),
+        (
+            160.0,
+            120.0,
+            0,
+            [(0.0, 40.0), (40.0, 120.0), (5.0, 90.0), (95.0, 30.0)],
+        ),
+        (
+            120.0,
+            160.0,
+            0,
+            [(0.0, 30.0), (30.0, 90.0), (5.0, 120.0), (125.0, 40.0)],
+        ),
+    ] {
+        let before = rig.engine().scratch.counters.measure_calls();
+        rig.run(SURFACE, |rec| {
+            shares(rec, width, ["main", "under", "a", "b"], [10.0, 30.0]);
+            rec.layer(Layer::Popup, Vec2::new(5.0, 7.0), |rec| {
+                shares(rec, over, ["popup", "above", "c", "d"], [60.0, 20.0]);
+            });
+        });
+        let measured = rig.engine().scratch.counters.measure_calls() - before;
+        assert_eq!(measured, measures, "{width} under {over}");
+        let rects = ["a", "b", "c", "d"].map(|id| rig.rect(id));
+        let [a, b, c, d] = want;
+        let want =
+            [(a, 0.0), (b, 0.0), (c, 7.0), (d, 7.0)].map(|((x, w), y)| Rect::new(x, y, w, 100.0));
+        assert_eq!(rects, want, "{width} under {over}");
+    }
+}
+
 /// The share of the viewport's content the widget is high, as its one child's height.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct ViewShare;
 
 impl Layout for ViewShare {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let content = children.content.expect("the widget names a viewport");
         let size = children.size;
         let height = size.h * size.h / content.h;
@@ -215,13 +634,16 @@ impl Layout for ViewShare {
 
 /// Its one child in the rect it holds.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct At(Rect);
 
 impl Layout for At {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         children.place(0, self.0);
     }
 }
@@ -286,13 +708,16 @@ fn a_placed_widget_in_another_keeps_its_own_rects() {
 
 /// Each child in the slot it holds, by its own settings.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct FitIn(Rect);
 
 impl Layout for FitIn {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         for idx in 0..children.count() {
             children.place(idx, children.fit(idx, self.0));
         }
@@ -452,13 +877,16 @@ fn a_child_gives_way_to_its_floor() {
 
 /// One child below another, each as it measured, with 10 between.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Column;
 
 impl Layout for Column {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let mut y = 0.0;
         for idx in 0..children.count() {
             let child = children.measured(idx);
@@ -506,13 +934,16 @@ fn a_collapsed_child_is_not_among_the_children() {
 
 /// Holds its one child to the settings [`a_layout_reads_what_a_child_was_set_to`] gave it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Reads;
 
 impl Layout for Reads {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let set = LayoutChild {
             size: SizeSpec::from((Sizing::fill(2.0), 20.0)),
             max_size: Size::new(70.0, 80.0),
@@ -670,13 +1101,16 @@ fn a_panel_takes_its_width_where_its_parent_asks_for_one() {
 
 /// Twice as wide as high and at most 100 wide, giving way to no height.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Half;
 
 impl Layout for Half {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
         let width = children.offer(Axis::X).min(100.0);
         Measured {
             size: Size::new(width, width / 2.0),
@@ -684,7 +1118,7 @@ impl Layout for Half {
         }
     }
 
-    fn place(&self, (): &mut (), _: &mut PlacedChildren<'_>) {}
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
 }
 
 /// The least is the floor answered with no room along the axis, the most the size with no bound.
@@ -715,18 +1149,21 @@ fn a_content_size_is_what_the_layout_measures() {
 
 /// As wide as its one child is high, and as high as it is wide.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Turned;
 
 impl Layout for Turned {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
         let child = children.measure(0, Room::ALL, Room::ALL).size;
         Size::new(child.h, child.w).into()
     }
 
-    fn place(&self, (): &mut (), _: &mut PlacedChildren<'_>) {}
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
 }
 
 /// A content size along one axis may follow from the children's along the other: there too a child
@@ -747,18 +1184,42 @@ fn a_child_answers_a_content_size_alike_on_both_axes() {
 
 /// A layout that leaves its content sizes to its measure.
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct ByMeasure<L>(L);
 
 impl<L: Layout> Layout for ByMeasure<L> {
+    type List = L::List;
+    type Kept = L::Kept;
     type Work = L::Work;
 
-    fn measure(&self, work: &mut L::Work, children: &mut MeasuredChildren<'_>) -> Measured {
-        self.0.measure(work, children)
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            list,
+            kept,
+            work,
+            children,
+        } = ctx;
+        self.0.measure(MeasureCtx {
+            list,
+            kept,
+            work,
+            children,
+        })
     }
 
-    fn place(&self, work: &mut L::Work, children: &mut PlacedChildren<'_>) {
-        self.0.place(work, children);
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            list,
+            kept,
+            work,
+            children,
+        } = ctx;
+        self.0.place(PlaceCtx {
+            list,
+            kept,
+            work,
+            children,
+        });
     }
 }
 
@@ -790,11 +1251,18 @@ fn any_children(rec: &mut NodeRecorder<'_>, rng: &mut SeededRng) {
     }
 }
 
+/// The least and the most of `id` along x, then along y.
+fn content_sizes(rig: &mut LayoutRig, id: &str) -> [[f32; 2]; 2] {
+    [Axis::X, Axis::Y].map(|axis| {
+        [LenReq::MinContent, LenReq::MaxContent].map(|req| rig.intrinsic(id, axis, req))
+    })
+}
+
 /// The content sizes palantir's panels answer from their children's are the ones their measure
 /// finds, for each axis and both sizes.
 #[test]
 fn a_panel_answers_the_content_size_it_measures() {
-    fn check<L: Layout + Debug>(rig: &mut LayoutRig, layout: L, seed: u64) {
+    fn check<L: Layout<List = ()> + Debug>(rig: &mut LayoutRig, layout: L, seed: u64) {
         rig.run(SURFACE, |rec| {
             rec.node("root", Widget::zstack(), |rec| {
                 let answers = rec.place_by(Widget::placed(), None, layout);
@@ -803,12 +1271,7 @@ fn a_panel_answers_the_content_size_it_measures() {
                 });
             });
         });
-        let sizes = |rig: &mut LayoutRig, id: &str| {
-            [Axis::X, Axis::Y].map(|axis| {
-                [LenReq::MinContent, LenReq::MaxContent].map(|req| rig.intrinsic(id, axis, req))
-            })
-        };
-        let answered = sizes(rig, "answers");
+        let answered = content_sizes(rig, "answers");
         rig.run(SURFACE, |rec| {
             rec.node("root", Widget::zstack(), |rec| {
                 let measures = rec.place_by(Widget::placed(), None, ByMeasure(layout));
@@ -817,7 +1280,11 @@ fn a_panel_answers_the_content_size_it_measures() {
                 });
             });
         });
-        assert_eq!(answered, sizes(rig, "measures"), "seed {seed}, {layout:?}");
+        assert_eq!(
+            answered,
+            content_sizes(rig, "measures"),
+            "seed {seed}, {layout:?}"
+        );
     }
 
     let mut rig = LayoutRig::new();
@@ -830,6 +1297,77 @@ fn a_panel_answers_the_content_size_it_measures() {
         check(&mut rig, Layers, seed);
         for size in [SizeSpec::HUG, SizeSpec::FILL, SizeSpec::FILL_W] {
             check(&mut rig, Canvas::new(size), seed);
+        }
+    }
+}
+
+/// A grid too, of any tracks and cells, but for the rounding of what a span gives each track.
+#[test]
+fn a_grid_answers_the_content_size_it_measures() {
+    /// A few f32 steps at the 250 px the tracks come to, summed in another order.
+    const ROUNDING: f32 = 1e-4;
+
+    fn any_cells(rec: &mut NodeRecorder<'_>, rng: &mut SeededRng) {
+        for idx in 0..rng.within(0, 5) {
+            let (row, col) = (rng.within(0, 1), rng.within(0, 2));
+            let mut span = |most: u16| NonZeroU16::new(rng.within(1, most)).unwrap();
+            let cell = GridCell::at(row, col).with_span(span(2), span(3));
+            let id = format!("child {idx}");
+            if rng.below(2) == 0 {
+                let size = (f32::from(rng.within(0, 60)), f32::from(rng.within(0, 60)));
+                rec.leaf(&id, Widget::leaf().size(size).grid_cell(cell));
+            } else {
+                let run = TextRun::new("aaaa bbbb cc", 16.0, TextWrap::WrapWithOverflow);
+                rec.text_leaf(&id, Widget::leaf().grid_cell(cell), run);
+            }
+        }
+    }
+    fn any_track(rng: &mut SeededRng) -> Track {
+        let mut px = || f32::from(rng.within(0, 60));
+        let (first, second) = (px(), px());
+        match rng.below(6) {
+            0 => Track::fixed(first),
+            1 => Track::fixed(first).with_min(first / 2.0),
+            2 => Track::HUG.with_min(first).with_max(second),
+            3 => Track::fill(2.0).with_min(first),
+            4 => Track::FILL,
+            _ => Track::HUG,
+        }
+    }
+
+    let mut rig = LayoutRig::new();
+    for seed in 1..=1000 {
+        let mut rng = SeededRng::new(seed);
+        let tracks = [(); 5].map(|()| any_track(&mut rng));
+        let (rows, cols) = tracks.split_at(2);
+        for size in [SizeSpec::HUG, SizeSpec::FILL] {
+            let layout = GridLayout::new(size, Gaps::new(3.0, 5.0), 2);
+            rig.run(SURFACE, |rec| {
+                rec.node("root", Widget::zstack(), |rec| {
+                    let answers = Widget::grid().size(size).gap(3.0).line_gap(5.0);
+                    rec.grid("answers", answers, GridTracks { rows, cols }, |rec| {
+                        any_cells(rec, &mut SeededRng::new(seed));
+                    });
+                });
+            });
+            let answered = content_sizes(&mut rig, "answers");
+            rig.run(SURFACE, |rec| {
+                rec.node("root", Widget::zstack(), |rec| {
+                    let widget = Widget::placed().size(size);
+                    let measures = rec.place_by_list(widget, ByMeasure(layout), &tracks);
+                    rec.node("measures", measures, |rec| {
+                        any_cells(rec, &mut SeededRng::new(seed));
+                    });
+                });
+            });
+            let measured = content_sizes(&mut rig, "measures");
+            let answers = answered.as_flattened().iter();
+            for (answer, size) in answers.zip(measured.as_flattened()) {
+                assert!(
+                    (answer - size).abs() <= ROUNDING,
+                    "seed {seed}, {answered:?}, {measured:?}, {tracks:?}"
+                );
+            }
         }
     }
 }
@@ -876,23 +1414,25 @@ fn both_content_sizes_of_a_layout_take_one_walk_an_axis() {
 /// Measures to 10 x 10, and answers `least` along x for the least, or leaves it to the measure
 /// where that is under zero.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Answers {
     least: f32,
 }
 
 impl Layout for Answers {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), _: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, _: MeasureCtx<'_, '_, Self>) -> Measured {
         Size::new(10.0, 10.0).into()
     }
 
-    fn content_size(&self, _: &mut MeasuredChildren<'_>, axis: Axis, req: LenReq) -> Option<f32> {
+    fn content_size(&self, _: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
         (self.least >= 0.0 && axis == Axis::X && req == LenReq::MinContent).then_some(self.least)
     }
 
-    fn place(&self, (): &mut (), _: &mut PlacedChildren<'_>) {}
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
 }
 
 /// One answered size stands in for the measure's 10, and each of the rest is still that.
@@ -925,30 +1465,77 @@ fn a_layout_answers_the_content_sizes_it_writes_and_no_others() {
     });
 }
 
+/// As long as its children in all along each axis, summed over a list of them.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct Listed;
+
+impl Layout for Listed {
+    type List = ();
+    type Kept = ();
+    type Work = Vec<f32>;
+
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, _: LenReq) -> Option<f32> {
+        let MeasureCtx {
+            work: sizes,
+            children,
+            ..
+        } = ctx;
+        sizes.clear();
+        for idx in 0..children.count() {
+            sizes.push(children.max_content(idx, axis));
+        }
+        Some(sizes.iter().sum())
+    }
+
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
+}
+
+/// A panel inside its like works out its content size in a list of its own: 10 + (20 + 30) + 40.
+#[test]
+fn a_content_size_has_a_work_of_its_own() {
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        let outer = rec.place_by(Widget::placed(), None, Listed);
+        rec.node("outer", outer, |rec| {
+            rec.leaf("first", Widget::leaf().size(10.0));
+            let inner = rec.place_by(Widget::placed(), None, Listed);
+            rec.node("inner", inner, |rec| {
+                rec.leaf("second", Widget::leaf().size(20.0));
+                rec.leaf("third", Widget::leaf().size(30.0));
+            });
+            rec.leaf("fourth", Widget::leaf().size(40.0));
+        });
+    });
+    for axis in [Axis::X, Axis::Y] {
+        assert_eq!(rig.intrinsic("outer", axis, LenReq::MaxContent), 100.0);
+        assert_eq!(rig.intrinsic("inner", axis, LenReq::MaxContent), 50.0);
+    }
+}
+
 /// Answers its content sizes from a measure of its one child, but for the least along y, which it
 /// leaves to its own measure having measured the child already.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct MeasuresToAnswer;
 
 impl Layout for MeasuresToAnswer {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
         children.measure(0, Room::ALL, Room::ALL)
     }
 
-    fn content_size(
-        &self,
-        children: &mut MeasuredChildren<'_>,
-        axis: Axis,
-        req: LenReq,
-    ) -> Option<f32> {
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
+        let children = ctx.children;
         let child = children.measure(0, Room::ALL, Room::ALL).size;
         (axis == Axis::X || req == LenReq::MaxContent).then_some(axis.main(child))
     }
 
-    fn place(&self, (): &mut (), _: &mut PlacedChildren<'_>) {}
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
 }
 
 /// Each content size asked for is a run of its own, and so is the measure one is left to: a child
@@ -971,36 +1558,55 @@ fn a_child_is_measured_once_for_each_content_size() {
 }
 
 /// What a [`Reader`] does with its room.
-const TAKES_ALL_BUT: u32 = 0;
-const TAKES_EXACTLY: u32 = 1;
-const ASKS_WHETHER_FITS: u32 = 2;
-const READS_THE_OFFER: u32 = 3;
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+enum ReaderAct {
+    TakesAllBut,
+    TakesExactly,
+    AsksWhetherFits,
+    ReadsTheOffer,
+}
 
-/// Reads its room along one axis, 1 for Y, by `what` and `extent`, and measures nothing.
+/// Reads its room along `axis`, by `what` and `extent`, and measures nothing.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Reader {
-    what: u32,
-    axis: u32,
     extent: f32,
+    what: ReaderAct,
+    axis: Axis,
+    _pad: [u8; 2],
+}
+
+impl Reader {
+    const fn new(what: ReaderAct, axis: Axis, extent: f32) -> Self {
+        Self {
+            extent,
+            what,
+            axis,
+            _pad: [0; 2],
+        }
+    }
 }
 
 impl Layout for Reader {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
-        let axis = if self.axis == 0 { Axis::X } else { Axis::Y };
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
+        let axis = self.axis;
         let room = match self.what {
-            ASKS_WHETHER_FITS => {
+            ReaderAct::AsksWhetherFits => {
                 children.fits(axis, self.extent);
                 return Measured::ZERO;
             }
-            READS_THE_OFFER => {
+            ReaderAct::ReadsTheOffer => {
                 children.offer(axis);
                 return Measured::ZERO;
             }
-            TAKES_EXACTLY => Room::Exact(self.extent),
-            _ => Room::AllBut(self.extent),
+            ReaderAct::TakesExactly => Room::Exact(self.extent),
+            ReaderAct::TakesAllBut => Room::AllBut(self.extent),
         };
         match axis {
             Axis::X => children.measure(0, room, 0.0),
@@ -1009,7 +1615,7 @@ impl Layout for Reader {
         Measured::ZERO
     }
 
-    fn place(&self, (): &mut (), _: &mut PlacedChildren<'_>) {}
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
 }
 
 /// Measured at 100, a panel measures again at `to` only where an answer it read may have changed.
@@ -1019,41 +1625,34 @@ impl Layout for Reader {
 #[test]
 fn a_measure_holds_as_far_as_what_the_layout_read() {
     for (what, extent, to, ran) in [
-        (TAKES_ALL_BUT, 20.0, 200.0, 0),
-        (TAKES_ALL_BUT, 20.0, 70.0, 0),
-        (TAKES_ALL_BUT, 20.0, 69.0, 2),
-        (TAKES_EXACTLY, 30.0, 200.0, 0),
-        (TAKES_EXACTLY, 30.0, 1.0, 0),
-        (ASKS_WHETHER_FITS, 50.0, 200.0, 0),
-        (ASKS_WHETHER_FITS, 50.0, 50.0, 0),
-        (ASKS_WHETHER_FITS, 50.0, 49.0, 1),
-        (ASKS_WHETHER_FITS, 150.0, 101.0, 1),
-        (ASKS_WHETHER_FITS, 150.0, 99.0, 1),
-        (READS_THE_OFFER, 0.0, 101.0, 1),
-        (READS_THE_OFFER, 0.0, 99.0, 1),
+        (ReaderAct::TakesAllBut, 20.0, 200.0, 0),
+        (ReaderAct::TakesAllBut, 20.0, 70.0, 0),
+        (ReaderAct::TakesAllBut, 20.0, 69.0, 2),
+        (ReaderAct::TakesExactly, 30.0, 200.0, 0),
+        (ReaderAct::TakesExactly, 30.0, 1.0, 0),
+        (ReaderAct::AsksWhetherFits, 50.0, 200.0, 0),
+        (ReaderAct::AsksWhetherFits, 50.0, 50.0, 0),
+        (ReaderAct::AsksWhetherFits, 50.0, 49.0, 1),
+        (ReaderAct::AsksWhetherFits, 150.0, 101.0, 1),
+        (ReaderAct::AsksWhetherFits, 150.0, 99.0, 1),
+        (ReaderAct::ReadsTheOffer, 0.0, 101.0, 1),
+        (ReaderAct::ReadsTheOffer, 0.0, 99.0, 1),
     ] {
-        for axis in [0, 1] {
+        for axis in [Axis::X, Axis::Y] {
             let mut rig = LayoutRig::new();
             let mut runs_at = |extent_along: f32| {
                 let before = rig.engine().scratch.counters.measure_calls();
                 rig.run(SURFACE, |rec| {
-                    let room = if axis == 0 {
-                        (extent_along, 100.0)
-                    } else {
-                        (100.0, extent_along)
-                    };
+                    let room = axis.compose_size(extent_along, 100.0);
                     rec.node("room", Widget::zstack().size(room), |rec| {
-                        let reader = Reader { what, axis, extent };
+                        let reader = Reader::new(what, axis, extent);
                         let panel = Widget::placed().size(SizeSpec::FILL);
                         let panel = rec.place_by(panel, None, reader);
-                        let takes_child = matches!(what, TAKES_ALL_BUT | TAKES_EXACTLY);
+                        let takes_child =
+                            matches!(what, ReaderAct::TakesAllBut | ReaderAct::TakesExactly);
                         rec.node("panel", panel, |rec| {
                             if takes_child {
-                                let asks = Reader {
-                                    what: ASKS_WHETHER_FITS,
-                                    axis,
-                                    extent: 50.0,
-                                };
+                                let asks = Reader::new(ReaderAct::AsksWhetherFits, axis, 50.0);
                                 let child = rec.place_by(Widget::placed(), None, asks);
                                 rec.leaf("child", child);
                             }
@@ -1063,20 +1662,23 @@ fn a_measure_holds_as_far_as_what_the_layout_read() {
                 rig.engine().scratch.counters.measure_calls() - before
             };
             runs_at(100.0);
-            assert_eq!(runs_at(to), ran, "{what} {extent} to {to}, axis {axis}");
+            assert_eq!(runs_at(to), ran, "{what:?} {extent} to {to}, {axis:?}");
         }
     }
 }
 
 /// Measures its first child in a room 5 less than nothing, and no other.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct FirstAlone;
 
 impl Layout for FirstAlone {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
         assert_eq!(children.count(), 2);
         assert_eq!(children.child(1).max_size, Size::new(60.0, 70.0));
         assert_eq!(children.min_content(0, Axis::X), 32.0);
@@ -1085,7 +1687,8 @@ impl Layout for FirstAlone {
         children.measure(0, -5.0, Room::ALL)
     }
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         assert_eq!(children.count(), 2);
         assert_eq!(children.measured(0).size.h, 32.0);
         assert_eq!(children.measured(1).size.h, 32.0);
@@ -1139,42 +1742,55 @@ fn a_layout_in_its_like_keeps_a_work_of_its_own() {
     assert_eq!(rig.rect("third"), Rect::new(100.0, 20.0, 10.0, 5.0));
 }
 
-/// Breaks the rule of the measure its number names, in [`a_measure_refuses_what_breaks_it`].
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
-struct Breaks(u32);
+/// Breaks the rule of the measure it names, in [`a_measure_refuses_what_breaks_it`].
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+enum Breaks {
+    MeasuresTwice,
+    WidthOfNan,
+    AllButNan,
+    AllButInfinity,
+    AsksWhetherNanFits,
+    ChildPastTheLast,
+    InfiniteSize,
+    WideFloor,
+    HighFloor,
+}
 
 impl Layout for Breaks {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
         let square = |extent| Size::new(extent, extent);
-        match self.0 {
-            0 => {
+        match self {
+            Self::MeasuresTwice => {
                 children.measure(0, Room::ALL, Room::ALL);
                 children.measure(0, Room::ALL, Room::ALL)
             }
-            1 => children.measure(0, f32::NAN, Room::ALL),
-            2 => children.measure(0, Room::ALL, Room::AllBut(f32::NAN)),
-            3 => children.measure(0, Room::AllBut(f32::INFINITY), Room::ALL),
-            4 => {
+            Self::WidthOfNan => children.measure(0, f32::NAN, Room::ALL),
+            Self::AllButNan => children.measure(0, Room::ALL, Room::AllBut(f32::NAN)),
+            Self::AllButInfinity => children.measure(0, Room::AllBut(f32::INFINITY), Room::ALL),
+            Self::AsksWhetherNanFits => {
                 children.fits(Axis::X, f32::NAN);
                 Measured::ZERO
             }
-            5 => children.measure(1, Room::ALL, Room::ALL),
-            6 => square(f32::INFINITY).into(),
-            7 => Measured {
+            Self::ChildPastTheLast => children.measure(1, Room::ALL, Room::ALL),
+            Self::InfiniteSize => square(f32::INFINITY).into(),
+            Self::WideFloor => Measured {
                 size: square(10.0),
                 floor: Size::new(11.0, 0.0),
             },
-            _ => Measured {
+            Self::HighFloor => Measured {
                 size: square(10.0),
                 floor: Size::new(0.0, 11.0),
             },
         }
     }
 
-    fn place(&self, (): &mut (), _: &mut PlacedChildren<'_>) {}
+    fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
 }
 
 /// Each contract of the measure names itself, and the line of the layout where a call broke it; a
@@ -1182,51 +1798,74 @@ impl Layout for Breaks {
 #[test]
 fn a_measure_refuses_what_breaks_it() {
     let mut rig = LayoutRig::new();
-    for (rule, panics) in [
-        (0, "a layout measures child 0 a second time"),
-        (1, "a child is measured in a room of NaN"),
-        (2, "in all the room but NaN"),
-        (3, "in all the room but inf"),
-        (4, "a layout asks whether NaN fits"),
-        (5, "a layout asks for child 1 of 1"),
-        (6, "not a finite size"),
-        (7, "narrower than its floor of"),
-        (8, "lower than its floor of"),
+    for (breaks, by_a_call, panics) in [
+        (
+            Breaks::MeasuresTwice,
+            true,
+            "a layout measures child 0 a second time",
+        ),
+        (
+            Breaks::WidthOfNan,
+            true,
+            "a child is measured in a room of NaN",
+        ),
+        (Breaks::AllButNan, true, "in all the room but NaN"),
+        (Breaks::AllButInfinity, true, "in all the room but inf"),
+        (
+            Breaks::AsksWhetherNanFits,
+            true,
+            "a layout asks whether NaN fits",
+        ),
+        (
+            Breaks::ChildPastTheLast,
+            true,
+            "a layout asks for child 1 of 1",
+        ),
+        (Breaks::InfiniteSize, false, "not a finite size"),
+        (Breaks::WideFloor, false, "narrower than its floor of"),
+        (Breaks::HighFloor, false, "lower than its floor of"),
     ] {
         let site = panic_probe::panic_site(panics, || {
             rig.run(SURFACE, |rec| {
-                let placed = rec.place_by(Widget::placed().size(10.0), None, Breaks(rule));
+                let placed = rec.place_by(Widget::placed().size(10.0), None, breaks);
                 rec.node("placed", placed, |rec| rec.leaf("a", Widget::leaf()));
             });
         });
-        let by_a_call = rule < 6;
         assert_eq!(site.starts_with(file!()), by_a_call, "{panics}, at {site}");
     }
     rig.run(SURFACE, |rec| three(rec, 0.0, 50.0));
     assert_eq!(rig.rect("a"), Rect::new(10.0, 10.0, 50.0, 80.0));
 }
 
-/// Asks past the last child: 0 for its settings, 1 for its fit, 2 for its measure, and 3 puts it.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
-struct AsksPast(u32);
+/// Asks for a child past the last.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+enum AsksPast {
+    Settings,
+    Fit,
+    Measured,
+    Place,
+}
 
 impl Layout for AsksPast {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let past = children.count();
-        match self.0 {
-            0 => {
+        match self {
+            Self::Settings => {
                 let _ = children.child(past);
             }
-            1 => {
+            Self::Fit => {
                 let _ = children.fit(past, Rect::ZERO);
             }
-            2 => {
+            Self::Measured => {
                 let _ = children.measured(past);
             }
-            _ => children.place(past, Rect::ZERO),
+            Self::Place => children.place(past, Rect::ZERO),
         }
     }
 }
@@ -1266,14 +1905,19 @@ fn a_placed_widget_refuses_what_it_cannot_place() {
             });
         });
     }
-    for ask in 0..4 {
+    for asks in [
+        AsksPast::Settings,
+        AsksPast::Fit,
+        AsksPast::Measured,
+        AsksPast::Place,
+    ] {
         let site = panic_probe::panic_site("the len is 1 but the index is 1", || {
             rig.run(SURFACE, |rec| {
-                let placed = rec.place_by(Widget::placed().size(10.0), None, AsksPast(ask));
+                let placed = rec.place_by(Widget::placed().size(10.0), None, asks);
                 rec.node("placed", placed, |rec| rec.leaf("a", Widget::leaf()));
             });
         });
-        assert!(site.starts_with(file!()), "{ask} names {site}");
+        assert!(site.starts_with(file!()), "{asks:?} names {site}");
     }
     rig.run(SURFACE, |rec| three(rec, 0.0, 50.0));
     assert_eq!(rig.rect("a"), Rect::new(10.0, 10.0, 50.0, 80.0));
@@ -1301,8 +1945,8 @@ fn a_placed_widget_refuses_what_it_cannot_place() {
     });
 }
 
-/// A layout that panics as a grid asks for its content size leaves nothing in the lists of either
-/// once the next run starts.
+/// A layout that panics as a grid asks for its content size leaves nothing in their lists once the
+/// next run starts.
 #[test]
 fn a_run_drops_what_a_panicked_layout_left() {
     fn run(rig: &mut LayoutRig, least: f32) {
@@ -1320,7 +1964,7 @@ fn a_run_drops_what_a_panicked_layout_left() {
     let mut rig = LayoutRig::new();
     panic_probe::assert_panics_with("a layout answers inf", || run(&mut rig, f32::INFINITY));
     run(&mut rig, 4.0);
-    let scratch = &rig.engine().scratch;
-    assert_eq!(scratch.grid.track_aggregator.len(), 0);
-    assert_eq!(scratch.placing.offered.len(), 0);
+    let free_lists = &rig.engine().scratch.placing.free_lists;
+    let lens: Vec<_> = free_lists.iter().map(Vec::len).collect();
+    assert_eq!(lens, [0; 3], "a list for each of three panels nested");
 }

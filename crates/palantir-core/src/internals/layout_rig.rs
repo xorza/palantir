@@ -14,11 +14,13 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::len_req::LenReq;
+use crate::primitives::layout::placement::{Origin, Placement};
 use crate::primitives::layout::track::Track;
 use crate::primitives::reduction::Reductions;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::forest::Forest;
 use crate::scene::id_recipe::IdRecipe;
+use crate::scene::layer::Layer;
 use crate::scene::node::Node;
 use crate::scene::plane::Plane;
 use crate::scene::tree::NodeChrome;
@@ -33,6 +35,7 @@ use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::text::wrap::TextWrap;
 use crate::widget_core::widget::Widget;
+use bytemuck::NoUninit;
 use glam::Vec2;
 
 /// A forest, the layout engine and the layout it writes, kept across runs as a window keeps them
@@ -223,17 +226,41 @@ impl NodeRecorder<'_> {
         self.node(id, widget, body);
     }
 
+    /// Record the one root of `body` in `layer`, over what is recorded, at `origin`.
+    pub fn layer(&mut self, layer: Layer, origin: Vec2, body: impl FnOnce(&mut Self)) {
+        let placement = Placement {
+            origin: Origin::Fixed(origin),
+            max_size: None,
+        };
+        self.forest.push_layer(layer, placement);
+        body(self);
+        self.forest.pop_layer();
+    }
+
     /// [`Widget::place_by`] over this forest: `widget` a [`Widget::placed`], `viewport` the id of a
     /// scroll recorded in this run.
     #[track_caller]
-    pub fn place_by<L: Layout>(
+    pub fn place_by<L: Layout<List = ()>>(
         &mut self,
         mut widget: Widget,
         viewport: Option<&str>,
         layout: L,
     ) -> Widget {
         let viewport = viewport.map(WidgetId::from_hash);
-        let id = self.forest.push_placing(viewport, layout);
+        let id = self.forest.push_placing(viewport, layout, []);
+        widget.node.set_mode(LayoutMode::Placed(id));
+        widget
+    }
+
+    /// [`Widget::place_by_list`] over this forest, for a `layout` that reads no viewport.
+    pub fn place_by_list<L: Layout<List = [T]>, T: NoUninit>(
+        &mut self,
+        mut widget: Widget,
+        layout: L,
+        list: &[T],
+    ) -> Widget {
+        let list = list.iter().copied();
+        let id = self.forest.push_placing(None, layout, list);
         widget.node.set_mode(LayoutMode::Placed(id));
         widget
     }

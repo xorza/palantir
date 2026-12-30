@@ -1,6 +1,6 @@
 //! Cross-frame measure cache with one whole-tree snapshot per frame. Measure
 //! reads only the previous snapshot; the completed layout is materialized once
-//! in pre-order, so each node, grid hug value and shaped text run is retained
+//! in pre-order, so each node, word a panel kept and shaped text run is retained
 //! once.
 //!
 //! The snapshot is a copy of the engine's columns, taken on a frame that
@@ -16,10 +16,12 @@ use crate::common::content_hash::ContentHash;
 use crate::common::counters::BenchOnly;
 use crate::common::span::Span;
 use crate::layout::cache::measure_snapshot::{MeasureSnapshot, SubtreeDesc, SubtreeKey};
-use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
+use crate::layout::cache::node_arenas::NodeArenas;
 use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
+use crate::layout::kept_pool::KeptPool;
 use crate::layout::measure_cols::{MeasureCols, UNMEASURED, same_offer};
 use crate::layout::node_measure::NodeMeasure;
+use crate::layout::node_runs::NodeRuns;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -39,10 +41,8 @@ pub(super) struct CachedSubtree<'a> {
     pub(super) rows: Range<usize>,
     pub(super) measure: &'a MeasureCols,
     pub(super) scroll_content: &'a [Size],
-    pub(super) text_spans: &'a [Span],
-    pub(super) tracks: &'a [f32],
-    pub(super) text_shapes: &'a [ShapedText],
-    pub(super) text_shapes_base: u32,
+    pub(super) text: NodeRuns<'a, ShapedText>,
+    pub(super) kept: NodeRuns<'a, u32>,
 }
 
 /// A container's paint-only runs as last frame shaped them, and the width it was arranged to.
@@ -53,44 +53,32 @@ pub(super) struct CachedContainerText<'a> {
 }
 
 /// A subtree's arrange as last frame captured it: each node's rect and its
-/// slot origin in its parent's inner box.
+/// slot origin in its parent's inner box, with the rows of the subtrees in it put nowhere.
 #[derive(Debug)]
 pub(super) struct ArrangedRows<'a> {
     pub(super) rects: &'a [Rect],
     pub(super) locals: &'a [Vec2],
+    pub(super) nowhere: &'a [Span],
 }
 
 /// The engine's columns for one laid-out tree, as [`MeasureCache::capture_tree`] appends them:
-/// what measure left, the plane's output, each node's slot origin, and the grids' tracks.
+/// what measure left, the plane's output, each node's slot origin, and what the panels kept.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CaptureTreeInput<'a> {
     pub(super) measure: &'a MeasureCols,
     pub(super) layout: &'a PlaneLayout,
     pub(super) local: &'a [Vec2],
-    pub(super) grid_track_state: &'a GridTrackStore,
-}
-
-fn union_spans(a: Span, b: Span) -> Span {
-    if a.len == 0 {
-        return b;
-    }
-    if b.len == 0 {
-        return a;
-    }
-    let start = a.start.min(b.start);
-    let end = (a.start + a.len).max(b.start + b.len);
-    Span::new(start, end - start)
+    pub(super) kept: &'a KeptPool,
 }
 
 #[derive(Debug, Default)]
 pub struct MeasureCache {
     pub prev: MeasureSnapshot,
     pub cur: MeasureSnapshot,
-    /// By node index, the count of tracks in `cur` before that node's own, and a last entry of all
-    /// of them, so a subtree's tracks run from its first node's entry to its end's. Filled only for
-    /// a tree with grids.
-    track_offsets: Vec<u32>,
+    /// By node of the tree captured last, the text shapes of its subtree in `cur`.
     text_bounds: Vec<Span>,
+    /// By node of the tree captured last, the words its subtree kept in `cur`.
+    kept_bounds: Vec<Span>,
     /// Snapshot-map rebuilds so far, so a test can prove the reuse gate in [`Self::end_frame`]
     /// fires and busts. Accumulates; readers take a delta.
     pub snapshot_rebuilds: BenchOnly<u32>,
@@ -110,12 +98,28 @@ impl MeasureCache {
         self.prev.nodes.measure.len() == nodes
     }
 
-    /// Last frame's arrange of a subtree of `len` nodes whose capture starts at `base`.
+    /// The size last frame arranged the node captured at `row` to; `None` where it arranged none,
+    /// in a subtree put nowhere.
+    #[inline]
+    pub(super) fn arranged_size(&self, row: usize) -> Option<Size> {
+        let NodeArenas { rect, nowhere, .. } = &self.prev.nodes;
+        (!nowhere.holds(row)).then(|| rect[row].size)
+    }
+
+    /// Last frame's arrange of a subtree of `len` nodes whose capture starts at `base`, itself
+    /// put somewhere.
     pub(super) fn arranged(&self, base: usize, len: usize) -> ArrangedRows<'_> {
         let nodes = base..base + len;
+        let NodeArenas {
+            rect,
+            local,
+            nowhere,
+            ..
+        } = &self.prev.nodes;
         ArrangedRows {
-            rects: &self.prev.nodes.rect[nodes.clone()],
-            locals: &self.prev.nodes.local[nodes],
+            nowhere: nowhere.within(nodes.clone()),
+            rects: &rect[nodes.clone()],
+            locals: &local[nodes],
         }
     }
 
@@ -145,11 +149,17 @@ impl MeasureCache {
             root,
             measure,
             scroll_content: &self.prev.nodes.scroll_content[rows.clone()],
-            text_spans: &self.prev.nodes.text_spans[rows.clone()],
+            text: NodeRuns {
+                spans: &self.prev.nodes.text_spans[rows.clone()],
+                entries: &self.prev.text_shapes[snap.text_shapes.range()],
+                base: snap.text_shapes.start,
+            },
+            kept: NodeRuns {
+                spans: &self.prev.nodes.kept[rows.clone()],
+                entries: &self.prev.kept[snap.kept.range()],
+                base: snap.kept.start,
+            },
             rows,
-            tracks: &self.prev.tracks[snap.tracks.range()],
-            text_shapes: &self.prev.text_shapes[snap.text_shapes.range()],
-            text_shapes_base: snap.text_shapes.start,
         })
     }
 
@@ -171,13 +181,14 @@ impl MeasureCache {
             measure,
             layout,
             local,
-            grid_track_state,
+            kept,
         } = input;
         let PlaneLayout {
             rect,
             scroll_content,
             text_shapes,
             text_spans,
+            nowhere,
             ..
         } = layout;
         let available = &measure.available;
@@ -191,10 +202,13 @@ impl MeasureCache {
         debug_assert_eq!(text_spans.len(), node_count);
 
         let node_base = self.cur.nodes.measure.len() as u32;
-        let text_base = self.cur.text_shapes.len() as u32;
 
         self.cur.nodes.rect.extend_from_slice(rect);
         self.cur.nodes.local.extend_from_slice(local);
+        self.cur
+            .nodes
+            .nowhere
+            .extend_moved(nowhere.as_slice(), 0, node_base as usize);
         // Filled by `capture_container_text` once the container pass has shaped them.
         let containers_len = self.cur.nodes.container_spans.len() + node_count;
         self.cur.nodes.container_spans.resize(containers_len, None);
@@ -202,65 +216,25 @@ impl MeasureCache {
             .nodes
             .scroll_content
             .extend_from_slice(scroll_content);
-        let has_text = !text_shapes.is_empty();
-        if has_text {
-            self.cur.text_shapes.extend_from_slice(text_shapes);
-            // Bare `resize`: the loop below writes every slot, and `clear`
-            // would add a truncate-then-regrow round trip.
-            self.text_bounds.resize(node_count, Span::default());
-            let mut owned_text_count = 0u32;
-            for (idx, span) in text_spans.iter().copied().enumerate() {
-                // Both arms assign so the column is total; a text-less node
-                // must not inherit a longer previous tree's bound.
-                let stored = if span.len == 0 {
-                    Span::default()
-                } else {
-                    owned_text_count += span.len;
-                    Span::new(text_base + span.start, span.len)
-                };
-                self.cur.nodes.text_spans.push(stored);
-                self.text_bounds[idx] = stored;
-            }
-            debug_assert_eq!(owned_text_count as usize, text_shapes.len());
-
-            for idx in (0..node_count).rev() {
-                let end = tree.subtree_end_of(idx);
-                let mut bound = self.text_bounds[idx];
-                let mut run_count = bound.len;
-                let mut child = idx + 1;
-                while child < end {
-                    let child_bound = self.text_bounds[child];
-                    run_count += child_bound.len;
-                    bound = union_spans(bound, child_bound);
-                    child = tree.subtree_end_of(child);
-                }
-                debug_assert_eq!(
-                    bound.len, run_count,
-                    "a measured subtree's text runs must be contiguous"
-                );
-                self.text_bounds[idx] = bound;
-            }
-        } else {
-            self.cur.nodes.text_spans.resize(
-                self.cur.nodes.text_spans.len() + node_count,
-                Span::default(),
-            );
-        }
+        let text = NodeRuns {
+            spans: text_spans,
+            entries: text_shapes,
+            base: 0,
+        };
+        text.capture(
+            tree,
+            &mut self.cur.text_shapes,
+            &mut self.cur.nodes.text_spans,
+            &mut self.text_bounds,
+        );
+        kept.runs().capture(
+            tree,
+            &mut self.cur.kept,
+            &mut self.cur.nodes.kept,
+            &mut self.kept_bounds,
+        );
 
         let layouts = tree.records.layout();
-        let has_grids = !tree.grid_defs.is_empty();
-        if has_grids {
-            // Every slot `0..=node_count` is assigned below.
-            self.track_offsets.resize(node_count + 1, 0);
-            for (idx, layout) in layouts.iter().copied().enumerate() {
-                self.track_offsets[idx] = self.cur.tracks.len() as u32;
-                if let LayoutMode::Grid(grid) = LayoutMode::from(layout.meta) {
-                    grid_track_state.snapshot_grid(grid, &mut self.cur.tracks);
-                }
-            }
-            self.track_offsets[node_count] = self.cur.tracks.len() as u32;
-        }
-
         for idx in 0..node_count {
             if LayoutMode::from(layouts[idx].meta) == LayoutMode::Leaf
                 || same_offer(available[idx], UNMEASURED)
@@ -268,24 +242,13 @@ impl MeasureCache {
                 continue;
             }
             let end = tree.subtree_end_of(idx);
-            let tracks = if has_grids {
-                let start = self.track_offsets[idx];
-                Span::new(start, self.track_offsets[end] - start)
-            } else {
-                Span::default()
-            };
-            let text_shapes = if has_text {
-                self.text_bounds[idx]
-            } else {
-                Span::default()
-            };
             let widget_id = tree.records.widget_id()[idx];
             self.cur.descs.push(SubtreeDesc {
                 subtree_hash: tree.rollups.layout_subtree[idx],
                 available: available[idx],
                 nodes: Span::new(node_base + idx as u32, (end - idx) as u32),
-                tracks,
-                text_shapes,
+                kept: self.kept_bounds[idx],
+                text_shapes: self.text_bounds[idx],
             });
             self.cur.desc_widget_ids.push(widget_id);
         }

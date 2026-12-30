@@ -1,10 +1,8 @@
 //! Per-frame layout scratch for the measure and arrange passes, with capacity kept across frames.
 
 use crate::common::non_max::NonMaxU32;
-use crate::common::span::Span;
 use crate::layout::cache::CachedSubtree;
 use crate::layout::counters::LayoutCounters;
-use crate::layout::drivers::grid::grid_ctx::GridCtx;
 use crate::layout::drivers::placing::placing_scratch::PlacingScratch;
 use crate::layout::measure_cols::MeasureCols;
 use crate::layout::plane_layout::PlaneLayout;
@@ -20,10 +18,9 @@ pub(super) struct ReplayOrigin {
     pub(super) origin: Vec2,
 }
 
-/// Where a measure-cache hit lands: the live tree, the subtree's node range in it, and the plane's output columns.
+/// Where a measure-cache hit lands: the subtree's node range in the live tree, and the plane's output columns.
 #[derive(Debug)]
 pub(super) struct RestoreTarget<'a> {
-    pub(super) tree: &'a Tree,
     pub(super) subtree: Range<usize>,
     pub(super) plane: &'a mut PlaneLayout,
 }
@@ -37,7 +34,7 @@ pub(super) struct RestoreTarget<'a> {
 ///    [`MeasureCache`](crate::layout::cache::MeasureCache) hit that skips a measure is invisible to
 ///    them.
 ///
-/// 2. **Retained measure → arrange/record** — `measure.desired`, `measure.floor`, `PlaneLayout::scroll_content` and `grid.track_state`. The cache round-trips the node-indexed ones through [`CachedSubtree`]. `grid.track_state` is per-grid, so a hit must call [`Self::restore_after_cache_hit`] to splat [`CachedSubtree::tracks`] back, or every cell collapses to (0, 0).
+/// 2. **Retained measure → arrange/record** — `measure.desired`, `measure.floor`, `PlaneLayout::scroll_content` and `placing.kept`. The cache round-trips them through [`CachedSubtree`], so a hit must call [`Self::restore_after_cache_hit`] to splat them back.
 ///
 /// 3. **Node-indexed measure memos** — `measure.intrinsics`, `measure.available`, `measure.stable_from`. Nothing truncates them, and [`MeasureCache::capture_tree`](crate::layout::cache::MeasureCache::capture_tree) reads them after arrange, so a hit subtree must splat them back or its snapshot is silently uncacheable.
 ///
@@ -48,7 +45,6 @@ pub(super) struct RestoreTarget<'a> {
 pub struct LayoutScratch {
     /// Test-only observability for this run; see [`LayoutCounters`].
     pub counters: LayoutCounters,
-    pub(super) grid: GridCtx,
     pub measure: MeasureCols,
     /// Each node's slot origin in its parent's inner box; captured beside `rect` so a translated replay rebuilds it with the same adds.
     pub(super) local: Vec<Vec2>,
@@ -69,7 +65,6 @@ impl LayoutScratch {
             counters: _,
             // Decided by `LayoutEngine::run` before the plane loop; resetting here would wipe it.
             cache_rebuild: _,
-            grid,
             measure,
             arrange_src,
             local,
@@ -82,7 +77,6 @@ impl LayoutScratch {
         arrange_src.resize(n, None);
         local.clear();
         local.resize(n, Vec2::ZERO);
-        grid.reset_for(tree);
     }
 
     /// Splat a cache hit's per-subtree columns back into the live pools and point each node's
@@ -94,21 +88,15 @@ impl LayoutScratch {
         cached: &CachedSubtree<'_>,
         target: RestoreTarget<'_>,
     ) {
-        let RestoreTarget {
-            tree,
-            subtree,
-            plane,
-        } = target;
+        let RestoreTarget { subtree, plane } = target;
         // Destructured exhaustively so a new `CachedSubtree` column cannot go unrestored. The `_` binding: `root` describes the snapshot, and the measure-hit site returns it.
         let CachedSubtree {
             root: _,
             rows,
             measure,
             scroll_content,
-            text_spans,
-            tracks,
-            text_shapes,
-            text_shapes_base,
+            text,
+            kept,
         } = cached;
         let MeasureCols {
             desired,
@@ -129,20 +117,11 @@ impl LayoutScratch {
             *src = Some(NonMaxU32::from_idx(row));
         }
         plane.scroll_content[subtree.clone()].copy_from_slice(scroll_content);
-        // Append the snapshot's text-shape range to the live buffer, rebasing its spans by
-        // `dst_start`.
-        let dst_start = plane.text_shapes.len() as u32;
-        plane.text_shapes.extend_from_slice(text_shapes);
-        for (i, snap_span) in text_spans.iter().copied().enumerate() {
-            plane.text_spans[subtree.start + i] = if snap_span.len == 0 {
-                Span::default()
-            } else {
-                Span {
-                    start: dst_start + snap_span.start - *text_shapes_base,
-                    len: snap_span.len,
-                }
-            };
-        }
+        text.append_to(
+            &mut plane.text_shapes,
+            &mut plane.text_spans[subtree.clone()],
+        );
+        self.placing.kept.restore(subtree.clone(), kept);
         // Arrange reads the floor beside `desired`, so restore it on every hit.
         self.measure.floor[subtree.clone()].copy_from_slice(&floor[rows.clone()]);
         if self.cache_rebuild {
@@ -155,11 +134,7 @@ impl LayoutScratch {
         }
         // `PlaneLayout::finish` reads the class of every node, whether this run is captured or not.
         self.measure.available[subtree.clone()].copy_from_slice(&available[rows.clone()]);
-        self.measure.stable_from[subtree.clone()].copy_from_slice(&stable_from[rows]);
-        // Gated on `Tree::subtree_has_grid` so grid-free subtrees pay nothing.
-        if tree.subtree_has_grid(subtree.start) {
-            self.grid.track_state.restore_subtree(tree, subtree, tracks);
-        }
+        self.measure.stable_from[subtree].copy_from_slice(&stable_from[rows]);
     }
 }
 
@@ -169,10 +144,9 @@ pub(crate) mod suite_internals {
     use crate::layout::layout_scratch::LayoutScratch;
 
     impl LayoutScratch {
-        pub const fn scratch_bytes(&self) -> usize {
+        pub fn scratch_bytes(&self) -> usize {
             let Self {
                 counters: _,
-                grid,
                 measure,
                 local,
                 replay_origins,
@@ -180,8 +154,7 @@ pub(crate) mod suite_internals {
                 arrange_src,
                 cache_rebuild: _,
             } = self;
-            grid.scratch_bytes()
-                + measure.scratch_bytes()
+            measure.scratch_bytes()
                 + heap::vec_bytes(local)
                 + heap::vec_bytes(replay_origins)
                 + placing.scratch_bytes()

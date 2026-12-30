@@ -240,6 +240,10 @@ pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str
     engine.run(h.ui().forest(), h.ui().display().logical_rect(), &mut cold);
     for (plane, tree) in h.ui().forest().trees.iter_paint_order() {
         let (warm, cold) = (&h.ui().layout()[plane], &cold[plane]);
+        assert_eq!(
+            warm.nowhere, cold.nowhere,
+            "{label}: {plane:?}: what was put nowhere"
+        );
         for (node, id) in tree.records.widget_id().iter().enumerate() {
             let at = || format!("{label}: {plane:?} node {node} ({id:?})");
             assert_eq!(warm.rect[node], cold.rect[node], "rect of {}", at());

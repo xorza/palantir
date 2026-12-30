@@ -26,8 +26,8 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
+use crate::panels::child_settings::{ChildAt, SettingsTables};
 use crate::panels::layout::Layout;
-use crate::panels::measured_children::ChildSettings;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -48,7 +48,7 @@ use crate::scene::tree::iter::{Child, ChildIter, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::{NodeRecord, NodeRecords};
 use crate::scene::tree::paint_animations::PaintAnimations;
-use crate::scene::tree::placings::{PlacingViewport, Placings};
+use crate::scene::tree::placings::{EntryOf, PlacingViewport, Placings};
 use crate::scene::tree::recording_scratch::{OpenFrame, RecordingScratch};
 #[cfg(debug_assertions)]
 use crate::scene::tree::rollup_inputs::RollupCheck;
@@ -127,7 +127,7 @@ impl Tree {
         shape_idx
     }
 
-    /// Exclusive pre-order end for node `i`, grid flag stripped. This and the next three take
+    /// Exclusive pre-order end for node `i`. This and the next three take
     /// flat indices, not [`NodeId`]s, since callers walk the pre-order array.
     #[inline]
     pub(crate) const fn subtree_end_of(&self, i: usize) -> usize {
@@ -143,11 +143,6 @@ impl Tree {
     pub(crate) fn parent_of(&self, i: usize) -> Option<NodeId> {
         let parent = self.records.parent()[i];
         (parent != NodeId::NONE).then_some(parent)
-    }
-
-    #[inline]
-    pub(crate) const fn subtree_has_grid(&self, i: usize) -> bool {
-        self.records.subtree_end()[i].has_grid()
     }
 
     /// Ready the tree for a record pass: the columns the rollups read are swapped out as the last
@@ -299,8 +294,9 @@ impl Tree {
         &mut self,
         viewport: Option<PlacingViewport>,
         layout: L,
+        list: impl IntoIterator<Item = EntryOf<L>>,
     ) -> PlacingId {
-        self.placings.push(viewport, layout)
+        self.placings.push(viewport, layout, list)
     }
 
     pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
@@ -313,8 +309,6 @@ impl Tree {
         self.grid_defs.push(GridDef {
             rows: Span::try_from(row_start..col_start).unwrap(),
             cols: Span::try_from(col_start..self.grid_tracks.len()).unwrap(),
-            spans_rows: false,
-            spans_cols: false,
         });
         id
     }
@@ -335,7 +329,6 @@ impl Tree {
         let NodeChrome { chrome, ring } = node_chrome;
         // A ring with no chrome rides an empty one.
         let chrome = chrome.or_else(|| (!ring.is_noop()).then_some(&Chrome::NONE));
-        // Overflow is guarded in `SubtreeEnd::new_open` (31-bit arena ceiling).
         let new_id = NodeId(self.records.len() as u32);
 
         let parent_frame = scratch.open_frames.last().copied();
@@ -382,13 +375,6 @@ impl Tree {
         if !cols.bounds.is_default() {
             node_extras.bounds = Some(NonMaxU32::from_idx(self.bounds_table.len()));
             self.bounds_table.push(cols.bounds);
-            // A spanning cell is never the default one, so a node of default bounds skips this.
-            if let Some(def) = parent_frame.and_then(|f| f.grid) {
-                let cell = cols.bounds.grid;
-                let def = &mut self.grid_defs[def.idx()];
-                def.spans_rows |= cell.row_span().get() > 1;
-                def.spans_cols |= cell.col_span().get() > 1;
-            }
         }
         if !cols.panel.is_default() {
             node_extras.panel = Some(NonMaxU32::from_idx(self.panel_table.len()));
@@ -411,12 +397,10 @@ impl Tree {
                 self.chrome_table.push(row);
             }
         }
-        // Stamp the self-Grid bit now so `close_node` skips a `layout[i].meta` read.
-        let init_end = SubtreeEnd::new_open(new_id.0, matches!(mode, LayoutMode::Grid(_)));
         self.records.push(NodeRecord {
             widget_id: cols.widget_id,
             shape_span: Span::new(self.shapes.records.len() as u32, 0),
-            subtree_end: init_end,
+            subtree_end: SubtreeEnd::new_open(new_id.0),
             parent: parent_frame.map_or(NodeId::NONE, |f| f.node),
             layout: cols.layout,
             attrs: cols.attrs,
@@ -431,10 +415,6 @@ impl Tree {
         }
         scratch.open_frames.push(OpenFrame {
             node: new_id,
-            grid: match mode {
-                LayoutMode::Grid(def) => Some(def),
-                _ => None,
-            },
             inherited,
             paint_rows: u32::from(node_extras.chrome.is_some()),
         });
@@ -529,12 +509,19 @@ impl Tree {
             .map_or(&BoundsExtras::DEFAULT, |s| &self.bounds_table[s.idx()])
     }
 
-    /// What `id` was set to, as the layout of its parent reads it.
+    /// Where the layout of its parent finds what `id` was set to in [`Self::settings_tables`].
     #[inline]
-    pub(crate) fn child_settings(&self, id: NodeId) -> ChildSettings<'_> {
-        ChildSettings {
-            core: &self.records.layout()[id.idx()],
-            bounds: self.bounds(id),
+    pub(crate) const fn child_at(&self, id: NodeId) -> ChildAt {
+        ChildAt {
+            node_idx: id.0,
+            bounds_idx: self.records.extras()[id.idx()].bounds,
+        }
+    }
+
+    pub(crate) fn settings_tables(&self) -> SettingsTables<'_> {
+        SettingsTables {
+            layouts: self.records.layout(),
+            bounds: &self.bounds_table,
         }
     }
 

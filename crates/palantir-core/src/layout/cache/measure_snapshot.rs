@@ -19,7 +19,7 @@ pub struct SubtreeDesc {
     pub subtree_hash: ContentHash,
     pub available: Size,
     pub nodes: Span,
-    pub(super) tracks: Span,
+    pub(super) kept: Span,
     pub text_shapes: Span,
 }
 
@@ -55,7 +55,8 @@ impl SubtreeKey {
 #[derive(Debug, Default)]
 pub struct MeasureSnapshot {
     pub nodes: NodeArenas,
-    pub(super) tracks: Vec<f32>,
+    /// The words the panels keep from their measure for their arrange, every node's.
+    pub(super) kept: Vec<u32>,
     pub(super) text_shapes: Vec<ShapedText>,
     pub desc_by_id: WidgetIdMap<u32>,
     pub(super) descs: Vec<SubtreeDesc>,
@@ -78,7 +79,7 @@ impl MeasureSnapshot {
     /// Empty the captured columns, keeping the descriptor map.
     pub(super) fn clear_capture(&mut self) {
         self.nodes.clear();
-        self.tracks.clear();
+        self.kept.clear();
         self.text_shapes.clear();
         self.descs.clear();
         self.desc_widget_ids.clear();

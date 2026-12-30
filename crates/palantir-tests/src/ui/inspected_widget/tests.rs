@@ -1,15 +1,15 @@
 use glam::UVec2;
 use palantir_core::internals::Ui;
 use palantir_core::parts::sense;
-use palantir_core::{Configure, InspectedWidget, Sense, Visibility, WidgetId};
+use palantir_core::{Configure, InspectedWidget, Sense, Track, Visibility, WidgetId};
 use palantir_host::Harness;
-use palantir_widgets::{Button, Panel, Scroll, Text, TextEdit};
+use palantir_widgets::{Button, Grid, Panel, Scroll, Text, TextEdit};
 
 /// A button "Save", a disabled button "Off", a clickable row "Open" holding a nested button
-/// "Inner", hidden, collapsed and unpainted text, a text field "draft", and a button scrolled
-/// out of a 40-unit-tall scroll area. Each is listed once; the row keeps "Open" and leaves
-/// "Inner" to the inner button; only "Off" is disabled; the scrolled-out button is clipped
-/// and keeps its text.
+/// "Inner", hidden, collapsed and unpainted text and one in a grid with no rows, a text field
+/// "draft", and a button scrolled out of a 40-unit-tall scroll area. Each is listed once; the row
+/// keeps "Open" and leaves "Inner" to the inner button; only "Off" is disabled; the scrolled-out
+/// button is clipped and keeps its text.
 #[test]
 fn interactive_widgets_are_listed_with_their_own_text() {
     let save = WidgetId::from_hash("inspect.save");
@@ -38,6 +38,10 @@ fn interactive_widgets_are_listed_with_their_own_text() {
                 Text::new("Collapsed")
                     .visibility(Visibility::Collapsed)
                     .show(ui);
+                let no_rows = Grid::new().auto_id().cols(&[Track::FILL]).rows(&[]);
+                no_rows.show(ui, |ui| {
+                    Text::new("Put nowhere").show(ui);
+                });
             });
             TextEdit::live(ui, edit, &mut draft).show(ui);
             Scroll::vertical()

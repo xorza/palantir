@@ -8,7 +8,8 @@ use palantir_core::{Chrome, Configure, InnerResponse, Recording, Track};
 
 /// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing
 /// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children placed by `(row, col)`
-/// with optional spans. The layout driver documents the solver and its non-goals.
+/// with optional spans. A `Hug` track gives way toward its content's least before a `Fill` one goes
+/// below its own, and a `Fill` track shares by weight what the others leave.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Grid<'a> {

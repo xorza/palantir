@@ -2,6 +2,7 @@
 //! configures, reads its last-frame state through, and records. Identity resolves
 //! on first contact with [`Ui`](crate::Ui) and stays put unless an identity setter replaces it.
 
+use bytemuck::NoUninit;
 use std::panic::Location;
 
 use glam::{BVec2, Vec2};
@@ -178,24 +179,27 @@ impl Widget {
     ///
     /// Each child is arranged in the rect the layout gives it, whatever its own size says;
     /// [`PlacedChildren::fit`] answers the one its settings ask for. One given no
-    /// rect keeps its id and its state at no size, and takes no press, so a child that comes and
-    /// goes records in every frame.
+    /// rect is gone with all in it, as a collapsed one, and keeps its id and its state, so a child
+    /// that comes and goes records in every frame.
     ///
     /// [`PlacedChildren::fit`]: crate::widget::PlacedChildren::fit
     ///
     /// ```
-    /// # use bytemuck::{Pod, Zeroable};
+    /// # use bytemuck::NoUninit;
     /// # use palantir_core::{Configure, Rect, SizeSpec, WidgetId};
-    /// # use palantir_core::widget::{Layout, PlacedChildren, Recorder, Widget};
+    /// # use palantir_core::widget::{Layout, PlaceCtx, Recorder, Widget};
     /// #[repr(C)]
-    /// #[derive(Clone, Copy, Pod, Zeroable)]
+    /// #[derive(Clone, Copy, NoUninit)]
     /// struct LeadingShare(f32);
     ///
     /// /// The one child over the leading share of the widget.
     /// impl Layout for LeadingShare {
+    ///     type List = ();
+    ///     type Kept = ();
     ///     type Work = ();
     ///
-    ///     fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    ///     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+    ///         let children = ctx.children;
     ///         let size = children.size;
     ///         children.place(0, Rect::new(0.0, 0.0, size.w * self.0, size.h));
     ///     }
@@ -567,13 +571,31 @@ impl Widget {
     /// whose size is negative past what a negative margin of the child takes off it, and as
     /// [`Layout::measure`] says.
     #[track_caller]
-    pub fn place_by<L: Layout>(
+    pub fn place_by<L: Layout<List = ()>>(
         &mut self,
         ui: &mut Recorder,
         viewport: Option<WidgetId>,
         layout: L,
     ) {
-        let id = ui.push_placing(viewport, layout);
+        let id = ui.push_placing(viewport, layout, []);
+        self.node.set_mode(LayoutMode::Placed(id));
+    }
+
+    /// [`Self::place_by`] for a `layout` that reads a [`Layout::List`]: the entries of `list`, in
+    /// their order, copied, so that the caller keeps no list for it.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::place_by`] does.
+    #[track_caller]
+    pub fn place_by_list<L: Layout<List = [T]>, T: NoUninit>(
+        &mut self,
+        ui: &mut Recorder,
+        viewport: Option<WidgetId>,
+        layout: L,
+        list: impl IntoIterator<Item = T>,
+    ) {
+        let id = ui.push_placing(viewport, layout, list);
         self.node.set_mode(LayoutMode::Placed(id));
     }
 }

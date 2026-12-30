@@ -75,7 +75,15 @@ impl GridCell {
     /// This cell held inside `rows` × `cols` tracks: the row and column at most the last track,
     /// each span at most the tracks left. Coerced, not checked, as the track lists change at run
     /// time.
+    #[inline]
     pub(crate) fn clamped_to(self, rows: NonZeroU16, cols: NonZeroU16) -> Self {
+        // Nearly every cell, so the rest of the work is for one that is not.
+        let inside = |at: u16, span: NonZeroU16, tracks: NonZeroU16| {
+            u32::from(at) + u32::from(span.get()) <= u32::from(tracks.get())
+        };
+        if inside(self.row, self.row_span, rows) && inside(self.col, self.col_span, cols) {
+            return self;
+        }
         // An index at most the last track leaves at least that track.
         let left = |tracks: NonZeroU16, at: u16| {
             NonZeroU16::new(tracks.get() - at).expect("the last track is left")
@@ -133,5 +141,29 @@ mod tests {
             GridCell::along(Axis::X, 2).track_span(Axis::X),
             GridCell::at(0, 2).track_span(Axis::X),
         );
+    }
+
+    /// Of 3 rows and 4 columns, on each axis: a cell that ends with the last track is kept, one
+    /// that runs past it is cut there, and one that starts past it stands in the last alone. The
+    /// most a cell can ask for wraps nowhere.
+    #[test]
+    fn a_cell_is_held_inside_the_tracks() {
+        let count = |tracks: u16| NonZeroU16::new(tracks).unwrap();
+        let cell =
+            |row, col, rows, cols| GridCell::at(row, col).with_span(count(rows), count(cols));
+        for (asked, held) in [
+            (cell(0, 0, 1, 1), cell(0, 0, 1, 1)),
+            (cell(1, 1, 2, 3), cell(1, 1, 2, 3)),
+            (cell(1, 1, 3, 3), cell(1, 1, 2, 3)),
+            (cell(1, 1, 2, 4), cell(1, 1, 2, 3)),
+            (cell(3, 0, 1, 1), cell(2, 0, 1, 1)),
+            (cell(0, 4, 1, 2), cell(0, 3, 1, 1)),
+            (
+                cell(u16::MAX, u16::MAX, u16::MAX, u16::MAX),
+                cell(2, 3, 1, 1),
+            ),
+        ] {
+            assert_eq!(asked.clamped_to(count(3), count(4)), held, "{asked:?}");
+        }
     }
 }

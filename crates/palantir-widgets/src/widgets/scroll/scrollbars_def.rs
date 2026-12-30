@@ -1,18 +1,18 @@
 //! The layout of a scroll's bars, and the thumb arithmetic it shares with the pointer mapping.
 
-use bytemuck::{Pod, Zeroable};
+use bytemuck::NoUninit;
 use glam::Vec2;
 
 use crate::widgets::axis;
 use crate::widgets::domain;
 use crate::widgets::scroll::pan_axes::PanAxes;
-use palantir_core::widget::{Layout, PlacedChildren};
+use palantir_core::widget::{Layout, PlaceCtx};
 use palantir_core::{Axis, Rect, Size, Spacing};
 
 /// What the bars of a scroll are placed from, beside the size of the scroll and the extent of its
 /// content, which layout knows after the record; [`Self::thumb`] maps drags and clicks too.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, NoUninit)]
 pub(crate) struct ScrollbarsDef {
     pub(crate) offset: Vec2,
     pub(crate) zoom: f32,
@@ -259,9 +259,12 @@ impl ScrollbarsDef {
 /// extent is a share of the content, unknown while the scroll records. Each stands in the strip at
 /// the far edge that `BarMode::gutter` set aside.
 impl Layout for ScrollbarsDef {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
         let size = children.size;
         let content = children.content.expect("the bars name their viewport");
         for (axis, track) in [(Axis::Y, 0), (Axis::X, 2)] {

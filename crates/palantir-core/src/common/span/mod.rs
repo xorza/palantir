@@ -6,8 +6,8 @@ use std::ops::Range;
 
 pub(crate) mod error;
 
-/// `(start, len)` index range over a flat arena, 8 bytes because measure-cache snapshots and grid
-/// hug slots store many. Public as the cursor in [`ImePreedit`](crate::ImePreedit).
+/// `(start, len)` index range over a flat arena, 8 bytes because measure-cache snapshots store
+/// many. Public as the cursor in [`ImePreedit`](crate::ImePreedit).
 ///
 /// Plain data: [`Span::new`] checks nothing. `TryFrom` takes a `Range<u32>` or a `Range<usize>`,
 /// and [`Span::range`] gives the `Range<usize>` that slices.
@@ -25,6 +25,17 @@ impl Span {
     #[inline]
     pub const fn new(start: u32, len: u32) -> Self {
         Self { start, len }
+    }
+
+    /// This run of an arena whose entries from `from` on are copied to `to`; an empty one stays the
+    /// default.
+    #[inline]
+    pub(crate) const fn moved(self, from: u32, to: u32) -> Self {
+        if self.len == 0 {
+            Self::new(0, 0)
+        } else {
+            Self::new(self.start - from + to, self.len)
+        }
     }
 
     /// `start..start + len`, to slice the arena or text it indexes.

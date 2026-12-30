@@ -28,7 +28,7 @@ pub struct MeasureCols {
     /// it when its slot is smaller than `desired`.
     pub(super) floor: Vec<Size>,
     /// Each node's [`NodeMeasure::stable_from`].
-    pub(super) stable_from: Vec<Size>,
+    pub(crate) stable_from: Vec<Size>,
     pub intrinsics: Vec<IntrinsicSizes>,
     /// The offer each node was measured at; [`UNMEASURED`] where no measure reached it.
     pub available: Vec<Size>,

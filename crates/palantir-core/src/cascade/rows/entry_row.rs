@@ -20,6 +20,6 @@ pub struct EntryRow {
     /// Effective disabled (self or any ancestor). `Response::settle_disabled` empties a disabled
     /// widget's response.
     pub disabled: bool,
-    /// Hidden or collapsed, itself or by any ancestor.
+    /// Hidden, collapsed or put nowhere by its panel, itself or by any ancestor.
     pub invisible: bool,
 }

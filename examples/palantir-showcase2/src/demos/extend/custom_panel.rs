@@ -1,7 +1,9 @@
 //! Custom panel: a waterfall of notes, laid out by the trait palantir's own stacks use.
 
-use bytemuck::{Pod, Zeroable};
-use palantir::widget::{Layout, Measured, MeasuredChildren, PlacedChildren, Room, Widget};
+use bytemuck::NoUninit;
+use palantir::widget::{
+    Layout, MeasureCtx, Measured, MeasuredChildren, PlaceCtx, PlacedChildren, Room, Widget,
+};
 use palantir::{
     Axis, Chrome, Configure, Panel, Rect, Size, SizeSpec, Sizing, Text, TextWrap, WidgetId,
 };
@@ -16,7 +18,7 @@ use crate::stage::{self, Demo, Preset};
 
 /// Columns of one width; each child goes under the column that ends first.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 struct Waterfall {
     columns: i32,
     gap: f32,
@@ -53,10 +55,17 @@ impl Waterfall {
 }
 
 impl Layout for Waterfall {
+    type List = ();
+    type Kept = ();
     /// How far down each column ends.
     type Work = Vec<f32>;
 
-    fn measure(&self, ends: &mut Vec<f32>, children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            work: ends,
+            children,
+            ..
+        } = ctx;
         self.restart(ends);
         let column = self.column_width(children.offer(Axis::X));
         let (mut widest, mut height) = (0.0_f32, 0.0_f32);
@@ -70,7 +79,12 @@ impl Layout for Waterfall {
         Size::new(widest * self.columns as f32 + self.gaps(), height).into()
     }
 
-    fn place(&self, ends: &mut Vec<f32>, children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            work: ends,
+            children,
+            ..
+        } = ctx;
         self.restart(ends);
         let width = self.column_width(children.size.w);
         for idx in 0..children.count() {

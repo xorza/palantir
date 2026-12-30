@@ -1,13 +1,10 @@
 //! [`PlacedChildren`]: what a layout that places the children of a widget reads and answers.
 
-use crate::common::non_max::NonMaxU32;
-use crate::panels::measured_children::ChildSettings;
+use crate::panels::child_settings::{ChildAt, ChildSettings, SettingsTables};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::Align;
-use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::layout_child::LayoutChild;
-use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::placed_child::PlacedChild;
 use glam::BVec2;
@@ -24,10 +21,8 @@ pub struct PlacedChildren<'a> {
     /// where it named none.
     pub content: Option<Size>,
     /// One for each child.
-    pub(crate) rows: &'a mut [PlacedRow],
-    /// What the nodes of the tree were set to, which the rows point into.
-    pub(crate) layouts: &'a [LayoutCore],
-    pub(crate) bounds: &'a [BoundsExtras],
+    pub(crate) child_rows: &'a mut [PlacedRow],
+    pub(crate) tables: SettingsTables<'a>,
     pub(crate) child_align: Align,
     /// The axes on which nothing gives way.
     pub(crate) rigid: BVec2,
@@ -36,19 +31,17 @@ pub struct PlacedChildren<'a> {
 /// A child as it is placed.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PlacedRow {
-    /// Its place among the nodes of the tree.
-    pub(crate) node_idx: u32,
-    /// Its place among the bounds; `None` where it has the default ones.
-    pub(crate) bounds_idx: Option<NonMaxU32>,
+    pub(crate) child_at: ChildAt,
     pub(crate) measured: Measured,
-    pub(crate) rect: Rect,
+    /// `None` until the layout puts it.
+    pub(crate) rect: Option<Rect>,
 }
 
 impl PlacedChildren<'_> {
     /// How many children there are to place.
     #[inline]
     pub const fn count(&self) -> usize {
-        self.rows.len()
+        self.child_rows.len()
     }
 
     /// What child `idx` was set to.
@@ -71,7 +64,7 @@ impl PlacedChildren<'_> {
     #[inline]
     #[track_caller]
     pub const fn measured(&self, idx: usize) -> Measured {
-        self.rows[idx].measured
+        self.child_rows[idx].measured
     }
 
     /// Where child `idx` stands in `slot`, as palantir's own panels put one: a
@@ -98,7 +91,9 @@ impl PlacedChildren<'_> {
     }
 
     /// Puts child `idx` at `rect`: its box, margin included, from the widget's corner inside the
-    /// padding. A child put nowhere takes no room there.
+    /// padding. A child put nowhere is gone with all in it, as one that is
+    /// [`Visibility::Collapsed`](crate::Visibility::Collapsed): it has no size, paints nothing and
+    /// takes no input.
     ///
     /// # Panics
     ///
@@ -107,18 +102,12 @@ impl PlacedChildren<'_> {
     #[inline]
     #[track_caller]
     pub const fn place(&mut self, idx: usize, rect: Rect) {
-        self.rows[idx].rect = rect;
+        self.child_rows[idx].rect = Some(rect);
     }
 
     #[inline]
     #[track_caller]
     fn settings(&self, idx: usize) -> ChildSettings<'_> {
-        let row = &self.rows[idx];
-        ChildSettings {
-            core: &self.layouts[row.node_idx as usize],
-            bounds: row
-                .bounds_idx
-                .map_or(&BoundsExtras::DEFAULT, |at| &self.bounds[at.idx()]),
-        }
+        self.tables.settings(self.child_rows[idx].child_at)
     }
 }

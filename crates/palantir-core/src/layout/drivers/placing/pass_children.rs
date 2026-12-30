@@ -1,8 +1,7 @@
 //! [`PassChildren`]: the children of a placed widget as the measure pass measures them.
 
-use crate::layout::drivers::placing::placing_scratch::ChildRun;
 use crate::layout::pass::LayoutPass;
-use crate::panels::measured_children::{ChildSettings, MeasureChild};
+use crate::panels::measured_children::MeasureChild;
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
@@ -16,35 +15,28 @@ use crate::scene::tree::node_id::NodeId;
 #[derive(Debug)]
 pub(super) struct PassChildren<'p, 'a> {
     pub(super) pass: &'p mut LayoutPass<'a>,
-    pub(super) run: ChildRun,
+    /// The widget itself.
+    pub(super) parent: NodeId,
     pub(super) offer: Size,
     /// Per axis the least offer from which the answers so far hold; see [`offer`].
     pub(super) stable_from: Size,
 }
 
 impl PassChildren<'_, '_> {
-    fn node(&self, idx: usize) -> NodeId {
-        self.pass.placing().child(self.run, idx)
-    }
-
     const fn hold_from(&mut self, axis: Axis, from: f32) {
         self.stable_from = self.stable_from.max(axis.compose_size(from, 0.0));
     }
 }
 
 impl MeasureChild for PassChildren<'_, '_> {
-    fn settings(&self, idx: usize) -> ChildSettings<'_> {
-        self.pass.tree().child_settings(self.node(idx))
-    }
-
-    fn min_content(&mut self, idx: usize, axis: Axis) -> f32 {
+    fn min_content(&mut self, node_idx: u32, axis: Axis) -> f32 {
         self.pass
-            .intrinsic(self.node(idx), axis, LenReq::MinContent)
+            .intrinsic(NodeId(node_idx), axis, LenReq::MinContent)
     }
 
-    fn max_content(&mut self, idx: usize, axis: Axis) -> f32 {
+    fn max_content(&mut self, node_idx: u32, axis: Axis) -> f32 {
         // Both, as a layout that shares its room asks for the least next.
-        self.pass.intrinsic_range(self.node(idx), axis).max
+        self.pass.intrinsic_range(NodeId(node_idx), axis).max
     }
 
     fn fits(&mut self, axis: Axis, need: f32) -> bool {
@@ -58,8 +50,8 @@ impl MeasureChild for PassChildren<'_, '_> {
         axis.main(self.offer)
     }
 
-    fn measure(&mut self, idx: usize, w: Room, h: Room) -> Option<Measured> {
-        let node = self.pass.placing_mut().take(self.run, idx)?;
+    fn measure(&mut self, node_idx: u32, w: Room, h: Room) -> Measured {
+        let node = NodeId(node_idx);
         let least = self.pass.tree().records.layout()[node.idx()].least_offer();
         let offer = self.offer;
         let room = Size::new(w.within(offer.w, least.w), h.within(offer.h, least.h));
@@ -69,7 +61,12 @@ impl MeasureChild for PassChildren<'_, '_> {
             w.holds_from(from.w, offer.w, least.w),
             h.holds_from(from.h, offer.h, least.h),
         ));
-        Some(answer.measured())
+        answer.measured()
+    }
+
+    fn keep(&mut self, words: &[u32]) {
+        let kept = &mut self.pass.placing_mut().kept;
+        kept.push(self.parent, words.iter().copied());
     }
 
     fn works(&mut self) -> &mut WorkPool {

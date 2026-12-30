@@ -152,7 +152,7 @@ impl Demo for CustomWidget {
                 let text = Shape::text(label, k.t.title().font());
                 ui.add_shape(text.align(Align::CENTER), k.t.ink);
             });
-            // The same as a type of its own, which chains every shared setter: `stepper.rs`.
+            // The same as a type of its own, which chains the setters of `Configure`: `stepper.rs`.
             let stepper = Stepper::new(self.value).range(0, 100).step(self.step);
             stepper.show(ui).on_event(ui, Self::turn);
         });

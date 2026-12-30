@@ -94,11 +94,11 @@ and so do the submodules of `primitives`:
   of them to it (`internals::boundary`). What one of them needs is a public call that serves
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
-- **The stacks, wrap stacks, layers and canvas stand on the public `Layout`**, the trait an app's
-  own panel implements, though they live in core; tests hold them to it. What one of them needs is a
-  public call, as for the widgets. The module doc of `panels` holds the decisions, and why the grid
-  and the scroll are no layouts. Refused: a crate for them, which would turn up to 600 items `pub`
-  for an order the tests hold already.
+- **The stacks, wrap stacks, layers, canvas and grid stand on the public `Layout`**, the trait an
+  app's own panel implements, though they live in core; tests hold them to it. What one of them needs
+  is a public call, as for the widgets. The module doc of `panels` holds the decisions, and why the
+  scroll is no layout. Refused: a crate for them, which would turn up to 600 items `pub` for an
+  order the tests hold already.
 - **What palantir's crates share is under `parts`**, a module of core and of render that the facade
   does not re-export, so what an app cannot name it cannot call, which the compiler checks: Rust has
   no visibility between `pub(crate)` and `pub`

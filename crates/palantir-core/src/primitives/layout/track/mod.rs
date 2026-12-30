@@ -13,7 +13,8 @@ use std::hash::{self, Hash as _};
 /// tracks' floors, as a [`Self::HUG`] track gives way toward its content floor. As CSS's
 /// `flex: 0 1 <width>` beside a `min-width`
 /// (<https://developer.mozilla.org/en-US/docs/Web/CSS/flex-shrink>).
-#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 #[must_use]
 pub struct Track {
     sizing: Sizing,

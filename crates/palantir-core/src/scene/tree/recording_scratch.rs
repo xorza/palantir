@@ -1,7 +1,6 @@
 //! Per-plane recording-only state, kept off [`Tree`](crate::scene::tree::Tree) so downstream
 //! passes holding `&Tree` cannot reach it. Cleared by `Forest::pre_record`.
 
-use crate::primitives::layout::layout_mode::GridDefId;
 use crate::primitives::layout::placement::Placement;
 use crate::scene::layer::Layer;
 use crate::scene::node::inherited::Inherited;
@@ -11,8 +10,6 @@ use crate::scene::tree::node_id::NodeId;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OpenFrame {
     pub(crate) node: NodeId,
-    /// The node's grid, when it is one, which its children's cells mark as spanning.
-    pub(crate) grid: Option<GridDefId>,
     pub(crate) inherited: Inherited,
     /// Paint-arena rows this node's span holds so far: the chrome row (seeded to 1 at open) plus
     /// one per direct shape or child, mirroring `cascade::compute_paint_rect`, so an animated

@@ -1,8 +1,8 @@
 //! [`Canvas`]: how a [`Widget::canvas`](crate::widget::Widget::canvas) puts its children.
 
 use crate::panels::layout::Layout;
-use crate::panels::measured_children::MeasuredChildren;
-use crate::panels::placed_children::PlacedChildren;
+use crate::panels::measure_ctx::MeasureCtx;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
@@ -10,8 +10,8 @@ use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::room::Room;
 use crate::primitives::layout::sizing::SizeSpec;
-use bytemuck::{Pod, Zeroable};
-use glam::{BVec2, UVec2};
+use bytemuck::NoUninit;
+use glam::BVec2;
 
 /// Each child at the position it was set to, whatever its `align`, in the room past it.
 ///
@@ -25,30 +25,26 @@ use glam::{BVec2, UVec2};
 /// CSS scroll containers and WPF's: a floor would rise through every `Fill` parent and push a
 /// window's layout past the window.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 pub(crate) struct Canvas {
-    /// 1 for an axis that hugs, as no `bool` is `Pod`.
-    hugs: UVec2,
+    size: SizeSpec,
 }
 
 impl Canvas {
     /// The layout of a canvas sized by `size`.
-    pub(crate) fn new(size: SizeSpec) -> Self {
-        Self {
-            hugs: size.hug_mask().into(),
-        }
-    }
-
-    fn hugs(self) -> BVec2 {
-        self.hugs.cmpne(UVec2::ZERO)
+    pub(crate) const fn new(size: SizeSpec) -> Self {
+        Self { size }
     }
 }
 
 impl Layout for Canvas {
+    type List = ();
+    type Kept = ();
     type Work = ();
 
-    fn measure(&self, (): &mut (), children: &mut MeasuredChildren<'_>) -> Measured {
-        let hugs = self.hugs();
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
+        let hugs = self.size.hug_mask();
         let mut all = Measured::ZERO;
         for idx in 0..children.count() {
             let pos = children.child(idx).pos;
@@ -70,13 +66,9 @@ impl Layout for Canvas {
         }
     }
 
-    fn content_size(
-        &self,
-        children: &mut MeasuredChildren<'_>,
-        axis: Axis,
-        req: LenReq,
-    ) -> Option<f32> {
-        let hugs = self.hugs().test(usize::from(axis.bit()));
+    fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
+        let children = ctx.children;
+        let hugs = axis.main_sizing(self.size).is_hug();
         if !hugs && req == LenReq::MinContent {
             return Some(0.0);
         }
@@ -96,8 +88,9 @@ impl Layout for Canvas {
         Some(size)
     }
 
-    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
-        let hugs = self.hugs();
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
+        let hugs = self.size.hug_mask();
         let Size { w, h } = children.size;
         for idx in 0..children.count() {
             let child = children.child(idx);

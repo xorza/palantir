@@ -44,11 +44,3 @@ pub(crate) struct ContentMeasure {
     pub(super) floor: Size,
     pub(super) stable_from: Size,
 }
-
-impl ContentMeasure {
-    pub(super) const ZERO: Self = Self {
-        size: Size::ZERO,
-        floor: Size::ZERO,
-        stable_from: Size::ZERO,
-    };
-}

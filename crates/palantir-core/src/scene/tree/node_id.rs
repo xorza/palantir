@@ -7,8 +7,8 @@
 pub struct NodeId(pub u32);
 
 impl NodeId {
-    /// "No node" in the `parent` column, where a root has none; out of arena range, as
-    /// `SubtreeEnd` caps the arena at 31 bits.
+    /// "No node" in the `parent` column, where a root has none; out of arena range, as the end of
+    /// its subtree would be past `u32`.
     pub(super) const NONE: Self = Self(u32::MAX);
 
     #[inline]

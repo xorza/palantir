@@ -1,7 +1,6 @@
 use crate::panels::hug_item::HugItem;
-use crate::primitives::layout::offer;
 
-/// `(label, (lo, hi) items, budget, shares, stable_from)`.
+/// `(label, (lo, hi) items, budget, shares, wants)`.
 type Case = (
     &'static str,
     &'static [(f32, f32)],
@@ -10,31 +9,30 @@ type Case = (
     f32,
 );
 
-/// Each branch of the share, with exact shares: rigid 30 + 400 in 100 gives 30/70; 100 + 300 in 200 with floors 0 and 100 splits 100 of slack as 100/3 and 200/3; floors 60 + 60 in 100 overflow; 50 + 50 get their wants in 100 or unbounded; nothing wanted holds anywhere.
+/// Each branch of the share, with exact shares: rigid 30 + 400 in 100 gives 30/70; 100 + 300 in 200 with floors 0 and 100 splits 100 of slack as 100/3 and 200/3; floors 60 + 60 in 100 overflow; 50 + 50 get their wants in 100 or unbounded; nothing wanted takes nothing.
 #[test]
 fn hug_items_give_way_in_proportion_to_their_range() {
-    const AT: f32 = offer::AT_OFFER_ONLY;
     let cases: &[Case] = &[
         (
             "rigid beside a scroll",
             &[(30.0, 30.0), (0.0, 400.0)],
             100.0,
             &[30.0, 70.0],
-            AT,
+            430.0,
         ),
         (
             "slack by range",
             &[(0.0, 100.0), (100.0, 300.0)],
             200.0,
             &[100.0 / 3.0, 100.0 + 200.0 / 3.0],
-            AT,
+            400.0,
         ),
         (
             "floors overflow",
             &[(60.0, 80.0), (60.0, 90.0)],
             100.0,
             &[60.0, 60.0],
-            AT,
+            170.0,
         ),
         (
             "all fit",
@@ -52,13 +50,14 @@ fn hug_items_give_way_in_proportion_to_their_range() {
         ),
         ("nothing wanted", &[(0.0, 0.0)], 0.0, &[0.0], 0.0),
     ];
-    for &(label, items, budget, shares, stable_from) in cases {
+    for &(label, items, budget, shares, wants) in cases {
         let mut pool: Vec<HugItem<usize>> = items
             .iter()
             .enumerate()
             .map(|(idx, &(lo, hi))| HugItem::new(idx, lo, hi))
             .collect();
-        assert_eq!(HugItem::share(&mut pool, budget), stable_from, "{label}");
+        assert_eq!(HugItem::wants(&pool), wants, "{label}");
+        HugItem::share(&mut pool, budget);
         let got: Vec<f32> = pool.iter().map(|item| item.size).collect();
         assert_eq!(got, shares, "{label}");
     }

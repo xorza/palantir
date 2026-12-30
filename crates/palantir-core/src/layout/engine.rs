@@ -155,7 +155,7 @@ impl LayoutEngine {
                         measure: &self.scratch.measure,
                         layout: plane_out,
                         local: &self.scratch.local,
-                        grid_track_state: &self.scratch.grid.track_state,
+                        kept: &self.scratch.placing.kept,
                     },
                 );
             }
@@ -166,7 +166,7 @@ impl LayoutEngine {
             for idx in tree.container_text.ones() {
                 let layout = layouts[idx];
                 let node = NodeId(idx as u32);
-                if pass.replay_container_text(node) {
+                if pass.is_nowhere(node) || pass.replay_container_text(node) {
                     continue;
                 }
                 // The inner box `arrange` places children in.
@@ -235,7 +235,7 @@ pub(crate) mod suite_internals {
             *IntrinsicPass::new(self, input).query(node, query)
         }
 
-        pub const fn scratch_bytes(&self) -> usize {
+        pub fn scratch_bytes(&self) -> usize {
             self.scratch.scratch_bytes()
         }
 

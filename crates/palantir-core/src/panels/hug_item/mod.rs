@@ -1,7 +1,5 @@
 //! The one `Sizing::HUG` sharer: when content-sized siblings want more than the container has, each gives way from what it wants toward its floor, in proportion to how far it can give. Shared by the stack's non-Fill children and the grid's Hug tracks. A rigid item (floor = extent) keeps its size and overflows.
 
-use crate::primitives::layout::offer;
-
 /// One participant in a Hug share. `key` is the caller's handle (child `NodeId` or track index), carried through untouched.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct HugItem<K> {
@@ -28,19 +26,20 @@ impl<K> HugItem<K> {
         }
     }
 
+    /// What `items` want together, the least budget in which none gives way.
+    pub(crate) fn wants(items: &[Self]) -> f32 {
+        items.iter().map(|item| item.hi).sum()
+    }
+
     /// Share `budget` across `items`, writing each extent into its [`Self::size`]: all at what they want when that fits or the budget is unbounded; all at their floor when floors don't fit; otherwise floor plus slack in proportion to `hi - lo`.
-    ///
-    /// Returns the least finite budget from which the shares hold: all the items want, or
-    /// [`offer::AT_OFFER_ONLY`] once one gives way.
-    pub(crate) fn share(items: &mut [Self], budget: f32) -> f32 {
-        let (lo_sum, hi_sum) = items.iter().fold((0.0_f32, 0.0_f32), |(lo, hi), item| {
-            (lo + item.lo, hi + item.hi)
-        });
-        if budget.is_infinite() || hi_sum <= budget {
+    pub(crate) fn share(items: &mut [Self], budget: f32) {
+        let lo_sum: f32 = items.iter().map(|item| item.lo).sum();
+        let hi_sum = Self::wants(items);
+        if hi_sum <= budget {
             for item in items.iter_mut() {
                 item.size = item.hi;
             }
-            return hi_sum;
+            return;
         }
         let slack = budget - lo_sum;
         let range = hi_sum - lo_sum;
@@ -51,7 +50,6 @@ impl<K> HugItem<K> {
                 (item.lo + slack * (item.hi - item.lo) / range).min(item.hi)
             };
         }
-        offer::AT_OFFER_ONLY
     }
 }
 

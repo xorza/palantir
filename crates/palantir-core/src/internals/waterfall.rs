@@ -1,17 +1,17 @@
 //! [`Waterfall`]: the panel of an app's own that tests lay out and a bench times.
 
 use crate::panels::layout::Layout;
-use crate::panels::measured_children::MeasuredChildren;
-use crate::panels::placed_children::PlacedChildren;
+use crate::panels::measure_ctx::MeasureCtx;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::measured::Measured;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::NoUninit;
 
 /// Equal columns with `gap` around each; a child goes under the column that ends first.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, NoUninit)]
 pub struct Waterfall {
     pub columns: u32,
     pub gap: f32,
@@ -41,9 +41,16 @@ impl Waterfall {
 }
 
 impl Layout for Waterfall {
+    type List = ();
+    type Kept = ();
     type Work = Vec<f32>;
 
-    fn measure(&self, ends: &mut Vec<f32>, children: &mut MeasuredChildren<'_>) -> Measured {
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let MeasureCtx {
+            work: ends,
+            children,
+            ..
+        } = ctx;
         ends.clear();
         ends.resize(self.columns as usize, 0.0);
         let column = self.column(children.offer(Axis::X));
@@ -57,7 +64,12 @@ impl Layout for Waterfall {
         Size::new(widest * self.columns as f32 + self.gaps(), bottom).into()
     }
 
-    fn place(&self, ends: &mut Vec<f32>, children: &mut PlacedChildren<'_>) {
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let PlaceCtx {
+            work: ends,
+            children,
+            ..
+        } = ctx;
         ends.clear();
         ends.resize(self.columns as usize, 0.0);
         let column = self.column(children.size.w);

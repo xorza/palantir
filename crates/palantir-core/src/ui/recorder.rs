@@ -42,6 +42,7 @@ use crate::scene::node::Node;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::seen_ids::ResolvedId;
 use crate::scene::tree::NodeChrome;
+use crate::scene::tree::placings::EntryOf;
 use crate::shape::PaintedBy;
 use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
@@ -324,8 +325,9 @@ impl Recorder {
         &mut self,
         viewport: Option<WidgetId>,
         layout: L,
+        list: impl IntoIterator<Item = EntryOf<L>>,
     ) -> PlacingId {
-        self.parts.forest.push_placing(viewport, layout)
+        self.parts.forest.push_placing(viewport, layout, list)
     }
 
     /// The [`Response`] of the widget `id`, wherever it is recorded. `rect` and `disabled` are the

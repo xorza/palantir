@@ -1,24 +1,24 @@
 //! [`PanAxes`]: which axes a scroll pans.
 
-use bytemuck::{Pod, Zeroable};
+use bytemuck::NoUninit;
 
 use palantir_core::Axis;
 
-/// Which axes a scroll pans, in the bytes the bars are placed by.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
-pub(crate) struct PanAxes(u32);
+/// Which axes a scroll pans. As wide as a float, so the bars' layout that holds it has no padding.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, NoUninit)]
+pub(crate) enum PanAxes {
+    Horizontal,
+    Vertical,
+    Both,
+}
 
 impl PanAxes {
-    pub(crate) const HORIZONTAL: Self = Self(0b01);
-    pub(crate) const VERTICAL: Self = Self(0b10);
-    pub(crate) const BOTH: Self = Self(0b11);
-
     pub(crate) const fn pans(self, axis: Axis) -> bool {
-        let bit = match axis {
-            Axis::X => Self::HORIZONTAL.0,
-            Axis::Y => Self::VERTICAL.0,
-        };
-        self.0 & bit != 0
+        match self {
+            Self::Horizontal => matches!(axis, Axis::X),
+            Self::Vertical => matches!(axis, Axis::Y),
+            Self::Both => true,
+        }
     }
 }

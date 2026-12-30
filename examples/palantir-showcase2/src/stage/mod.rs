@@ -293,22 +293,62 @@ pub(crate) mod test_internals {
         demo(shell, preset.set);
     }
 
+    /// Whether the page `source` names the last part of `api` in its code. Its imports and its list
+    /// of APIs are none, as `api!` takes both.
+    fn uses(source: &str, api: &str) -> bool {
+        let name = api.rsplit("::").next().expect("a split has a part");
+        let mut skipped_to = None;
+        for line in source.lines().map(str::trim) {
+            if skipped_to.is_none() {
+                if line.starts_with("use ") {
+                    skipped_to = Some(";");
+                } else if line.starts_with("apis: &[") {
+                    skipped_to = Some("],");
+                } else if line.contains(name) {
+                    return true;
+                }
+            }
+            if skipped_to.is_some_and(|end| line.ends_with(end)) {
+                skipped_to = None;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn an_import_or_the_list_is_no_use_of_an_api() {
+        let page = "use palantir::{\n    Button, Modal,\n};\nuse palantir::Theme;\n\
+                    Feature {\n    apis: &[\n        api!(type Modal),\n\
+                    \x20       api!(Button::label as fn(Button, [f32; 9]) -> Button),\n    ],\n}\n\
+                    Feature {\n    apis: &[api!(type Theme)],\n}\n\
+                    Button::new().show(ui);\n";
+        for (api, used) in [
+            ("Button", true),
+            ("Button::new", true),
+            ("Button::label", false),
+            ("Modal", false),
+            ("Theme", false),
+        ] {
+            assert_eq!(uses(page, api), used, "{api}");
+        }
+    }
+
     /// The code uses each API the entry lists, and in every preset it names every knob drawn.
     fn check<D: Demo>(page: Page) {
         let label = D::ENTRY.label;
         let PageKind::Feature(feature) = D::ENTRY.kind else {
             panic!("{label} is no feature");
         };
-        for &api in feature.apis {
-            let name = api.rsplit("::").next().expect("a split has a part");
-            // Outside `api!`'s own spelling of it.
-            let used = D::ENTRY
-                .source
-                .text
-                .lines()
-                .any(|line| line.contains(name) && !line.contains("api!("));
-            assert!(used, "{label} lists {api} and never uses it");
-        }
+        let unused: Vec<&str> = feature
+            .apis
+            .iter()
+            .copied()
+            .filter(|api| !uses(D::ENTRY.source.text, api))
+            .collect();
+        assert!(
+            unused.is_empty(),
+            "{label} lists {unused:?} and never uses them"
+        );
         // The window's least size.
         let mut h = Harness::builder(UVec2::new(1000, 680))
             .mono()
