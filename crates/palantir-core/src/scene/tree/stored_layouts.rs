@@ -7,11 +7,13 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::common::type_slots::{Slot, TypeSlots};
-use crate::panels::given::Given;
+use crate::panels::kept_data::sealed::KeptWords as _;
 use crate::panels::layout::Layout;
 use crate::panels::layout_list::sealed::StoredList;
+use crate::panels::measure_ctx::MeasureCtx;
 use crate::panels::measured_children::MeasuredChildren;
 use crate::panels::own_size::OwnSize;
+use crate::panels::place_ctx::PlaceCtx;
 use crate::panels::placed_children::PlacedChildren;
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -20,6 +22,7 @@ use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::node_layout::LayoutId;
 use crate::scene::tree::node_id::NodeId;
+use glam::Vec2;
 
 /// What one widget is laid out by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,24 +81,30 @@ impl<L: Layout> LayoutsOf<L> {
         entries: Vec::new(),
     };
 
-    fn given(&self, idx: usize) -> Given<'_, L> {
+    /// The layout at `idx` and its list.
+    fn listed(&self, idx: usize) -> (&L, &L::List) {
         let ListedLayout { layout, list } = &self.layouts[idx];
-        Given {
-            layout,
-            list: L::List::of(&self.entries[list.range()]),
-        }
+        (layout, L::List::of(&self.entries[list.range()]))
     }
 }
 
-/// [`LayoutsOf`] with its type left out: [`Given`] of the layout at an index.
-trait LayoutStore: Any {
+/// What a run of `L` works in and what it keeps, taken from the pool as one.
+type RunMemory<L> = (<L as Layout>::Work, <L as Layout>::Kept);
+
+/// [`LayoutsOf`] with its type left out: each runs the layout at `idx`, in a work of its own from
+/// the pool.
+pub(crate) trait LayoutStore: Any {
     fn clear(&mut self);
+
+    /// [`Layout::measure`], its answer finite and with a floor within it.
     fn measure(
         &self,
         idx: usize,
         own: OwnSize<'_>,
         children: &mut MeasuredChildren<'_>,
     ) -> Measured;
+
+    /// [`Layout::content_size`], finite.
     fn content_size(
         &self,
         idx: usize,
@@ -104,6 +113,8 @@ trait LayoutStore: Any {
         axis: Axis,
         req: LenReq,
     ) -> Option<f32>;
+
+    /// [`Layout::place`]; `kept` is what the measure of the same widget left.
     fn place(
         &self,
         idx: usize,
@@ -126,7 +137,36 @@ impl<L: Layout> LayoutStore for LayoutsOf<L> {
         own: OwnSize<'_>,
         children: &mut MeasuredChildren<'_>,
     ) -> Measured {
-        self.given(idx).measure(own, children)
+        let (layout, list) = self.listed(idx);
+        let mut taken = children.works().take::<RunMemory<L>>();
+        let (work, kept) = &mut *taken.work;
+        kept.set_words(&[]);
+        let measured = layout.measure(MeasureCtx {
+            own,
+            list,
+            kept,
+            work,
+            children,
+        });
+        let words = kept.words();
+        if !words.is_empty() {
+            children.keep(words);
+        }
+        children.works().give_back(taken);
+        let Measured { size, floor } = measured;
+        assert!(
+            Vec2::from(size).is_finite(),
+            "a layout measured to {size:?}, not a finite size",
+        );
+        assert!(
+            floor.w <= size.w,
+            "a layout measured to {size:?}, narrower than its floor of {floor:?}",
+        );
+        assert!(
+            floor.h <= size.h,
+            "a layout measured to {size:?}, lower than its floor of {floor:?}",
+        );
+        measured
     }
 
     fn content_size(
@@ -137,7 +177,25 @@ impl<L: Layout> LayoutStore for LayoutsOf<L> {
         axis: Axis,
         req: LenReq,
     ) -> Option<f32> {
-        self.given(idx).content_size(own, children, axis, req)
+        let (layout, list) = self.listed(idx);
+        let mut taken = children.works().take::<RunMemory<L>>();
+        let (work, kept) = &mut *taken.work;
+        kept.set_words(&[]);
+        let ctx = MeasureCtx {
+            own,
+            list,
+            kept,
+            work,
+            children,
+        };
+        let answer = layout.content_size(ctx, axis, req);
+        children.works().give_back(taken);
+        let size = answer?;
+        assert!(
+            size.is_finite(),
+            "a layout answers {size} for its {req:?} along {axis:?}, not a finite size",
+        );
+        Some(size)
     }
 
     fn place(
@@ -148,50 +206,28 @@ impl<L: Layout> LayoutStore for LayoutsOf<L> {
         kept: &[u32],
         children: &mut PlacedChildren<'_>,
     ) {
-        self.given(idx).place(own, works, kept, children);
+        let (layout, list) = self.listed(idx);
+        let mut taken = works.take::<RunMemory<L>>();
+        let (work, data) = &mut *taken.work;
+        data.set_words(kept);
+        layout.place(PlaceCtx {
+            own,
+            list,
+            kept: data,
+            work,
+            children,
+        });
+        works.give_back(taken);
     }
 }
 
-/// The layout of one widget, of whatever type.
+/// Where the layout of one widget is kept, of whatever type.
 #[derive(Clone, Copy)]
 pub(crate) struct StoredLayout<'t> {
-    pub(crate) def: &'t LayoutDef,
-    store: &'t dyn LayoutStore,
-}
-
-impl StoredLayout<'_> {
-    const fn idx(&self) -> usize {
-        self.def.layout.idx as usize
-    }
-
-    pub(crate) fn measure(
-        &self,
-        own: OwnSize<'_>,
-        children: &mut MeasuredChildren<'_>,
-    ) -> Measured {
-        self.store.measure(self.idx(), own, children)
-    }
-
-    pub(crate) fn content_size(
-        &self,
-        own: OwnSize<'_>,
-        children: &mut MeasuredChildren<'_>,
-        axis: Axis,
-        req: LenReq,
-    ) -> Option<f32> {
-        self.store
-            .content_size(self.idx(), own, children, axis, req)
-    }
-
-    pub(crate) fn place(
-        &self,
-        own: OwnSize<'_>,
-        works: &mut WorkPool,
-        kept: &[u32],
-        children: &mut PlacedChildren<'_>,
-    ) {
-        self.store.place(self.idx(), own, works, kept, children);
-    }
+    pub(crate) store: &'t dyn LayoutStore,
+    pub(crate) idx: usize,
+    /// As [`LayoutDef::viewport`].
+    pub(crate) viewport: Option<NodeId>,
 }
 
 /// The viewport a layout stands beside, by its id and by the node this pass recorded it as.
@@ -249,8 +285,9 @@ impl StoredLayouts {
     pub(crate) fn layout(&self, id: LayoutId) -> StoredLayout<'_> {
         let def = self.def(id);
         StoredLayout {
-            def,
             store: self.stores.get(def.layout.store),
+            idx: def.layout.idx as usize,
+            viewport: def.viewport,
         }
     }
 }

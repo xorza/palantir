@@ -178,8 +178,9 @@ impl<'t> Placing<'t> {
             LayoutRun::Layers => None,
             LayoutRun::Stored { layout, .. } => {
                 pass.count_place_call(self.node);
-                let viewport = layout.def.viewport;
-                viewport.map(|viewport| pass.scroll_content(viewport))
+                layout
+                    .viewport
+                    .map(|viewport| pass.scroll_content(viewport))
             }
         };
         // A child may be a placed widget too: each run stacks its children over those of the run
@@ -222,7 +223,7 @@ impl LayoutRun<'_> {
     fn measure(&self, children: &mut MeasuredChildren<'_>) -> Measured {
         match self {
             Self::Layers => Layers::measure(children),
-            Self::Stored { layout, own } => layout.measure(*own, children),
+            Self::Stored { layout, own } => layout.store.measure(layout.idx, *own, children),
         }
     }
 
@@ -235,7 +236,9 @@ impl LayoutRun<'_> {
     ) -> Option<f32> {
         match self {
             Self::Layers => Some(Layers::largest(children, axis, req)),
-            Self::Stored { layout, own } => layout.content_size(*own, children, axis, req),
+            Self::Stored { layout, own } => layout
+                .store
+                .content_size(layout.idx, *own, children, axis, req),
         }
     }
 
@@ -243,7 +246,9 @@ impl LayoutRun<'_> {
     fn place(&self, works: &mut WorkPool, kept: &[u32], children: &mut PlacedChildren<'_>) {
         match self {
             Self::Layers => Layers::place(children),
-            Self::Stored { layout, own } => layout.place(*own, works, kept, children),
+            Self::Stored { layout, own } => {
+                layout.store.place(layout.idx, *own, works, kept, children);
+            }
         }
     }
 }
