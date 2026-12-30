@@ -79,7 +79,7 @@ impl Layout for CanvasLayout {
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
         let hugs = hugging(ctx.own.size());
-        let Size { w, h } = children.size;
+        let Size { w, h } = ctx.size;
         for idx in 0..children.count() {
             let child = children.child(idx);
             let pos: Vec2 = children.data(idx).unwrap_or_default();

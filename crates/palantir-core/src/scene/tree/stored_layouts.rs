@@ -13,7 +13,7 @@ use crate::panels::layout_list::sealed::StoredList;
 use crate::panels::measure_ctx::MeasureCtx;
 use crate::panels::measured_children::MeasuredChildren;
 use crate::panels::own_size::OwnSize;
-use crate::panels::place_ctx::PlaceCtx;
+use crate::panels::place_ctx::{PlaceCtx, PlaceRoom};
 use crate::panels::placed_children::PlacedChildren;
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -119,6 +119,7 @@ pub(crate) trait LayoutStore: Any {
         &self,
         idx: usize,
         own: OwnSize<'_>,
+        room: PlaceRoom,
         works: &mut WorkPool,
         kept: &[u32],
         children: &mut PlacedChildren<'_>,
@@ -202,6 +203,7 @@ impl<L: Layout> LayoutStore for LayoutsOf<L> {
         &self,
         idx: usize,
         own: OwnSize<'_>,
+        room: PlaceRoom,
         works: &mut WorkPool,
         kept: &[u32],
         children: &mut PlacedChildren<'_>,
@@ -210,8 +212,11 @@ impl<L: Layout> LayoutStore for LayoutsOf<L> {
         let mut taken = works.take::<RunMemory<L>>();
         let (work, data) = &mut *taken.work;
         data.set_words(kept);
+        let PlaceRoom { size, content } = room;
         layout.place(PlaceCtx {
             own,
+            size,
+            content,
             list,
             kept: data,
             work,

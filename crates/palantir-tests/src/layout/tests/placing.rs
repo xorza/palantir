@@ -46,7 +46,7 @@ impl Layout for Columns {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let height = children.size.h;
+        let height = ctx.size.h;
         let mut x = 0.0;
         for idx in 0..children.count() - 1 {
             children.place(idx, Rect::new(x, 0.0, self.0, height));
@@ -67,7 +67,7 @@ impl Layout for Rows {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let width = children.size.w;
+        let width = ctx.size.w;
         let mut y = 0.0;
         for idx in 0..children.count() - 1 {
             children.place(idx, Rect::new(0.0, y, width, self.0));
@@ -215,10 +215,10 @@ impl Layout for Strip {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let all = self.axis.main(children.size);
+        let all = self.axis.main(ctx.size);
         let extent = self.track.sizing().fixed_value().unwrap_or(all);
         let at = if self.trailing { all - extent } else { 0.0 };
-        let cross = self.axis.cross(children.size);
+        let cross = self.axis.cross(ctx.size);
         let rect = match self.axis {
             Axis::X => Rect::new(at, 0.0, extent, cross),
             Axis::Y => Rect::new(0.0, at, cross, extent),
@@ -299,12 +299,13 @@ impl Layout for Shares {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             kept: widths,
             children,
             ..
         } = ctx;
         assert_eq!(widths.len(), children.count());
-        let Size { w, h } = children.size;
+        let Size { w, h } = size;
         let share = (w - self.gap * (widths.len() - 1) as f32) / widths.iter().sum::<f32>();
         let mut x = 0.0;
         for (idx, width) in widths.iter().enumerate() {
@@ -643,8 +644,8 @@ impl Layout for ViewShare {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let content = children.content.expect("the widget names a viewport");
-        let size = children.size;
+        let content = ctx.content.expect("the widget names a viewport");
+        let size = ctx.size;
         let height = size.h * size.h / content.h;
         children.place(0, Rect::new(0.0, 0.0, size.w, height));
     }
@@ -1254,7 +1255,7 @@ impl Layout for OwnLayers {
         let children = ctx.children;
         let slot = Rect {
             min: Vec2::ZERO,
-            size: children.size,
+            size: ctx.size,
         };
         for idx in 0..children.count() {
             children.place(idx, children.fit(idx, slot));

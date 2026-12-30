@@ -87,6 +87,7 @@ impl Layout for Gallery {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             list: aspects,
             kept: rows,
             children,
@@ -96,7 +97,7 @@ impl Layout for Gallery {
         for row in rows {
             let end = row.end as usize;
             let height = self
-                .filling_height(children.size.w, end - start, row.aspect)
+                .filling_height(size.w, end - start, row.aspect)
                 .min(self.row_height);
             let mut left = 0.0;
             for (idx, picture) in (start..end).zip(&aspects[start..end]) {

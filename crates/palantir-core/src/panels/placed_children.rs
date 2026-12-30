@@ -2,7 +2,6 @@
 
 use crate::panels::child_settings::{ChildAt, ChildSettings, SettingsTables};
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::layout_child::LayoutChild;
 use crate::primitives::layout::measured::Measured;
@@ -14,14 +13,6 @@ use glam::BVec2;
 /// One that is [`Visibility::Collapsed`](crate::Visibility::Collapsed) is not among them.
 #[derive(Debug)]
 pub struct PlacedChildren<'a> {
-    /// The size the widget got, less its padding. On an axis it [pans](crate::Configure::pans),
-    /// the size its content measured to where that is more.
-    pub size: Size,
-    /// The extent of the content of the viewport the layout stands
-    /// [beside](crate::widget::Layout::beside), as
-    /// [`Window::scroll_content`](crate::Window::scroll_content) reads it a frame later; `None`
-    /// where it stands beside none.
-    pub content: Option<Size>,
     /// One for each child.
     pub(crate) child_rows: &'a mut [PlacedRow],
     pub(crate) tables: SettingsTables<'a>,

@@ -59,6 +59,9 @@
 //! - **A context borrows the children**, at the cost of a second lifetime, so a layout hands them
 //!   on as any `&mut`. Refused: the children by value, which a layout would have to reborrow by a
 //!   method, as the compiler does it for a plain reference alone.
+//! - **The size a widget got stands on the context**, as SwiftUI's
+//!   [`placeSubviews`](https://developer.apple.com/documentation/swiftui/layout) takes the bounds
+//!   apart from the subviews. Refused: a field of the children, which reads as their size.
 //! - **A layout comes with its list as one value**, from
 //!   [`with_list`](layout::Layout::with_list), so a layout that reads a list and got none does not
 //!   compile. Refused: a parameter of the record for it, a `()` in every other call.

@@ -3816,6 +3816,8 @@ widget::OwnSize
 widget::PlaceCtx
     struct PlaceCtx<'a, 'c, L: Layout>
         pub own: OwnSize<'a>
+        pub size: Size
+        pub content: Option<Size>
         pub list: &'a L::List
         pub kept: &'a L::Kept
         pub work: &'a mut L::Work
@@ -3824,8 +3826,6 @@ widget::PlaceCtx
 
 widget::PlacedChildren
     struct PlacedChildren<'a>: Debug
-        pub size: Size
-        pub content: Option<Size>
         pub child_align: Align
         pub const fn count(&self) -> usize
         pub fn child(&self, idx: usize) -> LayoutChild

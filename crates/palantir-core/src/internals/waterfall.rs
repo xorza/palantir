@@ -66,13 +66,14 @@ impl Layout for Waterfall {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             work: ends,
             children,
             ..
         } = ctx;
         ends.clear();
         ends.resize(self.columns as usize, 0.0);
-        let column = self.column(children.size.w);
+        let column = self.column(size.w);
         for idx in 0..children.count() {
             let height = children.measured(idx).size.h;
             let (at, y) = self.take(ends, height);

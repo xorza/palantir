@@ -48,7 +48,7 @@ impl Layout for Row {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let mut slot = Rect::new(0.0, 0.0, 0.0, children.size.h);
+        let mut slot = Rect::new(0.0, 0.0, 0.0, ctx.size.h);
         for idx in 0..children.count() {
             slot.size.w = children.measured(idx).size.w;
             children.place(idx, slot);

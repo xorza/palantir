@@ -19,6 +19,7 @@ use crate::panels::child_settings::ChildAt;
 use crate::panels::layers::Layers;
 use crate::panels::measured_children::{MeasureChild, MeasuredChildren, OfferedChild};
 use crate::panels::own_size::OwnSize;
+use crate::panels::place_ctx::PlaceRoom;
 use crate::panels::placed_children::{PlacedChildren, PlacedRow};
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::geometry::rect::Rect;
@@ -205,15 +206,18 @@ impl<'t> Placing<'t> {
             works,
             kept,
         } = pass.placing_mut();
-        let mut children = PlacedChildren {
+        let room = PlaceRoom {
             size: inner,
             content,
+        };
+        let mut children = PlacedChildren {
             child_rows: &mut rows[first..],
             tables: tree.settings_tables(),
             child_align: tree.panel(self.node).child_align,
             rigid,
         };
-        self.run.place(works, kept.of(self.node), &mut children);
+        self.run
+            .place(room, works, kept.of(self.node), &mut children);
         first..rows.len()
     }
 }
@@ -243,12 +247,18 @@ impl LayoutRun<'_> {
     }
 
     #[inline]
-    fn place(&self, works: &mut WorkPool, kept: &[u32], children: &mut PlacedChildren<'_>) {
+    fn place(
+        &self,
+        room: PlaceRoom,
+        works: &mut WorkPool,
+        kept: &[u32],
+        children: &mut PlacedChildren<'_>,
+    ) {
         match self {
-            Self::Layers => Layers::place(children),
-            Self::Stored { layout, own } => {
-                layout.store.place(layout.idx, *own, works, kept, children);
-            }
+            Self::Layers => Layers::place(room.size, children),
+            Self::Stored { layout, own } => layout
+                .store
+                .place(layout.idx, *own, room, works, kept, children),
         }
     }
 }

@@ -261,8 +261,8 @@ impl Layout for ScrollbarsDef {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let size = children.size;
-        let content = children.content.expect("the bars name their viewport");
+        let size = ctx.size;
+        let content = ctx.content.expect("the bars name their viewport");
         for (axis, track) in [(Axis::Y, 0), (Axis::X, 2)] {
             let Some(bar) = self.thumb(axis, size, content) else {
                 continue;

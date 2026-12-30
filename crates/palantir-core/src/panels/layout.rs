@@ -96,13 +96,13 @@ pub trait Layout: NoUninit {
         LayoutWith::new(self, list)
     }
 
-    /// This layout with the content of `viewport` at hand, as [`PlacedChildren::content`]: a widget
+    /// This layout with the content of `viewport` at hand, as [`PlaceCtx::content`]: a widget
     /// that [pans](crate::Configure::pans), recorded earlier in the parent of the one this lays
     /// out, or in a widget there, as a scroll records its body ahead of its bars.
     ///
     /// The record panics on any other `viewport`.
     ///
-    /// [`PlacedChildren::content`]: crate::widget::PlacedChildren::content
+    /// [`PlaceCtx::content`]: crate::widget::PlaceCtx::content
     fn beside(self, viewport: WidgetId) -> LayoutWith<Self, [(); 0]>
     where
         Self: Layout<List = ()>,

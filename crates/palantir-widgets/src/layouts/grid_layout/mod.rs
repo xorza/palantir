@@ -427,6 +427,7 @@ impl Layout for TrackedGrid {
     #[inline]
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             list,
             kept,
             work,
@@ -446,7 +447,7 @@ impl Layout for TrackedGrid {
             ..
         } = work;
         let [col_ranges, row_ranges] = ranges(kept, cols.tracks.len());
-        let Size { w, h } = children.size;
+        let Size { w, h } = size;
         cols.solve(col_ranges, w, &mut col_work.sizes, shares);
         rows.solve(row_ranges, h, &mut row_work.sizes, shares);
         cols.offsets(&col_work.sizes, &mut col_work.offsets);

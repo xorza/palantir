@@ -113,7 +113,7 @@ impl Layout for Pager {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let Size { w, h } = children.size;
+        let Size { w, h } = ctx.size;
         if let Some(page) = [150.0, 250.0].iter().position(|&end| w < end) {
             children.place(page, Rect::new(0.0, 0.0, w, h));
         }

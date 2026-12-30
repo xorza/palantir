@@ -44,6 +44,8 @@ impl<L: Layout> Layout for ByMeasure<L> {
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
             own,
+            size,
+            content,
             list,
             kept,
             work,
@@ -51,6 +53,8 @@ impl<L: Layout> Layout for ByMeasure<L> {
         } = ctx;
         self.0.place(PlaceCtx {
             own,
+            size,
+            content,
             list,
             kept,
             work,

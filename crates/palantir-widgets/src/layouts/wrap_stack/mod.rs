@@ -163,13 +163,14 @@ impl Layout for WrapStack {
     #[inline]
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             own,
             work: measured,
             children,
             ..
         } = ctx;
         let axis = self.axis;
-        let room = axis.main(children.size);
+        let room = axis.main(size);
         measured.clear();
         measured.extend((0..children.count()).map(|idx| children.measured(idx)));
         let mut cross = 0.0_f32;

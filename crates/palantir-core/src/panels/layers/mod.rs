@@ -3,6 +3,7 @@
 use crate::panels::measured_children::MeasuredChildren;
 use crate::panels::placed_children::PlacedChildren;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
@@ -44,10 +45,10 @@ impl Layers {
         size
     }
 
-    pub(crate) fn place(children: &mut PlacedChildren<'_>) {
+    pub(crate) fn place(size: Size, children: &mut PlacedChildren<'_>) {
         let slot = Rect {
             min: Vec2::ZERO,
-            size: children.size,
+            size,
         };
         for idx in 0..children.count() {
             children.place(idx, children.fit(idx, slot));

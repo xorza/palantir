@@ -313,6 +313,8 @@ impl Layout for Halves {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
+            content,
             list: share,
             kept: heights,
             work: halves,
@@ -320,8 +322,8 @@ impl Layout for Halves {
             ..
         } = ctx;
         assert_eq!(heights.len(), children.count());
-        let content = children.content.unwrap_or(children.size);
-        let half = Rect::new(0.0, 0.0, children.size.w * share[0], content.h * share[0]);
+        let content = content.unwrap_or(size);
+        let half = Rect::new(0.0, 0.0, size.w * share[0], content.h * share[0]);
         halves.clear();
         halves.resize(children.count(), half);
         for (idx, &half) in halves.iter().enumerate() {

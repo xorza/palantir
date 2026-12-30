@@ -674,12 +674,13 @@ impl Layout for Waterfall {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             work: ends,
             children,
             ..
         } = ctx;
         self.restart(ends);
-        let width = self.column_width(children.size.w);
+        let width = self.column_width(size.w);
         for idx in 0..children.count() {
             let height = children.measured(idx).size.h;
             let (column, top) = self.next(ends, height);
@@ -762,6 +763,7 @@ impl Layout for Gallery {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let PlaceCtx {
+            size,
             list: aspects,
             kept: rows,
             children,
@@ -771,7 +773,7 @@ impl Layout for Gallery {
         for row in rows {
             let end = row.end as usize;
             let height = self
-                .filling_height(children.size.w, end - start, row.aspect)
+                .filling_height(size.w, end - start, row.aspect)
                 .min(self.row_height);
             let mut left = 0.0;
             for (idx, picture) in (start..end).zip(&aspects[start..end]) {

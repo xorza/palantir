@@ -178,10 +178,15 @@ impl Layout for Stack {
 
     #[inline]
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
-        let PlaceCtx { work, children, .. } = ctx;
+        let PlaceCtx {
+            size,
+            work,
+            children,
+            ..
+        } = ctx;
         let axis = self.axis;
         let count = children.count();
-        let room = axis.main(children.size) - gaps::between(self.gap, count);
+        let room = axis.main(size) - gaps::between(self.gap, count);
         let mut taken = 0.0_f32;
         let mut shared = false;
         for idx in 0..count {
@@ -206,7 +211,7 @@ impl Layout for Stack {
             },
         );
 
-        let cross = AxisExtent::new(0.0, axis.cross(children.size));
+        let cross = AxisExtent::new(0.0, axis.cross(size));
         let mut at = start;
         for idx in 0..count {
             let extent = match shares {

@@ -76,7 +76,7 @@ impl Layout for Lead {
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
         if self.0 > 0.0 {
-            let size = children.size;
+            let size = ctx.size;
             children.place(0, Rect::new(0.0, 0.0, size.w * self.0, size.h));
         }
     }
@@ -234,7 +234,7 @@ impl Layout for ByOwnSize {
     }
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
-        let Size { w, h } = ctx.children.size;
+        let Size { w, h } = ctx.size;
         let share = if ctx.own.size().w().is_hug() {
             0.5
         } else {
