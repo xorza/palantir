@@ -8,10 +8,11 @@ use glam::{UVec2, Vec2};
 use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::{NodeId, WindowParts};
+use palantir_core::widget::Leaf;
 use palantir_core::{Configure, Layer, Recording, Rect, Span, WidgetId};
 use palantir_host::Harness;
 use palantir_host::internals::WindowFrames;
-use palantir_widgets::{Block, Button, Panel};
+use palantir_widgets::{Block, Button, Canvas, Panel};
 
 /// The magenta outlines the encoder emitted for this frame's explicit-id collisions, in physical
 /// pixels, selected by stroke width, the only 3 px stroke the encoder emits.
@@ -160,17 +161,18 @@ fn a_collision_under_a_transform_is_outlined_where_it_paints() {
 
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
             .transform(TranslateScale::new(Vec2::new(30.0, 20.0), 0.5))
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for x in [10.0, 60.0] {
-                    Block::new()
-                        .id(WidgetId::from_hash("dup"))
-                        .at((x, 10.0))
-                        .size(40.0)
-                        .show(ui);
+                    canvas.at(ui, (x, 10.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("dup"))
+                            .size(40.0)
+                            .show(ui)
+                    });
                 }
             });
     });
@@ -408,7 +410,7 @@ fn two_widgets_resolved_before_recording_get_distinct_ids() {
             let mut h = Harness::mono(SURFACE);
             let ids = h.frame_value(|ui| {
                 let make = || {
-                    let widget = Widget::leaf().auto_id();
+                    let widget = Widget::new().auto_id();
                     if salted {
                         widget.id_salt("twin")
                     } else {
@@ -421,7 +423,7 @@ fn two_widgets_resolved_before_recording_get_distinct_ids() {
                     twins.reverse();
                 }
                 for twin in twins {
-                    twin.record(ui, None, |_| {});
+                    twin.record(ui, None, Leaf, |_| {});
                 }
                 ids
             });

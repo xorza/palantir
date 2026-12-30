@@ -2,9 +2,9 @@
 
 use std::rc::Rc;
 
+use crate::domain;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
-use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};

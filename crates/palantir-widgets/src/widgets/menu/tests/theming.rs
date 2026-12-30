@@ -7,7 +7,7 @@ use glam::Vec2;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::menu::tests::support::{MenuRow, SURFACE, menu_body, menu_rows, trigger_id};
+use crate::widgets::menu::tests::support::{SURFACE, menu_body, menu_rows, trigger_id};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
@@ -50,64 +50,6 @@ fn theme_gaps_drive_row_pitch_and_shortcut_gutter() {
         pitch_after - pitch_before,
         6.0,
         "row pitch grows by the menu gap delta",
-    );
-
-    // A caller's gap wins over the item theme's: `0.0` takes the whole themed gutter out.
-    h.frame(|ui| {
-        Menu::for_id(trigger_id()).show(ui, |ui| {
-            MenuItem::new("Copy")
-                .shortcut(Shortcut::ctrl('C'))
-                .gap(0.0)
-                .show(ui);
-        });
-    });
-    let flush = menu_rows(&h, trigger_id());
-    let item_gap = h.ui().theme().menu.item.gap;
-    assert_eq!(
-        after[0].rect.size.w - flush[0].rect.size.w,
-        item_gap,
-        "caller gap"
-    );
-}
-
-/// An explicit `.gap(0.0)` differs from never setting one: flush rows at `0.0`, the theme gap
-/// otherwise.
-#[test]
-fn an_explicit_zero_gap_beats_the_theme_default() {
-    fn rows(h: &mut Harness, gap: Option<f32>) -> Vec<MenuRow> {
-        h.frame(|ui| {
-            let mut menu = Menu::for_id(trigger_id());
-            if let Some(g) = gap {
-                menu = menu.gap(g);
-            }
-            menu.show(ui, |ui| {
-                MenuItem::new("Copy").show(ui);
-                MenuItem::new("Paste").show(ui);
-            });
-        });
-        menu_rows(h, trigger_id())
-    }
-
-    let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().menu.gap = 7.0;
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(20.0, 20.0)));
-
-    let unset = rows(&mut h, None);
-    assert_eq!(unset.len(), 2);
-    let unset_pitch = unset[1].rect.min.y - unset[0].rect.min.y;
-    assert_eq!(unset_pitch, unset[0].rect.size.h + 7.0, "themed pitch");
-
-    let zeroed = rows(&mut h, Some(0.0));
-    let zero_pitch = zeroed[1].rect.min.y - zeroed[0].rect.min.y;
-    assert_eq!(zero_pitch, zeroed[0].rect.size.h, "explicit 0.0 pitch");
-    assert_ne!(unset_pitch, zero_pitch);
-
-    let wide = rows(&mut h, Some(20.0));
-    let wide_pitch = wide[1].rect.min.y - wide[0].rect.min.y;
-    assert_eq!(
-        wide_pitch,
-        wide[0].rect.size.h + 20.0,
-        "explicit 20.0 pitch",
     );
 }
 

@@ -3,8 +3,8 @@
 use bytemuck::NoUninit;
 use glam::Vec2;
 
-use crate::widgets::axis;
-use crate::widgets::domain;
+use crate::axis;
+use crate::domain;
 use crate::widgets::scroll::pan_axes::PanAxes;
 use palantir_core::widget::{Layout, PlaceCtx};
 use palantir_core::{Axis, Rect, Size, Spacing};

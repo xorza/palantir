@@ -3,8 +3,8 @@
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Block, Border, Chrome, Configure, CursorIcon, Drag, DragPhase, Panel, PointerButton,
-    Response, RgbaF32, Sense, Text, WidgetId, fmt,
+    Align, Block, Border, Canvas, CanvasScope, Chrome, Configure, CursorIcon, Drag, DragPhase,
+    Panel, PointerButton, Response, RgbaF32, Sense, Text, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -131,15 +131,15 @@ impl Demo for DragDemo {
             snap: self.snap,
             returns: self.returns,
         };
-        let board = Panel::canvas().size((BOARD.x, BOARD.y));
-        board.show(ui, |ui| {
+        let board = Canvas::new().size((BOARD.x, BOARD.y));
+        board.show(ui, |ui, canvas| {
             let over = self.shots.iter().find_map(|shot| shot.carried?.over);
             for tray in Tray::ALL {
                 let held = self.shots.iter().filter(|shot| shot.tray == Some(tray));
-                tray.show(ui, k, held.count(), over == Some(tray));
+                tray.show(ui, canvas, k, held.count(), over == Some(tray));
             }
             for (idx, shot) in self.shots.iter().enumerate() {
-                let picture = picture(ui, k, idx, shot);
+                let picture = picture(ui, canvas, k, idx, shot);
                 if self.cursor && picture.is_pressed() {
                     ui.request_cursor(CursorIcon::Grabbing);
                 } else if self.cursor && picture.is_hovered() {
@@ -147,7 +147,7 @@ impl Demo for DragDemo {
                 }
                 picture.on_drag(ui, PointerButton::Left, move |drag| carry.step(idx, drag));
             }
-            ghost(ui, k, &self.shots);
+            ghost(ui, canvas, k, &self.shots);
         });
     }
 }
@@ -237,25 +237,26 @@ impl Tray {
             .or_else(lies_in)
     }
 
-    fn show(self, ui: &mut Ui, k: Kit, count: usize, lit: bool) {
+    fn show(self, ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, count: usize, lit: bool) {
         let (name, y) = match self {
             Self::Keep => ("Keep", 0.0),
             Self::Reject => ("Reject", BOARD.y - TRAY.y),
         };
         let border = if lit { k.t.ink } else { k.t.border };
         let chrome = Chrome::rounded(k.t.ground, M.radius.card);
-        Panel::zstack()
-            .id(self.id())
-            .at(Vec2::new(BOARD.x - TRAY.x, y))
-            .size((TRAY.x, TRAY.y))
-            .padding(M.space.sm)
-            .child_align(Align::BOTTOM_LEFT)
-            .sense(Sense::HOVER)
-            .chrome(chrome.with_border(Border::new(border, M.stroke.fine)))
-            .show(ui, |ui| {
-                let label = fmt!(ui, "{name} {count}");
-                Text::new(label).style(&k.t.caption()).show(ui);
-            });
+        canvas.at(ui, Vec2::new(BOARD.x - TRAY.x, y), |ui| {
+            Panel::zstack()
+                .id(self.id())
+                .size((TRAY.x, TRAY.y))
+                .padding(M.space.sm)
+                .child_align(Align::BOTTOM_LEFT)
+                .sense(Sense::HOVER)
+                .chrome(chrome.with_border(Border::new(border, M.stroke.fine)))
+                .show(ui, |ui| {
+                    let label = fmt!(ui, "{name} {count}");
+                    Text::new(label).style(&k.t.caption()).show(ui);
+                })
+        });
     }
 }
 
@@ -274,28 +275,30 @@ fn snapped(to: Vec2, snap: f32) -> Vec2 {
 }
 
 /// The picture where it lies, faint while it is carried.
-fn picture(ui: &mut Ui, k: Kit, idx: usize, shot: &Shot) -> Response {
+fn picture(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize, shot: &Shot) -> Response {
     let alpha = if shot.carried.is_some() { 0.25 } else { 1.0 };
-    Block::new()
-        .id(shot_id(idx))
-        .at(shot.at)
-        .size((PICTURE.x, PICTURE.y))
-        .sense(Sense::DRAG)
-        .chrome(face(k, idx, alpha))
-        .show(ui)
+    canvas.at(ui, shot.at, |ui| {
+        Block::new()
+            .id(shot_id(idx))
+            .size((PICTURE.x, PICTURE.y))
+            .sense(Sense::DRAG)
+            .chrome(face(k, idx, alpha))
+            .show(ui)
+    })
 }
 
 /// The picture on its way, over the others. It senses nothing, so the pointer meets what it is
 /// carried over.
-fn ghost(ui: &mut Ui, k: Kit, shots: &[Shot]) {
+fn ghost(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, shots: &[Shot]) {
     for (idx, shot) in shots.iter().enumerate() {
         if let Some(Carried { to, .. }) = shot.carried {
-            Block::new()
-                .id_salt(("ghost", idx))
-                .at(to)
-                .size((PICTURE.x, PICTURE.y))
-                .chrome(face(k, idx, 1.0).with_border(Border::new(k.t.ink, M.stroke.line)))
-                .show(ui);
+            canvas.at(ui, to, |ui| {
+                Block::new()
+                    .id_salt(("ghost", idx))
+                    .size((PICTURE.x, PICTURE.y))
+                    .chrome(face(k, idx, 1.0).with_border(Border::new(k.t.ink, M.stroke.line)))
+                    .show(ui)
+            });
         }
     }
 }

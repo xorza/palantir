@@ -6,7 +6,7 @@ use std::ptr;
 use std::rc::Rc;
 use std::time::Duration;
 
-use glam::{UVec2, Vec2};
+use glam::UVec2;
 use half::f16;
 
 use palantir_core::internals::{

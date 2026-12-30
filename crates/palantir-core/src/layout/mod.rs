@@ -56,6 +56,3 @@ mod pass;
 mod plane_input;
 pub(crate) mod plane_layout;
 pub(crate) mod text;
-
-#[cfg(test)]
-mod tests;

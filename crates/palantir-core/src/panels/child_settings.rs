@@ -1,9 +1,11 @@
 //! [`ChildSettings`]: what a child of a panel was set to, and where a pass finds it.
 
 use crate::common::non_max::NonMaxU32;
+use crate::panels::child_data::ChildData;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::layout_child::LayoutChild;
 use crate::primitives::layout::layout_core::LayoutCore;
+use bytemuck::{CheckedBitPattern, NoUninit};
 
 /// Where the settings of a child are kept.
 #[derive(Clone, Copy, Debug)]
@@ -21,8 +23,6 @@ impl ChildSettings<'_> {
             max_size: bounds.max_size,
             margin: core.margin,
             align: core.meta.align(),
-            pos: bounds.pos,
-            grid_cell: bounds.grid,
         }
     }
 }
@@ -33,6 +33,7 @@ impl ChildSettings<'_> {
 pub(crate) struct SettingsTables<'a> {
     pub(crate) layouts: &'a [LayoutCore],
     pub(crate) bounds: &'a [BoundsExtras],
+    pub(crate) child_data: &'a ChildData,
 }
 
 /// Where a child stands in the tables of its tree.
@@ -45,6 +46,14 @@ pub(crate) struct ChildAt {
 }
 
 impl<'a> SettingsTables<'a> {
+    /// What the panel of the child gave it, where that is a `T`.
+    #[inline]
+    #[track_caller]
+    pub(crate) fn child_data<T: NoUninit + CheckedBitPattern>(self, at: ChildAt) -> Option<T> {
+        self.child_data
+            .get(self.bounds[at.bounds_idx?.idx()].child_data?)
+    }
+
     #[inline]
     #[track_caller]
     pub(crate) fn settings(self, at: ChildAt) -> ChildSettings<'a> {

@@ -11,11 +11,11 @@ use std::ops::RangeInclusive;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, BarMode, Button, Click, ColorButton, ColorPicker, Configure, DockDrop, DockOperation,
-    DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint, InternedStr, Modifiers,
-    Panel, Rect, RgbaF32, Scroll, ScrollInput, Shape, ShortcutMods, Size, SizeSpec, Sizing, Slider,
-    SplitHalf, SplitSide, SplitSize, TabbedView, Text, UiCommands, VAlign, WidgetId, ZoomConfig,
-    ZoomFactor, fmt,
+    Align, BarMode, Button, Canvas, Click, ColorButton, ColorPicker, Configure, DockDrop,
+    DockOperation, DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint,
+    InternedStr, Modifiers, Panel, Rect, RgbaF32, Scroll, ScrollInput, Shape, ShortcutMods, Size,
+    SizeSpec, Sizing, Slider, SplitHalf, SplitSide, SplitSize, TabbedView, Text, UiCommands,
+    VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -545,9 +545,9 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle
     let room = Vec2::new(viewport.w, viewport.h) / zoom;
     scroll
         .show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .size((room.x.max(PICTURE.x), room.y.max(PICTURE.y)))
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     let at = 0.5 * (room - PICTURE).max(Vec2::ZERO);
                     let filter = if zoom < SQUARES_FROM {
                         ImageFilter::Linear

@@ -4,8 +4,8 @@ use std::f32::consts::FRAC_PI_2;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Border, Button, Chrome, ClipMode, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec,
-    Sizing, TranslateScale, WidgetId, fmt,
+    Border, Button, Canvas, Chrome, ClipMode, Configure, Gradient, Panel, Rect, RgbaF32, Shape,
+    SizeSpec, Sizing, Stack, TranslateScale, WidgetId, fmt,
 };
 
 use crate::action::Ui;
@@ -53,9 +53,9 @@ impl Demo for Clip {
             group: Group::Arrange,
             seen_in: &[],
             apis: &[
-                api!(Panel::clip),
+                api!(Panel::<Stack>::clip),
                 api!(type ClipMode),
-                api!(Panel::transform),
+                api!(Panel::<Stack>::transform),
                 api!(TranslateScale::new),
             ],
         }),
@@ -156,16 +156,16 @@ impl Demo for Clip {
         let chrome =
             Chrome::rounded(k.t.ground, self.radius).with_border(Border::new(k.t.border, 2.0));
         let moved = TranslateScale::new(Vec2::new(self.x, self.y), self.scale);
-        Panel::canvas()
+        Canvas::new()
             .size((360.0, 260.0))
             .padding(self.padding)
             .chrome(chrome)
             .clip(self.clip)
-            .show(ui, |ui| {
-                Panel::canvas()
+            .show(ui, |ui, _| {
+                Canvas::new()
                     .size(SizeSpec::FILL)
                     .transform(moved)
-                    .show(ui, |ui| landscape(ui, self.visits));
+                    .show(ui, |ui, _| landscape(ui, self.visits));
             });
     }
 }
@@ -182,10 +182,10 @@ fn landscape(ui: &mut Ui, visits: u32) {
     let sky = Gradient::linear(FRAC_PI_2, [RgbaF32::hex(0x1b2a4a), RgbaF32::hex(0xe8905a)]);
     let filled = SizeSpec::new(Sizing::fixed(SIZE.0), Sizing::fixed(SIZE.1));
     // Its own clip, inside the card's: the two cut as one.
-    Panel::canvas()
+    Canvas::new()
         .size(filled)
         .clip(ClipMode::Rect)
-        .show(ui, |ui| {
+        .show(ui, |ui, canvas| {
             ui.add_shape(Shape::rect(), sky);
             let sun = Shape::circle().at(Rect::new(250.0, 60.0, 64.0, 64.0));
             ui.add_shape(sun, RgbaF32::hex(0xffd9a0));
@@ -198,9 +198,11 @@ fn landscape(ui: &mut Ui, visits: u32) {
                 0 => ui.intern("Visit the hut"),
                 visits => fmt!(ui, "Visited {visits}×"),
             };
-            let hut = Button::new().id(hut_id()).label(label).at((160.0, 256.0));
-            hut.show(ui)
-                .on_click(ui, |_| stage::change(|demo: &mut Clip| demo.visits += 1));
+            let hut = Button::new().id(hut_id()).label(label);
+            canvas.at(ui, (160.0, 256.0), |ui| {
+                hut.show(ui)
+                    .on_click(ui, |_| stage::change(|demo: &mut Clip| demo.visits += 1))
+            });
         });
 }
 

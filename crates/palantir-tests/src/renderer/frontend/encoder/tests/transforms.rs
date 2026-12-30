@@ -6,7 +6,7 @@ use palantir_core::parts::{ArcExtent, CircularArc, CurveBasis};
 use palantir_core::{Chrome, Configure, Rect, RgbaF32, Stroke, TranslateScale, WidgetId};
 use palantir_host::Harness;
 use palantir_render::internals::StrokePath;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 /// A turned stroke's payload carries its turn about the owner's center in the encoder's logical
 /// frame, as every payload does, and its geometry owner-local and unturned: the composer turns it.
@@ -114,23 +114,24 @@ fn transformed_panel_applies_transform_to_direct_shapes() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("xpanel"))
                 .size(300.0)
                 .transform(transform)
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     ui.add_shape(
                         Shape::rect()
                             .at(Rect::new(0.0, 0.0, 30.0, 30.0))
                             .corners(0.0),
                         shape_color,
                     );
-                    Block::new()
-                        .id(WidgetId::from_hash("child"))
-                        .at((50.0, 60.0))
-                        .size(40.0)
-                        .chrome(Chrome::new(child_color))
-                        .show(ui);
+                    canvas.at(ui, (50.0, 60.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("child"))
+                            .size(40.0)
+                            .chrome(Chrome::new(child_color))
+                            .show(ui)
+                    });
                 });
         });
     });
@@ -151,12 +152,12 @@ fn transformed_panel_chrome_stays_in_parent_space() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("xpanel"))
                 .size(150.0)
                 .transform(transform)
                 .chrome(Chrome::new(chrome_color))
-                .show(ui, |_| {});
+                .show(ui, |_, _| {});
         });
     });
 

@@ -2,9 +2,9 @@
 
 use glam::Vec2;
 
-use crate::widgets::domain;
+use crate::domain;
 use palantir_core::widget::domain::is_invisible;
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{
     ColorRamp, Configure, LineCap, MotionRole, PaintAnimation, Rect, Response, RgbaF32, Shape,
     Size, SpinnerTheme, Stroke,
@@ -32,7 +32,7 @@ impl<'a> Spinner<'a> {
     /// A spinner.
     pub fn new() -> Self {
         Self {
-            widget: Widget::leaf(),
+            widget: Widget::new(),
             color: None,
             width: None,
             style: None,
@@ -92,7 +92,7 @@ impl<'a> Spinner<'a> {
         let period = theme.period;
         self.widget
             .default_size(diameter)
-            .show(ui, None, |ui| {
+            .show(ui, None, Leaf, |ui| {
                 let SpinnerCircle { center, radius } = SpinnerCircle::new(extent, diameter, width);
                 // An arc of no sweep or no radius paints only its cap dot, in the transparent tail:
                 // nothing to see, yet it would turn forever, so it is not drawn.

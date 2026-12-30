@@ -8,7 +8,7 @@ use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    Block, Button, Chrome, Configure, DebugOverlayConfig, FramePaint, Panel, Rect, RgbaF32,
+    Block, Button, Canvas, Chrome, Configure, DebugOverlayConfig, FramePaint, Panel, Rect, RgbaF32,
     SizeSpec, SrgbaU8,
 };
 
@@ -127,23 +127,25 @@ const BOTTOM_RIGHT: RgbaF32 = RgbaF32::srgb(0.7, 0.3, 0.2);
 /// Two 20 px blocks in opposite corners, whose ids change with `salt`.
 fn corner_pair_scene(salt: &'static str) -> impl FnMut(&mut Ui) + Copy {
     move |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.15, 0.15, 0.18)))
-            .show(ui, |ui| {
-                Block::new()
-                    .id_salt(("tl", salt))
-                    .at(Vec2::new(0.0, 0.0))
-                    .size(20.0)
-                    .chrome(Chrome::new(TOP_LEFT))
-                    .show(ui);
-                Block::new()
-                    .id_salt(("br", salt))
-                    .at(Vec2::new(180.0, 180.0))
-                    .size(20.0)
-                    .chrome(Chrome::new(BOTTOM_RIGHT))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, Vec2::new(0.0, 0.0), |ui| {
+                    Block::new()
+                        .id_salt(("tl", salt))
+                        .size(20.0)
+                        .chrome(Chrome::new(TOP_LEFT))
+                        .show(ui)
+                });
+                canvas.at(ui, Vec2::new(180.0, 180.0), |ui| {
+                    Block::new()
+                        .id_salt(("br", salt))
+                        .size(20.0)
+                        .chrome(Chrome::new(BOTTOM_RIGHT))
+                        .show(ui)
+                });
             });
     }
 }
@@ -281,21 +283,22 @@ fn damage_rect_overlay_outlines_thin_sliver() {
     let mut h = VisualRig::new(UVec2::new(120, 80));
     let sliver = |on: bool| {
         move |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .auto_id()
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::new(RgbaF32::srgb(0.12, 0.12, 0.15)))
-                .show(ui, |ui| {
-                    Block::new()
-                        .id_salt("sliver")
-                        .at(Vec2::new(60.0, 20.0))
-                        .size((2.0, 40.0))
-                        .chrome(Chrome::new(if on {
-                            RgbaF32::srgb(0.9, 0.5, 0.2)
-                        } else {
-                            RgbaF32::srgb(0.2, 0.3, 0.7)
-                        }))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, Vec2::new(60.0, 20.0), |ui| {
+                        Block::new()
+                            .id_salt("sliver")
+                            .size((2.0, 40.0))
+                            .chrome(Chrome::new(if on {
+                                RgbaF32::srgb(0.9, 0.5, 0.2)
+                            } else {
+                                RgbaF32::srgb(0.2, 0.3, 0.7)
+                            }))
+                            .show(ui)
+                    });
                 });
         }
     };

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::convert::Infallible;
 use std::rc::Rc;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
@@ -12,7 +12,7 @@ use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter,
+    Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter, Layers,
     OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, Sizing, TextEditTheme,
     TextInput, TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
 };
@@ -84,7 +84,7 @@ impl<'a> EditableLabel<'a> {
     #[track_caller]
     pub fn new(text: impl Into<TextInput<'a>>) -> Self {
         Self {
-            widget: Widget::zstack()
+            widget: Widget::new()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
                 .input_scope(KeyFilter::ENTER),
@@ -245,7 +245,7 @@ impl<'a> EditableLabel<'a> {
             .size(size)
             .padding(padding)
             .default_child_align(self.text_align)
-            .record(ui, Some(&slot.looks.normal.chrome), |ui| {
+            .record(ui, Some(&slot.looks.normal.chrome), Layers, |ui| {
                 Text::new(label)
                     .id(id.with("label"))
                     .style(&text)

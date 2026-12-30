@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use glam::Vec2;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::scroll::PanZoom;
 use crate::widgets::scroll::ScrollFrame;
 use crate::widgets::scroll::ScrollGeometry;

@@ -4,10 +4,11 @@
 mod segment_option;
 mod segment_track;
 
+use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 use std::rc::Rc;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
@@ -18,7 +19,7 @@ use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, RadioTheme, Recording, Rect,
-    Response, SegmentedTheme, Shape, Shortcut, TextInput, Track, WidgetId, Window,
+    Response, SegmentedTheme, Shape, Shortcut, TextInput, WidgetId, Window,
 };
 
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
@@ -80,6 +81,7 @@ pub enum RadioLook<'a> {
 pub struct RadioGroup<'a, T> {
     widget: Widget,
     axis: Axis,
+    gap: f32,
     selected: &'a T,
     look: RadioLook<'a>,
 }
@@ -89,8 +91,9 @@ impl<'a, T> RadioGroup<'a, T> {
     #[track_caller]
     pub fn new(selected: &'a T) -> Self {
         Self {
-            widget: Widget::vstack().input_scope(KeyFilter::CARET),
+            widget: Widget::new().input_scope(KeyFilter::CARET),
             axis: Axis::Y,
+            gap: 0.0,
             selected,
             look: RadioLook::Pip(None),
         }
@@ -99,6 +102,18 @@ impl<'a, T> RadioGroup<'a, T> {
     /// The axis the options stack along. Default [`Axis::Y`].
     pub const fn axis(mut self, axis: Axis) -> Self {
         self.axis = axis;
+        self
+    }
+
+    /// Space between the options of a [`RadioLook::Pip`] group; segments share one track, with
+    /// none.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.gap = domain::length(gap);
         self
     }
 
@@ -125,6 +140,7 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
         let Self {
             widget,
             axis,
+            gap,
             selected,
             look,
         } = self;
@@ -145,30 +161,25 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
                     look: OptionLook::Pip(slot.unwrap_or(&theme.radio)),
                     entry,
                 };
-                let widget = Widget::stack(axis).configured_as(widget);
-                widget.record(ui, None, |ui| run.record(ui, memory, body));
+                let layout = Stack::along(axis).gap(gap);
+                widget.record(ui, None, layout, |ui| run.record(ui, memory, body));
             }
             RadioLook::Segment(slot) => {
                 let slot = slot.unwrap_or(&theme.segmented);
-                SegmentTrack { id, slot, axis }.record(
-                    ui,
-                    widget,
-                    memory,
-                    headed,
-                    |ui, memory, pill_at| {
-                        OptionsRun {
-                            group,
-                            selected,
-                            look: OptionLook::Segment {
-                                slot,
-                                pill_at,
-                                axis,
-                            },
-                            entry,
-                        }
-                        .record(ui, memory, body);
-                    },
-                );
+                let track = SegmentTrack { id, slot, axis };
+                track.record(ui, widget, headed, |ui, pill_at| {
+                    let run = OptionsRun {
+                        group,
+                        selected,
+                        look: OptionLook::Segment {
+                            slot,
+                            pill_at,
+                            axis,
+                        },
+                        entry,
+                    };
+                    run.record(ui, memory, body);
+                });
             }
         });
         group
@@ -280,9 +291,6 @@ pub(crate) fn option_id(group: WidgetId, idx: u32) -> WidgetId {
 struct GroupMemory {
     options: Vec<WidgetId>,
     checked: Option<u32>,
-    pill: PillMemory,
-    /// A segment track's grid tracks, one per option, refilled each frame.
-    tracks: Vec<Track>,
 }
 
 /// What a segment track draws of its group's options: the one its pill heads for, and their count.
@@ -306,14 +314,6 @@ impl Headed {
 /// Whether a key reaches `option`, disabled or hidden neither by itself nor by a scope around it.
 fn is_reached(window: &Window, option: WidgetId) -> bool {
     window.is_shown(option) && !window.response_for(option).disabled
-}
-
-/// What a segment track's pill keeps between frames: the segment it last headed for, and how
-/// many times it has moved, which its fade while motion is reduced heads for.
-#[derive(Debug, Default)]
-struct PillMemory {
-    at: Option<u32>,
-    moves: u32,
 }
 
 impl GroupMemory {

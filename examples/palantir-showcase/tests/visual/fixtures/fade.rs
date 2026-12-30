@@ -25,7 +25,7 @@ fn a_fade_to_transparent_keeps_its_color_midway() {
     let image = h
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui| {
+            fixtures::canvas(ui, |ui, _| {
                 ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
                 ui.add_shape(
                     Shape::polyline(&line).point_colors(&[white, clear]),

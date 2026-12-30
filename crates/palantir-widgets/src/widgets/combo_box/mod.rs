@@ -1,6 +1,8 @@
 //! The drop-down selector: a trigger that opens a popup list, and the
 //! open/closed flag one trigger site keeps between frames.
 
+use crate::layouts::justify::Justify;
+use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 use std::rc::Rc;
 
@@ -14,10 +16,10 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    ButtonTheme, ComboBoxTheme, Configure, Justify, Key, KeyFilter, LineCap, LineJoin, MenuTheme,
+    ButtonTheme, ComboBoxTheme, Configure, Key, KeyFilter, LineCap, LineJoin, MenuTheme,
     PointerButton, Response, Sense, Shape, Shortcut, ShortcutMods, Sizing, Stroke, TextInput,
     UiCommands, VAlign, WidgetId, Window,
 };
@@ -78,7 +80,7 @@ where
         Self {
             // Alt+Down, the arrows, Home and End are `CARET`; the activation keys add `SPACE` and
             // `ENTER` in `show`.
-            widget: Widget::hstack()
+            widget: Widget::new()
                 .sense(Sense::CLICK)
                 .focusable(true)
                 .input_scope(KeyFilter::CARET),
@@ -142,27 +144,24 @@ where
         let look = self.widget.wear(ui, plan);
 
         let geometry = self.style.unwrap_or(&theme.combo_box);
-        self.widget
-            .configure()
-            .default_justify(Justify::SpaceBetween)
-            .default_child_align(VAlign::Center)
-            .default_gap(geometry.gap);
+        self.widget.configure().default_child_align(VAlign::Center);
+        let row = Stack::row()
+            .gap(geometry.gap)
+            .justify(Justify::SpaceBetween);
 
         let arrow_color = look.text.color;
         let text_style = look.text;
         // Interned: the label borrows from the caller's value, not `'static`.
         let label = ui.intern((self.label)(self.selected));
 
-        self.widget.record(ui, Some(&look.chrome), |ui| {
+        self.widget.record(ui, Some(&look.chrome), row, |ui| {
             Text::new(label)
                 .id(id.with("label"))
                 .style(&text_style)
                 .show(ui);
 
-            let arrow = Widget::leaf()
-                .id(id.with("arrow"))
-                .size(geometry.arrow_size);
-            arrow.record(ui, None, |ui| {
+            let arrow = Widget::new().id(id.with("arrow")).size(geometry.arrow_size);
+            arrow.record(ui, None, Leaf, |ui| {
                 let points = arrow::points(geometry.arrow_size);
                 ui.add_shape(
                     Shape::polyline(&points),

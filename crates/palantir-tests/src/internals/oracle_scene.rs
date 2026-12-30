@@ -12,7 +12,7 @@ use palantir_core::{
     Layer, Material, PaintAnimation, Recording, Rect, RgbaF32, Shadow, ShadowKind, Shape, SizeSpec,
     SrgbaU8, Stroke, TranslateScale, Visibility, WidgetId,
 };
-use palantir_widgets::{Block, Panel, Text};
+use palantir_widgets::{Block, Canvas, CanvasScope, Panel, Text};
 
 /// The window the scene is laid out for.
 pub const SURFACE: UVec2 = UVec2::new(320, 300);
@@ -342,16 +342,17 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                 .chrome(Chrome::new(k.fill))
                 .show(ui);
             Text::new(k.label).id(WidgetId::from_hash("label")).show(ui);
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("canvas"))
                 .size((200.0, 30.0))
-                .show(ui, |ui| {
-                    Block::new()
-                        .id(WidgetId::from_hash("mover"))
-                        .at((k.nudge, 5.0))
-                        .size(20.0)
-                        .chrome(Chrome::new(RgbaF32::srgb(0.9, 0.2, 0.2)))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, (k.nudge, 5.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("mover"))
+                            .size(20.0)
+                            .chrome(Chrome::new(RgbaF32::srgb(0.9, 0.2, 0.2)))
+                            .show(ui)
+                    });
                 });
             Panel::zstack()
                 .id(WidgetId::from_hash("spinner"))
@@ -431,7 +432,7 @@ fn overlay(ui: &mut Ui, name: &'static str, k: Knobs, body: impl FnOnce(&mut Ui)
     let at = Vec2::new(220.0 + shift, 30.0);
     ui.layer(Layer::Popup).at(at).show(|ui| {
         if name == "front" && k.glass {
-            glass(ui, name, Rect::new(0.0, 0.0, 60.0, 60.0));
+            glass(ui, name, 60.0);
         } else {
             square(name, 60.0, color).show(ui);
         }
@@ -439,11 +440,10 @@ fn overlay(ui: &mut Ui, name: &'static str, k: Knobs, body: impl FnOnce(&mut Ui)
     });
 }
 
-fn glass(ui: &mut Ui, name: &'static str, at: Rect) {
+fn glass(ui: &mut Ui, name: &'static str, side: f32) {
     Panel::zstack()
         .id(WidgetId::from_hash(name))
-        .at(at.min)
-        .size(at.size)
+        .size(side)
         .show(ui, |ui| {
             ui.add_shape(Shape::rect(), Material::blur(4.0));
         });
@@ -453,9 +453,9 @@ fn glass(ui: &mut Ui, name: &'static str, at: Rect) {
 fn panes(ui: &mut Ui, k: Knobs) {
     let at = Vec2::new(120.0, 230.0);
     ui.layer(Layer::Popup).at(at).show(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("panes"))
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 let order = if k.swap_panes {
                     ["glass", "solid"]
                 } else {
@@ -463,7 +463,7 @@ fn panes(ui: &mut Ui, k: Knobs) {
                 };
                 for name in order {
                     if name == "glass" {
-                        glass(ui, name, Rect::new(24.0, 0.0, 20.0, 20.0));
+                        canvas.at(ui, (24.0, 0.0), |ui| glass(ui, name, 20.0));
                     } else {
                         square(name, 20.0, RgbaF32::srgb(0.9, 0.9, 0.1)).show(ui);
                     }
@@ -477,13 +477,13 @@ fn panes(ui: &mut Ui, k: Knobs) {
 fn glass_rows(ui: &mut Ui, k: Knobs) {
     let at = Vec2::new(205.0, 222.0);
     ui.layer(Layer::Popup).at(at).show(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("glass-rows"))
             .size((110.0, 70.0))
-            .show(ui, |ui| {
-                square("under-glass", 10.0, k.fill)
-                    .at((10.0, 20.0))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (10.0, 20.0), |ui| {
+                    square("under-glass", 10.0, k.fill).show(ui)
+                });
                 let row = |x, y, side| Shape::rect().at(Rect::new(x, y, side, side));
                 if k.lead_row {
                     ui.add_shape(row(0.0, 0.0, 4.0), RgbaF32::WHITE);
@@ -517,7 +517,7 @@ fn clipped(ui: &mut Ui, k: Knobs) {
     ui.layer(Layer::Popup)
         .at(Vec2::new(230.0, 140.0))
         .show(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("clip"))
                 .size(70.0)
                 .padding(k.clip_padding)
@@ -527,17 +527,18 @@ fn clipped(ui: &mut Ui, k: Knobs) {
                 })
                 .clip(k.clip)
                 .transform(TranslateScale::from_translation(k.pan))
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 35.0, 70.0)),
                         RgbaF32::srgb(0.1, 0.7, 0.6),
                     );
-                    Block::new()
-                        .id(WidgetId::from_hash("clip-child"))
-                        .at((30.0, -5.0))
-                        .size(70.0)
-                        .chrome(Chrome::new(RgbaF32::srgb(0.7, 0.2, 0.6)))
-                        .show(ui);
+                    canvas.at(ui, (30.0, -5.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("clip-child"))
+                            .size(70.0)
+                            .chrome(Chrome::new(RgbaF32::srgb(0.7, 0.2, 0.6)))
+                            .show(ui)
+                    });
                 });
         });
 }
@@ -546,15 +547,15 @@ fn clipped(ui: &mut Ui, k: Knobs) {
 fn far(ui: &mut Ui, k: Knobs) {
     let at = Vec2::new(10.0, 260.0);
     ui.layer(Layer::Popup).at(at).show(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("far"))
             .size((60.0, 20.0))
             .clip(ClipMode::Rect)
             .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), k.zoom))
-            .show(ui, |ui| {
-                square("far-block", 20.0, RgbaF32::srgb(0.6, 0.9, 0.3))
-                    .at((50_000.0, 0.0))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (50_000.0, 0.0), |ui| {
+                    square("far-block", 20.0, RgbaF32::srgb(0.6, 0.9, 0.3)).show(ui)
+                });
             });
     });
 }
@@ -573,29 +574,38 @@ fn shadows(ui: &mut Ui, k: Knobs) {
         spread: 0.0,
         kind: ShadowKind::Drop,
     };
-    let cast = |ui: &mut Ui, id: usize, at: Rect, blur: f32, radius: f32| {
-        Panel::canvas()
-            .id(WidgetId::from_hash(("shadow", id)))
-            .at(at.min)
-            .size(at.size)
-            .show(ui, |ui| {
-                ui.add_shape(
-                    Shape::rect()
-                        .at(Rect::new(0.0, 0.0, at.size.w, at.size.h))
-                        .corners(radius),
-                    shadow(blur),
-                );
+    let cast =
+        |ui: &mut Ui, canvas: &mut CanvasScope, id: usize, at: Rect, blur: f32, radius: f32| {
+            canvas.at(ui, at.min, |ui| {
+                Canvas::new()
+                    .id(WidgetId::from_hash(("shadow", id)))
+                    .size(at.size)
+                    .show(ui, |ui, _| {
+                        ui.add_shape(
+                            Shape::rect()
+                                .at(Rect::new(0.0, 0.0, at.size.w, at.size.h))
+                                .corners(radius),
+                            shadow(blur),
+                        );
+                    })
             });
-    };
+        };
     ui.layer(Layer::Modal).at(Vec2::ZERO).show(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("shadows"))
             .size((320.0, 240.0))
-            .show(ui, |ui| {
-                cast(ui, 0, Rect::new(40.0, 60.0, 240.0, 150.0), 16.0, 26.0);
+            .show(ui, |ui, canvas| {
+                cast(
+                    ui,
+                    canvas,
+                    0,
+                    Rect::new(40.0, 60.0, 240.0, 150.0),
+                    16.0,
+                    26.0,
+                );
                 for card in 0..k.cards {
                     let at = Rect::new(10.0 + 70.0 * card as f32, 16.0, 40.0, 30.0);
-                    cast(ui, 1 + card, at, 4.0, 8.0);
+                    cast(ui, canvas, 1 + card, at, 4.0, 8.0);
                 }
             });
     });

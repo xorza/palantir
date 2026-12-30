@@ -24,13 +24,13 @@ use crate::internals::cache_fixture::{
 use palantir_core::internals::Ui;
 use palantir_core::{
     Border, Chrome, ClipMode, ColorScheme, Configure, RgbaF32, SizeSpec, Sizing, SystemScale,
-    TextStyle, TextWrap, Track,
+    TextStyle, TextWrap,
 };
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
-use palantir_widgets::{Block, Grid, Panel, Text};
+use palantir_widgets::{Block, Grid, Panel, Text, Track};
 
 const LIST_GROUPS: usize = 50;
 const LIST_ROWS_PER_GROUP: usize = 8;
@@ -128,18 +128,20 @@ fn build_grid_intrinsics(ui: &mut Ui) {
         .cols(&[Track::HUG, Track::HUG])
         .rows(&[Track::HUG; GRID_ROWS])
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui| {
+        .show(ui, |ui, grid| {
             for row in 0..GRID_ROWS {
-                Text::new("unbreakable_identifier")
-                    .id_salt(("grid-label", row))
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .grid_cell((row as u16, 0))
-                    .show(ui);
-                Text::new("long natural-width grid value")
-                    .id_salt(("grid-value", row))
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .grid_cell((row as u16, 1))
-                    .show(ui);
+                grid.cell(ui, (row as u16, 0), |ui| {
+                    Text::new("unbreakable_identifier")
+                        .id_salt(("grid-label", row))
+                        .text_wrap(TextWrap::WrapWithOverflow)
+                        .show(ui)
+                });
+                grid.cell(ui, (row as u16, 1), |ui| {
+                    Text::new("long natural-width grid value")
+                        .id_salt(("grid-value", row))
+                        .text_wrap(TextWrap::WrapWithOverflow)
+                        .show(ui)
+                });
             }
         });
 }

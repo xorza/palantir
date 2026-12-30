@@ -1,6 +1,5 @@
 //! Axis enum and axis-symmetric helpers for the panels, intrinsics and cache keys.
 
-use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -26,28 +25,7 @@ pub enum Axis {
     Y,
 }
 
-const _: () = assert!(
-    Axis::X as u8 == 0 && Axis::Y as u8 == 1,
-    "Axis::bit and Axis::from_bit pair on these discriminants",
-);
-
 impl Axis {
-    /// The bit a packed field spends on the axis; inverse [`Self::from_bit`]. The encoding lives
-    /// here alone.
-    #[inline]
-    pub(crate) const fn bit(self) -> u16 {
-        self as u16
-    }
-
-    #[inline]
-    pub(crate) fn from_bit(bit: u16) -> Self {
-        match bit {
-            0 => Self::X,
-            1 => Self::Y,
-            _ => unreachable!("packed axis bit {bit} is invalid"),
-        }
-    }
-
     pub(crate) const fn main(self, s: Size) -> f32 {
         match self {
             Self::X => s.w,
@@ -94,48 +72,6 @@ impl Axis {
         match self {
             Self::X => Vec2::new(main, cross),
             Self::Y => Vec2::new(cross, main),
-        }
-    }
-    pub(crate) const fn compose_rect(self, main: AxisExtent, cross: AxisExtent) -> Rect {
-        match self {
-            Self::X => Rect::new(main.start, cross.start, main.len, cross.len),
-            Self::Y => Rect::new(cross.start, main.start, cross.len, main.len),
-        }
-    }
-}
-
-/// Where a rect starts along one axis and how far it reaches.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct AxisExtent {
-    pub(crate) start: f32,
-    pub(crate) len: f32,
-}
-
-impl AxisExtent {
-    pub(crate) const fn new(start: f32, len: f32) -> Self {
-        Self { start, len }
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod test_internals {
-    use crate::primitives::layout::axis::Axis;
-    use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-
-    impl Axis {
-        /// The axis this one is not.
-        pub(crate) const fn other(self) -> Self {
-            match self {
-                Self::X => Self::Y,
-                Self::Y => Self::X,
-            }
-        }
-
-        pub(crate) const fn compose_sizing(self, main: Sizing, cross: Sizing) -> SizeSpec {
-            match self {
-                Self::X => SizeSpec::new(main, cross),
-                Self::Y => SizeSpec::new(cross, main),
-            }
         }
     }
 }

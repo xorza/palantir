@@ -2,7 +2,7 @@
 
 use glam::{UVec2, Vec2};
 
-use crate::widgets::domain;
+use crate::domain;
 use palantir_core::widget::{Recorder, TexelSurface};
 use palantir_core::{
     ColorPickerTheme, ImageFilter, ImagePaint, Recording, RectShape, RgbaF32, SrgbaU8,

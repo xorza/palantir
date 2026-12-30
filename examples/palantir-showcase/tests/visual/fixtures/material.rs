@@ -3,8 +3,8 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    Border, ColorScheme, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat, Panel,
-    PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
+    Border, Canvas, ColorScheme, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat,
+    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 use palantir_showcase2::Page;
@@ -40,10 +40,10 @@ fn backdrop_scene(ui: &mut Ui, size: UVec2) {
 fn materials_match_golden() {
     let size = UVec2::new(640, 120);
     GoldenName::Materials.assert_scene(size, |ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("backdrop-canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 backdrop_scene(ui, size);
                 ui.add_shape(
                     Shape::rect().at(Rect::new(10.0, 20.0, 90.0, 80.0)),
@@ -86,10 +86,10 @@ fn materials_match_golden() {
 fn triangle_materials_match_golden() {
     let size = UVec2::new(330, 120);
     GoldenName::TriangleMaterials.assert_scene(size, |ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("backdrop-triangles"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 backdrop_scene(ui, size);
                 ui.add_shape(
                     Shape::triangle(
@@ -110,10 +110,12 @@ fn triangle_materials_match_golden() {
                         .with_border(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::frosted(12.0)),
                 );
-                // In an owner of its own, so it turns about its own center.
+                canvas.at(
+                    ui,
+                    (225.0, 10.0),
+                    |ui| // In an owner of its own, so it turns about its own center.
                 Panel::zstack()
                     .id(WidgetId::from_hash("backdrop-triangle-turned"))
-                    .at((225.0, 10.0))
                     .size(100.0)
                     .show(ui, |ui| {
                         if let Some(shape) = ui.add_shape(
@@ -130,7 +132,8 @@ fn triangle_materials_match_golden() {
                                     .with_repeat(PaintRepeat::Held),
                             );
                         }
-                    });
+                    }),
+                );
             });
     });
 }
@@ -142,10 +145,10 @@ fn triangle_materials_match_golden() {
 fn a_turned_material_matches_golden() {
     let size = UVec2::new(200, 160);
     GoldenName::MaterialTurned.assert_scene(size, |ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("backdrop-turned"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 backdrop_scene(ui, size);
                 if let Some(shape) = ui.add_shape(
                     Shape::rect()
@@ -171,10 +174,10 @@ fn a_turned_material_matches_golden() {
 fn glass_matches_golden() {
     let size = UVec2::new(320, 120);
     GoldenName::MaterialGlass.assert_scene(size, |ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("backdrop-glass"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 backdrop_scene(ui, size);
                 ui.add_shape(
                     Shape::rect()

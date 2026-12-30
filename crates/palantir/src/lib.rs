@@ -29,7 +29,8 @@
 //!   [`Layer`] arena (main / popup / modal / menu / tooltip / debug / pointer) receives records.
 //! - Widgets are builders ended by `show(ui)`: [`Button`], [`Text`], [`TextEdit`],
 //!   [`Slider`], [`Checkbox`], [`ComboBox`], [`Scroll`], [`Popup`], [`Modal`] and
-//!   more. Containers are [`Panel`] (h/v/z-stack and canvas) and [`Grid`].
+//!   more. Containers are [`Panel`] (stacks, wrapping stacks and layers), [`Grid`] and
+//!   [`Canvas`]; an arrangement of your own is a [`widget::Layout`].
 //! - [`Configure`] carries the settings every node shares (identity, size, padding, margin,
 //!   alignment, visibility). It is a trait, so it must be in scope.
 //! - [`Theme`] is the one serializable style tree.
@@ -103,11 +104,11 @@ pub use palantir_core::{
     Engagement, EntryMismatch, ErrorChain, ExpanderTheme, Fit, FloatMaterial, FocusPolicy,
     FocusRingTheme, FontFamily, FontLoadError, FontScope, FontSlant, FontWeight, Frame, FramePaint,
     FrameReport, FrostedParams, GlassParams, GlyphFont, GlyphLine, GlyphRasterKey, GpuFrameCtx,
-    GpuInitCtx, GpuPaint, GpuPassStats, Gradient, GradientGeometry, GradientStops, GridCell,
-    HAlign, IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
+    GpuInitCtx, GpuPaint, GpuPassStats, Gradient, GradientGeometry, GradientStops, HAlign,
+    IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
     ImageDownsample, ImageFilter, ImageHandle, ImagePaint, ImageSizeError, ImePreedit,
-    InnerResponse, InputDelta, InputEvent, InspectedWidget, InternedStr, Interpolation, Justify,
-    Key, KeyClass, KeyFilter, KeyPress, KeyText, Layer, LayerScope, Lens, LineCap, LineJoin,
+    InnerResponse, InputDelta, InputEvent, InspectedWidget, InternedStr, Interpolation, Key,
+    KeyClass, KeyFilter, KeyPress, KeyText, Layer, LayerScope, Layers, Lens, LineCap, LineJoin,
     LinearGeometry, LoadedTheme, LoopPolicy, Material, MaterialEffect, MaterialPaint, MenuBarTheme,
     MenuItemTheme, MenuTheme, Mesh, MeshShape, Metrics, ModalTheme, Modifiers, MotionRole, Number,
     OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation, PaintCurve, PaintError, PaintRepeat,
@@ -123,7 +124,7 @@ pub use palantir_core::{
     StrokeSteps, SvgParseError, SwitchTheme, SystemScale, TabEnd, TabsTheme, TextAffinity,
     TextEditTheme, TextGlyphs, TextInput, TextPos, TextProbe, TextRun, TextShape, TextShaper,
     TextSteps, TextStyle, TextStyleOverrides, TextWrap, Theme, ThemeEffectError, ToAction,
-    ToggleTheme, TooltipTheme, Track, TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences,
+    ToggleTheme, TooltipTheme, TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences,
     UserScale, VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId, WidgetLook,
     Window, WindowCommand, WindowConfig, WindowGeometry, WindowPlacement, WindowSettings,
     WindowToken, ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
@@ -144,15 +145,16 @@ pub use palantir_render::{
     RenderTarget, RequestedGpu, TargetFormat,
 };
 pub use palantir_widgets::{
-    AllowedSplits, BarMode, Block, Button, Checkbox, ColorButton, ColorField, ColorPicker,
-    ColorStrip, ColorSwatch, ComboBox, DockDrop, DockError, DockLayout, DockOperation, DockPath,
-    DockState, DockTab, DockTabMenu, DockTabs, DockView, DragValue, Edit, EditableLabel, Expander,
-    GlyphPaint, GpuView, Grid, Menu, MenuBar, MenuBarMenus, MenuItem, MenuLanding, MenuSeparator,
-    Modal, Numeric, Panel, Popup, PopupTrigger, ProgressBar, RadioGroup, RadioLook, RadioOption,
+    AllowedSplits, BarMode, Block, Button, Canvas, CanvasLayout, CanvasScope, Checkbox,
+    ColorButton, ColorField, ColorPicker, ColorStrip, ColorSwatch, ComboBox, DockDrop, DockError,
+    DockLayout, DockOperation, DockPath, DockState, DockTab, DockTabMenu, DockTabs, DockView,
+    DragValue, Edit, EditableLabel, Expander, GlyphPaint, GpuView, Grid, GridCell, GridLayout,
+    GridScope, Justify, Menu, MenuBar, MenuBarMenus, MenuItem, MenuLanding, MenuSeparator, Modal,
+    Numeric, Panel, Popup, PopupTrigger, ProgressBar, RadioGroup, RadioLook, RadioOption,
     RadioOptions, Scroll, Separator, Slider, Spinner, SplitHalf, SplitSide, SplitSize, Splitter,
-    SwatchRow, Switch, TabAddress, TabChip, TabGroup, TabGroupId, TabItem, TabKey, TabMove,
+    Stack, SwatchRow, Switch, TabAddress, TabChip, TabGroup, TabGroupId, TabItem, TabKey, TabMove,
     TabOperation, TabOverflow, TabStrip, TabbedView, Text, TextEdit, TextEvent, Tooltip,
-    TooltipResponse, ZoomConfig, ZoomModifier, ZoomPivot,
+    TooltipResponse, Track, WrapStack, ZoomConfig, ZoomModifier, ZoomPivot,
 };
 
 /// Everything that does not ship. **Not a supported API.**

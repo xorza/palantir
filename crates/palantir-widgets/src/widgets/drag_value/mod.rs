@@ -2,11 +2,12 @@
 
 mod number_edit;
 
+use crate::layouts::stack::Stack;
 use std::ops::RangeInclusive;
 
+use crate::domain;
 use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::bound_num::{self, MAX_DECIMALS, Numeric};
-use crate::widgets::domain;
 use crate::widgets::drag_value::number_edit::{
     DragValueState, NumberDrag, NumberRule, TypesNumber,
 };
@@ -15,11 +16,11 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::field_edit::Face;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
-use palantir_core::widget::{On, Recorder, Widget};
+use palantir_core::widget::{Leaf, On, Recorder, Widget};
 use palantir_core::{
-    Align, Border, Chrome, ClipMode, Configure, DragValueTheme, EditEnd, KeyFilter, Recording,
-    Response, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, TextInput, TextWrap, UiCommands,
-    WidgetId, Window,
+    Align, Border, Chrome, ClipMode, Configure, DragValueTheme, EditEnd, KeyFilter, Layers,
+    Recording, Response, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, TextInput, TextWrap,
+    UiCommands, WidgetId, Window,
 };
 
 /// A numeric field over a number the app keeps, which you scrub by dragging horizontally: each pixel of
@@ -63,7 +64,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
     #[track_caller]
     pub fn new(value: T) -> Self {
         Self {
-            widget: Widget::leaf().focusable(true).input_scope(
+            widget: Widget::new().focusable(true).input_scope(
                 KeyFilter::TEXT
                     .union(KeyFilter::ENTER)
                     .union(AxisKeys::SCOPE),
@@ -283,7 +284,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
                 self.record_range_fill(ui, fill, figures);
             }
             None => {
-                self.widget.record(ui, Some(&look.chrome), figures);
+                self.widget.record(ui, Some(&look.chrome), Leaf, figures);
             }
         }
         response
@@ -377,22 +378,22 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         let track = Chrome::rounded(RgbaF32::TRANSPARENT, chrome.corners);
         let filled_chrome = Chrome::new(fill.color);
         let [filled, rest] = Sizing::split(fill.fraction);
-        outer.record(ui, Some(&field), |ui| {
-            Widget::hstack()
+        outer.record(ui, Some(&field), Layers, |ui| {
+            Widget::new()
                 .id(id.with("track"))
                 .size(SizeSpec::FILL)
                 .clip(ClipMode::Rounded)
-                .record(ui, Some(&track), |ui| {
-                    Widget::leaf()
+                .record(ui, Some(&track), Stack::row(), |ui| {
+                    Widget::new()
                         .id(id.with("fill"))
                         .size((filled, Sizing::FILL))
-                        .record(ui, Some(&filled_chrome), |_| {});
-                    Widget::leaf()
+                        .record(ui, Some(&filled_chrome), Leaf, |_| {});
+                    Widget::new()
                         .id(id.with("rest"))
                         .size((rest, Sizing::FILL))
-                        .record(ui, None, |_| {});
+                        .record(ui, None, Leaf, |_| {});
                 });
-            self.widget.record(ui, Some(&edge), figures);
+            self.widget.record(ui, Some(&edge), Leaf, figures);
         });
     }
 }

@@ -9,13 +9,13 @@ use std::ops::RangeInclusive;
 use bytemuck::{NoUninit, Pod, Zeroable};
 use palantir::glam::Vec2;
 use palantir::widget::{
-    Layout, MeasureCtx, Measured, On, PlaceCtx, Recorder, Room, Widget, WidgetInput,
+    Layout, Leaf, MeasureCtx, Measured, On, PlaceCtx, Recorder, Room, Widget, WidgetInput,
 };
 use palantir::{
     AddedShape, Align, Axis, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key,
     KeyFilter, LineCap, LineJoin, Panel, PointerButton, PolylineShape, Rect, Response, RgbaF32,
-    Sense, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextWrap, Track, VAlign, WidgetId, Window,
-    fmt,
+    Sense, Shape, Size, SizeSpec, Sizing, Stack, Stroke, Text, TextWrap, Track, VAlign, WidgetId,
+    Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -102,7 +102,7 @@ fn page(ui: &mut Ui, k: Kit, s: &State) {
 
 fn demo(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Stepper")
-        .apis(&[api!(Widget::hstack), api!(type WidgetInput)])
+        .apis(&[api!(type Widget), api!(type WidgetInput)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -171,7 +171,10 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
 /// A panel of the page's own, each note under the column that ends first.
 fn waterfall(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Waterfall")
-        .apis(&[api!(type Layout), api!(Widget::placed)])
+        .apis(&[
+            api!(type Layout),
+            api!(Widget::record as fn(_, _, _, Waterfall, fn(&mut Ui))),
+        ])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -189,13 +192,12 @@ fn waterfall(ui: &mut Ui, k: Kit, s: &State) {
                 ],
             );
             scaffold::well(ui, k, |ui| {
-                let mut panel = Widget::placed().id(waterfall_id()).size(SizeSpec::FILL_W);
+                let panel = Widget::new().id(waterfall_id()).size(SizeSpec::FILL_W);
                 let layout = Waterfall {
                     columns: u32::try_from(s.columns).expect("the knob starts at 1"),
                     gap: s.gap as f32,
                 };
-                panel.place_by(ui, None, layout);
-                panel.record(ui, None, |ui| {
+                panel.record(ui, None, layout, |ui| {
                     let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
                     for (idx, note) in NOTES.into_iter().enumerate() {
                         Panel::zstack()
@@ -220,10 +222,7 @@ fn gallery(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Gallery")
         .apis(&[
             api!(type Layout),
-            api!(
-                Widget::place_by_list
-                    as fn(&mut Widget, &mut Recorder, Option<WidgetId>, Gallery, [f32; 9])
-            ),
+            api!(Gallery::with_list as fn(_, [f32; 9]) -> _),
         ])
         .show(ui, k, |ui| {
             scaffold::note(
@@ -244,13 +243,13 @@ fn gallery(ui: &mut Ui, k: Kit, s: &State) {
                 ],
             );
             scaffold::well(ui, k, |ui| {
-                let mut panel = Widget::placed().id(gallery_id()).size(SizeSpec::FILL_W);
+                let panel = Widget::new().id(gallery_id()).size(SizeSpec::FILL_W);
                 let layout = Gallery {
                     row_height: s.row_height as f32,
                     gap: s.picture_gap as f32,
                 };
-                panel.place_by_list(ui, None, layout, PICTURES.map(|picture| picture.aspect));
-                panel.record(ui, None, |ui| {
+                let aspects = PICTURES.map(|picture| picture.aspect);
+                panel.record(ui, None, layout.with_list(aspects), |ui| {
                     let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
                     for (idx, picture) in PICTURES.into_iter().enumerate() {
                         Panel::zstack()
@@ -342,7 +341,7 @@ fn surface(ui: &mut Ui, k: Kit) {
             "the stable id, resolved once and kept",
         ),
         (
-            api!(Widget::record as fn(Widget, &mut Ui, Option<&Chrome>, Body)),
+            api!(Widget::record as fn(_, _, _, Leaf, Body)),
             "open the node, run the body, close it",
         ),
         (
@@ -392,18 +391,20 @@ fn surface(ui: &mut Ui, k: Kit) {
                 .line_gap(M.space.md)
                 .size(SizeSpec::FILL_W)
                 .child_align(VAlign::Center)
-                .show(ui, |ui| {
+                .show(ui, |ui, grid| {
                     for (row, (item, what)) in (0..).zip(surface) {
-                        Text::new(item)
-                            .id_salt(("item", row))
-                            .style(&k.t.mono(k.t.ink))
-                            .grid_cell((row, 0))
-                            .show(ui);
-                        Text::new(what)
-                            .id_salt(("what", row))
-                            .style(&k.t.caption())
-                            .grid_cell((row, 1))
-                            .show(ui);
+                        grid.cell(ui, (row, 0), |ui| {
+                            Text::new(item)
+                                .id_salt(("item", row))
+                                .style(&k.t.mono(k.t.ink))
+                                .show(ui)
+                        });
+                        grid.cell(ui, (row, 1), |ui| {
+                            Text::new(what)
+                                .id_salt(("what", row))
+                                .style(&k.t.caption())
+                                .show(ui)
+                        });
                     }
                 });
         });
@@ -488,7 +489,7 @@ impl Stepper {
     #[track_caller]
     fn new(value: i32) -> Self {
         Self {
-            widget: Widget::hstack(),
+            widget: Widget::new(),
             value,
             keys: StepKeys {
                 min: i32::MIN,
@@ -496,7 +497,6 @@ impl Stepper {
                 step: 1,
             },
         }
-        .gap(M.space.sm)
         .padding(RING_ROOM)
         .child_align(VAlign::Center)
         .focusable(true)
@@ -548,7 +548,8 @@ impl Stepper {
 
         // No fill of its own: the corners serve the framework's focus ring.
         let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS + RING_ROOM);
-        self.widget.record(ui, Some(&chrome), |ui| {
+        let row = Stack::row().gap(M.space.sm);
+        self.widget.record(ui, Some(&chrome), row, |ui| {
             button(ui, "minus", Glyph::Minus, -keys.step);
             Text::new(label)
                 .id(id.with("value"))
@@ -596,8 +597,8 @@ impl StepButton {
             ..look.chrome.clone()
         };
         let ink = ui.theme().text.color;
-        let widget = Widget::leaf().id(id).size(BUTTON).sense(Sense::CLICK);
-        widget.record(ui, Some(&chrome), |ui| {
+        let widget = Widget::new().id(id).size(BUTTON).sense(Sense::CLICK);
+        widget.record(ui, Some(&chrome), Leaf, |ui| {
             let mid = BUTTON / 2.0;
             let far = BUTTON - GLYPH_INSET;
             paint_bar(ui, ink, &[Vec2::new(GLYPH_INSET, mid), Vec2::new(far, mid)]);

@@ -2,7 +2,7 @@
 
 use glam::Vec2;
 
-use crate::widgets::domain::vec2;
+use crate::domain::vec2;
 use crate::widgets::edit::Edit;
 use palantir_core::widget::{HandlerCtx, WidgetInput};
 use palantir_core::{KeyPress, PointerButton, WidgetId, Window};

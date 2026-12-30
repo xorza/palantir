@@ -51,6 +51,15 @@ impl IntrinsicSizes {
         }
     }
 
+    /// Zeroes the sizes `keep` refuses.
+    pub(crate) fn clear_unless(&mut self, keep: impl Fn(Axis, LenReq) -> bool) {
+        for (axis, req) in IntrinsicQuery::ALL.sizes() {
+            if !keep(axis, req) {
+                self.set(axis, req, 0.0);
+            }
+        }
+    }
+
     /// Takes what is unknown here from `other`.
     #[inline]
     pub(crate) fn fill_from(&mut self, other: &Self) {

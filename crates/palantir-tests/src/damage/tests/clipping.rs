@@ -9,7 +9,7 @@ use palantir_core::{
     Chrome, ClipMode, Configure, Corners, Layer, Rect, RgbaF32, ShadowKind, Shape, Size, SizeSpec,
     Sizing, TextWrap, WidgetId,
 };
-use palantir_widgets::{Block, Panel, Text};
+use palantir_widgets::{Block, Canvas, Panel, Text};
 
 /// A child whose layout rect overflows a clipped panel (e.g. a scrolled-away row in a `Scroll`)
 /// contributes only its visible portion to damage, else panning a long list would trip
@@ -410,11 +410,11 @@ fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect
     for host in [from, to] {
         rig.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id(WidgetId::from_hash("window"))
                     .size(150.0)
                     .clip(ClipMode::Rect)
-                    .show(ui, |ui| host.show(ui, &body));
+                    .show(ui, |ui, _| host.show(ui, &body));
             });
         });
     }
@@ -511,19 +511,20 @@ fn a_padding_moves_a_run_its_clip_cuts_on_both_sides() {
     let mut rig = Rig::mono(DISPLAY.physical_size());
     let mut frame = |padding: f32| {
         rig.frame(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("viewport"))
                 .size((100.0, 50.0))
                 .clip(ClipMode::Rect)
-                .show(ui, |ui| {
-                    Text::new(RUN)
-                        .id(WidgetId::from_hash("run"))
-                        .font_size(14.0)
-                        .text_wrap(TextWrap::SingleLine)
-                        .at((-50.0, 10.0))
-                        .size((480.0, 30.0))
-                        .padding((padding, 0.0))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, (-50.0, 10.0), |ui| {
+                        Text::new(RUN)
+                            .id(WidgetId::from_hash("run"))
+                            .font_size(14.0)
+                            .text_wrap(TextWrap::SingleLine)
+                            .size((480.0, 30.0))
+                            .padding((padding, 0.0))
+                            .show(ui)
+                    });
                 });
         })
     };

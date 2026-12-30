@@ -29,7 +29,7 @@ use palantir_core::{
 use palantir_render::GpuWait;
 use palantir_render::internals::{SOFT_ROWS, headless_test_gpu, isolated_headless_test_gpu};
 use palantir_render::suite_internals::isolated_headless_test_gpu_capped;
-use palantir_widgets::{Block, Button, Panel, TextEdit};
+use palantir_widgets::{Block, Button, Canvas, CanvasScope, Panel, TextEdit};
 
 fn tile(ui: &mut Ui) {
     Block::new()
@@ -325,16 +325,16 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
         fn record(&self, frame: Frame<'_, &'static str>) {
             let ui = UiParts::of_frame(frame);
             let now = ui.now();
-            Panel::canvas()
+            Canvas::new()
                 .auto_id()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    button(ui, "a", "A", Vec2::new(10.0, 10.0)).on_click(ui, |_| "A");
+                .show(ui, |ui, canvas| {
+                    button(ui, canvas, "a", "A", Vec2::new(10.0, 10.0)).on_click(ui, |_| "A");
                     let b = Vec2::new(10.0, 40.0);
-                    button(ui, "b", "B", b).on_click(ui, |_| "B");
+                    button(ui, canvas, "b", "B", b).on_click(ui, |_| "B");
                     match self.opens_at {
                         Some(at) if at <= now => {
-                            button(ui, "panel", "Panel", b).on_click(ui, |_| "Panel");
+                            button(ui, canvas, "panel", "Panel", b).on_click(ui, |_| "Panel");
                         }
                         Some(at) => ui.request_repaint_after(at - now),
                         None => {}
@@ -366,13 +366,20 @@ fn edit() -> WidgetId {
     WidgetId::from_hash("edit")
 }
 
-fn button(ui: &mut Recorder, id: &str, label: &str, pos: Vec2) -> Response {
-    Button::new()
-        .id(WidgetId::from_hash(id))
-        .label(label)
-        .size((80.0, 24.0))
-        .at(pos)
-        .show(ui)
+fn button(
+    ui: &mut Recorder,
+    canvas: &mut CanvasScope,
+    id: &str,
+    label: &str,
+    pos: Vec2,
+) -> Response {
+    canvas.at(ui, pos, |ui| {
+        Button::new()
+            .id(WidgetId::from_hash(id))
+            .label(label)
+            .size((80.0, 24.0))
+            .show(ui)
+    })
 }
 
 /// What the person did on the [`Board`].
@@ -402,37 +409,41 @@ impl App for Board {
 
     fn record(&self, frame: Frame<'_, Played>) {
         let ui = UiParts::of_frame(frame);
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                button(ui, "one", "One", Vec2::new(10.0, 10.0))
+            .show(ui, |ui, canvas| {
+                button(ui, canvas, "one", "One", Vec2::new(10.0, 10.0))
                     .on_click(ui, |_| Played::One)
                     .on_double_click(ui, |_| Played::Double);
-                Button::new()
-                    .id(WidgetId::from_hash("off"))
-                    .label("Off")
-                    .size((80.0, 24.0))
-                    .at(Vec2::new(200.0, 40.0))
-                    .disabled(true)
-                    .show(ui);
-                button(ui, "twin-a", "Twin", Vec2::new(10.0, 40.0));
-                button(ui, "twin-b", "Twin", Vec2::new(10.0, 70.0)).on_click(ui, |_| Played::TwinB);
-                TextEdit::new(self.text.as_str())
-                    .id(edit())
-                    .size((120.0, 24.0))
-                    .at(Vec2::new(10.0, 100.0))
-                    .show(ui)
-                    .on_change(ui, Played::Text)
-                    .on_commit(ui, Played::Commit);
-                Panel::canvas()
-                    .auto_id()
-                    .size((40.0, 20.0))
-                    .at(Vec2::new(200.0, 10.0))
-                    .clip(ClipMode::Rect)
-                    .show(ui, |ui| {
-                        button(ui, "hidden", "Hidden", Vec2::new(0.0, 50.0));
-                    });
+                canvas.at(ui, Vec2::new(200.0, 40.0), |ui| {
+                    Button::new()
+                        .id(WidgetId::from_hash("off"))
+                        .label("Off")
+                        .size((80.0, 24.0))
+                        .disabled(true)
+                        .show(ui)
+                });
+                button(ui, canvas, "twin-a", "Twin", Vec2::new(10.0, 40.0));
+                button(ui, canvas, "twin-b", "Twin", Vec2::new(10.0, 70.0))
+                    .on_click(ui, |_| Played::TwinB);
+                canvas.at(ui, Vec2::new(10.0, 100.0), |ui| {
+                    TextEdit::new(self.text.as_str())
+                        .id(edit())
+                        .size((120.0, 24.0))
+                        .show(ui)
+                        .on_change(ui, Played::Text)
+                        .on_commit(ui, Played::Commit)
+                });
+                canvas.at(ui, Vec2::new(200.0, 10.0), |ui| {
+                    Canvas::new()
+                        .auto_id()
+                        .size((40.0, 20.0))
+                        .clip(ClipMode::Rect)
+                        .show(ui, |ui, canvas| {
+                            button(ui, canvas, "hidden", "Hidden", Vec2::new(0.0, 50.0));
+                        })
+                });
             });
     }
 }

@@ -2,13 +2,14 @@
 
 use glam::{UVec2, Vec2};
 
+use crate::widgets::canvas::Canvas;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
 use palantir_core::internals::Ui;
 use palantir_core::parts::ShapeRecord;
 use palantir_core::{
-    Align, Configure, Key, Layer, Size, SizeSpec, Sizing, Spacing, TranslateScale, WidgetId,
+    Align, Configure, Key, Layer, Rect, Size, SizeSpec, Sizing, Spacing, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -95,7 +96,7 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
         Placement {
             margin: layout.margin,
             align: layout.meta.align(),
-            pos: bounds.pos,
+            rect: ui.arranged_rect(Layer::Main, node),
             max_size: bounds.max_size,
         }
     }
@@ -105,7 +106,7 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
     struct Placement {
         margin: Spacing,
         align: Align,
-        pos: Vec2,
+        rect: Rect,
         max_size: Size,
     }
 
@@ -116,19 +117,20 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
     let id = WidgetId::from_hash("configured-drag-value");
     let scene = |ui: &mut Ui| {
         let v = 1.5_f64;
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                DragValue::new(v)
-                    .id(id)
-                    .padding(padding)
-                    .margin(margin)
-                    .align(Align::CENTER)
-                    .at(POS)
-                    .min_size(Size::new(40.0, 20.0))
-                    .max_size(Size::new(200.0, 60.0))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, POS, |ui| {
+                    DragValue::new(v)
+                        .id(id)
+                        .padding(padding)
+                        .margin(margin)
+                        .align(Align::CENTER)
+                        .min_size(Size::new(40.0, 20.0))
+                        .max_size(Size::new(200.0, 60.0))
+                        .show(ui)
+                });
             });
     };
 

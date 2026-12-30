@@ -4,7 +4,7 @@
 use std::hash::Hash;
 use std::panic::Location;
 
-use glam::Vec2;
+use glam::BVec2;
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -15,18 +15,16 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::grid_cell::GridCell;
-use crate::primitives::layout::justify::Justify;
+use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::visibility::Visibility;
-use crate::primitives::math::domain::vec2;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::widget_core::widget::{Ident, Widget};
 
 /// Mixin: a builder holding a [`Widget`] gets the setters by implementing [`Self::configure`].
 ///
 /// A builder's setters chain by value. A widget held by reference has the same ones, for code that
-/// sets a part of a builder in place: `builder.configure().gap(0.0);`.
+/// sets a part of a builder in place: `builder.configure().padding(0.0);`.
 #[expect(
     clippy::return_self_not_must_use,
     reason = "a setter called on a borrowed widget is called for its write"
@@ -164,61 +162,16 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Absolute position inside a `Canvas` parent, each axis an *offset*. Ignored
-    /// elsewhere.
+    /// Pan the inside along the axes that are set, as a viewport over it: it measures unbounded on
+    /// them, and [`Window::scroll_content`](crate::Window::scroll_content) reads its extent back
+    /// next frame. A widget that hugs such an axis fits its content, up to its maximum and the room
+    /// it is given; it reports no minimum there, so it shrinks and scrolls.
     ///
-    /// # Panics
-    ///
-    /// Panics unless both axes are [offsets](crate::widget::domain::is_offset).
+    /// It moves nothing itself: pan with a [`transform`](Self::transform) of the negated offset and
+    /// clip with [`ClipMode::Rect`], as `Scroll` does.
     #[inline]
-    #[track_caller]
-    fn at(mut self, p: impl Into<Vec2>) -> Self {
-        self.configure().node.pos = vec2::offset(p.into());
-        self
-    }
-
-    /// Placement inside a `Grid` parent: a bare `(row, col)` or a [`GridCell`]. Default
-    /// `(0, 0)`.
-    ///
-    /// A cell past the parent's tracks is coerced at layout, as the track lists change at run
-    /// time: the row and column to the last track, each span to the tracks left.
-    #[inline]
-    #[track_caller]
-    fn grid_cell(mut self, cell: impl Into<GridCell>) -> Self {
-        self.configure().node.grid = cell.into();
-        self
-    }
-
-    /// Space between siblings within a line, a *gap*, read by stacks, wrap stacks and
-    /// Grid columns.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `g` is a [length lane](crate::widget::domain::is_length_lane).
-    #[inline]
-    #[track_caller]
-    fn gap(mut self, g: f32) -> Self {
-        self.configure().node.gaps.set_gap(g);
-        self
-    }
-
-    /// Space between lines: wrap rows and Grid rows. Inert elsewhere. `g`: a *gap*.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `g` is a [length lane](crate::widget::domain::is_length_lane).
-    #[inline]
-    #[track_caller]
-    fn line_gap(mut self, g: f32) -> Self {
-        self.configure().node.gaps.set_line_gap(g);
-        self
-    }
-
-    /// Main-axis distribution of leftover space for `HStack`/`VStack`. [`crate::Sizing::fill`]
-    /// children take leftover first, so this distributes only what a max size leaves.
-    #[inline]
-    fn justify(mut self, j: Justify) -> Self {
-        self.configure().node.justify = Some(j);
+    fn pans(mut self, axes: BVec2) -> Self {
+        self.configure().node.pans = ScrollAxes::new(axes);
         self
     }
 
@@ -409,39 +362,6 @@ pub trait ConfigureDefaults: Configure {
     #[inline]
     fn default_child_align(mut self, a: impl Into<Align>) -> Self {
         self.configure().node.fill_child_align(a.into());
-        self
-    }
-
-    /// Main-axis distribution to fall back on when the caller set none.
-    #[inline]
-    fn default_justify(mut self, j: Justify) -> Self {
-        if self.configure().node.justify.is_none() {
-            self.configure().node.justify = Some(j);
-        }
-        self
-    }
-
-    /// Sibling spacing to fall back on when the caller set none.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `g` is a [length lane](crate::widget::domain::is_length_lane), even where the caller set one.
-    #[inline]
-    #[track_caller]
-    fn default_gap(mut self, g: f32) -> Self {
-        self.configure().node.fill_gap(g);
-        self
-    }
-
-    /// Spacing between lines to fall back on when the caller set none.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `g` is a [length lane](crate::widget::domain::is_length_lane), even where the caller set one.
-    #[inline]
-    #[track_caller]
-    fn default_line_gap(mut self, g: f32) -> Self {
-        self.configure().node.fill_line_gap(g);
         self
     }
 

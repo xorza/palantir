@@ -14,46 +14,48 @@ use palantir_core::{
     SizeSpec, Stroke, TextShaper,
 };
 use palantir_render::internals::{BackbufferOut, EXPIRY_FRAMES, PassTraffic, headless_test_gpu};
-use palantir_widgets::{Block, Panel, Text};
+use palantir_widgets::{Block, Canvas, Text};
 
 /// A translucent tile whose color turns each frame over a shadowed block, a rounded clip, text,
 /// a mesh and a stroke off the pixel grid, so every pipeline that reads its fragment's position,
 /// a rounded clip's coverage among them, paints inside the damage.
 fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
-    Panel::canvas()
+    Canvas::new()
         .id_salt("canvas")
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
-            Block::new()
-                .id_salt("shadowed")
-                .at((30.0, 40.0))
-                .size(16.0)
-                .chrome(Chrome {
-                    corners: Corners::all(4.0),
-                    paint: Paint {
-                        fill: RgbaF32::hex(0x30364a).into(),
-                        shadow: Shadow::drop(
-                            RgbaF32::srgba(0.0, 0.0, 0.0, 0.75),
-                            Vec2::new(1.5, 2.0),
-                            4.0,
-                        ),
-                        ..Chrome::NONE.paint
-                    },
-                })
-                .show(ui);
-            Panel::canvas()
-                .id_salt("rounded")
-                .at((52.0, 24.0))
-                .size(24.0)
-                .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 9.0))
-                .clip(ClipMode::Rounded)
-                .show(ui, |ui| {
-                    ui.add_shape(
-                        Shape::rect().at(Rect::new(0.0, 0.0, 24.0, 12.0)),
-                        RgbaF32::BLACK,
-                    );
-                });
-            Text::new("Canvas").at((22.0, 26.0)).show(ui);
+        .show(ui, |ui, canvas| {
+            canvas.at(ui, (30.0, 40.0), |ui| {
+                Block::new()
+                    .id_salt("shadowed")
+                    .size(16.0)
+                    .chrome(Chrome {
+                        corners: Corners::all(4.0),
+                        paint: Paint {
+                            fill: RgbaF32::hex(0x30364a).into(),
+                            shadow: Shadow::drop(
+                                RgbaF32::srgba(0.0, 0.0, 0.0, 0.75),
+                                Vec2::new(1.5, 2.0),
+                                4.0,
+                            ),
+                            ..Chrome::NONE.paint
+                        },
+                    })
+                    .show(ui)
+            });
+            canvas.at(ui, (52.0, 24.0), |ui| {
+                Canvas::new()
+                    .id_salt("rounded")
+                    .size(24.0)
+                    .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 9.0))
+                    .clip(ClipMode::Rounded)
+                    .show(ui, |ui, _| {
+                        ui.add_shape(
+                            Shape::rect().at(Rect::new(0.0, 0.0, 24.0, 12.0)),
+                            RgbaF32::BLACK,
+                        );
+                    })
+            });
+            canvas.at(ui, (22.0, 26.0), |ui| Text::new("Canvas").show(ui));
             ui.add_shape(Shape::mesh(mesh), RgbaF32::WHITE);
             ui.add_shape(
                 Shape::line(Vec2::new(22.5, 22.25), Vec2::new(70.1, 55.9)),

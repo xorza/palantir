@@ -4,9 +4,9 @@ use std::array;
 
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Border, Configure, CubicBezier, Drag, DragPhase, Key, LineCap, LineJoin, Menu,
-    MenuItem, MenuSeparator, Panel, PointerButton, Rect, Response, RgbaF32, Scroll, Sense, Shape,
-    Shortcut, Size, SizeSpec, Stroke, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
+    BarMode, Border, Canvas, CanvasScope, Configure, CubicBezier, Drag, DragPhase, Key, LineCap,
+    LineJoin, Menu, MenuItem, MenuSeparator, PointerButton, Rect, Response, RgbaF32, Scroll, Sense,
+    Shape, Shortcut, Size, SizeSpec, Stroke, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -357,15 +357,15 @@ impl Board {
             view = view.held_at(offset, zoom);
         }
         view.show(ui, |ui| {
-            let board = Panel::canvas()
+            let board = Canvas::new()
                 .id(board_id())
                 .size(BOARD)
                 .sense(Sense::DRAG)
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     grid(ui, k);
                     self.wires(ui, k);
                     for idx in 0..self.patch.nodes().len() {
-                        self.node(ui, k, idx);
+                        self.node(ui, canvas, k, idx);
                     }
                     self.loose_wire(ui, k);
                 })
@@ -419,55 +419,57 @@ impl Board {
     }
 
     /// The node at `idx` with its ports and its menu.
-    fn node(&self, ui: &mut Ui, k: Kit, idx: usize) {
+    fn node(&self, ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize) {
         let node = &self.patch.nodes()[idx];
         let Node { id, kind, .. } = *node;
         let picked = self.selected == Some(id);
         let edge = if picked { k.t.ink } else { k.t.border };
         let card = k.t.card().with_fill(k.t.ground);
-        let face = Panel::canvas()
-            .id(node_id(id))
-            .at(node.at)
-            .size((NODE_W, height(kind)))
-            .sense(Sense::DRAG)
-            .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
-            .show(ui, |ui| {
-                let say = |ui: &mut Ui, text, x, y, style: TextStyle| {
-                    let text = Shape::text(text, style.font()).at_origin(Vec2::new(x, y));
-                    ui.add_shape(text, style.color);
-                };
-                let title = ui.intern(kind.label());
-                say(ui, title, 12.0, 8.0, k.t.strong());
-                for (slot, name) in kind.inputs().iter().enumerate() {
-                    let y = input_at(node, slot).y - node.at.y - 8.0;
-                    let name = ui.intern(name);
-                    say(ui, name, 12.0, y, k.t.caption());
-                }
-                let stroke = Stroke::new(hue(k, kind), 1.5);
-                trace(ui, self.signal(idx), TRACE, stroke);
-                if kind != Kind::Out {
-                    Dial::new(node.knob, DIAL)
-                        .id(node_id(id).with("dial"))
-                        .at(DIAL_AT)
-                        .show(ui, k)
-                        .on_event(ui, move |knob| {
-                            Action::Patchbay(PatchbayAction::Turn(id, knob))
+        let face = canvas.at(ui, node.at, |ui| {
+            Canvas::new()
+                .id(node_id(id))
+                .size((NODE_W, height(kind)))
+                .sense(Sense::DRAG)
+                .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
+                .show(ui, |ui, canvas| {
+                    let say = |ui: &mut Ui, text, x, y, style: TextStyle| {
+                        let text = Shape::text(text, style.font()).at_origin(Vec2::new(x, y));
+                        ui.add_shape(text, style.color);
+                    };
+                    let title = ui.intern(kind.label());
+                    say(ui, title, 12.0, 8.0, k.t.strong());
+                    for (slot, name) in kind.inputs().iter().enumerate() {
+                        let y = input_at(node, slot).y - node.at.y - 8.0;
+                        let name = ui.intern(name);
+                        say(ui, name, 12.0, y, k.t.caption());
+                    }
+                    let stroke = Stroke::new(hue(k, kind), 1.5);
+                    trace(ui, self.signal(idx), TRACE, stroke);
+                    if kind != Kind::Out {
+                        canvas.at(ui, DIAL_AT, |ui| {
+                            Dial::new(node.knob, DIAL)
+                                .id(node_id(id).with("dial"))
+                                .show(ui, k)
+                                .on_event(ui, move |knob| {
+                                    Action::Patchbay(PatchbayAction::Turn(id, knob))
+                                })
                         });
-                    let percent = 100.0 * node.knob;
-                    let name = ui.intern(kind.knob());
-                    let x = DIAL_AT.x + DIAL + 10.0;
-                    say(ui, name, x, DIAL_AT.y + 2.0, k.t.caption());
-                    let value = fmt!(ui, "{percent:.0}%");
-                    say(ui, value, x, DIAL_AT.y + 18.0, k.t.mono(k.t.ink));
-                }
-            })
-            .response
-            .on_press(ui, PointerButton::Left, move |_| {
-                Action::Patchbay(PatchbayAction::Pick(id))
-            })
-            .on_drag(ui, PointerButton::Left, move |drag| {
-                Action::Patchbay(PatchbayAction::Carry(id, drag))
-            });
+                        let percent = 100.0 * node.knob;
+                        let name = ui.intern(kind.knob());
+                        let x = DIAL_AT.x + DIAL + 10.0;
+                        say(ui, name, x, DIAL_AT.y + 2.0, k.t.caption());
+                        let value = fmt!(ui, "{percent:.0}%");
+                        say(ui, value, x, DIAL_AT.y + 18.0, k.t.mono(k.t.ink));
+                    }
+                })
+                .response
+                .on_press(ui, PointerButton::Left, move |_| {
+                    Action::Patchbay(PatchbayAction::Pick(id))
+                })
+                .on_drag(ui, PointerButton::Left, move |drag| {
+                    Action::Patchbay(PatchbayAction::Carry(id, drag))
+                })
+        });
         let full = self.patch.nodes().len() == Patch::NODES_MAX;
         let kept = kind == Kind::Out;
         Menu::context(&face).show(ui, |ui| {
@@ -486,10 +488,17 @@ impl Board {
             let from = node.inputs[slot].and_then(|from| self.patch.node(from));
             let ink = from.map(|from| hue(k, from.kind));
             let input = Input { node: id, slot };
-            port(ui, k, End::Into(input), input_at(node, slot), ink);
+            port(ui, canvas, k, End::Into(input), input_at(node, slot), ink);
         }
         if kind != Kind::Out {
-            port(ui, k, End::From(id), output_at(node), Some(hue(k, kind)));
+            port(
+                ui,
+                canvas,
+                k,
+                End::From(id),
+                output_at(node),
+                Some(hue(k, kind)),
+            );
         }
     }
 }
@@ -519,7 +528,7 @@ fn wire(ui: &mut Ui, from: Vec2, to: Vec2, ink: RgbaF32) {
 }
 
 /// A dot on a node's edge, filled where a wire ends in it.
-fn port(ui: &mut Ui, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
+fn port(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
     let id = match end {
         End::From(node) => output_id(node),
         End::Into(input) => input_id(input),
@@ -527,22 +536,23 @@ fn port(ui: &mut Ui, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
     let corner = at - Vec2::splat(0.5 * PORT);
     let hot = ui.response_for(id).pointer_over;
     let width = if hot { 15.0 } else { 11.0 };
-    Panel::canvas()
-        .id(id)
-        .at(corner)
-        .size(PORT)
-        .sense(Sense::DRAG)
-        .show(ui, |ui| {
-            let middle = Vec2::splat(0.5 * PORT);
-            let round = Rect::from_center_size(middle, Size::new(width, width));
-            ui.add_shape(Shape::circle().at(round), ink.unwrap_or(k.t.ground));
-            let edge = Stroke::new(ink.map_or(k.t.ink_dim, |_| k.t.ground), 2.0);
-            ui.add_shape(Shape::circle().at(round), edge);
-        })
-        .response
-        .on_drag(ui, PointerButton::Left, move |drag| {
-            Action::Patchbay(PatchbayAction::Pull { end, corner, drag })
-        });
+    canvas.at(ui, corner, |ui| {
+        Canvas::new()
+            .id(id)
+            .size(PORT)
+            .sense(Sense::DRAG)
+            .show(ui, |ui, _| {
+                let middle = Vec2::splat(0.5 * PORT);
+                let round = Rect::from_center_size(middle, Size::new(width, width));
+                ui.add_shape(Shape::circle().at(round), ink.unwrap_or(k.t.ground));
+                let edge = Stroke::new(ink.map_or(k.t.ink_dim, |_| k.t.ground), 2.0);
+                ui.add_shape(Shape::circle().at(round), edge);
+            })
+            .response
+            .on_drag(ui, PointerButton::Left, move |drag| {
+                Action::Patchbay(PatchbayAction::Pull { end, corner, drag })
+            })
+    });
 }
 
 /// `samples` of −1 to 1 as a line across `area`.

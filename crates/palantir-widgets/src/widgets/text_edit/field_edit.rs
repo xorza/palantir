@@ -4,7 +4,7 @@ use std::mem;
 
 use glam::Vec2;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
 use crate::widgets::text_edit::editor::{CaretMove, EditRules, Editor, Toward};

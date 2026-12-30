@@ -5,7 +5,7 @@ use crate::host::harness::*;
 use palantir_core::internals::Ui;
 use palantir_core::suite_internals::{Heard, panic_probe};
 use palantir_core::{Configure, Layer, Size};
-use palantir_widgets::{Button, Panel};
+use palantir_widgets::{Button, Canvas, Panel};
 
 #[test]
 fn a_press_outside_the_widget_does_not_click_it() {
@@ -101,11 +101,11 @@ fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
 
     let inner = WidgetId::from_hash("scaled-inner");
     let scaled = |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("scaled-outer"))
             .size((200.0, 100.0))
             .transform(TranslateScale::from_scale(2.0))
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 Button::new()
                     .id(inner)
                     .label("x")

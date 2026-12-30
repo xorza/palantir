@@ -6,9 +6,9 @@ use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Chrome, ClipMode, Configure,
-    Easing, LineJoin, MotionRole, PaintAnimation, Panel, Rect, Sense, Shape, SizeSpec, Sizing,
-    Stroke, Text, TranslateScale, WidgetId, fmt,
+    AddedShape, Animated, AnimationRequest, AnimationSpec, Block, Canvas, Chrome, ClipMode,
+    Configure, Easing, LineJoin, MotionRole, PaintAnimation, Panel, Rect, Sense, Shape, SizeSpec,
+    Sizing, Stroke, Text, TranslateScale, WidgetId, fmt,
 };
 
 use crate::action::Ui;
@@ -309,11 +309,11 @@ fn plot(ui: &mut Ui, k: Kit, run: Option<Run>, along: Animated<f32>) {
     let id = WidgetId::from_hash("showcase::motion::plot");
     ui.with_state(id, |ui, course: &mut Course| {
         course.record(run, ui.now(), along);
-        Panel::canvas()
+        Canvas::new()
             .id(id)
             .size((Sizing::FILL, Course::HEIGHT))
             .clip(ClipMode::Rect)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for level in [0.0, 1.0] {
                     let ends = [0.0, Course::SECONDS].map(|at| Course::place(at, level));
                     ui.add_shape(Shape::polyline(&ends), Stroke::new(k.t.hairline, 1.0));

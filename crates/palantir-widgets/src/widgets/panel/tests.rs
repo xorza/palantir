@@ -1,9 +1,22 @@
+use crate::layouts::track::Track;
 use glam::{UVec2, Vec2};
 
-use crate::widgets::{block::Block, button::Button, panel::Panel};
+use crate::widgets::{
+    block::Block,
+    button::Button,
+    canvas::Canvas,
+    grid::{Grid, GridScope},
+    modal::Modal,
+    panel::Panel,
+    popup::Popup,
+    popup::popup_trigger::PopupTrigger,
+    scroll::Scroll,
+};
+use palantir_core::internals::{Ui, domain};
 use palantir_core::parts::NodeId;
+use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
-    Align, Chrome, ClipMode, Configure, HAlign, Layer, RgbaF32, SizeSpec, VAlign, WidgetId,
+    Align, Anchor, Chrome, ClipMode, Configure, HAlign, Layer, RgbaF32, SizeSpec, VAlign, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -268,6 +281,21 @@ fn disabled_panel_suppresses_clicks_on_descendants() {
     }
 }
 
+/// A canvas refuses a position that is no offset, on either axis.
+#[test]
+fn a_canvas_refuses_a_position_that_is_not_finite() {
+    for pos in [Vec2::new(f32::NAN, 0.0), Vec2::new(0.0, f32::INFINITY)] {
+        let mut h = Harness::mono(UVec2::new(40, 40));
+        panic_probe::assert_panics_with(domain::OFFSET_RULE, move || {
+            h.frame(|ui| {
+                Canvas::new().auto_id().show(ui, |ui, canvas| {
+                    canvas.at(ui, pos, |ui| Block::new().auto_id().show(ui))
+                });
+            });
+        });
+    }
+}
+
 #[test]
 fn canvas_places_children_at_absolute_positions_and_hugs_bbox() {
     let mut h = Harness::mono(UVec2::new(400, 400));
@@ -275,22 +303,20 @@ fn canvas_places_children_at_absolute_positions_and_hugs_bbox() {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                let canvas = Panel::canvas().id(WidgetId::from_hash("c")).show(ui, |ui| {
-                    [
-                        Block::new()
-                            .id(WidgetId::from_hash("a"))
-                            .size((40.0, 20.0))
-                            .at(Vec2::new(10.0, 5.0))
-                            .show(ui)
-                            .node(ui),
-                        Block::new()
-                            .id(WidgetId::from_hash("b"))
-                            .size((30.0, 60.0))
-                            .at(Vec2::new(80.0, 40.0))
-                            .show(ui)
-                            .node(ui),
-                    ]
-                });
+                let canvas = Canvas::new()
+                    .id(WidgetId::from_hash("c"))
+                    .show(ui, |ui, canvas| {
+                        let mut block = |id, pos: (f32, f32), size: (f32, f32)| {
+                            canvas.at(ui, pos, |ui| {
+                                let block = Block::new().id(WidgetId::from_hash(id)).size(size);
+                                block.show(ui).node(ui)
+                            })
+                        };
+                        [
+                            block("a", (10.0, 5.0), (40.0, 20.0)),
+                            block("b", (80.0, 40.0), (30.0, 60.0)),
+                        ]
+                    });
                 [canvas.response.node(ui), canvas.inner[0], canvas.inner[1]]
             })
             .inner
@@ -392,5 +418,79 @@ fn zstack_aligns_child_per_axis() {
             (40.0, 20.0),
             "case: {label} Fixed size honored under align"
         );
+    }
+}
+
+/// Every widget that lays out its caller's children one after another stands them its `gap` apart,
+/// none unless set: 20 px blocks, so the second starts `gap` past the end of the first.
+#[test]
+fn a_container_spaces_the_children_it_is_given() {
+    const ROW: [&str; 2] = ["a", "b"];
+    fn pair(ui: &mut Ui) {
+        for id in ROW {
+            Block::new().id(WidgetId::from_hash(id)).size(20.0).show(ui);
+        }
+    }
+    fn diagonal(ui: &mut Ui, grid: &mut GridScope) {
+        for (idx, id) in ROW.into_iter().enumerate() {
+            grid.cell(ui, (idx as u16, idx as u16), |ui| {
+                Block::new().id(WidgetId::from_hash(id)).size(20.0).show(ui)
+            });
+        }
+    }
+    type Show = fn(&mut Ui, f32);
+    let containers: [(&str, Vec2, Show); 11] = [
+        ("hstack", Vec2::X, |ui, gap| {
+            Panel::hstack().auto_id().gap(gap).show(ui, pair);
+        }),
+        ("vstack", Vec2::Y, |ui, gap| {
+            Panel::vstack().auto_id().gap(gap).show(ui, pair);
+        }),
+        ("wrap_hstack", Vec2::X, |ui, gap| {
+            Panel::wrap_hstack().auto_id().gap(gap).show(ui, pair);
+        }),
+        ("wrap_hstack lines", Vec2::Y, |ui, gap| {
+            let wraps = Panel::wrap_hstack().auto_id().size((30.0, 90.0));
+            wraps.line_gap(gap).show(ui, pair);
+        }),
+        ("grid columns", Vec2::X, |ui, gap| {
+            let grid = Grid::new().rows(&[Track::HUG; 2]).cols(&[Track::HUG; 2]);
+            grid.gap(gap).show(ui, diagonal);
+        }),
+        ("grid rows", Vec2::Y, |ui, gap| {
+            let grid = Grid::new().rows(&[Track::HUG; 2]).cols(&[Track::HUG; 2]);
+            grid.line_gap(gap).show(ui, diagonal);
+        }),
+        ("horizontal scroll", Vec2::X, |ui, gap| {
+            Scroll::horizontal().auto_id().gap(gap).show(ui, pair);
+        }),
+        ("vertical scroll", Vec2::Y, |ui, gap| {
+            Scroll::vertical().auto_id().gap(gap).show(ui, pair);
+        }),
+        ("popup", Vec2::Y, |ui, gap| {
+            let popup = Popup::new().anchor(Anchor::at_point(Vec2::splat(10.0)));
+            popup.gap(gap).show(ui, pair);
+        }),
+        ("popup trigger", Vec2::Y, |ui, gap| {
+            let trigger = Button::new().id(WidgetId::from_hash("trigger")).show(ui);
+            PopupTrigger::on(&trigger).gap(gap).show(ui, pair);
+        }),
+        ("modal", Vec2::Y, |ui, gap| {
+            Modal::new().gap(gap).show(ui, pair);
+        }),
+    ];
+    for (container, along, show) in containers {
+        for gap in [0.0, 7.0] {
+            let mut h = Harness::mono(UVec2::new(200, 200));
+            h.frame(|ui| show(ui, gap));
+            h.command(|commands| PopupTrigger::open(commands, WidgetId::from_hash("trigger")));
+            h.frame(|ui| show(ui, gap));
+            let [a, b] = ROW.map(|id| h.rect(WidgetId::from_hash(id)).expect(container));
+            assert_eq!(
+                (b.min - a.max()).dot(along),
+                gap,
+                "{container}, {gap} apart"
+            );
+        }
     }
 }

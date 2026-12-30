@@ -26,7 +26,6 @@ use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::scene::tree::Tree;
 use crate::text::shaped_text::ShapedText;
 use glam::Vec2;
@@ -236,9 +235,7 @@ impl MeasureCache {
 
         let layouts = tree.records.layout();
         for idx in 0..node_count {
-            if LayoutMode::from(layouts[idx].meta) == LayoutMode::Leaf
-                || same_offer(available[idx], UNMEASURED)
-            {
+            if layouts[idx].meta.is_leaf() || same_offer(available[idx], UNMEASURED) {
                 continue;
             }
             let end = tree.subtree_end_of(idx);

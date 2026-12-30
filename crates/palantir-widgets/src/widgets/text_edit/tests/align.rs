@@ -2,6 +2,7 @@
 //! 16 px font, line height 19.203125 (`round(19.2 × 64) / 64`). Editor 280×40, padding (8, 4) plus
 //! 1 px stroke folded in: effective (9, 5), inner rect 262×30.
 
+use crate::widgets::canvas::Canvas;
 use palantir_core::{Recording, Size, SizeSpec};
 
 use crate::widgets::text_edit::tests::*;
@@ -577,10 +578,10 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
         let mut buf = String::from("abcd");
         let mut node: Option<NodeId> = None;
         let mut record = |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .auto_id()
                 .transform(TranslateScale::new(Vec2::ZERO, scale))
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     node = Some(
                         TextEdit::live(ui, WidgetId::from_hash("zoom-ed"), &mut buf)
                             .size((EDIT_W, EDIT_H))
@@ -629,15 +630,16 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     let mut buf = String::from("abcd");
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
-        Panel::canvas().auto_id().show(ui, |ui| {
-            node = Some(
-                TextEdit::live(ui, edit_id(), &mut buf)
-                    .text_align(Align::CENTER)
-                    .size(SizeSpec::HUG)
-                    .at(corner)
-                    .show(ui)
-                    .node(ui),
-            );
+        Canvas::new().auto_id().show(ui, |ui, canvas| {
+            node = canvas.at(ui, corner, |ui| {
+                Some(
+                    TextEdit::live(ui, edit_id(), &mut buf)
+                        .text_align(Align::CENTER)
+                        .size(SizeSpec::HUG)
+                        .show(ui)
+                        .node(ui),
+                )
+            });
         });
     };
     h.prime(2, &mut record);

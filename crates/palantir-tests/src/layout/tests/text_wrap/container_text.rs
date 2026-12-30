@@ -1,7 +1,7 @@
 //! Text owned by a container rather than a leaf: paint-only, ordered, and
 //! cached alongside its children.
 
-use crate::layout::tests::text_wrap::PARAGRAPH;
+use crate::layout::tests::support::PARAGRAPH;
 use glam::UVec2;
 
 use palantir_core::internals::Ui;

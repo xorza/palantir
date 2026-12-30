@@ -6,16 +6,14 @@ use crate::effect::effect_registry::EffectRegistry;
 use crate::layout::engine::LayoutEngine;
 use crate::layout::frame_layout::FrameLayout;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-use crate::panels::layout::Layout;
+use crate::panels::layers::Layers;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::placement::{Origin, Placement};
-use crate::primitives::layout::track::Track;
 use crate::primitives::reduction::Reductions;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::forest::Forest;
@@ -35,6 +33,7 @@ use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::text::wrap::TextWrap;
 use crate::widget_core::widget::Widget;
+use crate::widget_core::widget_layout::{Leaf, WidgetLayout};
 use bytemuck::NoUninit;
 use glam::Vec2;
 
@@ -91,7 +90,7 @@ impl LayoutRig {
             forest: &mut self.forest,
             effects: &self.effects,
         };
-        rec.open(WidgetId::VIEWPORT, &Node::viewport());
+        rec.open(WidgetId::VIEWPORT, &Node::viewport(), Layers);
         body(&mut rec);
         rec.forest.close_node();
         self.forest.post_record();
@@ -138,6 +137,18 @@ impl LayoutRig {
     /// What the node recorded under `id` was offered in the last run.
     pub fn offered(&self, id: &str) -> Size {
         self.engine.captured_available()[self.endpoint(id).node.idx()]
+    }
+
+    /// The least size, padding and all, from which the measure the node recorded under `id` had in
+    /// the last run holds.
+    pub fn stable_from(&self, id: &str) -> Size {
+        self.engine.scratch.measure.stable_from[self.endpoint(id).node.idx()]
+    }
+
+    /// The length of each list the engine keeps to hand out for the children of a layout.
+    pub fn free_list_lens(&self) -> Vec<usize> {
+        let free_lists = &self.engine.scratch.placing.free_lists;
+        free_lists.iter().map(Vec::len).collect()
     }
 
     /// The `req` content size on `axis` of the node recorded under `id`, as a parent's intrinsic
@@ -197,33 +208,35 @@ impl LayoutRig {
 }
 
 impl NodeRecorder<'_> {
-    /// Record `widget`'s node under the id `id`, its children recorded by `body`.
+    /// Record `widget`'s node under the id `id`, its children recorded by `body` and laid out by
+    /// `layout`.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "a builder chain hands the widget by value, and its node is `Copy`"
     )]
-    pub fn node(&mut self, id: &str, widget: Widget, body: impl FnOnce(&mut Self)) {
-        self.open(WidgetId::from_hash(id), &widget.node);
+    #[track_caller]
+    pub fn node(
+        &mut self,
+        id: &str,
+        widget: Widget,
+        layout: impl WidgetLayout,
+        body: impl FnOnce(&mut Self),
+    ) {
+        self.open(WidgetId::from_hash(id), &widget.node, layout);
         body(self);
         self.forest.close_node();
     }
 
-    /// Record `widget`'s node, with no children, under the id `id`.
+    /// Record `widget`'s node, a leaf, under the id `id`.
     pub fn leaf(&mut self, id: &str, widget: Widget) {
-        self.node(id, widget, |_| {});
+        self.node(id, widget, Leaf, |_| {});
     }
 
-    /// Record `widget`, a [`Widget::grid`], over `tracks` under the id `id`.
-    pub fn grid(
-        &mut self,
-        id: &str,
-        mut widget: Widget,
-        tracks: GridTracks<'_>,
-        body: impl FnOnce(&mut Self),
-    ) {
-        let def = self.forest.push_grid_def(tracks.rows, tracks.cols);
-        widget.node.set_mode(LayoutMode::Grid(def));
-        self.node(id, widget, body);
+    /// Record `body`, each child it gives the open node carrying `data`.
+    pub fn with_child_data(&mut self, data: impl NoUninit, body: impl FnOnce(&mut Self)) {
+        let outer = self.forest.push_child_data(data);
+        body(self);
+        self.forest.set_child_data(outer);
     }
 
     /// Record the one root of `body` in `layer`, over what is recorded, at `origin`.
@@ -237,37 +250,9 @@ impl NodeRecorder<'_> {
         self.forest.pop_layer();
     }
 
-    /// [`Widget::place_by`] over this forest: `widget` a [`Widget::placed`], `viewport` the id of a
-    /// scroll recorded in this run.
-    #[track_caller]
-    pub fn place_by<L: Layout<List = ()>>(
-        &mut self,
-        mut widget: Widget,
-        viewport: Option<&str>,
-        layout: L,
-    ) -> Widget {
-        let viewport = viewport.map(WidgetId::from_hash);
-        let id = self.forest.push_placing(viewport, layout, []);
-        widget.node.set_mode(LayoutMode::Placed(id));
-        widget
-    }
-
-    /// [`Widget::place_by_list`] over this forest, for a `layout` that reads no viewport.
-    pub fn place_by_list<L: Layout<List = [T]>, T: NoUninit>(
-        &mut self,
-        mut widget: Widget,
-        layout: L,
-        list: &[T],
-    ) -> Widget {
-        let list = list.iter().copied();
-        let id = self.forest.push_placing(None, layout, list);
-        widget.node.set_mode(LayoutMode::Placed(id));
-        widget
-    }
-
     /// Record `widget`'s node under the id `id`, holding `run` and no children.
     pub fn text_leaf(&mut self, id: &str, widget: Widget, run: TextRun<'_>) {
-        self.node(id, widget, |rec| {
+        self.node(id, widget, Leaf, |rec| {
             let font = GlyphFont::new(run.px);
             let resolve = Resolve {
                 effects: rec.effects,
@@ -279,11 +264,14 @@ impl NodeRecorder<'_> {
         });
     }
 
-    fn open(&mut self, id: WidgetId, node: &Node) {
+    #[track_caller]
+    fn open(&mut self, id: WidgetId, node: &Node, layout: impl WidgetLayout) {
         let resolved = self.forest.widget_id(IdRecipe::Verbatim(id));
+        let layout = layout.store(self.forest);
         self.forest.open_node(
             resolved,
             node,
+            layout,
             NodeChrome {
                 chrome: None,
                 ring: LoweredRing::NONE,
@@ -311,11 +299,4 @@ impl<'a> TextRun<'a> {
 pub struct RigParts<'a> {
     pub engine: &'a mut LayoutEngine,
     pub forest: &'a Forest,
-}
-
-/// The rows and the columns of a grid [`NodeRecorder::grid`] records.
-#[derive(Clone, Copy, Debug)]
-pub struct GridTracks<'a> {
-    pub rows: &'a [Track],
-    pub cols: &'a [Track],
 }

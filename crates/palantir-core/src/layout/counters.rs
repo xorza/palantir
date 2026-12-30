@@ -15,8 +15,7 @@ pub struct ReplayCounts {
 }
 
 /// What the layout pass did this `run`. Reset by [`Self::begin_pass`] once per run,
-/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs`,
-/// `measure_calls` and `place_calls` count over runs.
+/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs` counts over runs.
 #[derive(Debug, Default)]
 pub struct LayoutCounters {
     intrinsic_computes: TestOnly<u32>,
@@ -24,8 +23,9 @@ pub struct LayoutCounters {
     /// *where* it hit.
     cache_hits: TestOnly<Vec<WidgetId>>,
     kept_runs: TestOnly<u32>,
-    measure_calls: TestOnly<u32>,
-    place_calls: TestOnly<u32>,
+    /// The widgets whose stored layout ran this run, one entry a call.
+    measure_calls: TestOnly<Vec<WidgetId>>,
+    place_calls: TestOnly<Vec<WidgetId>>,
     replays: TestOnly<ReplayCounts>,
 }
 
@@ -34,6 +34,8 @@ impl LayoutCounters {
     pub(crate) fn begin_pass(&mut self) {
         self.intrinsic_computes.reset();
         self.cache_hits.clear();
+        self.measure_calls.clear();
+        self.place_calls.clear();
         self.replays.reset();
     }
 
@@ -47,17 +49,16 @@ impl LayoutCounters {
         self.kept_runs.edit(|runs| *runs += 1);
     }
 
-    /// The layout of a placed widget measured its children, for the pass and not for a content
-    /// size.
+    /// The stored layout of `widget` measured its children for the pass, not for a content size.
     #[inline]
-    pub(crate) fn measure_called(&mut self) {
-        self.measure_calls.edit(|calls| *calls += 1);
+    pub(crate) fn measure_called(&mut self, widget: WidgetId) {
+        self.measure_calls.push(widget);
     }
 
-    /// The layout of a placed widget placed its children.
+    /// The stored layout of `widget` placed its children.
     #[inline]
-    pub(crate) fn place_called(&mut self) {
-        self.place_calls.edit(|calls| *calls += 1);
+    pub(crate) fn place_called(&mut self, widget: WidgetId) {
+        self.place_calls.push(widget);
     }
 
     #[inline]
@@ -101,12 +102,16 @@ pub(crate) mod suite_internals {
             *self.kept_runs.get()
         }
 
-        pub const fn measure_calls(&self) -> u32 {
-            *self.measure_calls.get()
+        /// How often the layout of `widget` measured in the last run.
+        pub fn measure_calls(&self, widget: WidgetId) -> usize {
+            let calls = self.measure_calls.as_slice();
+            calls.iter().filter(|&&call| call == widget).count()
         }
 
-        pub const fn place_calls(&self) -> u32 {
-            *self.place_calls.get()
+        /// How often the layout of `widget` placed in the last run.
+        pub fn place_calls(&self, widget: WidgetId) -> usize {
+            let calls = self.place_calls.as_slice();
+            calls.iter().filter(|&&call| call == widget).count()
         }
 
         pub fn cache_hits(&self) -> &[WidgetId] {

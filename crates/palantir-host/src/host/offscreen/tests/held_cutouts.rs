@@ -6,9 +6,9 @@ use glam::{UVec2, Vec2};
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::{Chrome, Configure, Corners, Paint, RgbaF32, Shadow, TextShaper};
+use palantir_core::{Chrome, Configure, Corners, Paint, RgbaF32, Shadow, SizeSpec, TextShaper};
 use palantir_render::internals::headless_test_gpu;
-use palantir_widgets::Block;
+use palantir_widgets::{Block, Canvas};
 
 /// Thirty shadowed blocks of one radius and blur, and three of another, shifted `x` px right:
 /// enough of each key's corners that a table pays for its bake (`CutoutPlan`).
@@ -20,25 +20,31 @@ fn scene(ui: &mut Ui, x: f32) {
 }
 
 fn blocks_at(ui: &mut Ui, x: f32, blocks: impl IntoIterator<Item = (u32, f32, f32, f32, f32)>) {
-    for (i, r, sigma, at_x, at_y) in blocks {
-        Block::new()
-            .id_salt(("shadowed", i))
-            .at((x + 12.0 + at_x, 12.0 + at_y))
-            .size(22.0)
-            .chrome(Chrome {
-                corners: Corners::all(r),
-                paint: Paint {
-                    fill: RgbaF32::hex(0x30364a).into(),
-                    shadow: Shadow::drop(
-                        RgbaF32::srgba(0.0, 0.0, 0.0, 0.7),
-                        Vec2::new(1.0, 3.0),
-                        sigma,
-                    ),
-                    ..Chrome::NONE.paint
-                },
-            })
-            .show(ui);
-    }
+    Canvas::new()
+        .auto_id()
+        .size(SizeSpec::FILL)
+        .show(ui, |ui, canvas| {
+            for (i, r, sigma, at_x, at_y) in blocks {
+                canvas.at(ui, (x + 12.0 + at_x, 12.0 + at_y), |ui| {
+                    Block::new()
+                        .id_salt(("shadowed", i))
+                        .size(22.0)
+                        .chrome(Chrome {
+                            corners: Corners::all(r),
+                            paint: Paint {
+                                fill: RgbaF32::hex(0x30364a).into(),
+                                shadow: Shadow::drop(
+                                    RgbaF32::srgba(0.0, 0.0, 0.0, 0.7),
+                                    Vec2::new(1.0, 3.0),
+                                    sigma,
+                                ),
+                                ..Chrome::NONE.paint
+                            },
+                        })
+                        .show(ui)
+                });
+            }
+        });
 }
 
 /// A host that painted the blocks at each of five places, its atlas holding their tables from

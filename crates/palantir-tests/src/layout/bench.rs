@@ -13,12 +13,12 @@ use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::internals::{Plane, Ui, Waterfall};
 use palantir_core::parts::FrameLayout;
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, GridCell, Sizing, Track};
+use palantir_core::{Configure, Sizing};
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
-use palantir_widgets::{Block, Grid, Panel};
+use palantir_widgets::{Block, Canvas, Grid, GridCell, Panel, Track};
 
 pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "layout", Scale::Sample);
@@ -99,14 +99,12 @@ fn grid(ui: &mut Ui) {
     Grid::new()
         .cols(&[Track::HUG; SIDE])
         .rows(&[Track::HUG; SIDE])
-        .show(ui, |ui| {
+        .show(ui, |ui, grid| {
             for row in 0..SIDE as u16 {
                 for col in 0..SIDE as u16 {
-                    Block::new()
-                        .id_salt((row, col))
-                        .size((8.0, 8.0))
-                        .grid_cell(GridCell::at(row, col))
-                        .show(ui);
+                    grid.cell(ui, GridCell::at(row, col), |ui| {
+                        Block::new().id_salt((row, col)).size((8.0, 8.0)).show(ui)
+                    });
                 }
             }
         });
@@ -114,14 +112,12 @@ fn grid(ui: &mut Ui) {
 
 /// A canvas that hugs the blocks of [`grid`], each at a position of its own.
 fn canvas(ui: &mut Ui) {
-    Panel::canvas().show(ui, |ui| {
+    Canvas::new().show(ui, |ui, canvas| {
         for row in 0..SIDE as u16 {
             for col in 0..SIDE as u16 {
-                Block::new()
-                    .id_salt((row, col))
-                    .size((8.0, 8.0))
-                    .at((f32::from(col) * 8.0, f32::from(row) * 8.0))
-                    .show(ui);
+                canvas.at(ui, (f32::from(col) * 8.0, f32::from(row) * 8.0), |ui| {
+                    Block::new().id_salt((row, col)).size((8.0, 8.0)).show(ui)
+                });
             }
         }
     });
@@ -141,13 +137,12 @@ fn wrap(ui: &mut Ui) {
 /// The blocks of [`wrap`] in a layout of an app's own. Four columns, as it looks through all of
 /// them for each block, which at 32 takes most of the time.
 fn waterfall(ui: &mut Ui) {
-    let mut panel = Widget::placed().size((SIDE as f32 * 8.0, Sizing::HUG));
+    let panel = Widget::new().size((SIDE as f32 * 8.0, Sizing::HUG));
     let columns = Waterfall {
         columns: 4,
         gap: 0.0,
     };
-    panel.place_by(ui, None, columns);
-    panel.record(ui, None, |ui| {
+    panel.record(ui, None, columns, |ui| {
         for idx in 0..SIDE * SIDE {
             Block::new().id_salt(idx).size((8.0, 8.0)).show(ui);
         }

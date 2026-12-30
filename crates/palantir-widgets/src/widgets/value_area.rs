@@ -1,5 +1,6 @@
 //! The shared scaffold behind the color picker's value areas: the field and the strips.
 
+use crate::layouts::stack::Stack;
 use std::rc::Rc;
 
 use glam::Vec2;
@@ -8,10 +9,10 @@ use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::texel_grid;
-use palantir_core::widget::{ConfigureDefaults, On, Recorder, TexelSurface, Widget};
+use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, TexelSurface, Widget};
 use palantir_core::{
-    ColorPickerTheme, Configure, Fit, Image, ImagePaint, Recording, Response, Sense, Shape, Size,
-    SizeSpec, Sizing, Spacing, WidgetId,
+    ColorPickerTheme, Configure, Fit, Image, ImagePaint, Layers, Recording, Response, Sense, Shape,
+    Size, SizeSpec, Sizing, Spacing, WidgetId,
 };
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
@@ -57,22 +58,22 @@ impl HandleAt {
     /// Record the handle's node in the area `id`, `paint` painting it.
     fn record(self, ui: &mut Recorder, id: WidgetId, paint: impl FnOnce(&mut Recorder)) {
         let spacer = |ui: &mut Recorder, name: &'static str, size: (Sizing, Sizing)| {
-            Widget::leaf()
+            Widget::new()
                 .id(id.with(name))
                 .size(size)
-                .record(ui, None, |_| {});
+                .record(ui, None, Leaf, |_| {});
         };
         let row = |ui: &mut Recorder, across: f32, height: Sizing| {
             let [before, after] = Sizing::split(across);
-            Widget::hstack()
+            Widget::new()
                 .id(id.with("handle-row"))
                 .size((Sizing::FILL, height))
-                .record(ui, None, |ui| {
+                .record(ui, None, Stack::row(), |ui| {
                     spacer(ui, "handle-before", (before, height));
-                    Widget::leaf()
+                    Widget::new()
                         .id(id.with("handle"))
                         .size((0.0, height))
-                        .record(ui, None, paint);
+                        .record(ui, None, Leaf, paint);
                     spacer(ui, "handle-after", (after, height));
                 });
         };
@@ -80,10 +81,10 @@ impl HandleAt {
             Self::Across(across) => row(ui, across, Sizing::FILL),
             Self::Point(at) => {
                 let [above, below] = Sizing::split(at.y);
-                Widget::vstack()
+                Widget::new()
                     .id(id.with("handle-column"))
                     .size(SizeSpec::FILL)
-                    .record(ui, None, |ui| {
+                    .record(ui, None, Stack::col(), |ui| {
                         spacer(ui, "handle-above", (Sizing::FILL, above));
                         row(ui, at.x, Sizing::fixed(0.0));
                         spacer(ui, "handle-below", (Sizing::FILL, below));
@@ -97,7 +98,7 @@ impl ValueArea<'_> {
     #[track_caller]
     pub(crate) fn new() -> Self {
         Self {
-            widget: Widget::zstack()
+            widget: Widget::new()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
                 .input_scope(AxisKeys::SCOPE),
@@ -134,7 +135,7 @@ impl ValueArea<'_> {
 
         let texels = texel_grid::texture_size(size, texel_size, ui);
         let surface = value.surface();
-        widget.record(ui, None, |ui| {
+        widget.record(ui, None, Layers, |ui| {
             value.underlay(ui, theme);
             let image = ui.with_state::<TexelSurface<V::Surface>, _>(id, |ui, built| {
                 built.fill(ui, texels, surface, V::fill).clone()

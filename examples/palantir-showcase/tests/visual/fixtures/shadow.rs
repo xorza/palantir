@@ -5,8 +5,8 @@ use palantir::Image;
 use palantir::glam::{IVec2, UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    Border, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation, PaintRepeat, Panel,
-    Rect, RgbaF32, Shadow, ShadowKind, Shape, SrgbaU8,
+    Border, Canvas, CanvasScope, Chrome, ClipMode, Configure, Corners, FramePaint, PaintAnimation,
+    PaintRepeat, Panel, Rect, RgbaF32, Shadow, ShadowKind, Shape, SrgbaU8,
 };
 
 use crate::fixtures;
@@ -21,14 +21,14 @@ const CLEAR: RgbaF32 = RgbaF32::WHITE;
 const INK: RgbaF32 = RgbaF32::srgba(0.0, 0.0, 0.0, 0.85);
 
 /// One frame over `clear`, with `scene` on a full-surface canvas.
-fn render(clear: RgbaF32, mut scene: impl FnMut(&mut Ui)) -> Image {
+fn render(clear: RgbaF32, mut scene: impl FnMut(&mut Ui, &mut CanvasScope)) -> Image {
     fixtures::render(VisualRig::new(VIEWPORT).clear(clear), &mut scene)
 }
 
 /// `shadow` of `source` over white.
 fn render_shadow(source: Rect, corners: impl Into<Corners>, shadow: Shadow) -> Image {
     let corners = corners.into();
-    render(CLEAR, |ui| {
+    render(CLEAR, |ui, _| {
         ui.add_shape(Shape::rect().at(source).corners(corners), shadow);
     })
 }
@@ -245,26 +245,27 @@ fn inset_chrome_shadow_paints_over_the_fill_inside_the_border() {
         kind: ShadowKind::Inset,
     };
     let boxed = |on_chrome: bool| {
-        render(CLEAR, |ui| {
-            Panel::zstack()
-                .id_salt("chrome")
-                .at((40.0, 40.0))
-                .size((140.0, 100.0))
-                .chrome(
-                    Chrome::rounded(RgbaF32::srgb(0.9, 0.9, 0.9), 16.0)
-                        .with_border(Border::new(RgbaF32::srgb(0.1, 0.2, 0.6), 4.0))
-                        .with_shadow(if on_chrome { shadow } else { Shadow::NONE }),
-                )
-                .show(ui, |ui| {
-                    if !on_chrome {
-                        ui.add_shape(
-                            Shape::rect()
-                                .at(Rect::new(4.0, 4.0, 132.0, 92.0))
-                                .corners(12.0),
-                            shadow,
-                        );
-                    }
-                });
+        render(CLEAR, |ui, canvas| {
+            canvas.at(ui, (40.0, 40.0), |ui| {
+                Panel::zstack()
+                    .id_salt("chrome")
+                    .size((140.0, 100.0))
+                    .chrome(
+                        Chrome::rounded(RgbaF32::srgb(0.9, 0.9, 0.9), 16.0)
+                            .with_border(Border::new(RgbaF32::srgb(0.1, 0.2, 0.6), 4.0))
+                            .with_shadow(if on_chrome { shadow } else { Shadow::NONE }),
+                    )
+                    .show(ui, |ui| {
+                        if !on_chrome {
+                            ui.add_shape(
+                                Shape::rect()
+                                    .at(Rect::new(4.0, 4.0, 132.0, 92.0))
+                                    .corners(12.0),
+                                shadow,
+                            );
+                        }
+                    })
+            });
         })
     };
     let chrome = boxed(true);
@@ -285,14 +286,15 @@ fn a_drop_shadow_is_clipped_inside_a_translucent_box() {
     let fill = RgbaF32::srgba(0.2, 0.4, 0.9, 0.4);
     let shadow = Shadow::drop(RgbaF32::srgba(0.0, 0.0, 0.0, 0.6), Vec2::new(0.0, 6.0), 8.0);
     let cast = |shadow: Shadow, chrome: bool| {
-        render(CLEAR, |ui| {
+        render(CLEAR, |ui, canvas| {
             if chrome {
-                Panel::zstack()
-                    .id_salt("box")
-                    .at(source.min)
-                    .size(source.size)
-                    .chrome(Chrome::rounded(fill, radius).with_shadow(shadow))
-                    .show(ui, |_| {});
+                canvas.at(ui, source.min, |ui| {
+                    Panel::zstack()
+                        .id_salt("box")
+                        .size(source.size)
+                        .chrome(Chrome::rounded(fill, radius).with_shadow(shadow))
+                        .show(ui, |_| {})
+                });
             } else {
                 ui.add_shape(Shape::rect().at(source).corners(radius), shadow);
                 ui.add_shape(Shape::rect().at(source).corners(radius), fill);
@@ -488,7 +490,7 @@ fn a_blurred_shadow_is_the_box_convolved_with_the_gaussian() {
 #[test]
 fn an_inset_shadow_shares_its_source_edge_ramp() {
     let source = Rect::new(40.5, 40.25, 100.0, 80.0);
-    let filled = render(CLEAR, |ui| {
+    let filled = render(CLEAR, |ui, _| {
         ui.add_shape(Shape::rect().at(source).corners(14.0), INK);
     });
     let shadow = render_shadow(
@@ -525,7 +527,7 @@ fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
     }
 
     let source = Rect::new(60.0, 40.0, 100.0, 100.0);
-    let image = render(RgbaF32::BLACK, |ui| {
+    let image = render(RgbaF32::BLACK, |ui, _| {
         let glow = Shadow::drop(RgbaF32::WHITE, Vec2::ZERO, 8.0);
         ui.add_shape(Shape::rect().at(source), glow);
     });
@@ -556,7 +558,7 @@ fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
 /// (inset; left corners' end at `−193 + 4 + 64.5 = −124.5`). Those get no
 /// table, so `fs_shadow_tables` draws them with two corners it cuts nothing at.
 fn cutout_grid(ui: &mut Ui) {
-    fixtures::canvas(ui, |ui| {
+    fixtures::canvas(ui, |ui, _| {
         for case in cutout_cases() {
             ui.add_shape(
                 Shape::rect().at(case.source).corners(case.corners),
@@ -734,25 +736,27 @@ fn a_quarter_turned_shadow_takes_its_tables() {
     let size = UVec2::new(260, 260);
     let scene = |marker: f32| {
         move |ui: &mut Ui| {
-            fixtures::canvas(ui, |ui| {
+            fixtures::canvas(ui, |ui, canvas| {
                 for at in 0..4u32 {
-                    Panel::canvas()
-                        .id_salt(("turned", at))
-                        .at(Vec2::new(10.0 + 60.0 * at as f32, 10.0))
-                        .size((60.0, 240.0))
-                        .show(ui, |ui| {
-                            if let Some(shape) = ui.add_shape(
-                                Shape::rect()
-                                    .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
-                                    .corners(8.0),
-                                Shadow::drop(INK, Vec2::ZERO, 4.0),
-                            ) {
-                                // Held, so no damage of its own.
-                                shape.animate(
-                                    PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held),
-                                );
-                            }
-                        });
+                    canvas.at(ui, Vec2::new(10.0 + 60.0 * at as f32, 10.0), |ui| {
+                        Canvas::new()
+                            .id_salt(("turned", at))
+                            .size((60.0, 240.0))
+                            .show(ui, |ui, _| {
+                                if let Some(shape) = ui.add_shape(
+                                    Shape::rect()
+                                        .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
+                                        .corners(8.0),
+                                    Shadow::drop(INK, Vec2::ZERO, 4.0),
+                                ) {
+                                    // Held, so no damage of its own.
+                                    shape.animate(
+                                        PaintAnimation::turn(0.25, 0.25)
+                                            .with_repeat(PaintRepeat::Held),
+                                    );
+                                }
+                            })
+                    });
                 }
                 ui.add_shape(
                     Shape::rect().at(Rect::new(marker, 30.0, 4.0, 4.0)),
@@ -898,7 +902,7 @@ fn template_case_shadow(ui: &mut Ui, case: TemplateCase, at: Rect) {
 /// edge cells, a rounded clip over another.
 fn template_sweep(ui: &mut Ui) {
     let cases = template_cases();
-    fixtures::canvas(ui, |ui| {
+    fixtures::canvas(ui, |ui, canvas| {
         for (i, &case) in cases.iter().enumerate() {
             template_case_shadow(ui, case, template_case_rect(i, case));
         }
@@ -912,26 +916,27 @@ fn template_sweep(ui: &mut Ui) {
         };
         let row = cases.len().div_ceil(SWEEP_COLS) as f32 * SWEEP_CELL;
         for (x, rounded) in [(0.0, false), (SWEEP_CELL, true)] {
-            Panel::canvas()
-                .id_salt(("clip", rounded))
-                .at((x + 40.0, row + 40.0))
-                .size((170.0, 150.0))
-                .chrome(Chrome::rounded(
-                    RgbaF32::TRANSPARENT,
-                    if rounded { 40.0 } else { 0.0 },
-                ))
-                .clip(if rounded {
-                    ClipMode::Rounded
-                } else {
-                    ClipMode::Rect
-                })
-                .show(ui, |ui| {
-                    template_case_shadow(
-                        ui,
-                        clipped,
-                        Rect::new(60.0, 50.0, clipped.size.x, clipped.size.y),
-                    );
-                });
+            canvas.at(ui, (x + 40.0, row + 40.0), |ui| {
+                Canvas::new()
+                    .id_salt(("clip", rounded))
+                    .size((170.0, 150.0))
+                    .chrome(Chrome::rounded(
+                        RgbaF32::TRANSPARENT,
+                        if rounded { 40.0 } else { 0.0 },
+                    ))
+                    .clip(if rounded {
+                        ClipMode::Rounded
+                    } else {
+                        ClipMode::Rect
+                    })
+                    .show(ui, |ui, _| {
+                        template_case_shadow(
+                            ui,
+                            clipped,
+                            Rect::new(60.0, 50.0, clipped.size.x, clipped.size.y),
+                        );
+                    })
+            });
         }
     });
 }

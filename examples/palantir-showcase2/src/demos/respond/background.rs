@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Button, Configure, Panel, ProgressBar, Rect, Shape, Sizing, Text, Waker, Window, fmt,
+    Button, Canvas, Configure, Panel, ProgressBar, Rect, Shape, Sizing, Text, Waker, Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -131,9 +131,9 @@ fn stacked(ui: &mut Ui, k: Kit, done: u16, of: u16) {
     const COLS: u16 = 20;
     const PITCH: f32 = (CARD_W - 2.0 * M.space.xl) / COLS as f32;
     let rows = of.div_ceil(COLS);
-    Panel::canvas()
+    Canvas::new()
         .size((Sizing::FILL, f32::from(rows) * PITCH))
-        .show(ui, |ui| {
+        .show(ui, |ui, _| {
             for frame in 0..of {
                 let at = PITCH * Vec2::new(f32::from(frame % COLS), f32::from(frame / COLS));
                 let square = Rect::new(at.x, at.y, PITCH - 4.0, PITCH - 4.0);

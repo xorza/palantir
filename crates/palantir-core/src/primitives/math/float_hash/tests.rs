@@ -53,7 +53,6 @@ fn signed_zeros_hash_alike_for_every_float_hash_type() {
     use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-    use crate::primitives::layout::track::Track;
     use std::fmt::Debug;
     use std::hash::Hash;
 
@@ -90,10 +89,6 @@ fn signed_zeros_hash_alike_for_every_float_hash_type() {
     agree(
         &SizeSpec::new(Sizing::fixed(0.0), Sizing::HUG),
         &SizeSpec::new(Sizing::fixed(-0.0), Sizing::HUG),
-    );
-    agree(
-        &Track::new(Sizing::fixed(0.0)).with_min(0.0),
-        &Track::new(Sizing::fixed(-0.0)).with_min(-0.0),
     );
 }
 

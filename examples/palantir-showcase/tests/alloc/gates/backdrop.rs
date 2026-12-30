@@ -1,7 +1,8 @@
 //! Backdrops over the Settings sample add no allocation to a steady frame.
 
 use palantir::{
-    Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec, Ui,
+    Canvas, Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec,
+    Ui,
 };
 use palantir_showcase2::{Action, MAIN_WINDOW, Page, Shell};
 
@@ -22,10 +23,10 @@ fn backdrops(ui: &mut Ui<Action>, shell: &Shell, look: Look, under: RgbaF32) {
         .size(SizeSpec::FILL)
         .show(ui, |ui| {
             shell.show(MAIN_WINDOW, ui);
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("alloc-backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)), under);
                     for rect in [
                         Rect::new(0.0, 0.0, 1280.0, 48.0),

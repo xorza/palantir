@@ -10,6 +10,9 @@
     )
 )]
 
+pub(crate) mod axis;
+pub(crate) mod domain;
+pub(crate) mod layouts;
 pub(crate) mod widgets;
 
 /// What only the tests and benches of other crates reach. **Not a supported API.**
@@ -19,9 +22,17 @@ pub mod internals;
 #[cfg(feature = "suite-internals")]
 pub mod suite_internals;
 
+pub use layouts::canvas_layout::CanvasLayout;
+pub use layouts::grid_cell::GridCell;
+pub use layouts::grid_layout::GridLayout;
+pub use layouts::justify::Justify;
+pub use layouts::stack::Stack;
+pub use layouts::track::Track;
+pub use layouts::wrap_stack::WrapStack;
 pub use widgets::block::Block;
 pub use widgets::bound_num::Numeric;
 pub use widgets::button::Button;
+pub use widgets::canvas::{Canvas, CanvasScope};
 pub use widgets::checkbox::Checkbox;
 pub use widgets::color_button::ColorButton;
 pub use widgets::color_field::ColorField;
@@ -47,7 +58,7 @@ pub use widgets::editable_label::EditableLabel;
 pub use widgets::expander::Expander;
 pub use widgets::glyph::GlyphPaint;
 pub use widgets::gpu_view::GpuView;
-pub use widgets::grid::Grid;
+pub use widgets::grid::{Grid, GridScope};
 pub use widgets::menu::Menu;
 pub use widgets::menu::menu_item::MenuItem;
 pub use widgets::menu::menu_separator::MenuSeparator;

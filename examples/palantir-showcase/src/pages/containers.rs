@@ -5,8 +5,8 @@ use std::hash::Hash;
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Block, Border, Chrome, Configure, Grid, GridCell, Justify, Panel, RgbaF32, SizeSpec,
-    Sizing, Text, Track,
+    Align, Block, Border, Canvas, CanvasScope, Chrome, Configure, Grid, GridCell, GridScope,
+    Justify, Panel, RgbaF32, SizeSpec, Sizing, Text, Track, WrapStack,
 };
 
 use crate::action::{Action, Ui};
@@ -25,7 +25,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
             api!(Panel::hstack),
             api!(Panel::vstack),
             api!(Panel::zstack),
-            api!(Panel::canvas),
+            api!(type Canvas),
         ])
         .show(ui, k, |ui| {
             scaffold::tiles(ui, |ui| {
@@ -50,19 +50,17 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     });
                 });
                 DemoCell::new("Canvas — positioned children").show(ui, k, |ui| {
-                    Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
-                        positioned(8.0, 8.0, k.swatch.teal).id_salt("p1").show(ui);
-                        positioned(64.0, 40.0, k.swatch.orange)
-                            .id_salt("p2")
-                            .show(ui);
-                        positioned(30.0, 88.0, k.swatch.lime).id_salt("p3").show(ui);
+                    Canvas::new().size(SizeSpec::FILL).show(ui, |ui, canvas| {
+                        positioned(ui, canvas, "p1", (8.0, 8.0), k.swatch.teal);
+                        positioned(ui, canvas, "p2", (64.0, 40.0), k.swatch.orange);
+                        positioned(ui, canvas, "p3", (30.0, 88.0), k.swatch.lime);
                     });
                 });
             });
         });
 
     Section::new("Wrapping flow")
-        .apis(&[api!(Panel::wrap_hstack), api!(Panel::line_gap)])
+        .apis(&[api!(Panel::wrap_hstack), api!(Panel::<WrapStack>::line_gap)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -176,20 +174,21 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
+                            .show(ui, |ui, grid| {
                                 GridTile::new(
                                     "header",
                                     GridCell::at(0, 0)
                                         .with_span(NonZeroU16::MIN, NonZeroU16::new(3).unwrap()),
                                     k.swatch.orange,
                                 )
-                                .show(ui);
-                                GridTile::new("nav", GridCell::at(1, 0), k.swatch.lime).show(ui);
+                                .show(ui, grid);
+                                GridTile::new("nav", GridCell::at(1, 0), k.swatch.lime)
+                                    .show(ui, grid);
                                 GridTile::new("content", GridCell::at(1, 1), k.swatch.teal)
-                                    .show(ui);
+                                    .show(ui, grid);
                                 GridTile::new("rail", GridCell::at(1, 2), k.swatch.violet)
                                     .size((56.0, Sizing::FILL))
-                                    .show(ui);
+                                    .show(ui, grid);
                             });
                     });
                 // The left Fill is bounded [110, 160]; the right Fill absorbs the rest.
@@ -205,10 +204,11 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
+                            .show(ui, |ui, grid| {
                                 GridTile::new("sidebar", GridCell::at(0, 0), k.swatch.teal)
-                                    .show(ui);
-                                GridTile::new("main", GridCell::at(0, 1), k.swatch.violet).show(ui);
+                                    .show(ui, grid);
+                                GridTile::new("main", GridCell::at(0, 1), k.swatch.violet)
+                                    .show(ui, grid);
                             });
                     });
             });
@@ -259,8 +259,14 @@ fn sw(w: f32, h: f32, c: RgbaF32) -> Block {
     scaffold::swatch(c).size((w, h))
 }
 
-fn positioned(x: f32, y: f32, c: RgbaF32) -> Block {
-    Block::new().at((x, y)).size(44.0).chrome(Chrome::new(c))
+fn positioned(ui: &mut Ui, canvas: &mut CanvasScope, salt: &str, at: (f32, f32), c: RgbaF32) {
+    canvas.at(ui, at, |ui| {
+        Block::new()
+            .id_salt(salt)
+            .size(44.0)
+            .chrome(Chrome::new(c))
+            .show(ui)
+    });
 }
 
 fn chip<H: Hash>(ui: &mut Ui, k: Kit, key: H, label: &'static str) {
@@ -313,19 +319,20 @@ impl GridTile {
     }
 
     #[track_caller]
-    fn show(self, ui: &mut Ui) {
+    fn show(self, ui: &mut Ui, grid: &mut GridScope) {
         let mut tile = Panel::zstack()
             .auto_id()
             .padding(5.0)
-            .grid_cell(self.cell)
             .chrome(scaffold::swatch_chrome(self.color));
         if let Some(size) = self.size {
             tile = tile.size(size);
         }
-        tile.show(ui, |ui| {
-            Text::new(self.label)
-                .style(&scaffold::on_swatch_style().with_font_size(11.0))
-                .show(ui);
+        grid.cell(ui, self.cell, |ui| {
+            tile.show(ui, |ui| {
+                Text::new(self.label)
+                    .style(&scaffold::on_swatch_style().with_font_size(11.0))
+                    .show(ui);
+            })
         });
     }
 }

@@ -26,6 +26,8 @@ const SIZES: [(Axis, LenReq); SLOT_COUNT] = [
 ];
 
 impl IntrinsicQuery {
+    pub(crate) const ALL: Self = Self((1 << SLOT_COUNT) - 1);
+
     #[inline]
     pub(crate) const fn single(axis: Axis, req: LenReq) -> Self {
         Self(1 << req.slot(axis))

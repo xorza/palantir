@@ -464,34 +464,38 @@ fn frames(ui: &mut Ui, app: &AppState, k: Kit, at: f32, size: (Sizing, Sizing)) 
             .rows(&[Track::FILL; PLAN.len()])
             .gap(M.space.lg)
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, grid| {
                 for (row, (run, taken)) in (0..).zip(PLAN.iter().zip(taken)) {
                     let cell = |col| GridCell::at(row, col);
-                    Text::new(run.filter)
-                        .id_salt((run.filter, "filter"))
-                        .style(&k.t.body())
-                        .grid_cell(cell(0))
-                        .align(VAlign::Center)
-                        .show(ui);
+                    grid.cell(ui, cell(0), |ui| {
+                        Text::new(run.filter)
+                            .id_salt((run.filter, "filter"))
+                            .style(&k.t.body())
+                            .align(VAlign::Center)
+                            .show(ui)
+                    });
                     let exposure = fmt!(ui, "{} s", run.exposure_s);
-                    Text::new(exposure)
-                        .id_salt((run.filter, "exposure"))
-                        .style(&k.t.dim())
-                        .grid_cell(cell(1))
-                        .align(VAlign::Center)
-                        .show(ui);
-                    ProgressBar::new(f32::from(taken) / f32::from(run.frames))
-                        .id_salt((run.filter, "bar"))
-                        .grid_cell(cell(2))
-                        .align(VAlign::Center)
-                        .show(ui);
+                    grid.cell(ui, cell(1), |ui| {
+                        Text::new(exposure)
+                            .id_salt((run.filter, "exposure"))
+                            .style(&k.t.dim())
+                            .align(VAlign::Center)
+                            .show(ui)
+                    });
+                    grid.cell(ui, cell(2), |ui| {
+                        ProgressBar::new(f32::from(taken) / f32::from(run.frames))
+                            .id_salt((run.filter, "bar"))
+                            .align(VAlign::Center)
+                            .show(ui)
+                    });
                     let count = fmt!(ui, "{taken} of {}", run.frames);
-                    Text::new(count)
-                        .id_salt((run.filter, "count"))
-                        .style(&k.t.mono(k.t.ink))
-                        .grid_cell(cell(3))
-                        .align(Align::RIGHT)
-                        .show(ui);
+                    grid.cell(ui, cell(3), |ui| {
+                        Text::new(count)
+                            .id_salt((run.filter, "count"))
+                            .style(&k.t.mono(k.t.ink))
+                            .align(Align::RIGHT)
+                            .show(ui)
+                    });
                 }
             });
     });

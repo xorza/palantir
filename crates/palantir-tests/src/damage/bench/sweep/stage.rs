@@ -13,7 +13,7 @@ use palantir_core::{
 use palantir_host::Harness;
 use palantir_host::internals::rows_per_mpx;
 use palantir_render::parts::FrameScene;
-use palantir_widgets::{Panel, Text};
+use palantir_widgets::{Canvas, Panel, Text};
 
 /// What a frame repaints under its damage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,10 +234,10 @@ impl Stage {
                         } else {
                             scene.record(ui);
                         }
-                        Panel::canvas()
+                        Canvas::new()
                             .id_salt("sweep-backdrops")
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
+                            .show(ui, |ui, _| {
                                 for backdrop in backdrops {
                                     ui.add_shape(
                                         Shape::rect().at(scaled(*backdrop, surface)),

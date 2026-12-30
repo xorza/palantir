@@ -2,10 +2,12 @@
 //! reduced motion and the power-saver alternative, and the images.
 
 use crate::effect::tests::*;
+use glam::Vec2;
 use palantir_core::ClipMode;
 use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::image_handle;
 use palantir_host::internals::recorded_app;
+use palantir_widgets::Canvas;
 
 /// The pixel at `(x, y)` of a 160 × 40 window of ground linear `(0.2, 0.4, 0.6)`, which `paint`
 /// draws over, at scale 1.
@@ -98,31 +100,32 @@ fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
     h.prime(2, |ui| {
         ui.add_shape(Shape::rect(), ground);
-        Panel::canvas()
+        Canvas::new()
             .id_salt("canvas")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Panel::canvas()
-                    .id_salt("clip")
-                    .at((10.25, 4.0))
-                    .size((20.0, 24.0))
-                    .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 4.0))
-                    .clip(ClipMode::Rounded)
-                    .show(ui, |ui| {
-                        ui.add_shape(
-                            Shape::rect().at(Rect::new(-20.0, -10.0, 80.0, 60.0)),
-                            EffectPaint::new(
-                                BLEND,
-                                Blend {
-                                    color: [0.4, 0.2, 0.1, 0.5],
-                                    mode: 0,
-                                    pad0: 0,
-                                    pad1: 0,
-                                    pad2: 0,
-                                },
-                            ),
-                        );
-                    });
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (10.25, 4.0), |ui| {
+                    Canvas::new()
+                        .id_salt("clip")
+                        .size((20.0, 24.0))
+                        .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 4.0))
+                        .clip(ClipMode::Rounded)
+                        .show(ui, |ui, _| {
+                            ui.add_shape(
+                                Shape::rect().at(Rect::new(-20.0, -10.0, 80.0, 60.0)),
+                                EffectPaint::new(
+                                    BLEND,
+                                    Blend {
+                                        color: [0.4, 0.2, 0.1, 0.5],
+                                        mode: 0,
+                                        pad0: 0,
+                                        pad1: 0,
+                                        pad2: 0,
+                                    },
+                                ),
+                            );
+                        })
+                });
             });
     });
     let image = h.read_back();

@@ -2,6 +2,8 @@
 
 use std::fmt::Debug;
 
+use bytemuck::{CheckedBitPattern, NoUninit};
+
 use crate::panels::child_settings::{ChildAt, SettingsTables};
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::layout::axis::Axis;
@@ -67,12 +69,27 @@ impl MeasuredChildren<'_> {
         self.tables.settings(self.offered[idx].child_at).child()
     }
 
+    /// What the panel of child `idx` recorded it with, by
+    /// [`Recording::with_child_data`](crate::Recording::with_child_data); `None` where it gave no
+    /// `T`.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `idx` is below [`Self::count`].
+    #[inline]
+    #[track_caller]
+    pub fn data<T: NoUninit + CheckedBitPattern>(&self, idx: usize) -> Option<T> {
+        self.check_idx(idx);
+        self.tables.child_data(self.offered[idx].child_at)
+    }
+
     /// The least child `idx` takes along `axis` without breaking, margin included: the longest word
     /// of a text.
     ///
     /// # Panics
     ///
     /// Panics unless `idx` is below [`Self::count`].
+    #[inline]
     #[track_caller]
     pub fn min_content(&mut self, idx: usize, axis: Axis) -> f32 {
         self.check_idx(idx);
@@ -85,6 +102,7 @@ impl MeasuredChildren<'_> {
     /// # Panics
     ///
     /// Panics unless `idx` is below [`Self::count`].
+    #[inline]
     #[track_caller]
     pub fn max_content(&mut self, idx: usize, axis: Axis) -> f32 {
         self.check_idx(idx);
@@ -97,6 +115,7 @@ impl MeasuredChildren<'_> {
     /// # Panics
     ///
     /// Panics on a `need` of NaN.
+    #[inline]
     #[track_caller]
     pub fn fits(&mut self, axis: Axis, need: f32) -> bool {
         assert!(!need.is_nan(), "a layout asks whether NaN fits");
@@ -106,6 +125,7 @@ impl MeasuredChildren<'_> {
     /// The room there is along `axis`, logical px, less the widget's padding; infinite where
     /// nothing bounds it. A layout that reads it is measured again at each step of a resize, which
     /// [`Room::AllBut`] and [`Self::fits`] spare it.
+    #[inline]
     pub fn offer(&mut self, axis: Axis) -> f32 {
         self.source.offer(axis)
     }

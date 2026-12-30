@@ -17,15 +17,15 @@ use crate::theme::text_style::TextStyle;
 /// `plan`, as [`ButtonTheme::plan`](crate::ButtonTheme::plan); `plan` then `wear` are the two calls
 /// every themed widget makes:
 /// ```
-/// # use palantir_core::widget::{Selection, Widget};
+/// # use palantir_core::widget::{Leaf, Selection, Widget};
 /// # use palantir_core::Ui;
 /// # fn demo<A>(ui: &mut Ui<A>) {
-/// let mut widget = Widget::leaf();
+/// let mut widget = Widget::new();
 /// let response = widget.response(ui);
 /// let theme = ui.theme();
 /// let plan = theme.button.plan(&response, Selection::Unselected, theme.text);
 /// let look = widget.wear(ui, plan);
-/// widget.record(ui, Some(&look.chrome), |_| {});
+/// widget.record(ui, Some(&look.chrome), Leaf, |_| {});
 /// # }
 /// ```
 ///

@@ -8,18 +8,24 @@ use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::{
-    ColorScheme, Configure, Metrics, Palette, SystemScale, TextShaper, TextSteps, Theme,
+    ColorScheme, Configure, Metrics, Palette, SizeSpec, SystemScale, TextShaper, TextSteps, Theme,
 };
 use palantir_render::internals::{AtlasFormat, headless_test_gpu};
-use palantir_widgets::Text;
+use palantir_widgets::{Canvas, Text};
 
 fn scene(ui: &mut Ui) {
-    for row in 0..40 {
-        Text::new("The quick brown fox jumps over the lazy dog")
-            .id_salt(row)
-            .at((8.0, 8.0 + 18.0 * row as f32))
-            .show(ui);
-    }
+    Canvas::new()
+        .auto_id()
+        .size(SizeSpec::FILL)
+        .show(ui, |ui, canvas| {
+            for row in 0..40 {
+                canvas.at(ui, (8.0, 8.0 + 18.0 * row as f32), |ui| {
+                    Text::new("The quick brown fox jumps over the lazy dog")
+                        .id_salt(row)
+                        .show(ui)
+                });
+            }
+        });
 }
 
 /// A 300 ms transition from 14 px text to 18 px at scale 2 shows a larger size on each of its

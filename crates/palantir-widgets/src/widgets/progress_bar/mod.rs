@@ -1,8 +1,9 @@
 //! The determinate progress bar: a rounded track with an accent fill sized to a 0..1 fraction.
 
-use crate::widgets::domain;
+use crate::domain;
+use crate::layouts::stack::Stack;
 use crate::widgets::valid;
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{Chrome, Configure, Corners, ProgressBarTheme, Response, Sizing};
 
 /// Determinate progress bar: a rounded `track` with an accent fill spanning `fraction` (clamped
@@ -27,7 +28,7 @@ impl<'a> ProgressBar<'a> {
     #[track_caller]
     pub fn new(fraction: f32) -> Self {
         Self {
-            widget: Widget::hstack(),
+            widget: Widget::new(),
             fraction,
             style: None,
         }
@@ -55,16 +56,16 @@ impl<'a> ProgressBar<'a> {
 
         let id = widget.resolve(ui);
         widget
-            .show(ui, Some(&track), |ui| {
-                Widget::leaf()
+            .show(ui, Some(&track), Stack::row(), |ui| {
+                Widget::new()
                     .id(id.with("fill"))
                     .size((fill, Sizing::FILL))
-                    .record(ui, Some(&fill_chrome), |_| {});
+                    .record(ui, Some(&fill_chrome), Leaf, |_| {});
                 // Remainder spacer: its `Fill` weight pushes the fill to the right fraction.
-                Widget::leaf()
+                Widget::new()
                     .id(id.with("rest"))
                     .size((spacer, Sizing::FILL))
-                    .record(ui, None, |_| {});
+                    .record(ui, None, Leaf, |_| {});
             })
             .response
     }

@@ -8,15 +8,13 @@ use std::time::Duration;
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
-use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::justify::Justify;
-use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::align::Align;
+use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::layer::Layer;
 use crate::scene::node::Node;
-use crate::scene::node::node_mode::NodeMode;
 use crate::shape::Shape;
 use crate::text::font_family::FontFamily;
 use crate::text::font_weight::FontWeight;
@@ -62,19 +60,18 @@ pub(crate) fn record(ui: &mut Recorder) {
     let chrome = Chrome::new(RgbaF32::new(0.0, 0.0, 0.0, 0.75));
     let row = Node {
         size: Some(SizeSpec::new(Sizing::FILL, Sizing::HUG)),
-        justify: Some(Justify::End),
-        ..Node::new(NodeMode::Resolved(LayoutMode::Stack(Axis::X)))
+        ..Node::new()
     };
     let chip = Node {
         size: Some(SizeSpec::new(Sizing::HUG, Sizing::HUG)),
         padding: Some(Spacing::xy(4.0, 2.0)),
-        ..Node::new(NodeMode::Resolved(LayoutMode::Stack(Axis::X)))
+        align: Align::TOP_RIGHT,
+        ..Node::new()
     };
-    let leaf = Node::new(NodeMode::Resolved(LayoutMode::Leaf));
     ui.layer(Layer::Debug).show(|ui| {
-        record_node(ui, &row, None, |ui| {
-            record_node(ui, &chip, Some(&chrome), |ui| {
-                record_node(ui, &leaf, None, |ui| {
+        record_node(ui, &row, NodeLayout::Layers, None, |ui| {
+            record_node(ui, &chip, NodeLayout::Layers, Some(&chrome), |ui| {
+                record_node(ui, &Node::new(), NodeLayout::Leaf, None, |ui| {
                     ui.add_shape(Shape::text(label, style.font()), style.color);
                 });
             });
@@ -87,13 +84,14 @@ pub(crate) fn record(ui: &mut Recorder) {
 fn record_node<U: Recording>(
     ui: &mut U,
     node: &Node,
+    layout: NodeLayout,
     chrome: Option<&Chrome>,
     body: impl FnOnce(&mut U),
 ) {
     let resolved = ui
         .recorder()
         .resolve_ident(IdRecipe::Scoped(ScopedRecipe::Auto(Location::caller())));
-    ui.recorder().open_node(resolved, node, chrome);
+    ui.recorder().open_node(resolved, node, layout, chrome);
     body(ui);
     ui.recorder().close_node();
 }

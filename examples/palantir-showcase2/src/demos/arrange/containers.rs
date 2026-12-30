@@ -1,10 +1,11 @@
 //! Containers: the same six sheets in each kind of panel, a grid's tracks, and a splitter's halves.
 
+use palantir::widget::WidgetLayout;
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, Block, Chrome, Configure, Grid, GridCell, Justify, Panel, SizeSpec, Sizing, SplitHalf,
-    SplitSize, Splitter, Text, Track, VAlign,
+    Align, Block, Canvas, Chrome, Configure, Grid, GridCell, GridScope, Justify, Panel, SizeSpec,
+    Sizing, SplitHalf, SplitSize, Splitter, Text, Track, VAlign, WrapStack,
 };
 
 use crate::action::{Action, Ui};
@@ -98,8 +99,8 @@ impl Demo for Containers {
                 api!(Panel::wrap_hstack),
                 api!(Panel::wrap_vstack),
                 api!(Panel::zstack),
-                api!(Panel::canvas),
-                api!(Panel::line_gap),
+                api!(type Canvas),
+                api!(Panel::<WrapStack>::line_gap),
                 api!(type Grid),
                 api!(type Track),
                 api!(GridCell::with_span),
@@ -216,13 +217,26 @@ impl Demo for Containers {
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let size = SizeSpec::new(Sizing::fixed(self.width), Sizing::fixed(self.height));
-        let panel = match self.layout {
-            Layout::Row => Panel::hstack(),
-            Layout::Column => Panel::vstack(),
-            Layout::WrappingRow => Panel::wrap_hstack(),
-            Layout::WrappingColumn => Panel::wrap_vstack(),
-            Layout::Layers => Panel::zstack(),
-            Layout::Canvas => Panel::canvas(),
+        let align = self.align;
+        let stack = |panel: Panel| panel.gap(self.gap).justify(self.justify);
+        let wrap = |panel: Panel<WrapStack>| {
+            let panel = panel.gap(self.gap).line_gap(self.line_gap);
+            panel.justify(self.justify)
+        };
+        match self.layout {
+            Layout::Row => sheets(ui, k, stack(Panel::hstack()).size(size), align),
+            Layout::Column => sheets(ui, k, stack(Panel::vstack()).size(size), align),
+            Layout::WrappingRow => sheets(ui, k, wrap(Panel::wrap_hstack()).size(size), align),
+            Layout::WrappingColumn => sheets(ui, k, wrap(Panel::wrap_vstack()).size(size), align),
+            Layout::Layers => sheets(ui, k, Panel::zstack().size(size), align),
+            Layout::Canvas => {
+                let canvas = Canvas::new().size(size).padding(16.0).chrome(k.t.card());
+                canvas.show(ui, |ui, canvas| {
+                    for (idx, at) in SHEETS_AT.into_iter().enumerate() {
+                        canvas.at(ui, at, |ui| sheet(ui, k, idx));
+                    }
+                });
+            }
             Layout::Grid => {
                 Grid::new()
                     .cols(&[self.nav, Track::FILL, Track::HUG])
@@ -230,8 +244,7 @@ impl Demo for Containers {
                     .gap(self.gap)
                     .line_gap(self.line_gap)
                     .size(size)
-                    .show(ui, |ui| window(ui, k));
-                return;
+                    .show(ui, |ui, grid| window(ui, grid, k));
             }
             Layout::Splitter => {
                 Splitter::row(self.split)
@@ -239,18 +252,8 @@ impl Demo for Containers {
                     .size(size)
                     .show(ui, |ui, half| pane(ui, k, half))
                     .on_change(ui, Self::split_at);
-                return;
             }
-        };
-        panel
-            .size(size)
-            .padding(16.0)
-            .gap(self.gap)
-            .line_gap(self.line_gap)
-            .justify(self.justify)
-            .child_align(self.align)
-            .chrome(k.t.card())
-            .show(ui, |ui| sheets(ui, k));
+        }
     }
 }
 
@@ -270,28 +273,35 @@ const SHEETS: [(&str, f32, f32); 6] = [
     ("A8", 29.75, 21.0),
 ];
 
-/// The sheets in order; each holds a point of its own too, which a canvas alone reads.
-fn sheets(ui: &mut Ui, k: Kit) {
-    const AT: [(f32, f32); 6] = [
-        (0.0, 0.0),
-        (134.0, 84.0),
-        (274.0, 24.0),
-        (24.0, 154.0),
-        (290.0, 160.0),
-        (230.0, 214.0),
-    ];
+/// Where a canvas puts each of [`SHEETS`].
+const SHEETS_AT: [(f32, f32); 6] = [
+    (0.0, 0.0),
+    (134.0, 84.0),
+    (274.0, 24.0),
+    (24.0, 154.0),
+    (290.0, 160.0),
+    (230.0, 214.0),
+];
+
+/// The sheets in `panel`, in order.
+fn sheets<L: WidgetLayout>(ui: &mut Ui, k: Kit, panel: Panel<L>, align: Align) {
+    let panel = panel.padding(16.0).child_align(align).chrome(k.t.card());
+    panel.show(ui, |ui| {
+        for idx in 0..SHEETS.len() {
+            sheet(ui, k, idx);
+        }
+    });
+}
+
+fn sheet(ui: &mut Ui, k: Kit, idx: usize) {
+    let (label, width, height) = SHEETS[idx];
     let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
-    for (((label, width, height), at), color) in
-        SHEETS.into_iter().zip(AT).zip(colors.into_iter().cycle())
-    {
-        Panel::zstack()
-            .id_salt(label)
-            .at(at)
-            .size((width, height))
-            .padding((6.0, 3.0))
-            .chrome(Chrome::rounded(color, M.radius.control))
-            .show(ui, |ui| name(ui, label));
-    }
+    Panel::zstack()
+        .id_salt(label)
+        .size((width, height))
+        .padding((6.0, 3.0))
+        .chrome(Chrome::rounded(colors[idx % 3], M.radius.control))
+        .show(ui, |ui| name(ui, label));
 }
 
 fn name(ui: &mut Ui, name: &'static str) {
@@ -299,7 +309,7 @@ fn name(ui: &mut Ui, name: &'static str) {
 }
 
 /// An app's window: a bar over all three columns, then each one's own cell.
-fn window(ui: &mut Ui, k: Kit) {
+fn window(ui: &mut Ui, grid: &mut GridScope, k: Kit) {
     let bar = GridCell::at(0, 0).with_span(NonZeroU16::MIN, const { NonZeroU16::new(3).unwrap() });
     for (label, cell, color) in [
         ("Bar, spans 3", bar, k.swatch.orange),
@@ -307,13 +317,14 @@ fn window(ui: &mut Ui, k: Kit) {
         ("Page, Fill", GridCell::at(1, 1), k.swatch.teal),
         ("Notes, Hug", GridCell::at(1, 2), k.swatch.violet),
     ] {
-        Panel::zstack()
-            .id_salt(label)
-            .grid_cell(cell)
-            .size(SizeSpec::FILL)
-            .padding(M.space.md)
-            .chrome(Chrome::rounded(color, M.radius.control))
-            .show(ui, |ui| name(ui, label));
+        grid.cell(ui, cell, |ui| {
+            Panel::zstack()
+                .id_salt(label)
+                .size(SizeSpec::FILL)
+                .padding(M.space.md)
+                .chrome(Chrome::rounded(color, M.radius.control))
+                .show(ui, |ui| name(ui, label))
+        });
     }
 }
 

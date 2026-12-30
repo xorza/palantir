@@ -16,7 +16,7 @@ use palantir_core::{
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::suite_internals::{Closes, GroupCloses};
 use palantir_widgets::internals::ScrollState;
-use palantir_widgets::{Panel, Scroll, Text, TextEdit};
+use palantir_widgets::{Canvas, Panel, Scroll, Text, TextEdit};
 
 #[derive(Debug)]
 struct Census {
@@ -150,11 +150,11 @@ fn a_clipped_canvas_of_cards_with_fields() {
     let texts: [String; 4] = std::array::from_fn(|i| format!("value {i}"));
     let at = [(20.0, 20.0), (150.0, 30.0), (190.0, 60.0), (40.0, 120.0)];
     let census = census_of(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("graph")
             .size((300.0, 200.0))
             .clip(ClipMode::Rect)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
                 for (from, to) in [(0, 1), (0, 3)] {
                     let (p0, p3) = (
@@ -172,20 +172,21 @@ fn a_clipped_canvas_of_cards_with_fields() {
                     );
                 }
                 for (i, text) in texts.iter().enumerate() {
-                    Panel::vstack()
-                        .id_salt(("card", i))
-                        .at(at[i])
-                        .size((100.0, 56.0))
-                        .chrome(card())
-                        .show(ui, |ui| {
-                            Text::new(format!("node {i}"))
-                                .id_salt(("title", i))
-                                .show(ui);
-                            TextEdit::new(text.as_str())
-                                .id_salt(("value", i))
-                                .size((Sizing::FILL, 22.0))
-                                .show(ui);
-                        });
+                    canvas.at(ui, at[i], |ui| {
+                        Panel::vstack()
+                            .id_salt(("card", i))
+                            .size((100.0, 56.0))
+                            .chrome(card())
+                            .show(ui, |ui| {
+                                Text::new(format!("node {i}"))
+                                    .id_salt(("title", i))
+                                    .show(ui);
+                                TextEdit::new(text.as_str())
+                                    .id_salt(("value", i))
+                                    .size((Sizing::FILL, 22.0))
+                                    .show(ui);
+                            })
+                    });
                 }
             });
     });

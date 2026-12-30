@@ -50,7 +50,7 @@ pub struct LayoutScratch {
     pub(super) local: Vec<Vec2>,
     /// Inner-box origins of the nodes a translated replay is inside, innermost last. Drained by every replay.
     pub(super) replay_origins: Vec<ReplayOrigin>,
-    pub(super) placing: PlacingScratch,
+    pub(crate) placing: PlacingScratch,
     /// Snapshot arena row of each node whose subtree measure was restored from the cache this frame. `None` makes arrange run the drivers.
     pub(super) arrange_src: Vec<Option<NonMaxU32>>,
 }

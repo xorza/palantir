@@ -19,6 +19,7 @@ use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
+use crate::widget_core::widget_layout::Leaf;
 
 /// What stands between an overlay's body and the layers below it, and what a press on it and
 /// Escape do. Pointer and keys are one decision: an overlay takes both or neither, and one that
@@ -191,11 +192,11 @@ impl OverlayScope {
             && !self.cancelled
         {
             ui.layer(layer).show(|ui| {
-                Widget::leaf()
+                Widget::new()
                     .id(id)
                     .size(SizeSpec::FILL)
                     .sense(Barrier::SENSE)
-                    .record(ui, None, |_| {});
+                    .record(ui, None, Leaf, |_| {});
             });
         }
         ui.recorder().parts.overlays.enter(self.owner, self.opened);

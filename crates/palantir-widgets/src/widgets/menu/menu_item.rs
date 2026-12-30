@@ -1,15 +1,17 @@
 //! One activatable row inside a menu.
 
+use crate::layouts::justify::Justify;
+use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::text::Text;
 use crate::widgets::tick;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    Configure, HAlign, Justify, MenuItemTheme, OpenEdit, Response, Sense, Shortcut, TextInput,
+    Configure, HAlign, MenuItemTheme, OpenEdit, Response, Sense, Shortcut, TextInput,
     TextStyleOverrides, VAlign, WidgetId,
 };
 
@@ -40,7 +42,7 @@ impl<'a> MenuItem<'a> {
     /// An item with `label`.
     pub fn new(label: impl Into<TextInput<'a>>) -> Self {
         Self {
-            widget: Widget::hstack().sense(Sense::CLICK).focusable(true),
+            widget: Widget::new().sense(Sense::CLICK).focusable(true),
             label: label.into(),
             shortcut: MenuShortcut::None,
             selection: Selection::Unselected,
@@ -117,11 +119,8 @@ impl<'a> MenuItem<'a> {
 
         // Hug+Stretch+SpaceBetween: the row hugs content, arrange stretches it to the widest row,
         // and the lead stack and shortcut pin to opposite edges (Fill would leak INF).
-        self.widget
-            .configure()
-            .default_align(HAlign::Stretch)
-            .default_justify(Justify::SpaceBetween)
-            .default_gap(gap);
+        self.widget.configure().default_align(HAlign::Stretch);
+        let row = Stack::row().gap(gap).justify(Justify::SpaceBetween);
 
         let label = ui.intern(self.label);
         let shortcut = match self.shortcut {
@@ -136,15 +135,14 @@ impl<'a> MenuItem<'a> {
         let shortcut_label = shortcut.map(|s| ui.intern_fmt(format_args!("{s}")));
 
         let body = |ui: &mut Recorder| {
-            Widget::hstack()
+            Widget::new()
                 .id(id.with("lead"))
-                .gap(check_gap)
                 .child_align(VAlign::Center)
-                .record(ui, None, |ui| {
-                    Widget::leaf()
+                .record(ui, None, Stack::row().gap(check_gap), |ui| {
+                    Widget::new()
                         .id(id.with("check"))
                         .size((check_side, check_side))
-                        .record(ui, None, |ui| {
+                        .record(ui, None, Leaf, |ui| {
                             if let Some(points) = check {
                                 tick::paint(ui, points, check_side, check_width, text_style.color);
                             }
@@ -170,7 +168,7 @@ impl<'a> MenuItem<'a> {
                     .show(ui);
             }
         };
-        self.widget.record(ui, Some(&look.chrome), body);
+        self.widget.record(ui, Some(&look.chrome), row, body);
 
         response.closes_overlay(ui)
     }

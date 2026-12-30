@@ -2,7 +2,7 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Assets, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, Panel,
+    Assets, Canvas, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
     RgbaF32, Shape, SizeSpec, SrgbaU8,
 };
 
@@ -238,10 +238,10 @@ impl Demo for Images {
         if self.tiled {
             paint = paint.tile(Vec2::splat(self.shift), Vec2::splat(self.tiles));
         }
-        Panel::canvas()
+        Canvas::new()
             .size(SizeSpec::FILL)
             .margin(M.space.xl)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 ui.add_shape(Shape::rect().corners(M.radius.card), paint);
             });
     }

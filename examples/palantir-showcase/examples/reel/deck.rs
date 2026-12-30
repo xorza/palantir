@@ -5,11 +5,12 @@ use std::vec;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, App, Assets, BarMode, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorScheme,
-    ComboBox, Configure, Corners, DockOperation, DockState, DockView, FontFamily, Frame, GpuView,
-    Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel, Preference, Rect,
-    RgbaF32, Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke, Switch, Text, TextEdit,
-    TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
+    Align, App, Assets, BarMode, Block, Border, Button, Canvas, Checkbox, Chrome, ClipMode,
+    ColorScheme, ComboBox, Configure, Corners, DockOperation, DockState, DockView, FontFamily,
+    Frame, GpuView, Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel,
+    Preference, Rect, RgbaF32, Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke,
+    Switch, Text, TextEdit, TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig,
+    fmt,
 };
 use palantir::{Commands, Recording, Window};
 
@@ -168,15 +169,16 @@ impl App for Deck {
             .zoom_config(ZoomConfig::new(0.05..=8.0, 1.1))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                Panel::canvas().id_salt("reel.board").show(ui, |ui| {
+                Canvas::new().id_salt("reel.board").show(ui, |ui, canvas| {
                     for k in 0..SLIDES {
-                        Panel::zstack()
-                            .id(frame_id(k))
-                            .at(slide_origin(k))
-                            .size((SLIDE.x, SLIDE.y))
-                            .chrome(Chrome::rounded(ground, 24.0))
-                            .clip(ClipMode::Rounded)
-                            .show(ui, |ui| self.slide(k, ui));
+                        canvas.at(ui, slide_origin(k), |ui| {
+                            Panel::zstack()
+                                .id(frame_id(k))
+                                .size((SLIDE.x, SLIDE.y))
+                                .chrome(Chrome::rounded(ground, 24.0))
+                                .clip(ClipMode::Rounded)
+                                .show(ui, |ui| self.slide(k, ui))
+                        });
                     }
                 });
             });
@@ -419,20 +421,25 @@ impl Deck {
                 "Frosted glass"
             },
             |ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id(id(5, "stage"))
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| {
+                    .show(ui, |ui, canvas| {
                         for (i, hex) in [0xf97316_u32, 0xec4899, 0x3b82f6, 0x22c55e, 0xfacc15]
                             .into_iter()
                             .enumerate()
                         {
-                            Block::new()
-                                .id(id_at(5, "blob", i))
-                                .at((60.0 + 210.0 * i as f32, 40.0 + 90.0 * (i % 2) as f32))
-                                .size(170.0)
-                                .chrome(Chrome::rounded(RgbaF32::hex(hex), 85.0))
-                                .show(ui);
+                            canvas.at(
+                                ui,
+                                (60.0 + 210.0 * i as f32, 40.0 + 90.0 * (i % 2) as f32),
+                                |ui| {
+                                    Block::new()
+                                        .id(id_at(5, "blob", i))
+                                        .size(170.0)
+                                        .chrome(Chrome::rounded(RgbaF32::hex(hex), 85.0))
+                                        .show(ui)
+                                },
+                            );
                         }
                         let material = if glass {
                             Material::glass(Lens {
@@ -471,37 +478,36 @@ impl Deck {
                 .bar_mode(BarMode::Hidden)
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    Panel::canvas().id(id(6, "art")).show(ui, |ui| {
-                        Block::new()
-                            .id(id(6, "gradient"))
-                            .at((40.0, 20.0))
-                            .size((320.0, 200.0))
-                            .chrome(Chrome {
-                                corners: Corners::all(28.0),
-                                paint: Paint {
-                                    fill: Gradient::linear(
-                                        0.6,
-                                        [RgbaF32::hex(0x6d8cff), RgbaF32::hex(0xec4899)],
-                                    )
-                                    .into(),
-                                    border: Border::NONE,
-                                    shadow: Shadow::drop(
-                                        RgbaF32::BLACK.with_alpha(0.5),
-                                        Vec2::new(0.0, 12.0),
-                                        18.0,
-                                    ),
-                                },
-                            })
-                            .show(ui);
+                    Canvas::new().id(id(6, "art")).show(ui, |ui, canvas| {
+                        canvas.at(ui, (40.0, 20.0), |ui| {
+                            Block::new()
+                                .id(id(6, "gradient"))
+                                .size((320.0, 200.0))
+                                .chrome(Chrome {
+                                    corners: Corners::all(28.0),
+                                    paint: Paint {
+                                        fill: Gradient::linear(
+                                            0.6,
+                                            [RgbaF32::hex(0x6d8cff), RgbaF32::hex(0xec4899)],
+                                        )
+                                        .into(),
+                                        border: Border::NONE,
+                                        shadow: Shadow::drop(
+                                            RgbaF32::BLACK.with_alpha(0.5),
+                                            Vec2::new(0.0, 12.0),
+                                            18.0,
+                                        ),
+                                    },
+                                })
+                                .show(ui)
+                        });
                         ui.add_shape(
                             Shape::circle().at(Rect::new(450.0, 50.0, 140.0, 140.0)),
                             Stroke::new(RgbaF32::hex(0xfacc15), 6.0),
                         );
-                        Text::new("Aa")
-                            .at((440.0, 220.0))
-                            .font_size(72.0)
-                            .bold()
-                            .show(ui);
+                        canvas.at(ui, (440.0, 220.0), |ui| {
+                            Text::new("Aa").font_size(72.0).bold().show(ui)
+                        });
                     });
                 });
         });
@@ -658,10 +664,10 @@ impl Deck {
             },
         );
         ui.layer(Layer::Pointer).show(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("reel.pointer")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     if let Some((place, t)) = ring {
                         let grown = motion::min_jerk(f64::from(t)) as f32;
                         let radius = 6.0 + 20.0 * grown;

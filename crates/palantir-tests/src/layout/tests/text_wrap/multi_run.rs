@@ -1,11 +1,11 @@
 //! Several runs on one leaf: shaped apart, emitted apart, and cached apart.
 
-use crate::layout::tests::text_wrap::PARAGRAPH;
+use crate::layout::tests::support::PARAGRAPH;
 use glam::UVec2;
 
 use palantir_core::internals::{PROBATION_KEEP_FRAMES, Ui};
 use palantir_core::parts::NodeId;
-use palantir_core::widget::Widget;
+use palantir_core::widget::{Leaf, Widget};
 use palantir_core::{
     Align, Border, Configure, Corners, GlyphFont, Layer, Paint, Rect, RgbaF32, Shape, Size,
     SizeSpec, TextWrap, WidgetId,
@@ -179,8 +179,8 @@ fn chat_message(ui: &mut Ui, avatar_w: f32) -> NodeId {
 fn build_multi_text_leaf(ui: &mut Ui) -> NodeId {
     let leaf_id = WidgetId::from_hash("multi-text-leaf");
     Panel::vstack().auto_id().show(ui, |ui| {
-        let widget = Widget::leaf().id(leaf_id);
-        widget.record(ui, None, |ui| {
+        let widget = Widget::new().id(leaf_id);
+        widget.record(ui, None, Leaf, |ui| {
             ui.add_shape(
                 Shape::text(
                     "first",

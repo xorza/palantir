@@ -23,7 +23,7 @@ impl FrameLayout {
         self.planes.cover(&forest.trees);
     }
 
-    /// Measured content extent of the scroll viewport at `endpoint`, `ZERO` for non-`LayoutMode::Scroll` nodes.
+    /// Measured content extent of the viewport at `endpoint`, `ZERO` for a node that pans nothing.
     ///
     /// Takes an [`Endpoint`] ([`Cascade::endpoint`](crate::cascade::Cascade::endpoint)) to bridge the id-keyed and node-keyed tables.
     #[inline]

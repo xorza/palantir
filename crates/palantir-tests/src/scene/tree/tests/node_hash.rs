@@ -1,16 +1,19 @@
 //! What moves a single node's hash, and what deliberately does not.
 
 use glam::Vec2;
+use palantir_core::widget::{Leaf, Widget, WidgetLayout};
 
 use crate::scene::tree::tests::support::{self, SURFACE};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{NodeId, RgbaF16};
 use palantir_core::widget::domain::EPS;
 use palantir_core::{
-    Chrome, Configure, ContentHash, Justify, Layer, RgbaF32, Shape, Stroke, WidgetId,
+    Chrome, Configure, ContentHash, Layer, Layers, RgbaF32, Shape, Stroke, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{
+    Block, Canvas, CanvasLayout, GridLayout, Justify, Panel, Stack, Track, WrapStack,
+};
 
 #[test]
 fn empty_tree_has_no_hashes() {
@@ -61,9 +64,9 @@ fn same_authoring_produces_same_hash() {
 #[test]
 fn polyline_hash_uses_exact_points_and_lowered_colors() {
     fn build(ui: &mut Ui, points: &[Vec2], color: RgbaF32) -> NodeId {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("polyline"))
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 ui.add_shape(Shape::polyline(points), Stroke::new(color, 2.0));
             })
             .response
@@ -291,30 +294,47 @@ fn changing_layout_property_changes_hash() {
     }
 }
 
-/// Every layout mode a panel records hashes apart from every other, the stack axis included:
-/// `Stack(X)` and `Stack(Y)` share a tag and differ in the payload alone, which a hash of the
-/// tag let the measure cache replay across.
+/// Every layout a widget records with hashes apart from every other, the axis and the gap of a
+/// stack included, as the measure cache replays what hashes alike.
 #[test]
-fn every_panel_mode_hashes_apart() {
-    type Mode = (&'static str, fn() -> Panel);
-    let modes: [Mode; 6] = [
-        ("hstack", Panel::hstack),
-        ("vstack", Panel::vstack),
-        ("wrap hstack", Panel::wrap_hstack),
-        ("wrap vstack", Panel::wrap_vstack),
-        ("zstack", Panel::zstack),
-        ("canvas", Panel::canvas),
-    ];
-    let hashes = modes.map(|(label, panel)| {
+fn every_layout_hashes_apart() {
+    fn hash<L: WidgetLayout>(layout: impl Fn() -> L) -> ContentHash {
         let hashes = support::record(|ui| {
-            panel()
-                .id(WidgetId::from_hash("root"))
-                .show(ui, |_| {})
-                .response
-                .node(ui)
+            let root = Widget::new().id(WidgetId::from_hash("root"));
+            root.show(ui, None, layout(), |_| {}).response.node(ui)
         });
-        (label, hashes.layout_subtree)
-    });
+        hashes.layout_subtree
+    }
+    let hashes = [
+        ("leaf", hash(|| Leaf)),
+        ("layers", hash(|| Layers)),
+        ("row", hash(Stack::row)),
+        ("column", hash(Stack::col)),
+        ("row with a gap", hash(|| Stack::row().gap(1.0))),
+        (
+            "row at the end",
+            hash(|| Stack::row().justify(Justify::End)),
+        ),
+        ("wrapping row", hash(WrapStack::row)),
+        ("wrapping column", hash(WrapStack::col)),
+        (
+            "wrapping row, line gap",
+            hash(|| WrapStack::row().line_gap(1.0)),
+        ),
+        ("canvas", hash(|| CanvasLayout)),
+        (
+            "grid",
+            hash(|| GridLayout::new().tracks(&[Track::HUG], &[Track::HUG])),
+        ),
+        (
+            "grid of a filling column",
+            hash(|| GridLayout::new().tracks(&[Track::HUG], &[Track::FILL])),
+        ),
+        (
+            "grid of a filling row",
+            hash(|| GridLayout::new().tracks(&[Track::FILL], &[Track::HUG])),
+        ),
+    ];
     for (i, (a, hash_a)) in hashes.iter().enumerate() {
         for (b, hash_b) in &hashes[i + 1..] {
             assert_ne!(hash_a, hash_b, "{a} and {b}");
@@ -494,9 +514,9 @@ fn a_paint_animation_moves_the_node_hash() {
     use std::time::Duration;
 
     fn build(ui: &mut Ui, animation: Option<PaintAnimation>) -> NodeId {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("spinner"))
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 let line = Shape::line(Vec2::new(0.0, 10.0), Vec2::new(40.0, 10.0));
                 let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
                 match animation {

@@ -4,10 +4,10 @@ use std::any::Any;
 
 use crate::common::type_slots::TypeSlots;
 
-/// A `Vec` for each type of [`Layout::Work`](crate::panels::layout::Layout::Work) and
+/// A `Vec` for each type of work, a [`Layout::Work`](crate::panels::layout::Layout::Work) with its
 /// [`Layout::Kept`](crate::panels::layout::Layout::Kept), of the works no run holds: at most as
-/// many as layouts with it ran one inside another. One of no bytes, as `()`, has nothing to keep
-/// and stays out.
+/// many as layouts with it ran one inside another. One of no bytes, as two `()`, has nothing to
+/// keep and stays out.
 #[derive(Debug, Default)]
 pub(crate) struct WorkPool(TypeSlots<dyn Any>);
 

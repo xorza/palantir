@@ -1,7 +1,7 @@
 //! The thin divider rule, on either axis.
 
-use crate::widgets::domain;
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use crate::domain;
+use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{
     Align, Axis, Chrome, Configure, HAlign, Response, RgbaF32, SeparatorTheme, SizeSpec, Sizing,
     VAlign,
@@ -40,7 +40,7 @@ impl<'a> Separator<'a> {
     #[track_caller]
     pub fn along(axis: Axis) -> Self {
         Self {
-            widget: Widget::leaf(),
+            widget: Widget::new(),
             axis,
             color: None,
             style: None,
@@ -94,7 +94,7 @@ impl<'a> Separator<'a> {
         let chrome = Chrome::new(self.color.unwrap_or(theme.color));
         // Theme margin fills in only where the caller stayed silent.
         let widget = widget.default_margin(theme.margin);
-        widget.show(ui, Some(&chrome), |_| {}).response
+        widget.show(ui, Some(&chrome), Leaf, |_| {}).response
     }
 }
 

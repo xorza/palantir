@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Border, Button, Chrome, Configure, Lens, Material, MaterialPaint, MotionRole, Paint,
-    PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing, Text,
-    WidgetId,
+    Align, Border, Button, Canvas, Chrome, Configure, Lens, Material, MaterialPaint, MotionRole,
+    Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing,
+    Text, WidgetId,
 };
 
 use crate::action::Ui;
@@ -195,7 +195,7 @@ fn page(ui: &mut Ui) {
     const BAR: f32 = 24.0;
     let id = WidgetId::from_hash("showcase::materials::page");
     let size = ui.tracked_size(id).unwrap_or_default();
-    Panel::canvas().id(id).size(SizeSpec::FILL).show(ui, |ui| {
+    Canvas::new().id(id).size(SizeSpec::FILL).show(ui, |ui, _| {
         let mut x = BAR / 2.0;
         for color in BARS.into_iter().cycle() {
             if x >= size.w {

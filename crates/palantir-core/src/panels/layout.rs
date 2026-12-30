@@ -2,18 +2,19 @@
 
 use crate::panels::kept_data::KeptData;
 use crate::panels::layout_list::LayoutList;
+use crate::panels::layout_with::LayoutWith;
 use crate::panels::measure_ctx::MeasureCtx;
 use crate::panels::place_ctx::PlaceCtx;
+use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use bytemuck::NoUninit;
 
-/// How a [`Widget::placed`](crate::widget::Widget::placed) sizes itself and puts its children: a
-/// plain value that holds all it reads but a [`Self::List`], given to
-/// [`Widget::place_by`](crate::widget::Widget::place_by). It holds numbers, a `bool`, a
-/// [`Sizing`](crate::Sizing) and the like, and derives [`NoUninit`] under `#[repr(C)]`. That
-/// refuses padding, so a field fills each gap, as `_pad: [u8; 3]` after a `bool` at the end.
+/// How a widget sizes itself from its children and puts them: a plain value that holds all it reads
+/// but a [`Self::List`], given to [`Widget::record`](crate::widget::Widget::record). It holds
+/// numbers, a `bool`, a [`Sizing`](crate::Sizing) and the like, and derives [`NoUninit`] under
+/// `#[repr(C)]`. That refuses padding, so a field fills each gap, as `_pad: [u8; 3]` after a `bool` at the end.
 ///
 /// [`Self::measure`] answers the size the children take, and [`Self::place`] puts them once the
 /// widget has its size, which its parent may have made another. A widget keeps the answers of both
@@ -21,7 +22,7 @@ use bytemuck::NoUninit;
 /// same when their type, their bytes and those of their lists are.
 pub trait Layout: NoUninit {
     /// The list the layout reads beside its settings, as the tracks of a table: a slice, given to
-    /// [`Widget::place_by_list`](crate::widget::Widget::place_by_list), or `()` for none.
+    /// [`Self::with_list`], or `()` for none.
     type List: LayoutList + ?Sized;
 
     /// What [`Self::measure`] leaves for [`Self::place`]: a `Vec`, as of the least and the most of
@@ -76,6 +77,38 @@ pub trait Layout: NoUninit {
     ///
     /// [`PlacedChildren::place`]: crate::widget::PlacedChildren::place
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>);
+
+    /// This layout over the entries of `list`, for a widget to record by. One that reads a list
+    /// records with it alone:
+    ///
+    /// ```compile_fail,E0271
+    /// # use palantir_core::widget::{Layout, Recorder, Widget};
+    /// fn show<L: Layout<List = [f32]>>(ui: &mut Recorder, columns: L) {
+    ///     Widget::new().record(ui, None, columns, |_| {});
+    /// }
+    /// ```
+    fn with_list<T, I>(self, list: I) -> LayoutWith<Self, I>
+    where
+        Self: Layout<List = [T]>,
+        T: NoUninit,
+        I: IntoIterator<Item = T>,
+    {
+        LayoutWith::new(self, list)
+    }
+
+    /// This layout with the content of `viewport` at hand, as [`PlacedChildren::content`]: a widget
+    /// that [pans](crate::Configure::pans), recorded earlier in the parent of the one this lays
+    /// out, or in a widget there, as a scroll records its body ahead of its bars.
+    ///
+    /// The record panics on any other `viewport`.
+    ///
+    /// [`PlacedChildren::content`]: crate::widget::PlacedChildren::content
+    fn beside(self, viewport: WidgetId) -> LayoutWith<Self, [(); 0]>
+    where
+        Self: Layout<List = ()>,
+    {
+        LayoutWith::new(self, []).beside(viewport)
+    }
 }
 
 #[cfg(test)]

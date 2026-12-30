@@ -940,7 +940,7 @@ mod cutout_census_tests {
     };
     use palantir_render::internals::{AtlasPool, CutoutPlacements};
     use palantir_render::parts::{CutoutPlacing, Frontend, RenderOwners, Route};
-    use palantir_widgets::{Block, Panel};
+    use palantir_widgets::{Block, Canvas};
 
     /// Cards whose shadows share the `(8, 4)` key: 3 shade it and 4 pay for its
     /// table (see the damage oracle's `shadows`). A frame repainting only a tick
@@ -964,10 +964,10 @@ mod cutout_census_tests {
         let cards = Cell::new(3);
         let tick = Cell::new(false);
         let mut app = recorded_app(|ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("cards")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     for card in 0..cards.get() {
                         ui.add_shape(
                             Shape::rect()
@@ -985,12 +985,13 @@ mod cutout_census_tests {
                     } else {
                         RgbaF32::BLACK
                     };
-                    Block::new()
-                        .id_salt("tick")
-                        .at((500.0, 150.0))
-                        .size(10.0)
-                        .chrome(Chrome::new(fill))
-                        .show(ui);
+                    canvas.at(ui, (500.0, 150.0), |ui| {
+                        Block::new()
+                            .id_salt("tick")
+                            .size(10.0)
+                            .chrome(Chrome::new(fill))
+                            .show(ui)
+                    });
                 });
         });
         let mut placements = CutoutPlacements::default();
@@ -1047,10 +1048,12 @@ mod screenshot_tests {
     use crate::host::harness::harness_builder::HarnessDepth;
     use palantir_core::internals::Ui;
     use palantir_core::parts::ScreenshotId;
-    use palantir_core::{Chrome, Configure, Rect, RgbaF32, Screenshot, ScreenshotError, Size};
+    use palantir_core::{
+        Chrome, Configure, Rect, RgbaF32, Screenshot, ScreenshotError, Size, SizeSpec,
+    };
     use palantir_render::TargetFormat;
     use palantir_render::internals::headless_test_gpu;
-    use palantir_widgets::Block;
+    use palantir_widgets::{Block, Canvas};
 
     /// 64 × 48 physical pixels: logical 64 × 48 at scale 1, 32 × 24 at scale 2.
     const PHYSICAL: UVec2 = UVec2::new(64, 48);
@@ -1103,18 +1106,25 @@ mod screenshot_tests {
             }
             let mut app = |ui: &mut Ui| {
                 records += 1;
-                Block::new()
-                    .id_salt("red")
-                    .at((2.0, 2.0))
-                    .size(10.0)
-                    .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
-                    .show(ui);
-                Block::new()
-                    .id_salt("blue")
-                    .at((14.0, 6.0))
-                    .size(8.0)
-                    .chrome(Chrome::new(RgbaF32::hex(0x2f6fd0)))
-                    .show(ui);
+                Canvas::new()
+                    .auto_id()
+                    .size(SizeSpec::FILL)
+                    .show(ui, |ui, canvas| {
+                        canvas.at(ui, (2.0, 2.0), |ui| {
+                            Block::new()
+                                .id_salt("red")
+                                .size(10.0)
+                                .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
+                                .show(ui)
+                        });
+                        canvas.at(ui, (14.0, 6.0), |ui| {
+                            Block::new()
+                                .id_salt("blue")
+                                .size(8.0)
+                                .chrome(Chrome::new(RgbaF32::hex(0x2f6fd0)))
+                                .show(ui)
+                        });
+                    });
             };
             let repaint = self.window.frame(&mut app).repaint_requested;
             FrameRun { repaint, records }
@@ -1309,7 +1319,7 @@ mod escalation_tests {
     use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, SizeSpec, WindowToken};
     use palantir_render::internals::{AtlasPool, BackdropSource, CutoutPlacements};
     use palantir_render::parts::{CutoutPlacing, FrameScene, Frontend, Route, RowTable};
-    use palantir_widgets::Panel;
+    use palantir_widgets::Canvas;
 
     const SIDE: f32 = 400.0;
     const PHYSICAL: UVec2 = UVec2::splat(400);
@@ -1344,10 +1354,10 @@ mod escalation_tests {
     };
 
     fn bars(ui: &mut Ui, count: u32) {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("backdrops")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for i in 0..count {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(20.0 + 40.0 * i as f32, 0.0, 8.0, SIDE)),
@@ -1620,7 +1630,7 @@ mod capture_path_tests {
     use palantir_core::parts::UiResources;
     use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, SizeSpec, WindowToken};
     use palantir_render::parts::{Frontend, Route};
-    use palantir_widgets::Panel;
+    use palantir_widgets::Canvas;
 
     /// The present path of a fresh window's first frame, whole, under one backdrop at `backdrop` on
     /// a 100 × 80 target that gives a copy when `gives_copy` is.
@@ -1642,10 +1652,10 @@ mod capture_path_tests {
         };
         frames.presenter.note_target(spec.target);
         let mut app = recorded_app(|ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 4.0, 4.0)),
                         RgbaF32::WHITE,

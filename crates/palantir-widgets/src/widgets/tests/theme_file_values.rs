@@ -4,6 +4,7 @@
 //! Each numeric literal in the serialized default theme is replaced in turn with hostile values,
 //! and a document that still loads is rendered.
 
+use crate::layouts::track::Track;
 use std::ops::Range;
 use std::panic::{self, AssertUnwindSafe};
 use std::time::Duration;
@@ -43,7 +44,7 @@ use crate::widgets::tooltip::Tooltip;
 use palantir_core::internals::Ui;
 use palantir_core::{
     Anchor, ColorScheme, Configure, FontScope, Layer, Rect, Response, RgbaF32, Shortcut, Sizing,
-    TextShaper, Theme, Track, WidgetId,
+    TextShaper, Theme, WidgetId,
 };
 use palantir_host::{Harness, HarnessDepth};
 
@@ -188,11 +189,10 @@ fn forms(ui: &mut Ui, f: &Forms) {
                 .id_salt("probe-grid")
                 .cols(&[Track::HUG, Track::FILL])
                 .rows(&[Track::HUG])
-                .show(ui, |ui| {
-                    Text::new("cell")
-                        .id_salt("probe-cell")
-                        .grid_cell((0, 0))
-                        .show(ui);
+                .show(ui, |ui, grid| {
+                    grid.cell(ui, (0, 0), |ui| {
+                        Text::new("cell").id_salt("probe-cell").show(ui)
+                    });
                 });
             Scroll::vertical()
                 .id_salt("probe-scroll")

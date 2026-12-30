@@ -27,7 +27,6 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
 use crate::primitives::layout::placed_child::PlacedChild;
@@ -109,13 +108,15 @@ impl LayoutPass<'_> {
     }
 
     #[inline]
-    pub(super) fn count_place_call(&mut self) {
-        self.engine.scratch.counters.place_called();
+    pub(super) fn count_place_call(&mut self, node: NodeId) {
+        let widget = self.input.tree.records.widget_id()[node.idx()];
+        self.engine.scratch.counters.place_called(widget);
     }
 
     #[inline]
-    pub(super) fn count_measure_call(&mut self) {
-        self.engine.scratch.counters.measure_called();
+    pub(super) fn count_measure_call(&mut self, node: NodeId) {
+        let widget = self.input.tree.records.widget_id()[node.idx()];
+        self.engine.scratch.counters.measure_called(widget);
     }
 
     #[inline]
@@ -128,8 +129,8 @@ impl LayoutPass<'_> {
         &mut self.engine.scratch.placing
     }
 
-    /// Content extent of a scroll viewport, written by `Scroll::measure` and read by
-    /// `Placing::arrange` for a widget that names it.
+    /// Content extent of a scroll viewport, written by `viewport::measure` and read by
+    /// `Placing::arrange` for a layout beside it.
     #[inline]
     pub(super) fn scroll_content(&self, node: NodeId) -> Size {
         self.out.scroll_content[node.idx()]
@@ -246,8 +247,8 @@ impl LayoutPass<'_> {
         let intrinsic_min = self.intrinsic_min(node, layout.size);
 
         let slot = NodeSlot::new(layout, tree.bounds(node), available, intrinsic_min);
-        let mode = LayoutMode::from(layout.meta);
-        let measured = slot.resolve(drivers::measure(self, node, mode, slot.inner_avail()));
+        let content = drivers::measure(self, node, layout.meta, slot.inner_avail());
+        let measured = slot.resolve(content);
 
         self.engine
             .scratch
@@ -313,8 +314,7 @@ impl LayoutPass<'_> {
             self.out.rect[node.idx()] = rendered;
             return;
         }
-        let mode = LayoutMode::from(layout.meta);
-        let slot_pure = drivers::outside_input(tree, self.out, mode).is_none();
+        let slot_pure = drivers::outside_input(tree, self.out, layout.meta.layout()).is_none();
         if slot_pure && let Some(base) = self.replay_base(node, rendered) {
             self.replay_arranged(node, base, rendered);
             return;
@@ -322,7 +322,7 @@ impl LayoutPass<'_> {
         self.out.rect[node.idx()] = rendered;
         let inner = layout.inner_rect(rendered);
         let parent = mem::replace(&mut self.origin, inner.min);
-        drivers::arrange(self, node, mode, inner.size);
+        drivers::arrange(self, node, layout.meta, inner.size);
         self.origin = parent;
     }
 

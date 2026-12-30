@@ -10,7 +10,7 @@ use palantir_core::{
     TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::Panel;
+use palantir_widgets::{Canvas, Panel};
 
 #[test]
 fn cascade_input_hash_collapses_visual_zero_noise_of_lengths_alone() {
@@ -60,24 +60,24 @@ fn incremental_matches_full_across_cascade_input_classes() {
     }
 
     fn nested_paint(ui: &mut Ui, color: RgbaF32) {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("paint-root"))
-            .show(ui, |ui| {
-                Panel::canvas()
+            .show(ui, |ui, _| {
+                Canvas::new()
                     .id(WidgetId::from_hash("paint-parent"))
-                    .show(ui, |ui| colored_frame(ui, color));
+                    .show(ui, |ui, _| colored_frame(ui, color));
             });
     }
 
     fn reparented(ui: &mut Ui, nested: bool) {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("reparent-root"))
             .size(100.0)
-            .show(ui, |ui| {
-                Panel::canvas()
+            .show(ui, |ui, _| {
+                Canvas::new()
                     .id(WidgetId::from_hash("reparent-parent"))
                     .size(100.0)
-                    .show(ui, |ui| {
+                    .show(ui, |ui, _| {
                         if nested {
                             colored_frame(ui, RgbaF32::WHITE);
                         }
@@ -89,10 +89,10 @@ fn incremental_matches_full_across_cascade_input_classes() {
     }
 
     fn shape_count(ui: &mut Ui, count: usize) {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("shape-count"))
             .size(100.0)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for idx in 0..count {
                     let offset = idx as f32 * 10.0;
                     ui.add_shape(
@@ -104,24 +104,25 @@ fn incremental_matches_full_across_cascade_input_classes() {
     }
 
     fn transformed(ui: &mut Ui, transform: TranslateScale) {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("transform"))
             .size(100.0)
             .transform(transform)
-            .show(ui, |ui| colored_frame(ui, RgbaF32::WHITE));
+            .show(ui, |ui, _| colored_frame(ui, RgbaF32::WHITE));
     }
 
     fn clipped(ui: &mut Ui, clip: ClipMode) {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("clip"))
             .size(100.0)
             .clip(clip)
-            .show(ui, |ui| {
-                Block::new()
-                    .id(WidgetId::from_hash("overflow"))
-                    .size(50.0)
-                    .at((80.0, 0.0))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (80.0, 0.0), |ui| {
+                    Block::new()
+                        .id(WidgetId::from_hash("overflow"))
+                        .size(50.0)
+                        .show(ui)
+                });
             });
     }
 
@@ -336,7 +337,7 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
 fn a_moving_row_repacks_the_plane_in_both_directions() {
     fn record(ui: &mut Ui, owner: usize) {
         for slot in 0..2 {
-            Panel::canvas().id_salt(slot).size(80.0).show(ui, |ui| {
+            Canvas::new().id_salt(slot).size(80.0).show(ui, |ui, _| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
                     RgbaF32::WHITE,
@@ -549,19 +550,20 @@ fn refresh_recomputes_only_what_moved() {
                     } else {
                         TranslateScale::IDENTITY
                     };
-                    Panel::canvas()
+                    Canvas::new()
                         .id(WidgetId::from_hash(name))
                         .size(100.0)
                         .transform(transform)
-                        .show(ui, |ui| {
+                        .show(ui, |ui, canvas| {
                             for k in 0..3u8 {
                                 let size = if name == "a" && k == 0 { a0_size } else { 10.0 };
-                                Block::new()
-                                    .id_salt((name, k))
-                                    .size(size)
-                                    .at((f32::from(k) * 30.0, 0.0))
-                                    .chrome(Chrome::new(RgbaF32::WHITE))
-                                    .show(ui);
+                                canvas.at(ui, (f32::from(k) * 30.0, 0.0), |ui| {
+                                    Block::new()
+                                        .id_salt((name, k))
+                                        .size(size)
+                                        .chrome(Chrome::new(RgbaF32::WHITE))
+                                        .show(ui)
+                                });
                             }
                         });
                 }

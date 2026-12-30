@@ -1,8 +1,8 @@
 //! Icons: a toolbar of four, each an SVG drawn into the texture at the very size it shows at.
 
 use palantir::{
-    Align, Assets, Configure, IconHandle, IconPaint, IconSet, IconTable, Panel, RgbaF32, Shape,
-    Text,
+    Align, Assets, Canvas, Configure, IconHandle, IconPaint, IconSet, IconTable, Panel, RgbaF32,
+    Shape, Text,
 };
 
 use crate::action::Ui;
@@ -198,7 +198,7 @@ fn tile(ui: &mut Ui, k: Kit, name: &'static str, size: f32, paint: IconPaint) {
         .gap(M.space.sm)
         .child_align(Align::CENTER)
         .show(ui, |ui| {
-            Panel::canvas().size(size).show(ui, |ui| {
+            Canvas::new().size(size).show(ui, |ui, _| {
                 ui.add_shape(Shape::rect(), paint);
             });
             Text::new(name).style(&k.t.caption()).show(ui);

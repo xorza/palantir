@@ -1,9 +1,7 @@
 use crate::internals::panic_probe;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::{GridDefId, PlacingId};
-use crate::primitives::layout::scroll_axes::ScrollAxes;
+use crate::primitives::layout::node_layout::LayoutId;
 use crate::scene::node::*;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
@@ -94,7 +92,7 @@ fn flag_setters_round_trip_each_field_independently() {
 
 #[test]
 fn unconfigured_and_explicit_default_values_remain_distinct() {
-    let inherited = Widget::leaf();
+    let inherited = Widget::new();
     assert_eq!(inherited.node.size, None);
     assert_eq!(inherited.node.min_size, None);
     assert_eq!(inherited.node.max_size, None);
@@ -102,7 +100,7 @@ fn unconfigured_and_explicit_default_values_remain_distinct() {
     assert_eq!(inherited.node.margin, None);
     assert_eq!(inherited.node.clip, None);
 
-    let explicit = Widget::leaf()
+    let explicit = Widget::new()
         .size(SizeSpec::default())
         .min_size(Size::ZERO)
         .max_size(Size::INF)
@@ -120,72 +118,31 @@ fn unconfigured_and_explicit_default_values_remain_distinct() {
     assert_eq!(explicit.node.clip, Some(ClipMode::None));
 
     // Explicitly-set defaults record identically to unset fields.
-    let cols = explicit.node.cols(WidgetId::from_hash("explicit-defaults"));
+    let cols = explicit
+        .node
+        .cols(WidgetId::from_hash("explicit-defaults"), NodeLayout::Leaf);
     assert_eq!(cols.attrs, NodeFlags::default());
     assert_eq!(cols.bounds, BoundsExtras::DEFAULT);
 }
 
-/// `set_mode` refines a node, never re-kinds it: a pending grid or placed widget takes only its own
-/// definition, a resolved mode only a fresh payload of its own kind.
-#[test]
-fn set_mode_refines_a_node_and_never_rekinds_it() {
-    let mut grid = Node::new(NodeMode::PendingGrid);
-    panic_probe::assert_panics_with(
-        "grid node recorded before its definition was installed",
-        || grid.layout_core(),
-    );
-    let grid_id = GridDefId::from_idx(42);
-    grid.set_mode(LayoutMode::Grid(grid_id));
-    assert_eq!(grid.mode, NodeMode::Resolved(LayoutMode::Grid(grid_id)));
-
-    let mut placed = Node::new(NodeMode::PendingPlacing);
-    panic_probe::assert_panics_with("a placed widget was recorded with no `place_by`", || {
-        placed.layout_core()
-    });
-    let placing_id = PlacingId::from_idx(3);
-    placed.set_mode(LayoutMode::Placed(placing_id));
-    assert_eq!(
-        placed.mode,
-        NodeMode::Resolved(LayoutMode::Placed(placing_id))
-    );
-
-    let mut refined = Node::new(NodeMode::Resolved(LayoutMode::Scroll(ScrollAxes::VERTICAL)));
-    refined.set_mode(LayoutMode::Scroll(ScrollAxes::BOTH));
-    assert_eq!(
-        refined.mode,
-        NodeMode::Resolved(LayoutMode::Scroll(ScrollAxes::BOTH))
-    );
-    panic_probe::assert_panics_with("ZStack installed on a PendingGrid node", || {
-        Node::new(NodeMode::PendingGrid).set_mode(LayoutMode::ZStack);
-    });
-    panic_probe::assert_panics_with("installed on a PendingPlacing node", || {
-        Node::new(NodeMode::PendingPlacing).set_mode(LayoutMode::Grid(grid_id));
-    });
-    panic_probe::assert_panics_with("installed on a Resolved(Stack(Y)) node", || {
-        Node::new(NodeMode::Resolved(LayoutMode::Stack(Axis::Y)))
-            .set_mode(LayoutMode::Grid(grid_id));
-    });
-
-    let last_grid = GridDefId::from_idx(65_534);
-    assert_eq!(last_grid.idx(), 65_534);
-    panic_probe::assert_panics_with("index 65535 is past the index ceiling 65534", || {
-        GridDefId::from_idx(65_535)
-    });
-}
-
-/// `Node::layout_core` packs the node's mode, alignment and visibility; the packing is tested
+/// `Node::layout_core` packs the layout, the node's panned axes, alignment and visibility; the packing is tested
 /// beside `PackedLayoutMeta`.
 #[test]
-fn layout_core_carries_mode_align_visibility() {
+fn layout_core_carries_layout_pans_align_visibility() {
     use crate::primitives::layout::align::{Align, HAlign, VAlign};
     use crate::primitives::layout::visibility::Visibility;
-    let mode = LayoutMode::Grid(GridDefId::from_idx(42));
+    let layout = NodeLayout::Stored(LayoutId::from_idx(42));
     let align = Align::new(HAlign::Right, VAlign::Bottom);
-    let mut node = Node::new(NodeMode::Resolved(mode));
+    let mut node = Node::new();
+    node.pans = ScrollAxes::VERTICAL;
     node.align = align;
     node.visibility = Visibility::Collapsed;
-    let core = node.layout_core();
-    assert_eq!(LayoutMode::from(core.meta), mode);
+    let core = node.layout_core(layout);
+    assert_eq!(core.meta.layout(), layout);
+    assert_eq!(
+        core.meta.pans(),
+        ScrollAxes::VERTICAL.fit_content(SizeSpec::HUG)
+    );
     assert_eq!(core.meta.align(), align);
     assert_eq!(core.meta.visibility(), Visibility::Collapsed);
 }
@@ -194,33 +151,14 @@ fn layout_core_carries_mode_align_visibility() {
 /// check.
 #[test]
 fn an_authored_value_wins_over_the_theme_default() {
-    let mut node = Node::new(NodeMode::Resolved(LayoutMode::Leaf));
+    let mut node = Node::new();
     node.set_padding(Spacing::all(3.0));
     node.fill_padding(Spacing::all(9.0));
     assert_eq!(node.padding, Some(Spacing::all(3.0)), "explicit wins");
 
-    let mut untouched = Node::new(NodeMode::Resolved(LayoutMode::Leaf));
+    let mut untouched = Node::new();
     untouched.fill_padding(Spacing::all(9.0));
     assert_eq!(untouched.padding, Some(Spacing::all(9.0)), "theme fills in");
-
-    // Each gap lane fills in alone: an authored gap keeps its 3 beside a defaulted line gap of 9,
-    // and an authored line gap keeps its 4 beside a defaulted gap of 8.
-    let mut gaps = Node::new(NodeMode::Resolved(LayoutMode::Leaf));
-    gaps.gaps.set_gap(3.0);
-    gaps.fill_gap(7.0);
-    gaps.fill_line_gap(9.0);
-    assert_eq!(
-        (gaps.gaps.gap(), gaps.gaps.line_gap()),
-        (Some(3.0), Some(9.0))
-    );
-    let mut lines = Node::new(NodeMode::Resolved(LayoutMode::Leaf));
-    lines.gaps.set_line_gap(4.0);
-    lines.fill_line_gap(6.0);
-    lines.fill_gap(8.0);
-    assert_eq!(
-        (lines.gaps.gap(), lines.gaps.line_gap()),
-        (Some(8.0), Some(4.0))
-    );
 }
 
 /// A themed default never contradicts the caller: a default min above an authored max is clamped
@@ -228,7 +166,7 @@ fn an_authored_value_wins_over_the_theme_default() {
 /// bounds resolve as in CSS (min wins), and a NaN default still reaches the check.
 #[test]
 fn themed_bounds_yield_to_authored_ones() {
-    let leaf = || Node::new(NodeMode::Resolved(LayoutMode::Leaf));
+    let leaf = Node::new;
 
     // Modal: stock min width 280 under an authored max of 240.
     let mut node = leaf();
@@ -271,8 +209,6 @@ fn themed_bounds_yield_to_authored_ones() {
         node.set_max_size(Size::new(9.0, 9.0));
         node.set_padding(Spacing::all(1.0));
         node.set_margin(Spacing::all(1.0));
-        node.gaps.set_gap(1.0);
-        node.gaps.set_line_gap(1.0);
         node
     };
     panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
@@ -284,8 +220,6 @@ fn themed_bounds_yield_to_authored_ones() {
     panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
         set().fill_padding(Spacing::all(-1.0));
     });
-    panic_probe::assert_panics_with(domain::LENGTH_LANE_RULE, || set().fill_gap(f32::NAN));
-    panic_probe::assert_panics_with(domain::LENGTH_LANE_RULE, || set().fill_line_gap(f32::NAN));
 }
 
 /// A viewport that hugs an axis it pans fits its content on that axis alone, by itself and as the
@@ -300,16 +234,14 @@ fn a_viewport_fits_its_content_where_it_hugs() {
         ((Sizing::FILL, Sizing::fixed(10.0)), [false, false]),
     ];
     for (size, fits) in cases {
-        let viewport = || Widget::scroll_layers(BVec2::TRUE).size(size);
+        let viewport = || Widget::new().pans(BVec2::TRUE).size(size);
         let whole = viewport();
         let body = viewport().split_body(WidgetId::from_hash("body"));
         let mut framed = viewport();
         let _ = framed.split_frame(WidgetId::from_hash("frame"));
         for widget in [whole, body, framed] {
-            let core = widget.node.layout_core();
-            let LayoutMode::Scroll(axes) = LayoutMode::from(core.meta) else {
-                panic!("a viewport");
-            };
+            let axes = widget.node.layout_core(NodeLayout::Layers).meta.pans();
+            assert!(axes.pans(Axis::X) && axes.pans(Axis::Y), "a viewport");
             assert_eq!([Axis::X, Axis::Y].map(|axis| axes.contributes(axis)), fits);
         }
     }

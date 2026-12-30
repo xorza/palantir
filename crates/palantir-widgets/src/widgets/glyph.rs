@@ -1,6 +1,6 @@
 //! A glyph before a label: what a row paints ahead of its label, in a text-line square of its own.
 
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{Configure, IconHandle, IconPaint, Shape, Sizing, TextStyle, WidgetId};
 
 /// What paints a glyph before a label, in the label's style: a name for each closure or fn that
@@ -23,10 +23,10 @@ pub(crate) fn record(
         return;
     };
     let side = Sizing::fixed(text.line_height());
-    Widget::leaf()
+    Widget::new()
         .id(id)
         .size((side, side))
-        .record(ui, None, |ui| paint(ui, text));
+        .record(ui, None, Leaf, |ui| paint(ui, text));
 }
 
 /// Paints `icon`, of the registry, in the label's ink.

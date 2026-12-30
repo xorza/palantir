@@ -6,7 +6,7 @@ use palantir_core::parts::{ClosedPaint, LoweredPaint, NodeId, ShapeRecord};
 use palantir_core::{Chrome, Configure, Layer, Rect, RectShape, RgbaF32, Shape, WidgetId};
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
-use palantir_widgets::{Block, Button, Panel};
+use palantir_widgets::{Block, Button, CanvasLayout, Panel};
 
 #[test]
 fn shapes_attached_to_button_node() {
@@ -156,16 +156,16 @@ fn parent_post_child_shapes_dont_inflate_child_subtree_count() {
     let _cmds = h.encode_paint();
 }
 
-/// `.gap(...)` populates `panel.table` only; `.min_size(...)` populates `bounds.table` only.
+/// `.child_align(...)` populates `panel.table` only; `.min_size(...)` populates `bounds.table` only.
 #[test]
 fn extras_columns_split_by_field_kind() {
-    use palantir_core::Size;
+    use palantir_core::{Align, Size};
 
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::hstack()
-            .id(WidgetId::from_hash("panel-with-gap"))
-            .gap(8.0)
+            .id(WidgetId::from_hash("panel-with-align"))
+            .child_align(Align::CENTER)
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("leaf-with-min"))
@@ -236,15 +236,15 @@ fn a_plane_holds_more_side_rows_than_a_16_bit_index_names() {
     const NODES: i16 = i16::MAX;
     let mut rig = LayoutRig::new();
     rig.run(Size::new(100.0, 100.0), |rec| {
-        rec.node("root", Widget::canvas(), |rec| {
+        rec.node("root", Widget::new(), CanvasLayout, |rec| {
             for pass in 0..2 {
                 for tab in 1..=NODES {
                     let id = format!("{pass}.{tab}");
-                    rec.leaf(&id, Widget::leaf().tab_idx(tab));
+                    rec.leaf(&id, Widget::new().tab_idx(tab));
                 }
             }
-            rec.leaf("second last", Widget::leaf().tab_idx(1));
-            rec.leaf("last", Widget::leaf().tab_idx(7));
+            rec.leaf("second last", Widget::new().tab_idx(1));
+            rec.leaf("last", Widget::new().tab_idx(7));
         });
     });
     let tree = rig.tree(Layer::Main);

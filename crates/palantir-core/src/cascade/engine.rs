@@ -27,7 +27,6 @@ use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::math::float_hash;
 use crate::scene::forest::Forest;
 use crate::scene::layer::Layer;
@@ -528,8 +527,7 @@ impl CascadeEngine {
             let layout_rect = layout.rect[idx];
             let subtree_end = ends[idx].end();
             let has_children = ends[idx].has_children(idx);
-            let mode = LayoutMode::from(layout_core.meta);
-            let outside = drivers::outside_input(tree, layout, mode);
+            let outside = drivers::outside_input(tree, layout, layout_core.meta.layout());
             let cascade_input =
                 CascadeInputHash::finish(parent_prefix, layout_rect, outside, invisible);
             let offer_class = layout.offer_classes[idx];

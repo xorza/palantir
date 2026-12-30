@@ -47,6 +47,7 @@ core    common → primitives → {animation, text, display, window, clipboard, 
                                diagnostics, effect, panels}
                → {shape, icons, gpu_paint} → scene → layout → cascade → {damage, input}
                → theme → ui → widget_core
+widgets {axis, domain} → layouts → widgets
 render  common → {renderer, device} → gpu
 host    driver → host
 ```
@@ -94,11 +95,11 @@ and so do the submodules of `primitives`:
   of them to it (`internals::boundary`). What one of them needs is a public call that serves
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
-- **The stacks, wrap stacks, layers, canvas and grid stand on the public `Layout`**, the trait an
-  app's own panel implements, though they live in core; tests hold them to it. What one of them needs
-  is a public call, as for the widgets. The module doc of `panels` holds the decisions, and why the
-  scroll is no layout. Refused: a crate for them, which would turn up to 600 items `pub` for an
-  order the tests hold already.
+- **The stacks, wrap stacks, canvas and grid are widgets' code too**, in `layouts` of
+  `palantir-widgets`, on the public `Layout` an app's own panel implements, and core names none of
+  them. What one of them needs is a public call, as for the widgets. The module docs of `panels` in
+  core and of `layouts` hold the decisions. Refused: a crate of their own, a boundary that holds
+  nothing more.
 - **What palantir's crates share is under `parts`**, a module of core and of render that the facade
   does not re-export, so what an app cannot name it cannot call, which the compiler checks: Rust has
   no visibility between `pub(crate)` and `pub`
@@ -334,6 +335,9 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   values an enum, passed to that one setter (`visibility(Visibility::Hidden)`). Refused: a setter for
   one of its values beside it (`hidden()`), a second route a reader must compare. `default_*` is a
   fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `beside`).
+- **A widget over an app's own children has a `gap`** (`Panel`, `Popup`, `RadioGroup`); one that lays
+  out its own parts takes theirs from its theme slot, which `style` sets for one instance. Refused:
+  a `gap` on those too, a second route to the slot's.
 - **Getters** are the noun, never `get_*`; a command is a verb (`focus`, `open_window`), and a
   setting `x()` / `set_x(v)`. A read of what the pointer or the modifiers hold wakes the frame its
   change lands in. One that wakes none is `peek_*` and palantir's own, as what an app draws from it

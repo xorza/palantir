@@ -11,8 +11,8 @@ use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU16;
 
 use palantir::{
-    Align, BarMode, Button, Chrome, ClipMode, Commands, Configure, Grid, GridCell, Panel, Scroll,
-    SizeSpec, Track, WidgetId,
+    Align, BarMode, Button, Canvas, Chrome, ClipMode, Commands, Configure, Grid, GridCell,
+    GridScope, Panel, Scroll, SizeSpec, Track, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -135,86 +135,98 @@ impl<D: Demo> StageState<D> {
             ])
             .gap(M.space.lg)
             .line_gap(M.space.md)
-            .show(ui, |ui| {
+            .show(ui, |ui, grid| {
                 let quiet = app.appearance.quiet(scheme);
-                self.presets(ui, quiet);
-                self.inspector(ui, k, quiet);
+                self.presets(ui, grid, quiet);
+                self.inspector(ui, grid, k, quiet);
                 // A canvas that fills has no least size, so a demo too wide for its stage is cut
                 // there and leaves the page as it is.
-                Panel::canvas()
-                    .id_salt("stage")
-                    .grid_cell(GridCell::at(0, 0))
-                    .size(SizeSpec::FILL)
-                    .chrome(surface(k))
-                    .clip(ClipMode::Rounded)
-                    .show(ui, |ui| {
+                grid.cell(ui, GridCell::at(0, 0), |ui| {
+                    Canvas::new()
+                        .id_salt("stage")
+                        .size(SizeSpec::FILL)
+                        .chrome(surface(k))
+                        .clip(ClipMode::Rounded)
+                        .show(ui, |ui, _| {
+                            Panel::zstack()
+                                .size(SizeSpec::FILL)
+                                .child_align(Align::CENTER)
+                                .show(ui, |ui| self.demo.stage(ui, app, k));
+                        })
+                });
+                grid.cell(
+                    ui,
+                    GridCell::at(2, 0).with_span(NonZeroU16::MIN, BOTH),
+                    |ui| {
                         Panel::zstack()
+                            .id(WidgetId::from_hash(CODE))
                             .size(SizeSpec::FILL)
-                            .child_align(Align::CENTER)
-                            .show(ui, |ui| self.demo.stage(ui, app, k));
-                    });
-                Panel::zstack()
-                    .id(WidgetId::from_hash(CODE))
-                    .grid_cell(GridCell::at(2, 0).with_span(NonZeroU16::MIN, BOTH))
-                    .size(SizeSpec::FILL)
-                    .show(ui, |ui| {
-                        let marked = self.marked.knob();
-                        self.listing.show(ui, k, &self.values, marked, Self::code);
-                    });
+                            .show(ui, |ui| {
+                                let marked = self.marked.knob();
+                                self.listing.show(ui, k, &self.values, marked, Self::code);
+                            })
+                    },
+                );
             });
     }
 
-    fn presets(&self, ui: &mut Ui, quiet: &Quiet) {
+    fn presets(&self, ui: &mut Ui, grid: &mut GridScope, quiet: &Quiet) {
         if D::PRESETS.len() == 1 {
             return;
         }
-        Panel::wrap_hstack()
-            .id_salt("presets")
-            .grid_cell(GridCell::at(1, 0))
-            .size(SizeSpec::FILL_W)
-            .gap(M.space.sm)
-            .line_gap(M.space.sm)
-            .show(ui, |ui| {
-                for (idx, preset) in D::PRESETS.iter().enumerate() {
-                    Button::new()
-                        .id_salt(preset.name)
-                        .label(preset.name)
-                        .style(&quiet.preset)
-                        .selected(self.marked == Marked::Preset(idx))
-                        .show(ui)
-                        .on_click(ui, move |_| {
-                            change_page(move |state: &mut Self| {
-                                (preset.set)(&mut state.demo);
-                                state.marked = Marked::Preset(idx);
-                            })
-                        });
-                }
-            });
+        grid.cell(ui, GridCell::at(1, 0), |ui| {
+            Panel::wrap_hstack()
+                .id_salt("presets")
+                .size(SizeSpec::FILL_W)
+                .gap(M.space.sm)
+                .line_gap(M.space.sm)
+                .show(ui, |ui| {
+                    for (idx, preset) in D::PRESETS.iter().enumerate() {
+                        Button::new()
+                            .id_salt(preset.name)
+                            .label(preset.name)
+                            .style(&quiet.preset)
+                            .selected(self.marked == Marked::Preset(idx))
+                            .show(ui)
+                            .on_click(ui, move |_| {
+                                change_page(move |state: &mut Self| {
+                                    (preset.set)(&mut state.demo);
+                                    state.marked = Marked::Preset(idx);
+                                })
+                            });
+                    }
+                })
+        });
     }
 
-    fn inspector(&self, ui: &mut Ui, k: Kit, quiet: &Quiet) {
-        Scroll::vertical()
-            .id_salt("inspector")
-            .grid_cell(GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN))
-            .size(SizeSpec::FILL)
-            .bar_mode(BarMode::Overlay)
-            .chrome(surface(k))
-            .padding(M.space.lg)
-            .gap(M.space.md)
-            .show(ui, |ui| {
-                self.demo.knobs(&mut Inspector {
-                    demo: &self.demo,
-                    pass: Pass::Draw(Pen {
-                        ui,
-                        k: &k,
-                        quiet,
-                        marked: self.marked,
-                        drew: false,
-                    }),
-                    #[cfg(test)]
-                    shake: None,
-                });
-            });
+    fn inspector(&self, ui: &mut Ui, grid: &mut GridScope, k: Kit, quiet: &Quiet) {
+        grid.cell(
+            ui,
+            GridCell::at(0, 1).with_span(BOTH, NonZeroU16::MIN),
+            |ui| {
+                Scroll::vertical()
+                    .id_salt("inspector")
+                    .size(SizeSpec::FILL)
+                    .bar_mode(BarMode::Overlay)
+                    .chrome(surface(k))
+                    .padding(M.space.lg)
+                    .gap(M.space.md)
+                    .show(ui, |ui| {
+                        self.demo.knobs(&mut Inspector {
+                            demo: &self.demo,
+                            pass: Pass::Draw(Pen {
+                                ui,
+                                k: &k,
+                                quiet,
+                                marked: self.marked,
+                                drew: false,
+                            }),
+                            #[cfg(test)]
+                            shake: None,
+                        });
+                    })
+            },
+        );
     }
 }
 

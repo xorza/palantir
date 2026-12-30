@@ -3,10 +3,10 @@
 
 use palantir::{
     Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
-    Configure, Edit, FontFamily, Grid, GridCell, IconHandle, IconSet, IconTable, Justify, Palette,
-    Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response, SegmentedTheme,
-    Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip, Track,
-    UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
+    Configure, Edit, FontFamily, Grid, GridCell, GridScope, IconHandle, IconSet, IconTable,
+    Justify, Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response,
+    SegmentedTheme, Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip,
+    Track, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -214,13 +214,19 @@ fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons)
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui| {
-            preference_rows(ui, &Segmented::new(ui.theme(), t), held, icons);
+        .show(ui, |ui, grid| {
+            preference_rows(ui, grid, &Segmented::new(ui.theme(), t), held, icons);
         });
 }
 
 /// The rows of [`preferences`], each setting its preference.
-fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &SchemeIcons) {
+fn preference_rows(
+    ui: &mut Ui,
+    grid: &mut GridScope,
+    track: &Segmented,
+    held: UiPreferences,
+    icons: &SchemeIcons,
+) {
     let follows_scheme = match ui.system_color_scheme() {
         Some(ColorScheme::Light) => "Follows the system, light now",
         Some(ColorScheme::Dark) => "Follows the system, dark now",
@@ -229,6 +235,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
     track
         .row(
             ui,
+            grid,
             PreferenceRow {
                 row: 0,
                 label: "Theme",
@@ -246,6 +253,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
     track
         .row(
             ui,
+            grid,
             PreferenceRow {
                 row: 1,
                 label: "Motion",
@@ -263,6 +271,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
     track
         .row(
             ui,
+            grid,
             PreferenceRow {
                 row: 2,
                 label: "Transparency",
@@ -280,6 +289,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
     track
         .row(
             ui,
+            grid,
             PreferenceRow {
                 row: 3,
                 label: "Power",
@@ -293,6 +303,7 @@ fn preference_rows(ui: &mut Ui, track: &Segmented, held: UiPreferences, icons: &
     track
         .row(
             ui,
+            grid,
             PreferenceRow {
                 row: 4,
                 label: "Frame rate",
@@ -370,6 +381,7 @@ impl Segmented {
     fn row<T: Copy + PartialEq + 'static>(
         &self,
         ui: &mut Ui,
+        grid: &mut GridScope,
         spec: PreferenceRow<T>,
     ) -> Response<Edit<T>> {
         let PreferenceRow {
@@ -380,30 +392,32 @@ impl Segmented {
             cur,
             follows,
         } = spec;
-        Text::new(label)
-            .id_salt(label)
-            .style(&self.t.caption())
-            .grid_cell(GridCell::at(row, 0))
-            .align(VAlign::Center)
-            .show(ui);
-        RadioGroup::new(&cur)
-            .look(RadioLook::Segment(Some(&self.style)))
-            .axis(Axis::X)
-            .id_salt((label, "track"))
-            .grid_cell(GridCell::at(row, 1))
-            .size(SizeSpec::FILL_W)
-            .show(ui, |ui, options| {
-                for (idx, (choice, text)) in choices.into_iter().enumerate() {
-                    let mut option = options.option(choice).label(text);
-                    if let Some(icons) = icons {
-                        option = option.icon(icons[idx]);
+        grid.cell(ui, GridCell::at(row, 0), |ui| {
+            Text::new(label)
+                .id_salt(label)
+                .style(&self.t.caption())
+                .align(VAlign::Center)
+                .show(ui)
+        });
+        grid.cell(ui, GridCell::at(row, 1), |ui| {
+            RadioGroup::new(&cur)
+                .look(RadioLook::Segment(Some(&self.style)))
+                .axis(Axis::X)
+                .id_salt((label, "track"))
+                .size(SizeSpec::FILL_W)
+                .show(ui, |ui, options| {
+                    for (idx, (choice, text)) in choices.into_iter().enumerate() {
+                        let mut option = options.option(choice).label(text);
+                        if let Some(icons) = icons {
+                            option = option.icon(icons[idx]);
+                        }
+                        let segment = option.size((Sizing::FILL, SEGMENT)).show(ui);
+                        if idx == 0 {
+                            Tooltip::on(&segment, follows).show(ui);
+                        }
                     }
-                    let segment = option.size((Sizing::FILL, SEGMENT)).show(ui);
-                    if idx == 0 {
-                        Tooltip::on(&segment, follows).show(ui);
-                    }
-                }
-            })
+                })
+        })
     }
 }
 

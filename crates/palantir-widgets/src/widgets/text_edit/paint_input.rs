@@ -5,9 +5,9 @@ use glam::Vec2;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::text_geometry::TextGeometry;
 use crate::widgets::text_edit::text_layout::TextLayout;
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{
-    Caret, Chrome, Configure, Display, PaintAnimation, Rect, RgbaF32, Shape, Size, Spacing,
+    Caret, Chrome, Configure, Display, Layers, PaintAnimation, Rect, RgbaF32, Shape, Size, Spacing,
     TextWrap, WidgetId,
 };
 
@@ -46,8 +46,8 @@ impl PaintInput<'_> {
     pub(super) fn record(self, ui: &mut Recorder, widget: Widget) {
         let layout = self.geometry.layout;
         let block = self.block(layout, ui.display());
-        widget.record(ui, Some(&self.chrome), |ui| {
-            block.record(ui, None, |ui| {
+        widget.record(ui, Some(&self.chrome), Layers, |ui| {
+            block.record(ui, None, Leaf, |ui| {
                 for rect in self.selection_rects {
                     let (at, color) = match self.preedit_underline {
                         None => (*rect, self.selection_color),
@@ -125,7 +125,7 @@ impl PaintInput<'_> {
         let size = self.block_size(layout);
         let lead = layout.caret_lead();
         let trail = layout.caret_reserve() - lead;
-        Widget::leaf()
+        Widget::new()
             .id(self.block_id)
             .size((size.w - lead, size.h))
             .margin(Spacing::new(lead, 0.0, 0.0, 0.0))

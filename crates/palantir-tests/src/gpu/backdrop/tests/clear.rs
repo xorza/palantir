@@ -9,7 +9,7 @@ use palantir_core::{
     SizeSpec,
 };
 use palantir_render::internals::headless_test_gpu;
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 /// σ 2 reaches 8 px, so the backdrop's footprint spans x 8..56: a speck at the window's corner
 /// lies outside it, and a veil over x 4..60 covers it without covering the window.
@@ -28,10 +28,10 @@ enum Before {
 /// clear), then `before`, and a square inside the backdrop when `under` is some.
 fn scene(bg: Option<RgbaF32>, before: Before, under: Option<RgbaF32>) -> impl FnMut(&mut Ui) {
     move |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("backdrop-clear")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 if let Some(bg) = bg {
                     ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)), bg);
                 }

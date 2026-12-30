@@ -1,6 +1,8 @@
 //! The shared `HStack [box, label]` behind the toggle widgets.
 
-use crate::widgets::domain;
+use crate::domain;
+use crate::layouts::canvas_layout::CanvasLayout;
+use crate::layouts::stack::Stack;
 use crate::widgets::edit::Edit;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
@@ -29,7 +31,8 @@ pub(crate) struct ToggleRow<'a> {
 pub(crate) struct ToggleFace<'a> {
     /// The part of the toggle's theme every toggle has.
     pub(crate) theme: &'a ToggleTheme,
-    /// The box child; [`ToggleRow::show`] stamps its id and chrome onto it.
+    /// The box child, a canvas of a fixed size; [`ToggleRow::show`] stamps its id and chrome onto
+    /// it.
     pub(crate) boxed: Widget,
     /// Corner radius forced onto the box chrome so the radio pip and the switch track read as
     /// pills whatever the theme sets; `None` keeps the theme's.
@@ -47,7 +50,7 @@ impl<'a> ToggleFace<'a> {
         let side = Sizing::fixed(box_side(theme));
         Self {
             theme,
-            boxed: Widget::leaf().size((side, side)),
+            boxed: Widget::new().size((side, side)),
             pill: None,
         }
     }
@@ -67,7 +70,7 @@ impl ToggleRow<'_> {
     #[track_caller]
     pub(crate) fn new() -> Self {
         Self {
-            widget: Widget::hstack().sense(Sense::CLICK).focusable(true),
+            widget: Widget::new().sense(Sense::CLICK).focusable(true),
             label: TextInput::default(),
         }
     }
@@ -97,15 +100,12 @@ impl ToggleRow<'_> {
         }
         // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
         valid::chrome(&look.chrome);
-        widget
-            .configure()
-            .default_gap(theme.gap)
-            .default_child_align(VAlign::Center);
+        widget.configure().default_child_align(VAlign::Center);
 
-        widget.record(ui, None, |ui| {
+        widget.record(ui, None, Stack::row().gap(theme.gap), |ui| {
             boxed
                 .id(id.with("box"))
-                .record(ui, Some(&look.chrome), |ui| {
+                .record(ui, Some(&look.chrome), CanvasLayout, |ui| {
                     let toggle = ToggleBox {
                         id,
                         chrome: &look.chrome,

@@ -1,6 +1,7 @@
 //! What one node redrawing damages, shape by shape.
 
 use glam::{UVec2, Vec2};
+use palantir_core::widget::Leaf;
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use palantir_core::internals::{Plane, RASTER_SLACK_PX, Ui};
@@ -790,8 +791,8 @@ fn text_content_change_damages_shaped_extent_not_just_origin() {
             .id(WidgetId::from_hash("root"))
             .size((100.0, 50.0))
             .show(ui, |ui| {
-                let widget = Widget::leaf().id(leaf_id);
-                widget.record(ui, None, |ui| {
+                let widget = Widget::new().id(leaf_id);
+                widget.record(ui, None, Leaf, |ui| {
                     let text = ui.intern(text);
                     ui.add_shape(
                         Shape::text(
@@ -871,7 +872,7 @@ fn a_text_run_damages_its_ink_past_the_block() {
             .id(WidgetId::from_hash("root"))
             .size((200.0, 100.0))
             .show(ui, |ui| {
-                Widget::leaf().id(leaf_id).record(ui, None, |ui| {
+                Widget::new().id(leaf_id).record(ui, None, Leaf, |ui| {
                     let text = ui.intern("f");
                     ui.add_shape(
                         Shape::text(

@@ -26,7 +26,7 @@ use palantir_render::internals::{
 };
 use palantir_render::parts::{AheadBuilds, OwnedTarget};
 use palantir_render::{Gpu, TargetFormat};
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 const FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
 
@@ -126,12 +126,12 @@ impl Rig {
         };
         self.frame(settings, |ui: &mut Ui| {
             let gradient = || Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]);
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("clip")
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
                 .clip(ClipMode::Rounded)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     // A sharp box: the general shadow with no blur, then the tables, then the wide
                     // ones from a σ of 4 px.
                     for (y, blur) in [(44.0, 0.0), (60.0, 2.0), (76.0, 10.0)] {
@@ -367,12 +367,12 @@ fn a_partial_frame_builds_the_quad_it_dims_by() {
     let takes_worker = takes_worker(&gpu);
     for (color, built) in [(RgbaF32::WHITE, 1), (RgbaF32::BLACK, 2)] {
         rig.frame(settings.clone(), |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("clip")
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
                 .clip(ClipMode::Rounded)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)), color);
                 });
         });

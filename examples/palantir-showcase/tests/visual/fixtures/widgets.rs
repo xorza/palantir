@@ -5,9 +5,9 @@ use palantir::internals::Ui;
 use palantir::{
     AnimationSpec, Axis, Block, Border, Button, Checkbox, Chrome, ClipMode, ColorCoords,
     ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip, ComboBox, Configure, Corners,
-    DragValue, Image, InputEvent, Key, KeyText, Modal, Paint, Panel, ProgressBar, RadioGroup,
-    RadioLook, Rect, RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8, SwatchRow, Switch,
-    Text, TextEdit,
+    DragValue, Image, InputEvent, Key, KeyText, Layers, Modal, Paint, Panel, ProgressBar,
+    RadioGroup, RadioLook, Rect, RgbaF32, Shape, SizeSpec, Sizing, Slider, Spinner, SrgbaU8,
+    SwatchRow, Switch, Text, TextEdit,
 };
 
 use crate::fixtures;
@@ -35,7 +35,7 @@ fn green_rim(width: f32, corners: Corners) -> Chrome {
 }
 
 /// `panel` clipping a black child that fills it to its own rounded background.
-fn rounded_clip(ui: &mut Ui, panel: Panel) {
+fn rounded_clip(ui: &mut Ui, panel: Panel<Layers>) {
     panel.clip(ClipMode::Rounded).show(ui, |ui| {
         Block::new()
             .id_salt("inner")
@@ -82,7 +82,7 @@ fn a_border_paints_inside_the_rect() {
     let image = VisualRig::new(UVec2::new(20, 20))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui| {
+            fixtures::canvas(ui, |ui, _| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(4.0, 4.0, 12.0, 12.0)),
                     Paint::from(RgbaF32::srgb(1.0, 0.0, 0.0))
@@ -132,13 +132,12 @@ fn surface_rounded_clips_full_fill_child() {
 fn rounded_clip_partially_offscreen() -> Image {
     VisualRig::new(UVec2::new(120, 90))
         .frame(|ui| {
-            fixtures::canvas(ui, |ui| {
+            fixtures::canvas(ui, |ui, canvas| {
                 let panel = Panel::zstack()
                     .id_salt("rounded")
-                    .at(Vec2::new(-6.0, -6.0))
                     .size((200.0, 150.0))
                     .chrome(green_rim(4.0, Corners::all(24.0)));
-                rounded_clip(ui, panel);
+                canvas.at(ui, Vec2::new(-6.0, -6.0), |ui| rounded_clip(ui, panel));
             });
         })
         .image

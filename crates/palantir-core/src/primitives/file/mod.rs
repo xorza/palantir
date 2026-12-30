@@ -81,7 +81,7 @@ fn check_lanes<E: de::Error>(lanes: [f32; 4], rule: Rule<f32>) -> Result<(), E> 
 }
 
 /// A [length](domain::length) of at most `domain::MAX_FILE_LENGTH`, which also serves a
-/// [length lane](domain::length_lane).
+/// [length lane](domain::is_length_lane).
 pub(crate) fn length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[FILE_LENGTH])
 }

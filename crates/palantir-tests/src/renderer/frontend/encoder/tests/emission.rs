@@ -17,7 +17,7 @@ use palantir_core::{
 use palantir_host::Harness;
 use palantir_render::internals::{BrushSource, GradientResolver, StrokePath};
 use palantir_render::parts::{FrameScene, RowTable};
-use palantir_widgets::{Block, Checkbox, Panel};
+use palantir_widgets::{Block, Canvas, Checkbox, Panel};
 
 #[test]
 fn gradient_resolution_runs_once_per_id_and_restarts_each_encode() {
@@ -356,10 +356,10 @@ fn chrome_shadow_paints_drop_under_and_inset_over_the_fill() {
                             .chrome(chrome.clone())
                             .show(ui);
                     } else {
-                        Panel::canvas()
+                        Canvas::new()
                             .id(WidgetId::from_hash("chrome"))
                             .size((100.0, 60.0))
-                            .show(ui, |ui| {
+                            .show(ui, |ui, _| {
                                 ui.add_shape(
                                     Shape::rect().corners(chrome.corners),
                                     chrome.paint.clone(),

@@ -1,6 +1,7 @@
 //! Rules the bundled widgets keep alike, as no trait holds them in step: chrome checks here,
 //! `style` setters, and what a hostile theme file renders as.
 
+use crate::layouts::track::Track;
 use palantir_core::{Recording, Response};
 mod caller_line;
 mod deferred_commit;
@@ -91,12 +92,12 @@ fn chrome_setters_check_the_chrome() {
 fn widget_setters_check_their_kinds() {
     type Set = for<'a> fn(DragValue<'a, f64>, f64) -> DragValue<'a, f64>;
 
+    use crate::domain::{BOUNDS_RULE, COLOR_RULE, POWER_OF_TWO_RULE};
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
     use crate::widgets::color_swatch::ColorSwatch;
     use crate::widgets::dock::dock_state::DockState;
     use crate::widgets::dock::dock_view::DockView;
-    use crate::widgets::domain::{BOUNDS_RULE, COLOR_RULE, POWER_OF_TWO_RULE};
     use crate::widgets::drag_value::DragValue;
     use crate::widgets::editable_label::EditableLabel;
     use crate::widgets::separator::Separator;
@@ -309,7 +310,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     use crate::widgets::tabs::tabbed_view::TabbedView;
     use crate::widgets::text::Text;
     use palantir_core::suite_internals::layer;
-    use palantir_core::{ColorCoords, ColorModel, Gradient, Shape, SizeSpec, Stop, Track};
+    use palantir_core::{ColorCoords, ColorModel, Gradient, Shape, SizeSpec, Stop};
 
     const OPTIONS: [&str; 2] = ["a", "b"];
     let mut h = Harness::mono(UVec2::new(800, 1200));
@@ -351,7 +352,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 Grid::new()
                     .cols(&[Track::fixed(10.0).with_min(30.0).with_max(20.0)])
                     .rows(&[Track::HUG])
-                    .show(ui, |ui| {
+                    .show(ui, |ui, _| {
                         Block::new()
                             .min_size((50.0, 10.0))
                             .max_size((20.0, 5.0))

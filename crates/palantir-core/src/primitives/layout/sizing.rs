@@ -204,13 +204,6 @@ impl SizeSpec {
     pub const fn h(self) -> Sizing {
         self.h
     }
-
-    /// Which axes hug their content, as a lane mask for
-    /// [`Size::select`](crate::primitives::geometry::size::Size::select).
-    #[inline]
-    pub(crate) const fn hug_mask(self) -> BVec2 {
-        BVec2::new(self.w().is_hug(), self.h().is_hug())
-    }
 }
 
 impl From<Sizing> for SizeSpec {
@@ -359,13 +352,13 @@ mod tests {
     fn a_bad_size_panics_at_the_call_site() {
         type Case = (u32, fn());
         fn sized() -> Widget {
-            Widget::leaf().size(1.0)
+            Widget::new().size(1.0)
         }
         let cases: [Case; 5] = [
-            (line!(), || drop(Widget::leaf().size(-1.0))),
-            (line!(), || drop(Widget::leaf().size((1.0, f32::NAN)))),
-            (line!(), || drop(Widget::leaf().size(Size::new(-1.0, 1.0)))),
-            (line!(), || drop(Widget::leaf().default_size(-1.0))),
+            (line!(), || drop(Widget::new().size(-1.0))),
+            (line!(), || drop(Widget::new().size((1.0, f32::NAN)))),
+            (line!(), || drop(Widget::new().size(Size::new(-1.0, 1.0)))),
+            (line!(), || drop(Widget::new().default_size(-1.0))),
             (line!(), || drop(sized().default_size(-1.0))),
         ];
         for (n, (line, record)) in cases.into_iter().enumerate() {

@@ -1,39 +1,77 @@
-use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
+use crate::internals::layout_rig::{LayoutRig, NodeRecorder, TextRun};
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
 use crate::layout::plane_input::PlaneInput;
+use crate::panels::layers::Layers;
+use crate::panels::layout::Layout;
+use crate::panels::measure_ctx::MeasureCtx;
+use crate::panels::place_ctx::PlaceCtx;
+use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
 use crate::primitives::layout::len_req::LenReq;
-use crate::primitives::layout::scroll_axes::ScrollAxes;
+use crate::primitives::layout::measured::Measured;
+use crate::primitives::layout::room::Room;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
-use crate::primitives::layout::track::Track;
 use crate::scene::plane::Plane;
 use crate::scene::tree::node_id::NodeId;
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
-use std::mem;
+use bytemuck::NoUninit;
+use glam::BVec2;
 
 const SURFACE: Size = Size::new(400.0, 300.0);
 
-/// A Fill row around a Fill leaf `message` that wraps `text` in the 16 px mono face, 8 px a char.
+/// The children side by side, each asked for its least width before it measures.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, NoUninit)]
+struct Row;
+
+impl Layout for Row {
+    type List = ();
+    type Kept = ();
+    type Work = ();
+
+    fn measure(&self, ctx: MeasureCtx<'_, '_, Self>) -> Measured {
+        let children = ctx.children;
+        let mut size = Size::ZERO;
+        for idx in 0..children.count() {
+            let least = children.min_content(idx, Axis::X);
+            let child = children.measure(idx, Room::ALL, Room::ALL).size;
+            size.w += child.w.max(least);
+            size.h = size.h.max(child.h);
+        }
+        size.into()
+    }
+
+    fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
+        let children = ctx.children;
+        let mut slot = Rect::new(0.0, 0.0, 0.0, children.size.h);
+        for idx in 0..children.count() {
+            slot.size.w = children.measured(idx).size.w;
+            children.place(idx, slot);
+            slot.min.x += slot.size.w;
+        }
+    }
+}
+
+/// A [`Row`] that fills around a Fill leaf `message`, which wraps `text` in the 16 px mono face,
+/// 8 px a char.
 fn wrapping_row(rig: &mut LayoutRig, text: &str) {
     rig.run(SURFACE, |rec| {
-        rec.node("row", Widget::hstack().size(SizeSpec::FILL_W), |rec| {
+        rec.node("row", Widget::new().size(SizeSpec::FILL_W), Row, |rec| {
             rec.text_leaf(
                 "message",
-                Widget::leaf().size(SizeSpec::FILL_W),
+                Widget::new().size(SizeSpec::FILL_W),
                 TextRun::new(text, 16.0, TextWrap::WrapWithOverflow),
             );
         });
     });
 }
 
-/// Driver-triggered intrinsic queries during `run` populate the per-node cache; HStack with Fill wrap
-/// triggers them (`Stack::measure`).
+/// A layout that asks its children for a content size during `run` populates the per-node cache.
 #[test]
 fn intrinsic_cache_populated_after_run() {
     let mut rig = LayoutRig::new();
@@ -97,11 +135,11 @@ fn intrinsic_query_short_circuits_on_cache_hit() {
 fn parent_intrinsic_query_populates_descendant_cache() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node("row", Widget::hstack(), |rec| {
+        rec.node("row", Widget::new(), Row, |rec| {
             for (id, text) in [("a", "abc"), ("b", "defgh")] {
                 rec.text_leaf(
                     id,
-                    Widget::leaf(),
+                    Widget::new(),
                     TextRun::new(text, 16.0, TextWrap::SingleLine),
                 );
             }
@@ -131,51 +169,27 @@ fn parent_intrinsic_query_populates_descendant_cache() {
 #[test]
 fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
     fn fixed(rec: &mut NodeRecorder<'_>, id: &str, size: (f32, f32)) {
-        rec.leaf(id, Widget::leaf().size(size));
+        rec.leaf(id, Widget::new().size(size));
     }
 
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1200.0, 900.0), |rec| {
-        rec.node("range-root", Widget::vstack(), |rec| {
+        rec.node("range-root", Widget::new(), Row, |rec| {
             let wrap = TextWrap::WrapWithOverflow;
             rec.text_leaf(
                 "range-leaf",
-                Widget::leaf(),
+                Widget::new(),
                 TextRun::new("leaf alpha-beta", 16.0, wrap),
             );
-            rec.node("range-hstack", Widget::hstack(), |rec| {
-                fixed(rec, "range-hstack-child", (20.0, 10.0));
+            rec.node("range-row", Widget::new(), Row, |rec| {
+                fixed(rec, "range-row-child", (20.0, 10.0));
             });
-            rec.node("range-wrap-hstack", Widget::wrap_hstack().gap(3.0), |rec| {
-                fixed(rec, "range-wrap-h-child", (30.0, 12.0));
-            });
-            rec.node("range-wrap-vstack", Widget::wrap_vstack().gap(5.0), |rec| {
-                fixed(rec, "range-wrap-v-child", (14.0, 25.0));
-            });
-            rec.node("range-zstack", Widget::zstack(), |rec| {
+            rec.node("range-zstack", Widget::new(), Layers, |rec| {
                 fixed(rec, "range-zstack-child", (22.0, 18.0));
             });
-            rec.node("range-canvas", Widget::canvas(), |rec| {
-                let child = Widget::leaf().at((7.0, 9.0)).size((19.0, 13.0));
-                rec.leaf("range-canvas-child", child);
-            });
-            let tracks = GridTracks {
-                rows: &[Track::HUG],
-                cols: &[Track::HUG, Track::FILL],
-            };
-            rec.grid("range-grid", Widget::grid().gap(4.0), tracks, |rec| {
-                let cell = Widget::leaf().grid_cell((0, 0));
-                rec.text_leaf(
-                    "range-grid-label",
-                    cell,
-                    TextRun::new("grid label", 16.0, TextWrap::SingleLine),
-                );
-                let body = Widget::leaf().size((16.0, 11.0)).grid_cell((0, 1));
-                rec.leaf("range-grid-body", body);
-            });
             let size = SizeSpec::new(Sizing::fixed(100.0), Sizing::fixed(60.0));
-            let scroll = Widget::viewport(ScrollAxes::VERTICAL).size(size);
-            rec.node("range-scroll", scroll, |rec| {
+            let scroll = Widget::new().pans(BVec2::new(false, true)).size(size);
+            rec.node("range-scroll", scroll, Row, |rec| {
                 fixed(rec, "range-scroll-child", (70.0, 90.0));
             });
         });
@@ -183,27 +197,7 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
     let parts = rig.parts();
     parts.engine.cache.forget_all();
 
-    let expected_modes = [
-        LayoutMode::Leaf,
-        LayoutMode::Stack(Axis::X),
-        LayoutMode::Stack(Axis::Y),
-        LayoutMode::WrapStack(Axis::X),
-        LayoutMode::WrapStack(Axis::Y),
-        LayoutMode::ZStack,
-        LayoutMode::Canvas,
-        LayoutMode::Grid(GridDefId::from_idx(0)),
-        LayoutMode::Scroll(ScrollAxes::VERTICAL),
-    ];
     let tree = &parts.forest.trees[Plane::MAIN];
-    for expected in expected_modes {
-        assert!(
-            tree.records.layout().iter().any(|layout| {
-                mem::discriminant(&LayoutMode::from(layout.meta)) == mem::discriminant(&expected)
-            }),
-            "fixture must exercise {expected:?}",
-        );
-    }
-
     let interned_text = parts.forest.record_store.text.interned();
     let input = PlaneInput {
         tree,
@@ -212,7 +206,7 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
     let layout = parts.engine;
     for idx in 0..tree.records.len() {
         let node = NodeId(u32::try_from(idx).unwrap());
-        let mode = LayoutMode::from(tree.records.layout()[idx].meta);
+        let id = tree.records.widget_id()[idx];
         for axis in [Axis::X, Axis::Y] {
             layout.forget_intrinsics();
             let mut pass = IntrinsicPass::new(layout, input);
@@ -224,12 +218,12 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
             let range = IntrinsicPass::new(layout, input).range(node, axis);
             let range_computes = layout.scratch.counters.intrinsic_computes();
 
-            assert_eq!(range.min, min, "{mode:?} {axis:?} min-content");
-            assert_eq!(range.max, max, "{mode:?} {axis:?} max-content");
+            assert_eq!(range.min, min, "{id:?} {axis:?} min-content");
+            assert_eq!(range.max, max, "{id:?} {axis:?} max-content");
             assert_eq!(
                 separate_computes,
                 range_computes * 2,
-                "{mode:?} {axis:?} must visit every computed node once per requested metric",
+                "{id:?} {axis:?} must visit every computed node once per requested metric",
             );
         }
     }
@@ -248,8 +242,8 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
 
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node("row", Widget::hstack().size(SizeSpec::FILL_W), |rec| {
-            let leaf = Widget::leaf().padding((3.0, 5.0)).margin((1.0, 2.0));
+        rec.node("row", Widget::new().size(SizeSpec::FILL_W), Row, |rec| {
+            let leaf = Widget::new().padding((3.0, 5.0)).margin((1.0, 2.0));
             rec.text_leaf(
                 "message",
                 leaf,
@@ -290,6 +284,29 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
     );
 }
 
+/// A leaf panned along X takes nothing of it at its least, as it shrinks under its text, also where
+/// the walk was for its height; along Y it takes its line. `aaaa bbbb` is 72 by 16 on one line.
+#[test]
+fn a_panned_leaf_keeps_its_least_along_the_other_axis_alone() {
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        for (id, pans) in [("plain", BVec2::FALSE), ("panned", BVec2::new(true, false))] {
+            let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
+            rec.text_leaf(id, Widget::new().pans(pans), run);
+        }
+    });
+    rig.parts().engine.forget_intrinsics();
+    for (id, least) in [("plain", 32.0), ("panned", 0.0)] {
+        assert_eq!(rig.intrinsic(id, Axis::Y, LenReq::MinContent), 16.0, "{id}");
+        assert_eq!(
+            rig.intrinsic(id, Axis::X, LenReq::MinContent),
+            least,
+            "{id}"
+        );
+        assert_eq!(rig.intrinsic(id, Axis::X, LenReq::MaxContent), 72.0, "{id}");
+    }
+}
+
 /// A query may ask for the most along one axis and the least along the other, and a leaf of a fixed
 /// width still finds each size it records: `aaaa bbbb` is 16 high at its least and its most, and 50
 /// wide as set.
@@ -298,7 +315,7 @@ fn a_leaf_answers_a_query_of_unlike_sizes() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
-        let leaf = Widget::leaf().size((50.0, Sizing::HUG));
+        let leaf = Widget::new().size((50.0, Sizing::HUG));
         rec.text_leaf("leaf", leaf, run);
     });
     let node = rig.node("leaf");

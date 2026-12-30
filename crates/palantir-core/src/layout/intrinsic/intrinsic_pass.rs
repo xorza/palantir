@@ -12,7 +12,6 @@ use crate::layout::plane_input::PlaneInput;
 use crate::layout::text::text_shape_input::TextShapeInput;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::len_req::LenReq;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
@@ -115,20 +114,22 @@ impl<'a> IntrinsicPass<'a> {
         let mut content = IntrinsicSizes::ZERO;
         // Hug and Fill both report a content-driven intrinsic (`AxisSlot::unbounded` offers
         // `INFINITY`, so Fill falls back to content); Fixed never reads it, so it asks for none.
-        if let Some(open) = query.off(layout.size.fixed_axes()) {
+        let pans = layout.meta.pans();
+        let mut open = query.off(layout.size.fixed_axes());
+        if pans.is_any() {
+            open = open.and_then(|open| open.retain(|axis, req| pans.passes_on(axis, req)));
+        }
+        if let Some(open) = open {
             if layout.meta.is_leaf() {
                 // A leaf's content is a `Size` of the least and one of the most, so a query for
                 // one axis finds the other with its text shaped once.
                 found = query.on_both_axes();
                 self.leaf(node, found, &mut content);
+                if pans.is_any() {
+                    content.clear_unless(|axis, req| pans.passes_on(axis, req));
+                }
             } else {
-                drivers::intrinsic(
-                    self,
-                    node,
-                    LayoutMode::from(layout.meta),
-                    open,
-                    &mut content,
-                );
+                drivers::intrinsic(self, node, layout.meta.layout(), open, &mut content);
             }
         }
 

@@ -37,9 +37,9 @@ impl LayoutCore {
 
     /// Fold this column and the bits of the node's flags into one hash. A method, not `Hash`: the
     /// flags live in their own column, and folding them into the tail word saves a write per node.
-    /// Destructured, so a new field fails to compile until it is hashed. The mode's tag is here,
-    /// its payload is not: [`Tree`](crate::scene::tree::Tree)'s rollup hashes each payload in one
-    /// exhaustive match, as a grid's and a placed widget's live in side tables.
+    /// Destructured, so a new field fails to compile until it is hashed. Which layout a node's
+    /// stored one is stays out: its id is an index of one frame, so
+    /// [`Tree`](crate::scene::tree::Tree)'s rollup hashes the layout itself.
     #[inline]
     pub(crate) fn hash_with_flags<H: hash::Hasher>(&self, flag_bits: u32, h: &mut H) {
         let Self {
@@ -51,12 +51,6 @@ impl LayoutCore {
         h.write_u64(size.as_u64());
         h.write_u64(padding.as_u64());
         h.write_u64(margin.as_u64());
-        h.write_u64(
-            Word::new()
-                .u8(meta.metadata())
-                .u8(meta.tag())
-                .u32(flag_bits)
-                .get(),
-        );
+        h.write_u64(Word::new().u32(meta.without_id()).u32(flag_bits).get());
     }
 }

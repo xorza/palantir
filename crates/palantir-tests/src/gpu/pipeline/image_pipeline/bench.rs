@@ -23,7 +23,7 @@ use palantir_host::Harness;
 use palantir_render::bench::backends::Backends;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
-use palantir_widgets::Panel;
+use palantir_widgets::{Canvas, Panel};
 
 const PHYSICAL: UVec2 = UVec2::new(1024, 1024);
 const TEXEL: u32 = 256;
@@ -127,26 +127,27 @@ impl Scene<'_> {
             })
             .clone();
         let filter = workload.filter();
-        Panel::canvas()
+        Canvas::new()
             .id_salt("image-pipeline-bench-root")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for layer in 0..LAYERS {
-                    Panel::zstack()
-                        .id_salt(("image-pipeline-bench-layer", layer))
-                        .at(Vec2::ZERO)
-                        .size((PHYSICAL.x as f32, PHYSICAL.y as f32))
-                        .show(ui, |ui| {
-                            ui.add_shape(
-                                Shape::rect(),
-                                ImagePaint::new(image.clone())
-                                    .fit(Fit::Fill)
-                                    .min_filter(filter)
-                                    .mag_filter(filter)
-                                    .downsample(workload.downsample())
-                                    .tint(tint),
-                            );
-                        });
+                    canvas.at(ui, Vec2::ZERO, |ui| {
+                        Panel::zstack()
+                            .id_salt(("image-pipeline-bench-layer", layer))
+                            .size((PHYSICAL.x as f32, PHYSICAL.y as f32))
+                            .show(ui, |ui| {
+                                ui.add_shape(
+                                    Shape::rect(),
+                                    ImagePaint::new(image.clone())
+                                        .fit(Fit::Fill)
+                                        .min_filter(filter)
+                                        .mag_filter(filter)
+                                        .downsample(workload.downsample())
+                                        .tint(tint),
+                                );
+                            })
+                    });
                 }
             });
     }

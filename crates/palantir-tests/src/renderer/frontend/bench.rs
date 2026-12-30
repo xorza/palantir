@@ -19,7 +19,7 @@ use palantir_host::{Harness, HarnessDepth};
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas};
 
 const ROWS: usize = 1_024;
 /// Blocks a row of the sheet, and a block's side: 32 × 32 blocks of 8 px, none over another, as
@@ -76,18 +76,19 @@ impl ChromeBench {
         let chrome = fill_case.chrome();
         self.h.set_time(self.start.elapsed());
         let report = self.h.frame(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("sheet")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     for idx in 0..ROWS {
                         let cell = Vec2::new((idx % SHEET_COLS) as f32, (idx / SHEET_COLS) as f32);
-                        Block::new()
-                            .id_salt(idx)
-                            .at(cell * BLOCK)
-                            .size((BLOCK, BLOCK))
-                            .chrome(chrome.clone())
-                            .show(ui);
+                        canvas.at(ui, cell * BLOCK, |ui| {
+                            Block::new()
+                                .id_salt(idx)
+                                .size((BLOCK, BLOCK))
+                                .chrome(chrome.clone())
+                                .show(ui)
+                        });
                     }
                 });
         });
@@ -202,10 +203,10 @@ fn partial_nodes(group: &mut CaseGroup<'_>) {
 }
 
 fn node_of_cubics(ui: &mut Ui, count: u32) {
-    Panel::canvas()
+    Canvas::new()
         .id_salt("node-of-cubics")
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
+        .show(ui, |ui, _| {
             for i in 0..count {
                 let cell = UVec2::new(i % NODE_COLS, i / NODE_COLS).as_vec2() * NODE_CELL;
                 ui.add_shape(

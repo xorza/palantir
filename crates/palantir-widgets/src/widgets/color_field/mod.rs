@@ -2,8 +2,8 @@
 
 use glam::Vec2;
 
+use crate::domain;
 use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
-use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::texel_grid;

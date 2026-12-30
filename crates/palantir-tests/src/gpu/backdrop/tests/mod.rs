@@ -12,7 +12,7 @@ use palantir_core::{
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{EXPIRY_FRAMES, TestGpu, headless_test_gpu};
-use palantir_widgets::{Panel, Popup};
+use palantir_widgets::{Canvas, Panel, Popup};
 
 mod clear;
 mod dispersion;
@@ -29,10 +29,10 @@ const BACKDROP: Rect = Rect::new(16.0, 8.0, 32.0, 32.0);
 /// Stripes of three colors and widths under where the backdrop sits, and the backdrop when
 /// `sigma` is some.
 fn scene(ui: &mut Ui, sigma: Option<f32>) {
-    Panel::canvas()
+    Canvas::new()
         .id_salt("backdrop-scene")
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
+        .show(ui, |ui, _| {
             for i in 0..16 {
                 let x = i as f32 * 4.0;
                 let color = match i % 3 {
@@ -180,10 +180,10 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
         Rect::new(640.0, 16.0, 40.0, 32.0),
     );
     let stripes = |ui: &mut Ui, sigma: Option<f32>| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("wide-backdrop-scene")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for i in 0..180 {
                     let color = match i % 3 {
                         0 => RgbaF32::WHITE,
@@ -253,10 +253,10 @@ fn a_luminance_bound_moves_only_what_is_past_it() {
     let mut reference = Reference::new(&gpu, SIZE, RgbaF32::BLACK);
     let mut paint = |material: Material| {
         reference.paint(move |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("backdrop-luminance")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 32.0, 48.0)),
                         RgbaF32::WHITE,
@@ -307,10 +307,10 @@ fn a_luminance_bound_moves_only_what_is_past_it() {
 /// A canvas with a square of `under` painted before a backdrop of σ `sigma` at `backdrop`, and a
 /// square of `over` painted after it, inside it.
 fn layered(ui: &mut Ui, under: RgbaF32, backdrop: Rect, sigma: f32, over: RgbaF32) {
-    Panel::canvas()
+    Canvas::new()
         .id_salt("backdrop-layered")
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
+        .show(ui, |ui, _| {
             ui.add_shape(Shape::rect().at(Rect::new(6.0, 10.0, 14.0, 14.0)), under);
             for i in 0..8 {
                 ui.add_shape(
@@ -411,10 +411,10 @@ fn a_partial_frame_recaptures_only_a_stale_backdrop() {
 fn a_backdrop_over_a_backdrop_repaints_as_a_whole_frame() {
     let scene = |under: RgbaF32, over: RgbaF32| {
         move |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("backdrop-stacked")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     for i in 0..8 {
                         ui.add_shape(
                             Shape::rect().at(Rect::new(4.0 + 8.0 * i as f32, 2.0, 3.0, 44.0)),
@@ -477,10 +477,10 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                 .id_salt("backdrop-grow")
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    Panel::canvas()
+                    Canvas::new()
                         .id_salt("backdrop-grow-stripes")
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui| scene(ui, None));
+                        .show(ui, |ui, _| scene(ui, None));
                     let style = PopupTheme {
                         panel: Chrome::rounded(RgbaF32::new(0.04, 0.04, 0.04, 0.72), 8.0)
                             .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
@@ -499,11 +499,11 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                         .style(&style)
                         .size((260.0, h))
                         .show(ui, |ui| {
-                            Panel::canvas()
+                            Canvas::new()
                                 .id_salt("backdrop-grow-row")
                                 .size((30.0, 10.0))
                                 .chrome(Chrome::new(inner))
-                                .show(ui, |_| {});
+                                .show(ui, |_, _| {});
                         });
                 });
         }

@@ -31,7 +31,8 @@ use std::fmt;
 
 use palantir::internals::Ui;
 use palantir::{
-    Configure, Image, PaintedBy, Panel, Rect, RectShape, RgbaF32, Shape, SizeSpec, SrgbaU8,
+    Canvas, CanvasScope, Configure, Image, PaintedBy, Panel, Rect, RectShape, RgbaF32, Shape,
+    SizeSpec, SrgbaU8,
 };
 
 use crate::visual_rig::VisualRig;
@@ -56,27 +57,31 @@ pub(crate) fn assert_px(got: SrgbaU8, want: SrgbaU8, what: impl fmt::Display) {
 }
 
 /// `paint` over a rect filling a cell at `at`, told apart from its siblings by where it sits.
-pub(crate) fn cell<P>(ui: &mut Ui, at: Rect, paint: P)
+pub(crate) fn cell<P>(ui: &mut Ui, canvas: &mut CanvasScope, at: Rect, paint: P)
 where
     RectShape: PaintedBy<P>,
 {
-    Panel::zstack()
-        .id_salt(("cell", at.min.x.to_bits(), at.min.y.to_bits()))
-        .at(at.min)
-        .size(at.size)
-        .show(ui, |ui| {
-            ui.add_shape(Shape::rect(), paint);
-        });
+    canvas.at(ui, at.min, |ui| {
+        Panel::zstack()
+            .id_salt(("cell", at.min.x.to_bits(), at.min.y.to_bits()))
+            .size(at.size)
+            .show(ui, |ui| {
+                ui.add_shape(Shape::rect(), paint);
+            })
+    });
 }
 
 /// `rig`'s frame of `scene` on a full-surface [`canvas`], read back.
-pub(crate) fn render(rig: &mut VisualRig, mut scene: impl FnMut(&mut Ui)) -> Image {
+pub(crate) fn render(
+    rig: &mut VisualRig,
+    mut scene: impl FnMut(&mut Ui, &mut CanvasScope),
+) -> Image {
     rig.frame(|ui| canvas(ui, &mut scene)).image
 }
 
 /// A canvas filling the surface, for content placed in absolute coordinates.
-pub(crate) fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
+pub(crate) fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui, &mut CanvasScope)) {
+    Canvas::new()
         .id_salt("canvas")
         .size(SizeSpec::FILL)
         .show(ui, body);

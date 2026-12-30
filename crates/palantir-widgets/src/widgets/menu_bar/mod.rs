@@ -1,5 +1,6 @@
 //! The application menu bar: a row of titles, each opening its menu, one open at a time.
 
+use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 use std::mem;
 use std::rc::Rc;
@@ -10,7 +11,8 @@ use crate::widgets::menu::Menu;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, On, OverlayScope, Selection, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, Leaf, On, OverlayScope, Selection, Widget,
+    WidgetInput,
 };
 use palantir_core::{
     Axis, Configure, InnerResponse, Key, MenuBarTheme, MenuTheme, OpenEdit, OverlayClose,
@@ -234,7 +236,7 @@ impl<'a> MenuBar<'a> {
     #[track_caller]
     pub fn new() -> Self {
         Self {
-            widget: Widget::hstack().arrow_focus(Axis::X),
+            widget: Widget::new().arrow_focus(Axis::X),
             style: None,
             menu_style: None,
         }
@@ -274,28 +276,27 @@ impl<'a> MenuBar<'a> {
         let theme = Rc::clone(ui.recorder().theme());
         let style = self.style.unwrap_or(&theme.menu_bar);
         self.widget = self.widget.default_size(SizeSpec::FILL_W);
-        self.widget
-            .configure()
-            .default_gap(style.gap)
-            .default_padding(style.bar_padding);
-        let inner = self.widget.record(ui, Some(&style.bar), |ui| {
-            for (key, landing) in [
-                (Key::ArrowDown, MenuLanding::First),
-                (Key::ArrowUp, MenuLanding::Last),
-            ] {
-                let struck = On::Shortcut(Shortcut::key(key), OpenEdit::Keep);
-                let opens = BarPart::Bar(landing);
-                response.handle(ui.recorder(), struck, opens, BarPart::update);
-            }
-            body(&mut MenuBarMenus {
-                ui,
-                bar: response,
-                theme: &theme,
-                style,
-                menu_style: self.menu_style,
-                titles: &mut titles,
-            })
-        });
+        self.widget.configure().default_padding(style.bar_padding);
+        let inner = self
+            .widget
+            .record(ui, Some(&style.bar), Stack::row().gap(style.gap), |ui| {
+                for (key, landing) in [
+                    (Key::ArrowDown, MenuLanding::First),
+                    (Key::ArrowUp, MenuLanding::Last),
+                ] {
+                    let struck = On::Shortcut(Shortcut::key(key), OpenEdit::Keep);
+                    let opens = BarPart::Bar(landing);
+                    response.handle(ui.recorder(), struck, opens, BarPart::update);
+                }
+                body(&mut MenuBarMenus {
+                    ui,
+                    bar: response,
+                    theme: &theme,
+                    style,
+                    menu_style: self.menu_style,
+                    titles: &mut titles,
+                })
+            });
         ui.with_state::<MenuBarRow, _>(bar, |_, row| {
             // A menu whose title this frame did not record closes.
             row.open = row.open.filter(|open| titles.contains(&open.title));
@@ -333,7 +334,7 @@ impl<U: Recording> MenuBarMenus<'_, U> {
         let label = ui.recorder().intern(label.into());
         let title = MenuBar::title_id(bar, ui.recorder().text(label));
         self.titles.push(title);
-        let mut widget = Widget::leaf().id(title).sense(Sense::CLICK).focusable(true);
+        let mut widget = Widget::new().id(title).sense(Sense::CLICK).focusable(true);
         let response = widget.activation_response(ui.recorder(), Activation::Button);
         whole.handle(
             ui.recorder(),
@@ -350,7 +351,7 @@ impl<U: Recording> MenuBarMenus<'_, U> {
             .title
             .plan(&response, Selection::from(looks_open), self.theme.text);
         let look = widget.wear(ui.recorder(), plan);
-        widget.record(ui, Some(&look.chrome), |ui| {
+        widget.record(ui, Some(&look.chrome), Leaf, |ui| {
             ui.recorder()
                 .add_shape(Shape::text(label, look.text.font()), look.text.color);
         });

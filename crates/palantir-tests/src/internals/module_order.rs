@@ -1,7 +1,7 @@
 //! The module orders the `AGENTS.md` files state, held against every path of the shipped code: each
 //! crate's top-level modules, and the submodules of `primitives`, `ui`, `gpu`, `host` and
-//! `host::window_frames`. The compiler holds the order of the crates. The widgets keep no order,
-//! only no circle.
+//! `host::window_frames`. The compiler holds the order of the crates. The widgets themselves
+//! keep no order, only no circle.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -44,6 +44,10 @@ const RENDER_OUTSIDE: [&str; 4] = ["bench", "internals", "parts", "suite_interna
 const HOSTS_ORDER: [&[&str]; 2] = [&["driver"], &["host"]];
 
 const HOSTS_OUTSIDE: [&str; 2] = ["internals", "suite_internals"];
+
+const WIDGETS_ORDER: [&[&str]; 3] = [&["axis", "domain"], &["layouts"], &["widgets"]];
+
+const WIDGETS_OUTSIDE: [&str; 2] = ["internals", "suite_internals"];
 
 /// `gpu`'s submodules in order, as `crates/palantir-render/src/gpu/AGENTS.md` draws it: leaves;
 /// texel geometry; resources the pipelines draw from; atlas pool; pipelines; tenants that draw
@@ -184,6 +188,14 @@ const HOSTS_CRATE: Order = Order {
     tiers: &HOSTS_ORDER,
     knot: &[],
     outside: &HOSTS_OUTSIDE,
+};
+
+const WIDGETS: Order = Order {
+    krate: "palantir-widgets",
+    prefix: "crate::",
+    tiers: &WIDGETS_ORDER,
+    knot: &[],
+    outside: &WIDGETS_OUTSIDE,
 };
 
 const GPU: Order = Order {
@@ -482,6 +494,7 @@ fn no_module_imports_against_the_order() {
         (CORE, 300),
         (RENDER, 100),
         (HOSTS_CRATE, 50),
+        (WIDGETS, 80),
         (PRIMITIVES, 100),
         (GPU, 100),
         (UI, 40),

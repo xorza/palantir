@@ -10,7 +10,7 @@ use palantir_core::{
     Chrome, Configure, FramePaint, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, TextShaper,
 };
 use palantir_render::internals::headless_test_gpu;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 const SIZE: UVec2 = UVec2::new(160, 120);
 const BACKDROP: Rect = Rect::new(100.0, 70.0, 40.0, 30.0);
@@ -27,10 +27,10 @@ fn scene(ui: &mut Ui, backdrop: bool) {
                 .chrome(Chrome::new(RgbaF32::srgba(1.0, 0.2, 0.0, 0.5)))
                 .show(ui);
             if backdrop {
-                Panel::canvas()
+                Canvas::new()
                     .id_salt("forced-backdrops")
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| {
+                    .show(ui, |ui, _| {
                         ui.add_shape(
                             Shape::rect().at(BACKDROP),
                             Paint::from(RgbaF32::TRANSPARENT).with_material(Material::blur(2.0)),

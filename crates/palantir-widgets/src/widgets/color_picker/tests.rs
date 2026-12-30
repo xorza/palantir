@@ -1,11 +1,11 @@
 use glam::{UVec2, Vec2};
 
+use crate::domain;
 use crate::internals::given::Given;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::picker_state::PickerState;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_swatch;
-use crate::widgets::domain;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::option_id;
@@ -210,9 +210,9 @@ struct Measured {
     gap: f32,
 }
 
-/// `.style(..)` reaches the arranged field, swatches and panel gap, and a caller's `.gap(..)` wins.
+/// `.style(..)` reaches the arranged field, swatches and panel gap.
 #[test]
-fn the_style_reaches_the_panel_and_a_caller_gap_wins() {
+fn the_style_reaches_the_panel() {
     let stock = Theme::stock(ColorScheme::Dark).color_picker;
     let custom = ColorPickerTheme {
         field_height: stock.field_height + 30.0,
@@ -220,20 +220,17 @@ fn the_style_reaches_the_panel_and_a_caller_gap_wins() {
         gap: stock.gap + 5.0,
         ..stock.clone()
     };
-    let measure = |style: Option<&ColorPickerTheme>, caller_gap: Option<f32>| {
+    let measure = |style: Option<&ColorPickerTheme>| {
         let id = WidgetId::from_hash("picker-style");
         let mut h = harness();
         let color = RgbaF32::hex(0x4cd3ff);
         let given = [color];
         h.frame(|ui| {
-            let mut picker = ColorPicker::new(color)
+            ColorPicker::new(color)
                 .swatches(SwatchRow::Fixed(&given))
                 .style(style)
-                .id(id);
-            if let Some(g) = caller_gap {
-                picker = picker.gap(g);
-            }
-            picker.show(ui);
+                .id(id)
+                .show(ui);
         });
         let rect = |id: WidgetId| h.rect(id).expect("arranged");
         let field = rect(id.with("field"));
@@ -244,8 +241,8 @@ fn the_style_reaches_the_panel_and_a_caller_gap_wins() {
         }
     };
 
-    let plain = measure(None, None);
-    let styled = measure(Some(&custom), None);
+    let plain = measure(None);
+    let styled = measure(Some(&custom));
     assert_eq!(plain.field, stock.field_height);
     assert_eq!(styled.field, custom.field_height);
     assert_eq!(plain.swatch, stock.swatch_size);
@@ -255,9 +252,6 @@ fn the_style_reaches_the_panel_and_a_caller_gap_wins() {
     assert_ne!(styled.field, plain.field);
     assert_ne!(styled.swatch, plain.swatch);
     assert_ne!(styled.gap, plain.gap);
-
-    let caller = measure(Some(&custom), Some(1.0));
-    assert_eq!(caller.gap, 1.0, "a caller's gap wins over the style's");
 }
 
 /// Readouts show the bound color, not the axes' clamped reading, and a channel edit keeps the others.

@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
 use palantir::{
-    ColorRamp, Configure, CubicBezier, Dash, Fit, LineCap, LineJoin, Panel, QuadraticBezier,
+    Canvas, ColorRamp, Configure, CubicBezier, Dash, Fit, LineCap, LineJoin, QuadraticBezier,
     RgbaF32, Shape, SizeSpec, Stroke,
 };
 
@@ -271,8 +271,8 @@ impl Demo for Strokes {
 
 /// The stage less the room a wide stroke's corner takes past its points.
 fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
+    Canvas::new()
         .size(SizeSpec::FILL)
         .margin(56.0)
-        .show(ui, body);
+        .show(ui, |ui, _| body(ui));
 }

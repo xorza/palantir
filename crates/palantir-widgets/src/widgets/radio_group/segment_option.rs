@@ -1,15 +1,17 @@
 //! [`SegmentOption`]: one option of a segmented group, a glyph and a label centered on a click
 //! target, lit as the pill covers it.
 
+use crate::layouts::grid_cell::GridCell;
+use crate::layouts::justify::Justify;
+use crate::layouts::stack::Stack;
 use std::rc::Rc;
 
-use crate::widgets::axis;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
 use palantir_core::{
-    AnimationRequest, AnimationSlot, Axis, Configure, Engagement, GridCell, Justify, Response,
+    AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response,
     SegmentedTheme, Sense, SizeSpec, TextInput, TextWrap, VAlign, WidgetLook,
 };
 
@@ -40,7 +42,7 @@ pub(super) struct SegmentPlace {
 impl<'o> SegmentOption<'o> {
     #[track_caller]
     pub(super) fn new(slot: &'o SegmentedTheme, place: SegmentPlace) -> Self {
-        let mut widget = Widget::hstack().sense(Sense::CLICK).focusable(true);
+        let mut widget = Widget::new().sense(Sense::CLICK).focusable(true);
         widget.configure().default_size(SizeSpec::FILL);
         Self {
             widget,
@@ -79,23 +81,21 @@ impl<'o> SegmentOption<'o> {
             .value;
         let lit_ink = ink(slot.segment.selected.pick(&response, Engagement::Pressed));
         look.text.color = Lerp::lerp(&rest, &lit_ink, coverage(pill_at, idx, checked));
-        let [row, col] = axis::rows_cols(axis, idx, 0);
-        let cell = |at: u32| u16::try_from(at).expect("a track holds under 2^16 options");
-        widget
-            .configure()
-            .grid_cell(GridCell::at(cell(row), cell(col)))
-            .default_gap(slot.gap)
-            .default_justify(Justify::Center)
-            .default_child_align(VAlign::Center);
-        widget.record(ui, Some(&look.chrome), |ui| {
-            glyph::record(ui, id.with("icon"), &look.text, glyph);
-            if !label.is_empty() {
-                Text::new(label)
-                    .id(id.with("label"))
-                    .style(&look.text)
-                    .text_wrap(TextWrap::Truncate)
-                    .show(ui);
-            }
+        let track = u16::try_from(idx).expect("a track holds under 2^16 options");
+        let cell = GridCell::along(axis, track);
+        widget.configure().default_child_align(VAlign::Center);
+        let row = Stack::row().gap(slot.gap).justify(Justify::Center);
+        ui.with_child_data(cell, |ui| {
+            widget.record(ui, Some(&look.chrome), row, |ui| {
+                glyph::record(ui, id.with("icon"), &look.text, glyph);
+                if !label.is_empty() {
+                    Text::new(label)
+                        .id(id.with("label"))
+                        .style(&look.text)
+                        .text_wrap(TextWrap::Truncate)
+                        .show(ui);
+                }
+            });
         });
         response
     }

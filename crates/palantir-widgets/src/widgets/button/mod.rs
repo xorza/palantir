@@ -1,6 +1,6 @@
 //! The push button: a labeled, themed leaf reporting pointer-button clicks.
 
-use palantir_core::widget::{Activation, Recorder, Selection, Widget};
+use palantir_core::widget::{Activation, Leaf, Recorder, Selection, Widget};
 use palantir_core::{
     Align, ButtonTheme, Configure, InnerResponse, Recording, Response, Sense, Shape, TextInput,
     TextStyle, TextWrap,
@@ -32,7 +32,7 @@ impl<'a> Button<'a> {
     /// A button.
     pub fn new() -> Self {
         Self {
-            widget: Widget::leaf().sense(Sense::CLICK).focusable(true),
+            widget: Widget::new().sense(Sense::CLICK).focusable(true),
             style: None,
             label: TextInput::default(),
             label_align: Align::CENTER,
@@ -106,7 +106,7 @@ impl<'a> Button<'a> {
         let label_align = self.label_align;
         let label_wrap = self.label_wrap;
 
-        let inner = self.widget.record(ui, Some(&look.chrome), |ui| {
+        let inner = self.widget.record(ui, Some(&look.chrome), Leaf, |ui| {
             if !label.is_empty() {
                 ui.recorder().add_shape(
                     Shape::text(label, look.text.font())

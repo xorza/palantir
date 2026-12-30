@@ -12,11 +12,11 @@ use palantir_core::parts::Damage;
 use palantir_core::widget::{Layout, PlaceCtx, Widget};
 use palantir_core::{
     Chrome, Configure, Fit, GlyphFont, Key, Layer, PaintAnimation, Rect, RgbaF32, Shape, Size,
-    SizeSpec, Sizing, Stroke, TextWrap, Track, TranslateScale, WidgetId,
+    SizeSpec, Sizing, Stroke, TextWrap, TranslateScale, WidgetId,
 };
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
-use palantir_widgets::{Block, Grid, Panel, Text};
+use palantir_widgets::{Block, Canvas, Grid, Panel, Stack, Text, Track, WrapStack};
 
 fn fill(c: RgbaF32) -> Chrome {
     Chrome::new(c)
@@ -135,9 +135,8 @@ fn a_page_put_nowhere_is_gone_with_all_in_it() {
         let root = Panel::vstack().auto_id().size(SizeSpec::FILL);
         root.show(ui, |ui| {
             Block::new().auto_id().size((10.0, header)).show(ui);
-            let mut pager = Widget::placed().auto_id().size((Sizing::FILL, 100.0));
-            pager.place_by(ui, None, Pager);
-            pager.record(ui, None, |ui| {
+            let pager = Widget::new().auto_id().size((Sizing::FILL, 100.0));
+            pager.record(ui, None, Pager, |ui| {
                 for page in PAGES {
                     Panel::zstack().id(id(page, "page")).show(ui, |ui| {
                         let line = Shape::line(Vec2::ZERO, Vec2::splat(20.0));
@@ -278,23 +277,23 @@ fn random_trees_hold_under_two_offers() {
                 let track = [Track::HUG, Track::FILL];
                 let cols = [track[rng.below(2) as usize], track[rng.below(2) as usize]];
                 let grid = Grid::new().cols(&cols).rows(&[Track::HUG; 2]).id(id);
-                grid.size(size).show(ui, |ui| {
+                grid.size(size).show(ui, |ui, grid| {
                     for cell in 0..=children as u16 {
                         let panel = Panel::vstack().id(id.with(cell));
-                        panel
-                            .grid_cell((cell / 2, cell % 2))
-                            .show(ui, |ui| node(ui, rng, depth - 1));
+                        grid.cell(ui, (cell / 2, cell % 2), |ui| {
+                            panel.show(ui, |ui| node(ui, rng, depth - 1))
+                        });
                     }
                 });
             }
             _ => {
-                let panel = match kind {
-                    3 => Panel::wrap_hstack(),
-                    4 => Panel::vstack(),
-                    _ => Panel::hstack(),
-                };
-                let panel = panel.id(id).gap(3.0).size(size);
-                panel.show(ui, |ui| body(ui, rng));
+                let panel = Widget::new().id(id).size(size);
+                let body = |ui: &mut Ui| body(ui, rng);
+                match kind {
+                    3 => panel.record(ui, None, WrapStack::row().gap(3.0), body),
+                    4 => panel.record(ui, None, Stack::col().gap(3.0), body),
+                    _ => panel.record(ui, None, Stack::row().gap(3.0), body),
+                }
             }
         }
     }
@@ -387,17 +386,18 @@ fn a_hair_of_zoom_moves_far_content() {
             &mut h,
             &format!("zoom {zoom}"),
             &mut recorded_app(|ui: &mut Ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id(WidgetId::from_hash("far"))
                     .size(SizeSpec::FILL)
                     .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), zoom))
-                    .show(ui, |ui| {
-                        Block::new()
-                            .id(block)
-                            .at((50_000.0, 0.0))
-                            .size(20.0)
-                            .chrome(fill(RgbaF32::WHITE))
-                            .show(ui);
+                    .show(ui, |ui, canvas| {
+                        canvas.at(ui, (50_000.0, 0.0), |ui| {
+                            Block::new()
+                                .id(block)
+                                .size(20.0)
+                                .chrome(fill(RgbaF32::WHITE))
+                                .show(ui)
+                        });
                     });
             }),
         );
@@ -420,19 +420,24 @@ fn a_huge_scale_holds_the_frame() {
             &mut h,
             &format!("scale {scale}"),
             &mut recorded_app(|ui: &mut Ui| {
-                let canvas = Panel::canvas().auto_id().size(SizeSpec::FILL);
+                let canvas = Canvas::new().auto_id().size(SizeSpec::FILL);
                 canvas
                     .padding(10.0)
                     .transform(TranslateScale::from_scale(scale))
-                    .show(ui, |ui| {
-                        let inner = Panel::canvas().auto_id().at((30.0, 5.0)).size(50.0);
-                        inner
-                            .transform(TranslateScale::from_scale(scale))
-                            .show(ui, |ui| {
-                                Text::new("far").auto_id().show(ui);
-                                let block = Block::new().auto_id().at((5.0, 7.0)).size(20.0);
-                                block.chrome(fill(RgbaF32::WHITE)).show(ui);
-                            });
+                    .show(ui, |ui, canvas| {
+                        let inner = Canvas::new().auto_id().size(50.0);
+                        canvas.at(ui, (30.0, 5.0), |ui| {
+                            inner.transform(TranslateScale::from_scale(scale)).show(
+                                ui,
+                                |ui, canvas| {
+                                    Text::new("far").auto_id().show(ui);
+                                    let block = Block::new().auto_id().size(20.0);
+                                    canvas.at(ui, (5.0, 7.0), |ui| {
+                                        block.chrome(fill(RgbaF32::WHITE)).show(ui)
+                                    });
+                                },
+                            )
+                        });
                     });
             }),
         );
@@ -448,7 +453,7 @@ fn a_fitted_point_that_moves_a_hair_repaints() {
     let mut oracle = Oracle::default();
     let mut frame = |x: f32| {
         let report = h.frame_recorded(|ui| {
-            Panel::canvas().id(node).size(100.0).show(ui, |ui| {
+            Canvas::new().id(node).size(100.0).show(ui, |ui, _| {
                 let points = [Vec2::ZERO, Vec2::new(x, 1e-5), Vec2::new(4e-5, 0.0)];
                 let shape = Shape::polyline(&points).fit(Fit::Fill);
                 ui.add_shape(shape, Stroke::new(RgbaF32::WHITE, 2.0));

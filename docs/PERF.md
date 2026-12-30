@@ -334,6 +334,20 @@ time.
 
 ## Decisions
 
+- **Core runs every layout through one indirect call, and frames pay about 1 %** (2026-12-30, apple,
+  against `6f07f57d4`, whose core held the stock panels as kinds of its own): `record/cpu/frame`
+  +0.4 %, `frame/cpu/cached` +1.6 %, `resizing` −1.2 %. With nothing kept, the layout cases rise 2.5
+  to 4.8 %, a grid alone 10 % and a canvas alone 15 %, 1 to 2 ns for each child's data and each
+  leaf; 192 nested stacks rise 7.7 %, and 9.6 % with all kept, 4 ns a stack for its store and hash.
+  The first form cost a canvas 26 % and the nested stacks 17 %. What won it back:
+  - What a panel gives a child is bytes in one buffer, not a value in a store for its type.
+  - The size a widget was set to is worked out where a layout asks for it.
+  - A run takes its work and what it keeps from the pool as one.
+- **The theming case rises 8 % for a gap that is no longer rounded** (2026-12-30, apple). Its theme
+  moves over a minute, less than an `f16` step a frame, so a rounded gap held for some ten frames
+  and its panels kept their measure. With gaps rounded in the new build the case is level (−0.8 %).
+  A theme change takes a fraction of a second, where each frame moves a gap past that step, so the
+  gap stays exact. A number of this case from before does not compare.
 - **The panels run by a public `Layout` cost what the drivers they replaced did** (2026-12-30, apple
   and intel): `integration/frame/cpu` −2.8 to −0.4 % on the apple, the layout cases −11.6 to +7.9 %.
   The first form, with a row copied for each child, lost up to half on a layout with nothing kept.

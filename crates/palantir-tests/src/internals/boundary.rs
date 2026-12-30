@@ -1,8 +1,7 @@
 //! The boundary between an app and palantir's insides: no exported signature names a type that is not
-//! exported, no item hides behind a mark, and the widgets and the panels stand on core's public API
-//! alone, so an app can write any of them.
+//! exported, no item hides behind a mark, the widgets and the layouts stand on core's public API
+//! alone, so an app can write any of them, and core knows none of the layouts.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -67,89 +66,27 @@ fn hiding_marks(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The files of core that declare what a `Layout` learns of its children, and what it asks and
-/// answers.
-const LAYOUT_API: [&str; 8] = [
-    "panels/measure_ctx.rs",
-    "panels/measured_children.rs",
-    "panels/place_ctx.rs",
-    "panels/placed_children.rs",
-    "primitives/layout/layout_child.rs",
-    "primitives/layout/len_req.rs",
-    "primitives/layout/measured.rs",
-    "primitives/layout/room.rs",
+/// The layouts of `palantir-widgets` and what they are set to.
+const LAYOUTS: [&str; 7] = [
+    "CanvasLayout",
+    "GridCell",
+    "GridLayout",
+    "Justify",
+    "Stack",
+    "Track",
+    "WrapStack",
 ];
 
-/// The names that a crate keeps to itself.
-#[derive(Debug, PartialEq)]
-struct CrateOnly<'a> {
-    fns: BTreeSet<&'a str>,
-    /// The types, the constants and the fields.
-    others: BTreeSet<&'a str>,
-}
-
-impl<'a> CrateOnly<'a> {
-    /// The ones the shipped code of `texts` declares, and none of them for an app too. All but
-    /// `new`, which every type has.
-    fn declared(texts: &[&'a str]) -> Self {
-        let mut names = Self {
-            fns: BTreeSet::new(),
-            others: BTreeSet::new(),
-        };
-        let mut public = BTreeSet::new();
-        for line in texts.iter().flat_map(|text| shipped(text)) {
-            let line = line.trim_start();
-            let kept = ["pub(crate) ", "pub(super) "]
-                .iter()
-                .find_map(|visibility| line.strip_prefix(visibility));
-            let Some(item) = kept.or_else(|| line.strip_prefix("pub ")) else {
-                continue;
-            };
-            let mut words = words(item).map(|(_, word)| word);
-            let is_fn = item.contains("fn ");
-            let name = words
-                .find(|word| !["const", "enum", "fn", "struct", "trait", "type"].contains(word))
-                .expect("a declaration has a name");
-            if kept.is_none() {
-                public.insert(name);
-            } else if is_fn {
-                names.fns.insert(name);
-            } else if name != "mod" {
-                names.others.insert(name);
-            }
-        }
-        names.fns.remove("new");
-        names.fns.retain(|name| !public.contains(name));
-        names.others.retain(|name| !public.contains(name));
-        names
-    }
-
-    /// The shipped lines of `text` that use one: a function through a value or a path, as a local
-    /// may share its name, and any other by its word, as a pattern takes a field by it. An import
-    /// is none, as a module may share its name too.
-    fn uses<'t>(&self, text: &'t str) -> Vec<&'t str> {
-        shipped(text)
-            .filter(|line| !line.trim_start().starts_with("use "))
-            .filter(|line| {
-                words(line).any(|(before, word)| {
-                    let reached = before.ends_with('.') || before.ends_with("::");
-                    self.others.contains(word) || (reached && self.fns.contains(word))
-                })
-            })
-            .map(str::trim)
-            .collect()
-    }
-}
-
-/// The words of a line of code, each after what stands before it.
-fn words(line: &str) -> impl Iterator<Item = (&str, &str)> {
-    let mut at = 0;
-    line.split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter_map(move |word| {
-            let start = at + line[at..].find(word)?;
-            at = start + word.len();
-            (!word.is_empty()).then_some((&line[..start], word))
+/// The lines of code of `text`, its tests among them, that name one of [`LAYOUTS`].
+fn layout_uses(text: &str) -> Vec<&str> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with("//"))
+        .filter(|line| {
+            line.split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|word| LAYOUTS.contains(&word))
         })
+        .collect()
 }
 
 /// What the public surface `surface`, as `cargo surface` writes it, lists as `pub` and not exported;
@@ -229,64 +166,43 @@ fn the_widgets_take_what_an_app_can_take() {
     }
 }
 
-/// `child` is public in one place, so its other declaration hides nothing. A gated item, a comment,
-/// an import, a longer word and a local named as a function are no use.
 #[test]
-fn a_use_of_a_crate_only_name_is_found_in_shipped_code() {
-    let api = "pub struct Seen<'a> {\n    pub size: Size,\n    pub(crate) rows: &'a [Row],\n}\n\
-               pub(crate) struct Row {\n    pub(crate) child: Child,\n}\n\
-               impl Seen<'_> {\n    pub(crate) const fn new() -> Self {\n\
-               \x20   pub(super) fn slot(&self) -> f32 {\n\
-               #[cfg(test)]\npub(crate) mod test_internals {\n    pub(crate) fn gated() {}\n}\n";
-    let other = "impl Seen<'_> {\n    pub const fn child(&self, idx: usize) -> Child {\n";
-    let names = CrateOnly::declared(&[api, other]);
-    let expected = CrateOnly {
-        fns: BTreeSet::from(["slot"]),
-        others: BTreeSet::from(["Row", "rows"]),
-    };
-    assert_eq!(names, expected);
-    let panel = "use crate::rows::Seen;\nlet Seen { size, rows } = children;\n\
-                 // children.rows\nlet slot = Seen::new().child(0).arrows;\n\
-                 \x20   let a = children.slot();\nlet b = Seen::slot(&children);\n\
-                 children.fit(slot);\n\
-                 #[cfg(test)]\nmod tests {\n    use crate::seen::Row;\n}\n";
+fn a_use_of_a_layout_is_found_in_code_alone() {
+    let text = "use palantir_widgets::{Rect, Stack};\n// Stack\n/// A [`Track`].\n\
+                let stack = ClipStack::new();\nlet row = Stack::row();\n";
     assert_eq!(
-        names.uses(panel),
+        layout_uses(text),
         [
-            "let Seen { size, rows } = children;",
-            "let a = children.slot();",
-            "let b = Seen::slot(&children);"
+            "use palantir_widgets::{Rect, Stack};",
+            "let row = Stack::row();"
         ]
     );
 }
 
-/// What else of core a panel uses is arithmetic on values an app has too, as the module order keeps
-/// the tree and the passes from it.
+/// Core runs any `Layout` and names none of palantir's own, in its tests neither, so it can favor
+/// none of them. That they take no more than an app's can is the compiler's to hold.
 #[test]
-fn the_panels_learn_of_their_children_what_an_app_can() {
-    let root = sources("palantir-core");
-    let api = LAYOUT_API.map(|path| fs::read_to_string(root.join(path)).unwrap());
-    let names = CrateOnly::declared(&api.each_ref().map(String::as_str));
-    assert!(
-        names.others.contains("child_rows"),
-        "the scan reads the fields"
-    );
-    assert!(
-        names.fns.contains("with_width_kept"),
-        "the scan reads the methods"
-    );
-    let files = shipped_files("palantir-core");
-    let mut panels = Vec::new();
-    for Source { path, text } in &files {
-        if path.starts_with("panels")
-            && shipped(text).any(|line| line.starts_with("impl Layout for "))
-        {
-            let uses = names.uses(text);
-            assert!(uses.is_empty(), "{} takes {uses:?}", path.display());
-            panels.push(path);
-        }
+fn core_names_no_layout_of_the_widgets() {
+    let core = sources("palantir-core");
+    let files = rust_files(&core);
+    assert!(files.len() > 300, "{} files of core", files.len());
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap();
+        let uses = layout_uses(&text);
+        assert!(uses.is_empty(), "{} names {uses:?}", path.display());
     }
-    assert!(panels.len() >= 4, "the panels found are {panels:?}");
+    let layouts = sources("palantir-widgets").join("layouts");
+    for name in LAYOUTS {
+        let declares = format!(" {name} {{");
+        let declared = rust_files(&layouts).iter().any(|path| {
+            let text = fs::read_to_string(path).unwrap();
+            text.lines().any(|line| {
+                line.starts_with("pub ")
+                    && (line.contains(&declares) || line.ends_with(&format!("{name};")))
+            })
+        });
+        assert!(declared, "{name} is no layout of the widgets any more");
+    }
 }
 
 #[test]

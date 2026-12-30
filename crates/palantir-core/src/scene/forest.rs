@@ -1,13 +1,13 @@
 //! The recorded half of the scene: one arena per plane, plus the per-frame identity tracker and
 //! plane stack that recording needs.
 
+use crate::common::non_max::NonMaxU32;
 use crate::common::tracy;
 use crate::panels::layout::Layout;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
+use crate::primitives::layout::node_layout::{LayoutId, NodeLayout};
 use crate::primitives::layout::placement::Placement;
-use crate::primitives::layout::track::Track;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::id_recipe::{IdKind, IdRecipe};
 use crate::scene::layer::Layer;
@@ -18,8 +18,8 @@ use crate::scene::plane::Plane;
 use crate::scene::seen_ids::{CollisionRecord, ResolvedId, SeenIds};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::paint_animations::PaintAnimationEntry;
-use crate::scene::tree::placings::{EntryOf, PlacingViewport};
 use crate::scene::tree::recording_scratch::{PendingRoot, RecordingScratch};
+use crate::scene::tree::stored_layouts::{EntryOf, ViewportAt};
 use crate::scene::tree::{NodeChrome, Tree};
 use crate::shape::draw::Draw;
 use crate::shape::paint_animation::PaintAnimation;
@@ -27,6 +27,8 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::record_store::Resolve;
 use crate::text::family_keys::FamilyKeys;
+use bytemuck::NoUninit;
+use std::mem;
 
 /// One arena per [`Plane`]; recording dispatches to `trees[cur_plane]`.
 #[derive(Debug, Default)]
@@ -65,42 +67,36 @@ impl Forest {
         self.trees.iter().map(|tree| tree.records.len()).sum()
     }
 
-    #[inline]
-    pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
-        let plane = self.cur_plane();
-        self.trees[plane].push_grid_def(rows, cols)
-    }
-
-    /// [`Widget::place_by`](crate::widget_core::widget::Widget::place_by) into the current plane's
-    /// tree, with its viewport resolved to the node recorded this pass.
+    /// Stores the layout of the widget about to open into the current plane's tree, with the
+    /// viewport beside it resolved to the node recorded this pass.
     #[track_caller]
-    pub(crate) fn push_placing<L: Layout>(
+    pub(crate) fn push_layout<L: Layout>(
         &mut self,
         viewport: Option<WidgetId>,
         layout: L,
         list: impl IntoIterator<Item = EntryOf<L>>,
-    ) -> PlacingId {
+    ) -> LayoutId {
         let plane = self.cur_plane();
         let viewport = viewport.map(|id| {
             let Some(viewport) = self.ids.endpoint(id) else {
                 panic!(
-                    "a placed widget names the viewport {id:?}, not recorded earlier this frame"
+                    "a layout stands beside the viewport {id:?}, not recorded earlier this frame"
                 );
             };
             // Layout reads the content from the widget's own plane.
             assert_eq!(
                 viewport.plane, plane,
-                "a placed widget and the viewport {id:?} it names record on one layer",
+                "a layout and the viewport {id:?} beside it record on one layer",
             );
             let node = viewport.node;
-            let mode = LayoutMode::from(self.trees[plane].records.layout()[node.idx()].meta);
+            let meta = self.trees[plane].records.layout()[node.idx()].meta;
             assert!(
-                matches!(mode, LayoutMode::Scroll(_)),
-                "a placed widget names {id:?}, a {mode:?} and no viewport",
+                meta.pans().is_any(),
+                "a layout stands beside {id:?}, which pans no axis and is no viewport",
             );
-            PlacingViewport { id, node }
+            ViewportAt { id, node }
         });
-        self.trees[plane].push_placing(viewport, layout, list)
+        self.trees[plane].push_layout(viewport, layout, list)
     }
 
     /// Resolves `recipe` against the open parent into the id this frame records under.
@@ -155,13 +151,19 @@ impl Forest {
         &mut self,
         resolved: ResolvedId,
         node: &Node,
+        layout: NodeLayout,
         node_chrome: NodeChrome<'_>,
     ) {
         let plane = self.cur_plane();
         let store = &mut self.record_store;
         let tree = &mut self.trees[plane];
         let scratch = &mut self.scratch[plane];
-        let node_id = tree.open_node(scratch, node.cols(resolved.id()), node_chrome, store);
+        let node_id = tree.open_node(
+            scratch,
+            node.cols(resolved.id(), layout),
+            node_chrome,
+            store,
+        );
         let endpoint = Endpoint {
             plane,
             node: node_id,
@@ -171,6 +173,30 @@ impl Forest {
             report_explicit_collision(collision);
             collisions.push(collision);
         });
+    }
+
+    /// Has the children the open node records from now on carry `value`, and answers the row they
+    /// carried, for [`Self::set_child_data`] to put back.
+    ///
+    /// # Panics
+    ///
+    /// With no node open.
+    #[track_caller]
+    pub(crate) fn push_child_data<T: NoUninit>(&mut self, value: T) -> Option<NonMaxU32> {
+        let plane = self.cur_plane();
+        let row = self.trees[plane].child_data.push(value);
+        self.set_child_data(Some(row))
+    }
+
+    /// Has the children the open node records from now on carry `row`, and answers the one before.
+    #[track_caller]
+    pub(crate) fn set_child_data(&mut self, row: Option<NonMaxU32>) -> Option<NonMaxU32> {
+        let plane = self.cur_plane();
+        let open = self.scratch[plane]
+            .open_frames
+            .last_mut()
+            .expect("child data is given inside an open node");
+        mem::replace(&mut open.child_data, row)
     }
 
     #[inline]

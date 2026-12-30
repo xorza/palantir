@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use palantir_core::widget::{ConfigureDefaults, Recorder, ViewContent, Widget};
+use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, ViewContent, Widget};
 use palantir_core::{Configure, GpuPaint, Response, SizeSpec};
 
 /// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
@@ -58,7 +58,7 @@ impl GpuView {
     pub fn new<T: GpuPaint + 'static>(paint: &Rc<RefCell<T>>) -> Self {
         let paint: Rc<RefCell<T>> = Rc::clone(paint);
         Self {
-            widget: Widget::leaf(),
+            widget: Widget::new(),
             paint,
             content: ViewContent::Changed,
         }
@@ -90,7 +90,7 @@ impl GpuView {
         } = self;
         widget.configure().default_size(SizeSpec::FILL);
         widget
-            .show(ui, None, |ui| ui.gpu_view(paint, content))
+            .show(ui, None, Leaf, |ui| ui.gpu_view(paint, content))
             .response
     }
 }

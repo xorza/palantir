@@ -63,14 +63,15 @@ fn many_rects_compose_alloc_free() {
             .cols(&[Track::FILL; 16])
             .rows(&[Track::FILL; 16])
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, grid| {
                 for r in 0..16u16 {
                     for c in 0..16u16 {
-                        Block::new()
-                            .id_salt((r, c))
-                            .chrome(Chrome::new(RgbaF32::WHITE))
-                            .grid_cell((r, c))
-                            .show(ui);
+                        grid.cell(ui, (r, c), |ui| {
+                            Block::new()
+                                .id_salt((r, c))
+                                .chrome(Chrome::new(RgbaF32::WHITE))
+                                .show(ui)
+                        });
                     }
                 }
             });
@@ -134,15 +135,14 @@ fn many_icons_compose_alloc_free() {
             .cols(&[Track::FILL; 20])
             .rows(&[Track::FILL; 10])
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, grid| {
                 for r in 0..10u16 {
                     for c in 0..20u16 {
-                        Panel::zstack()
-                            .id_salt((r, c))
-                            .grid_cell((r, c))
-                            .show(ui, |ui| {
+                        grid.cell(ui, (r, c), |ui| {
+                            Panel::zstack().id_salt((r, c)).show(ui, |ui| {
                                 ui.add_shape(Shape::rect(), IconPaint::new(chip));
-                            });
+                            })
+                        });
                     }
                 }
             });

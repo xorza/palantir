@@ -1,11 +1,14 @@
 //! [`PlaceCtx`]: what a layout has at hand as it puts the children of a widget.
 
 use crate::panels::layout::Layout;
+use crate::panels::own_size::OwnSize;
 use crate::panels::placed_children::PlacedChildren;
 
 /// What [`Layout::place`] reads and works in.
 #[derive(Debug)]
 pub struct PlaceCtx<'a, 'c, L: Layout> {
+    /// The size the widget was set to.
+    pub own: OwnSize<'a>,
     /// The list the widget was given.
     pub list: &'a L::List,
     /// What the last [`Layout::measure`] left, which may have run in an earlier frame and for

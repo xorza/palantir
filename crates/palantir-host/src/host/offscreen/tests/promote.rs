@@ -15,7 +15,7 @@ use palantir_core::{
 };
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::parts::Route;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, CanvasScope};
 
 /// 0.08 Mpx, on a logical window of 80,000 px² at scale 1.
 const SIZE: UVec2 = UVec2::new(400, 200);
@@ -28,21 +28,35 @@ struct Screen {
 
 /// A 100 × 80 block that flips, 10 % of the window; a 4 × 4 one that flips; and `screen` around them.
 fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
-    let block = |ui: &mut Ui, salt: (&str, u32), at: Vec2, side: Vec2, fill: RgbaF32| {
-        Block::new()
-            .id_salt(salt)
-            .at(at)
-            .size((side.x, side.y))
-            .chrome(Chrome::new(fill))
-            .show(ui);
+    let block = |ui: &mut Ui,
+                 canvas: &mut CanvasScope,
+                 salt: (&str, u32),
+                 at: Vec2,
+                 side: Vec2,
+                 fill: RgbaF32| {
+        canvas.at(ui, at, |ui| {
+            Block::new()
+                .id_salt(salt)
+                .size((side.x, side.y))
+                .chrome(Chrome::new(fill))
+                .show(ui)
+        });
     };
-    Panel::canvas()
+    Canvas::new()
         .id_salt("promote-scene")
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
-            block(ui, ("big", 0), Vec2::ZERO, Vec2::new(100.0, 80.0), big);
+        .show(ui, |ui, canvas| {
             block(
                 ui,
+                canvas,
+                ("big", 0),
+                Vec2::ZERO,
+                Vec2::new(100.0, 80.0),
+                big,
+            );
+            block(
+                ui,
+                canvas,
                 ("tiny", 0),
                 Vec2::new(110.0, 0.0),
                 Vec2::splat(4.0),
@@ -50,7 +64,14 @@ fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
             );
             for i in 0..screen.filler_count {
                 let at = Vec2::new((i % 50) as f32 * 3.0, 100.0 + (i / 50) as f32 * 3.0);
-                block(ui, ("filler", i), at, Vec2::splat(2.0), RgbaF32::WHITE);
+                block(
+                    ui,
+                    canvas,
+                    ("filler", i),
+                    at,
+                    Vec2::splat(2.0),
+                    RgbaF32::WHITE,
+                );
             }
             if screen.backdrop {
                 ui.add_shape(

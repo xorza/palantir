@@ -10,7 +10,7 @@ use crate::animation::tests::support::{self, AnimationUi, SLOT};
 use palantir_core::internals::Ui;
 use palantir_core::parts::reduction;
 use palantir_core::suite_internals::look_plan;
-use palantir_core::widget::{Selection, Widget};
+use palantir_core::widget::{Leaf, Selection, Widget};
 use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,
     MotionRole, Preference, Reduction, Reductions, Sense, Theme, UiPreferences, WidgetId,
@@ -241,7 +241,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
     let id = WidgetId::from_hash("themed-leaf");
     let wear = |h: &mut Harness| -> (AnimatedLook, AnimatedLook) {
         h.frame_value(|ui| {
-            let mut leaf = Widget::leaf().id(id).sense(Sense::CLICK).size(40.0);
+            let mut leaf = Widget::new().id(id).sense(Sense::CLICK).size(40.0);
             let response = leaf.response(ui);
             let theme = Rc::clone(ui.theme());
             let plan = theme
@@ -249,7 +249,7 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
                 .plan(&response, Selection::Unselected, theme.text);
             let want = look_plan::target(&plan).clone();
             let look = leaf.wear(ui, plan);
-            leaf.record(ui, Some(&look.chrome), |_| {});
+            leaf.record(ui, Some(&look.chrome), Leaf, |_| {});
             (look, want)
         })
     };

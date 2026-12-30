@@ -4,8 +4,8 @@ use std::convert::Infallible;
 
 use palantir_core::internals::{
     AnimationRow, BoundsExtras, CascadeInputHash, ChromeRow, Draw, EntryRow, ExtrasIdx, HitRow,
-    IdEntry, LayoutCore, LayoutMode, MAX_STOPS, MeasureSnapshot, NodeFlags, NodeRecord,
-    NodeSnapshot, PackedLayoutMeta, PaintRow, PanelExtras, RecordedText, Ui,
+    IdEntry, LayoutCore, MAX_STOPS, MeasureSnapshot, Node, NodeFlags, NodeRecord, NodeSnapshot,
+    PackedLayoutMeta, PaintRow, PanelExtras, RecordedText, Ui,
 };
 use palantir_core::parts::{
     CollapsedDamage, DamageRegion, LoweredBorder, LoweredPaint, LoweredShadow, MeshVertex,
@@ -58,7 +58,7 @@ const UI_SIZE: usize = 3208;
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7096;
+const WINDOW_FRAMES_SIZE: usize = 7136;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -71,16 +71,16 @@ const PINS: &[Pin] = &[
     pin::<Ui>("ui::Ui", UI_SIZE, 8),
     // Beside `Ui`, so growth here alone is cache growth and not recorder growth.
     pin::<WindowFrames<Infallible>>("ui::WindowFrames", WINDOW_FRAMES_SIZE, 8),
+    pin::<Node>("scene::Node", 80, 4),
     pin::<NodeRecord>("scene::NodeRecord", 72, 8),
     pin::<IdEntry>("scene::IdEntry", 56, 8),
     pin::<Option<WidgetId>>("primitives::Option<WidgetId>", 8, 8),
     pin::<LayoutCore>("scene::LayoutCore", 28, 4),
     pin::<NodeFlags>("scene::NodeFlags", 4, 4),
-    pin::<LayoutMode>("primitives::LayoutMode", 4, 2),
     pin::<PackedLayoutMeta>("scene::PackedLayoutMeta", 4, 4),
     pin::<ExtrasIdx>("scene::ExtrasIdx", 12, 4),
-    pin::<BoundsExtras>("scene::BoundsExtras", 36, 4),
-    pin::<PanelExtras>("scene::PanelExtras", 20, 4),
+    pin::<BoundsExtras>("scene::BoundsExtras", 24, 4),
+    pin::<PanelExtras>("scene::PanelExtras", 16, 4),
     // A rect's shadow and material, 18 and 40 of them, set the row's size.
     pin::<ShapeRecord>("shape::ShapeRecord", 144, 8),
     pin::<RecordedText>("shapes::RecordedText", 16, 8),
@@ -131,9 +131,9 @@ const PINS: &[Pin] = &[
     pin::<Gradient>("brush::Gradient", 64, 4),
     pin::<Brush>("primitives::Brush", 64, 4),
     pin::<Span>("common::Span", 8, 4),
-    pin::<Button<'static>>("widgets::Button", 168, 8),
-    pin::<Checkbox<'static>>("widgets::Checkbox", 168, 8),
-    pin::<Switch<'static>>("widgets::Switch", 168, 8),
+    pin::<Button<'static>>("widgets::Button", 144, 8),
+    pin::<Checkbox<'static>>("widgets::Checkbox", 144, 8),
+    pin::<Switch<'static>>("widgets::Switch", 144, 8),
     pin::<
         ComboBox<
             'static,
@@ -141,26 +141,26 @@ const PINS: &[Pin] = &[
             std::iter::Copied<std::slice::Iter<'static, &'static str>>,
             for<'a> fn(&'a &'static str) -> &'a str,
         >,
-    >("widgets::ComboBox", 184, 8),
-    pin::<DragValue<'static, f64>>("widgets::DragValue", 224, 8),
-    pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 160, 8),
-    pin::<TextEdit<'static>>("widgets::TextEdit", 320, 8),
-    pin::<Text<'static>>("widgets::Text", 272, 8),
-    pin::<Slider<'static, f64>>("widgets::Slider", 184, 8),
-    pin::<ProgressBar<'static>>("widgets::ProgressBar", 144, 8),
-    pin::<Splitter<'static>>("widgets::Splitter", 168, 8),
-    pin::<Panel>("widgets::Panel", 256, 8),
-    pin::<Block>("widgets::Block", 256, 8),
-    pin::<Grid<'_>>("widgets::Grid", 288, 8),
-    pin::<Scroll<'static>>("widgets::Scroll", 328, 8),
-    pin::<Separator<'static>>("widgets::Separator", 160, 8),
-    pin::<Spinner<'static>>("widgets::Spinner", 168, 8),
-    pin::<Popup<'static>>("widgets::Popup", 352, 8),
-    pin::<Modal<'static>>("widgets::Modal", 400, 8),
-    pin::<Tooltip<'static>>("widgets::Tooltip", 440, 8),
-    pin::<GpuView>("widgets::GpuView", 152, 8),
-    pin::<Menu<'static>>("widgets::Menu", 512, 8),
-    pin::<MenuItem<'static>>("widgets::MenuItem", 176, 8),
+    >("widgets::ComboBox", 160, 8),
+    pin::<DragValue<'static, f64>>("widgets::DragValue", 200, 8),
+    pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 136, 8),
+    pin::<TextEdit<'static>>("widgets::TextEdit", 296, 8),
+    pin::<Text<'static>>("widgets::Text", 248, 8),
+    pin::<Slider<'static, f64>>("widgets::Slider", 160, 8),
+    pin::<ProgressBar<'static>>("widgets::ProgressBar", 120, 8),
+    pin::<Splitter<'static>>("widgets::Splitter", 144, 8),
+    pin::<Panel>("widgets::Panel", 240, 8),
+    pin::<Block>("widgets::Block", 232, 8),
+    pin::<Grid<'_>>("widgets::Grid", 272, 8),
+    pin::<Scroll<'static>>("widgets::Scroll", 312, 8),
+    pin::<Separator<'static>>("widgets::Separator", 136, 8),
+    pin::<Spinner<'static>>("widgets::Spinner", 144, 8),
+    pin::<Popup<'static>>("widgets::Popup", 328, 8),
+    pin::<Modal<'static>>("widgets::Modal", 376, 8),
+    pin::<Tooltip<'static>>("widgets::Tooltip", 416, 8),
+    pin::<GpuView>("widgets::GpuView", 128, 8),
+    pin::<Menu<'static>>("widgets::Menu", 488, 8),
+    pin::<MenuItem<'static>>("widgets::MenuItem", 152, 8),
     pin::<ShapedText>("layout::ShapedText", 48, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 32, 8),
     pin::<MeasureSnapshot>("layout::MeasureSnapshot", 440, 8),
@@ -170,7 +170,7 @@ const PINS: &[Pin] = &[
     pin::<EntryRow>("cascade::EntryRow", 32, 4),
     pin::<HitRow>("cascade::HitRow", 32, 8),
     pin::<PaintRow>("cascade::PaintRow", 24, 8),
-    pin::<Widget>("widget_core::Widget", 128, 8),
+    pin::<Widget>("widget_core::Widget", 104, 8),
     pin::<DamageRegion>("damage::DamageRegion", 132, 4),
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),
     pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 48, 8),
@@ -220,12 +220,12 @@ fn print_hot_struct_sizes() {
 
 #[test]
 fn hot_struct_sizes_are_pinned() {
-    for p in PINS {
-        assert_eq!(
-            (p.size, p.align),
-            (p.want_size, p.want_align),
-            "size/align of {} drifted from the pin — update it here if the change is intentional",
-            p.name,
-        );
-    }
+    let drifted: Vec<_> = PINS
+        .iter()
+        .filter(|p| (p.size, p.align) != (p.want_size, p.want_align))
+        .collect();
+    assert!(
+        drifted.is_empty(),
+        "sizes drifted from their pins; update them here if the change is intentional: {drifted:#?}",
+    );
 }

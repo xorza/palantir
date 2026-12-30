@@ -2,6 +2,8 @@
 //! itself. **Not a supported API**; it breaks without notice.
 
 #[cfg(feature = "suite-internals")]
+pub(crate) mod by_measure;
+#[cfg(feature = "suite-internals")]
 pub(crate) mod heap;
 #[cfg(feature = "suite-internals")]
 pub(crate) mod layout_rig;
@@ -57,15 +59,15 @@ pub use crate::primitives::input::interaction::press_edge::PressEdge;
 pub use crate::primitives::input::scroll_targets::ScrollTargets;
 pub use crate::primitives::layout::bounds_extras::BoundsExtras;
 pub use crate::primitives::layout::layout_core::LayoutCore;
-pub use crate::primitives::layout::layout_mode::LayoutMode;
+pub use crate::primitives::layout::node_layout::NodeLayout;
 pub use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
 pub use crate::primitives::layout::placement::{Origin, Placement};
-pub use crate::primitives::math::domain::MAX_LANE;
 pub use crate::primitives::paint::image::image_placement::ImagePlacement;
 pub use crate::primitives::paint::material::lens_optics::{LINE_D, LensOptics};
 pub use crate::primitives::text::recorded_text::RecordedText;
 pub use crate::scene::endpoint::Endpoint;
 pub use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
+pub use crate::scene::node::Node;
 pub use crate::scene::node::node_flags::NodeFlags;
 pub use crate::scene::node::panel_extras::PanelExtras;
 pub use crate::scene::plane::Plane;

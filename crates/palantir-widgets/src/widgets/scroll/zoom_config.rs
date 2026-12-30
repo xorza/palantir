@@ -1,6 +1,6 @@
 //! Zoom configuration of a `Scroll::both`: its [`ZoomModifier`] and [`ZoomPivot`].
 
-use crate::widgets::domain;
+use crate::domain;
 use std::ops::RangeInclusive;
 
 /// What kind of input triggers a zoom step. See [`ZoomConfig::with_modifier`].

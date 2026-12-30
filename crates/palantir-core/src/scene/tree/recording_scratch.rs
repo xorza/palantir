@@ -1,6 +1,7 @@
 //! Per-plane recording-only state, kept off [`Tree`](crate::scene::tree::Tree) so downstream
 //! passes holding `&Tree` cannot reach it. Cleared by `Forest::pre_record`.
 
+use crate::common::non_max::NonMaxU32;
 use crate::primitives::layout::placement::Placement;
 use crate::scene::layer::Layer;
 use crate::scene::node::inherited::Inherited;
@@ -15,6 +16,9 @@ pub(crate) struct OpenFrame {
     /// one per direct shape or child, mirroring `cascade::compute_paint_rect`, so an animated
     /// shape records its row at add time.
     pub(crate) paint_rows: u32,
+    /// What the children it opens now are recorded with, a row of
+    /// [`ChildData`](crate::panels::child_data::ChildData).
+    pub(crate) child_data: Option<NonMaxU32>,
 }
 
 /// What the active `Forest::push_layer` scope gives each root it opens; roots read it without

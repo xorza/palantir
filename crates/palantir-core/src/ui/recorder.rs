@@ -8,6 +8,7 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::time::Duration;
 
+use bytemuck::{CheckedBitPattern, NoUninit};
 use glam::Vec2;
 
 use crate::animation::animated::Animated;
@@ -18,7 +19,6 @@ use crate::display::frame_pacing;
 use crate::gpu_paint::GpuPaint;
 use crate::gpu_paint::gpu_views::ViewContent;
 use crate::input::key_reader::KeyReader;
-use crate::panels::layout::Layout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -29,8 +29,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::tab_end::TabEnd;
-use crate::primitives::layout::layout_mode::{GridDefId, PlacingId};
-use crate::primitives::layout::track::Track;
+use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::text::interned_str::InternedStr;
@@ -42,7 +41,6 @@ use crate::scene::node::Node;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::seen_ids::ResolvedId;
 use crate::scene::tree::NodeChrome;
-use crate::scene::tree::placings::EntryOf;
 use crate::shape::PaintedBy;
 use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
@@ -294,7 +292,13 @@ impl Recorder {
     /// calls `Widget::record`, never this.
     #[inline]
     #[track_caller]
-    pub(crate) fn open_node(&mut self, resolved: ResolvedId, node: &Node, chrome: Option<&Chrome>) {
+    pub(crate) fn open_node(
+        &mut self,
+        resolved: ResolvedId,
+        node: &Node,
+        layout: NodeLayout,
+        chrome: Option<&Chrome>,
+    ) {
         let ring = if self.parts.window.parts.input.focus() == Some(resolved.id())
             && self.parts.window.parts.input.focus_visible()
         {
@@ -304,30 +308,12 @@ impl Recorder {
         };
         self.parts
             .forest
-            .open_node(resolved, node, NodeChrome { chrome, ring });
+            .open_node(resolved, node, layout, NodeChrome { chrome, ring });
     }
 
     #[inline]
     pub(crate) fn close_node(&mut self) {
         self.parts.forest.close_node();
-    }
-
-    /// Intern a grid's track definition into the current layer. Called by [`Widget::grid_tracks`].
-    ///
-    /// [`Widget::grid_tracks`]: crate::widget::Widget::grid_tracks
-    #[inline]
-    pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
-        self.parts.forest.push_grid_def(rows, cols)
-    }
-
-    #[track_caller]
-    pub(crate) fn push_placing<L: Layout>(
-        &mut self,
-        viewport: Option<WidgetId>,
-        layout: L,
-        list: impl IntoIterator<Item = EntryOf<L>>,
-    ) -> PlacingId {
-        self.parts.forest.push_placing(viewport, layout, list)
     }
 
     /// The [`Response`] of the widget `id`, wherever it is recorded. `rect` and `disabled` are the
@@ -731,6 +717,46 @@ pub trait Recording: sealed::Sealed + Sized {
             .memory
             .state
             .put(id, value);
+        out
+    }
+
+    /// Record `body` with `data` on each child it gives the widget being recorded, for the
+    /// [`Layout`](crate::widget::Layout) of that widget to read by its type
+    /// ([`MeasuredChildren::data`](crate::widget::MeasuredChildren::data)): the cell of
+    /// a grid, a weight. It is a child's alone, not that of what the child holds, nor of an overlay
+    /// raised in `body`. Inside another, the innermost holds.
+    ///
+    /// A changed `data` lays the widget out again. Its type is plain data that core keeps as bytes:
+    /// a `Pod`, or an enum that derives `NoUninit` and `CheckedBitPattern`.
+    ///
+    /// ```
+    /// # use palantir_core::{Configure, Recording, WidgetId};
+    /// # use palantir_core::widget::{Leaf, Recorder, Widget};
+    /// /// How many shares of the width a child takes; one, if it has none.
+    /// #[repr(transparent)]
+    /// #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    /// struct Shares(f32);
+    ///
+    /// # fn record(ui: &mut Recorder) {
+    /// // In the body of a panel whose layout reads `children.data::<Shares>(idx)`:
+    /// ui.with_child_data(Shares(2.0), |ui| {
+    ///     Widget::new().id_salt("wide").record(ui, None, Leaf, |_| {});
+    /// });
+    /// # }
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// With no widget being recorded.
+    #[track_caller]
+    fn with_child_data<T: NoUninit + CheckedBitPattern, R>(
+        &mut self,
+        data: T,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = self.recorder().parts.forest.push_child_data(data);
+        let out = body(self);
+        self.recorder().parts.forest.set_child_data(outer);
         out
     }
 

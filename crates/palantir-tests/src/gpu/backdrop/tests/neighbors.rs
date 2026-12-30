@@ -14,7 +14,7 @@ use palantir_core::{
 };
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::parts::BackdropCaptures;
-use palantir_widgets::Panel;
+use palantir_widgets::{Canvas, Panel};
 
 /// Stripes of three colors and widths, one every 4 px, across a window `width` px wide, 48 high.
 fn stripes(ui: &mut Ui, width: u32) {
@@ -32,10 +32,10 @@ fn stripes(ui: &mut Ui, width: u32) {
 }
 
 fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
+    Canvas::new()
         .id_salt("backdrop-neighbors")
         .size(SizeSpec::FILL)
-        .show(ui, body);
+        .show(ui, |ui, _| body(ui));
 }
 
 const LEFT: Rect = Rect::new(4.0, 4.0, 24.0, 40.0);
@@ -126,21 +126,25 @@ fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
     let mut reference = Reference::new(&gpu, SIZE, RgbaF32::BLACK);
     let under = reference.paint(|ui: &mut Ui| canvas(ui, |ui| stripes(ui, 64)));
     let got = reference.paint(|ui: &mut Ui| {
-        canvas(ui, |ui| {
-            stripes(ui, 64);
-            Panel::zstack()
-                .id_salt("backdrop-clipped")
-                .at((clip.min.x, clip.min.y))
-                .size(clip.size)
-                .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, radius))
-                .clip(ClipMode::Rounded)
-                .show(ui, |ui| {
-                    ui.add_shape(
-                        Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),
-                        Material::blur(sigma),
-                    );
+        canvas(ui, |ui| stripes(ui, 64));
+        Canvas::new()
+            .id_salt("clipped")
+            .size(SizeSpec::FILL)
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (clip.min.x, clip.min.y), |ui| {
+                    Panel::zstack()
+                        .id_salt("backdrop-clipped")
+                        .size(clip.size)
+                        .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, radius))
+                        .clip(ClipMode::Rounded)
+                        .show(ui, |ui| {
+                            ui.add_shape(
+                                Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)),
+                                Material::blur(sigma),
+                            );
+                        })
                 });
-        });
+            });
     });
     let inset = |x: f32, y: f32| {
         Rect::new(

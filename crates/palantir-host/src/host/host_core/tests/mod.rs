@@ -25,7 +25,7 @@ use palantir_core::{
 use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
 use palantir_render::parts::{AheadBuilds, FrameTiming, OwnedTarget, PresentDamage, Route};
 use palantir_render::{Gpu, TargetFormat};
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas};
 
 mod ahead_builds;
 
@@ -183,20 +183,21 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
             }
         });
         let mut app = recorded_app(|ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("canvas")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Block::new()
-                        .id_salt("tile")
-                        .at((10.0, 20.0))
-                        .size(4.0)
-                        .chrome(Chrome::new(if lit {
-                            RgbaF32::WHITE
-                        } else {
-                            RgbaF32::BLACK
-                        }))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, (10.0, 20.0), |ui| {
+                        Block::new()
+                            .id_salt("tile")
+                            .size(4.0)
+                            .chrome(Chrome::new(if lit {
+                                RgbaF32::WHITE
+                            } else {
+                                RgbaF32::BLACK
+                            }))
+                            .show(ui)
+                    });
                 });
         });
         let CpuFrame { built, .. } =
@@ -234,21 +235,22 @@ fn a_debug_mark_goes_with_its_flag() {
     };
     let gpu = headless_test_gpu();
     let tile = |ui: &mut Ui, lit: bool| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("canvas")
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
-            .show(ui, |ui| {
-                Block::new()
-                    .id_salt("tile")
-                    .at((10.0, 20.0))
-                    .size(4.0)
-                    .chrome(Chrome::new(if lit {
-                        RgbaF32::WHITE
-                    } else {
-                        RgbaF32::BLACK
-                    }))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (10.0, 20.0), |ui| {
+                    Block::new()
+                        .id_salt("tile")
+                        .size(4.0)
+                        .chrome(Chrome::new(if lit {
+                            RgbaF32::WHITE
+                        } else {
+                            RgbaF32::BLACK
+                        }))
+                        .show(ui)
+                });
             });
     };
     let run = |strategy: PresentStrategy, overlay: DebugOverlayConfig| {
@@ -358,10 +360,10 @@ fn a_closing_window_gives_back_its_cutout_tables() {
         gives_copy: true,
     });
     let mut app = recorded_app(|ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(50.0, 50.0, 400.0, 300.0))
@@ -512,18 +514,19 @@ fn two_windows_take_turns_on_one_backend() {
         for (i, (window, target)) in windows.iter_mut().zip(&targets).enumerate() {
             let block = (round > 0).then(|| BLOCKS[i][round - 1]);
             let mut app = recorded_app(|ui: &mut Ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id_salt("fill")
                     .size(SizeSpec::FILL)
                     .chrome(Chrome::new(RgbaF32::hex(FILLS[i])))
-                    .show(ui, |ui| {
+                    .show(ui, |ui, canvas| {
                         if let Some(block) = block {
-                            Block::new()
-                                .id_salt("block")
-                                .at((2.0, 2.0))
-                                .size(4.0)
-                                .chrome(Chrome::new(RgbaF32::hex(block)))
-                                .show(ui);
+                            canvas.at(ui, (2.0, 2.0), |ui| {
+                                Block::new()
+                                    .id_salt("block")
+                                    .size(4.0)
+                                    .chrome(Chrome::new(RgbaF32::hex(block)))
+                                    .show(ui)
+                            });
                         }
                     });
             });

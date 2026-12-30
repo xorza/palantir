@@ -8,9 +8,6 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::grid_cell::GridCell;
-use crate::primitives::layout::justify::Justify;
-use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::sizing::Sizing;
@@ -18,14 +15,12 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
-use crate::scene::node::node_mode::NodeMode;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Ident;
 use crate::widget_core::widget::Widget;
 use crate::widget_core::widget::suite_internals::id_recipe;
 use glam::{BVec2, Vec2};
-use std::num::NonZeroU16;
 
 /// The `default_*` family fills in only where the caller stayed silent (the trait's half of "explicit wins, the theme fills the rest"). A `#[track_caller]` auto id must not count as set, or `default_id` is unreachable.
 #[test]
@@ -35,7 +30,7 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
     let fallback_padding = Spacing::all(4.0);
     let caller_padding = Spacing::all(9.0);
 
-    let filled = Widget::leaf()
+    let filled = Widget::new()
         .default_id(fallback_id)
         .default_padding(fallback_padding)
         .default_min_size(Size::new(10.0, 0.0))
@@ -46,7 +41,7 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
     assert_eq!(filled.node.max_size, Some(Size::new(200.0, 300.0)));
 
     // Caller spoke first: every default is a no-op, including the deliberate zero.
-    let kept = Widget::leaf()
+    let kept = Widget::new()
         .id(caller_id)
         .padding(caller_padding)
         .min_size(Size::ZERO)
@@ -71,9 +66,6 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
             .margin(3.0)
             .align(Align::CENTER)
             .child_align(Align::TOP)
-            .justify(Justify::End)
-            .gap(5.0)
-            .line_gap(6.0)
             .clip(ClipMode::Rect)
     };
     let defaulted = |widget: Widget| {
@@ -82,29 +74,20 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
             .default_margin(3.0)
             .default_align(Align::CENTER)
             .default_child_align(Align::TOP)
-            .default_justify(Justify::End)
-            .default_gap(5.0)
-            .default_line_gap(6.0)
             .default_clip(ClipMode::Rect)
     };
-    let other = Widget::leaf()
+    let other = Widget::new()
         .size(40.0)
         .margin(4.0)
         .align(Align::BOTTOM_RIGHT)
         .child_align(Align::BOTTOM)
-        .justify(Justify::Center)
-        .gap(7.0)
-        .line_gap(8.0)
         .clip(ClipMode::Rounded);
     let set = other.node;
-    assert_eq!(
-        defaulted(Widget::leaf()).node,
-        authored(Widget::leaf()).node
-    );
+    assert_eq!(defaulted(Widget::new()).node, authored(Widget::new()).node);
     assert_eq!(defaulted(other).node, set);
 
     // `id_salt` is explicit too, so it blocks the fallback the same way.
-    let salted = Widget::leaf().id_salt("row").default_id(fallback_id);
+    let salted = Widget::new().id_salt("row").default_id(fallback_id);
     assert!(matches!(
         salted.ident,
         Ident::Recipe(IdRecipe::Scoped(ScopedRecipe::Hash(_)))
@@ -121,26 +104,18 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     let max_size = Size::new(100.0, 120.0);
     let padding = Spacing::new(1.0, 2.0, 3.0, 4.0);
     let margin = Spacing::new(5.0, 6.0, 7.0, 8.0);
-    let pos = Vec2::new(9.0, 10.0);
     let align = Align::new(HAlign::Right, VAlign::Bottom);
     let child_align = Align::new(HAlign::Center, VAlign::Top);
     let sense = Sense::CLICK | Sense::DRAG;
     let transform = TranslateScale::new(Vec2::new(11.0, 12.0), 1.5);
 
-    let widget = Widget::hstack()
+    let widget = Widget::new()
         .id(id)
         .size(size)
         .min_size(min_size)
         .max_size(max_size)
         .padding(padding)
         .margin(margin)
-        .at(pos)
-        .grid_cell(
-            GridCell::at(2, 3).with_span(NonZeroU16::new(4).unwrap(), NonZeroU16::new(5).unwrap()),
-        )
-        .gap(6.0)
-        .line_gap(7.0)
-        .justify(Justify::SpaceBetween)
         .align(align)
         .child_align(child_align)
         .sense(sense)
@@ -160,14 +135,6 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     assert_eq!(widget.authored().max_size(), Some(max_size));
     assert_eq!(widget.authored().padding(), Some(padding));
     assert_eq!(widget.authored().margin(), Some(margin));
-    assert_eq!(widget.authored().pos(), pos);
-    assert_eq!(
-        widget.authored().grid_cell(),
-        GridCell::at(2, 3).with_span(NonZeroU16::new(4).unwrap(), NonZeroU16::new(5).unwrap())
-    );
-    assert_eq!(widget.authored().gap(), Some(6.0));
-    assert_eq!(widget.authored().line_gap(), Some(7.0));
-    assert_eq!(widget.authored().justify(), Some(Justify::SpaceBetween));
     assert_eq!(widget.authored().align(), align);
     assert_eq!(widget.authored().child_align(), child_align);
     assert_eq!(widget.authored().sense(), sense);
@@ -185,7 +152,7 @@ fn builder_setters_cover_the_complete_external_node_surface() {
 /// The other half of [`builder_setters_cover_the_complete_external_node_surface`]: every reader answers the untouched default on an unconfigured widget.
 #[test]
 fn authored_readers_answer_the_defaults_before_anything_is_set() {
-    let widget = Widget::hstack();
+    let widget = Widget::new();
 
     assert_eq!(widget.authored().size(), None);
     assert_eq!(widget.authored().min_size(), None);
@@ -193,11 +160,6 @@ fn authored_readers_answer_the_defaults_before_anything_is_set() {
     assert_eq!(widget.authored().padding(), None);
     assert_eq!(widget.authored().margin(), None);
     assert_eq!(widget.authored().clip(), None);
-    assert_eq!(widget.authored().gap(), None);
-    assert_eq!(widget.authored().line_gap(), None);
-    assert_eq!(widget.authored().pos(), Vec2::ZERO);
-    assert_eq!(widget.authored().grid_cell(), GridCell::default());
-    assert_eq!(widget.authored().justify(), None);
     assert_eq!(widget.authored().align(), Align::default());
     assert_eq!(widget.authored().child_align(), Align::default());
     assert_eq!(widget.authored().sense(), Sense::NONE);
@@ -212,34 +174,16 @@ fn authored_readers_answer_the_defaults_before_anything_is_set() {
 }
 
 #[test]
-fn constructors_install_layout_modes() {
-    let cases = [
-        (Widget::leaf(), LayoutMode::Leaf),
-        (Widget::hstack(), LayoutMode::Stack(Axis::X)),
-        (Widget::vstack(), LayoutMode::Stack(Axis::Y)),
-        (Widget::wrap_hstack(), LayoutMode::WrapStack(Axis::X)),
-        (Widget::wrap_vstack(), LayoutMode::WrapStack(Axis::Y)),
-        (Widget::zstack(), LayoutMode::ZStack),
-        (Widget::canvas(), LayoutMode::Canvas),
-    ];
-    for (widget, expected) in cases {
-        assert_eq!(widget.node.mode, NodeMode::Resolved(expected));
-    }
-    assert_eq!(Widget::grid().node.mode, NodeMode::PendingGrid);
-    assert_eq!(Widget::placed().node.mode, NodeMode::PendingPlacing);
-}
-
-#[test]
 fn node_bounds_accept_ordered_ranges_and_equal_axis_boundaries() {
-    let min_then_max = Widget::leaf().min_size((10.0, 20.0)).max_size((10.0, 30.0));
+    let min_then_max = Widget::new().min_size((10.0, 20.0)).max_size((10.0, 30.0));
     assert_eq!(min_then_max.node.min_size, Some(Size::new(10.0, 20.0)));
     assert_eq!(min_then_max.node.max_size, Some(Size::new(10.0, 30.0)));
 
-    let max_then_min = Widget::leaf().max_size((30.0, 20.0)).min_size((10.0, 20.0));
+    let max_then_min = Widget::new().max_size((30.0, 20.0)).min_size((10.0, 20.0));
     assert_eq!(max_then_min.node.min_size, Some(Size::new(10.0, 20.0)));
     assert_eq!(max_then_min.node.max_size, Some(Size::new(30.0, 20.0)));
 
-    let unbounded = Widget::leaf().max_size(Size::INF);
+    let unbounded = Widget::new().max_size(Size::INF);
     assert_eq!(unbounded.node.max_size, Some(Size::INF));
 }
 
@@ -247,98 +191,36 @@ fn node_bounds_accept_ordered_ranges_and_equal_axis_boundaries() {
 #[test]
 fn node_bounds_coerce_their_order_and_validate_their_kinds() {
     type Case = (&'static str, fn() -> Widget);
-    let raised = Widget::leaf()
+    let raised = Widget::new()
         .max_size((10.0, f32::INFINITY))
         .min_size((11.0, 0.0));
     assert_eq!(raised.node.max_size, Some(Size::new(11.0, f32::INFINITY)));
-    let raised = Widget::leaf()
+    let raised = Widget::new()
         .min_size((0.0, 11.0))
         .max_size((f32::INFINITY, 10.0));
     assert_eq!(raised.node.max_size, Some(Size::new(f32::INFINITY, 11.0)));
 
     let cases: &[Case] = &[
         (domain::LENGTH_RULE, || {
-            Widget::leaf().min_size((f32::INFINITY, 0.0))
+            Widget::new().min_size((f32::INFINITY, 0.0))
         }),
         (domain::LENGTH_RULE, || {
-            Widget::leaf().min_size((0.0, f32::INFINITY))
+            Widget::new().min_size((0.0, f32::INFINITY))
         }),
         (domain::LENGTH_RULE, || {
-            Widget::leaf().min_size((f32::NAN, 0.0))
+            Widget::new().min_size((f32::NAN, 0.0))
         }),
-        (domain::LENGTH_RULE, || Widget::leaf().min_size((-1.0, 0.0))),
+        (domain::LENGTH_RULE, || Widget::new().min_size((-1.0, 0.0))),
         (domain::EXTENT_RULE, || {
-            Widget::leaf().max_size((f32::NEG_INFINITY, f32::INFINITY))
+            Widget::new().max_size((f32::NEG_INFINITY, f32::INFINITY))
         }),
         (domain::EXTENT_RULE, || {
-            Widget::leaf().max_size((f32::INFINITY, f32::NAN))
+            Widget::new().max_size((f32::INFINITY, f32::NAN))
         }),
     ];
     for &(rule, build) in cases {
         panic_probe::assert_panics_with(rule, build);
     }
-}
-
-#[test]
-fn packed_gaps_accept_f16_boundaries_and_reject_invalid_values() {
-    type Case = (&'static str, fn() -> Widget);
-
-    let valid = Widget::hstack()
-        .gap(domain::MAX_LANE)
-        .line_gap(domain::MAX_LANE);
-    assert_eq!(valid.authored().gap(), Some(domain::MAX_LANE));
-    assert_eq!(valid.authored().line_gap(), Some(domain::MAX_LANE));
-
-    let cases: &[Case] = &[
-        ("negative gap", || Widget::hstack().gap(-1.0)),
-        ("NaN gap", || Widget::hstack().gap(f32::NAN)),
-        ("positive infinite gap", || {
-            Widget::hstack().gap(f32::INFINITY)
-        }),
-        ("negative infinite gap", || {
-            Widget::hstack().gap(f32::NEG_INFINITY)
-        }),
-        ("f16-overflow gap", || Widget::hstack().gap(65520.0)),
-        ("negative line gap", || Widget::wrap_hstack().line_gap(-1.0)),
-        ("NaN line gap", || Widget::wrap_hstack().line_gap(f32::NAN)),
-        ("positive infinite line gap", || {
-            Widget::wrap_hstack().line_gap(f32::INFINITY)
-        }),
-        ("negative infinite line gap", || {
-            Widget::wrap_hstack().line_gap(f32::NEG_INFINITY)
-        }),
-        ("f16-overflow line gap", || {
-            Widget::wrap_hstack().line_gap(65520.0)
-        }),
-    ];
-
-    for &(_label, build) in cases {
-        panic_probe::assert_panics_with(domain::LENGTH_LANE_RULE, build);
-    }
-}
-
-/// A canvas position is an offset per axis and a grid span a count: zero names no cell and panics.
-#[test]
-fn position_validates_its_kind_and_a_grid_span_keeps_its_cell() {
-    panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
-        Widget::leaf().at(Vec2::new(f32::NAN, 0.0))
-    });
-    panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
-        Widget::leaf().at(Vec2::new(0.0, f32::INFINITY))
-    });
-    let at = Widget::leaf().at(Vec2::new(-5.0, 7.0));
-    assert_eq!(at.node.pos, Vec2::new(-5.0, 7.0));
-    let cell =
-        GridCell::at(1, 2).with_span(NonZeroU16::new(3).unwrap(), NonZeroU16::new(4).unwrap());
-    assert_eq!(
-        (cell.row(), cell.col(), cell.row_span(), cell.col_span()),
-        (
-            1,
-            2,
-            NonZeroU16::new(3).unwrap(),
-            NonZeroU16::new(4).unwrap()
-        ),
-    );
 }
 
 /// A split, and which half of its node each setter lands on.
@@ -350,32 +232,44 @@ enum Half {
     Split,
 }
 
+/// The body of a split hugs where the frame does and fills it elsewhere, and is no larger than the
+/// frame may be: its maximum, and where it is fixed that size within its bounds.
+#[test]
+fn a_split_body_is_sized_as_its_frame() {
+    const INF: f32 = f32::INFINITY;
+    let fixed = (Sizing::fixed(80.0), Sizing::HUG);
+    let wide = (Sizing::FILL, Sizing::HUG);
+    for (size, min, max, body_size, body_max) in [
+        (fixed, (0.0, 0.0), (INF, INF), wide, Some((80.0, INF))),
+        (fixed, (0.0, 0.0), (60.0, 50.0), wide, Some((60.0, 50.0))),
+        (fixed, (95.0, 10.0), (INF, INF), wide, Some((95.0, INF))),
+        (wide, (0.0, 0.0), (60.0, INF), wide, Some((60.0, INF))),
+        (wide, (0.0, 0.0), (INF, INF), wide, None),
+    ] {
+        let mut frame = Widget::new().size(size).min_size(min).max_size(max);
+        let whole = frame.node;
+        let body = frame.split_body(WidgetId::from_hash("body")).node;
+        assert_eq!(frame.node, whole);
+        assert_eq!(body.size, Some(body_size.into()));
+        assert_eq!(body.max_size, body_max.map(Size::from));
+        assert_eq!((body.min_size, body.align), (None, Align::STRETCH));
+    }
+}
+
 /// What a caller sets on a widget goes, exactly, to one node of the two a split leaves: its place
 /// and its size to the frame, what lays out its children to the body, and its input to the one
-/// that keeps its id. Each row's expectation is the bare split with only that field changed, so a
-/// field given to both, to the wrong one or to neither fails. [`Widget::configured_as`] keeps each
-/// under another panel.
+/// that keeps its id. The size and its bounds reach the body too, as
+/// [`a_split_body_is_sized_as_its_frame`] says. Each row's expectation is the bare split with only that field changed, so a
+/// field given to both, to the wrong one or to neither fails.
 #[test]
 fn a_split_gives_each_setting_to_one_half() {
     type Row = (&'static str, fn(Widget) -> Widget, Half, fn(&mut Node));
-    let rows: [Row; 25] = [
-        (
-            "size",
-            |w| w.size((120.0, Sizing::HUG)),
-            Half::Frame,
-            |n| n.size = Some((Sizing::fixed(120.0), Sizing::HUG).into()),
-        ),
+    let rows: [Row; 19] = [
         (
             "min_size",
             |w| w.min_size(Size::new(10.0, 20.0)),
             Half::Frame,
             |n| n.min_size = Some(Size::new(10.0, 20.0)),
-        ),
-        (
-            "max_size",
-            |w| w.max_size(Size::new(300.0, 400.0)),
-            Half::Frame,
-            |n| n.max_size = Some(Size::new(300.0, 400.0)),
         ),
         (
             "padding",
@@ -390,37 +284,10 @@ fn a_split_gives_each_setting_to_one_half() {
             |n| n.margin = Some(Spacing::all(-2.0)),
         ),
         (
-            "position",
-            |w| w.at(Vec2::new(7.0, 9.0)),
-            Half::Frame,
-            |n| n.pos = Vec2::new(7.0, 9.0),
-        ),
-        (
-            "grid_cell",
-            |w| {
-                w.grid_cell(
-                    GridCell::at(1, 2)
-                        .with_span(NonZeroU16::new(2).unwrap(), NonZeroU16::new(3).unwrap()),
-                )
-            },
-            Half::Frame,
-            |n| {
-                n.grid = GridCell::at(1, 2)
-                    .with_span(NonZeroU16::new(2).unwrap(), NonZeroU16::new(3).unwrap());
-            },
-        ),
-        ("gap", |w| w.gap(3.0), Half::Body, |n| n.gaps.set_gap(3.0)),
-        (
-            "line_gap",
-            |w| w.line_gap(5.0),
+            "pans",
+            |w| w.pans(BVec2::TRUE),
             Half::Body,
-            |n| n.gaps.set_line_gap(5.0),
-        ),
-        (
-            "justify",
-            |w| w.justify(Justify::SpaceBetween),
-            Half::Body,
-            |n| n.justify = Some(Justify::SpaceBetween),
+            |n| n.pans = ScrollAxes::BOTH,
         ),
         (
             "align",
@@ -516,7 +383,7 @@ fn a_split_gives_each_setting_to_one_half() {
     ];
 
     let part_id = WidgetId::from_hash("part");
-    let bare = || Widget::vstack().id(WidgetId::from_hash("own"));
+    let bare = || Widget::new().id(WidgetId::from_hash("own"));
     // The two nodes of a split of `widget`, and which of them is the caller's.
     let split = |mut widget: Widget, own: Half| {
         let own_id = id_recipe(&widget).raw_id(None);
@@ -531,12 +398,12 @@ fn a_split_gives_each_setting_to_one_half() {
             _ => [widget.node, part.node],
         }
     };
-    let as_canvas = |widget: Widget| Widget::canvas().configured_as(widget);
 
     for own in [Half::Frame, Half::Body] {
         let [frame, body] = split(bare(), own);
-        assert_eq!(frame, Widget::zstack().node);
-        assert_eq!(body, Widget::vstack().size(SizeSpec::FILL).node);
+        assert_eq!(frame, Widget::new().node);
+        let covers = Widget::new().size(SizeSpec::HUG).align(Align::STRETCH);
+        assert_eq!(body, covers.node);
         for (setter, apply, half, expect) in rows {
             let [mut want_frame, mut want_body] = [frame, body];
             expect(match if half == Half::Split { own } else { half } {
@@ -552,26 +419,4 @@ fn a_split_gives_each_setting_to_one_half() {
             assert_eq!(got_body, want_body, "`{setter}` on the body");
         }
     }
-    for (setter, apply, _, expect) in rows {
-        let got = as_canvas(apply(bare()));
-        let mut want = Widget::canvas().node;
-        expect(&mut want);
-        assert_eq!(got.node, want, "`{setter}` under another panel");
-        assert_eq!(id_recipe(&got).raw_id(None), WidgetId::from_hash("own"));
-    }
-}
-
-#[test]
-fn a_viewport_flows_along_one_axis_or_layers() {
-    let mode = |widget: Widget| widget.node.mode;
-    let scroll = |axes| NodeMode::Resolved(LayoutMode::Scroll(axes));
-    assert_eq!(
-        mode(Widget::scroll(Axis::X)),
-        scroll(ScrollAxes::HORIZONTAL)
-    );
-    assert_eq!(mode(Widget::scroll(Axis::Y)), scroll(ScrollAxes::VERTICAL));
-    assert_eq!(
-        mode(Widget::scroll_layers(BVec2::TRUE)),
-        scroll(ScrollAxes::BOTH)
-    );
 }

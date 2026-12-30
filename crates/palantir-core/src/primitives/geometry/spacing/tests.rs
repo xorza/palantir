@@ -35,10 +35,10 @@ fn an_edge_past_f16_is_refused_where_it_is_built() {
 fn a_bad_spacing_panics_at_the_call_site() {
     type Case = (u32, fn());
     let cases: [Case; 5] = [
-        (line!(), || drop(Widget::leaf().padding(f32::NAN))),
-        (line!(), || drop(Widget::leaf().padding((1.0, f32::NAN)))),
-        (line!(), || drop(Widget::leaf().padding((1, 2, 3, 65520)))),
-        (line!(), || drop(Widget::leaf().margin(f32::INFINITY))),
+        (line!(), || drop(Widget::new().padding(f32::NAN))),
+        (line!(), || drop(Widget::new().padding((1.0, f32::NAN)))),
+        (line!(), || drop(Widget::new().padding((1, 2, 3, 65520)))),
+        (line!(), || drop(Widget::new().margin(f32::INFINITY))),
         (line!(), || _ = Spacing::from((f32::NAN, 1.0))),
     ];
     for (n, (line, record)) in cases.into_iter().enumerate() {

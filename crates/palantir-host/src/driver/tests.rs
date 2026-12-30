@@ -18,50 +18,53 @@ use palantir_core::{
     ClipMode, Configure, InputEvent, Key, Modifiers, PointerButton, PointerKind, Rect, Sense,
     Shortcut, ShortcutMods, ShownFrame, SizeSpec, WheelDelta, WidgetId, ZoomFactor,
 };
-use palantir_widgets::{Block, Button, Modal, Panel, Scroll, Text};
+use palantir_widgets::{Block, Button, Canvas, CanvasScope, Modal, Scroll, Text};
 
 /// Buttons 60 × 20 on a canvas: "One" at (10, 10), "Two" at (10, 40), two "Twin" at (10, 70) and
 /// (10, 100), "Over" recorded on top of "Under" at (100, 10), a "Label" that only hovers on top of
 /// "Behind" at (100, 40), a "Dup" under "Cover" at (100, 70) and another "Dup" free at (100, 100),
 /// a disabled "Off" at (200, 70), and "Hidden" placed below a 40 × 20 clip at (200, 10).
 fn scene(ui: &mut Ui) {
-    let button = |ui: &mut Ui, id: &str, label: &str, pos: Vec2| {
-        Button::new()
-            .id(WidgetId::from_hash(id))
-            .label(label)
-            .size((60.0, 20.0))
-            .at(pos)
-            .disabled(label == "Off")
-            .show(ui);
+    let button = |ui: &mut Ui, canvas: &mut CanvasScope, id: &str, label: &str, pos: Vec2| {
+        canvas.at(ui, pos, |ui| {
+            Button::new()
+                .id(WidgetId::from_hash(id))
+                .label(label)
+                .size((60.0, 20.0))
+                .disabled(label == "Off")
+                .show(ui)
+        });
     };
-    Panel::canvas()
+    Canvas::new()
         .auto_id()
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
-            button(ui, "one", "One", Vec2::new(10.0, 10.0));
-            button(ui, "two", "Two", Vec2::new(10.0, 40.0));
-            button(ui, "twin-a", "Twin", Vec2::new(10.0, 70.0));
-            button(ui, "twin-b", "Twin", Vec2::new(10.0, 100.0));
-            button(ui, "under", "Under", Vec2::new(100.0, 10.0));
-            button(ui, "over", "Over", Vec2::new(100.0, 10.0));
-            button(ui, "behind", "Behind", Vec2::new(100.0, 40.0));
-            Text::new("Label")
-                .id(WidgetId::from_hash("label"))
-                .sense(Sense::HOVER)
-                .at(Vec2::new(100.0, 40.0))
-                .show(ui);
-            button(ui, "dup-covered", "Dup", Vec2::new(100.0, 70.0));
-            button(ui, "cover", "Cover", Vec2::new(100.0, 70.0));
-            button(ui, "dup-free", "Dup", Vec2::new(100.0, 100.0));
-            button(ui, "off", "Off", Vec2::new(200.0, 70.0));
-            Panel::canvas()
-                .auto_id()
-                .size((40.0, 20.0))
-                .at(Vec2::new(200.0, 10.0))
-                .clip(ClipMode::Rect)
-                .show(ui, |ui| {
-                    button(ui, "hidden", "Hidden", Vec2::new(0.0, 50.0));
-                });
+        .show(ui, |ui, canvas| {
+            button(ui, canvas, "one", "One", Vec2::new(10.0, 10.0));
+            button(ui, canvas, "two", "Two", Vec2::new(10.0, 40.0));
+            button(ui, canvas, "twin-a", "Twin", Vec2::new(10.0, 70.0));
+            button(ui, canvas, "twin-b", "Twin", Vec2::new(10.0, 100.0));
+            button(ui, canvas, "under", "Under", Vec2::new(100.0, 10.0));
+            button(ui, canvas, "over", "Over", Vec2::new(100.0, 10.0));
+            button(ui, canvas, "behind", "Behind", Vec2::new(100.0, 40.0));
+            canvas.at(ui, Vec2::new(100.0, 40.0), |ui| {
+                Text::new("Label")
+                    .id(WidgetId::from_hash("label"))
+                    .sense(Sense::HOVER)
+                    .show(ui)
+            });
+            button(ui, canvas, "dup-covered", "Dup", Vec2::new(100.0, 70.0));
+            button(ui, canvas, "cover", "Cover", Vec2::new(100.0, 70.0));
+            button(ui, canvas, "dup-free", "Dup", Vec2::new(100.0, 100.0));
+            button(ui, canvas, "off", "Off", Vec2::new(200.0, 70.0));
+            canvas.at(ui, Vec2::new(200.0, 10.0), |ui| {
+                Canvas::new()
+                    .auto_id()
+                    .size((40.0, 20.0))
+                    .clip(ClipMode::Rect)
+                    .show(ui, |ui, canvas| {
+                        button(ui, canvas, "hidden", "Hidden", Vec2::new(0.0, 50.0));
+                    })
+            });
         });
 }
 
@@ -232,17 +235,14 @@ fn an_offset_widget_is_reached_where_it_lands() {
     let row = WidgetId::from_hash("row");
     let mut h = Harness::new(UVec2::new(400, 300));
     h.prime(2, |ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                let block = |ui: &mut Ui, id, pos, size: (f32, f32)| {
-                    Block::new()
-                        .id(id)
-                        .sense(Sense::CLICK)
-                        .size(size)
-                        .at(pos)
-                        .show(ui);
+            .show(ui, |ui, canvas| {
+                let mut block = |ui: &mut Ui, id, pos, size: (f32, f32)| {
+                    canvas.at(ui, pos, |ui| {
+                        Block::new().id(id).sense(Sense::CLICK).size(size).show(ui)
+                    });
                 };
                 block(ui, row, Vec2::ZERO, (200.0, 40.0));
                 let button = WidgetId::from_hash("button");
@@ -278,10 +278,10 @@ fn a_scroll_under_a_dialog_is_covered() {
     let list = WidgetId::from_hash("list");
     let field = WidgetId::from_hash("field");
     let scene = |ui: &mut Ui, nested: bool, label: bool, dialog: bool, press: bool| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 Scroll::vertical().id(list).size(100.0).show(ui, |ui| {
                     if nested {
                         let inner = Scroll::vertical().id(WidgetId::from_hash("inner"));
@@ -296,15 +296,12 @@ fn a_scroll_under_a_dialog_is_covered() {
                     label.size(100.0).show(ui);
                 }
                 let at = Vec2::new(200.0, 0.0);
-                Block::new()
-                    .id(field)
-                    .focusable(true)
-                    .size(20.0)
-                    .at(at)
-                    .show(ui);
+                canvas.at(ui, at, |ui| {
+                    Block::new().id(field).focusable(true).size(20.0).show(ui)
+                });
                 if press {
                     let over = Block::new().auto_id().sense(Sense::CLICK);
-                    over.size(20.0).at(at).show(ui);
+                    canvas.at(ui, at, |ui| over.size(20.0).show(ui));
                 }
             });
         if dialog {

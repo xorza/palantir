@@ -1,6 +1,5 @@
-//! Placing: a [`Layout`], an app's or one of palantir's panels,
-//! sizes a widget from its children and puts them where they go, the latter with the size the
-//! widget got and the content of a viewport beside it at hand.
+//! [`Placing`]: a layout sizes a widget from its children and puts them where they go, the latter
+//! with the size the widget got and the content of a viewport beside it at hand.
 
 mod intrinsic_children;
 mod pass_children;
@@ -17,86 +16,64 @@ use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
 use crate::layout::node_measure::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::panels::child_settings::ChildAt;
-use crate::panels::layout::Layout;
+use crate::panels::layers::Layers;
 use crate::panels::measured_children::{MeasureChild, MeasuredChildren, OfferedChild};
+use crate::panels::own_size::OwnSize;
 use crate::panels::placed_children::{PlacedChildren, PlacedRow};
-use crate::panels::run_layout::{Given, RunLayout};
+use crate::panels::work_pool::WorkPool;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
-use crate::primitives::layout::align::Align;
-use crate::primitives::layout::layout_mode::PlacingId;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
+use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::room::Room;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
-use crate::scene::tree::placings::PlacedLayout;
+use crate::scene::tree::stored_layouts::StoredLayout;
 use glam::{BVec2, Vec2};
 
 /// A panel and the layout that sizes it and puts its children.
-pub(super) struct Placing<L> {
+pub(super) struct Placing<'t> {
     node: NodeId,
-    layout: L,
-    /// The viewport whose content the layout reads.
-    viewport: Option<NodeId>,
-    /// The axes with no give: a scroll's panned axes, where content takes what it measured.
-    rigid: BVec2,
-    /// Where a child stands in its slot on an axis that neither it nor the widget aligns.
-    child_align: Align,
+    run: LayoutRun<'t>,
 }
 
-impl<'t> Placing<PlacedLayout<'t>> {
-    /// `node`, a placed widget, by the layout `id` an app gave it.
-    pub(super) fn placed(tree: &'t Tree, node: NodeId, id: PlacingId) -> Self {
-        Self {
-            node,
-            layout: tree.placings.layout(id),
-            viewport: tree.placings.def(id).viewport,
-            rigid: BVec2::FALSE,
-            child_align: Align::default(),
-        }
-    }
+/// What runs over the children: core's own layers, or a layout of any type.
+enum LayoutRun<'t> {
+    Layers,
+    Stored {
+        layout: StoredLayout<'t>,
+        own: OwnSize<'t>,
+    },
 }
 
-impl<'t, L: Layout<List = ()>> Placing<Given<'t, L>> {
-    /// `node`, one of palantir's panels, by the `layout` of it.
-    pub(super) fn new(node: NodeId, layout: &'t L) -> Self {
-        Self::with_list(node, layout, &())
-    }
-}
-
-impl<'t, L: Layout> Placing<Given<'t, L>> {
-    /// `node`, one of palantir's panels, by the `layout` of it and its `list`.
-    pub(super) fn with_list(node: NodeId, layout: &'t L, list: &'t L::List) -> Self {
-        Self {
-            node,
-            layout: Given { layout, list },
-            viewport: None,
-            rigid: BVec2::FALSE,
-            child_align: Align::default(),
-        }
-    }
-}
-
-impl<L: RunLayout> Placing<L> {
-    /// This panel with no give on the axes `rigid` sets.
-    pub(super) fn rigid_on(self, rigid: BVec2) -> Self {
-        Self { rigid, ..self }
-    }
-
-    /// This panel with its children at `child_align` where nothing else aligns them.
-    pub(super) fn child_align(self, child_align: Align) -> Self {
-        Self {
-            child_align,
-            ..self
-        }
+impl<'t> Placing<'t> {
+    /// `node` by its `layout`; `None` for a leaf, whose children take no part.
+    #[inline]
+    pub(super) fn new(tree: &'t Tree, node: NodeId, layout: NodeLayout) -> Option<Self> {
+        let run = match layout {
+            NodeLayout::Leaf => return None,
+            NodeLayout::Layers => LayoutRun::Layers,
+            NodeLayout::Stored(id) => LayoutRun::Stored {
+                layout: tree.layouts.layout(id),
+                own: OwnSize {
+                    core: &tree.records.layout()[node.idx()],
+                    bounds: tree.bounds(node),
+                },
+            },
+        };
+        Some(Self { node, run })
     }
 
     /// What the layout answers for its children. One it did not measure is measured all the same,
     /// so its row holds this pass's answer.
     #[inline(never)]
-    pub(super) fn measure(self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
+    pub(super) fn measure(&self, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
         let tree = pass.tree();
+        if let LayoutRun::Stored { .. } = self.run {
+            pass.count_measure_call(self.node);
+        }
         let mut offered = pass.placing_mut().open(tree, self.node);
         let mut source = PassChildren {
             pass,
@@ -105,7 +82,7 @@ impl<L: RunLayout> Placing<L> {
             stable_from: Size::ZERO,
         };
         let mut children = measured_children(tree, &mut source, &mut offered, 1);
-        let Measured { size, floor } = self.layout.run_measure(&mut children);
+        let Measured { size, floor } = self.run.measure(&mut children);
         if children.measured_count < children.count() {
             for child in &offered {
                 if child.measured_in == 0 {
@@ -125,7 +102,7 @@ impl<L: RunLayout> Placing<L> {
     /// The content sizes the layout answers, else its own measure: with no room along the axis for
     /// the least, and no bound for the most and on the other axis.
     pub(super) fn intrinsic(
-        self,
+        &self,
         pass: &mut IntrinsicPass<'_>,
         query: IntrinsicQuery,
         content: &mut IntrinsicSizes,
@@ -146,13 +123,13 @@ impl<L: RunLayout> Placing<L> {
             };
             turn += 1;
             let mut children = measured_children(tree, &mut source, &mut offered, turn);
-            let answer = self.layout.run_content_size(&mut children, axis, req);
+            let answer = self.run.content_size(&mut children, axis, req);
             let size = if let Some(size) = answer {
                 size
             } else {
                 turn += 1;
                 let mut children = measured_children(tree, &mut source, &mut offered, turn);
-                let Measured { size, floor } = self.layout.run_measure(&mut children);
+                let Measured { size, floor } = self.run.measure(&mut children);
                 axis.main(match req {
                     LenReq::MinContent => floor,
                     LenReq::MaxContent => size,
@@ -163,9 +140,10 @@ impl<L: RunLayout> Placing<L> {
         pass.placing_mut().close(offered);
     }
 
+    /// Arranges each child where the layout puts it in `inner`, with no give on the `rigid` axes.
     #[inline(never)]
-    pub(super) fn arrange(self, pass: &mut LayoutPass<'_>, inner: Size) {
-        let run = self.place(pass, inner);
+    pub(super) fn arrange(&self, pass: &mut LayoutPass<'_>, inner: Size, rigid: BVec2) {
+        let run = self.place(pass, inner, rigid);
         for row in run.clone() {
             let PlacedRow {
                 child_at: ChildAt { node_idx, .. },
@@ -194,9 +172,16 @@ impl<L: RunLayout> Placing<L> {
     ///
     /// Never inlined, so that a level of nesting costs [`Self::arrange`] none of its stack.
     #[inline(never)]
-    fn place(self, pass: &mut LayoutPass<'_>, inner: Size) -> Range<usize> {
+    fn place(&self, pass: &mut LayoutPass<'_>, inner: Size, rigid: BVec2) -> Range<usize> {
         let tree = pass.tree();
-        let content = self.viewport.map(|viewport| pass.scroll_content(viewport));
+        let content = match &self.run {
+            LayoutRun::Layers => None,
+            LayoutRun::Stored { layout, .. } => {
+                pass.count_place_call(self.node);
+                let viewport = layout.def.viewport;
+                viewport.map(|viewport| pass.scroll_content(viewport))
+            }
+        };
         // A child may be a placed widget too: each run stacks its children over those of the run
         // around it.
         let first = pass.placing().rows.len();
@@ -205,7 +190,7 @@ impl<L: RunLayout> Placing<L> {
                 pass.zero_subtree(child.id, Vec2::ZERO);
                 continue;
             }
-            let measured = pass.placed(child.id).rigid_on(self.rigid).measured;
+            let measured = pass.placed(child.id).rigid_on(rigid).measured;
             let scratch = pass.placing_mut();
             scratch.rows.push(PlacedRow {
                 child_at: tree.child_at(child.id),
@@ -224,12 +209,42 @@ impl<L: RunLayout> Placing<L> {
             content,
             child_rows: &mut rows[first..],
             tables: tree.settings_tables(),
-            child_align: tree.panel(self.node).child_align.or(self.child_align),
-            rigid: self.rigid,
+            child_align: tree.panel(self.node).child_align,
+            rigid,
         };
-        self.layout
-            .run_place(works, kept.of(self.node), &mut children);
+        self.run.place(works, kept.of(self.node), &mut children);
         first..rows.len()
+    }
+}
+
+impl LayoutRun<'_> {
+    #[inline]
+    fn measure(&self, children: &mut MeasuredChildren<'_>) -> Measured {
+        match self {
+            Self::Layers => Layers::measure(children),
+            Self::Stored { layout, own } => layout.measure(*own, children),
+        }
+    }
+
+    #[inline]
+    fn content_size(
+        &self,
+        children: &mut MeasuredChildren<'_>,
+        axis: Axis,
+        req: LenReq,
+    ) -> Option<f32> {
+        match self {
+            Self::Layers => Some(Layers::largest(children, axis, req)),
+            Self::Stored { layout, own } => layout.content_size(*own, children, axis, req),
+        }
+    }
+
+    #[inline]
+    fn place(&self, works: &mut WorkPool, kept: &[u32], children: &mut PlacedChildren<'_>) {
+        match self {
+            Self::Layers => Layers::place(children),
+            Self::Stored { layout, own } => layout.place(*own, works, kept, children),
+        }
     }
 }
 
@@ -249,8 +264,8 @@ fn measured_children<'c>(
     }
 }
 
-/// Panics unless `rect`, not finite or of a size under zero, is one that child `idx` may have: finite,
-/// and no less than the `least` its margin takes back.
+/// Panics unless `rect`, not finite or of a size under zero, is one that child `idx` may have:
+/// finite, and no less than the `least` its margin takes back.
 #[cold]
 #[inline(never)]
 fn check_odd_rect(idx: usize, rect: Rect, least: Size) {
@@ -270,6 +285,3 @@ fn check_odd_rect(idx: usize, rect: Rect, least: Size) {
         least.h,
     );
 }
-
-#[cfg(test)]
-mod tests;

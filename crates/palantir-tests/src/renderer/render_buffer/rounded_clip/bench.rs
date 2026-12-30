@@ -31,7 +31,7 @@ use palantir_render::bench::backends::{Backend, Backends};
 use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
-use palantir_widgets::{Panel, Text};
+use palantir_widgets::{Canvas, CanvasScope, Panel, Text};
 
 const COLS: usize = 8;
 const ROWS: usize = 6;
@@ -179,25 +179,26 @@ impl ClipScene {
             .id_salt("clip-bench")
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id_salt("clip-bench-cards")
                     .size(SizeSpec::FILL)
                     .transform(TranslateScale::from_translation(self.scroll))
-                    .show(ui, |ui| {
+                    .show(ui, |ui, canvas| {
                         for card in 0..CARDS {
-                            self.nest(ui, card, 0);
+                            self.nest(ui, canvas, card, 0);
                         }
                     });
                 if matches!(self.draw, Draw::All) {
-                    Panel::canvas()
+                    Canvas::new()
                         .id_salt("clip-bench-counter")
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui| {
-                            Text::new(fmt!(ui, "Frame {:08}", self.tick))
-                                .id_salt("clip-bench-counter-text")
-                                .at(COUNTER_AT)
-                                .size((120.0, Sizing::HUG))
-                                .show(ui);
+                        .show(ui, |ui, canvas| {
+                            canvas.at(ui, COUNTER_AT, |ui| {
+                                Text::new(fmt!(ui, "Frame {:08}", self.tick))
+                                    .id_salt("clip-bench-counter-text")
+                                    .size((120.0, Sizing::HUG))
+                                    .show(ui)
+                            });
                         });
                 }
             });
@@ -206,7 +207,7 @@ impl ClipScene {
     /// Card `card`'s clip `level` deep, inside the one above it, and what it holds: the clip
     /// below, or at the arm's depth the rows. Each level steps in by [`NEST_STEP`] and loses as
     /// much radius.
-    fn nest(&self, ui: &mut Ui, card: usize, level: usize) {
+    fn nest(&self, ui: &mut Ui, canvas: &mut CanvasScope, card: usize, level: usize) {
         let step = level as f32 * NEST_STEP;
         let at = if level == 0 {
             Vec2::new(
@@ -217,23 +218,24 @@ impl ClipScene {
             Vec2::splat(NEST_STEP)
         };
         let size = CARD - Vec2::splat(2.0 * step);
-        Panel::canvas()
-            .id_salt(("clip-bench-card", card, level))
-            .at(at)
-            .size((size.x, size.y))
-            .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS - step))
-            .clip(self.arm.clip())
-            .show(ui, |ui| {
-                if level + 1 < self.arm.depth() {
-                    self.nest(ui, card, level + 1);
-                } else {
-                    self.rows(ui, size);
-                }
-            });
+        canvas.at(ui, at, |ui| {
+            Canvas::new()
+                .id_salt(("clip-bench-card", card, level))
+                .size((size.x, size.y))
+                .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS - step))
+                .clip(self.arm.clip())
+                .show(ui, |ui, canvas| {
+                    if level + 1 < self.arm.depth() {
+                        self.nest(ui, canvas, card, level + 1);
+                    } else {
+                        self.rows(ui, canvas, size);
+                    }
+                })
+        });
     }
 
     /// The rows of a card's list over a box of `size`, inset by the arm's inset.
-    fn rows(&self, ui: &mut Ui, size: Vec2) {
+    fn rows(&self, ui: &mut Ui, canvas: &mut CanvasScope, size: Vec2) {
         let inset = self.arm.inset();
         let list = Rect::new(inset, inset, size.x - 2.0 * inset, size.y - 2.0 * inset);
         let row_h = list.size.h / LIST_ROWS as f32;
@@ -272,11 +274,12 @@ impl ClipScene {
                 );
             }
             if self.draw.includes(BatchKind::Text) {
-                Text::new(label)
-                    .id_salt(("clip-bench-label", r))
-                    .at(row.min)
-                    .size((row.size.w - row_h, Sizing::HUG))
-                    .show(ui);
+                canvas.at(ui, row.min, |ui| {
+                    Text::new(label)
+                        .id_salt(("clip-bench-label", r))
+                        .size((row.size.w - row_h, Sizing::HUG))
+                        .show(ui)
+                });
             }
         }
     }

@@ -16,7 +16,7 @@ use palantir_render::internals::{
 };
 use palantir_render::parts::OwnedTarget;
 use palantir_render::{Gpu, TargetFormat};
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 const BLUE: EffectName<()> = EffectName::named("blue").expect("the name fits");
 const RED: EffectName<()> = EffectName::named("red").expect("the name fits");
@@ -164,12 +164,12 @@ fn a_want_builds_the_clipped_half_too() {
     host.frame(
         target.as_target(),
         &mut recorded_app(|ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("rounded")
                 .size(8.0)
                 .chrome(Chrome::rounded(RgbaF32::WHITE, 3.0))
                 .clip(ClipMode::Rounded)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
                 });
         }),

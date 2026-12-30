@@ -2,8 +2,8 @@
 
 use glam::{UVec2, Vec2};
 
+use crate::axis;
 use crate::internals::given::Given;
-use crate::widgets::axis;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::edit::Edit::{Changed, Committed};
@@ -577,9 +577,9 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
 /// under the caller's choice, so `authored()` reads only what the caller set.
 #[test]
 fn a_new_splitter_has_no_authored_size_or_clip() {
-    let splitter = Splitter::row(SplitSize::HALF);
-    assert_eq!(splitter.widget.authored().size(), None);
-    assert_eq!(splitter.widget.authored().clip(), None);
+    let mut splitter = Splitter::row(SplitSize::HALF);
+    assert_eq!(splitter.configure().authored().size(), None);
+    assert_eq!(splitter.configure().authored().clip(), None);
 }
 
 /// A row splitter `width` px wide, 100 tall, its panes floored at 50, split as `size`; the

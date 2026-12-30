@@ -1,11 +1,12 @@
 //! The chip row on its own: geometry, selection cap, close button, overflow, keyboard travel and
 //! drag sensing.
 
+use crate::layouts::stack::Stack;
 use std::rc::Rc;
 
 use glam::Vec2;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::popup::menu_landing::MenuLanding;
@@ -19,13 +20,13 @@ use crate::widgets::tabs::tab_move::TabMove;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use palantir_core::widget::domain::EPS;
 use palantir_core::widget::{
-    ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
+    ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
     Align, Chrome, ClipMode, CloseShown, Configure, Engagement, Key, KeyFilter, KeyPress, Layer,
-    LineCap, MenuTheme, PointerButton, Recording, Rect, Response, RgbaF32, Sense, Shape, Shortcut,
-    ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TabsTheme, TextStyle, VAlign, WidgetId,
-    Window,
+    Layers, LineCap, MenuTheme, PointerButton, Recording, Rect, Response, RgbaF32, Sense, Shape,
+    Shortcut, ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TabsTheme, TextStyle, VAlign,
+    WidgetId, Window,
 };
 
 /// What a strip does with more chips than fit.
@@ -96,7 +97,7 @@ impl<'a> TabStrip<'a> {
         Self {
             // Focusable so a press lands the keyboard here; the scope takes only what `Travels`
             // acts on, so bare Tab reaches the app's traversal.
-            widget: Widget::vstack()
+            widget: Widget::new()
                 .focusable(true)
                 .input_scope(KeyFilter::CARET | KeyFilter::CYCLE),
             items,
@@ -299,13 +300,12 @@ impl<'a> TabStrip<'a> {
             },
             drag,
         };
-        widget.record(ui, Some(&strip_chrome), |ui| {
-            let row = Widget::hstack()
+        widget.record(ui, Some(&strip_chrome), Stack::col(), |ui| {
+            let row = Widget::new()
                 .id(id.with("row"))
                 .size(SizeSpec::FILL_W)
-                .gap(t.gap)
                 .child_align(VAlign::Bottom);
-            row.record(ui, None, |ui| {
+            row.record(ui, None, Stack::row().gap(t.gap), |ui| {
                 Scroll::horizontal()
                     .id(Self::band_id(id))
                     .revealing(reveal)
@@ -324,10 +324,10 @@ impl<'a> TabStrip<'a> {
                 }
             });
             if rule_thickness > 0.0 {
-                let rule_leaf = Widget::leaf()
+                let rule_leaf = Widget::new()
                     .id(id.with("rule"))
                     .size((Sizing::FILL, rule_thickness));
-                rule_leaf.record(ui, Some(&rule), |_| {});
+                rule_leaf.record(ui, Some(&rule), Leaf, |_| {});
             }
             if let Some(slot) = caret {
                 pass.caret(ui.recorder(), slot);
@@ -565,7 +565,7 @@ impl StripPass<'_> {
 
     /// A small glyph button wearing [`TabsTheme::close`], from its last frame's state.
     fn glyph_button(&self, ui: &mut Recorder, id: WidgetId) -> GlyphButton {
-        let response = Widget::leaf().id(id).response(ui);
+        let response = Widget::new().id(id).response(ui);
         let look = self.theme.close.pick(&response, Engagement::Pressed);
         GlyphButton {
             chrome: look.chrome.clone(),
@@ -597,7 +597,7 @@ impl StripPass<'_> {
             Sense::CLICK
         };
         let cap = if selected { t.cap_thickness } else { 0.0 };
-        let mut widget = Widget::vstack()
+        let mut widget = Widget::new()
             .id(chip_id)
             .size(SizeSpec::HUG)
             .min_size(Size::new(t.min_width, 0.0))
@@ -643,30 +643,29 @@ impl StripPass<'_> {
 
         // Every chip is at least as tall as a close button, closable or not, so the strip keeps
         // its height as a closable tab comes and goes beside a pinned one.
-        let inner = Widget::hstack()
+        let inner = Widget::new()
             .id(chip_id.with("content"))
             .size(SizeSpec::HUG)
             .min_size(Size::new(0.0, t.close_size + padding.sums().h))
             .padding(padding)
-            .gap(t.label_gap)
             .child_align(VAlign::Center);
-        widget.record(ui, Some(&chip_chrome), |ui| {
+        widget.record(ui, Some(&chip_chrome), Stack::col(), |ui| {
             if selected {
-                Widget::leaf()
+                Widget::new()
                     .id(chip_id.with("cap"))
                     .size((Sizing::FILL, cap))
-                    .record(ui, Some(&Chrome::new(self.cap)), |_| {});
+                    .record(ui, Some(&Chrome::new(self.cap)), Leaf, |_| {});
             }
-            inner.record(ui, None, |ui| {
+            inner.record(ui, None, Stack::row().gap(t.label_gap), |ui| {
                 content(ui, &chip);
                 if let Some(close) = &close {
-                    let button = Widget::zstack()
+                    let button = Widget::new()
                         .id(close_id)
                         .size(t.close_size)
                         .sense(Sense::CLICK)
                         .align(VAlign::Center)
                         .child_align(Align::CENTER);
-                    button.record(ui, Some(&close.chrome), |ui| {
+                    button.record(ui, Some(&close.chrome), Layers, |ui| {
                         close.cross(
                             ui.recorder(),
                             t.close_size,
@@ -676,10 +675,10 @@ impl StripPass<'_> {
                     });
                 }
                 if close_slot {
-                    Widget::leaf()
+                    Widget::new()
                         .id(close_id.with("slot"))
                         .size(t.close_size)
-                        .record(ui, None, |_| {});
+                        .record(ui, None, Leaf, |_| {});
                 }
             });
         });
@@ -728,10 +727,10 @@ impl StripPass<'_> {
             .at(mark.min)
             .max_size(mark.size)
             .show(|ui| {
-                Widget::leaf()
+                Widget::new()
                     .id(strip.with("caret"))
                     .size(SizeSpec::FILL)
-                    .record(ui, Some(&fill), |_| {});
+                    .record(ui, Some(&fill), Leaf, |_| {});
             });
     }
 
@@ -745,14 +744,14 @@ impl StripPass<'_> {
         let chevron = self.glyph_button(ui, button_id);
         let t = self.theme;
         let [_, _, band_r, band_b] = t.strip_padding.to_array();
-        let button = Widget::zstack()
+        let button = Widget::new()
             .id(button_id)
             .size(t.close_size)
             .margin(Spacing::new(0.0, 0.0, band_r, band_b))
             .sense(Sense::CLICK)
             .align(VAlign::Bottom)
             .child_align(Align::CENTER);
-        button.record(ui, Some(&chevron.chrome), |ui| {
+        button.record(ui, Some(&chevron.chrome), Layers, |ui| {
             chevron.ellipsis(ui, t.close_size, t.close_glyph_span, t.close_glyph_width);
         });
         // A menu button: the chevron's click toggles a menu below it, which marks the selected

@@ -5,7 +5,7 @@ use std::array;
 use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
-    Click, Configure, CursorIcon, LineJoin, Mesh, Panel, PointerButton, Rect, RgbaF32, Sense,
+    Canvas, Click, Configure, CursorIcon, LineJoin, Mesh, PointerButton, Rect, RgbaF32, Sense,
     Shape, Size, SizeSpec, Stroke, WidgetId,
 };
 
@@ -91,11 +91,11 @@ impl ToneView {
     pub(super) fn curve(&self, ui: &mut Ui, k: Kit, curve: &Curve, channel: Channel) {
         let size = ui.tracked_size(curve_id());
         let pressed = ui.response_for(curve_id()).is_pressed();
-        let shown = Panel::canvas()
+        let shown = Canvas::new()
             .id(curve_id())
             .size(SizeSpec::FILL)
             .sense(Sense::DRAG)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 let Some(size) = size else { return };
                 let plane = Plane { size };
                 let fine = Stroke::new(k.t.hairline, 1.0);
@@ -150,11 +150,11 @@ impl ToneView {
 /// The three channels' counts over each other, dark at the left.
 pub(super) fn histogram(ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
     let size = ui.tracked_size(histogram_id());
-    Panel::canvas()
+    Canvas::new()
         .id(histogram_id())
         .size(SizeSpec::FILL)
         .margin(M.space.md)
-        .show(ui, |ui| {
+        .show(ui, |ui, _| {
             let Some(size) = size else { return };
             // The two ends hold what a print cuts off, which would flatten all the rest.
             let most = tones

@@ -2,7 +2,7 @@
 
 use palantir::{
     Axis, Checkbox, ComboBox, Configure, Expander, Key, Panel, RadioGroup, RadioLook, RadioOptions,
-    Shortcut, SizeSpec, Sizing, Switch, Text, TextEdit, fmt,
+    Shortcut, SizeSpec, Sizing, Stack, Switch, Text, TextEdit, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -89,7 +89,7 @@ impl Demo for Choices {
                 api!(Switch::new),
                 api!(Checkbox::new),
                 api!(Expander::keep_body),
-                api!(Panel::disabled),
+                api!(Panel::<Stack>::disabled),
             ],
         }),
         label: "Choices",

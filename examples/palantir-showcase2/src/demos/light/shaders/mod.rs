@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use palantir::{
-    Align, Assets, BackdropEffect, BackdropReach, Button, Chrome, ColorEffect, Configure,
+    Align, Assets, BackdropEffect, BackdropReach, Button, Canvas, Chrome, ColorEffect, Configure,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
     Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
@@ -271,7 +271,7 @@ fn stones(ui: &mut Ui) {
     ];
     let id = WidgetId::from_hash("showcase::shaders::floor");
     let size = ui.tracked_size(id).unwrap_or_default();
-    Panel::canvas().id(id).size(SizeSpec::FILL).show(ui, |ui| {
+    Canvas::new().id(id).size(SizeSpec::FILL).show(ui, |ui, _| {
         let mut y = GAP;
         let mut row = 0;
         while y < size.h {

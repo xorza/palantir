@@ -7,16 +7,15 @@
 
 pub(crate) mod backdrop_entry;
 pub(crate) mod extras_idx;
-mod grid_def;
 pub(crate) mod iter;
 pub(crate) mod node_id;
 pub(crate) mod node_record;
 pub(crate) mod paint_animations;
-pub(crate) mod placings;
 pub(crate) mod recording_scratch;
 mod rollup_inputs;
 mod rollup_pass;
 pub(crate) mod root_slot;
+pub(crate) mod stored_layouts;
 mod subtree_end;
 mod subtree_rollups;
 mod tree_fingerprint;
@@ -26,6 +25,7 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
+use crate::panels::child_data::ChildData;
 use crate::panels::child_settings::{ChildAt, SettingsTables};
 use crate::panels::layout::Layout;
 use crate::primitives::geometry::corners::Corners;
@@ -33,8 +33,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
-use crate::primitives::layout::track::Track;
+use crate::primitives::layout::node_layout::{LayoutId, NodeLayout};
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
@@ -43,18 +42,17 @@ use crate::scene::node::node_cols::NodeCols;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::backdrop_entry::BackdropEntry;
 use crate::scene::tree::extras_idx::ExtrasIdx;
-use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::iter::{Child, ChildIter, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::{NodeRecord, NodeRecords};
 use crate::scene::tree::paint_animations::PaintAnimations;
-use crate::scene::tree::placings::{EntryOf, PlacingViewport, Placings};
 use crate::scene::tree::recording_scratch::{OpenFrame, RecordingScratch};
 #[cfg(debug_assertions)]
 use crate::scene::tree::rollup_inputs::RollupCheck;
 use crate::scene::tree::rollup_inputs::{RecordedCols, RollupChange, RollupInputs};
 use crate::scene::tree::rollup_pass::RollupPass;
 use crate::scene::tree::root_slot::RootSlot;
+use crate::scene::tree::stored_layouts::{EntryOf, StoredLayouts, ViewportAt};
 use crate::scene::tree::subtree_end::SubtreeEnd;
 use crate::scene::tree::subtree_rollups::SubtreeRollups;
 use crate::scene::tree::tree_fingerprint::TreeFingerprint;
@@ -80,10 +78,10 @@ pub struct Tree {
 
     pub shapes: Shapes,
 
-    pub(crate) grid_tracks: Vec<Track>,
-    pub(crate) grid_defs: Vec<GridDef>,
-    /// Side table for [`LayoutMode::Placed`].
-    pub(crate) placings: Placings,
+    /// Side table for [`NodeLayout::Stored`].
+    pub(crate) layouts: StoredLayouts,
+    /// Side table for [`BoundsExtras::child_data`].
+    pub(crate) child_data: ChildData,
 
     pub roots: Vec<RootSlot>,
 
@@ -159,9 +157,8 @@ impl Tree {
                     records: shape_records,
                     hashes: shape_hashes,
                 },
-            grid_tracks,
-            grid_defs,
-            placings,
+            layouts,
+            child_data,
             roots,
             paint_animations,
             backdrops,
@@ -178,11 +175,11 @@ impl Tree {
             panel_table,
             chrome_table,
             shape_hashes,
-            grid_tracks,
-            grid_defs,
-            placing_defs: &mut placings.defs,
+            layout_defs: &mut layouts.defs,
+            child_data: &mut child_data.rows,
         });
-        placings.clear_layouts();
+        layouts.clear_layouts();
+        child_data.clear_values();
         *focus_ring = LoweredRing::NONE;
         shape_records.clear();
         paint_animations.clear();
@@ -258,9 +255,8 @@ impl Tree {
             bounds_table: &self.bounds_table,
             panel_table: &self.panel_table,
             chrome_table: &self.chrome_table,
-            grid_tracks: &self.grid_tracks,
-            grid_defs: &self.grid_defs,
-            placing_defs: &self.placings.defs,
+            layout_defs: &self.layouts.defs,
+            child_data: &self.child_data.rows,
             node,
             subtree,
             layout_subtree,
@@ -290,27 +286,13 @@ impl Tree {
         }
     }
 
-    pub(crate) fn push_placing<L: Layout>(
+    pub(crate) fn push_layout<L: Layout>(
         &mut self,
-        viewport: Option<PlacingViewport>,
+        viewport: Option<ViewportAt>,
         layout: L,
         list: impl IntoIterator<Item = EntryOf<L>>,
-    ) -> PlacingId {
-        self.placings.push(viewport, layout, list)
-    }
-
-    pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
-        let id = GridDefId::from_idx(self.grid_defs.len());
-        self.grid_tracks.reserve(rows.len() + cols.len());
-        let row_start = self.grid_tracks.len();
-        self.grid_tracks.extend_from_slice(rows);
-        let col_start = self.grid_tracks.len();
-        self.grid_tracks.extend_from_slice(cols);
-        self.grid_defs.push(GridDef {
-            rows: Span::try_from(row_start..col_start).unwrap(),
-            cols: Span::try_from(col_start..self.grid_tracks.len()).unwrap(),
-        });
-        id
+    ) -> LayoutId {
+        self.layouts.push(viewport, layout, list)
     }
 
     /// Push a node's columns under the open node (or as a new root if none is open) and make it
@@ -357,20 +339,13 @@ impl Tree {
         {
             cols.attrs.set_clip(ClipMode::Rect);
         }
-        // Decoded once; `meta` is immutable past `cols` except `padding`.
-        let mode = LayoutMode::from(cols.layout.meta);
-        match mode {
-            LayoutMode::Grid(id) => debug_assert!(
-                id.idx() < self.grid_defs.len(),
-                "LayoutMode::Grid id {id:?} references no grid_def — only Grid::show should push grid nodes",
-            ),
-            LayoutMode::Placed(id) => self
-                .placings
+        if let NodeLayout::Stored(id) = cols.layout.meta.layout() {
+            self.layouts
                 .def(id)
-                .check_parent(parent_frame.map(|f| f.node)),
-            _ => {}
+                .check_parent(parent_frame.map(|f| f.node));
         }
 
+        cols.bounds.child_data = parent_frame.and_then(|parent| parent.child_data);
         let mut node_extras = ExtrasIdx::default();
         if !cols.bounds.is_default() {
             node_extras.bounds = Some(NonMaxU32::from_idx(self.bounds_table.len()));
@@ -417,6 +392,7 @@ impl Tree {
             node: new_id,
             inherited,
             paint_rows: u32::from(node_extras.chrome.is_some()),
+            child_data: None,
         });
         new_id
     }
@@ -442,8 +418,6 @@ impl Tree {
             "paint-row count drifted from the cascade's row stream at node {i}",
         );
 
-        // `subtree_end[i]` already says whether the subtree contains a Grid: self-Grid stamped at
-        // open, descendants merged up at close.
         let child_end = self.records.subtree_end()[i];
 
         if let Some(parent) = scratch.open_frames.last().map(|f| f.node) {
@@ -522,6 +496,7 @@ impl Tree {
         SettingsTables {
             layouts: self.records.layout(),
             bounds: &self.bounds_table,
+            child_data: &self.child_data,
         }
     }
 

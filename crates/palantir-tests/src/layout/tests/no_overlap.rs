@@ -1,12 +1,12 @@
 //! Showcase regressions where two Grid cells (or back-to-back grids in a vstack) painted over each other, pinned by arranged-rect order and `DrawText` x positions.
 
 use glam::UVec2;
-use palantir_core::suite_internals::{GridTracks, LayoutRig, NodeRecorder, TextRun};
+use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Size, SizeSpec, Sizing, TextWrap, Track, WidgetId};
+use palantir_core::{Configure, Size, SizeSpec, Sizing, TextWrap, WidgetId};
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
-use palantir_widgets::{Grid, Panel, Text};
+use palantir_widgets::{Grid, GridCell, GridLayout, Panel, Stack, Text, Track};
 
 const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
     Pack my box with five dozen liquor jugs. \
@@ -15,13 +15,10 @@ const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
 /// A titled Fill section under the id `id`, inset 9 on each side as a padded, bordered chrome
 /// section is.
 fn section(rec: &mut NodeRecorder<'_>, id: &str, body: impl FnOnce(&mut NodeRecorder<'_>)) {
-    let section = Widget::vstack()
-        .size(SizeSpec::FILL_W)
-        .gap(6.0)
-        .padding(9.0);
-    rec.node(id, section, |rec| {
+    let section = Widget::new().size(SizeSpec::FILL_W).padding(9.0);
+    rec.node(id, section, Stack::col().gap(6.0), |rec| {
         let title = TextRun::new("title", 12.0, TextWrap::SingleLine);
-        rec.text_leaf(&format!("{id}-title"), Widget::leaf(), title);
+        rec.text_leaf(&format!("{id}-title"), Widget::new(), title);
         body(rec);
     });
 }
@@ -47,22 +44,35 @@ fn grid_columns_with_wrapping_text_do_not_overlap() {
     for (label_id, grid_main, cols, gaps) in cases {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(800.0, 600.0), |rec| {
-            rec.node("column", Widget::vstack().size(SizeSpec::FILL), |rec| {
-                let mut grid = Widget::grid().line_gap(gaps.0).gap(gaps.1);
-                if let Some(s) = *grid_main {
-                    grid = grid.size((s, Sizing::HUG));
-                }
-                let tracks = GridTracks {
-                    rows: &[Track::HUG],
-                    cols,
-                };
-                rec.grid("grid", grid, tracks, |rec| {
-                    let left = TextRun::new(PARAGRAPH, 14.0, TextWrap::WrapWithOverflow);
-                    rec.text_leaf("left", Widget::leaf().grid_cell((0, 0)), left);
-                    let right = TextRun::new("right column", 14.0, TextWrap::SingleLine);
-                    rec.text_leaf("right", Widget::leaf().grid_cell((0, 1)), right);
-                });
-            });
+            rec.node(
+                "column",
+                Widget::new().size(SizeSpec::FILL),
+                Stack::col(),
+                |rec| {
+                    let mut grid = Widget::new();
+                    if let Some(s) = *grid_main {
+                        grid = grid.size((s, Sizing::HUG));
+                    }
+                    rec.node(
+                        "grid",
+                        grid,
+                        GridLayout::new()
+                            .line_gap(gaps.0)
+                            .gap(gaps.1)
+                            .tracks(&[Track::HUG], cols),
+                        |rec| {
+                            let left = TextRun::new(PARAGRAPH, 14.0, TextWrap::WrapWithOverflow);
+                            rec.with_child_data(GridCell::at(0, 0), |rec| {
+                                rec.text_leaf("left", Widget::new(), left);
+                            });
+                            let right = TextRun::new("right column", 14.0, TextWrap::SingleLine);
+                            rec.with_child_data(GridCell::at(0, 1), |rec| {
+                                rec.text_leaf("right", Widget::new(), right);
+                            });
+                        },
+                    );
+                },
+            );
         });
 
         // Mono at 14 px is 7 px a char: "right column" is 12 × 7 = 84.
@@ -83,40 +93,52 @@ fn grid_columns_with_wrapping_text_do_not_overlap() {
 fn text_layouts_two_sections_back_to_back_no_overlap() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1500.0, 900.0), |rec| {
-        let col = Widget::vstack().gap(16.0).size(SizeSpec::FILL);
-        rec.node("column", col, |rec| {
+        let col = Widget::new().size(SizeSpec::FILL);
+        rec.node("column", col, Stack::col().gap(16.0), |rec| {
             section(rec, "two-hug-columns", |rec| {
-                let tracks = GridTracks {
-                    rows: &[Track::HUG],
-                    cols: &[Track::HUG, Track::HUG],
-                };
-                rec.grid("two-hug-inner", Widget::grid().gap(16.0), tracks, |rec| {
-                    let left = TextRun::new(PARAGRAPH, 14.0, TextWrap::WrapWithOverflow);
-                    rec.text_leaf("hug-left", Widget::leaf().grid_cell((0, 0)), left);
-                    let right = TextRun::new("right column", 14.0, TextWrap::SingleLine);
-                    rec.text_leaf("hug-right", Widget::leaf().grid_cell((0, 1)), right);
-                });
+                rec.node(
+                    "two-hug-inner",
+                    Widget::new(),
+                    GridLayout::new()
+                        .gap(16.0)
+                        .tracks(&[Track::HUG], &[Track::HUG, Track::HUG]),
+                    |rec| {
+                        let left = TextRun::new(PARAGRAPH, 14.0, TextWrap::WrapWithOverflow);
+                        rec.with_child_data(GridCell::at(0, 0), |rec| {
+                            rec.text_leaf("hug-left", Widget::new(), left);
+                        });
+                        let right = TextRun::new("right column", 14.0, TextWrap::SingleLine);
+                        rec.with_child_data(GridCell::at(0, 1), |rec| {
+                            rec.text_leaf("hug-right", Widget::new(), right);
+                        });
+                    },
+                );
             });
 
             section(rec, "property-grid", |rec| {
-                let tracks = GridTracks {
-                    rows: &[Track::HUG; 3],
-                    cols: &[Track::HUG, Track::FILL],
-                };
-                let grid = Widget::grid()
-                    .size(SizeSpec::FILL_W)
-                    .line_gap(6.0)
-                    .gap(16.0);
-                rec.grid("property-grid-inner", grid, tracks, |rec| {
-                    let label = TextRun::new("Title:", 14.0, TextWrap::SingleLine);
-                    rec.text_leaf("prop-label", Widget::leaf().grid_cell((0, 0)), label);
-                    let value = TextRun::new(
-                        "Lorem Ipsum is simply dummy text of the printing industry.",
-                        14.0,
-                        TextWrap::WrapWithOverflow,
-                    );
-                    rec.text_leaf("prop-value", Widget::leaf().grid_cell((0, 1)), value);
-                });
+                let grid = Widget::new().size(SizeSpec::FILL_W);
+                rec.node(
+                    "property-grid-inner",
+                    grid,
+                    GridLayout::new()
+                        .line_gap(6.0)
+                        .gap(16.0)
+                        .tracks(&[Track::HUG; 3], &[Track::HUG, Track::FILL]),
+                    |rec| {
+                        let label = TextRun::new("Title:", 14.0, TextWrap::SingleLine);
+                        rec.with_child_data(GridCell::at(0, 0), |rec| {
+                            rec.text_leaf("prop-label", Widget::new(), label);
+                        });
+                        let value = TextRun::new(
+                            "Lorem Ipsum is simply dummy text of the printing industry.",
+                            14.0,
+                            TextWrap::WrapWithOverflow,
+                        );
+                        rec.with_child_data(GridCell::at(0, 1), |rec| {
+                            rec.text_leaf("prop-value", Widget::new(), value);
+                        });
+                    },
+                );
             });
         });
     });
@@ -158,23 +180,20 @@ fn property_grid_emits_distinct_drawtext_x_positions() {
                     .rows(&[Track::HUG, Track::HUG, Track::HUG])
                     .line_gap(6.0)
                     .gap(16.0)
-                    .show(ui, |ui| {
-                        Text::new("Title:")
-                            .auto_id()
-                            .font_size(14.0)
-                            .grid_cell((0, 0))
-                            .show(ui);
-                        Text::new("Lorem Ipsum is simply dummy text of the printing industry.")
-                            .auto_id()
-                            .font_size(14.0)
-                            .text_wrap(TextWrap::WrapWithOverflow)
-                            .grid_cell((0, 1))
-                            .show(ui);
-                        Text::new("Description:")
-                            .auto_id()
-                            .font_size(14.0)
-                            .grid_cell((1, 0))
-                            .show(ui);
+                    .show(ui, |ui, grid| {
+                        grid.cell(ui, (0, 0), |ui| {
+                            Text::new("Title:").auto_id().font_size(14.0).show(ui)
+                        });
+                        grid.cell(ui, (0, 1), |ui| {
+                            Text::new("Lorem Ipsum is simply dummy text of the printing industry.")
+                                .auto_id()
+                                .font_size(14.0)
+                                .text_wrap(TextWrap::WrapWithOverflow)
+                                .show(ui)
+                        });
+                        grid.cell(ui, (1, 0), |ui| {
+                            Text::new("Description:").auto_id().font_size(14.0).show(ui)
+                        });
                     });
             });
     });

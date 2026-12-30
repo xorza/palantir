@@ -8,7 +8,7 @@ use palantir_core::{
     Chrome, Configure, GlyphFont, Layer, Rect, RgbaF32, Shape, Visibility, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 #[test]
 fn subtree_hash_stable_across_frames() {
@@ -101,20 +101,23 @@ fn changed_values_roll_up_as_a_fresh_tree() {
             (dark, dark, RgbaF32::BLACK),
         ] {
             let record = |ui: &mut Ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id_salt("root")
                     .visibility(visibility)
                     .size(200.0)
-                    .show(ui, |ui| {
-                        Panel::canvas().id_salt("inner").size(100.0).show(ui, |ui| {
-                            Block::new()
-                                .id_salt("first")
-                                .size(20.0)
-                                .chrome(Chrome::new(chrome))
-                                .show(ui);
-                            first.record(ui);
-                            Block::new().id_salt("last").size(20.0).show(ui);
-                        });
+                    .show(ui, |ui, _| {
+                        Canvas::new()
+                            .id_salt("inner")
+                            .size(100.0)
+                            .show(ui, |ui, _| {
+                                Block::new()
+                                    .id_salt("first")
+                                    .size(20.0)
+                                    .chrome(Chrome::new(chrome))
+                                    .show(ui);
+                                first.record(ui);
+                                Block::new().id_salt("last").size(20.0).show(ui);
+                            });
                         last.record(ui);
                     });
             };
@@ -219,14 +222,14 @@ fn self_transform_change_flips_node_hash() {
 }
 
 /// A Tab key moves no rect: a node that gains one keeps the layout half, its bounds row or none,
-/// and moves the cascade-static hash, which the Tab order is built from. A position moves both.
+/// and moves the cascade-static hash, which the Tab order is built from. A least size moves both.
 #[test]
 fn a_tab_key_leaves_the_layout_half() {
     let build = |x: f32, tab_idx: i16| {
         support::record(|ui| {
             Block::new()
                 .id(WidgetId::from_hash("root"))
-                .at((x, 0.0))
+                .min_size((x, 0.0))
                 .tab_idx(tab_idx)
                 .show(ui)
                 .node(ui)
@@ -240,12 +243,11 @@ fn a_tab_key_leaves_the_layout_half() {
     assert_ne!(build(0.0, 0).layout_subtree, build(5.0, 0).layout_subtree);
 }
 
-/// `LayoutMode::Grid(idx)` carries a frame-local arena slot; the node hash must depend only on def
-/// contents (rolled in at `NodeExit`), so the same grid in different positions hashes alike.
+/// A stored layout is known by a slot of its frame; the node hash must depend only on its
+/// contents, so the same grid in different positions hashes alike.
 #[test]
 fn grid_per_node_hash_independent_of_arena_slot() {
-    use palantir_core::Track;
-    use palantir_widgets::Grid;
+    use palantir_widgets::{Grid, Track};
 
     let cols = [Track::FILL, Track::FILL];
     let rows = [Track::FILL];
@@ -261,7 +263,7 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                         .id(WidgetId::from_hash("target"))
                         .cols(&cols)
                         .rows(&rows)
-                        .show(ui, |_| {})
+                        .show(ui, |_, _| {})
                         .response
                         .node(ui),
                 );
@@ -269,7 +271,7 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                     .id(WidgetId::from_hash("other"))
                     .cols(&cols)
                     .rows(&rows)
-                    .show(ui, |_| {});
+                    .show(ui, |_, _| {});
             });
     });
     let mut ui2 = Harness::mono(SURFACE);
@@ -282,13 +284,13 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                     .id(WidgetId::from_hash("other"))
                     .cols(&cols)
                     .rows(&rows)
-                    .show(ui, |_| {});
+                    .show(ui, |_, _| {});
                 g2 = Some(
                     Grid::new()
                         .id(WidgetId::from_hash("target"))
                         .cols(&cols)
                         .rows(&rows)
-                        .show(ui, |_| {})
+                        .show(ui, |_, _| {})
                         .response
                         .node(ui),
                 );

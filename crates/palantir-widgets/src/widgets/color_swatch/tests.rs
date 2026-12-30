@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
+use crate::widgets::canvas::Canvas;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::panel::Panel;
 use palantir_core::internals::{BoxOutline, ClosedGeometry, Ui};
@@ -74,7 +75,7 @@ fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
     ] {
         let mut h = Harness::mono(UVec2::new(100, 100));
         h.frame(|ui| {
-            Panel::canvas().auto_id().show(ui, |ui| {
+            Canvas::new().auto_id().show(ui, |ui, _| {
                 ColorSwatch::new(color).id(id).style(style).show(ui);
             });
         });

@@ -229,7 +229,7 @@ fn each_validating_kind_takes_its_domain_and_refuses_the_rest() {
     const IN_CONST: f32 = domain::length(2.0);
     assert_eq!(IN_CONST, 2.0);
 
-    let rows: [(Kind, &[f32], &[f32]); 8] = [
+    let rows: [(Kind, &[f32], &[f32]); 7] = [
         (
             (domain::OFFSET_RULE, domain::is_offset, domain::offset),
             &[-1e30, -1.0, 0.0, 1e30],
@@ -265,15 +265,6 @@ fn each_validating_kind_takes_its_domain_and_refuses_the_rest() {
             &[-1.0, f32::NAN, f32::NEG_INFINITY],
         ),
         (
-            (
-                domain::LENGTH_LANE_RULE,
-                domain::is_length_lane,
-                domain::length_lane,
-            ),
-            &[0.0, 1.0, 65504.0, 65519.99],
-            &[65520.0, -1.0, f32::NAN, f32::INFINITY],
-        ),
-        (
             (domain::LANE_RULE, domain::is_lane, domain::lane),
             &[-65519.99, -1.0, 0.0, 65504.0],
             &[
@@ -304,6 +295,13 @@ fn each_validating_kind_takes_its_domain_and_refuses_the_rest() {
             assert!(!is_kind(v), "{rule}: refuses {v}");
             panic_probe::assert_panics_with(rule, || kind(v));
         }
+    }
+    // A type of several length lanes checks them together, so the kind is a predicate alone.
+    for v in [0.0, 1.0, 65504.0, 65519.99] {
+        assert!(domain::is_length_lane(v), "takes {v}");
+    }
+    for v in [65520.0, -1.0, f32::NAN, f32::INFINITY] {
+        assert!(!domain::is_length_lane(v), "refuses {v}");
     }
     // A lens raises its index to 1 rather than refusing it, so the kind is a predicate alone.
     for n in [1.0, 1.5, 4.0, f32::MAX] {

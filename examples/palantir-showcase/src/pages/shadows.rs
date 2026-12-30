@@ -3,7 +3,7 @@
 //! black-on-dark shadows don't read.
 
 use palantir::glam::Vec2;
-use palantir::{Block, Chrome, Configure, Corners, Panel, Rect, RgbaF32, Shadow, Shape, SizeSpec};
+use palantir::{Block, Canvas, Chrome, Configure, Corners, Rect, RgbaF32, Shadow, Shape, SizeSpec};
 
 use crate::action::{Action, Ui};
 use crate::app_state::AppState;
@@ -204,12 +204,12 @@ fn stacked(ui: &mut Ui) {
 /// The card via `Chrome`: drop shadow emitted before the chrome rect, inset after. Placed on
 /// [`CARD`] exactly, so it lines up with its shape twin.
 fn chrome_card(ui: &mut Ui, chrome: Chrome) {
-    Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
-        Block::new()
-            .at((CARD.min.x - CELL_PADDING, CARD.min.y - CELL_PADDING))
-            .size(CARD.size)
-            .chrome(chrome)
-            .show(ui);
+    Canvas::new().size(SizeSpec::FILL).show(ui, |ui, canvas| {
+        canvas.at(
+            ui,
+            (CARD.min.x - CELL_PADDING, CARD.min.y - CELL_PADDING),
+            |ui| Block::new().size(CARD.size).chrome(chrome).show(ui),
+        );
     });
 }
 

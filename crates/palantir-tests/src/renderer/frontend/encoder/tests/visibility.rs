@@ -7,7 +7,7 @@ use palantir_core::{
     Chrome, ClipMode, Configure, RgbaF32, Sense, TranslateScale, Ui, Visibility, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 #[test]
 fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
@@ -26,16 +26,15 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
     ];
     let build = |ui: &mut Ui<&'static str>| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("mid"))
                 .size(200.0)
                 .clip(ClipMode::Rect)
                 .transform(transform)
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     for (name, x, color, disabled, hidden) in widgets {
                         let block = Block::new()
                             .id(WidgetId::from_hash(name))
-                            .at((x, 0.0))
                             .size(30.0)
                             .chrome(Chrome::new(color))
                             .sense(Sense::CLICK)
@@ -45,7 +44,9 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
                         } else {
                             block
                         };
-                        block.show(ui).on_click(ui, move |_| name);
+                        canvas.at(ui, (x, 0.0), |ui| {
+                            block.show(ui).on_click(ui, move |_| name)
+                        });
                     }
                 });
         });

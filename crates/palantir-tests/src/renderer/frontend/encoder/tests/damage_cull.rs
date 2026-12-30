@@ -13,7 +13,7 @@ use palantir_core::{
 };
 use palantir_host::Harness;
 use palantir_render::internals::{PaintCall, PaintCapture};
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 #[test]
 fn damage_filter_partitions_drawrects_by_dirty_region() {
@@ -119,17 +119,18 @@ fn damage_filter_paints_leaves_in_any_rect() {
     ];
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for (key, at, fill) in corners {
-                    Block::new()
-                        .id(WidgetId::from_hash(key))
-                        .size(40.0)
-                        .at(at)
-                        .chrome(Chrome::new(fill))
-                        .show(ui);
+                    canvas.at(ui, at, |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash(key))
+                            .size(40.0)
+                            .chrome(Chrome::new(fill))
+                            .show(ui)
+                    });
                 }
             });
     });
@@ -166,10 +167,10 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
         let display = Display::from_physical(UVec2::new(100, 100), 1.0);
         let mut h = Harness::mono(display.physical_size());
         h.set_time(HALF).frame(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .auto_id()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, canvas| {
                     for (key, pos, started_at) in [
                         (
                             "culled-visible",
@@ -181,27 +182,28 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
                         ),
                         ("kept-hidden", Vec2::new(60.0, 10.0), Duration::ZERO),
                     ] {
-                        Panel::zstack()
-                            .id(WidgetId::from_hash(key))
-                            .at(pos)
-                            .size(20.0)
-                            .show(ui, |ui| {
-                                if let Some(shape) = ui.add_shape(
-                                    Shape::rect().at(Rect::new(0.0, 0.0, 20.0, 20.0)),
-                                    RgbaF32::WHITE,
-                                ) {
-                                    shape.animate(
-                                        PaintAnimation::alpha(0.0, 1.0)
-                                            .with_period(HALF * 2)
-                                            .with_steps(NonZeroU32::new(2).unwrap())
-                                            .with_repeat(PaintRepeat::Settle {
-                                                started_at,
-                                                after: Duration::MAX,
-                                            })
-                                            .with_curve(PaintCurve::SQUARE),
-                                    );
-                                }
-                            });
+                        canvas.at(ui, pos, |ui| {
+                            Panel::zstack()
+                                .id(WidgetId::from_hash(key))
+                                .size(20.0)
+                                .show(ui, |ui| {
+                                    if let Some(shape) = ui.add_shape(
+                                        Shape::rect().at(Rect::new(0.0, 0.0, 20.0, 20.0)),
+                                        RgbaF32::WHITE,
+                                    ) {
+                                        shape.animate(
+                                            PaintAnimation::alpha(0.0, 1.0)
+                                                .with_period(HALF * 2)
+                                                .with_steps(NonZeroU32::new(2).unwrap())
+                                                .with_repeat(PaintRepeat::Settle {
+                                                    started_at,
+                                                    after: Duration::MAX,
+                                                })
+                                                .with_curve(PaintCurve::SQUARE),
+                                        );
+                                    }
+                                })
+                        });
                     }
                 });
         });
@@ -250,16 +252,17 @@ fn damage_filter_includes_descendant_overflowing_parent_rect() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("overflow-parent"))
                 .size(50.0)
-                .show(ui, |ui| {
-                    Block::new()
-                        .id(WidgetId::from_hash("overflowing-child"))
-                        .at((60.0, 0.0))
-                        .size(40.0)
-                        .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, (60.0, 0.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("overflowing-child"))
+                            .size(40.0)
+                            .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
+                            .show(ui)
+                    });
                 });
         });
     });
@@ -303,16 +306,17 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
     for (label, damage, expected) in cases {
         let mut h = Harness::mono(UVec2::new(200, 200));
         h.frame(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .auto_id()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Block::new()
-                        .id(WidgetId::from_hash("neighbor"))
-                        .at(Vec2::new(100.0, 100.0))
-                        .size(20.0)
-                        .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, Vec2::new(100.0, 100.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash("neighbor"))
+                            .size(20.0)
+                            .chrome(Chrome::new(RgbaF32::srgb(1.0, 0.0, 0.0)))
+                            .show(ui)
+                    });
                 });
         });
         let cmds = h.encode_paint_for(DamageRegion::from(*damage));
@@ -339,11 +343,11 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
     ];
     let mut h = Harness::new(UVec2::new(200, 200));
     h.frame(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(chrome))
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 let label = |ui: &mut Ui, text: &'static str, y: f32| {
                     ui.add_shape(
                         Shape::text(text, GlyphFont::new(16.0)).at_origin(Vec2::new(0.0, y)),
@@ -353,11 +357,12 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
                 let square = |x: f32| Shape::rect().at(Rect::new(x, 100.0, 20.0, 20.0));
                 label(ui, "one", 0.0);
                 ui.add_shape(square(0.0), a);
-                Block::new()
-                    .id(WidgetId::from_hash("child"))
-                    .at((150.0, 0.0))
-                    .size(10.0)
-                    .show(ui);
+                canvas.at(ui, (150.0, 0.0), |ui| {
+                    Block::new()
+                        .id(WidgetId::from_hash("child"))
+                        .size(10.0)
+                        .show(ui)
+                });
                 if let Some(shape) = ui.add_shape(square(40.0), b) {
                     shape.animate(PaintAnimation::alpha(0.5, 0.5).with_repeat(PaintRepeat::Held));
                 }

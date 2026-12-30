@@ -1,6 +1,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::widgets::button::Button;
+use crate::widgets::canvas::Canvas;
 use crate::widgets::combo_box::{ComboBox, option_id};
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
@@ -146,15 +147,16 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     // No option's own value: a pick takes a second pass, which scrolls the list to it.
     let mut selected = "None";
     let build = |ui: &mut Ui, selected: &mut &'static str| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                ComboBox::new(selected, OPTIONS, |text| *text)
-                    .id(id)
-                    .at(Vec2::new(120.0, 250.0))
-                    .size((140.0, 30.0))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, Vec2::new(120.0, 250.0), |ui| {
+                    ComboBox::new(selected, OPTIONS, |text| *text)
+                        .id(id)
+                        .size((140.0, 30.0))
+                        .show(ui)
+                });
             });
     };
     h.frame(|ui| build(ui, &mut selected));
@@ -194,12 +196,12 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
         // No floor of the theme's own, which is over 150.
         h.ui_mut().theme_mut().menu.min_width = 0.0;
         let mut build = |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("clip"))
                 .size(60.0)
                 .clip(ClipMode::Rect)
                 .transform(TranslateScale::from_scale(scale))
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ComboBox::new(&selected, ["A", "B"], |text| *text)
                         .id(id)
                         .size((300.0, 30.0))
@@ -219,7 +221,7 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
 }
 
 /// The trigger's shape comes from `Theme::combo_box`: the chevron from `arrow_size`, the gutter
-/// from `gap`, which a caller's `gap` replaces. Hug-sized so `Justify::SpaceBetween` leaves no
+/// from `gap`. Hug-sized so `Justify::SpaceBetween` leaves no
 /// slack hiding `gap`.
 #[test]
 fn trigger_geometry_follows_the_combo_box_theme() {
@@ -232,7 +234,7 @@ fn trigger_geometry_follows_the_combo_box_theme() {
     let options = ["One"];
     let id = WidgetId::from_hash("geom-combo");
 
-    let measure = |arrow: Size, gap: f32, instance: Option<&ComboBoxTheme>, caller: Option<f32>| {
+    let measure = |arrow: Size, gap: f32, instance: Option<&ComboBoxTheme>| {
         let mut h = Harness::mono(SURFACE);
         h.ui_mut().theme_mut().combo_box.arrow_size = arrow;
         h.ui_mut().theme_mut().combo_box.gap = gap;
@@ -241,14 +243,11 @@ fn trigger_geometry_follows_the_combo_box_theme() {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
-                    let mut combo = ComboBox::new(&selected, options, |text| *text)
+                    ComboBox::new(&selected, options, |text| *text)
                         .id(id)
                         .style(instance)
-                        .size(SizeSpec::HUG);
-                    if let Some(gap) = caller {
-                        combo = combo.gap(gap);
-                    }
-                    combo.show(ui);
+                        .size(SizeSpec::HUG)
+                        .show(ui);
                 });
         });
         let label = h.rect(id.with("label")).expect("label arranged");
@@ -259,11 +258,11 @@ fn trigger_geometry_follows_the_combo_box_theme() {
         }
     };
 
-    let a = measure(Size::new(10.0, 6.0), 12.0, None, None);
+    let a = measure(Size::new(10.0, 6.0), 12.0, None);
     assert_eq!(a.arrow, Size::new(10.0, 6.0), "arrow node takes arrow_size");
     assert_eq!(a.gap, 12.0, "gutter is gap");
 
-    let b = measure(Size::new(20.0, 14.0), 30.0, None, None);
+    let b = measure(Size::new(20.0, 14.0), 30.0, None);
     assert_eq!(b.arrow, Size::new(20.0, 14.0));
     assert_eq!(b.gap, 30.0, "gutter is gap");
     assert_ne!(a.arrow, b.arrow);
@@ -275,10 +274,8 @@ fn trigger_geometry_follows_the_combo_box_theme() {
         gap: 30.0,
         ..Theme::stock(ColorScheme::Dark).combo_box
     };
-    let c = measure(Size::new(10.0, 6.0), 12.0, Some(&instance), None);
+    let c = measure(Size::new(10.0, 6.0), 12.0, Some(&instance));
     assert_eq!(c, b, "`style` overrides the slot's arrow_size and gap");
-    let d = measure(Size::new(10.0, 6.0), 12.0, None, Some(3.0));
-    assert_eq!(d.gap, 3.0, "a caller's gap wins over the theme's");
 }
 
 /// The trigger paints in `button_style`'s button theme, else `Theme::button`, read off its chrome
@@ -365,16 +362,17 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
         }
         let selected = options[0];
         let mut build = |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    ComboBox::new(&selected, options, |text| *text)
-                        .id(id)
-                        .menu_style(styled.then_some(&menu))
-                        .at(Vec2::new(40.0, 40.0))
-                        .size((140.0, 30.0))
-                        .show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, Vec2::new(40.0, 40.0), |ui| {
+                        ComboBox::new(&selected, options, |text| *text)
+                            .id(id)
+                            .menu_style(styled.then_some(&menu))
+                            .size((140.0, 30.0))
+                            .show(ui)
+                    });
                 });
         };
         h.frame(&mut build);
@@ -640,34 +638,27 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     );
 }
 
-/// The trigger lays its label and arrow apart with `SpaceBetween` under the caller's choice: a
-/// caller's justify wins, as with every themed default.
+/// The trigger lays its label and arrow at its two ends: 200 px wide, the label starts at the
+/// leading padding and the arrow ends at the trailing one.
 #[test]
-fn a_callers_justify_wins_over_the_space_between() {
-    use palantir_core::Justify;
+fn the_label_and_the_arrow_stand_at_the_ends_of_the_trigger() {
     static OPTIONS: [&str; 2] = ["A", "B"];
-    let (plain, centered) = (
-        WidgetId::from_hash("plain"),
-        WidgetId::from_hash("centered"),
-    );
+    let id = WidgetId::from_hash("ends");
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
-                .id(plain)
-                .show(ui);
-            ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
-                .id(centered)
-                .justify(Justify::Center)
+                .id(id)
+                .size((200.0, 40.0))
+                .margin(0.0)
+                .padding(10.0)
                 .show(ui);
         });
     });
-    let justify = |id| {
-        let node = h.node_for_widget_id(id);
-        h.ui().tree(Layer::Main).panel(node).justify
-    };
-    assert_eq!(justify(plain), Justify::SpaceBetween);
-    assert_eq!(justify(centered), Justify::Center);
+    let rect = |id| h.rect(id).expect("arranged");
+    let trigger = rect(id);
+    let border = trigger.max().x - 10.0 - rect(id.with("arrow")).max().x;
+    assert_eq!(rect(id.with("label")).min.x, trigger.min.x + 10.0 + border);
 }
 
 /// A combo's list and a context menu an app puts on the same combo are two overlays: both open

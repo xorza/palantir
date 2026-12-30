@@ -672,7 +672,7 @@ const CENSUS: [(Page, [u32; 7]); 39] = [
     (Page::Telemetry,    [    7,     7,      2,        1,         1,      7,     6]),
     (Page::Patchbay,     [    5,     5,      2,        3,         1,      5,     4]),
     (Page::Sizing,       [   11,     9,      2,        5,         1,      9,     3]),
-    (Page::Containers,   [   13,    12,      2,        5,         1,     12,     5]),
+    (Page::Containers,   [   23,    22,      2,        5,         1,     22,     5]),
     (Page::Text,         [   13,    13,      2,        3,         1,     13,     3]),
     (Page::Scroll,       [   12,    10,      2,        5,         1,     10,     1]),
     (Page::Clip,         [   20,    20,      2,        5,         1,     16,     1]),

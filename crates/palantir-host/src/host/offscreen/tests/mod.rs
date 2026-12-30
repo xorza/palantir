@@ -22,7 +22,7 @@ use palantir_core::{
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::parts::{RenderOwners, Route};
 use palantir_render::suite_internals::GroupCloses;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas};
 
 impl OffscreenHost {
     /// The frame `target` describes at the host's time, as [`Self::frame`] runs it.
@@ -335,10 +335,10 @@ fn a_retained_target_without_copies_captures_through_the_backbuffer() {
     let scene = |under: bool, away: bool| {
         let color = |on: bool| if on { RgbaF32::WHITE } else { RgbaF32::BLACK };
         move |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("uncopied")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(
                         Shape::rect().at(Rect::new(8.0, 8.0, 4.0, 4.0)),
                         color(under),
@@ -422,12 +422,18 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
         .shaper(TextShaper::test_mono())
         .build();
     let mut scene = recorded_app(|ui: &mut Ui| {
-        Block::new()
-            .id_salt("tile")
-            .at((18.0, 8.0))
-            .size(10.0)
-            .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
-            .show(ui);
+        Canvas::new()
+            .auto_id()
+            .size(SizeSpec::FILL)
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (18.0, 8.0), |ui| {
+                    Block::new()
+                        .id_salt("tile")
+                        .size(10.0)
+                        .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
+                        .show(ui)
+                });
+            });
     });
 
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
@@ -474,12 +480,18 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
         .shaper(TextShaper::test_mono())
         .build();
     let mut app = recorded_app(|ui: &mut Ui| {
-        Block::new()
-            .id_salt("tile")
-            .at((18.0, 8.0))
-            .size(10.0)
-            .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
-            .show(ui);
+        Canvas::new()
+            .auto_id()
+            .size(SizeSpec::FILL)
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (18.0, 8.0), |ui| {
+                    Block::new()
+                        .id_salt("tile")
+                        .size(10.0)
+                        .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
+                        .show(ui)
+                });
+            });
     });
     let empty = Rect::new(4.0, 4.0, 0.0, 3.0);
     assert_eq!(

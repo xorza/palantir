@@ -13,7 +13,7 @@
 //! | [`offset`] | finite | panic |
 //! | [`length`] | finite, `>= 0` | panic |
 //! | [`extent`] | `>= 0`, `+inf` allowed | panic |
-//! | [`length_lane`] | a length that rounds to at most `65504` in f16 (one lane: below `65520`) | panic |
+//! | [`is_length_lane`] | a length that rounds to at most `65504` in f16 (one lane: below `65520`) | predicate alone; the type of several checks them together |
 //! | [`lane`] | rounds to within `±65504` in f16 (below `65520`), on top of its own kind | panic |
 //! | [`positive`] | finite, `> 0` | panic |
 //! | [`factor`] | finite, `>= 0` | panic |
@@ -39,7 +39,7 @@ pub const EPS: f32 = 1.0e-4;
 
 /// The largest magnitude of a length or offset a file holds, in logical px. wgpu's default
 /// `max_texture_dimension_2d` is 8192, so no window is larger and no part past it can show. Seven
-/// such values sum below the largest [`length_lane`], the largest finite f16, so a sum packed into
+/// such values sum below the largest [length lane](is_length_lane), the largest finite f16, so a sum packed into
 /// an f16 lane stays finite; two lengths at the lane bound would overflow.
 const MAX_FILE_LENGTH: f32 = 8192.0;
 
@@ -59,8 +59,6 @@ pub(crate) const FONT_LENGTH_RULE: &str =
     "font size and line height must be finite and above the UI epsilon";
 pub const LENGTH_RULE: &str = "a length must be finite and not negative";
 pub const EXTENT_RULE: &str = "an extent must not be negative or NaN";
-pub(crate) const LENGTH_LANE_RULE: &str =
-    "a length packed into an f16 lane must be finite, not negative, and round to at most 65504";
 pub const LANE_RULE: &str = "a value packed into an f16 lane must round to within ±65504";
 pub const POSITIVE_RULE: &str = "a positive value must be finite and above zero";
 pub(crate) const FACTOR_RULE: &str = "a factor must be finite and not negative";
@@ -156,18 +154,10 @@ pub(crate) const fn is_file_offset(v: f32) -> bool {
 }
 
 /// True if `v` is a *length lane*: a [length](is_length) that is a [lane](is_lane) too, as a
-/// container's gaps and a box's corner radii pack into f16 lanes.
+/// box's padding and corner radii pack into f16 lanes.
 #[inline]
 pub const fn is_length_lane(v: f32) -> bool {
     is_length(v) && is_lane(v)
-}
-
-/// `v`, which must be a *length lane*: a length and a [lane].
-#[inline]
-#[track_caller]
-pub(crate) const fn length_lane(v: f32) -> f32 {
-    assert!(is_length_lane(v), "{}", LENGTH_LANE_RULE);
-    v
 }
 
 /// True if `v` is a *lane*: it rounds to a finite f16, within ±65504. The rule is the rounding, so

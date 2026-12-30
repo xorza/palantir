@@ -1,6 +1,7 @@
 //! The hover tooltip: the widget, its per-trigger hover clock, and the app-global
 //! state letting a second tooltip skip the delay.
 
+use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
@@ -93,7 +94,7 @@ impl<'a> Tooltip<'a> {
     #[track_caller]
     pub fn on<E>(trigger: &Response<E>, text: impl Into<TextInput<'a>>) -> Self {
         // The bubble must never claim hover, or it would shadow its trigger.
-        let widget = Widget::vstack().sense(Sense::NONE);
+        let widget = Widget::new().sense(Sense::NONE);
         Self {
             trigger: trigger.making(),
             label: text.into(),
@@ -228,12 +229,18 @@ impl<'a> Tooltip<'a> {
                 });
             }
             let _ = scope.record(ui, |ui| {
-                bubble.record_material(ui, Some(panel.chrome), panel.material, |ui| {
-                    Text::new(label)
-                        .style(&text)
-                        .text_wrap(TextWrap::Wrap)
-                        .show(ui);
-                });
+                bubble.record_material(
+                    ui,
+                    Some(panel.chrome),
+                    panel.material,
+                    Stack::col(),
+                    |ui| {
+                        Text::new(label)
+                            .style(&text)
+                            .text_wrap(TextWrap::Wrap)
+                            .show(ui);
+                    },
+                );
             });
         }
 

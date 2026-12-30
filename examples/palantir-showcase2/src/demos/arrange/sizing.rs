@@ -1,6 +1,8 @@
 //! Sizing: a toolbar whose three parts each take their width another way.
 
-use palantir::{Configure, Justify, Panel, SizeSpec, Sizing, Text, VAlign, Visibility, WidgetId};
+use palantir::{
+    Configure, Justify, Panel, SizeSpec, Sizing, Stack, Text, VAlign, Visibility, WidgetId,
+};
 
 use crate::action::Ui;
 use crate::app_state::AppState;
@@ -68,10 +70,10 @@ impl Demo for SizingDemo {
                 api!(Sizing::fixed),
                 api!(Sizing::HUG),
                 api!(Sizing::FILL),
-                api!(Panel::justify),
+                api!(Panel::<Stack>::justify),
                 api!(Panel::padding as fn(Panel, f32) -> Panel),
-                api!(Panel::gap),
-                api!(Panel::visibility),
+                api!(Panel::<Stack>::gap),
+                api!(Panel::<Stack>::visibility),
             ],
         }),
         label: "Sizing",

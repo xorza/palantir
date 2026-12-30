@@ -3,9 +3,9 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Block, Chrome, ClipMode, Configure, Corners, CubicBezier, Fit, IconPaint, Image, ImagePaint,
-    Mesh, Paint, PaintAnimation, PaintRepeat, Panel, Rect, RgbaF32, Shadow, Shape, SrgbaU8, Stroke,
-    Text,
+    Block, Canvas, Chrome, ClipMode, Configure, Corners, CubicBezier, Fit, IconPaint, Image,
+    ImagePaint, Mesh, Paint, PaintAnimation, PaintRepeat, Rect, RgbaF32, Shadow, Shape, SrgbaU8,
+    Stroke, Text,
 };
 
 use crate::fixtures::{self, icon};
@@ -36,60 +36,69 @@ fn draws_at_a_clip_edge() -> Image {
         let icons = ui.assets().load_icons(icon::atlas());
         let solid = IconPaint::new(icons.by_name("solid").expect("fixture icon")).fit(Fit::Fill);
         let picture = ImagePaint::new(handle.clone()).fit(Fit::Fill);
-        fixtures::canvas(ui, |ui| {
-            Panel::canvas()
-                .id_salt("clip")
-                .at((20.0, 20.0))
-                .size((200.0, 140.0))
-                .clip(ClipMode::Rect)
-                .show(ui, |ui| {
-                    fixtures::cell(ui, Rect::new(0.0, 0.0, 40.0, 14.0), FILL);
-                    fixtures::cell(ui, Rect::new(180.0, 0.0, 40.0, 14.0), FILL);
-                    Text::new("Edge")
-                        .id_salt("text-in")
-                        .at((0.0, 18.0))
-                        .show(ui);
-                    Text::new("Across the edge")
-                        .id_salt("text-across")
-                        .at((150.0, 18.0))
-                        .show(ui);
-                    fixtures::cell(ui, Rect::new(0.0, 42.0, 40.0, 20.0), picture.clone());
-                    fixtures::cell(ui, Rect::new(180.0, 42.0, 40.0, 20.0), picture);
-                    fixtures::cell(ui, Rect::new(0.0, 66.0, 20.0, 20.0), solid);
-                    fixtures::cell(ui, Rect::new(190.0, 66.0, 20.0, 20.0), solid);
-                    for (from, to) in [(-20.0, 40.0), (60.0, 100.0)] {
-                        ui.add_shape(
-                            Shape::cubic_bezier(CubicBezier {
-                                p0: Vec2::new(from, 96.0),
-                                p1: Vec2::new(from + 15.0, 86.0),
-                                p2: Vec2::new(to - 15.0, 106.0),
-                                p3: Vec2::new(to, 96.0),
-                            }),
-                            Stroke::new(INK, 3.0),
+        fixtures::canvas(ui, |ui, canvas| {
+            canvas.at(ui, (20.0, 20.0), |ui| {
+                Canvas::new()
+                    .id_salt("clip")
+                    .size((200.0, 140.0))
+                    .clip(ClipMode::Rect)
+                    .show(ui, |ui, canvas| {
+                        fixtures::cell(ui, canvas, Rect::new(0.0, 0.0, 40.0, 14.0), FILL);
+                        fixtures::cell(ui, canvas, Rect::new(180.0, 0.0, 40.0, 14.0), FILL);
+                        canvas.at(ui, (0.0, 18.0), |ui| {
+                            Text::new("Edge").id_salt("text-in").show(ui)
+                        });
+                        canvas.at(ui, (150.0, 18.0), |ui| {
+                            Text::new("Across the edge").id_salt("text-across").show(ui)
+                        });
+                        fixtures::cell(
+                            ui,
+                            canvas,
+                            Rect::new(0.0, 42.0, 40.0, 20.0),
+                            picture.clone(),
                         );
-                    }
-                    Block::new()
-                        .id_salt("shadowed")
-                        .at((60.0, 118.0))
-                        .size((60.0, 40.0))
-                        .chrome(Chrome {
-                            corners: Corners::all(6.0),
-                            paint: Paint {
-                                shadow: Shadow::drop(RgbaF32::BLACK, Vec2::new(0.0, 2.0), 4.0),
-                                ..Paint::from(FILL)
-                            },
-                        })
-                        .show(ui);
-                    ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
-                    if let Some(shape) =
-                        ui.add_shape(Shape::rect().at(Rect::new(110.0, -8.0, 40.0, 20.0)), INK)
-                    {
-                        shape.animate(
-                            PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
-                                .with_repeat(PaintRepeat::Held),
-                        );
-                    }
-                });
+                        fixtures::cell(ui, canvas, Rect::new(180.0, 42.0, 40.0, 20.0), picture);
+                        fixtures::cell(ui, canvas, Rect::new(0.0, 66.0, 20.0, 20.0), solid);
+                        fixtures::cell(ui, canvas, Rect::new(190.0, 66.0, 20.0, 20.0), solid);
+                        for (from, to) in [(-20.0, 40.0), (60.0, 100.0)] {
+                            ui.add_shape(
+                                Shape::cubic_bezier(CubicBezier {
+                                    p0: Vec2::new(from, 96.0),
+                                    p1: Vec2::new(from + 15.0, 86.0),
+                                    p2: Vec2::new(to - 15.0, 106.0),
+                                    p3: Vec2::new(to, 96.0),
+                                }),
+                                Stroke::new(INK, 3.0),
+                            );
+                        }
+                        canvas.at(ui, (60.0, 118.0), |ui| {
+                            Block::new()
+                                .id_salt("shadowed")
+                                .size((60.0, 40.0))
+                                .chrome(Chrome {
+                                    corners: Corners::all(6.0),
+                                    paint: Paint {
+                                        shadow: Shadow::drop(
+                                            RgbaF32::BLACK,
+                                            Vec2::new(0.0, 2.0),
+                                            4.0,
+                                        ),
+                                        ..Paint::from(FILL)
+                                    },
+                                })
+                                .show(ui)
+                        });
+                        ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
+                        if let Some(shape) =
+                            ui.add_shape(Shape::rect().at(Rect::new(110.0, -8.0, 40.0, 20.0)), INK)
+                        {
+                            shape.animate(
+                                PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
+                                    .with_repeat(PaintRepeat::Held),
+                            );
+                        }
+                    })
+            });
         });
     })
     .image

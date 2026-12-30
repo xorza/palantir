@@ -12,15 +12,15 @@ use palantir_core::parts::{
     ShapeRecord, ShaperParts, UiResources,
 };
 use palantir_core::suite_internals::{INTER, MONO, panic_probe};
-use palantir_core::widget::Widget;
+use palantir_core::widget::{Leaf, Widget};
 use palantir_core::{
     Align, ColorScheme, Configure, FontFamily, FontSlant, FontWeight, FramePaint, GlyphFont,
     InternedStr, Layer, PaintAnimation, PaintCurve, PaintRepeat, RgbaF32, Shape, Size, Sizing,
-    TextRun, TextShaper, TextStyle, TextWrap, Track, WidgetId,
+    TextRun, TextShaper, TextStyle, TextWrap, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::parts::{FrameScene, Frontend};
-use palantir_widgets::{Grid, Panel, Text};
+use palantir_widgets::{Grid, Panel, Text, Track};
 
 /// An unchanged Text hits the per-`WidgetId` reuse cache and skips shaping (single-line, wrapped,
 /// grid-intrinsic paths).
@@ -56,16 +56,18 @@ fn text_reshape_skipped_when_unchanged() {
             .id(WidgetId::from_hash("g"))
             .size((200.0, Sizing::HUG))
             .cols(&[Track::HUG, Track::FILL])
-            .show(ui, |ui| {
-                Text::new("label")
-                    .id(WidgetId::from_hash("hug-col-text"))
-                    .grid_cell((0, 0))
-                    .show(ui);
-                Text::new("the quick brown fox jumps over the lazy dog")
-                    .id(WidgetId::from_hash("fill-col-text"))
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .grid_cell((0, 1))
-                    .show(ui);
+            .show(ui, |ui, grid| {
+                grid.cell(ui, (0, 0), |ui| {
+                    Text::new("label")
+                        .id(WidgetId::from_hash("hug-col-text"))
+                        .show(ui)
+                });
+                grid.cell(ui, (0, 1), |ui| {
+                    Text::new("the quick brown fox jumps over the lazy dog")
+                        .id(WidgetId::from_hash("fill-col-text"))
+                        .text_wrap(TextWrap::WrapWithOverflow)
+                        .show(ui)
+                });
             });
     };
 
@@ -147,7 +149,7 @@ fn a_widget_recording_fewer_runs_loses_the_rows_above_its_count() {
     let build = move |runs: usize| {
         move |ui: &mut Ui| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                Widget::leaf().id(widget_id).record(ui, None, |ui| {
+                Widget::new().id(widget_id).record(ui, None, Leaf, |ui| {
                     for i in 0..runs {
                         ui.add_shape(
                             Shape::text(format!("run {i}"), GlyphFont::new(14.0)),
@@ -265,8 +267,8 @@ const HALF: Duration = Duration::from_millis(500);
 /// A leaf of `text` that blinks on a square wave, one step per [`HALF`]; its timer repaint yields
 /// paint-only frames.
 fn blinking_text(ui: &mut Ui, text: &str) {
-    let widget = Widget::leaf().size((160.0, 30.0));
-    widget.record(ui, None, |ui| {
+    let widget = Widget::new().size((160.0, 30.0));
+    widget.record(ui, None, Leaf, |ui| {
         let text = ui.intern(text);
         if let Some(shape) = ui.add_shape(
             Shape::text(

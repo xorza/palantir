@@ -4,8 +4,10 @@ pub(crate) mod menu_landing;
 pub(crate) mod popup_trigger;
 pub(crate) mod trigger_row;
 
+use crate::layouts::stack::Stack;
 use std::rc::Rc;
 
+use crate::domain;
 use crate::widgets::material_box::MaterialBox;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::valid;
@@ -62,6 +64,7 @@ pub struct Popup<'a> {
     /// Whether the first Up or Down moves the focus to [`Self::landing`] where the pointer opened it.
     arrow_entry: bool,
     widget: Widget,
+    gap: f32,
     /// The panel of the theme slot of the widget over this popup, in place of [`Theme::popup`]'s.
     ///
     /// [`Theme::popup`]: palantir_core::Theme::popup
@@ -81,7 +84,8 @@ impl<'a> Popup<'a> {
             layer: Layer::Popup,
             landing: None,
             arrow_entry: false,
-            widget: Widget::vstack().sense(Sense::CLICK),
+            widget: Widget::new().sense(Sense::CLICK),
+            gap: 0.0,
             panel: None,
             chrome: None,
             style: None,
@@ -92,6 +96,17 @@ impl<'a> Popup<'a> {
     /// padding a caller leaves unset. [`Self::chrome`] still wins.
     pub fn style(mut self, s: impl Into<Option<&'a PopupTheme>>) -> Self {
         self.style = s.into();
+        self
+    }
+
+    /// Space between the children, one below another.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.gap = domain::length(gap);
         self
     }
 
@@ -192,6 +207,7 @@ impl<'a> Popup<'a> {
             landing,
             arrow_entry,
             mut widget,
+            gap,
             panel,
             chrome,
             style,
@@ -233,7 +249,8 @@ impl<'a> Popup<'a> {
             .default_padding(slot.padding);
         let opened = scope.is_opening();
         let shown = scope.record(ui, |ui| {
-            widget.record_material(ui, Some(panel.chrome), panel.material, body)
+            let layout = Stack::col().gap(gap);
+            widget.record_material(ui, Some(panel.chrome), panel.material, layout, body)
         });
         if let Some(landing) = landing {
             if arrow_entry {

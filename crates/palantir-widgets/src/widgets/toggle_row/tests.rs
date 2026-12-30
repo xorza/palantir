@@ -9,7 +9,7 @@ use palantir_core::{Configure, Layer, Sizing, Spacing, VAlign, WidgetId};
 use palantir_host::Harness;
 
 /// Each toggle lays its row out from its own slot: `padding`, `margin` and `gap` reach the row,
-/// and the box centers on the cross axis; an explicit builder value wins each.
+/// and the box centers on the cross axis; an explicit padding, margin or alignment wins.
 ///
 /// Spacing is asymmetric and distinct per toggle, so no lane, axis or slot swap passes. The row is
 /// 120 tall, so a centered box `h` tall sits `(120 - pad.top - pad.bottom - h) / 2` below the
@@ -43,10 +43,10 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
             h.frame(|ui| {
                 record_spaced(ui, kind, id, explicit);
             });
-            let (padding, margin, gap, center) = if explicit {
-                (Spacing::ZERO, Spacing::ZERO, 0.0, false)
+            let (padding, margin, center) = if explicit {
+                (Spacing::ZERO, Spacing::ZERO, false)
             } else {
-                (padding, margin, gap, true)
+                (padding, margin, true)
             };
             let id = row_id(kind, id);
             let node = h.ui().forest().node_for_widget_id(Layer::Main, id);
@@ -85,7 +85,6 @@ fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, explicit: bool) {
         if explicit {
             row.padding(Spacing::ZERO)
                 .margin(Spacing::ZERO)
-                .gap(0.0)
                 .child_align(VAlign::Top)
         } else {
             row

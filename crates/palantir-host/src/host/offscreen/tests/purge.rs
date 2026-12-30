@@ -13,10 +13,17 @@ use palantir_core::{
 };
 use palantir_render::GpuWait;
 use palantir_render::internals::{AtlasFormat, Tenant, TestGpu, headless_test_gpu};
-use palantir_widgets::{Block, Panel, Text};
+use palantir_widgets::{Block, Canvas, Panel, Text};
 
 fn scene(ui: &mut Ui, text: &str) {
-    Text::new(text).id_salt("purged").at((4.0, 4.0)).show(ui);
+    Canvas::new()
+        .auto_id()
+        .size(SizeSpec::FILL)
+        .show(ui, |ui, canvas| {
+            canvas.at(ui, (4.0, 4.0), |ui| {
+                Text::new(text).id_salt("purged").show(ui)
+            });
+        });
 }
 
 /// A frame of a pangram, then a frame of "Hi": the mask pages hold both frames' glyphs. A purge
@@ -121,10 +128,10 @@ fn glass_scene(ui: &mut Ui, tile: RgbaF32, glass: Rect, chip: RgbaF32) {
                 .size((24.0, 16.0))
                 .chrome(Chrome::new(tile))
                 .show(ui);
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("purged-glass")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     for i in 0..8 {
                         let stripe =
                             Rect::new(glass.min.x + 6.0 * i as f32, glass.min.y, 2.0, 30.0);

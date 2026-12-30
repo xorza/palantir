@@ -7,7 +7,7 @@ use std::time::Duration;
 use palantir::{
     AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
     DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32, Separator,
-    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, StatefulLook, Switch, Text, TextEdit,
+    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, Stack, StatefulLook, Switch, Text, TextEdit,
     TextStyleOverrides, Tooltip, WidgetId, WidgetLook, fmt,
 };
 
@@ -131,7 +131,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     let s = &app.pages.controls;
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => Section::new("Settings form")
-            .apis(&[api!(Panel::disabled)])
+            .apis(&[api!(Panel::<Stack>::disabled)])
             .show(ui, k, |ui| form(ui, k, s, &themes)),
         Col::Right => side(ui, k, s, &themes),
     });

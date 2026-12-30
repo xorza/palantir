@@ -34,22 +34,24 @@ fn gray(v: u8) -> RgbaF32 {
 fn ramp(ui: &mut Ui) {
     let icons = ui.assets().load_icons(icon::atlas());
     let solid = icons.by_name("solid").expect("fixture icon");
-    fixtures::canvas(ui, |ui| {
+    fixtures::canvas(ui, |ui, canvas| {
         for (i, v) in RAMP.into_iter().enumerate() {
             let x = i as f32 * COL;
-            Block::new()
-                .id_salt(("block", v))
-                .at(Vec2::new(x, BLOCK_Y))
-                .size((COL, 10.0))
-                .chrome(Chrome::new(gray(v)))
-                .show(ui);
-            Text::new("\u{2588}")
-                .id_salt(("text", v))
-                .at(Vec2::new(x + 4.0, TEXT_Y))
-                .family(FontFamily::MONO)
-                .font_size(16.0)
-                .color(gray(v))
-                .show(ui);
+            canvas.at(ui, Vec2::new(x, BLOCK_Y), |ui| {
+                Block::new()
+                    .id_salt(("block", v))
+                    .size((COL, 10.0))
+                    .chrome(Chrome::new(gray(v)))
+                    .show(ui)
+            });
+            canvas.at(ui, Vec2::new(x + 4.0, TEXT_Y), |ui| {
+                Text::new("\u{2588}")
+                    .id_salt(("text", v))
+                    .family(FontFamily::MONO)
+                    .font_size(16.0)
+                    .color(gray(v))
+                    .show(ui)
+            });
             ui.add_shape(
                 Shape::line(Vec2::new(x + 2.0, LINE_Y), Vec2::new(x + COL - 2.0, LINE_Y)),
                 Stroke::new(gray(v), 6.0),
@@ -65,16 +67,17 @@ fn ramp(ui: &mut Ui) {
                 Shape::mesh(&Mesh::filled_polygon(&quad, gray(v))),
                 RgbaF32::WHITE,
             );
-            Panel::zstack()
-                .id_salt(("icon", v))
-                .at(Vec2::new(x + 5.0, ICON_Y))
-                .size(10.0)
-                .show(ui, |ui| {
-                    ui.add_shape(
-                        Shape::rect(),
-                        IconPaint::new(solid).fit(Fit::Fill).tint(gray(v)),
-                    );
-                });
+            canvas.at(ui, Vec2::new(x + 5.0, ICON_Y), |ui| {
+                Panel::zstack()
+                    .id_salt(("icon", v))
+                    .size(10.0)
+                    .show(ui, |ui| {
+                        ui.add_shape(
+                            Shape::rect(),
+                            IconPaint::new(solid).fit(Fit::Fill).tint(gray(v)),
+                        );
+                    })
+            });
         }
     });
 }

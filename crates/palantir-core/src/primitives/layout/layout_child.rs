@@ -3,9 +3,7 @@
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::align::Align;
-use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::sizing::SizeSpec;
-use glam::Vec2;
 
 /// What a child of a [`Layout`](crate::widget::Layout) was set to, each by the setter of
 /// [`Configure`](crate::Configure) it is named after. A layout may give a setting a sense of its
@@ -20,8 +18,4 @@ pub struct LayoutChild {
     pub margin: Spacing,
     /// Where it stands in its slot; an axis left `Auto` goes by the widget's `child_align`.
     pub align: Align,
-    /// The position [`Configure::at`](crate::Configure::at) gave it.
-    pub pos: Vec2,
-    /// The cell [`Configure::grid_cell`](crate::Configure::grid_cell) gave it.
-    pub grid_cell: GridCell,
 }

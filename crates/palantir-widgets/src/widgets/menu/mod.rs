@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
-use crate::widgets::domain::vec2;
+use crate::domain::vec2;
 use crate::widgets::material_box::MaterialBox;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
@@ -252,9 +252,9 @@ impl<'a> Menu<'a> {
                 chrome: &menu.panel,
                 material: menu.material.as_ref(),
             })
+            .gap(menu.gap)
             .default_padding(menu.padding)
             .default_min_size(Size::new(menu.min_width, 0.0))
-            .default_gap(menu.gap)
             .arrow_focus(Axis::Y)
     }
 }

@@ -11,7 +11,7 @@ use palantir_core::{
     SizeSpec,
 };
 use palantir_render::internals::{EffectRead, PaintCall, headless_test_gpu};
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 const BOX: Rect = Rect::new(8.0, 8.0, 48.0, 32.0);
 
@@ -20,10 +20,10 @@ where
     RectShape: PaintedBy<P>,
 {
     move |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("backdrop-fill")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 ui.add_shape(Shape::rect().at(BOX), paint.clone());
             });
     }

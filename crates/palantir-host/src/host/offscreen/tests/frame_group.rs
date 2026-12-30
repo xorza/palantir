@@ -7,7 +7,7 @@ use crate::internals::recorded_app;
 use palantir_core::internals::{Ui, main_pass_counts};
 use palantir_core::{Chrome, Configure, Corners, Paint, Rect, RgbaF32, Shadow, Shape, Stroke};
 use palantir_render::internals::headless_test_gpu;
-use palantir_widgets::{Block, Panel, Text};
+use palantir_widgets::{Block, Canvas, Text};
 
 /// A quad, a text run and a polyline replay in that order, through three pipelines: the frame
 /// group binds once for the pass and the atlas once past it, where the gradient group at slot 0
@@ -54,25 +54,25 @@ fn shadows_and_text_share_one_atlas_group() {
     host.frame(
         target.as_target(),
         &mut recorded_app(|ui: &mut Ui| {
-            Panel::zstack().id_salt("stack").show(ui, |ui| {
+            Canvas::new().id_salt("stack").show(ui, |ui, canvas| {
                 for i in 0..2 {
-                    Block::new()
-                        .id_salt(("shadowed", i))
-                        .at((4.0 + 24.0 * i as f32, 4.0))
-                        .size((40.0, 24.0))
-                        .chrome(Chrome {
-                            corners: Corners::all(6.0),
-                            paint: Paint {
-                                fill: RgbaF32::hex(0x30364a).into(),
-                                shadow: Shadow::drop(RgbaF32::BLACK, Vec2::new(1.0, 2.0), 3.0),
-                                ..Chrome::NONE.paint
-                            },
-                        })
-                        .show(ui);
-                    Text::new("Label")
-                        .id_salt(("label", i))
-                        .at((8.0 + 24.0 * i as f32, 8.0))
-                        .show(ui);
+                    canvas.at(ui, (4.0 + 24.0 * i as f32, 4.0), |ui| {
+                        Block::new()
+                            .id_salt(("shadowed", i))
+                            .size((40.0, 24.0))
+                            .chrome(Chrome {
+                                corners: Corners::all(6.0),
+                                paint: Paint {
+                                    fill: RgbaF32::hex(0x30364a).into(),
+                                    shadow: Shadow::drop(RgbaF32::BLACK, Vec2::new(1.0, 2.0), 3.0),
+                                    ..Chrome::NONE.paint
+                                },
+                            })
+                            .show(ui)
+                    });
+                    canvas.at(ui, (8.0 + 24.0 * i as f32, 8.0), |ui| {
+                        Text::new("Label").id_salt(("label", i)).show(ui)
+                    });
                 }
             });
         }),

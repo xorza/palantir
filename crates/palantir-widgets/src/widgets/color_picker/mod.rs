@@ -1,14 +1,18 @@
 //! The assembled color picker: the panel and its rows of controls.
 
+use crate::layouts::grid_cell::GridCell;
+use crate::layouts::stack::Stack;
+use crate::layouts::track::Track;
+use std::iter;
 use std::num::NonZeroU16;
 use std::rc::Rc;
 
+use crate::domain;
 use crate::widgets::color_field::ColorField;
 use crate::widgets::color_picker::picker_state::{Channel, Hand, PickerInput, PickerState, Shade};
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::color_swatch::ColorSwatch;
-use crate::widgets::domain;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::grid::Grid;
@@ -20,8 +24,8 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Axis, ColorModel, ColorPickerTheme, Configure, GridCell, PointerButton, Recording, Response,
-    RgbaF32, Sense, SizeSpec, Sizing, Track, WidgetId, Window,
+    Axis, ColorModel, ColorPickerTheme, Configure, PointerButton, Recording, Response, RgbaF32,
+    Sense, SizeSpec, Sizing, WidgetId, Window,
 };
 
 mod history;
@@ -77,7 +81,7 @@ impl<'a> ColorPicker<'a> {
     #[track_caller]
     pub fn new(color: RgbaF32) -> Self {
         Self {
-            widget: Widget::vstack(),
+            widget: Widget::new(),
             body: PickerBody {
                 color: domain::color(color),
                 alpha_on: false,
@@ -141,13 +145,12 @@ impl<'a> ColorPicker<'a> {
         // As wide as the field; every row is `FILL` inside, keeping the value
         // grid's columns a fixed width.
         let Self { widget, body, .. } = self;
-        let mut widget = widget
-            .default_gap(gap)
-            .default_size((domain::length_at_least(slot.field_width, 1.0), Sizing::HUG));
+        let mut widget =
+            widget.default_size((domain::length_at_least(slot.field_width, 1.0), Sizing::HUG));
         let response = widget.response(ui).making();
         let id = response.id;
         let disabled = response.disabled;
-        widget.record(ui, None, |ui| {
+        widget.record(ui, None, Stack::col().gap(gap), |ui| {
             ui.with_state::<PickerState, _>(id, |ui, state| {
                 state.begin(body.color, body.pinned, disabled);
                 let panel = PanelRecord {
@@ -316,11 +319,13 @@ impl PanelRecord<'_> {
             .gap(gap)
             .line_gap(gap)
             .size(SizeSpec::FILL_W)
-            .show(ui, |ui| {
-                self.hex_cell(ui);
-                self.value_cell(ui, if alpha_on { OPACITY } else { VALUE });
-                for cell in VALUES {
-                    self.value_cell(ui, cell);
+            .show(ui, |ui, grid| {
+                let hex = GridCell::at(0, 0)
+                    .with_span(NonZeroU16::MIN, const { NonZeroU16::new(2).unwrap() });
+                grid.cell(ui, hex, |ui| self.hex_cell(ui));
+                let last = if alpha_on { OPACITY } else { VALUE };
+                for value in iter::once(last).chain(VALUES) {
+                    grid.cell(ui, value.cell, |ui| self.value_cell(ui, value));
                 }
             });
     }
@@ -342,7 +347,6 @@ impl PanelRecord<'_> {
         let field = Panel::vstack()
             .id(id.with("hex-cell"))
             .gap(LABEL_GAP)
-            .grid_cell(GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap()))
             .size(SizeSpec::FILL_W)
             .show(ui, |ui| {
                 Text::new("HEX")
@@ -359,13 +363,11 @@ impl PanelRecord<'_> {
         picker.handle_events(ui, &field, hex, take_hex);
     }
 
-    fn value_cell(&self, ui: &mut Recorder, cell: ValueCell) {
+    fn value_cell(&self, ui: &mut Recorder, value: ValueCell) {
         let theme = self.theme;
         let ValueCell {
-            channel,
-            caption,
-            cell,
-        } = cell;
+            channel, caption, ..
+        } = value;
         // Keyed on the channel letter alone: an id that moved with the unit would drop the widget's
         // state.
         let cell_id = self.picker.id.with(&caption[..1]);
@@ -373,7 +375,6 @@ impl PanelRecord<'_> {
         let number = Panel::vstack()
             .id(cell_id)
             .gap(LABEL_GAP)
-            .grid_cell(cell)
             .size(SizeSpec::FILL_W)
             .show(ui, |ui| {
                 Text::new(caption)

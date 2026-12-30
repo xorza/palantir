@@ -1,22 +1,54 @@
-//! The WPF-style grid: explicit row and column tracks, children placed into named cells.
+//! The WPF-style grid: explicit row and column tracks, children recorded into named cells.
 
+use crate::layouts::grid_cell::GridCell;
+use crate::layouts::grid_layout::GridLayout;
+use crate::layouts::track::Track;
 use std::rc::Rc;
 
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{Chrome, Configure, InnerResponse, Recording, Track};
+use palantir_core::{Chrome, Configure, InnerResponse, Recording};
 
 /// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing
-/// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children placed by `(row, col)`
-/// with optional spans. A `Hug` track gives way toward its content's least before a `Fill` one goes
-/// below its own, and a `Fill` track shares by weight what the others leave.
+/// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children in the cells their
+/// [`GridScope`] puts them in, with optional spans. A `Hug` track gives way toward its content's
+/// least before a `Fill` one goes below its own, and a `Fill` track shares by weight what the
+/// others leave.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Grid<'a> {
     widget: Widget,
+    layout: GridLayout,
     rows: &'a [Track],
     cols: &'a [Track],
     chrome: Option<Chrome>,
+}
+
+/// Puts the children of a [`Grid`] in its cells, in the body of its [`show`](Grid::show).
+#[derive(Debug)]
+pub struct GridScope(());
+
+impl GridScope {
+    /// Records `body` with each widget it records in the grid in `cell`: a bare `(row, col)` or a
+    /// [`GridCell`]. Two in one cell stand over each other, and one recorded outside any `cell`
+    /// stands in the first.
+    ///
+    /// A cell past the tracks is coerced at layout, as the track lists change at run time: the row
+    /// and column to the last track, each span to the tracks left.
+    #[expect(
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        reason = "held for the call, so a body can't put what is no child of this grid by it"
+    )]
+    #[track_caller]
+    pub fn cell<U: Recording, R>(
+        &mut self,
+        ui: &mut U,
+        cell: impl Into<GridCell>,
+        body: impl FnOnce(&mut U) -> R,
+    ) -> R {
+        ui.with_child_data(cell.into(), body)
+    }
 }
 
 impl<'a> Grid<'a> {
@@ -25,7 +57,8 @@ impl<'a> Grid<'a> {
     #[track_caller]
     pub fn new() -> Self {
         Self {
-            widget: Widget::grid(),
+            widget: Widget::new(),
+            layout: GridLayout::new(),
             rows: &[],
             cols: &[],
             chrome: None,
@@ -44,6 +77,28 @@ impl<'a> Grid<'a> {
         self
     }
 
+    /// Space between the columns.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.layout = self.layout.gap(gap);
+        self
+    }
+
+    /// Space between the rows.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn line_gap(mut self, gap: f32) -> Self {
+        self.layout = self.layout.line_gap(gap);
+        self
+    }
+
     /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
     /// that.
     ///
@@ -57,45 +112,24 @@ impl<'a> Grid<'a> {
         self
     }
 
-    /// Record the grid and its `body`; children name their slot with [`Configure::grid_cell`].
+    /// Records the grid and its `body`, which puts each child by the scope it gets.
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
-        body: impl FnOnce(&mut U) -> R,
+        body: impl FnOnce(&mut U, &mut GridScope) -> R,
     ) -> InnerResponse<R> {
-        let mut widget = self.widget;
-        widget.grid_tracks(ui.recorder(), self.rows, self.cols);
-
-        // A handle, not a borrow: `show` reborrows `ui` mutably.
+        // A handle, not a borrow: the record reborrows `ui` mutably.
         let theme = Rc::clone(ui.recorder().theme());
-        widget.configure().default_clip(theme.panel_clip);
+        let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
-        widget.show(ui, chrome, body)
+        let layout = self.layout.tracks(self.rows, self.cols);
+        widget.show(ui, chrome, layout, |ui| body(ui, &mut GridScope(())))
     }
 }
 
 impl Configure for Grid<'_> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
-        self.widget.configure()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::widgets::grid::Grid;
-    use palantir_core::Configure;
-    use palantir_core::internals::MAX_LANE;
-
-    /// Spacing goes through the node column's shared setters.
-    #[test]
-    fn gaps_validate_and_store_values() {
-        let configured = Grid::new().line_gap(3.0).gap(5.0);
-        assert_eq!(configured.widget.authored().line_gap(), Some(3.0));
-        assert_eq!(configured.widget.authored().gap(), Some(5.0));
-
-        let edge = Grid::new().line_gap(MAX_LANE).gap(0.0);
-        assert_eq!(edge.widget.authored().line_gap(), Some(MAX_LANE));
-        assert_eq!(edge.widget.authored().gap(), Some(0.0));
+        &mut self.widget
     }
 }

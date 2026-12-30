@@ -121,8 +121,7 @@ impl Demo for CustomPanel {
             seen_in: &[],
             apis: &[
                 api!(type Layout),
-                api!(Widget::placed),
-                api!(Widget::place_by::<Waterfall>),
+                api!(Widget::record as fn(_, _, _, Waterfall, fn(&mut Ui))),
                 api!(MeasuredChildren::offer),
                 api!(PlacedChildren::fit),
                 api!(Room::ALL),
@@ -175,16 +174,13 @@ impl Demo for CustomPanel {
     }
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
-        let mut panel = Widget::placed()
-            .id(panel_id())
-            .size((self.width, Sizing::HUG));
+        let panel = Widget::new().id(panel_id()).size((self.width, Sizing::HUG));
         // `Waterfall` has a `measure` and a `place`: `impl Layout for Waterfall` in this file.
         let waterfall = Waterfall {
             columns: self.columns,
             gap: self.gap,
         };
-        panel.place_by(ui, None, waterfall);
-        panel.record(ui, None, |ui| {
+        panel.record(ui, None, waterfall, |ui| {
             let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
             for (idx, note) in NOTES.into_iter().enumerate() {
                 Panel::zstack()

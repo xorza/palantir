@@ -13,7 +13,7 @@ use crate::ui::tests::support;
 use palantir_core::internals::DRAG_THRESHOLD;
 use palantir_core::parts::{FrameProcessing, UiParts};
 use palantir_core::suite_internals::panic_probe;
-use palantir_core::widget::{HandlerCtx, Widget, WidgetInput};
+use palantir_core::widget::{HandlerCtx, Leaf, Widget, WidgetInput};
 use palantir_core::{
     App, Click, Commands, Configure, DragPhase, Frame, InputEvent, Key, KeyFilter, KeyText,
     Modifiers, OpenEdit, PointerButton, PointerEvent, PointerWake, Rect, Response, Screenshot,
@@ -23,7 +23,7 @@ use palantir_core::{
 use palantir_host::internals::{MAX_CARRIED_FRAMES, MAX_ROUNDS};
 use palantir_host::{AgentWindow, Harness, HarnessDepth};
 use palantir_render::internals::headless_test_gpu;
-use palantir_widgets::{Block, Button, MenuItem, Modal, Panel, Text};
+use palantir_widgets::{Block, Button, Canvas, MenuItem, Modal, Panel, Text};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
 /// Inside a 40 x 40 widget at the origin, and a spot off every widget.
@@ -190,7 +190,7 @@ fn a_drag_hears_of_a_target_the_layout_moved() {
     let mut h = harness::<String>();
     let frame = |h: &mut Harness<String>, target_x: f32| {
         h.frame(|ui| {
-            Panel::canvas().size(Sizing::FILL).show(ui, |ui| {
+            Canvas::new().size(Sizing::FILL).show(ui, |ui, canvas| {
                 Block::new()
                     .id(a())
                     .size(40.0)
@@ -199,12 +199,9 @@ fn a_drag_hears_of_a_target_the_layout_moved() {
                     .on_drag(ui, PointerButton::Left, |d| {
                         format!("{:?} {}", d.phase, d.over == Some(b()))
                     });
-                Block::new()
-                    .id(b())
-                    .at((target_x, 0.0))
-                    .size(40.0)
-                    .sense(Sense::HOVER)
-                    .show(ui);
+                canvas.at(ui, (target_x, 0.0), |ui| {
+                    Block::new().id(b()).size(40.0).sense(Sense::HOVER).show(ui)
+                });
             });
         });
         h.take_actions()
@@ -490,14 +487,14 @@ fn count(
 }
 
 fn counter(ui: &mut Ui<String>, id: WidgetId, answers: Option<WidgetId>) {
-    let mut widget = Widget::leaf()
+    let mut widget = Widget::new()
         .id(id)
         .size(40.0)
         .sense(Sense::CLICK)
         .focusable(true)
         .input_scope(KeyFilter::ALL);
     let response = widget.respond(ui, answers, count);
-    widget.record(ui, None, |_| ());
+    widget.record(ui, None, Leaf, |_| ());
     response
         .on_event(ui, |count| format!("count {count}"))
         .on_focus(ui, |on| format!("focus {on}"));
@@ -531,13 +528,13 @@ fn the_rows_of_an_edge_run_ahead_of_its_handler() {
         "clicked"
     }
     let record = |ui: &mut Ui<&'static str>| {
-        let mut widget = Widget::leaf().id(a()).size(40.0).sense(Sense::CLICK);
+        let mut widget = Widget::new().id(a()).size(40.0).sense(Sense::CLICK);
         let response = widget.respond(ui, (), |(), (): &mut (), input, ctx| {
             if let WidgetInput::Click(PointerButton::Left, _) = input {
                 ctx.events.push("made");
             }
         });
-        widget.record(ui, None, |_| ());
+        widget.record(ui, None, Leaf, |_| ());
         response
             .on_event(ui, |made| made)
             .on_click(ui, clicked)
@@ -560,7 +557,7 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
     let inner = b().with("inner");
     for (to, lands) in [(a(), a()), (inner, inner), (b(), inner)] {
         let record = |ui: &mut Ui<String>| {
-            let mut from = Widget::leaf()
+            let mut from = Widget::new()
                 .id(a())
                 .size(40.0)
                 .sense(Sense::CLICK)
@@ -574,7 +571,8 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
                     }
                 }
             });
-            from.input_scope(KeyFilter::TEXT).record(ui, None, |_| ());
+            from.input_scope(KeyFilter::TEXT)
+                .record(ui, None, Leaf, |_| ());
             Panel::vstack().id(b()).show(ui, |ui| {
                 Panel::vstack()
                     .id(inner)
@@ -605,13 +603,14 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
 #[test]
 fn no_ring_shows_with_nothing_focused() {
     let record = |ui: &mut Ui<String>| {
-        let mut from = Widget::leaf().id(a()).size(40.0).focusable(true);
+        let mut from = Widget::new().id(a()).size(40.0).focusable(true);
         let _: Response<String> = from.respond(ui, (), |(), (): &mut (), input, ctx| {
             if let WidgetInput::Key(_) = input {
                 ctx.commands.clear_focus();
             }
         });
-        from.input_scope(KeyFilter::TEXT).record(ui, None, |_| ());
+        from.input_scope(KeyFilter::TEXT)
+            .record(ui, None, Leaf, |_| ());
     };
     let mut h = harness::<String>();
     h.frame(record);
@@ -633,7 +632,7 @@ fn no_ring_shows_with_nothing_focused() {
 fn a_click_by_command_goes_as_a_key_s_does() {
     for (disabled, held, clicks) in [(false, false, 1), (true, false, 0), (false, true, 1)] {
         let record = |ui: &mut Ui<String>| {
-            let mut widget = Widget::leaf()
+            let mut widget = Widget::new()
                 .id(a())
                 .size(40.0)
                 .sense(Sense::CLICK)
@@ -643,7 +642,7 @@ fn a_click_by_command_goes_as_a_key_s_does() {
                     ctx.events.push(());
                 }
             });
-            widget.record(ui, None, |_| ());
+            widget.record(ui, None, Leaf, |_| ());
             response
                 .on_event(ui, |()| "made".to_owned())
                 .on_click(ui, |_| "clicked".to_owned());
@@ -737,13 +736,13 @@ fn a_whole_gives_on_what_its_part_makes() {
 fn a_whole_makes_its_part_s_kind_of_event_at_any_depth() {
     let ids: [WidgetId; 4] = array::from_fn(|depth| WidgetId::from_hash(("nested", depth)));
     let record = |ui: &mut Ui<String>| {
-        let mut inner = Widget::leaf().id(ids[0]).size(40.0).sense(Sense::CLICK);
+        let mut inner = Widget::new().id(ids[0]).size(40.0).sense(Sense::CLICK);
         let response = inner.respond(ui, (), |(), (): &mut (), input, ctx| {
             if let WidgetInput::Click(..) = input {
                 ctx.events.extend([1_u32, 5]);
             }
         });
-        inner.record(ui, None, |_| ());
+        inner.record(ui, None, Leaf, |_| ());
         let mut part = response;
         for (depth, &id) in ids.iter().enumerate().skip(1) {
             let whole = ui.response_for(id).making::<u32>();
@@ -783,13 +782,13 @@ fn widgets_that_take_each_other_s_events_panic() {
         (false, second),
     ] {
         let record = |ui: &mut Ui<String>| {
-            let mut widget = Widget::leaf().id(first).size(40.0).sense(Sense::CLICK);
+            let mut widget = Widget::new().id(first).size(40.0).sense(Sense::CLICK);
             let _: Response<u32> = widget.respond(ui, (), |(), (): &mut (), input, ctx| {
                 if let WidgetInput::Click(..) = input {
                     ctx.events.push(1);
                 }
             });
-            widget.record(ui, None, |_| ());
+            widget.record(ui, None, Leaf, |_| ());
             for (part, whole) in [(first, other), (other, first)] {
                 let [part, whole] = [part, whole].map(|id| ui.response_for(id).making::<u32>());
                 if passes {
@@ -816,9 +815,9 @@ fn widgets_that_take_each_other_s_events_panic() {
 fn a_chord_and_a_close_take_the_open_edit_first() {
     let record = |ui: &mut Ui<String>, asks: bool| {
         Panel::vstack().input_scope(KeyFilter::NONE).show(ui, |ui| {
-            let mut widget = Widget::leaf().id(a()).size(40.0).focusable(true);
+            let mut widget = Widget::new().id(a()).size(40.0).focusable(true);
             let response = widget.respond(ui, None, count);
-            widget.record(ui, None, |_| ());
+            widget.record(ui, None, Leaf, |_| ());
             response.on_event(ui, |count| format!("count {count}"));
         });
         ui.on_shortcut(Shortcut::ctrl('S'), |_| "save".to_owned());

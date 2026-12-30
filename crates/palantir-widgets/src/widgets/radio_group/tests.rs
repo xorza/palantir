@@ -6,8 +6,9 @@ use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
 use crate::widgets::radio_group::segment_option::coverage;
+use crate::widgets::radio_group::segment_track::PillMemory;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
-use crate::widgets::radio_group::{PillMemory, RadioGroup, RadioLook, option_id};
+use crate::widgets::radio_group::{RadioGroup, RadioLook, option_id};
 use palantir_core::internals::Ui;
 use palantir_core::parts::reduction;
 use palantir_core::suite_internals::{ONE_COLOR, panic_probe};
@@ -705,4 +706,36 @@ fn an_option_refuses_an_icon_and_a_painted_glyph() {
                 });
         });
     });
+}
+
+/// The options stand the group's `gap` apart along its axis, none unless set; segments share one
+/// track, which has none.
+#[test]
+fn a_group_spaces_its_options() {
+    for (look, axis, gap, want) in [
+        (RadioLook::Pip(None), Axis::X, 0.0, 0.0),
+        (RadioLook::Pip(None), Axis::X, 7.0, 7.0),
+        (RadioLook::Pip(None), Axis::Y, 7.0, 7.0),
+        (RadioLook::Segment(None), Axis::X, 7.0, 0.0),
+    ] {
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        // Two, as a segment track takes the count of its options from the frame before.
+        for _ in 0..2 {
+            h.frame(|ui| {
+                let options = RadioGroup::new(&0).id(group()).look(look);
+                options.axis(axis).gap(gap).show(ui, |ui, options| {
+                    for value in 0..2 {
+                        options.option(value).label("ab").show(ui);
+                    }
+                });
+            });
+        }
+        let [a, b] = [0, 1].map(|idx| h.rect(option_id(group(), idx)).expect("an option"));
+        let apart = b.min - a.max();
+        let apart = match axis {
+            Axis::X => apart.x,
+            Axis::Y => apart.y,
+        };
+        assert_eq!(apart, want, "{look:?} along {axis:?}, {gap} apart");
+    }
 }

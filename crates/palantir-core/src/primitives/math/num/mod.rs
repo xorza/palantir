@@ -18,9 +18,6 @@ pub(crate) const fn unit_to_u8(x: f32) -> u8 {
 ///
 /// Crate-private: the snap grids are cache identities, not API.
 pub trait F32Px {
-    /// This gap laid *between* `count` items: `count - 1` of them, none for one item or none.
-    fn gaps_between(self, count: usize) -> f32;
-
     /// Exact `f32::round` (half away from zero) without the libm call: baseline x86-64 has no
     /// `roundss`, so `.round()` is an out-of-line `roundf`. Bit-identical for every bit pattern.
     fn fast_round(self) -> f32;
@@ -53,11 +50,6 @@ pub trait F32Px {
 const PX_SNAP_TOLERANCE: f32 = 1.0 / 64.0;
 
 impl F32Px for f32 {
-    #[inline]
-    fn gaps_between(self, count: usize) -> f32 {
-        self * count.saturating_sub(1) as Self
-    }
-
     #[inline]
     fn fast_round(self) -> f32 {
         const SHIFT: u32 = 23;

@@ -4,13 +4,13 @@ use std::rc::Rc;
 
 use glam::Vec2;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
-use palantir_core::widget::{Lerp, Recorder, Widget};
+use palantir_core::widget::{Leaf, Lerp, Recorder, Widget};
 use palantir_core::{
-    AnimationRequest, Chrome, Configure, Response, Spacing, SwitchTheme, TextInput,
+    AnimationRequest, Chrome, Configure, Recording, Response, Spacing, SwitchTheme, TextInput,
 };
 
 /// Boolean toggle of a bool the app keeps, drawn as a pill track with a sliding knob, which a click
@@ -58,9 +58,8 @@ impl<'a> Switch<'a> {
         let track = SwitchTrack::from_theme(slot);
         let face = ToggleFace {
             theme: &slot.toggle,
-            // A `Canvas`, so the knob can be absolutely positioned; the width does not depend on
-            // the border, so it resolves before the body.
-            boxed: Widget::canvas().size((track.width(), track.height)),
+            // The width does not depend on the border, so it resolves before the body.
+            boxed: Widget::new().size((track.width(), track.height)),
             pill: Some(track.height * 0.5),
         };
         let on = self.on;
@@ -124,11 +123,10 @@ impl SwitchTrack {
         };
         let knob_color = Lerp::lerp(off, &theme.toggle.indicator, position.clamp(0.0, 1.0));
         let knob_chrome = Chrome::rounded(knob_color, geometry.knob * 0.5);
-        Widget::leaf()
-            .id(knob_id)
-            .size(geometry.knob)
-            .at(Vec2::new(knob_x, geometry.knob_y))
-            .record(ui, Some(&knob_chrome), |_| {});
+        ui.with_child_data(Vec2::new(knob_x, geometry.knob_y), |ui| {
+            let knob = Widget::new().id(knob_id).size(geometry.knob);
+            knob.record(ui, Some(&knob_chrome), Leaf, |_| {});
+        });
     }
 
     const fn from_theme(theme: &SwitchTheme) -> Self {

@@ -7,11 +7,11 @@
 )]
 
 mod arrow;
-mod axis;
 mod axis_keys;
 pub(crate) mod block;
 pub(crate) mod bound_num;
 pub(crate) mod button;
+pub(crate) mod canvas;
 pub(crate) mod checkbox;
 mod checkerboard;
 pub(crate) mod color_button;
@@ -21,7 +21,6 @@ pub(crate) mod color_strip;
 pub(crate) mod color_swatch;
 pub(crate) mod combo_box;
 pub(crate) mod dock;
-mod domain;
 pub(crate) mod drag_value;
 pub(crate) mod edit;
 pub(crate) mod editable_label;

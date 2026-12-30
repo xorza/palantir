@@ -4,17 +4,20 @@
 pub(crate) mod split_half;
 pub(crate) mod split_size;
 
-use crate::widgets::axis;
+use crate::axis;
+use crate::domain;
+use crate::layouts::grid_cell::GridCell;
+use crate::layouts::grid_layout::GridLayout;
+use crate::layouts::track::Track;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
-use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use palantir_core::widget::domain::is_invisible;
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Leaf, On, Widget, WidgetInput};
 use palantir_core::{
-    Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, GridCell, KeyFilter, PointerButton,
-    Recording, Response, Sense, SizeSpec, SplitterTheme, Track, WidgetId, Window,
+    Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, KeyFilter, Layers, PointerButton,
+    Recording, Response, Sense, SizeSpec, SplitterTheme, WidgetId, Window,
 };
 
 /// Two panes split by a draggable divider: [`Splitter::row`] side by side,
@@ -92,7 +95,7 @@ impl<'a> Splitter<'a> {
     #[track_caller]
     pub fn along(axis: Axis, size: SplitSize) -> Self {
         Self {
-            widget: Widget::grid(),
+            widget: Widget::new(),
             size,
             axis,
             min_pane: 0.0,
@@ -167,7 +170,7 @@ impl<'a> Splitter<'a> {
         let active_color = theme.rule_active;
 
         let divider_id = id.with("divider");
-        let divider = Widget::leaf()
+        let divider = Widget::new()
             .id(divider_id)
             .disabled(response.disabled)
             .response(ui.recorder());
@@ -226,32 +229,30 @@ impl<'a> Splitter<'a> {
         let main_tracks = [first_track, Track::fixed(rule_thickness), second_track];
         let cross_tracks = [Track::FILL];
         let [rows, cols] = axis::rows_cols(axis, &main_tracks[..], &cross_tracks[..]);
-        self.widget.grid_tracks(ui.recorder(), rows, cols);
-        // The middle track *is* the seam, so the grid owes no spacing; a caller's
-        // `gap` would push the panes off the rule.
-        self.widget.configure().gap(0.0).line_gap(0.0);
-        self.widget.record(ui, None, |ui| {
+        // The middle track *is* the seam, so the grid owes no spacing.
+        let layout = GridLayout::new().tracks(rows, cols);
+        self.widget.record(ui, None, layout, |ui| {
             panes.record(ui, SplitHalf::First, |ui| body(ui, SplitHalf::First));
 
-            Widget::leaf()
-                .id(id.with("rule"))
-                .size(SizeSpec::FILL)
-                .grid_cell(GridCell::along(axis, 1))
-                .record(ui, Some(&rule_chrome), |_| {});
+            ui.with_child_data(GridCell::along(axis, 1), |ui| {
+                let rule = Widget::new().id(id.with("rule")).size(SizeSpec::FILL);
+                rule.record(ui, Some(&rule_chrome), Leaf, |_| {});
+            });
 
             panes.record(ui, SplitHalf::Second, |ui| body(ui, SplitHalf::Second));
 
             let inset = (rule_thickness - grab_thickness) * 0.5;
             // A Tab stop taking the `CARET` keys as WAI-ARIA's window splitter does.
-            Widget::leaf()
+            let divider = Widget::new()
                 .id(divider_id)
                 .sense(Sense::DRAG)
                 .focusable(true)
                 .input_scope(KeyFilter::CARET)
                 .size(SizeSpec::FILL)
-                .margin(axis::compose_spacing(axis, inset, 0.0))
-                .grid_cell(GridCell::along(axis, 1))
-                .record(ui, Some(&bar_chrome), |_| {});
+                .margin(axis::compose_spacing(axis, inset, 0.0));
+            ui.with_child_data(GridCell::along(axis, 1), |ui| {
+                divider.record(ui, Some(&bar_chrome), Leaf, |_| {});
+            });
         });
 
         splitter
@@ -279,12 +280,13 @@ impl Panes {
             SplitHalf::First => (self.first, 0),
             SplitHalf::Second => (self.second, 2),
         };
-        Widget::zstack()
+        let pane = Widget::new()
             .id(id)
             .size(SizeSpec::FILL)
-            .clip(ClipMode::Rect)
-            .grid_cell(GridCell::along(self.axis, main_cell))
-            .record(ui, None, body);
+            .clip(ClipMode::Rect);
+        ui.with_child_data(GridCell::along(self.axis, main_cell), |ui| {
+            pane.record(ui, None, Layers, body);
+        });
     }
 
     /// The seam where the panes were arranged: past a content floor, that is not where the app's

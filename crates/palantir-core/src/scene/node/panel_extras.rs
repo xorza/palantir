@@ -1,42 +1,29 @@
-//! The per-node container column: gaps, justification, child alignment, transform.
+//! The per-node container column: child alignment and transform.
 
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
-use crate::common::hash::word::Word;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
-use crate::primitives::layout::gaps::Gaps;
-use crate::primitives::layout::justify::Justify;
 use crate::primitives::math::float_hash::FloatHash;
 use std::hash;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PanelExtras {
-    pub(crate) gaps: Gaps,
-    pub justify: Justify,
     pub(crate) child_align: Align,
     pub(crate) transform: TranslateScale,
 }
 
 impl PanelExtras {
     pub(crate) const DEFAULT: Self = Self {
-        gaps: Gaps::ZERO,
-        justify: Justify::Start,
         child_align: Align::new(HAlign::Auto, VAlign::Auto),
         transform: TranslateScale::IDENTITY,
     };
 
-    /// Feed what measure and arrange read: gaps, justification, child alignment. The transform
-    /// moves no rect, so it is left out; see [`Self::hash_transform`].
+    /// Feed what arrange reads: the child alignment. The transform moves no rect, so it is left out;
+    /// see [`Self::hash_transform`].
     #[inline]
     pub(crate) fn hash_layout<H: hash::Hasher>(&self, h: &mut H) {
-        h.write_u64(
-            Word::new()
-                .u32(self.gaps.as_u32())
-                .u8(self.child_align.raw())
-                .u8(self.justify as u8)
-                .get(),
-        );
+        h.write_u8(self.child_align.raw());
     }
 
     /// Feed the transform: its translation under visual canonicalization, its scale exactly, as it
@@ -63,9 +50,7 @@ impl PanelExtras {
     /// Whether measure and arrange read nothing but defaults here; a transform is not theirs.
     #[inline]
     pub(crate) fn is_layout_default(&self) -> bool {
-        self.gaps == Self::DEFAULT.gaps
-            && self.justify == Self::DEFAULT.justify
-            && self.child_align == Self::DEFAULT.child_align
+        self.child_align == Self::DEFAULT.child_align
     }
 
     #[inline]

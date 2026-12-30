@@ -1,7 +1,7 @@
 //! A decorated leaf rectangle: chrome, size, margin, no body.
 
 use crate::widgets::valid;
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{Chrome, Configure, Response};
 
 /// A leaf rectangle with optional chrome, size, margin and `Sense`: dividers, hit areas, swatches, spacers. Content inside needs a [`Panel`](crate::Panel).
@@ -17,7 +17,7 @@ impl Block {
     /// A block.
     pub fn new() -> Self {
         Self {
-            widget: Widget::leaf(),
+            widget: Widget::new(),
             chrome: None,
         }
     }
@@ -25,7 +25,7 @@ impl Block {
     /// Records the block.
     pub fn show(self, ui: &mut Recorder) -> Response {
         let chrome = self.chrome;
-        self.widget.show(ui, chrome.as_ref(), |_| {}).response
+        self.widget.show(ui, chrome.as_ref(), Leaf, |_| {}).response
     }
 
     /// Paint `chrome`. `Block` is unthemed, so unset paints nothing.

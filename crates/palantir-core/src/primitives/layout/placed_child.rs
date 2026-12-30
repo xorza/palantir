@@ -95,7 +95,7 @@ impl PlacedChild<'_> {
             rigid,
             ..
         } = self;
-        if !layout.meta.is_scroll() {
+        if !layout.meta.pans().is_any() {
             return measured.floor;
         }
         let kept = BVec2::new(

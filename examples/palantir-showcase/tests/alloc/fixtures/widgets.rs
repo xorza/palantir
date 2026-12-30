@@ -4,18 +4,18 @@ use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::Duration;
 
-use palantir::UiCommands;
-use palantir::glam::Vec2;
+use palantir::glam::{BVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::widget::{Layout, LenReq, MeasureCtx, Measured, PlaceCtx, Room, Widget};
 use palantir::{
     Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal,
-    Panel, Popup, ProgressBar, RadioGroup, Rect, RgbaF32, Scroll, Separator, Shortcut, Size,
-    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme,
-    Tooltip, WidgetId,
+    Panel, Popup, ProgressBar, RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Separator, Shortcut,
+    Size, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit,
+    Theme, Tooltip, WidgetId,
 };
 use palantir::{Harness, Recording};
+use palantir::{Stack, UiCommands};
 
 use crate::harness;
 use crate::harness::Audit;
@@ -317,6 +317,7 @@ impl Layout for Halves {
             kept: heights,
             work: halves,
             children,
+            ..
         } = ctx;
         assert_eq!(heights.len(), children.count());
         let content = children.content.unwrap_or(children.size);
@@ -341,16 +342,18 @@ fn placed_alloc_free() {
     let mut frame = 0.0;
     Audit::new().run(move |ui| {
         frame += 1.0;
-        Widget::scroll(Axis::Y).id(view).record(ui, None, |ui| {
-            Block::new().id_salt("content").size(80.0).show(ui);
-        });
-        let mut outer = Widget::placed().id_salt("outer").size(100.0);
-        outer.place_by_list(ui, Some(view), Halves { frame }, [0.5]);
-        outer.record(ui, None, |ui| {
+        Widget::new()
+            .pans(BVec2::new(false, true))
+            .id(view)
+            .record(ui, None, Stack::col(), |ui| {
+                Block::new().id_salt("content").size(80.0).show(ui);
+            });
+        let outer = Widget::new().id_salt("outer").size(100.0);
+        let halves = Halves { frame }.with_list([0.5]);
+        outer.record(ui, None, halves.beside(view), |ui| {
             Panel::hstack().id_salt("row").show(ui, |ui| {
-                let mut inner = Widget::placed().id_salt("inner");
-                inner.place_by_list(ui, None, Halves { frame }, [0.5]);
-                inner.record(ui, None, |ui| {
+                let inner = Widget::new().id_salt("inner");
+                inner.record(ui, None, halves, |ui| {
                     for idx in 0..8 {
                         Block::new().id_salt(idx).size(4.0).show(ui);
                     }
@@ -376,11 +379,18 @@ fn value_and_toggle_widgets_alloc_free() {
                 Slider::new(0.5, 0.0..=1.0).id_salt("slide").show(ui);
                 Switch::new(true).id_salt("switch").show(ui);
                 Checkbox::new(true).id_salt("check").show(ui);
-                RadioGroup::new(&1u8)
-                    .id_salt("radio")
-                    .show(ui, |ui, options| {
-                        options.option(1u8).show(ui);
-                    });
+                for (name, look) in [
+                    ("radio", RadioLook::Pip(None)),
+                    ("segments", RadioLook::Segment(None)),
+                ] {
+                    RadioGroup::new(&1u8)
+                        .id_salt(name)
+                        .look(look)
+                        .show(ui, |ui, options| {
+                            options.option(1u8).show(ui);
+                            options.option(2u8).show(ui);
+                        });
+                }
             });
     });
 }

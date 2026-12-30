@@ -1,4 +1,4 @@
-//! What the placed widgets of a run work in.
+//! What the panels of a run work in.
 
 use crate::layout::kept_pool::KeptPool;
 use crate::panels::measured_children::OfferedChild;
@@ -11,8 +11,8 @@ use crate::scene::tree::node_id::NodeId;
 pub(crate) struct PlacingScratch {
     /// The lists of children that no panel is measured by, empty: at most as many as panels were
     /// measured one inside another, the outermost's last.
-    pub(super) free_lists: Vec<Vec<OfferedChild>>,
-    /// The children of the placed widgets being arranged, the innermost's last; drained as each
+    pub(crate) free_lists: Vec<Vec<OfferedChild>>,
+    /// The children of the panels being arranged, the innermost's last; drained as each
     /// ends.
     pub(super) rows: Vec<PlacedRow>,
     pub(super) works: WorkPool,

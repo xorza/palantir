@@ -173,16 +173,16 @@ fn compositions(ui: &mut Ui, k: Kit) {
                 .rows(&[Track::HUG])
                 .line_gap(0.0)
                 .gap(16.0)
-                .show(ui, |ui| {
-                    Text::new(PARAGRAPH)
-                        .style(&k.t.body())
-                        .text_wrap(TextWrap::WrapWithOverflow)
-                        .grid_cell((0, 0))
-                        .show(ui);
-                    Text::new("right column")
-                        .style(&k.t.body())
-                        .grid_cell((0, 1))
-                        .show(ui);
+                .show(ui, |ui, grid| {
+                    grid.cell(ui, (0, 0), |ui| {
+                        Text::new(PARAGRAPH)
+                            .style(&k.t.body())
+                            .text_wrap(TextWrap::WrapWithOverflow)
+                            .show(ui)
+                    });
+                    grid.cell(ui, (0, 1), |ui| {
+                        Text::new("right column").style(&k.t.body()).show(ui)
+                    });
                 });
         });
 
@@ -200,7 +200,7 @@ fn compositions(ui: &mut Ui, k: Kit) {
                 .rows(&[Track::HUG, Track::HUG, Track::HUG])
                 .line_gap(6.0)
                 .gap(16.0)
-                .show(ui, |ui| {
+                .show(ui, |ui, grid| {
                     let rows = [
                         (
                             "Title:",
@@ -211,17 +211,16 @@ fn compositions(ui: &mut Ui, k: Kit) {
                     ];
                     for (i, (label, value)) in rows.into_iter().enumerate() {
                         let r = i as u16;
-                        Text::new(label)
-                            .id_salt((i, 0))
-                            .style(&k.t.body())
-                            .grid_cell((r, 0))
-                            .show(ui);
-                        Text::new(value)
-                            .id_salt((i, 1))
-                            .style(&k.t.body())
-                            .text_wrap(TextWrap::WrapWithOverflow)
-                            .grid_cell((r, 1))
-                            .show(ui);
+                        grid.cell(ui, (r, 0), |ui| {
+                            Text::new(label).id_salt((i, 0)).style(&k.t.body()).show(ui)
+                        });
+                        grid.cell(ui, (r, 1), |ui| {
+                            Text::new(value)
+                                .id_salt((i, 1))
+                                .style(&k.t.body())
+                                .text_wrap(TextWrap::WrapWithOverflow)
+                                .show(ui)
+                        });
                     }
                 });
         });

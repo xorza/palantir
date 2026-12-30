@@ -33,7 +33,7 @@ use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_render::parts::OwnedTarget;
-use palantir_widgets::Panel;
+use palantir_widgets::{Canvas, Panel};
 
 const SIZES: [UVec2; 2] = [UVec2::new(1920, 1080), UVec2::new(3840, 2160)];
 const SIGMA: f32 = 10.0;
@@ -68,16 +68,16 @@ impl<S: Scene> State<S> {
                     .id_salt("backdrop-capture-bench-row")
                     .size(SizeSpec::FILL)
                     .show(ui, |ui| {
-                        Panel::canvas()
+                        Canvas::new()
                             .id_salt("backdrop-capture-bench-backdrop")
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
+                            .show(ui, |ui, _| {
                                 ui.add_shape(Shape::rect(), Material::blur(SIGMA));
                             });
-                        Panel::canvas()
+                        Canvas::new()
                             .id_salt("backdrop-capture-bench-rest")
                             .size(SizeSpec::FILL)
-                            .show(ui, |_| {});
+                            .show(ui, |_, _| {});
                     });
             });
     }
@@ -208,10 +208,10 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                         gpu,
                         &target,
                         &mut recorded_app(|ui: &mut internals::Ui| {
-                            Panel::canvas()
+                            Canvas::new()
                                 .id_salt("backdrop-composite-bench")
                                 .size(SizeSpec::FILL)
-                                .show(ui, |ui| {
+                                .show(ui, |ui, _| {
                                     ui.add_shape(
                                         Shape::rect().at(Rect::new(10.0, 10.0, 100.0, 100.0)),
                                         RgbaF32::WHITE,
@@ -340,10 +340,10 @@ impl<S: Scene> MaterialFrame<S> {
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
                     frame.record(ui);
-                    Panel::canvas()
+                    Canvas::new()
                         .id_salt("backdrop-frame-backdrops")
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui| {
+                        .show(ui, |ui, _| {
                             ui.add_shape(
                                 Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)),
                                 flip(arm == Arm::Under),
@@ -613,10 +613,10 @@ fn over<S: Scene>(
         .size(SizeSpec::FILL)
         .show(ui, |ui| {
             fixture.record(ui);
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("backdrop-scene-backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, backdrops);
+                .show(ui, |ui, _| backdrops(ui));
         });
 }
 
@@ -647,20 +647,20 @@ fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
         .id_salt("backdrop-first")
         .size(SizeSpec::FILL)
         .show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("backdrop-first-background")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     ui.add_shape(Shape::rect(), RgbaF32::srgb(0.12, 0.13, 0.16));
                 });
             Panel::hstack()
                 .id_salt("backdrop-first-row")
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    Panel::canvas()
+                    Canvas::new()
                         .id_salt("backdrop-first-sidebar")
                         .size((240.0, Sizing::FILL))
-                        .show(ui, |ui| {
+                        .show(ui, |ui, _| {
                             ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
                         });
                     fixture.record(ui);

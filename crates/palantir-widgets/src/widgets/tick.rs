@@ -4,7 +4,7 @@ use glam::Vec2;
 use palantir_core::widget::Recorder;
 use palantir_core::{LineCap, LineJoin, RgbaF32, Shape, Stroke};
 
-use crate::widgets::domain;
+use crate::domain;
 
 /// Paint a tick through `points`, fractions of a box `side` wide, in that box: a stroke `width`
 /// wide of `color`.

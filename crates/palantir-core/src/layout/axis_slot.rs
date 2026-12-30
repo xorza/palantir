@@ -187,7 +187,8 @@ impl AxisSlot {
 ///
 /// Single dispatch: when the outcome exceeds the offer on a non-Fixed axis a rigid descendant
 /// pinned the floor, and a re-dispatch converges to the same value since every driver's
-/// content size is monotone in `available`. Pinned by `layout::tests::convergence`.
+/// content size is monotone in `available`. Pinned by `layout::tests::convergence` of
+/// `palantir-tests`.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct NodeSlot {
     w: AxisSlot,

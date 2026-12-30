@@ -2,7 +2,7 @@
 
 use palantir::{
     Axis, Button, Configure, FocusPolicy, Key, Panel, Shortcut, ShortcutMods, SizeSpec, Sizing,
-    Text, TextEdit, UiCommands, WidgetId, Window, fmt,
+    Stack, Text, TextEdit, UiCommands, WidgetId, Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -60,7 +60,7 @@ impl Demo for Focus {
                 api!(UiCommands::focus),
                 api!(type FocusPolicy),
                 api!(type Shortcut),
-                api!(Panel::arrow_focus),
+                api!(Panel::<Stack>::arrow_focus),
                 api!(Button::tab_stop),
                 api!(Button::tab_idx),
             ],

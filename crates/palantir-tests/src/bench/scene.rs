@@ -15,7 +15,7 @@ use palantir_core::{
     App, Assets, Commands, Configure, Frame, SizeSpec, Sizing, TranslateScale, Ui, WidgetId,
     Window, fmt,
 };
-use palantir_widgets::{Panel, Text};
+use palantir_widgets::{Canvas, Panel, Text};
 
 /// Where the counter sits: inside the [`BENCH_SURFACE`](palantir_core::internals::BENCH_SURFACE)
 /// window, near its far corner.
@@ -78,16 +78,15 @@ impl<S: Scene> SceneFrame<S> {
                     .size(SizeSpec::FILL)
                     .transform(TranslateScale::from_translation(self.scroll))
                     .show(ui, |ui| self.scene.record(ui));
-                Panel::canvas()
+                Canvas::new()
                     .id_salt("bench-counter")
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| {
+                    .show(ui, |ui, canvas| {
                         // Fixed width, so a digit that changes moves nothing else.
-                        Text::new(fmt!(ui, "Frame {:08}", self.tick))
+                        let counter = Text::new(fmt!(ui, "Frame {:08}", self.tick))
                             .id_salt("bench-counter-text")
-                            .at(COUNTER_POS)
-                            .size((120.0, Sizing::HUG))
-                            .show(ui);
+                            .size((120.0, Sizing::HUG));
+                        canvas.at(ui, COUNTER_POS, |ui| counter.show(ui));
                     });
             });
     }

@@ -1,12 +1,15 @@
 //! [`SegmentTrack`]: a segmented group's track, its options and the pill that slides under the
 //! checked one.
 
-use crate::widgets::axis;
-use crate::widgets::radio_group::{GroupMemory, Headed, PillMemory};
-use palantir_core::widget::{ConfigureDefaults, Lerp, Recorder, Widget};
+use crate::axis;
+use crate::layouts::grid_layout::GridLayout;
+use crate::layouts::stack::Stack;
+use crate::layouts::track::Track;
+use crate::widgets::radio_group::Headed;
+use palantir_core::widget::{ConfigureDefaults, Leaf, Lerp, Recorder, Widget};
 use palantir_core::{
-    AnimationRequest, AnimationSlot, Axis, Chrome, Configure, MotionRole, Paint, Recording,
-    SegmentedTheme, SizeSpec, Sizing, Track, WidgetId,
+    AnimationRequest, AnimationSlot, Axis, Chrome, Configure, Layers, MotionRole, Paint, Recording,
+    SegmentedTheme, SizeSpec, Sizing, WidgetId,
 };
 
 const SLOT: AnimationSlot = AnimationSlot::new("pill");
@@ -40,54 +43,55 @@ impl SegmentTrack<'_> {
     pub(super) fn record<U: Recording>(
         self,
         ui: &mut U,
-        widget: Widget,
-        memory: &mut GroupMemory,
+        mut widget: Widget,
         headed: Headed,
-        options: impl FnOnce(&mut U, &mut GroupMemory, Option<f32>),
+        options: impl FnOnce(&mut U, Option<f32>),
     ) {
         let Self { id, slot, axis } = self;
         let Headed { checked, count } = headed;
-        let pill = checked.map(|target| self.pill(ui.recorder(), &mut memory.pill, target, count));
-        let mut widget = Widget::zstack().configured_as(widget);
-        widget.configure().default_padding(slot.track_padding);
-        widget.record(ui, Some(&slot.track), |ui| {
-            if let Some(Pill { at, chrome }) = &pill {
-                let rest = (count - 1) as f32;
-                let along = |weight: f32| match axis {
-                    Axis::X => SizeSpec::new(Sizing::fill(weight), Sizing::FILL),
-                    Axis::Y => SizeSpec::new(Sizing::FILL, Sizing::fill(weight)),
-                };
-                Widget::stack(axis)
-                    .id(id.with("pill_row"))
-                    .size(SizeSpec::FILL)
-                    .record(ui, None, |ui| {
-                        Widget::leaf()
-                            .id(id.with("pill_before"))
-                            .size(along(*at))
-                            .record(ui, None, |_| {});
-                        Widget::leaf().id(id.with("pill")).size(along(1.0)).record(
-                            ui,
-                            Some(chrome),
-                            |_| {},
-                        );
-                        Widget::leaf()
-                            .id(id.with("pill_after"))
-                            .size(along(rest - at))
-                            .record(ui, None, |_| {});
-                    });
-            }
-            // One Fill track per option, so the options take equal shares even in a track that
-            // hugs them, each the widest one's, as CSS Grid's `1fr` tracks size in an auto
-            // container. At least one, as a grid that places cells has tracks; a count that moved
-            // records the frame again below.
-            memory.tracks.clear();
-            memory.tracks.resize(count.max(1), Track::FILL);
-            let [rows, cols] = axis::rows_cols(axis, memory.tracks.as_slice(), &[Track::FILL][..]);
-            let mut row = Widget::grid();
-            row.configure().id(id.with("options")).size(SizeSpec::FILL);
-            row.grid_tracks(ui.recorder(), rows, cols);
-            row.record(ui, None, |ui| {
-                options(ui, memory, pill.as_ref().map(|pill| pill.at));
+        ui.with_state::<TrackMemory, _>(id, |ui, memory| {
+            let pill =
+                checked.map(|target| self.pill(ui.recorder(), &mut memory.pill, target, count));
+            widget.configure().default_padding(slot.track_padding);
+            widget.record(ui, Some(&slot.track), Layers, |ui| {
+                if let Some(Pill { at, chrome }) = &pill {
+                    let rest = (count - 1) as f32;
+                    let along = |weight: f32| match axis {
+                        Axis::X => SizeSpec::new(Sizing::fill(weight), Sizing::FILL),
+                        Axis::Y => SizeSpec::new(Sizing::FILL, Sizing::fill(weight)),
+                    };
+                    Widget::new()
+                        .id(id.with("pill_row"))
+                        .size(SizeSpec::FILL)
+                        .record(ui, None, Stack::along(axis), |ui| {
+                            Widget::new()
+                                .id(id.with("pill_before"))
+                                .size(along(*at))
+                                .record(ui, None, Leaf, |_| {});
+                            Widget::new().id(id.with("pill")).size(along(1.0)).record(
+                                ui,
+                                Some(chrome),
+                                Leaf,
+                                |_| {},
+                            );
+                            Widget::new()
+                                .id(id.with("pill_after"))
+                                .size(along(rest - at))
+                                .record(ui, None, Leaf, |_| {});
+                        });
+                }
+                // One Fill track per option, so the options take equal shares even in a track that
+                // hugs them, each the widest one's, as CSS Grid's `1fr` tracks size in an auto
+                // container. At least one, as a grid that places cells has tracks; a count that
+                // moved records the frame again below.
+                memory.tracks.clear();
+                memory.tracks.resize(count.max(1), Track::FILL);
+                let [rows, cols] =
+                    axis::rows_cols(axis, memory.tracks.as_slice(), &[Track::FILL][..]);
+                let row = Widget::new().id(id.with("options")).size(SizeSpec::FILL);
+                row.record(ui, None, GridLayout::new().tracks(rows, cols), |ui| {
+                    options(ui, pill.as_ref().map(|pill| pill.at));
+                });
             });
         });
     }
@@ -143,4 +147,20 @@ impl SegmentTrack<'_> {
 pub(super) struct Pill {
     pub(super) at: f32,
     pub(super) chrome: Chrome,
+}
+
+/// What a segment track keeps from its last frame.
+#[derive(Debug, Default)]
+struct TrackMemory {
+    pill: PillMemory,
+    /// Its grid's tracks, one per option, refilled each frame.
+    tracks: Vec<Track>,
+}
+
+/// The segment the pill last headed for, and how many times it has moved, which its fade while
+/// motion is reduced heads for.
+#[derive(Debug, Default)]
+pub(super) struct PillMemory {
+    at: Option<u32>,
+    moves: u32,
 }

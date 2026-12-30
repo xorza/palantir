@@ -25,7 +25,7 @@ use palantir_core::{
 use palantir_host::internals::{MAX_CARRIED_FRAMES, recorded_app};
 use palantir_host::suite_internals::Taking;
 use palantir_host::{AgentWindow, Harness};
-use palantir_widgets::{Block, Button, GpuView, Panel, Scroll};
+use palantir_widgets::{Block, Button, Canvas, GpuView, Panel, Scroll};
 
 /// A pass opens with no settling pass asked, so an ask counts only in the pass that made it: the
 /// warmup's is withdrawn, pass A's adds pass B, and a first frame runs at most those three.
@@ -159,16 +159,14 @@ fn a_center_taken_elsewhere_records_again() {
             kept = rects.map(|(port, node)| port.center() - node.min).or(kept);
             drawn.push(kept.map(|at| at.x));
             ui.expect_center(port, node, kept);
-            Panel::canvas().size(Sizing::FILL).show(ui, |ui| {
-                Panel::canvas()
-                    .id(node)
-                    .at((node_x, 0.0))
-                    .size(60.0)
-                    .show(ui, |ui| {
+            Canvas::new().size(Sizing::FILL).show(ui, |ui, canvas| {
+                canvas.at(ui, (node_x, 0.0), |ui| {
+                    Canvas::new().id(node).size(60.0).show(ui, |ui, canvas| {
                         if let Some(x) = port_x {
-                            Block::new().id(port).at((x, 0.0)).size(10.0).show(ui);
+                            canvas.at(ui, (x, 0.0), |ui| Block::new().id(port).size(10.0).show(ui));
                         }
-                    });
+                    })
+                });
             });
         });
         assert!(!report.repaint_requested);
@@ -553,18 +551,18 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     Does::Moves | Does::MovesOutOfView => f32::from(frame),
                     _ => 0.0,
                 };
-                let clip = Panel::canvas()
+                let clip = Canvas::new()
                     .auto_id()
                     .size((100.0, 100.0))
                     .clip(ClipMode::Rect);
-                clip.show(ui, |ui| {
+                clip.show(ui, |ui, canvas| {
                     if does == Does::ShowsGpuOutOfView {
                         let view = GpuView::new(&paint).auto_id().size((20.0, 20.0));
-                        view.at((x, y)).show(ui);
+                        canvas.at(ui, (x, y), |ui| view.show(ui));
                     } else {
                         let block = Block::new().auto_id().size((20.0, 20.0));
                         let block = block.chrome(Chrome::new(RgbaF32::WHITE));
-                        block.at((x, y)).show(ui);
+                        canvas.at(ui, (x, y), |ui| block.show(ui));
                     }
                     if does == Does::Turns {
                         let at = Rect::new(40.0, 40.0, 8.0, 8.0);

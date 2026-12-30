@@ -38,7 +38,7 @@ use palantir_render::GpuWait;
 use palantir_render::bench::backends::Backends;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Lane, Timing};
-use palantir_widgets::{Panel, Text};
+use palantir_widgets::{Canvas, Panel, Text};
 
 const PHYSICAL: UVec2 = UVec2::new(512, 512);
 /// Cells per axis. `GRID * GRID` items tile the viewport with no gaps, so dirty rects merge past
@@ -168,14 +168,13 @@ impl Scene<'_> {
             color,
         } = *self;
         let style = TextStyle::stock(ColorScheme::Dark).with_color(color);
-        Panel::canvas()
+        Canvas::new()
             .id_salt("record-bench-root")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for i in 0..ITEMS {
                     let cell = Panel::zstack()
                         .id_salt(("record-bench-cell", i))
-                        .at(cell_origin(i))
                         .size(CELL)
                         .clip(workload.clip());
                     let cell = if workload.clip() == ClipMode::Rounded {
@@ -183,26 +182,28 @@ impl Scene<'_> {
                     } else {
                         cell
                     };
-                    cell.show(ui, |ui| match workload {
-                        Workload::GroupPerItem
-                        | Workload::RoundedPerItem
-                        | Workload::SingleGroup => {
-                            ui.add_shape(
-                                Shape::rect().at(Rect::new(0.0, 0.0, RECT_WIDTH, CELL)),
-                                color,
-                            );
-                        }
-                        Workload::ImagesDistinct | Workload::ImagesShared => {
-                            ui.add_shape(
-                                Shape::rect(),
-                                ImagePaint::new(handles[i % handles.len()].clone())
-                                    .fit(Fit::Fill)
-                                    .tint(color),
-                            );
-                        }
-                        Workload::TextPerGroup | Workload::TextSingleBatch => {
-                            Text::new(LABEL).style(&style).show(ui);
-                        }
+                    canvas.at(ui, cell_origin(i), |ui| {
+                        cell.show(ui, |ui| match workload {
+                            Workload::GroupPerItem
+                            | Workload::RoundedPerItem
+                            | Workload::SingleGroup => {
+                                ui.add_shape(
+                                    Shape::rect().at(Rect::new(0.0, 0.0, RECT_WIDTH, CELL)),
+                                    color,
+                                );
+                            }
+                            Workload::ImagesDistinct | Workload::ImagesShared => {
+                                ui.add_shape(
+                                    Shape::rect(),
+                                    ImagePaint::new(handles[i % handles.len()].clone())
+                                        .fit(Fit::Fill)
+                                        .tint(color),
+                                );
+                            }
+                            Workload::TextPerGroup | Workload::TextSingleBatch => {
+                                Text::new(LABEL).style(&style).show(ui);
+                            }
+                        })
                     });
                 }
             });

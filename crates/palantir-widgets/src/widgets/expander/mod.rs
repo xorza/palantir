@@ -1,12 +1,13 @@
 //! The disclosure control: a header that reveals or hides a body.
 
+use crate::layouts::stack::Stack;
 use std::rc::Rc;
 
 use crate::widgets::arrow;
 use crate::widgets::edit::Edit;
 use crate::widgets::text::Text;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, Lerp, On, Widget, WidgetInput,
+    Activation, ConfigureDefaults, HandlerCtx, Leaf, Lerp, On, Widget, WidgetInput,
 };
 use palantir_core::{
     AnimationRequest, AnimationSlot, AnimationSpec, ClipMode, Configure, ExpanderTheme,
@@ -57,7 +58,7 @@ impl<'a> Expander<'a> {
     #[track_caller]
     pub fn new(label: impl Into<TextInput<'a>>) -> Self {
         Self {
-            widget: Widget::vstack(),
+            widget: Widget::new(),
             label: label.into(),
             start_open: false,
             keep_body: false,
@@ -112,11 +113,10 @@ impl<'a> Expander<'a> {
         let open = stored.and_then(|s| s.open).unwrap_or(start_open);
         let height = stored.and_then(|s| s.height);
 
-        let pass = widget.record(ui, None, |ui| {
-            let mut header = Widget::hstack()
+        let pass = widget.record(ui, None, Stack::col(), |ui| {
+            let mut header = Widget::new()
                 .id(header_id)
                 .size(SizeSpec::FILL_W)
-                .gap(t.gap)
                 .child_align(VAlign::Center)
                 .sense(Sense::CLICK)
                 .focusable(true);
@@ -153,11 +153,9 @@ impl<'a> Expander<'a> {
             let [a, b, c] = arrow::rotated(t.arrow_size, angle);
             let text = look.text;
             let label = ui.recorder().intern(label);
-            header.record(ui, Some(&look.chrome), |ui| {
-                let arrow_box = Widget::leaf()
-                    .id(header_id.with("arrow"))
-                    .size(t.arrow_size);
-                arrow_box.record(ui, None, |ui| {
+            header.record(ui, Some(&look.chrome), Stack::row().gap(t.gap), |ui| {
+                let arrow_box = Widget::new().id(header_id.with("arrow")).size(t.arrow_size);
+                arrow_box.record(ui, None, Leaf, |ui| {
                     ui.recorder()
                         .add_shape(Shape::triangle(a, b, c).radius(t.arrow_radius), text.color);
                 });
@@ -171,11 +169,11 @@ impl<'a> Expander<'a> {
                 // The body records whole inside a wrapper whose clip reveals it; laying it out
                 // at a fraction of its height would reflow its text each tween frame, so no frame
                 // could measure the height the next clips against.
-                let mut reveal = Widget::vstack()
+                let mut reveal = Widget::new()
                     .id(body_id.with("reveal"))
                     .size(SizeSpec::FILL_W)
                     .margin(Spacing::new(t.indent, 0.0, 0.0, 0.0));
-                let mut body_panel = Widget::vstack()
+                let mut body_panel = Widget::new()
                     .id(body_id)
                     .size(SizeSpec::FILL_W)
                     .padding(t.body_padding);
@@ -194,7 +192,9 @@ impl<'a> Expander<'a> {
                     // which is exact and puts a factor into the layout tree.
                     body_panel = body_panel.min_size((0.0, full));
                 }
-                reveal.record(ui, None, |ui| body_panel.record(ui, None, body))
+                reveal.record(ui, None, Stack::col(), |ui| {
+                    body_panel.record(ui, None, Stack::col(), body)
+                })
             });
             Pass {
                 header: toggles,

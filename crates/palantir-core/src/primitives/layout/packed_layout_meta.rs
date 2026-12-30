@@ -1,55 +1,70 @@
-//! A layout mode, alignment and visibility packed into one `u32`.
+//! What lays out a node, its panned axes, alignment and visibility, packed into one `u32`.
 
 use crate::primitives::layout::align::Align;
-use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
+use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::visibility::Visibility;
 
+/// From the lowest bit: the [`NodeLayout`], the panned axes, the [`Align`] and the
+/// [`Visibility`].
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 pub struct PackedLayoutMeta(u32);
 
 impl PackedLayoutMeta {
-    const ALIGN_MASK: u8 = 0b11_1111;
-    const VIS_SHIFT: u8 = 6;
-    const VIS_MASK: u8 = 0b11 << Self::VIS_SHIFT;
-    const PAYLOAD_MASK: u32 = u16::MAX as u32;
-    const METADATA_SHIFT: u32 = 16;
-    const METADATA_MASK: u32 = (u8::MAX as u32) << Self::METADATA_SHIFT;
-    const TAG_SHIFT: u32 = 24;
-    const TAG_LEAF: u8 = 0;
-    const TAG_STACK: u8 = 1;
-    const TAG_WRAP_STACK: u8 = 2;
-    const TAG_ZSTACK: u8 = 3;
-    const TAG_CANVAS: u8 = 4;
-    const TAG_GRID: u8 = 5;
-    const TAG_SCROLL: u8 = 6;
-    const TAG_PLACED: u8 = 7;
+    const LAYOUT_MASK: u32 = (1 << NodeLayout::BITS) - 1;
+    const PANS_SHIFT: u32 = NodeLayout::BITS;
+    const PANS_MASK: u32 = (1 << ScrollAxes::BITS) - 1;
+    const ALIGN_SHIFT: u32 = Self::PANS_SHIFT + ScrollAxes::BITS;
+    const ALIGN_MASK: u32 = 0b11_1111;
+    const VIS_SHIFT: u32 = Self::ALIGN_SHIFT + 6;
+    const VIS_MASK: u32 = 0b11;
 
     #[inline(always)]
-    pub(crate) fn new(mode: LayoutMode, align: Align, visibility: Visibility) -> Self {
-        let metadata = (align.raw() & Self::ALIGN_MASK)
-            | (((visibility as u8) << Self::VIS_SHIFT) & Self::VIS_MASK);
-        Self::from(mode).with_metadata(metadata)
+    pub(crate) fn new(
+        layout: NodeLayout,
+        pans: ScrollAxes,
+        align: Align,
+        visibility: Visibility,
+    ) -> Self {
+        Self(
+            layout.to_bits()
+                | (u32::from(pans.to_bits()) << Self::PANS_SHIFT)
+                | ((u32::from(align.raw()) & Self::ALIGN_MASK) << Self::ALIGN_SHIFT)
+                | ((visibility as u32) << Self::VIS_SHIFT),
+        )
     }
 
     #[inline(always)]
     pub const fn align(self) -> Align {
-        Align::from_raw(self.metadata() & Self::ALIGN_MASK)
+        Align::from_raw(((self.0 >> Self::ALIGN_SHIFT) & Self::ALIGN_MASK) as u8)
     }
 
-    /// Whether the mode is [`LayoutMode::Leaf`], read off the tag alone, as the passes ask it of
-    /// every node.
+    #[inline(always)]
+    pub(crate) const fn layout(self) -> NodeLayout {
+        NodeLayout::from_bits(self.0 & Self::LAYOUT_MASK)
+    }
+
+    /// The axes this node pans, as a viewport over its inside.
+    #[inline(always)]
+    pub(crate) const fn pans(self) -> ScrollAxes {
+        ScrollAxes::from_bits(((self.0 >> Self::PANS_SHIFT) & Self::PANS_MASK) as u8)
+    }
+
+    /// Whether [`Self::layout`] is [`NodeLayout::Leaf`], as the passes ask it of every node.
     #[inline(always)]
     pub(crate) const fn is_leaf(self) -> bool {
-        self.tag() == Self::TAG_LEAF
+        self.0 & Self::LAYOUT_MASK == NodeLayout::LEAF
     }
 
-    /// Whether the mode is a [`LayoutMode::Scroll`], as [`Self::is_leaf`].
+    /// All but which layout a [`NodeLayout::Stored`] is, as its id is the index of one frame.
     #[inline(always)]
-    pub(crate) const fn is_scroll(self) -> bool {
-        self.tag() == Self::TAG_SCROLL
+    pub(super) const fn without_id(self) -> u32 {
+        let id = match self.layout() {
+            NodeLayout::Leaf | NodeLayout::Layers => 0,
+            NodeLayout::Stored(id) => id.idx() as u32,
+        };
+        self.0 - id
     }
 
     /// Matched, not transmuted: the two-bit field admits a `3` that is no `Visibility`
@@ -57,7 +72,7 @@ impl PackedLayoutMeta {
     /// `NodeFlags::clip_mode` unpacks its own two-bit enum the same way.
     #[inline(always)]
     pub(crate) fn visibility(self) -> Visibility {
-        match (self.metadata() & Self::VIS_MASK) >> Self::VIS_SHIFT {
+        match (self.0 >> Self::VIS_SHIFT) & Self::VIS_MASK {
             0 => Visibility::Visible,
             1 => Visibility::Hidden,
             2 => Visibility::Collapsed,
@@ -67,107 +82,46 @@ impl PackedLayoutMeta {
 
     #[inline(always)]
     pub(crate) const fn with_visibility(mut self, visibility: Visibility) -> Self {
-        let shift = Self::METADATA_SHIFT + Self::VIS_SHIFT as u32;
-        let cleared = self.0 & !((Self::VIS_MASK as u32) << Self::METADATA_SHIFT);
-        self.0 = cleared | ((visibility as u32) << shift);
+        let cleared = self.0 & !(Self::VIS_MASK << Self::VIS_SHIFT);
+        self.0 = cleared | ((visibility as u32) << Self::VIS_SHIFT);
         self
     }
-
-    #[inline(always)]
-    fn with_metadata(mut self, metadata: u8) -> Self {
-        self.0 = (self.0 & !Self::METADATA_MASK) | (u32::from(metadata) << Self::METADATA_SHIFT);
-        self
-    }
-
-    #[inline(always)]
-    pub(super) const fn metadata(self) -> u8 {
-        (self.0 >> Self::METADATA_SHIFT) as u8
-    }
-
-    #[inline(always)]
-    pub(super) const fn tag(self) -> u8 {
-        (self.0 >> Self::TAG_SHIFT) as u8
-    }
-
-    /// The mode's 16-bit payload: an axis bit, scroll axes, or a definition id.
-    #[inline(always)]
-    const fn payload(self) -> u16 {
-        (self.0 & Self::PAYLOAD_MASK) as u16
-    }
 }
 
-impl From<LayoutMode> for PackedLayoutMeta {
-    #[inline(always)]
-    fn from(mode: LayoutMode) -> Self {
-        let (tag, payload): (u8, u16) = match mode {
-            LayoutMode::Leaf => (Self::TAG_LEAF, 0),
-            LayoutMode::Stack(axis) => (Self::TAG_STACK, axis.bit()),
-            LayoutMode::WrapStack(axis) => (Self::TAG_WRAP_STACK, axis.bit()),
-            LayoutMode::ZStack => (Self::TAG_ZSTACK, 0),
-            LayoutMode::Canvas => (Self::TAG_CANVAS, 0),
-            LayoutMode::Grid(id) => (Self::TAG_GRID, id.to_raw()),
-            LayoutMode::Scroll(axes) => (Self::TAG_SCROLL, axes.to_bits()),
-            LayoutMode::Placed(id) => (Self::TAG_PLACED, id.to_raw()),
-        };
-        Self(u32::from(payload) | (u32::from(tag) << Self::TAG_SHIFT))
-    }
-}
-
-impl From<PackedLayoutMeta> for LayoutMode {
-    #[inline(always)]
-    fn from(packed: PackedLayoutMeta) -> Self {
-        let payload = packed.payload();
-        match packed.tag() {
-            PackedLayoutMeta::TAG_LEAF => Self::Leaf,
-            PackedLayoutMeta::TAG_STACK => Self::Stack(Axis::from_bit(payload)),
-            PackedLayoutMeta::TAG_WRAP_STACK => Self::WrapStack(Axis::from_bit(payload)),
-            PackedLayoutMeta::TAG_ZSTACK => Self::ZStack,
-            PackedLayoutMeta::TAG_CANVAS => Self::Canvas,
-            PackedLayoutMeta::TAG_GRID => Self::Grid(
-                GridDefId::from_raw(payload).expect("packed grid mode has no definition id"),
-            ),
-            PackedLayoutMeta::TAG_SCROLL => Self::Scroll(ScrollAxes::from_bits(payload)),
-            PackedLayoutMeta::TAG_PLACED => Self::Placed(
-                PlacingId::from_raw(payload).expect("packed placed mode has no definition id"),
-            ),
-            tag => unreachable!("packed layout mode tag {tag} is invalid"),
-        }
-    }
-}
-
-const _: () = assert!(
-    (Visibility::Collapsed as u8) <= (PackedLayoutMeta::VIS_MASK >> PackedLayoutMeta::VIS_SHIFT),
-    "Visibility discriminant exceeds 2 bits",
-);
+const _: () = {
+    assert!(
+        (Visibility::Collapsed as u32) <= PackedLayoutMeta::VIS_MASK,
+        "Visibility discriminant exceeds 2 bits",
+    );
+    assert!(
+        PackedLayoutMeta::VIS_SHIFT + 2 == u32::BITS,
+        "the fields fill the word"
+    );
+};
 
 #[cfg(test)]
 mod tests {
     use crate::primitives::layout::align::{Align, HAlign, VAlign};
-    use crate::primitives::layout::axis::Axis;
-    use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
+    use crate::primitives::layout::node_layout::{LayoutId, NodeLayout};
     use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
     use crate::primitives::layout::scroll_axes::ScrollAxes;
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
     use crate::primitives::layout::visibility::Visibility;
 
-    /// Every mode, its payload included, packs and unpacks beside each alignment and visibility
-    /// it shares the word with; a scroll keeps its fit flags.
+    /// Every layout, the last id included, packs and unpacks beside each pan, alignment and
+    /// visibility it shares the word with. What is left without the id tells a stored layout from
+    /// the other two and each from its neighbors, but no id from another.
     #[test]
-    fn every_mode_round_trips_beside_its_align_and_visibility() {
+    fn every_field_round_trips_beside_the_others() {
+        let first = NodeLayout::Stored(LayoutId::from_idx(0));
+        let last = NodeLayout::Stored(LayoutId::from_idx(LayoutId::COUNT_MAX - 1));
+        let layouts = [NodeLayout::Leaf, NodeLayout::Layers, first, last];
         let fitted = ScrollAxes::BOTH.fit_content(SizeSpec::new(Sizing::HUG, Sizing::FILL));
-        let modes = [
-            LayoutMode::Leaf,
-            LayoutMode::Stack(Axis::X),
-            LayoutMode::Stack(Axis::Y),
-            LayoutMode::WrapStack(Axis::X),
-            LayoutMode::WrapStack(Axis::Y),
-            LayoutMode::ZStack,
-            LayoutMode::Canvas,
-            LayoutMode::Grid(GridDefId::from_idx(42)),
-            LayoutMode::Scroll(ScrollAxes::VERTICAL),
-            LayoutMode::Scroll(ScrollAxes::HORIZONTAL),
-            LayoutMode::Scroll(fitted),
-            LayoutMode::Placed(PlacingId::from_idx(9)),
+        let pans = [
+            ScrollAxes::NONE,
+            ScrollAxes::VERTICAL,
+            ScrollAxes::HORIZONTAL,
+            fitted,
         ];
         let looks = [
             (Align::new(HAlign::Auto, VAlign::Auto), Visibility::Visible),
@@ -177,25 +131,35 @@ mod tests {
                 Visibility::Collapsed,
             ),
         ];
-        for mode in modes {
-            for (align, visibility) in looks {
-                let packed = PackedLayoutMeta::new(mode, align, visibility);
-                assert_eq!(
-                    LayoutMode::from(packed),
-                    mode,
-                    "{mode:?} {align:?} {visibility:?}"
-                );
-                assert_eq!(packed.align(), align, "{mode:?}");
-                assert_eq!(packed.visibility(), visibility, "{mode:?}");
-                for (_, other) in looks {
-                    let turned = packed.with_visibility(other);
-                    assert_eq!(
-                        turned.0,
-                        PackedLayoutMeta::new(mode, align, other).0,
-                        "{mode:?} {visibility:?} to {other:?}"
-                    );
+        let mut without_ids = Vec::new();
+        for layout in layouts {
+            for pan in pans {
+                for (align, visibility) in looks {
+                    let packed = PackedLayoutMeta::new(layout, pan, align, visibility);
+                    assert_eq!(packed.layout(), layout);
+                    assert_eq!(packed.is_leaf(), layout == NodeLayout::Leaf);
+                    assert_eq!(packed.pans(), pan, "{layout:?}");
+                    assert_eq!(packed.align(), align, "{layout:?}");
+                    assert_eq!(packed.visibility(), visibility, "{layout:?}");
+                    for (_, other) in looks {
+                        assert_eq!(
+                            packed.with_visibility(other).0,
+                            PackedLayoutMeta::new(layout, pan, align, other).0,
+                            "{layout:?} {visibility:?} to {other:?}"
+                        );
+                    }
+                    if layout == last {
+                        let first = PackedLayoutMeta::new(first, pan, align, visibility);
+                        assert_eq!(packed.without_id(), first.without_id());
+                    } else {
+                        without_ids.push(packed.without_id());
+                    }
                 }
             }
         }
+        let count = without_ids.len();
+        without_ids.sort_unstable();
+        without_ids.dedup();
+        assert_eq!((count, without_ids.len()), (36, 36));
     }
 }

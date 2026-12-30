@@ -5,8 +5,8 @@ use std::ops::{Range, RangeInclusive};
 
 use glam::Vec2;
 
-use crate::widgets::axis;
-use crate::widgets::domain;
+use crate::axis;
+use crate::domain;
 use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;

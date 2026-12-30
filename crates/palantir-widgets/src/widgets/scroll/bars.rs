@@ -6,7 +6,7 @@ use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scroll_moves::ScrollMoves;
 use crate::widgets::scroll::scrollbars_def::ScrollbarsDef;
 use crate::widgets::scroll::viewports::Viewport;
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{Layout, Leaf, Recorder, Widget};
 use palantir_core::{
     Axis, Chrome, Configure, Corners, Response, ScrollbarTheme, Sense, SizeSpec, Spacing, WidgetId,
 };
@@ -28,9 +28,9 @@ impl BarAxis {
     /// alpha so the click-to-page surface remains, as in OS scrollbars.
     fn record(&self, ui: &mut Recorder, theme: &ScrollbarTheme) {
         let radius = Corners::all(theme.thickness * 0.5);
-        let track = Widget::leaf().id(self.track_id).sense(Sense::CLICK);
+        let track = Widget::new().id(self.track_id).sense(Sense::CLICK);
         let track_chrome = (!theme.track.is_noop()).then(|| Chrome::rounded(theme.track, radius));
-        track.record(ui, track_chrome.as_ref(), |_| {});
+        track.record(ui, track_chrome.as_ref(), Leaf, |_| {});
 
         let fill = if self.thumb.left.travel().is_some() || self.thumb.is_pressed() {
             theme.thumb_active
@@ -39,9 +39,9 @@ impl BarAxis {
         } else {
             theme.thumb
         };
-        let thumb = Widget::leaf().id(self.thumb_id).sense(Sense::DRAG);
+        let thumb = Widget::new().id(self.thumb_id).sense(Sense::DRAG);
         let chrome = Chrome::rounded(fill, radius);
-        thumb.record(ui, Some(&chrome), |_| {});
+        thumb.record(ui, Some(&chrome), Leaf, |_| {});
     }
 }
 
@@ -64,7 +64,7 @@ impl Bars {
             BarAxis {
                 track_id,
                 thumb_id,
-                thumb: Widget::leaf().id(thumb_id).disabled(disabled).response(ui),
+                thumb: Widget::new().id(thumb_id).disabled(disabled).response(ui),
             }
         };
         Self {
@@ -92,11 +92,8 @@ impl Bars {
     /// Record the bars over `viewport`, the scroll's, as a sibling after it: painted after it by
     /// record order, hit-tested above it by cascade order.
     pub(super) fn record(&self, ui: &mut Recorder, viewport: WidgetId, def: ScrollbarsDef) {
-        let mut overlay = Widget::placed()
-            .id(viewport.with("bars"))
-            .size(SizeSpec::FILL);
-        overlay.place_by(ui, Some(viewport), def);
-        overlay.record(ui, None, |ui| {
+        let overlay = Widget::new().id(viewport.with("bars")).size(SizeSpec::FILL);
+        overlay.record(ui, None, def.beside(viewport), |ui| {
             for (_, bar) in self.axes() {
                 bar.record(ui, &self.theme);
             }

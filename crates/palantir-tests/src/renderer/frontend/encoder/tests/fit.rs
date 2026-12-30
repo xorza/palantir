@@ -6,7 +6,7 @@ use palantir_core::parts::{DamageRegion, RgbaF16};
 use palantir_core::{Configure, ImagePaint, Rect, SizeSpec};
 use palantir_host::Harness;
 use palantir_render::internals::{DrawStrokePayload, StrokePath};
-use palantir_widgets::Panel;
+use palantir_widgets::{Canvas, Panel};
 
 /// Each [`ImageDownsample`] mode reaches the shader as its own flag bit, `Single` as none. The
 /// record is gone by the fragment stage, so a zero encoding would draw as the default and a shared
@@ -29,10 +29,10 @@ fn downsample_modes_encode_to_distinct_tap_flags() {
         .unwrap();
     // Three shapes on one node paint the same rect; record order pairs each draw with its mode.
     h.frame(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for (_, mode, _) in modes {
                     ui.add_shape(
                         Shape::rect(),
@@ -77,10 +77,10 @@ fn an_image_carries_the_shape_that_clips_it() {
         .unwrap();
     let at = Rect::new(0.0, 0.0, 100.0, 50.0);
     h.frame(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for corners in [Corners::all(6.0), Corners::ZERO] {
                     ui.add_shape(
                         Shape::rect().at(at).corners(corners),
@@ -186,20 +186,21 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
     let rows = fits.into_iter().zip(drawn);
     for ((fit, expected), corners) in rows.flat_map(|row| [(row, 0.0), (row, 4.0)]) {
         h.frame(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Panel::zstack()
-                        .id(WidgetId::from_hash("frame"))
-                        .at((node.min.x, node.min.y))
-                        .size(node.size.w)
-                        .show(ui, |ui| {
-                            ui.add_shape(
-                                Shape::rect().corners(corners),
-                                placed(ImagePaint::new(handle.clone()), fit),
-                            );
-                        });
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, (node.min.x, node.min.y), |ui| {
+                        Panel::zstack()
+                            .id(WidgetId::from_hash("frame"))
+                            .size(node.size.w)
+                            .show(ui, |ui| {
+                                ui.add_shape(
+                                    Shape::rect().corners(corners),
+                                    placed(ImagePaint::new(handle.clone()), fit),
+                                );
+                            })
+                    });
                 });
         });
         let cmds = h.encode_paint_for(DamageRegion::from(Rect::new(0.0, 0.0, 300.0, 300.0)));
@@ -249,12 +250,15 @@ fn a_polyline_fits_its_owner_where_it_is_drawn() {
     let mut h = Harness::mono(UVec2::new(100, 100));
     let points = [Vec2::ZERO, Vec2::splat(10.0)];
     h.frame(|ui| {
-        Panel::canvas().auto_id().size((40.0, 20.0)).show(ui, |ui| {
-            ui.add_shape(
-                Shape::polyline(&points).fit(Fit::Fill),
-                Stroke::new(RgbaF32::WHITE, 1.0),
-            );
-        });
+        Canvas::new()
+            .auto_id()
+            .size((40.0, 20.0))
+            .show(ui, |ui, _| {
+                ui.add_shape(
+                    Shape::polyline(&points).fit(Fit::Fill),
+                    Stroke::new(RgbaF32::WHITE, 1.0),
+                );
+            });
     });
     let cmds = h.encode_paint();
     let [
@@ -291,7 +295,7 @@ fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
     let ramp = ColorRamp::from([red, RgbaF32::new(0.0, 0.0, 1.0, 1.0)]);
     let mut h = Harness::mono(UVec2::new(100, 100));
     h.frame(|ui| {
-        Panel::canvas().auto_id().size(20.0).show(ui, |ui| {
+        Canvas::new().auto_id().size(20.0).show(ui, |ui, _| {
             ui.add_shape(
                 Shape::arc(0.0, 0.0),
                 Stroke::new(RgbaF32::WHITE, 4.0)
@@ -321,21 +325,22 @@ fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
         .unwrap();
     let triangle = || Shape::triangle(Vec2::ZERO, Vec2::new(40.0, 0.0), Vec2::new(0.0, 20.0));
     h.frame(|ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Panel::zstack()
-                    .id(WidgetId::from_hash("frame"))
-                    .at((40.0, 40.0))
-                    .size(100.0)
-                    .show(ui, |ui| {
-                        ui.add_shape(
-                            triangle(),
-                            ImagePaint::new(handle.clone()).fit(Fit::Natural),
-                        );
-                        ui.add_shape(triangle(), RgbaF32::WHITE);
-                    });
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (40.0, 40.0), |ui| {
+                    Panel::zstack()
+                        .id(WidgetId::from_hash("frame"))
+                        .size(100.0)
+                        .show(ui, |ui| {
+                            ui.add_shape(
+                                triangle(),
+                                ImagePaint::new(handle.clone()).fit(Fit::Natural),
+                            );
+                            ui.add_shape(triangle(), RgbaF32::WHITE);
+                        })
+                });
             });
     });
     let mut rows = Vec::new();

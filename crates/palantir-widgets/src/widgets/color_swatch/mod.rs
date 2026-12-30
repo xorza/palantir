@@ -2,12 +2,12 @@
 
 use std::rc::Rc;
 
+use crate::domain;
 use crate::widgets::checkerboard::Checkerboard;
-use crate::widgets::domain;
 use crate::widgets::valid;
-use palantir_core::widget::{Activation, ConfigureDefaults, Recorder, Selection, Widget};
+use palantir_core::widget::{Activation, ConfigureDefaults, Leaf, Recorder, Selection, Widget};
 use palantir_core::{
-    Chrome, ColorPickerTheme, Configure, Response, RgbaF32, Sense, Shape, WidgetId,
+    Chrome, ColorPickerTheme, Configure, Layers, Response, RgbaF32, Sense, Shape, WidgetId,
 };
 
 /// A chip painting one color, over a checkerboard when it is translucent.
@@ -37,7 +37,7 @@ impl<'a> ColorSwatch<'a> {
     #[track_caller]
     pub fn new(color: RgbaF32) -> Self {
         Self {
-            widget: Widget::leaf().sense(Sense::CLICK).focusable(true),
+            widget: Widget::new().sense(Sense::CLICK).focusable(true),
             color: domain::color(color),
             style: None,
         }
@@ -88,13 +88,13 @@ impl<'a> ColorSwatch<'a> {
         let Chrome { corners, paint } = look.chrome;
         let node = Chrome::NONE.with_corners(corners);
         let frame = widget.split_frame(Self::face_id(response.id));
-        frame.record(ui, None, |ui| {
+        frame.record(ui, None, Layers, |ui| {
             let shape = Shape::rect().corners(corners);
             if color.a < 1.0 {
                 Checkerboard::new(theme).paint(ui, shape);
             }
             ui.add_shape(shape, paint.with_fill(color));
-            widget.record(ui, Some(&node), |_| {});
+            widget.record(ui, Some(&node), Leaf, |_| {});
         });
         response
     }

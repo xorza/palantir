@@ -28,7 +28,7 @@ use palantir_host::Harness;
 use palantir_host::internals::{PresentFacts, PresentStrategy, promote_share, rows_per_mpx};
 use palantir_render::bench::backends::Backends;
 use palantir_render::parts::{FrameScene, Route};
-use palantir_widgets::{Block, Button, Panel, TextEdit};
+use palantir_widgets::{Block, Button, Canvas, CanvasScope, Panel, TextEdit};
 
 const SURFACE: Rect = Rect::new(0.0, 0.0, 1280.0, 720.0);
 
@@ -577,22 +577,23 @@ fn a_stage_scales_rects_and_adds_the_backdrops_they_touch() {
 fn a_scene_counts_the_rows_that_draw_on_the_surface() {
     let count = |far_blocks: u32| {
         let mut h = Harness::builder(glam::UVec2::new(100, 100)).mono().build();
-        let block = |ui: &mut Ui, salt: u32, at: (f32, f32)| {
-            Block::new()
-                .id_salt(("visible-rows", salt))
-                .at(at)
-                .size(10.0)
-                .chrome(Chrome::new(RgbaF32::WHITE))
-                .show(ui);
+        let block = |ui: &mut Ui, canvas: &mut CanvasScope, salt: u32, at: (f32, f32)| {
+            canvas.at(ui, at, |ui| {
+                Block::new()
+                    .id_salt(("visible-rows", salt))
+                    .size(10.0)
+                    .chrome(Chrome::new(RgbaF32::WHITE))
+                    .show(ui)
+            });
         };
         h.frame(|ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("visible-rows")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    block(ui, 0, (10.0, 10.0));
+                .show(ui, |ui, canvas| {
+                    block(ui, canvas, 0, (10.0, 10.0));
                     for far in 0..far_blocks {
-                        block(ui, far + 1, (500.0, 500.0));
+                        block(ui, canvas, far + 1, (500.0, 500.0));
                     }
                 });
         });
@@ -608,10 +609,10 @@ fn a_scene_reads_the_share_its_backdrops_hold() {
     let share = |backdrop_count| {
         let mut h = Harness::builder(glam::UVec2::new(100, 100)).mono().build();
         let record = |ui: &mut Ui| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("share-backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| {
+                .show(ui, |ui, _| {
                     for _ in 0..backdrop_count {
                         ui.add_shape(
                             Shape::rect().at(Rect::new(0.0, 0.0, 100.0, 100.0)),

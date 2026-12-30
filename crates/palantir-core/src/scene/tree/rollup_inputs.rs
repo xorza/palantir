@@ -4,13 +4,12 @@
 #[cfg(debug_assertions)]
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
+use crate::panels::child_data::ChildDatum;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
-use crate::primitives::layout::track::Track;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::Tree;
-use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::node_record::NodeRecords;
-use crate::scene::tree::placings::PlacingDef;
+use crate::scene::tree::stored_layouts::LayoutDef;
 #[cfg(debug_assertions)]
 use crate::scene::tree::subtree_rollups::SubtreeRollups;
 use crate::shape::paint::chrome_row::ChromeRow;
@@ -27,9 +26,8 @@ pub(super) struct RollupInputs {
     panel_table: Vec<PanelExtras>,
     chrome_table: Vec<ChromeRow>,
     shape_hashes: Vec<ContentHash>,
-    grid_tracks: Vec<Track>,
-    grid_defs: Vec<GridDef>,
-    placing_defs: Vec<PlacingDef>,
+    layout_defs: Vec<LayoutDef>,
+    child_data: Vec<ChildDatum>,
     rolled: bool,
     /// Whether the tree's rollups were computed from the columns it holds now; set by
     /// `Tree::post_record` and handed to [`Self::rolled`] by the next [`Self::take_from`], so a
@@ -46,9 +44,8 @@ pub(super) struct RecordedCols<'a> {
     pub(super) panel_table: &'a mut Vec<PanelExtras>,
     pub(super) chrome_table: &'a mut Vec<ChromeRow>,
     pub(super) shape_hashes: &'a mut Vec<ContentHash>,
-    pub(super) grid_tracks: &'a mut Vec<Track>,
-    pub(super) grid_defs: &'a mut Vec<GridDef>,
-    pub(super) placing_defs: &'a mut Vec<PlacingDef>,
+    pub(super) layout_defs: &'a mut Vec<LayoutDef>,
+    pub(super) child_data: &'a mut Vec<ChildDatum>,
 }
 
 /// What changed in the inputs of the rollups from one pass to the next.
@@ -69,26 +66,23 @@ impl RollupInputs {
             panel_table,
             chrome_table,
             shape_hashes,
-            grid_tracks,
-            grid_defs,
-            placing_defs,
+            layout_defs,
+            child_data,
         } = tree;
         mem::swap(&mut self.records, records);
         mem::swap(&mut self.bounds_table, bounds_table);
         mem::swap(&mut self.panel_table, panel_table);
         mem::swap(&mut self.chrome_table, chrome_table);
         mem::swap(&mut self.shape_hashes, shape_hashes);
-        mem::swap(&mut self.grid_tracks, grid_tracks);
-        mem::swap(&mut self.grid_defs, grid_defs);
-        mem::swap(&mut self.placing_defs, placing_defs);
+        mem::swap(&mut self.layout_defs, layout_defs);
+        mem::swap(&mut self.child_data, child_data);
         records.clear();
         bounds_table.clear();
         panel_table.clear();
         chrome_table.clear();
         shape_hashes.clear();
-        grid_tracks.clear();
-        grid_defs.clear();
-        placing_defs.clear();
+        layout_defs.clear();
+        child_data.clear();
         self.rolled = mem::replace(&mut self.cur_rolled, false);
     }
 
@@ -109,9 +103,8 @@ impl RollupInputs {
             && same_bytes(now.extras(), last.extras())
             && same_bytes(now.layout(), last.layout())
             && all_alike(&tree.bounds_table, &self.bounds_table, PartialEq::eq)
-            && all_alike(&tree.grid_tracks, &self.grid_tracks, PartialEq::eq)
-            && all_alike(&tree.grid_defs, &self.grid_defs, PartialEq::eq)
-            && all_alike(&tree.placings.defs, &self.placing_defs, PartialEq::eq);
+            && all_alike(&tree.layouts.defs, &self.layout_defs, PartialEq::eq)
+            && all_alike(&tree.child_data.rows, &self.child_data, PartialEq::eq);
         if !same_structure {
             return RollupChange::Structure;
         }
@@ -237,10 +230,13 @@ mod tests {
     use crate::primitives::geometry::spacing::Spacing;
     use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::layout::align::Align;
     use crate::primitives::layout::layout_core::LayoutCore;
-    use crate::primitives::layout::layout_mode::LayoutMode;
+    use crate::primitives::layout::node_layout::NodeLayout;
     use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
+    use crate::primitives::layout::scroll_axes::ScrollAxes;
     use crate::primitives::layout::sizing::SizeSpec;
+    use crate::primitives::layout::visibility::Visibility;
     use crate::scene::node::node_flags::NodeFlags;
     use crate::scene::tree::extras_idx::ExtrasIdx;
     use crate::scene::tree::node_id::NodeId;
@@ -274,7 +270,7 @@ mod tests {
     /// Records `root` over `inner` and `last`, `inner` over `first` and `second`, each node as `edit`
     /// leaves it. The shapes are, in order: `first`'s, `inner`'s after `first`, `inner`'s after
     /// `second`, `last`'s, `root`'s after `last`. A node's index is its row in the chrome and panel
-    /// tables, and the bounds, track, grid and placing tables hold one row each.
+    /// tables, and the bounds, layout and child data tables hold one row each.
     fn record(tree: &mut Tree, edit: impl Fn(usize, &mut NodeRecord)) {
         for (id, (subtree_end, shapes)) in [(5, 0..5), (4, 0..3), (3, 0..1), (4, 2..2), (5, 3..4)]
             .into_iter()
@@ -290,7 +286,12 @@ mod tests {
                     size: SizeSpec::default(),
                     padding: Spacing::ZERO,
                     margin: Spacing::ZERO,
-                    meta: PackedLayoutMeta::from(LayoutMode::Canvas),
+                    meta: PackedLayoutMeta::new(
+                        NodeLayout::Layers,
+                        ScrollAxes::NONE,
+                        Align::default(),
+                        Visibility::Visible,
+                    ),
                 },
                 attrs: NodeFlags::default(),
                 extras: ExtrasIdx {
@@ -313,12 +314,8 @@ mod tests {
         }
         tree.shapes.hashes.extend((0..5).map(ContentHash::of));
         tree.bounds_table.push(BoundsExtras::DEFAULT);
-        tree.grid_tracks.push(Track::HUG);
-        tree.grid_defs.push(GridDef {
-            rows: Span::new(0, 1),
-            cols: Span::new(0, 1),
-        });
-        tree.push_placing(None, Nowhere, []);
+        tree.push_layout(None, Nowhere, []);
+        tree.child_data.push(0_u32);
     }
 
     fn end(id: u32, end: u32) -> SubtreeEnd {
@@ -416,17 +413,17 @@ mod tests {
             assert_eq!(change, RollupChange::Structure, "{label}");
         }
 
-        let tables: [(&str, EditTree); 5] = [
+        let tables: [(&str, EditTree); 4] = [
             ("shape count", |tree| {
                 tree.shapes.hashes.push(ContentHash::of(5));
             }),
             ("bounds", |tree| tree.bounds_table[0].tab_idx = 1),
-            ("track", |tree| {
-                tree.grid_tracks[0] = Track::fixed(9.0);
+            ("stored layout", |tree| {
+                tree.layouts.defs[0].hash = ContentHash::of("other");
             }),
-            ("grid", |tree| tree.grid_defs[0].rows = Span::new(0, 0)),
-            ("placing", |tree| {
-                tree.placings.defs[0].hash = ContentHash::of("other");
+            ("child data", |tree| {
+                tree.child_data.rows.clear();
+                tree.child_data.push(1_u32);
             }),
         ];
         for (label, edit) in tables {

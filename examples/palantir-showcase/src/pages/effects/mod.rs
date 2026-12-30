@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Configure, Corners, EffectError,
-    EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation, Panel,
+    Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Canvas, Configure, Corners,
+    EffectError, EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation,
     PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec,
 };
 
@@ -164,9 +164,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                  and its color turns once every 6 s.",
             );
             DemoCell::new("ring").size(CELL, CELL).show(ui, k, |ui| {
-                Panel::canvas()
+                Canvas::new()
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| ring(ui, k));
+                    .show(ui, |ui, _| ring(ui, k));
             });
         });
 
@@ -190,9 +190,9 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
                  reach its source reads from the paint's amplitude.",
             );
             DemoCell::new("water").size(CELL, CELL).show(ui, k, |ui| {
-                Panel::canvas()
+                Canvas::new()
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui| water(ui, k));
+                    .show(ui, |ui, _| water(ui, k));
             });
         });
 }

@@ -14,6 +14,7 @@
 //!   split's pixels a finite length;
 //! - the group-id counter can still mint an id no group holds.
 
+use crate::domain;
 use crate::widgets::dock::dock_layout::DockLayout;
 use crate::widgets::dock::dock_node::{DockNode, DockSplit, NodeIdx};
 use crate::widgets::dock::dock_operation::{DockDrop, DockOperation};
@@ -22,7 +23,6 @@ use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::error::DockError;
 use crate::widgets::dock::split_side::SplitSide;
 use crate::widgets::dock::tab_group::{TabGroup, TabGroupId};
-use crate::widgets::domain;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::reindex;

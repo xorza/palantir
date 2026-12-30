@@ -4,7 +4,7 @@ use std::convert::Infallible;
 
 use glam::Vec2;
 
-use crate::widgets::axis;
+use crate::axis;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::scroll::PanZoom;
 use crate::widgets::scroll::scroll_state;

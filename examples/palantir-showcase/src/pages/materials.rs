@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, BackdropEffect, BackdropFallback, Border, Button, Chrome, Configure, EffectName,
+    Align, BackdropEffect, BackdropFallback, Border, Button, Canvas, Chrome, Configure, EffectName,
     EffectPaint, FloatMaterial, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
     MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32,
     Shape, SizeSpec, Switch, Text, WidgetId, fmt,
@@ -218,7 +218,7 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
             DemoCell::new("the knobs' backdrop")
                 .size(CELL, CELL)
                 .show(ui, k, |ui| {
-                    Panel::canvas().size(SizeSpec::FILL).show(ui, |ui| {
+                    Canvas::new().size(SizeSpec::FILL).show(ui, |ui, _| {
                         page(ui, k, Vec2::splat(INNER));
                         ui.add_shape(
                             Shape::rect().at(LIVE_BOX).corners(14.0),
@@ -236,10 +236,10 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
 
 fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: RgbaF32) {
     DemoCell::new(label).size(CELL, CELL).show(ui, k, |ui| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt(label)
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 page(ui, k, Vec2::splat(INNER));
                 let corners = if material.effect.name() == EffectName::GLASS.name() {
                     50.0
@@ -294,9 +294,9 @@ fn chrome_demo(ui: &mut Ui, k: Kit) {
         .size((size.x, size.y))
         .child_align(Align::CENTER)
         .show(ui, |ui| {
-            Panel::canvas()
+            Canvas::new()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui| page(ui, k, size));
+                .show(ui, |ui, _| page(ui, k, size));
             let trigger = Button::new()
                 .id(popup_button())
                 .label("open popup")

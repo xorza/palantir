@@ -10,7 +10,7 @@ use palantir_core::{
     Chrome, ClipMode, Configure, ContentHash, Layer, LineCap, Recording, Rect, RgbaF32, Shape,
     SizeSpec, Stroke, Visibility, WidgetId,
 };
-use palantir_widgets::{Block, Button, Panel};
+use palantir_widgets::{Block, Button, Canvas, CanvasScope, Panel};
 
 /// Removing a child of a fixed-size canvas must not re-damage the canvas's own direct shapes (child markers flip `node_hash`, but `cascade_input` and every own `Paint` are unchanged); only the vacated child's footprint is damage.
 #[test]
@@ -19,21 +19,22 @@ fn removing_canvas_child_does_not_redamage_sibling_shapes() {
     const REMOVED_CHILD: Rect = Rect::new(60.0, 10.0, 20.0, 20.0);
 
     let canvas = |ui: &mut Ui, child_count: usize| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 ui.add_shape(
                     Shape::line(Vec2::new(120.0, 120.0), Vec2::new(180.0, 180.0)),
                     Stroke::new(BLUE, 2.0).with_cap(LineCap::Round),
                 );
                 for i in 0..child_count {
-                    Block::new()
-                        .id(WidgetId::from_hash(("child", i)))
-                        .at((10.0 + i as f32 * 50.0, 10.0))
-                        .size(20.0)
-                        .chrome(Chrome::new(RED))
-                        .show(ui);
+                    canvas.at(ui, (10.0 + i as f32 * 50.0, 10.0), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash(("child", i)))
+                            .size(20.0)
+                            .chrome(Chrome::new(RED))
+                            .show(ui)
+                    });
                 }
             });
     };
@@ -57,22 +58,23 @@ fn removing_canvas_child_does_not_redamage_sibling_shapes() {
 /// Two panels each with an auto-id leaf from one call site; only draw order flips, so damage is empty. Auto ids are parent-scoped, so reordering can't churn identity.
 #[test]
 fn reordering_nodes_does_not_damage_unchanged_leaves() {
-    fn node(ui: &mut Ui, key: &str, pos: (f32, f32)) {
-        Panel::vstack()
-            .id(WidgetId::from_hash(key))
-            .at(pos)
-            .size(30.0)
-            .show(ui, |ui| {
-                Block::new().size(10.0).chrome(Chrome::new(RED)).show(ui);
-            });
+    fn node(ui: &mut Ui, canvas: &mut CanvasScope, key: &str, pos: (f32, f32)) {
+        canvas.at(ui, pos, |ui| {
+            Panel::vstack()
+                .id(WidgetId::from_hash(key))
+                .size(30.0)
+                .show(ui, |ui| {
+                    Block::new().size(10.0).chrome(Chrome::new(RED)).show(ui);
+                })
+        });
     }
     let canvas = |ui: &mut Ui, order: [(&str, (f32, f32)); 2]| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for (key, pos) in order {
-                    node(ui, key, pos);
+                    node(ui, canvas, key, pos);
                 }
             });
     };
@@ -109,20 +111,20 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
     }
     type Order<'a> = [(&'a str, Rect); 3];
     let canvas = |ui: &mut Ui, order: Order<'_>| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for (key, r) in order {
-                    block(key, r.size.w).at((r.min.x, r.min.y)).show(ui);
+                    canvas.at(ui, (r.min.x, r.min.y), |ui| block(key, r.size.w).show(ui));
                 }
             });
     };
     let roots = |ui: &mut Ui, order: Order<'_>| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |_| {});
+            .show(ui, |_, _| {});
         for (key, r) in order {
             ui.layer(Layer::Popup).at(r.min).show(|ui| {
                 block(key, r.size.w).show(ui);
@@ -167,21 +169,22 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
 /// Two text nodes scrolled fully off a clipped canvas, with only draw order flipping, cause zero damage: their clipped runs are empty, so inflation must not re-grow them into edge slivers.
 #[test]
 fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
-    fn node(ui: &mut Ui, key: &str, y: f32) {
-        Button::new()
-            .id(WidgetId::from_hash(key))
-            .label("Node label")
-            .at((-300.0, y))
-            .show(ui);
+    fn node(ui: &mut Ui, canvas: &mut CanvasScope, key: &str, y: f32) {
+        canvas.at(ui, (-300.0, y), |ui| {
+            Button::new()
+                .id(WidgetId::from_hash(key))
+                .label("Node label")
+                .show(ui)
+        });
     }
     let canvas = |ui: &mut Ui, order: [(&str, f32); 2]| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .clip(ClipMode::Rect)
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for (key, y) in order {
-                    node(ui, key, y);
+                    node(ui, canvas, key, y);
                 }
             });
     };
@@ -247,30 +250,31 @@ fn shape_crossing_child_boundary_is_redamaged() {
             Stroke::new(BLUE, 4.0).with_cap(LineCap::Round),
         );
     };
-    let child = |ui: &mut Ui| {
-        Block::new()
-            .id(WidgetId::from_hash("child"))
-            .at((CHILD.min.x, CHILD.min.y))
-            .size(CHILD.size.w)
-            .chrome(Chrome::new(RED))
-            .show(ui);
+    let child = |ui: &mut Ui, canvas: &mut CanvasScope| {
+        canvas.at(ui, (CHILD.min.x, CHILD.min.y), |ui| {
+            Block::new()
+                .id(WidgetId::from_hash("child"))
+                .size(CHILD.size.w)
+                .chrome(Chrome::new(RED))
+                .show(ui)
+        });
     };
     let over = |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                child(ui);
+            .show(ui, |ui, canvas| {
+                child(ui, canvas);
                 line(ui);
             });
     };
     let under = |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 line(ui);
-                child(ui);
+                child(ui, canvas);
             });
     };
 
@@ -302,10 +306,10 @@ fn overlapping_direct_shape_swap_is_redamaged() {
         );
     };
     let canvas = |ui: &mut Ui, first: RgbaF32, second: RgbaF32| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 line(ui, first);
                 line(ui, second);
             });
@@ -329,22 +333,23 @@ fn inserting_a_child_does_not_redamage_unmoved_later_shapes() {
     const CHILD_B: Rect = Rect::new(120.0, 10.0, 30.0, 30.0);
     const LINE_PROBE: Rect = Rect::new(30.0, 99.0, 2.0, 2.0);
 
-    fn node(ui: &mut Ui, key: &str, r: Rect) {
-        Block::new()
-            .id(WidgetId::from_hash(key))
-            .at((r.min.x, r.min.y))
-            .size(r.size.w)
-            .chrome(Chrome::new(BLUE))
-            .show(ui);
+    fn node(ui: &mut Ui, canvas: &mut CanvasScope, key: &str, r: Rect) {
+        canvas.at(ui, (r.min.x, r.min.y), |ui| {
+            Block::new()
+                .id(WidgetId::from_hash(key))
+                .size(r.size.w)
+                .chrome(Chrome::new(BLUE))
+                .show(ui)
+        });
     }
     let canvas = |ui: &mut Ui, with_b: bool| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                node(ui, "a", CHILD_A);
+            .show(ui, |ui, canvas| {
+                node(ui, canvas, "a", CHILD_A);
                 if with_b {
-                    node(ui, "b", CHILD_B);
+                    node(ui, canvas, "b", CHILD_B);
                 }
                 ui.add_shape(
                     Shape::line(Vec2::new(10.0, 100.0), Vec2::new(70.0, 100.0)),
@@ -375,16 +380,17 @@ fn rekeying_a_child_damages_only_the_child() {
     const LINE_PROBE: Rect = Rect::new(30.0, 99.0, 2.0, 2.0);
 
     let canvas = |ui: &mut Ui, key: &str| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Block::new()
-                    .id(WidgetId::from_hash(key))
-                    .at((CHILD.min.x, CHILD.min.y))
-                    .size(CHILD.size.w)
-                    .chrome(Chrome::new(BLUE))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, (CHILD.min.x, CHILD.min.y), |ui| {
+                    Block::new()
+                        .id(WidgetId::from_hash(key))
+                        .size(CHILD.size.w)
+                        .chrome(Chrome::new(BLUE))
+                        .show(ui)
+                });
                 ui.add_shape(
                     Shape::line(Vec2::new(10.0, 100.0), Vec2::new(70.0, 100.0)),
                     Stroke::new(RED, 4.0).with_cap(LineCap::Round),
@@ -656,10 +662,10 @@ fn front_insert_damages_only_the_new_shape() {
         );
     };
     let build = |ui: &mut Ui, with_front: bool| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 if with_front {
                     ui.add_shape(
                         Shape::line(Vec2::new(140.0, 150.0), Vec2::new(170.0, 150.0)),
@@ -788,18 +794,19 @@ fn hiding_a_chromeless_container_evicts_its_painted_descendants() {
 fn reversing_a_deck_pushes_one_rect_per_card() {
     const CARD: Rect = Rect::new(10.0, 10.0, 40.0, 40.0);
     let deck = |ui: &mut Ui, reversed: bool| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("deck"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for i in 0..200u32 {
                     let card = if reversed { 199 - i } else { i };
-                    Block::new()
-                        .id(WidgetId::from_hash(("card", card)))
-                        .at((CARD.min.x, CARD.min.y))
-                        .size(CARD.size.w)
-                        .chrome(Chrome::new(BLUE))
-                        .show(ui);
+                    canvas.at(ui, (CARD.min.x, CARD.min.y), |ui| {
+                        Block::new()
+                            .id(WidgetId::from_hash(("card", card)))
+                            .size(CARD.size.w)
+                            .chrome(Chrome::new(BLUE))
+                            .show(ui)
+                    });
                 }
             });
     };

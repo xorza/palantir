@@ -148,14 +148,13 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
                                 .id_salt("icons")
                                 .cols(&[Track::HUG; RAMP_ICONS as usize])
                                 .rows(&[Track::HUG])
-                                .show(ui, |ui| {
+                                .show(ui, |ui, grid| {
                                     for c in 0..RAMP_ICONS {
-                                        Panel::zstack().id_salt(c).grid_cell((0, c)).show(
-                                            ui,
-                                            |ui| {
+                                        grid.cell(ui, (0, c), |ui| {
+                                            Panel::zstack().id_salt(c).show(ui, |ui| {
                                                 ui.add_shape(Shape::rect(), IconPaint::new(chip));
-                                            },
-                                        );
+                                            })
+                                        });
                                     }
                                 });
                             shell.show(MAIN_WINDOW, ui);

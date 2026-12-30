@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use palantir::glam::Vec2;
-use palantir::{Configure, Panel, Response, Sense, Shape, Size, SizeSpec, Stroke, WidgetId};
+use palantir::{Canvas, Configure, Response, Sense, Shape, Size, SizeSpec, Stroke, WidgetId};
 
 use crate::action::Ui;
 use crate::look::kit::Kit;
@@ -34,11 +34,11 @@ impl Chart {
         draw: impl FnOnce(&mut Ui, Self),
     ) -> Response {
         let size = ui.tracked_size(id);
-        Panel::canvas()
+        Canvas::new()
             .id(id)
             .size(SizeSpec::FILL)
             .sense(sense)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 if let Some(size) = size {
                     let (low, high) = span.into_inner();
                     draw(ui, Self { size, low, high });

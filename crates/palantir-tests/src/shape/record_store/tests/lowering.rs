@@ -8,7 +8,7 @@ use palantir_core::parts::{
     LoweredPaint, LoweredRing, RecordStore, RgbaF16, ShapeRecord,
 };
 use palantir_core::suite_internals::{content_hash, panic_probe};
-use palantir_core::widget::{Lerp, Widget};
+use palantir_core::widget::{Leaf, Lerp, Widget};
 use palantir_core::{
     BackdropReach, Border, Brush, Chrome, ColorRamp, Corners, Gradient, GradientGeometry,
     Interpolation, Material, MaterialPaint, Paint, PaintError, RadialGeometry, Reduction,
@@ -309,7 +309,7 @@ fn a_nan_chrome_field_panics_at_the_record_door() {
         let mut h = Harness::mono(UVec2::new(40, 40));
         panic_probe::assert_panics_with(&error.to_string(), || {
             h.frame(|ui| {
-                Widget::leaf().record(ui, Some(&authored), |_| {});
+                Widget::new().record(ui, Some(&authored), Leaf, |_| {});
             });
         });
     }

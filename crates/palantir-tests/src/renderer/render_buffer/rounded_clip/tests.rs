@@ -12,7 +12,7 @@ use palantir_core::{
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{QuadPipeline, RoundedClip, headless_test_gpu};
-use palantir_widgets::Panel;
+use palantir_widgets::{Canvas, CanvasScope};
 
 const SURFACE: UVec2 = UVec2::new(48, 32);
 
@@ -108,18 +108,26 @@ fn harness() -> Harness {
     h
 }
 
-fn clipped(ui: &mut Ui, salt: &str, rect: Rect, corners: Corners, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
-        .id_salt(salt)
-        .at(rect.min)
-        .size(rect.size)
-        .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, corners))
-        .clip(ClipMode::Rounded)
-        .show(ui, body);
+fn clipped(
+    ui: &mut Ui,
+    canvas: &mut CanvasScope,
+    salt: &str,
+    rect: Rect,
+    corners: Corners,
+    body: impl FnOnce(&mut Ui, &mut CanvasScope),
+) {
+    canvas.at(ui, rect.min, |ui| {
+        Canvas::new()
+            .id_salt(salt)
+            .size(rect.size)
+            .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, corners))
+            .clip(ClipMode::Rounded)
+            .show(ui, body)
+    });
 }
 
-fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
+fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui, &mut CanvasScope)) {
+    Canvas::new()
         .id_salt("canvas")
         .size(SizeSpec::FILL)
         .show(ui, body);
@@ -162,8 +170,8 @@ fn every_family_takes_the_clips_coverage() {
     let covers = Covers { white, mesh, icon };
     for family in Family::ALL {
         h.prime(2, |ui| {
-            on_canvas(ui, |ui| {
-                clipped(ui, "clip", CLIP, Corners::all(4.0), |ui| {
+            on_canvas(ui, |ui, canvas| {
+                clipped(ui, canvas, "clip", CLIP, Corners::all(4.0), |ui, _| {
                     family.draw(ui, &covers);
                 });
             });
@@ -189,19 +197,21 @@ fn every_family_takes_the_clips_coverage() {
 fn nested_clips_multiply() {
     let mut h = harness();
     h.prime(2, |ui| {
-        on_canvas(ui, |ui| {
+        on_canvas(ui, |ui, canvas| {
             clipped(
                 ui,
+                canvas,
                 "outer",
                 Rect::new(10.25, 2.0, 20.0, 24.0),
                 Corners::new(0.0, 4.0, 4.0, 4.0),
-                |ui| {
+                |ui, canvas| {
                     clipped(
                         ui,
+                        canvas,
                         "inner",
                         Rect::new(-2.25, 4.25, 30.0, 20.0),
                         Corners::new(0.0, 4.0, 4.0, 4.0),
-                        |ui| {
+                        |ui, _| {
                             ui.add_shape(
                                 Shape::rect().at(Rect::new(-20.0, -20.0, 80.0, 60.0)),
                                 RgbaF32::WHITE,

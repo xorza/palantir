@@ -22,7 +22,7 @@ mod view_state;
 
 use glam::{BVec2, Vec2};
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::composition::Shown;
 use crate::widgets::text_edit::edit_menu::EditMenu;
@@ -36,7 +36,7 @@ use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::view_state::{SeenEdit, ViewUpdateInput};
 use palantir_core::widget::{ConfigureDefaults, On, Recorder, Widget};
 use palantir_core::{
-    Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, PointerWake,
+    Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, Layers, PointerWake,
     Recording, Rect, Response, RgbaF32, Sense, TextEditTheme, TextInput, TextStyleOverrides,
     UiCommands, WidgetId, Window,
 };
@@ -94,7 +94,8 @@ impl<'a> TextEdit<'a> {
         // so its height is a floor no scroll beside it squeezes, as an HTML `<input>` keeps its
         // line; `show` has a multi-line field pan both ways. `show` narrows `SCROLL` to the
         // overflow axis before the node records.
-        let widget = Widget::scroll_layers(BVec2::new(true, false))
+        let widget = Widget::new()
+            .pans(BVec2::new(true, false))
             .sense(Sense::CLICK | Sense::DRAG | Sense::SCROLL)
             .focusable(true);
         Self {
@@ -255,8 +256,6 @@ impl<'a> TextEdit<'a> {
             .widget
             .configure()
             .align(from.align())
-            .at(from.pos())
-            .grid_cell(from.grid_cell())
             .visibility(from.visibility())
             .disabled(from.disabled())
             .tab_stop(from.tab_stop())
@@ -357,7 +356,7 @@ impl Field<'_> {
             max_chars: self.max_chars,
         };
         if self.multiline {
-            self.widget = Widget::scroll_layers(BVec2::TRUE).configured_as(self.widget);
+            self.widget.configure().pans(BVec2::TRUE);
         } else {
             // A field that was multi-line may hold a break in its draft.
             Editor::new(&mut state.draft, &mut state.edit, rules, now).enforce_single_line();
@@ -424,7 +423,7 @@ impl Field<'_> {
             self.widget
                 .configure()
                 .sense(sense.difference(Sense::SCROLL));
-            self.widget.record(ui, Some(&look.chrome), |_| {});
+            self.widget.record(ui, Some(&look.chrome), Layers, |_| {});
             return response.making();
         };
         if state.edit.drag_anchor.is_some() {

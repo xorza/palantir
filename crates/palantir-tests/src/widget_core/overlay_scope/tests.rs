@@ -1,7 +1,8 @@
 use glam::{UVec2, Vec2};
-use palantir_core::widget::{Barrier, OverlayScope, OverlaySpec, Widget};
+use palantir_core::widget::{Barrier, Leaf, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    Anchor, ClickOutside, Configure, Key, Layer, OverlayClose, Rect, Sense, SizeSpec, Ui, WidgetId,
+    Anchor, ClickOutside, Configure, Key, Layer, Layers, OverlayClose, Rect, Sense, SizeSpec, Ui,
+    WidgetId,
 };
 use palantir_host::Harness;
 use palantir_host::suite_internals::Taking;
@@ -9,7 +10,7 @@ use palantir_widgets::{Button, Modal, Panel, Popup};
 
 /// An overlay of `click_outside` whose button closes it; whether it opens in this record.
 fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
-    let mut root = Widget::zstack()
+    let mut root = Widget::new()
         .id(WidgetId::from_hash("test.overlay"))
         .size(SizeSpec::FILL)
         .sense(Sense::CLICK);
@@ -22,7 +23,7 @@ fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
     let opened = scope.is_opening();
     scope
         .record(ui, |ui| {
-            root.record(ui, None, |ui| {
+            root.record(ui, None, Layers, |ui| {
                 let button = Button::new().id(WidgetId::from_hash("close")).size(20.0);
                 button.show(ui).closes_overlay(ui);
             });
@@ -113,7 +114,7 @@ fn a_disabled_overlay_keeps_its_way_out() {
             for way in [Way::Escape, Way::Press] {
                 let record = |ui: &mut Ui<OverlayClose>| {
                     Panel::vstack().auto_id().disabled(true).show(ui, |ui| {
-                        let root = Widget::zstack().id(root_id).sense(Sense::CLICK);
+                        let root = Widget::new().id(root_id).sense(Sense::CLICK);
                         let mut root = match barrier {
                             Barrier::Root(_) => root.size(SizeSpec::FILL),
                             _ => root.size(10.0),
@@ -124,7 +125,7 @@ fn a_disabled_overlay_keeps_its_way_out() {
                             barrier,
                         };
                         OverlayScope::claim(ui, spec, &mut root)
-                            .record(ui, |ui| root.record(ui, None, |_| {}))
+                            .record(ui, |ui| root.record(ui, None, Leaf, |_| {}))
                             .response
                             .on_close(ui, |how| how);
                     });
@@ -161,14 +162,14 @@ fn a_root_that_is_the_barrier_covers_the_page_and_closes_what_stood_over_it() {
                 .response
                 .on_close(ui, |how| how);
             if open {
-                let mut root = Widget::zstack().id(root_id).size(SizeSpec::FILL);
+                let mut root = Widget::new().id(root_id).size(SizeSpec::FILL);
                 let spec = OverlaySpec {
                     layer: Layer::Modal,
                     anchor: None,
                     barrier,
                 };
                 OverlayScope::claim(ui, spec, &mut root)
-                    .record(ui, |ui| root.record(ui, None, |_| {}));
+                    .record(ui, |ui| root.record(ui, None, Layers, |_| {}));
             }
         };
         let mut h = Harness::acting(UVec2::new(200, 100));
@@ -191,13 +192,14 @@ fn a_root_that_is_the_barrier_covers_the_page_and_closes_what_stood_over_it() {
 fn an_overlay_at_a_point_stays_where_it_landed() {
     let id = WidgetId::from_hash("test.overlay");
     let record = |ui: &mut Ui<OverlayClose>, anchor: Anchor, width: f32| {
-        let mut root = Widget::zstack().id(id).size((width, 10.0));
+        let mut root = Widget::new().id(id).size((width, 10.0));
         let spec = OverlaySpec {
             layer: Layer::Popup,
             anchor: Some(anchor),
             barrier: Barrier::None,
         };
-        OverlayScope::claim(ui, spec, &mut root).record(ui, |ui| root.record(ui, None, |_| {}));
+        OverlayScope::claim(ui, spec, &mut root)
+            .record(ui, |ui| root.record(ui, None, Layers, |_| {}));
     };
     let point = |x: f32| Anchor::at_point(Vec2::new(x, 20.0));
     let rect = Anchor::below(Rect::new(190.0, 20.0, 0.0, 0.0));

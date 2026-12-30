@@ -9,7 +9,7 @@ use palantir_core::{
 };
 use palantir_host::Harness;
 use palantir_render::parts::FrameScene;
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 /// The one backdrop a frame lists, and its footprint in physical px.
 #[derive(Debug)]
@@ -39,12 +39,12 @@ fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed
         .system_scale(SystemScale::new(scale).unwrap())
         .build();
     h.frame(|ui: &mut Ui| {
-        let canvas = Panel::canvas().id_salt("backdrops");
+        let canvas = Canvas::new().id_salt("backdrops");
         let canvas = match clip {
             Some(side) => canvas.size(side).clip(ClipMode::Rect),
             None => canvas.size(SizeSpec::FILL),
         };
-        canvas.show(ui, |ui| draw(ui));
+        canvas.show(ui, |ui, _| draw(ui));
     });
     let scene = FrameScene::of(h.frames().ui());
     let backdrops: Vec<PlaneBackdrop> = scene.backdrops().copied().collect();

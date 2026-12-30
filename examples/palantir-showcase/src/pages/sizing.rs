@@ -8,7 +8,7 @@
 
 use palantir::{
     Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
-    Text, VAlign, Visibility,
+    Stack, Text, VAlign, Visibility,
 };
 
 use crate::action::{Action, Ui};
@@ -78,7 +78,7 @@ fn sizing(ui: &mut Ui, k: Kit) {
 
 fn justify(ui: &mut Ui, k: Kit) {
     Section::new("Justify")
-        .apis(&[api!(Panel::justify)])
+        .apis(&[api!(Panel::<Stack>::justify)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,
@@ -263,7 +263,7 @@ fn spacing(ui: &mut Ui, k: Kit) {
 
 fn gap(ui: &mut Ui, k: Kit) {
     Section::new("Gap")
-        .apis(&[api!(Panel::gap)])
+        .apis(&[api!(Panel::<Stack>::gap)])
         .show(ui, k, |ui| {
             scaffold::note(ui, k, "0, 8 and 24 px between siblings.");
             for g in [0.0, 8.0, 24.0] {
@@ -325,7 +325,7 @@ impl Default for Playground {
 /// justification.
 fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
     Section::new("Playground")
-        .apis(&[api!(type Sizing), api!(Panel::justify)])
+        .apis(&[api!(type Sizing), api!(Panel::<Stack>::justify)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,

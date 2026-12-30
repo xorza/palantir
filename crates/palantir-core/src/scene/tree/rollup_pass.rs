@@ -4,17 +4,16 @@ use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
+use crate::panels::child_data::ChildDatum;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
-use crate::primitives::layout::layout_mode::LayoutMode;
-use crate::primitives::layout::track::Track;
+use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::node::panel_extras::PanelExtras;
-use crate::scene::tree::grid_def::GridDef;
 use crate::scene::tree::iter::{TreeItem, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::NodeRecords;
-use crate::scene::tree::placings::PlacingDef;
+use crate::scene::tree::stored_layouts::LayoutDef;
 use crate::shape::paint::chrome_row::ChromeRow;
 use crate::shape::shapes::Shapes;
 use std::hash::{Hash, Hasher as _};
@@ -27,9 +26,8 @@ pub(super) struct RollupPass<'a> {
     pub(super) bounds_table: &'a [BoundsExtras],
     pub(super) panel_table: &'a [PanelExtras],
     pub(super) chrome_table: &'a [ChromeRow],
-    pub(super) grid_tracks: &'a [Track],
-    pub(super) grid_defs: &'a [GridDef],
-    pub(super) placing_defs: &'a [PlacingDef],
+    pub(super) layout_defs: &'a [LayoutDef],
+    pub(super) child_data: &'a [ChildDatum],
     pub(super) node: &'a mut [ContentHash],
     pub(super) subtree: &'a mut [ContentHash],
     pub(super) layout_subtree: &'a mut [ContentHash],
@@ -90,7 +88,8 @@ impl RollupPass<'_> {
         // transform or its Tab key keeps its ancestors' measure.
         let bounds = extras.bounds.map(|s| &self.bounds_table[s.idx()]);
         if let Some(bounds) = bounds.filter(|bounds| !bounds.is_layout_default()) {
-            bounds.hash_layout(&mut layout_hasher);
+            let child_data = bounds.child_data.map(|row| self.child_data[row.idx()].hash);
+            bounds.hash_layout(child_data, &mut layout_hasher);
         }
         // The transform moves no rect, so it rides the paint half and the measure cache keeps
         // hitting under a pan; it still dirties `node_hash` (pinned by
@@ -137,32 +136,20 @@ impl RollupPass<'_> {
                 }
             }
         }
-        let mode = LayoutMode::from(core.meta);
         // A container run is paint-only, so a node that paints nothing, and every node under it,
         // has no run to shape. A hidden leaf still shapes, as the run gives its slot extent
         // (`LayoutPass::measure` tests `is_collapsed`). Descendants' bits are set by now.
         if core.meta.visibility().is_visible() {
             self.container_text
-                .set(i, has_direct_text && mode != LayoutMode::Leaf);
+                .set(i, has_direct_text && !core.meta.is_leaf());
         } else {
             self.container_text
                 .remove_range(i..records.subtree_end()[i].end() as usize);
         }
-        // Each mode's payload, which `LayoutCore::hash_with_flags` leaves out; exhaustive, so a
-        // new mode states what it hashes. A side-table id is a per-frame index, so its definition
-        // is hashed, not the id.
-        match mode {
-            LayoutMode::Leaf | LayoutMode::ZStack | LayoutMode::Canvas => {}
-            LayoutMode::Stack(axis) | LayoutMode::WrapStack(axis) => {
-                axis.hash(&mut layout_hasher);
-            }
-            LayoutMode::Scroll(axes) => axes.hash(&mut layout_hasher),
-            LayoutMode::Grid(id) => {
-                self.grid_defs[id.idx()].hash_visual(self.grid_tracks, &mut layout_hasher);
-            }
-            LayoutMode::Placed(id) => {
-                self.placing_defs[id.idx()].hash.hash(&mut layout_hasher);
-            }
+        // `LayoutCore::hash_with_flags` leaves out which layout is stored, as an id is an index of
+        // one frame.
+        if let NodeLayout::Stored(id) = core.meta.layout() {
+            self.layout_defs[id.idx()].hash.hash(&mut layout_hasher);
         }
         let layout_hash = ContentHash::finish(&layout_hasher);
         layout_hash.hash(&mut paint_hasher);

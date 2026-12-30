@@ -1,25 +1,126 @@
-//! The container widget: every stack, wrap and canvas layout.
+//! The container widget of a stack, a wrapping stack or layers.
 
+use crate::layouts::justify::Justify;
+use crate::layouts::stack::Stack;
+use crate::layouts::wrap_stack::WrapStack;
 use std::rc::Rc;
 
 use crate::widgets::valid;
-use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{Axis, Chrome, Configure, InnerResponse, Recording};
+use palantir_core::widget::{ConfigureDefaults, Widget, WidgetLayout};
+use palantir_core::{Axis, Chrome, Configure, InnerResponse, Layers, Recording};
 
-/// The container widget: an h-, v- or z-stack chosen by constructor, with optional chrome
-/// ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome` and
-/// `theme.panel_clip` supply fallbacks.
+/// The container widget: a stack, a wrapping stack or layers `L`, chosen by constructor,
+/// with optional chrome ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome`
+/// and `theme.panel_clip` supply fallbacks.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
-pub struct Panel {
+pub struct Panel<L = Stack> {
     widget: Widget,
+    layout: L,
     chrome: Option<Chrome>,
 }
 
-impl Panel {
-    const fn auto(widget: Widget) -> Self {
+impl Panel<Stack> {
+    /// Children left to right on one line.
+    #[track_caller]
+    pub fn hstack() -> Self {
+        Self::by(Stack::row())
+    }
+
+    /// Children top to bottom in one column.
+    #[track_caller]
+    pub fn vstack() -> Self {
+        Self::by(Stack::col())
+    }
+
+    /// Children in one line along `axis`, for a direction picked at run time.
+    #[track_caller]
+    pub fn stack(axis: Axis) -> Self {
+        Self::by(Stack::along(axis))
+    }
+
+    /// Space between siblings.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.layout = self.layout.gap(gap);
+        self
+    }
+
+    /// Where the room goes that no child takes. One that [fills](palantir_core::Sizing::fill) takes
+    /// it first, so this shares out what a maximum size leaves.
+    pub const fn justify(mut self, justify: Justify) -> Self {
+        self.layout = self.layout.justify(justify);
+        self
+    }
+}
+
+impl Panel<WrapStack> {
+    /// HStack that wraps to a new row when the next child won't fit. [`gap`](Self::gap) spaces
+    /// siblings, [`line_gap`](Self::line_gap) rows. Main-axis `Sizing::fill` is treated as `Hug`.
+    #[track_caller]
+    pub fn wrap_hstack() -> Self {
+        Self::by(WrapStack::row())
+    }
+
+    /// VStack that wraps into new columns; `wrap_hstack` with axes swapped.
+    #[track_caller]
+    pub fn wrap_vstack() -> Self {
+        Self::by(WrapStack::col())
+    }
+
+    /// A wrapping stack along `axis`, for a direction picked at run time.
+    #[track_caller]
+    pub fn wrap_stack(axis: Axis) -> Self {
+        Self::by(WrapStack::along(axis))
+    }
+
+    /// Space between siblings in a line.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.layout = self.layout.gap(gap);
+        self
+    }
+
+    /// Space between the lines.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn line_gap(mut self, gap: f32) -> Self {
+        self.layout = self.layout.line_gap(gap);
+        self
+    }
+
+    /// Where the room goes that the children of a line leave.
+    pub const fn justify(mut self, justify: Justify) -> Self {
+        self.layout = self.layout.justify(justify);
+        self
+    }
+}
+
+impl Panel<Layers> {
+    /// Layered children at the parent's inner top-left; the last paints on top.
+    #[track_caller]
+    pub fn zstack() -> Self {
+        Self::by(Layers)
+    }
+}
+
+impl<L: WidgetLayout> Panel<L> {
+    #[track_caller]
+    fn by(layout: L) -> Self {
         Self {
-            widget,
+            widget: Widget::new(),
+            layout,
             chrome: None,
         }
     }
@@ -33,56 +134,7 @@ impl Panel {
         let theme = Rc::clone(ui.recorder().theme());
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
-        widget.show(ui, chrome, body)
-    }
-
-    /// Children left to right on one line.
-    #[track_caller]
-    pub fn hstack() -> Self {
-        Self::auto(Widget::hstack())
-    }
-
-    /// Children top to bottom in one column.
-    #[track_caller]
-    pub fn vstack() -> Self {
-        Self::auto(Widget::vstack())
-    }
-
-    /// Children in one line along `axis`, for a direction picked at run time.
-    #[track_caller]
-    pub fn stack(axis: Axis) -> Self {
-        Self::auto(Widget::stack(axis))
-    }
-
-    /// HStack that wraps to a new row when the next child won't fit. `.gap(g)`
-    /// spaces siblings, `.line_gap(g)` rows. Main-axis `Sizing::fill` is treated as `Hug`.
-    #[track_caller]
-    pub fn wrap_hstack() -> Self {
-        Self::auto(Widget::wrap_hstack())
-    }
-
-    /// VStack that wraps into new columns; `wrap_hstack` with axes swapped.
-    #[track_caller]
-    pub fn wrap_vstack() -> Self {
-        Self::auto(Widget::wrap_vstack())
-    }
-
-    /// A wrapping stack along `axis`, for a direction picked at run time.
-    #[track_caller]
-    pub fn wrap_stack(axis: Axis) -> Self {
-        Self::auto(Widget::wrap_stack(axis))
-    }
-
-    /// Layered children at the parent's inner top-left; the last paints on top.
-    #[track_caller]
-    pub fn zstack() -> Self {
-        Self::auto(Widget::zstack())
-    }
-
-    /// Children at their `.at(Vec2)`; hugs the bounding box of the placed children.
-    #[track_caller]
-    pub fn canvas() -> Self {
-        Self::auto(Widget::canvas())
+        widget.show(ui, chrome, self.layout, body)
     }
 
     /// Paints `chrome`. Unset, the theme's `panel_chrome` fills in; [`Chrome::NONE`] suppresses
@@ -99,7 +151,7 @@ impl Panel {
     }
 }
 
-impl Configure for Panel {
+impl<L> Configure for Panel<L> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
         self.widget.configure()

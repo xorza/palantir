@@ -7,11 +7,11 @@ use std::time::Duration;
 use palantir::glam::{UVec2, Vec2};
 use palantir::widget::Recorder;
 use palantir::{
-    AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Chrome,
-    ClipMode, Configure, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle, IconPaint, IconSet,
-    IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint, PaintAnimation,
-    Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec, Sizing, Spinner,
-    Stroke, Text, TranslateScale, VAlign, WidgetId,
+    AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Canvas,
+    CanvasScope, Chrome, ClipMode, Configure, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle,
+    IconPaint, IconSet, IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint,
+    PaintAnimation, Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec,
+    Sizing, Spinner, Stroke, Text, TranslateScale, VAlign, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -424,15 +424,15 @@ fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
                  when the drag started, so the page tracks no pointer of its own. The \
                  card in hand records last, so it paints above the others.",
         );
-        Panel::canvas()
+        Canvas::new()
             .size((Sizing::FILL, CANVAS_H))
             .chrome(k.t.card())
             .clip(ClipMode::Rounded)
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 let held = cards.held.map(|held| held.card);
                 let others = (0..CARDS.len()).filter(|&idx| Some(idx) != held);
                 for idx in others.chain(held) {
-                    CARDS[idx].show(ui, k, idx, cards.at[idx]);
+                    CARDS[idx].show(ui, canvas, k, idx, cards.at[idx]);
                 }
             });
     });
@@ -484,20 +484,21 @@ struct Card {
 }
 
 impl Card {
-    fn show(&self, ui: &mut Ui, k: Kit, idx: usize, at: Vec2) {
-        Block::new()
-            .id(WidgetId::from_hash(self.key))
-            .size((CARD_W, CARD_H))
-            .at(at)
-            .sense(Sense::DRAG)
-            .chrome(
-                Chrome::rounded((self.accent)(&k.swatch), 6.0)
-                    .with_border(Border::new(k.t.border, 1.0)),
-            )
-            .show(ui)
-            .on_drag(ui, PointerButton::Left, move |drag| {
-                Action::Motion(MotionAction::Carry(idx, drag))
-            });
+    fn show(&self, ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize, at: Vec2) {
+        canvas.at(ui, at, |ui| {
+            Block::new()
+                .id(WidgetId::from_hash(self.key))
+                .size((CARD_W, CARD_H))
+                .sense(Sense::DRAG)
+                .chrome(
+                    Chrome::rounded((self.accent)(&k.swatch), 6.0)
+                        .with_border(Border::new(k.t.border, 1.0)),
+                )
+                .show(ui)
+                .on_drag(ui, PointerButton::Left, move |drag| {
+                    Action::Motion(MotionAction::Carry(idx, drag))
+                })
+        });
     }
 }
 

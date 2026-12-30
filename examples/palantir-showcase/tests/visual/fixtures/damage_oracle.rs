@@ -8,10 +8,9 @@
 
 use std::time::Duration;
 
-use palantir::glam::Vec2;
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, FramePaint, ImageHandle, Panel, RgbaF32, SizeSpec, TranslateScale,
+    Block, Canvas, Chrome, Configure, FramePaint, ImageHandle, RgbaF32, SizeSpec, TranslateScale,
 };
 use palantir_tests::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 
@@ -75,8 +74,8 @@ fn every_script_repaints_as_a_whole_frame_does() {
 /// land within half a physical pixel of their place, so the damage holds all it paints.
 #[test]
 fn a_zoomed_block_changes() {
-    let block = |id: &'static str, at: Vec2, color: RgbaF32| {
-        let block = Block::new().id_salt(id).at(at).size(5.0);
+    let block = |id: &'static str, color: RgbaF32| {
+        let block = Block::new().id_salt(id).size(5.0);
         block.chrome(Chrome::new(color))
     };
     let frames = [
@@ -91,14 +90,14 @@ fn a_zoomed_block_changes() {
         &frames,
         &[],
         |ui, fill, _| {
-            Panel::canvas()
+            Canvas::new()
                 .id_salt("zoomed")
                 .size(SizeSpec::FILL)
                 .transform(TranslateScale::from_scale(8.0))
-                .show(ui, |ui| {
-                    block("block", Vec2::new(2.45, 1.45), fill).show(ui);
+                .show(ui, |ui, canvas| {
+                    canvas.at(ui, (2.45, 1.45), |ui| block("block", fill).show(ui));
                     let neighbor = RgbaF32::srgb(0.9, 0.2, 0.2);
-                    block("neighbor", Vec2::new(7.45, 1.45), neighbor).show(ui);
+                    canvas.at(ui, (7.45, 1.45), |ui| block("neighbor", neighbor).show(ui));
                 });
         },
     );

@@ -11,7 +11,7 @@ use palantir_core::{Configure, Lens, Material, Rect, RgbaF32, Shape, SizeSpec};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{ShaderBody, headless_test_gpu};
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 const SIZE: UVec2 = UVec2::new(96, 48);
 const BACKDROP: Rect = Rect::new(16.0, 8.0, 64.0, 32.0);
@@ -37,10 +37,10 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
         .build();
     window.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
     let mut app = recorded_app(|ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id_salt("dispersion-scene")
             .size(SizeSpec::FILL)
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 for &(rect, color) in under {
                     ui.add_shape(Shape::rect().at(rect), color);
                 }

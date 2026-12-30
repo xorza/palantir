@@ -48,7 +48,7 @@ pub(crate) mod sealed {
     /// }
     ///
     /// fn record(ui: &mut Recorder) {
-    ///     Widget::placed().place_by(ui, None, KeepsBytes);
+    ///     Widget::new().record(ui, None, KeepsBytes, |_| {});
     /// }
     ///
     /// std::hint::black_box(record as fn(&mut Recorder));

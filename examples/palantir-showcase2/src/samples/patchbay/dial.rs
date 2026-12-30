@@ -3,7 +3,7 @@
 use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
-use palantir::widget::{HandlerCtx, Widget, WidgetInput};
+use palantir::widget::{HandlerCtx, Leaf, Widget, WidgetInput};
 use palantir::{
     Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, PointerButton, Rect, Response, Sense,
     Shape, Size, Stroke,
@@ -33,7 +33,7 @@ impl Dial {
     #[track_caller]
     pub(super) fn new(value: f32, size: f32) -> Self {
         Self {
-            widget: Widget::leaf(),
+            widget: Widget::new(),
             value,
             size,
         }
@@ -49,7 +49,7 @@ impl Dial {
         let share = self.value;
         let response = dial.respond(ui, self.value, turn);
         let round = Chrome::rounded(k.t.raised, 0.5 * self.size);
-        dial.record(ui, Some(&round), |ui| {
+        dial.record(ui, Some(&round), Leaf, |ui| {
             let width = 0.1 * self.size;
             let side = self.size - 2.0 * width;
             let arc = Rect::from_center_size(Vec2::splat(0.5 * self.size), Size::new(side, side));

@@ -5,7 +5,7 @@ use std::time::Duration;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    AddedShape, Align, BatchKind, Block, Button, Chrome, Configure, Key, MotionRole,
+    AddedShape, Align, BatchKind, Block, Button, Canvas, Chrome, Configure, Key, MotionRole,
     PaintAnimation, Panel, Rect, RgbaF32, Shadow, Shape, Shortcut, Sizing, Stroke, Text, VAlign,
     Window, fmt,
 };
@@ -185,10 +185,10 @@ fn beside(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 }
 
 fn clock(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
-    Panel::canvas()
+    Canvas::new()
         .size(CLOCK)
         .chrome(Chrome::rounded(k.t.ground, 0.5 * CLOCK))
-        .show(ui, body);
+        .show(ui, |ui, _| body(ui));
 }
 
 /// The second hand at `turn` of its round; the canvas behind it gives it its place.

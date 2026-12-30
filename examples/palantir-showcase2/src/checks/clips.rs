@@ -4,8 +4,9 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Border, Chrome, ClipMode, Configure, Corners, CubicBezier, Gradient, LineCap, Paint,
-    Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Stroke, Text, TranslateScale,
+    Block, Border, Canvas, CanvasScope, Chrome, ClipMode, Configure, Corners, CubicBezier,
+    Gradient, LineCap, Paint, Panel, QuadraticBezier, Rect, RgbaF32, Shape, SizeSpec, Stroke, Text,
+    TranslateScale,
 };
 
 use crate::action::Ui;
@@ -19,7 +20,7 @@ pub(super) const BOARD: f32 = 200.0;
 #[derive(Debug)]
 pub(super) struct Case {
     pub(super) label: &'static str,
-    pub(super) show: fn(&mut Ui, Kit),
+    pub(super) show: fn(&mut Ui, &mut CanvasScope, Kit),
 }
 
 pub(super) const CASES: [Case; 10] = [
@@ -68,18 +69,20 @@ pub(super) const CASES: [Case; 10] = [
 /// A `w` × `h` rounded clip at `pos`, framed so its edge shows, holding `body`.
 fn clip_at(
     ui: &mut Ui,
+    canvas: &mut CanvasScope,
     k: Kit,
     pos: Vec2,
     size: Vec2,
     corners: Corners,
-    body: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui, &mut CanvasScope),
 ) {
-    Panel::canvas()
-        .at(pos)
-        .size((size.x, size.y))
-        .chrome(Chrome::rounded(k.t.ground, corners).with_border(Border::new(k.t.border, 1.0)))
-        .clip(ClipMode::Rounded)
-        .show(ui, body);
+    canvas.at(ui, pos, |ui| {
+        Canvas::new()
+            .size((size.x, size.y))
+            .chrome(Chrome::rounded(k.t.ground, corners).with_border(Border::new(k.t.border, 1.0)))
+            .clip(ClipMode::Rounded)
+            .show(ui, body)
+    });
 }
 
 fn layer(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
@@ -92,12 +95,27 @@ fn wash(ui: &mut Ui, color: RgbaF32) {
     });
 }
 
-fn circle_at(ui: &mut Ui, k: Kit, pos: Vec2, d: f32, body: impl FnOnce(&mut Ui)) {
-    clip_at(ui, k, pos, Vec2::splat(d), Corners::all(d / 2.0), body);
+fn circle_at(
+    ui: &mut Ui,
+    canvas: &mut CanvasScope,
+    k: Kit,
+    pos: Vec2,
+    d: f32,
+    body: impl FnOnce(&mut Ui, &mut CanvasScope),
+) {
+    clip_at(
+        ui,
+        canvas,
+        k,
+        pos,
+        Vec2::splat(d),
+        Corners::all(d / 2.0),
+        body,
+    );
 }
 
-fn curve_in_circle(ui: &mut Ui, k: Kit) {
-    circle_at(ui, k, Vec2::splat(25.0), 150.0, |ui| {
+fn curve_in_circle(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
+    circle_at(ui, canvas, k, Vec2::splat(25.0), 150.0, |ui, _| {
         layer(ui, |ui| {
             ui.add_shape(
                 Shape::cubic_bezier(CubicBezier {
@@ -120,10 +138,10 @@ fn curve_in_circle(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn circle_in_circle(ui: &mut Ui, k: Kit) {
-    circle_at(ui, k, Vec2::new(10.0, 25.0), 150.0, |ui| {
+fn circle_in_circle(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
+    circle_at(ui, canvas, k, Vec2::new(10.0, 25.0), 150.0, |ui, canvas| {
         wash(ui, k.swatch.violet.with_alpha(0.35));
-        circle_at(ui, k, Vec2::new(70.0, 45.0), 110.0, |ui| {
+        circle_at(ui, canvas, k, Vec2::new(70.0, 45.0), 110.0, |ui, _| {
             layer(ui, |ui| {
                 ui.add_shape(Shape::rect(), k.swatch.lime);
                 for i in 0..6 {
@@ -138,15 +156,16 @@ fn circle_in_circle(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn four_radii(ui: &mut Ui, k: Kit) {
+fn four_radii(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
     let size = Vec2::new(170.0, 140.0);
     clip_at(
         ui,
+        canvas,
         k,
         Vec2::new(15.0, 30.0),
         size,
         Corners::new(56.0, 6.0, 36.0, 0.0),
-        |ui| {
+        |ui, _| {
             layer(ui, |ui| {
                 ui.add_shape(
                     Shape::rect().at(Rect::new(-20.0, -20.0, size.x + 40.0, size.y + 40.0)),
@@ -164,41 +183,45 @@ fn four_radii(ui: &mut Ui, k: Kit) {
     );
 }
 
-fn text_in_pill(ui: &mut Ui, k: Kit) {
+fn text_in_pill(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
     clip_at(
         ui,
+        canvas,
         k,
         Vec2::new(10.0, 68.0),
         Vec2::new(180.0, 64.0),
         Corners::all(32.0),
-        |ui| {
-            Text::new("Overflowing text")
-                .font_size(46.0)
-                .color(k.swatch.orange)
-                .at(Vec2::new(-14.0, -2.0))
-                .show(ui);
+        |ui, canvas| {
+            canvas.at(ui, Vec2::new(-14.0, -2.0), |ui| {
+                Text::new("Overflowing text")
+                    .font_size(46.0)
+                    .color(k.swatch.orange)
+                    .show(ui)
+            });
         },
     );
 }
 
-fn three_nested(ui: &mut Ui, k: Kit) {
+fn three_nested(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
     clip_at(
         ui,
+        canvas,
         k,
         Vec2::new(8.0, 8.0),
         Vec2::new(150.0, 150.0),
         Corners::all(30.0),
-        |ui| {
+        |ui, canvas| {
             wash(ui, k.swatch.violet.with_alpha(0.3));
-            circle_at(ui, k, Vec2::new(50.0, 50.0), 120.0, |ui| {
+            circle_at(ui, canvas, k, Vec2::new(50.0, 50.0), 120.0, |ui, canvas| {
                 wash(ui, k.swatch.teal.with_alpha(0.5));
                 clip_at(
                     ui,
+                    canvas,
                     k,
                     Vec2::new(55.0, 20.0),
                     Vec2::new(90.0, 110.0),
                     Corners::all(12.0),
-                    |ui| {
+                    |ui, _| {
                         wash(ui, k.swatch.orange);
                     },
                 );
@@ -207,8 +230,8 @@ fn three_nested(ui: &mut Ui, k: Kit) {
     );
 }
 
-fn filled_clip(ui: &mut Ui, k: Kit) {
-    circle_at(ui, k, Vec2::splat(30.0), 140.0, |ui| {
+fn filled_clip(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
+    circle_at(ui, canvas, k, Vec2::splat(30.0), 140.0, |ui, _| {
         Block::new()
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(k.swatch.teal))
@@ -216,14 +239,15 @@ fn filled_clip(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn hairlines(ui: &mut Ui, k: Kit) {
+fn hairlines(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
     clip_at(
         ui,
+        canvas,
         k,
         Vec2::new(30.0, 30.0),
         Vec2::new(150.0, 150.0),
         Corners::all(60.0),
-        |ui| {
+        |ui, _| {
             layer(ui, |ui| {
                 for i in 0..12 {
                     let t = i as f32 * 12.0;
@@ -241,8 +265,8 @@ fn hairlines(ui: &mut Ui, k: Kit) {
     );
 }
 
-fn shapes_in_circle(ui: &mut Ui, k: Kit) {
-    circle_at(ui, k, Vec2::splat(30.0), 140.0, |ui| {
+fn shapes_in_circle(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
+    circle_at(ui, canvas, k, Vec2::splat(30.0), 140.0, |ui, _| {
         layer(ui, |ui| {
             ui.add_shape(
                 Shape::triangle(
@@ -267,11 +291,11 @@ fn shapes_in_circle(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn scaled_in_circle(ui: &mut Ui, k: Kit) {
-    circle_at(ui, k, Vec2::splat(30.0), 140.0, |ui| {
-        Panel::canvas()
+fn scaled_in_circle(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
+    circle_at(ui, canvas, k, Vec2::splat(30.0), 140.0, |ui, _| {
+        Canvas::new()
             .transform(TranslateScale::new(Vec2::new(-30.0, -30.0), 1.6))
-            .show(ui, |ui| {
+            .show(ui, |ui, _| {
                 layer(ui, |ui| {
                     for row in 0..5 {
                         for col in 0..5 {
@@ -293,13 +317,16 @@ fn scaled_in_circle(ui: &mut Ui, k: Kit) {
     });
 }
 
-fn inside_border(ui: &mut Ui, k: Kit) {
-    Panel::zstack()
-        .at(Vec2::splat(30.0))
-        .size(140.0)
-        .chrome(Chrome::rounded(k.t.ground, 40.0).with_border(Border::new(k.swatch.violet, 6.0)))
-        .clip(ClipMode::Rounded)
-        .show(ui, spiller_of(k.swatch.lime));
+fn inside_border(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit) {
+    canvas.at(ui, Vec2::splat(30.0), |ui| {
+        Panel::zstack()
+            .size(140.0)
+            .chrome(
+                Chrome::rounded(k.t.ground, 40.0).with_border(Border::new(k.swatch.violet, 6.0)),
+            )
+            .clip(ClipMode::Rounded)
+            .show(ui, spiller_of(k.swatch.lime))
+    });
 }
 
 fn spiller_of(color: RgbaF32) -> impl FnOnce(&mut Ui) {

@@ -1,48 +1,38 @@
-//! Which axes a scroll viewport pans, which size to content, and how its children lie.
+//! Which axes a node pans as a viewport, and which of them size to its content.
 
 use crate::primitives::layout::axis::Axis;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::sizing::SizeSpec;
 use glam::BVec2;
 
-/// Which panel lays out the children of a scroll viewport, one answer for its measure, its arrange
-/// and its content sizes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ScrollChildLayout {
-    Layered,
-    Flow(Axis),
-}
-
-/// Which axes a [`Widget::scroll`](crate::widget::Widget::scroll) viewport pans, which of those
-/// size to its content, and whether its children flow along the panned axis or lie in layers. A
-/// panned axis measures children unbounded and takes its own extent from its `Sizing`.
+/// Which axes a node [pans](crate::Configure::pans), and which of those size to its content. A
+/// panned axis measures the inside unbounded and takes its own extent from its `Sizing`.
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ScrollAxes(u16);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScrollAxes(u8);
 
 impl ScrollAxes {
-    const PAN_X: u16 = 0b0001;
-    const PAN_Y: u16 = 0b0010;
-    const FIT_X: u16 = 0b0100;
-    const FIT_Y: u16 = 0b1000;
-    const LAYERED: u16 = 0b1_0000;
+    /// The width of [`Self::to_bits`].
+    pub(super) const BITS: u32 = 4;
 
-    pub(crate) const HORIZONTAL: Self = Self(Self::PAN_X);
-    pub(crate) const VERTICAL: Self = Self(Self::PAN_Y);
+    const PAN_X: u8 = 0b0001;
+    const PAN_Y: u8 = 0b0010;
+    const FIT_X: u8 = 0b0100;
+    const FIT_Y: u8 = 0b1000;
 
-    /// `axis` alone, over children that flow along it.
-    pub(crate) const fn along(axis: Axis) -> Self {
-        match axis {
-            Axis::X => Self::HORIZONTAL,
-            Axis::Y => Self::VERTICAL,
-        }
+    /// Of a node that is no viewport.
+    pub(crate) const NONE: Self = Self(0);
+
+    pub(crate) const fn new(pans: BVec2) -> Self {
+        let x = if pans.x { Self::PAN_X } else { 0 };
+        let y = if pans.y { Self::PAN_Y } else { 0 };
+        Self(x | y)
     }
 
-    /// `axes` over children that each take the viewport's box by their own alignment, on a panned
-    /// axis too, where a flow starts at its edge.
-    pub(crate) const fn layered(axes: BVec2) -> Self {
-        let x = if axes.x { Self::PAN_X } else { 0 };
-        let y = if axes.y { Self::PAN_Y } else { 0 };
-        Self(x | y | Self::LAYERED)
+    /// Whether the node is a viewport.
+    #[inline]
+    pub(crate) const fn is_any(self) -> bool {
+        self.0 != 0
     }
 
     /// Sizes to content on each panned axis `size` hugs too, bounded by `max_size` and the parent's
@@ -79,12 +69,12 @@ impl ScrollAxes {
     }
 
     #[inline]
-    pub(crate) const fn to_bits(self) -> u16 {
+    pub(crate) const fn to_bits(self) -> u8 {
         self.0
     }
 
     #[inline]
-    pub(crate) const fn from_bits(bits: u16) -> Self {
+    pub(crate) const fn from_bits(bits: u8) -> Self {
         Self(bits)
     }
 
@@ -98,23 +88,23 @@ impl ScrollAxes {
         BVec2::new(self.contributes(Axis::X), self.contributes(Axis::Y))
     }
 
-    #[inline]
-    pub(crate) const fn child_layout(self) -> ScrollChildLayout {
-        if self.0 & Self::LAYERED != 0 {
-            ScrollChildLayout::Layered
-        } else if self.pans(Axis::Y) {
-            ScrollChildLayout::Flow(Axis::Y)
-        } else {
-            ScrollChildLayout::Flow(Axis::X)
-        }
-    }
-
     /// Whether `axis` folds its measured content into the reported size. This
     /// is the max-content rule only: min-content stays zero, or a `Hug` scroll
     /// would pin itself open past `max_size`.
     #[inline]
     pub(crate) const fn contributes(self, axis: Axis) -> bool {
         !self.pans(axis) || self.fits(axis)
+    }
+
+    /// Whether the content size `req` along `axis` is the inside's own, and not nothing. The least
+    /// of a panned axis is nothing, as shrinking under the content is what scrolling is; the most
+    /// goes by [`Self::contributes`].
+    #[inline]
+    pub(crate) const fn passes_on(self, axis: Axis, req: LenReq) -> bool {
+        match req {
+            LenReq::MinContent => !self.pans(axis),
+            LenReq::MaxContent => self.contributes(axis),
+        }
     }
 }
 
@@ -123,8 +113,9 @@ pub(crate) mod test_internals {
     use crate::primitives::layout::scroll_axes::ScrollAxes;
 
     impl ScrollAxes {
-        /// Layered, as neither axis is the one to flow along.
-        pub(crate) const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y | Self::LAYERED);
+        pub(crate) const HORIZONTAL: Self = Self(Self::PAN_X);
+        pub(crate) const VERTICAL: Self = Self(Self::PAN_Y);
+        pub(crate) const BOTH: Self = Self(Self::PAN_X | Self::PAN_Y);
     }
 }
 
@@ -161,44 +152,19 @@ mod tests {
             ScrollAxes::VERTICAL,
             "a flag on an axis that does not pan is dropped, not stored",
         );
-        assert_eq!(
-            ScrollAxes::BOTH
-                .fit_content(hugs(true, true))
-                .fit_content(hugs(false, true)),
-            ScrollAxes::BOTH.fit_content(hugs(true, true)),
-            "a body that fills its frame keeps what the frame hugs",
-        );
         let pans = |axes: ScrollAxes| (axes.pans(Axis::X), axes.pans(Axis::Y));
         assert_eq!(pans(ScrollAxes::HORIZONTAL), (true, false));
         assert_eq!(pans(ScrollAxes::VERTICAL), (false, true));
         assert_eq!(pans(ScrollAxes::BOTH), (true, true));
     }
 
-    /// Children flow along the one panned axis and lie in layers where both pan or the viewport
-    /// asks, and sizing to the content changes neither the pan nor the layout.
+    /// Each pan alone and both, and a node that pans none is no viewport.
     #[test]
-    fn children_flow_along_one_axis_or_lie_in_layers() {
-        let cases = [
-            (ScrollAxes::VERTICAL, ScrollChildLayout::Flow(Axis::Y)),
-            (ScrollAxes::HORIZONTAL, ScrollChildLayout::Flow(Axis::X)),
-            (ScrollAxes::BOTH, ScrollChildLayout::Layered),
-            (
-                ScrollAxes::layered(BVec2::new(true, false)),
-                ScrollChildLayout::Layered,
-            ),
-        ];
-        for (axes, want) in cases {
-            let fitted = axes.fit_content(SizeSpec::HUG);
-            assert_eq!(axes.child_layout(), want, "{axes:?}");
-            assert_eq!(fitted.child_layout(), want, "{axes:?}, fitted");
-            assert_eq!(fitted.pan_mask(), axes.pan_mask(), "{axes:?}");
-        }
+    fn the_axes_asked_for_pan() {
         for (x, y) in [(false, false), (true, false), (false, true), (true, true)] {
-            let axes = ScrollAxes::layered(BVec2::new(x, y));
+            let axes = ScrollAxes::new(BVec2::new(x, y));
             assert_eq!((axes.pans(Axis::X), axes.pans(Axis::Y)), (x, y));
+            assert_eq!(axes.is_any(), x || y);
         }
-        assert_eq!(ScrollAxes::layered(BVec2::TRUE), ScrollAxes::BOTH);
-        assert_eq!(ScrollAxes::along(Axis::X), ScrollAxes::HORIZONTAL);
-        assert_eq!(ScrollAxes::along(Axis::Y), ScrollAxes::VERTICAL);
     }
 }

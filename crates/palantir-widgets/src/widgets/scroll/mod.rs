@@ -14,11 +14,12 @@ pub(crate) mod scrollbars_def;
 mod viewports;
 pub(crate) mod zoom_config;
 
+use crate::layouts::stack::Stack;
 use glam::{BVec2, Vec2};
 
-use crate::widgets::axis;
-use crate::widgets::domain;
-use crate::widgets::domain::vec2;
+use crate::axis;
+use crate::domain;
+use crate::domain::vec2;
 use crate::widgets::scroll::bars::{BarMode, Bars};
 use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scroll_moves::ScrollMoves;
@@ -29,8 +30,8 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
-    Axis, Chrome, ClipMode, Configure, InnerResponse, Recording, Rect, ScrollbarTheme, Sense, Size,
-    Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
+    Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect, ScrollbarTheme,
+    Sense, Size, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
 };
 
 /// What a scroll authored that its geometry needs, and nothing measured.
@@ -207,6 +208,8 @@ struct PanZoom {
 pub struct Scroll<'a> {
     widget: Widget,
     axes: PanAxes,
+    /// Between the children, where it pans one axis.
+    gap: f32,
     style: Option<&'a ScrollbarTheme>,
     zoom: Option<ZoomConfig>,
     chrome: Option<Chrome>,
@@ -221,25 +224,28 @@ impl<'a> Scroll<'a> {
     /// Scrolls up and down only.
     #[track_caller]
     pub fn vertical() -> Self {
-        Self::over(Widget::scroll(Axis::Y), PanAxes::Vertical)
+        Self::over(PanAxes::Vertical)
     }
 
     /// Scrolls left and right only.
     #[track_caller]
     pub fn horizontal() -> Self {
-        Self::over(Widget::scroll(Axis::X), PanAxes::Horizontal)
+        Self::over(PanAxes::Horizontal)
     }
 
     /// Scrolls on both axes; required by [`Self::zoom_config`].
     #[track_caller]
     pub fn both() -> Self {
-        Self::over(Widget::scroll_layers(BVec2::TRUE), PanAxes::Both)
+        Self::over(PanAxes::Both)
     }
 
-    fn over(viewport: Widget, axes: PanAxes) -> Self {
+    #[track_caller]
+    fn over(axes: PanAxes) -> Self {
+        let pans = BVec2::new(axes.pans(Axis::X), axes.pans(Axis::Y));
         Self {
-            widget: viewport.sense(Sense::SCROLL),
+            widget: Widget::new().pans(pans).sense(Sense::SCROLL),
             axes,
+            gap: 0.0,
             style: None,
             zoom: None,
             chrome: None,
@@ -289,6 +295,18 @@ impl<'a> Scroll<'a> {
     /// Per-instance override of [`Theme::scrollbar`](palantir_core::Theme::scrollbar).
     pub fn style(mut self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self {
         self.style = s.into();
+        self
+    }
+
+    /// Space between siblings, which stand one after another along the axis it pans.
+    /// [`Self::both`] lays them over each other, with no gap between.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.gap = domain::length(gap);
         self
     }
 
@@ -375,7 +393,7 @@ impl<'a> Scroll<'a> {
         // Through `Widget::response`, so a scroll disabled this frame reads no wheel.
         let mut response = self.widget.response(ui.recorder());
         let id = response.id;
-        // Input routes by `Sense::SCROLL` on the outer ZStack, so wheel over the gutter pans.
+        // Input routes by `Sense::SCROLL` on the outer frame, so wheel over the gutter pans.
         let scroll_id = Self::viewport_id(id);
 
         let frame = self.frame(ui.recorder());
@@ -477,8 +495,17 @@ impl<'a> Scroll<'a> {
         view.configure()
             .margin(geometry.bars.reserve)
             .transform(state.transform(geometry.content_inset(), ui.recorder().display()));
-        let inner_value = self.widget.record(ui, None, |ui| {
-            let inner_value = view.record(ui, self.chrome.as_ref(), body);
+        let chrome = self.chrome.as_ref();
+        let inner_value = self.widget.record(ui, None, Layers, |ui| {
+            let along = match self.axes {
+                PanAxes::Horizontal => Some(Stack::row()),
+                PanAxes::Vertical => Some(Stack::col()),
+                PanAxes::Both => None,
+            };
+            let inner_value = match along {
+                Some(stack) => view.record(ui, chrome, stack.gap(self.gap), body),
+                None => view.record(ui, chrome, Layers, body),
+            };
             if let Some(bars) = &bars {
                 bars.record(ui.recorder(), scroll_id, geometry.bars_at(&state));
             }

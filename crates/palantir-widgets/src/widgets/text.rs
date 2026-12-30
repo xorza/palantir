@@ -1,7 +1,7 @@
 //! The standalone text leaf: labels, paragraphs and headings.
 
-use crate::widgets::domain;
-use palantir_core::widget::{Recorder, Widget};
+use crate::domain;
+use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{
     Align, Configure, FontFamily, FontSlant, FontWeight, Response, RgbaF32, Shape, TextInput,
     TextStyle, TextStyleOverrides, TextWrap,
@@ -50,7 +50,7 @@ impl<'a> Text<'a> {
     #[track_caller]
     pub fn new(text: impl Into<TextInput<'a>>) -> Self {
         Self {
-            widget: Widget::leaf(),
+            widget: Widget::new(),
             text: text.into(),
             style: None,
             overrides: TextStyleOverrides::NONE,
@@ -155,7 +155,7 @@ impl<'a> Text<'a> {
         let color = style.color;
         let font = style.font();
         self.widget
-            .show(ui, None, |ui| {
+            .show(ui, None, Leaf, |ui| {
                 ui.add_shape(
                     Shape::text(self.text, font)
                         .wrap(self.wrap)

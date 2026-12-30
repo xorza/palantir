@@ -3,7 +3,7 @@
 use palantir::Image;
 use palantir::glam::UVec2;
 use palantir::internals::Ui;
-use palantir::{ClipMode, Configure, Panel, Rect, RgbaF32, Shape, SizeSpec};
+use palantir::{Canvas, ClipMode, Configure, Rect, RgbaF32, Shape, SizeSpec};
 
 use crate::fixtures;
 use crate::goldens;
@@ -31,16 +31,16 @@ fn render_fractional_layers(grouping: Grouping) -> Image {
         .clear(CLEAR)
         .frame(|ui| {
             assert!(!ui.display().pixel_snap());
-            fixtures::canvas(ui, |ui| {
+            fixtures::canvas(ui, |ui, _| {
                 add_layer(ui, RgbaF32::srgb(1.0, 0.0, 0.0));
                 match grouping {
                     Grouping::Shared => add_layer(ui, RgbaF32::srgb(0.0, 0.0, 1.0)),
                     Grouping::Split => {
-                        Panel::canvas()
+                        Canvas::new()
                             .auto_id()
                             .size(SizeSpec::FILL)
                             .clip(ClipMode::Rect)
-                            .show(ui, |ui| add_layer(ui, RgbaF32::srgb(0.0, 0.0, 1.0)));
+                            .show(ui, |ui, _| add_layer(ui, RgbaF32::srgb(0.0, 0.0, 1.0)));
                     }
                 }
             });

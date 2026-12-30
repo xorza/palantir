@@ -2,11 +2,9 @@
 //!
 //! [`Widget`]: crate::widget_core::widget::Widget
 
-mod authored_gaps;
 pub(crate) mod inherited;
 pub(crate) mod node_cols;
 pub(crate) mod node_flags;
-pub(crate) mod node_mode;
 pub(crate) mod panel_extras;
 
 use crate::primitives::geometry::size::Size;
@@ -14,52 +12,40 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::grid_cell::GridCell;
-use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::layout_core::LayoutCore;
-use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
+use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
-use crate::scene::node::authored_gaps::AuthoredGaps;
 use crate::scene::node::node_cols::NodeCols;
 use crate::scene::node::node_flags::NodeFlags;
-use crate::scene::node::node_mode::NodeMode;
 use crate::scene::node::panel_extras::PanelExtras;
-use glam::Vec2;
 
 /// Per-node config: layout, interaction and paint flags. Every [`Widget`] owns one; identity is
 /// the widget's, never the node's.
 ///
 /// [`Widget`]: crate::widget_core::widget::Widget
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Node {
-    pub mode: NodeMode,
-
+pub struct Node {
     /// Themable fields are `None` until set, so widgets layer theme defaults under user intent;
-    /// [`Self::cols`] resolves `None` to layout defaults.
+    /// `cols` resolves `None` to layout defaults.
     pub size: Option<SizeSpec>,
     pub min_size: Option<Size>,
     pub max_size: Option<Size>,
     pub padding: Option<Spacing>,
     pub margin: Option<Spacing>,
-    /// Clip mode, `None` until set; folded into the recorded flags by [`Self::cols`].
+    /// Clip mode, `None` until set; folded into the recorded flags by `cols`.
     pub clip: Option<ClipMode>,
 
-    /// Within-line and between-line gap as two f16 lanes: `gap()` for siblings (and Grid columns),
-    /// `line_gap()` for lines (and Grid rows). Ignored by Leaf/ZStack/Canvas.
-    pub gaps: AuthoredGaps,
-
-    /// `None` until set; [`Self::cols`] resolves it to [`Justify::Start`].
-    pub justify: Option<Justify>,
+    /// The axes the node pans its inside along, as a viewport.
+    pub pans: ScrollAxes,
     pub align: Align,
     pub child_align: Align,
-    pub pos: Vec2,
-    /// Cell and span inside a `Grid` parent; ignored elsewhere.
-    pub grid: GridCell,
 
     pub flags: NodeFlags,
 
@@ -191,30 +177,6 @@ impl Node {
         }
     }
 
-    /// # Panics
-    ///
-    /// Unless `gap` is a *gap*.
-    #[inline]
-    #[track_caller]
-    pub(crate) fn fill_gap(&mut self, gap: f32) {
-        domain::length_lane(gap);
-        if self.gaps.gap().is_none() {
-            self.gaps.set_gap(gap);
-        }
-    }
-
-    /// # Panics
-    ///
-    /// Unless `gap` is a *gap*.
-    #[inline]
-    #[track_caller]
-    pub(crate) fn fill_line_gap(&mut self, gap: f32) {
-        domain::length_lane(gap);
-        if self.gaps.line_gap().is_none() {
-            self.gaps.set_line_gap(gap);
-        }
-    }
-
     /// Fills each axis of `align` the caller left `Auto`, leaving the other alone.
     #[inline]
     pub(crate) const fn fill_align(&mut self, value: Align) {
@@ -227,45 +189,26 @@ impl Node {
         self.child_align = self.child_align.or(value);
     }
 
-    /// Installs this node's layout mode once the payload a builder chain couldn't carry exists;
-    /// see [`NodeMode::accepts`].
-    ///
-    /// # Panics
-    ///
-    /// Panics if `mode` is not a refinement of the node's current one.
-    #[track_caller]
-    pub(crate) fn set_mode(&mut self, mode: LayoutMode) {
-        assert!(
-            self.mode.accepts(mode),
-            "{mode:?} installed on a {:?} node",
-            self.mode,
-        );
-        self.mode = NodeMode::Resolved(mode);
-    }
-
-    /// The synthetic root of `Layer::Main`: a `ZStack` filling the surface on both axes.
+    /// The synthetic root of `Layer::Main`, which fills the surface on both axes.
     pub(crate) fn viewport() -> Self {
         Self {
-            size: Some(SizeSpec::new(Sizing::FILL, Sizing::FILL)),
-            ..Self::new(NodeMode::Resolved(LayoutMode::ZStack))
+            size: Some(SizeSpec::FILL),
+            ..Self::new()
         }
     }
 
-    pub(crate) fn new(mode: NodeMode) -> Self {
+    /// With nothing set.
+    pub(crate) fn new() -> Self {
         Self {
-            mode,
             size: None,
             min_size: None,
             max_size: None,
             padding: None,
             margin: None,
             clip: None,
-            gaps: AuthoredGaps::UNSET_PAIR,
-            justify: None,
+            pans: ScrollAxes::NONE,
             align: Align::new(HAlign::Auto, VAlign::Auto),
             child_align: Align::new(HAlign::Auto, VAlign::Auto),
-            pos: Vec2::ZERO,
-            grid: GridCell::default(),
             flags: NodeFlags::default(),
             visibility: Visibility::Visible,
             transform: TranslateScale::IDENTITY,
@@ -299,27 +242,43 @@ impl Node {
     }
 
     /// The destructure is exhaustive, so a new field must be given a side.
+    ///
+    /// The body is sized as the frame is, so its layout reads the size the widget was set to: it
+    /// hugs where the frame does and stretches over what that gets, fills it elsewhere, and is no
+    /// larger than the frame may be, which it would else overflow at its floor.
     fn split(&self) -> NodeSplit {
         let Self {
-            mode,
             size,
             min_size,
             max_size,
             padding,
             margin,
             clip,
-            gaps,
-            justify,
+            pans,
             align,
             child_align,
-            pos,
-            grid,
             // Kept by the node split (`kept_as`).
             flags: _,
             tab_idx: _,
             visibility,
             transform,
         } = *self;
+        let sized = size.unwrap_or_default();
+        let max = max_size.unwrap_or(Size::INF);
+        let along = |axis: Axis| {
+            let sizing = axis.main_sizing(sized);
+            let max = axis.main(max);
+            match sizing.fixed_value() {
+                Some(fixed) => {
+                    let min = axis.main(min_size.unwrap_or(Size::ZERO));
+                    (Sizing::FILL, fixed.clamp(min, max))
+                }
+                None if sizing.is_hug() => (Sizing::HUG, max),
+                None => (Sizing::FILL, max),
+            }
+        };
+        let ((w, w_max), (h, h_max)) = (along(Axis::X), along(Axis::Y));
+        let body_max = Size::new(w_max, h_max);
         NodeSplit {
             frame: Self {
                 size,
@@ -327,59 +286,52 @@ impl Node {
                 max_size,
                 margin,
                 align,
-                pos,
-                grid,
                 visibility,
-                ..Self::new(NodeMode::Resolved(LayoutMode::ZStack))
+                ..Self::new()
             },
             body: Self {
-                size: Some(SizeSpec::FILL),
+                size: Some(SizeSpec::new(w, h)),
+                max_size: (body_max != Size::INF).then_some(body_max),
+                align: Align::STRETCH,
                 padding,
                 clip,
-                gaps,
-                justify,
+                pans,
                 child_align,
                 transform,
-                ..Self::new(mode.sized(size.unwrap_or_default()))
+                ..Self::new()
             },
         }
     }
 
     #[inline]
-    fn layout_core(&self) -> LayoutCore {
+    fn layout_core(&self, layout: NodeLayout) -> LayoutCore {
         let size = self.size.unwrap_or_default();
-        let mode = self.mode.sized(size).resolved();
+        let pans = self.pans.fit_content(size);
         LayoutCore {
             size,
             padding: self.padding.unwrap_or(Spacing::ZERO),
             margin: self.margin.unwrap_or(Spacing::ZERO),
-            meta: PackedLayoutMeta::new(mode, self.align, self.visibility),
+            meta: PackedLayoutMeta::new(layout, pans, self.align, self.visibility),
         }
     }
 
     /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` fields to
     /// layout defaults. Takes `&self` so the opener chain moves no 100-byte `Node` per hop.
     #[inline(always)]
-    pub(super) fn cols(&self, widget_id: WidgetId) -> NodeCols {
+    pub(super) fn cols(&self, widget_id: WidgetId, layout: NodeLayout) -> NodeCols {
         let mut attrs = self.flags;
         attrs.set_clip(self.clip.unwrap_or(ClipMode::None));
         NodeCols {
             widget_id,
-            layout: self.layout_core(),
+            layout: self.layout_core(layout),
             attrs,
             bounds: BoundsExtras {
-                pos: self.pos,
-                grid: self.grid,
+                child_data: None,
                 min_size: self.min_size.unwrap_or(Size::ZERO),
                 max_size: self.max_size.unwrap_or(Size::INF),
                 tab_idx: self.tab_idx,
             },
             panel: PanelExtras {
-                gaps: self.gaps.resolve(),
-                justify: match self.justify {
-                    Some(justify) => justify,
-                    None => Justify::Start,
-                },
                 child_align: self.child_align,
                 transform: self.transform,
             },
@@ -390,9 +342,9 @@ impl Node {
 /// A node taken apart ([`Node::split`]).
 #[derive(Debug)]
 struct NodeSplit {
-    /// Places and sizes the two in their parent, as a z-stack.
+    /// Places and sizes the two in their parent.
     frame: Node,
-    /// Fills the frame, and lays out, clips and transforms the children.
+    /// Covers the frame, and lays out, clips and transforms the children.
     body: Node,
 }
 

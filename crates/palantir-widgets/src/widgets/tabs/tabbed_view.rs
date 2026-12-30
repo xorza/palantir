@@ -1,9 +1,10 @@
 //! A strip over a content area.
 
+use crate::layouts::stack::Stack;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use crate::widgets::domain;
+use crate::domain;
 use crate::widgets::panel::Panel;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
@@ -67,7 +68,7 @@ impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
     #[track_caller]
     pub fn new(selected: usize, options: &'a [S], label: L) -> Self {
         Self {
-            widget: Widget::vstack(),
+            widget: Widget::new(),
             selected,
             options,
             label,
@@ -162,7 +163,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
         widget.configure().default_size(SizeSpec::FILL);
         let response = widget.response(ui.recorder()).making();
         let strip_id = TabbedView::strip_id(response.id);
-        let inner = widget.record(ui, None, |ui| {
+        let inner = widget.record(ui, None, Stack::col(), |ui| {
             let strip = ui.with_state::<TabItemBuf, _>(strip_id, |ui, buf| {
                 buf.items.clear();
                 buf.items.reserve(options.len());

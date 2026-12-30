@@ -4,6 +4,7 @@
 use std::convert::Infallible;
 use std::rc::Rc;
 
+use crate::domain;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
 use crate::widgets::dock::dock_focus::{self, DockFocus};
 use crate::widgets::dock::dock_node::{DockNode, NodeIdx};
@@ -17,7 +18,6 @@ use crate::widgets::dock::pane_geometry::PaneGeometry;
 use crate::widgets::dock::tab_drag::{DragChip, TabDrag};
 use crate::widgets::dock::tab_group::TabGroup;
 use crate::widgets::dock::tab_group::TabGroupId;
-use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
@@ -32,8 +32,8 @@ use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::text::Text;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Configure, CursorIcon, DockTheme, Layer, MenuTheme, PointerButton, Recording, Response, Size,
-    SizeSpec, TabsTheme, Ui, WidgetId,
+    Configure, CursorIcon, DockTheme, Layer, Layers, MenuTheme, PointerButton, Recording, Response,
+    Size, SizeSpec, TabsTheme, Ui, WidgetId,
 };
 
 /// The docked pane tree: splits onto [`Splitter`]s, leaves as a [`TabStrip`] over a group-keyed
@@ -93,7 +93,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
     #[track_caller]
     pub fn new(state: &'a DockState<T>) -> Self {
         Self {
-            widget: Widget::zstack(),
+            widget: Widget::new(),
             state,
             min_pane: 0.0,
             overflow: TabOverflow::default(),
@@ -175,7 +175,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
             drop,
             first_tab: 0,
         };
-        widget.record(ui, None, |ui| {
+        widget.record(ui, None, Layers, |ui| {
             cx.node(ui, DockState::<T>::ROOT, DockPath::ROOT);
             cx.tab_menu(ui);
             if let Some(CarriedTab { tab, .. }) = carried {

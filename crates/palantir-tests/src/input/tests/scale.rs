@@ -14,7 +14,7 @@ use palantir_core::{
     Sense, SystemScale, TranslateScale, Ui, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Button, Panel};
+use palantir_widgets::{Button, Canvas};
 
 fn scale(factor: f32) -> SystemScale {
     SystemScale::new(factor).unwrap()
@@ -66,13 +66,11 @@ fn a_still_pointer_hovers_what_the_new_scale_puts_under_it() {
     let [near, far] =
         [("near", 75.0), ("far", 95.0)].map(|(name, at)| (WidgetId::from_hash(name), at));
     let body = |ui: &mut Ui<Infallible>| {
-        Panel::canvas().auto_id().show(ui, |ui| {
+        Canvas::new().auto_id().show(ui, |ui, canvas| {
             for (id, at) in [near, far] {
-                Button::new()
-                    .id(id)
-                    .at((at, at))
-                    .size((10.0, 10.0))
-                    .show(ui);
+                canvas.at(ui, (at, at), |ui| {
+                    Button::new().id(id).size((10.0, 10.0)).show(ui)
+                });
             }
         });
     };

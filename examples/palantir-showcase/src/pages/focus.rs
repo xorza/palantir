@@ -4,7 +4,8 @@
 use palantir::{
     Axis, Button, Checkbox, ColorButton, ColorPicker, ComboBox, Configure, DragValue, FocusPolicy,
     FocusRingTheme, Grid, Modal, Panel, PopupTrigger, RadioGroup, Response, SizeSpec, Sizing,
-    Slider, Switch, TabEnd, Text, TextEdit, Track, UiCommands, WidgetId, Window, WindowSettings,
+    Slider, Stack, Switch, TabEnd, Text, TextEdit, Track, UiCommands, WidgetId, Window,
+    WindowSettings,
 };
 
 use crate::action::{Action, Ui};
@@ -175,83 +176,91 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
         .gap(M.space.lg)
         .line_gap(M.space.md)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui| {
+        .show(ui, |ui, grid| {
             for (row, label) in LABELS.iter().enumerate() {
-                Text::new(*label)
-                    .id_salt(row)
-                    .style(&k.t.caption())
-                    .grid_cell((row as u16, 0))
-                    .show(ui);
+                grid.cell(ui, (row as u16, 0), |ui| {
+                    Text::new(*label)
+                        .id_salt(row)
+                        .style(&k.t.caption())
+                        .show(ui)
+                });
             }
-            let r = TextEdit::new(&s.name)
-                .placeholder("Ada Lovelace")
-                .grid_cell((0, 1))
-                .size(SizeSpec::FILL_W)
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.name, v));
+            let r = grid.cell(ui, (0, 1), |ui| {
+                TextEdit::new(&s.name)
+                    .placeholder("Ada Lovelace")
+                    .size(SizeSpec::FILL_W)
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.name, v))
+            });
             note(ui, "Name", r);
-            let r = TextEdit::new(&s.email)
-                .placeholder("ada@example.com")
-                .grid_cell((1, 1))
-                .size(SizeSpec::FILL_W)
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.email, v));
+            let r = grid.cell(ui, (1, 1), |ui| {
+                TextEdit::new(&s.email)
+                    .placeholder("ada@example.com")
+                    .size(SizeSpec::FILL_W)
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.email, v))
+            });
             note(ui, "Email", r);
-            let r = Checkbox::new(s.subscribe)
-                .label("Send me the newsletter")
-                .grid_cell((2, 1))
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.subscribe, v));
+            let r = grid.cell(ui, (2, 1), |ui| {
+                Checkbox::new(s.subscribe)
+                    .label("Send me the newsletter")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.subscribe, v))
+            });
             note(ui, "Newsletter", r);
-            let r = Switch::new(s.dark)
-                .label("Dark")
-                .grid_cell((3, 1))
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dark, v));
+            let r = grid.cell(ui, (3, 1), |ui| {
+                Switch::new(s.dark)
+                    .label("Dark")
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dark, v))
+            });
             note(ui, "Theme", r);
-            let r = Slider::new(s.volume, 0.0..=1.0)
-                .grid_cell((4, 1))
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.volume, v));
+            let r = grid.cell(ui, (4, 1), |ui| {
+                Slider::new(s.volume, 0.0..=1.0)
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.volume, v))
+            });
             note(ui, "Volume", r);
-            RadioGroup::new(&s.size)
-                .axis(Axis::X)
-                .gap(M.space.md)
-                .grid_cell((5, 1))
-                .show(ui, |ui, options| {
-                    for (value, label) in [
-                        (Size::Small, "Small"),
-                        (Size::Medium, "Medium"),
-                        (Size::Large, "Large"),
-                    ] {
-                        let r = options.option(value).label(label).show(ui);
-                        note(ui, label, r);
-                    }
-                })
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.size, v));
-            let r = ComboBox::new(&s.plan, PLANS, |text| *text)
-                .grid_cell((6, 1))
-                .size((160.0, Sizing::HUG))
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.plan, v));
+            grid.cell(ui, (5, 1), |ui| {
+                RadioGroup::new(&s.size)
+                    .axis(Axis::X)
+                    .gap(M.space.md)
+                    .show(ui, |ui, options| {
+                        for (value, label) in [
+                            (Size::Small, "Small"),
+                            (Size::Medium, "Medium"),
+                            (Size::Large, "Large"),
+                        ] {
+                            let r = options.option(value).label(label).show(ui);
+                            note(ui, label, r);
+                        }
+                    })
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.size, v))
+            });
+            let r = grid.cell(ui, (6, 1), |ui| {
+                ComboBox::new(&s.plan, PLANS, |text| *text)
+                    .size((160.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.plan, v))
+            });
             note(ui, "Plan", r);
-            let r = DragValue::new(s.seats)
-                .range(1.0..=50.0)
-                .speed(0.1)
-                .grid_cell((7, 1))
-                .size((100.0, Sizing::HUG))
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.focus.seats, v));
+            let r = grid.cell(ui, (7, 1), |ui| {
+                DragValue::new(s.seats)
+                    .range(1.0..=50.0)
+                    .speed(0.1)
+                    .size((100.0, Sizing::HUG))
+                    .show(ui)
+                    .on_change(ui, |v| Action::set(|pages| &mut pages.focus.seats, v))
+            });
             note(ui, "Seats", r);
-            Panel::hstack()
-                .gap(M.space.sm)
-                .grid_cell((8, 1))
-                .show(ui, |ui| {
+            grid.cell(ui, (8, 1), |ui| {
+                Panel::hstack().gap(M.space.sm).show(ui, |ui| {
                     let r = Button::new().label("Submit").show(ui);
                     note(ui, "Submit", r);
                     let r = Button::new().label("Cancel").show(ui);
                     note(ui, "Cancel", r);
-                });
+                })
+            });
         });
 }
 
@@ -287,7 +296,7 @@ fn order_and_stops(ui: &mut Ui, k: Kit) {
 
 fn arrow_groups(ui: &mut Ui, k: Kit, s: &State) {
     Section::new("Arrow groups")
-        .apis(&[api!(Panel::arrow_focus)])
+        .apis(&[api!(Panel::<Stack>::arrow_focus)])
         .show(ui, k, |ui| {
             scaffold::note(
                 ui,

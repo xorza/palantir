@@ -1,9 +1,9 @@
 use glam::UVec2;
 use palantir_core::internals::Ui;
 use palantir_core::parts::sense;
-use palantir_core::{Configure, InspectedWidget, Sense, Track, Visibility, WidgetId};
+use palantir_core::{Configure, InspectedWidget, Sense, Visibility, WidgetId};
 use palantir_host::Harness;
-use palantir_widgets::{Button, Grid, Panel, Scroll, Text, TextEdit};
+use palantir_widgets::{Button, Grid, Panel, Scroll, Text, TextEdit, Track};
 
 /// A button "Save", a disabled button "Off", a clickable row "Open" holding a nested button
 /// "Inner", hidden, collapsed and unpainted text and one in a grid with no rows, a text field
@@ -39,7 +39,7 @@ fn interactive_widgets_are_listed_with_their_own_text() {
                     .visibility(Visibility::Collapsed)
                     .show(ui);
                 let no_rows = Grid::new().auto_id().cols(&[Track::FILL]).rows(&[]);
-                no_rows.show(ui, |ui| {
+                no_rows.show(ui, |ui, _| {
                     Text::new("Put nowhere").show(ui);
                 });
             });

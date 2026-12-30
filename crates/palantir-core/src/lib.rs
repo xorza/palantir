@@ -96,8 +96,10 @@ pub mod widget {
     pub use crate::panels::kept_data::KeptData;
     pub use crate::panels::layout::Layout;
     pub use crate::panels::layout_list::LayoutList;
+    pub use crate::panels::layout_with::LayoutWith;
     pub use crate::panels::measure_ctx::MeasureCtx;
     pub use crate::panels::measured_children::MeasuredChildren;
+    pub use crate::panels::own_size::OwnSize;
     pub use crate::panels::place_ctx::PlaceCtx;
     pub use crate::panels::placed_children::PlacedChildren;
     pub use crate::primitives::layout::layout_child::LayoutChild;
@@ -124,6 +126,11 @@ pub mod widget {
     pub use crate::widget_core::configure::ConfigureDefaults;
     pub use crate::widget_core::overlay_scope::{Barrier, OverlayScope, OverlaySpec};
     pub use crate::widget_core::widget::{Authored, Widget};
+    #[expect(
+        clippy::module_name_repetitions,
+        reason = "what a widget records by, a `Layout` of an app's among it"
+    )]
+    pub use crate::widget_core::widget_layout::{Leaf, WidgetLayout};
     pub use palantir_derive::{Animatable, Lerp};
 
     /// The kinds a numeric input meets, each a predicate a `# Panics` doc links. A setter given a
@@ -186,6 +193,7 @@ pub use icons::icon_table::IconTable;
 pub use image_registry::error::ImageSizeError;
 pub use image_registry::image_handle::ImageHandle;
 pub use palantir_derive::EffectParams;
+pub use panels::layers::Layers;
 pub use primitives::brush::Brush;
 pub use primitives::brush::gradient::color_ramp::ColorRamp;
 pub use primitives::brush::gradient::conic_geometry::ConicGeometry;
@@ -246,10 +254,7 @@ pub use primitives::layout::align::{Align, HAlign, VAlign};
 pub use primitives::layout::anchor::{Anchor, AnchorAlign};
 pub use primitives::layout::axis::Axis;
 pub use primitives::layout::clip_mode::ClipMode;
-pub use primitives::layout::grid_cell::GridCell;
-pub use primitives::layout::justify::Justify;
 pub use primitives::layout::sizing::{SizeSpec, Sizing};
-pub use primitives::layout::track::Track;
 pub use primitives::layout::visibility::Visibility;
 pub use primitives::math::num::Number;
 pub use primitives::paint::border::Border;

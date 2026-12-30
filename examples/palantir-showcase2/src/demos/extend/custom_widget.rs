@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use palantir::widget::{Handler, HandlerCtx, Widget, WidgetInput};
+use palantir::widget::{Handler, HandlerCtx, Leaf, Widget, WidgetInput};
 use palantir::{
     Align, Border, Chrome, Configure, DragPhase, Key, KeyFilter, LineCap, Panel, PointerButton,
     Rect, Sense, Shape, Stroke, WidgetId, fmt,
@@ -70,11 +70,11 @@ impl Demo for CustomWidget {
             group: Group::Extend,
             seen_in: &[Page::Patchbay],
             apis: &[
-                api!(Widget::leaf),
+                api!(Leaf),
                 api!(Widget::respond as fn(_, _, Turned, Handler<Turned, i32, i32>) -> _),
                 api!(type WidgetInput),
                 api!(type Configure),
-                api!(Widget::record as fn(_, _, _, fn(&mut Ui))),
+                api!(Widget::record as fn(_, _, _, Leaf, fn(&mut Ui))),
                 api!(Sense::DRAG),
             ],
         }),
@@ -129,7 +129,7 @@ impl Demo for CustomWidget {
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         beside(ui, |ui| {
-            let mut dial = Widget::leaf()
+            let mut dial = Widget::new()
                 .id(dial_id())
                 .size(self.size)
                 .sense(Sense::DRAG)
@@ -143,7 +143,7 @@ impl Demo for CustomWidget {
                 .on_event(ui, Self::turn_to);
             let share = self.value as f32 / 100.0;
             let label = fmt!(ui, "{}", self.value);
-            dial.record(ui, Some(&face(k, self.size)), |ui| {
+            dial.record(ui, Some(&face(k, self.size)), Leaf, |ui| {
                 let arc = Rect::new(12.0, 12.0, self.size - 24.0, self.size - 24.0);
                 let (from, all) = ((1.5 - 0.5 * self.sweep) * PI, self.sweep * PI);
                 let ring = |ink| Stroke::new(ink, 8.0).with_cap(LineCap::Round);

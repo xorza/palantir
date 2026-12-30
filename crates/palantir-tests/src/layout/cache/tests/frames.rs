@@ -9,11 +9,10 @@ use palantir_core::parts::NodeId;
 use palantir_core::suite_internals::INTER;
 use palantir_core::{
     Border, Chrome, ClipMode, ColorScheme, Configure, Corners, Layer, Paint, RgbaF32, Shadow,
-    SizeSpec, Sizing, SystemScale, TextStyle, TextWrap, Track, TranslateScale, Visibility,
-    WidgetId,
+    SizeSpec, Sizing, SystemScale, TextStyle, TextWrap, TranslateScale, Visibility, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Button, Grid, Panel, Scroll, Text};
+use palantir_widgets::{Block, Button, Canvas, Grid, Panel, Scroll, Text, Track};
 
 /// Run `record` cold, then warm on the measure cache with the last run forgotten, and assert the
 /// warm frame hit the cache, else a match with a cold layout passes vacuously, and that it
@@ -47,18 +46,17 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .rows(&[Track::HUG])
                         .line_gap(6.0)
                         .gap(16.0)
-                        .show(ui, |ui| {
-                            Text::new("Title:")
-                                .auto_id()
-                                .font_size(14.0)
-                                .grid_cell((0, 0))
-                                .show(ui);
-                            Text::new("value column")
-                                .auto_id()
-                                .font_size(14.0)
-                                .text_wrap(TextWrap::WrapWithOverflow)
-                                .grid_cell((0, 1))
-                                .show(ui);
+                        .show(ui, |ui, grid| {
+                            grid.cell(ui, (0, 0), |ui| {
+                                Text::new("Title:").auto_id().font_size(14.0).show(ui)
+                            });
+                            grid.cell(ui, (0, 1), |ui| {
+                                Text::new("value column")
+                                    .auto_id()
+                                    .font_size(14.0)
+                                    .text_wrap(TextWrap::WrapWithOverflow)
+                                    .show(ui)
+                            });
                         });
                 });
         }),
@@ -72,34 +70,42 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .size(SizeSpec::FILL_W)
                         .cols(&[Track::HUG, Track::FILL])
                         .rows(&[Track::HUG])
-                        .show(ui, |ui| {
-                            Text::new("outer-L")
-                                .auto_id()
-                                .font_size(14.0)
-                                .grid_cell((0, 0))
-                                .show(ui);
-                            Panel::vstack()
-                                .id(WidgetId::from_hash("inner-host"))
-                                .grid_cell((0, 1))
-                                .show(ui, |ui| {
-                                    Grid::new()
-                                        .id(WidgetId::from_hash("inner"))
-                                        .size(SizeSpec::FILL_W)
-                                        .cols(&[Track::HUG, Track::HUG, Track::FILL])
-                                        .rows(&[Track::HUG])
-                                        .show(ui, |ui| {
-                                            for (col, label) in [(0, "a"), (1, "bb"), (2, "end")] {
-                                                Text::new(label)
-                                                    .id(WidgetId::from_hash(("inner-cell", col)))
-                                                    .style(
-                                                        &TextStyle::stock(ColorScheme::Dark)
-                                                            .with_font_size(14.0),
-                                                    )
-                                                    .grid_cell((0, col))
-                                                    .show(ui);
-                                            }
-                                        });
-                                });
+                        .show(ui, |ui, grid| {
+                            grid.cell(ui, (0, 0), |ui| {
+                                Text::new("outer-L").auto_id().font_size(14.0).show(ui)
+                            });
+                            grid.cell(ui, (0, 1), |ui| {
+                                Panel::vstack().id(WidgetId::from_hash("inner-host")).show(
+                                    ui,
+                                    |ui| {
+                                        Grid::new()
+                                            .id(WidgetId::from_hash("inner"))
+                                            .size(SizeSpec::FILL_W)
+                                            .cols(&[Track::HUG, Track::HUG, Track::FILL])
+                                            .rows(&[Track::HUG])
+                                            .show(ui, |ui, grid| {
+                                                for (col, label) in
+                                                    [(0, "a"), (1, "bb"), (2, "end")]
+                                                {
+                                                    grid.cell(ui, (0, col), |ui| {
+                                                        Text::new(label)
+                                                            .id(WidgetId::from_hash((
+                                                                "inner-cell",
+                                                                col,
+                                                            )))
+                                                            .style(
+                                                                &TextStyle::stock(
+                                                                    ColorScheme::Dark,
+                                                                )
+                                                                .with_font_size(14.0),
+                                                            )
+                                                            .show(ui)
+                                                    });
+                                                }
+                                            });
+                                    },
+                                )
+                            });
                         });
                 });
         }),
@@ -113,34 +119,26 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .size(SizeSpec::FILL_W)
                         .cols(&[Track::HUG, Track::FILL])
                         .rows(&[Track::HUG])
-                        .show(ui, |ui| {
-                            Text::new("L1:")
-                                .auto_id()
-                                .font_size(14.0)
-                                .grid_cell((0, 0))
-                                .show(ui);
-                            Text::new("v1")
-                                .auto_id()
-                                .font_size(14.0)
-                                .grid_cell((0, 1))
-                                .show(ui);
+                        .show(ui, |ui, grid| {
+                            grid.cell(ui, (0, 0), |ui| {
+                                Text::new("L1:").auto_id().font_size(14.0).show(ui)
+                            });
+                            grid.cell(ui, (0, 1), |ui| {
+                                Text::new("v1").auto_id().font_size(14.0).show(ui)
+                            });
                         });
                     Grid::new()
                         .id(WidgetId::from_hash("g2"))
                         .size(SizeSpec::FILL_W)
                         .cols(&[Track::HUG, Track::HUG, Track::FILL])
                         .rows(&[Track::HUG])
-                        .show(ui, |ui| {
-                            Text::new("Description:")
-                                .auto_id()
-                                .font_size(14.0)
-                                .grid_cell((0, 0))
-                                .show(ui);
-                            Text::new("end")
-                                .auto_id()
-                                .font_size(14.0)
-                                .grid_cell((0, 2))
-                                .show(ui);
+                        .show(ui, |ui, grid| {
+                            grid.cell(ui, (0, 0), |ui| {
+                                Text::new("Description:").auto_id().font_size(14.0).show(ui)
+                            });
+                            grid.cell(ui, (0, 2), |ui| {
+                                Text::new("end").auto_id().font_size(14.0).show(ui)
+                            });
                         });
                 });
         }),
@@ -245,19 +243,20 @@ fn cache_hit_preserves_per_driver_rects() {
         }),
         ("canvas", |ui| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                Panel::canvas()
+                Canvas::new()
                     .id(WidgetId::from_hash("c"))
                     .size((200.0, 80.0))
-                    .show(ui, |ui| {
+                    .show(ui, |ui, canvas| {
                         for (i, label, pos) in [
                             (0, "tl", glam::Vec2::new(4.0, 4.0)),
                             (1, "br", glam::Vec2::new(80.0, 40.0)),
                         ] {
-                            Text::new(label)
-                                .id(WidgetId::from_hash(("pin", i)))
-                                .at(pos)
-                                .font_size(14.0)
-                                .show(ui);
+                            canvas.at(ui, pos, |ui| {
+                                Text::new(label)
+                                    .id(WidgetId::from_hash(("pin", i)))
+                                    .font_size(14.0)
+                                    .show(ui)
+                            });
                         }
                     });
             });
@@ -301,32 +300,30 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                             .rows(&[Track::HUG, Track::HUG])
                             .line_gap(6.0)
                             .gap(8.0)
-                            .show(ui, |ui| {
-                                Text::new("Title:")
-                                    .auto_id()
-                                    .font_size(14.0)
-                                    .grid_cell((0, 0))
-                                    .show(ui);
-                                Text::new(
-                                    "The quick brown fox jumps over the lazy dog. \
+                            .show(ui, |ui, grid| {
+                                grid.cell(ui, (0, 0), |ui| {
+                                    Text::new("Title:").auto_id().font_size(14.0).show(ui)
+                                });
+                                grid.cell(ui, (0, 1), |ui| {
+                                    Text::new(
+                                        "The quick brown fox jumps over the lazy dog. \
                                      Pack my box with five dozen liquor jugs.",
-                                )
-                                .auto_id()
-                                .font_size(14.0)
-                                .text_wrap(TextWrap::WrapWithOverflow)
-                                .grid_cell((0, 1))
-                                .show(ui);
-                                Text::new("Tag:")
-                                    .auto_id()
-                                    .font_size(14.0)
-                                    .grid_cell((1, 0))
-                                    .show(ui);
-                                Text::new("layout, grid, intrinsic, wrapping")
+                                    )
                                     .auto_id()
                                     .font_size(14.0)
                                     .text_wrap(TextWrap::WrapWithOverflow)
-                                    .grid_cell((1, 1))
-                                    .show(ui);
+                                    .show(ui)
+                                });
+                                grid.cell(ui, (1, 0), |ui| {
+                                    Text::new("Tag:").auto_id().font_size(14.0).show(ui)
+                                });
+                                grid.cell(ui, (1, 1), |ui| {
+                                    Text::new("layout, grid, intrinsic, wrapping")
+                                        .auto_id()
+                                        .font_size(14.0)
+                                        .text_wrap(TextWrap::WrapWithOverflow)
+                                        .show(ui)
+                                });
                             });
                     });
                 Block::new()
@@ -373,23 +370,22 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                             .size(SizeSpec::FILL_W)
                             .cols(&[Track::HUG, Track::FILL])
                             .rows(&[Track::HUG])
-                            .show(ui, |ui| {
-                                Text::new("Title:")
-                                    .auto_id()
-                                    .font_size(14.0)
-                                    .grid_cell((0, 0))
-                                    .show(ui);
-                                Text::new(
-                                    "Lorem ipsum dolor sit amet, consectetur \
+                            .show(ui, |ui, grid| {
+                                grid.cell(ui, (0, 0), |ui| {
+                                    Text::new("Title:").auto_id().font_size(14.0).show(ui)
+                                });
+                                grid.cell(ui, (0, 1), |ui| {
+                                    Text::new(
+                                        "Lorem ipsum dolor sit amet, consectetur \
                                      adipiscing elit, sed do eiusmod tempor \
                                      incididunt ut labore et dolore magna \
                                      aliqua. Ut enim ad minim veniam.",
-                                )
-                                .auto_id()
-                                .font_size(14.0)
-                                .text_wrap(TextWrap::WrapWithOverflow)
-                                .grid_cell((0, 1))
-                                .show(ui);
+                                    )
+                                    .auto_id()
+                                    .font_size(14.0)
+                                    .text_wrap(TextWrap::WrapWithOverflow)
+                                    .show(ui)
+                                });
                             });
                     });
                 Panel::vstack()
@@ -461,14 +457,15 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                     .id(WidgetId::from_hash("hug-grid"))
                     .cols(&[Track::HUG, Track::HUG])
                     .rows(&[Track::HUG])
-                    .show(ui, |ui| {
+                    .show(ui, |ui, grid| {
                         for col in 0..2u16 {
-                            Text::new(&LONG_LABEL[..50])
-                                .id_salt(("hug-grid-cell", col))
-                                .font_size(14.0)
-                                .text_wrap(TextWrap::Truncate)
-                                .grid_cell((0, col))
-                                .show(ui);
+                            grid.cell(ui, (0, col), |ui| {
+                                Text::new(&LONG_LABEL[..50])
+                                    .id_salt(("hug-grid-cell", col))
+                                    .font_size(14.0)
+                                    .text_wrap(TextWrap::Truncate)
+                                    .show(ui)
+                            });
                         }
                     });
                 Panel::hstack()
@@ -497,14 +494,15 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                 Panel::zstack()
                     .id(WidgetId::from_hash("canvas-wrap"))
                     .show(ui, |ui| {
-                        Panel::canvas()
+                        Canvas::new()
                             .id(WidgetId::from_hash("canvas"))
                             .size(SizeSpec::FILL_H)
-                            .show(ui, |ui| {
-                                Scroll::vertical()
-                                    .id(WidgetId::from_hash("canvas-scroll"))
-                                    .at((20.0, 30.0))
-                                    .show(ui, |ui| rows(ui, "canvas-row"));
+                            .show(ui, |ui, canvas| {
+                                canvas.at(ui, (20.0, 30.0), |ui| {
+                                    Scroll::vertical()
+                                        .id(WidgetId::from_hash("canvas-scroll"))
+                                        .show(ui, |ui| rows(ui, "canvas-row"))
+                                });
                             });
                     });
             });
@@ -772,7 +770,7 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                             .rows(&[])
                             .margin(3.0)
                             .padding(5.0)
-                            .show(ui, |ui| {
+                            .show(ui, |ui, _| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash((id, "panel")))
                                     .margin(3.0)

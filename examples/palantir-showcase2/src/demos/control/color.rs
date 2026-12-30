@@ -1,8 +1,8 @@
 //! Color: a lamp, and the panel, the parts or the chip that sets its light.
 
 use palantir::{
-    Align, Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorStrip,
-    ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, SwatchRow, VAlign,
+    Align, Button, Canvas, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker,
+    ColorStrip, ColorSwatch, Configure, Gradient, Panel, RgbaF32, Shape, SwatchRow, VAlign,
 };
 
 use crate::action::{Action, Ui};
@@ -227,7 +227,7 @@ fn lamp_beside(ui: &mut Ui, k: Kit, light: RgbaF32, controls: impl FnOnce(&mut U
         .gap(M.space.xl)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            Panel::canvas().size((160.0, 220.0)).show(ui, |ui| {
+            Canvas::new().size((160.0, 220.0)).show(ui, |ui, _| {
                 let out = [
                     light,
                     light.with_alpha(light.a * 0.3),

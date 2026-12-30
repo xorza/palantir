@@ -38,7 +38,9 @@ use crate::widgets::switch::Switch;
 use crate::widgets::tabs::tab_strip::TabStrip;
 use crate::widgets::tabs::tabbed_view::TabbedView;
 use crate::widgets::text_edit::TextEdit;
-use crate::widgets::{block::Block, button::Button, grid::Grid, panel::Panel, text::Text};
+use crate::widgets::{
+    block::Block, button::Button, canvas::Canvas, grid::Grid, panel::Panel, text::Text,
+};
 use palantir_core::internals::{IdRecipe, ScopedRecipe, Ui, domain};
 use palantir_core::suite_internals::{NoopPaint, id_recipe, panic_probe, spacing};
 use palantir_core::widget::ConfigureDefaults;
@@ -120,7 +122,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Panel::wrap_vstack", site(Panel::wrap_vstack())),
         ("Panel::wrap_stack", site(Panel::wrap_stack(Axis::X))),
         ("Panel::zstack", site(Panel::zstack())),
-        ("Panel::canvas", site(Panel::canvas())),
+        ("Canvas", site(Canvas::new())),
         ("Popup", site(Popup::new())),
         ("ProgressBar", site(ProgressBar::new(0.5))),
         ("RadioGroup", site(RadioGroup::new(&0))),

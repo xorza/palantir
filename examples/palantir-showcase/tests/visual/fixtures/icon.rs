@@ -14,8 +14,8 @@ use palantir::Image;
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    ClipMode, ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect, RgbaF32,
-    SrgbaU8, SystemScale, Text, TextStyle,
+    CanvasScope, ClipMode, ColorScheme, Configure, Fit, IconPaint, IconSet, IconTable, Panel, Rect,
+    RgbaF32, SrgbaU8, SystemScale, Text, TextStyle,
 };
 
 use crate::fixtures;
@@ -75,12 +75,16 @@ fn assert_solid_cell(image: &Image, at: Vec2, tint: [f32; 3]) {
 }
 
 /// One frame on black at `scale`, with `scene` on a full-surface canvas and the [`atlas`] loaded.
-fn render(size: UVec2, scale: SystemScale, mut scene: impl FnMut(&mut Ui, &IconSet)) -> Image {
+fn render(
+    size: UVec2,
+    scale: SystemScale,
+    mut scene: impl FnMut(&mut Ui, &mut CanvasScope, &IconSet),
+) -> Image {
     fixtures::render(
         VisualRig::new(size).scale(scale).clear(RgbaF32::BLACK),
-        |ui| {
+        |ui, canvas| {
             let icons = ui.assets().load_icons(atlas());
-            scene(ui, &icons);
+            scene(ui, canvas, &icons);
         },
     )
 }
@@ -94,9 +98,10 @@ fn icon(icons: &IconSet, name: &str) -> IconPaint {
 #[test]
 fn tintable_icon_fills_its_exact_pixel_box_with_the_tint() {
     let tint = RgbaF32::srgb(0.2, 0.8, 0.4);
-    let image = render(UVec2::new(48, 48), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(48, 48), SystemScale::ONE, |ui, canvas, icons| {
         fixtures::cell(
             ui,
+            canvas,
             Rect::new(6.0, 6.0, 20.0, 20.0),
             icon(icons, "solid").tint(tint),
         );
@@ -109,9 +114,10 @@ fn tintable_icon_fills_its_exact_pixel_box_with_the_tint() {
 /// its alpha applies, so a saturated red tint must leave the halves red and blue.
 #[test]
 fn color_icon_keeps_its_own_colors_under_a_tint() {
-    let image = render(UVec2::new(48, 32), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(48, 32), SystemScale::ONE, |ui, canvas, icons| {
         fixtures::cell(
             ui,
+            canvas,
             Rect::new(8.0, 4.0, 32.0, 24.0),
             icon(icons, "halves").tint(RgbaF32::srgb(1.0, 0.0, 0.0)),
         );
@@ -137,9 +143,10 @@ fn icon_rasterizes_to_whole_physical_pixels_at_fractional_scale() {
     let image = render(
         UVec2::new(48, 48),
         SystemScale::new(1.5).unwrap(),
-        |ui, icons| {
+        |ui, canvas, icons| {
             fixtures::cell(
                 ui,
+                canvas,
                 Rect::new(4.0, 4.0, 20.0, 20.0),
                 icon(icons, "solid").tint(RgbaF32::WHITE),
             );
@@ -170,9 +177,10 @@ fn icon_rasterizes_to_whole_physical_pixels_at_fractional_scale() {
 /// asserts values, not an ordering.
 #[test]
 fn desaturate_grays_a_color_icon_by_its_luminance() {
-    let image = render(UVec2::new(48, 32), SystemScale::ONE, |ui, icons| {
+    let image = render(UVec2::new(48, 32), SystemScale::ONE, |ui, canvas, icons| {
         fixtures::cell(
             ui,
+            canvas,
             Rect::new(8.0, 4.0, 32.0, 24.0),
             icon(icons, "halves").tint(RgbaF32::WHITE).desaturate(true),
         );
@@ -209,10 +217,9 @@ fn desaturate_grays_a_color_icon_by_its_luminance() {
 #[test]
 fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
     let tint = RgbaF32::srgb(0.2, 0.8, 0.4);
-    let label = |ui: &mut Ui, salt: &'static str, at: Vec2| {
+    let label = |ui: &mut Ui, salt: &'static str| {
         Panel::zstack()
             .id_salt(salt)
-            .at(at)
             .size((60.0, 20.0))
             .show(ui, |ui| {
                 Text::new("AgAgAg")
@@ -225,23 +232,23 @@ fn an_icon_recorded_over_a_label_stays_on_top_of_it() {
                     .show(ui);
             });
     };
-    let image = render(UVec2::new(96, 72), SystemScale::ONE, |ui, icons| {
-        label(ui, "under", Vec2::new(6.0, 6.0));
+    let image = render(UVec2::new(96, 72), SystemScale::ONE, |ui, canvas, icons| {
+        canvas.at(ui, (6.0, 6.0), |ui| label(ui, "under"));
         fixtures::cell(
             ui,
+            canvas,
             Rect::new(20.0, 6.0, 20.0, 20.0),
             icon(icons, "solid").tint(tint),
         );
         // A rect clip changes the scissor: it flushes the group but leaves
         // an open batch open, giving it somewhere later to drain.
-        Panel::zstack()
-            .id_salt("panel")
-            .clip(ClipMode::Rect)
-            .at(Vec2::new(0.0, 44.0))
-            .size((96.0, 28.0))
-            .show(ui, |ui| {
-                label(ui, "after", Vec2::new(6.0, 46.0));
-            });
+        canvas.at(ui, (0.0, 44.0), |ui| {
+            Panel::zstack()
+                .id_salt("panel")
+                .clip(ClipMode::Rect)
+                .size((96.0, 28.0))
+                .show(ui, |ui| label(ui, "after"))
+        });
     });
 
     assert_cell_interior(&image, Vec2::new(20.0, 6.0), [0.2, 0.8, 0.4]);
@@ -266,9 +273,10 @@ fn an_icon_past_the_raster_cap_fills_its_box() {
         render(
             UVec2::new(680, 680),
             SystemScale::new(2.0).unwrap(),
-            |ui, icons| {
+            |ui, canvas, icons| {
                 fixtures::cell(
                     ui,
+                    canvas,
                     Rect::new(20.0, 20.0, 300.0, 300.0),
                     icon(icons, name).tint(RgbaF32::WHITE),
                 );

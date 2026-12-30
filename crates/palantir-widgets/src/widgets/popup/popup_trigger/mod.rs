@@ -56,6 +56,17 @@ impl<'a> PopupTrigger<'a> {
         self
     }
 
+    /// Space between the children, one below another.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.popup = self.popup.gap(gap);
+        self
+    }
+
     /// Paint `chrome` behind the popup. See [`Popup::chrome`].
     ///
     /// # Panics

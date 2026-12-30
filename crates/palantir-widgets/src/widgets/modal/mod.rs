@@ -1,12 +1,14 @@
 //! The centered dialog and its input-blocking barrier.
 
+use crate::layouts::stack::Stack;
 use std::rc::Rc;
 
+use crate::domain;
 use crate::widgets::material_box::MaterialBox;
 use crate::widgets::valid;
 use palantir_core::widget::{Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    Align, Chrome, ClickOutside, Configure, InnerResponse, Layer, ModalTheme, OverlayClose,
+    Align, Chrome, ClickOutside, Configure, InnerResponse, Layer, Layers, ModalTheme, OverlayClose,
     Recording, Sense, Size, SizeSpec,
 };
 
@@ -32,6 +34,7 @@ use palantir_core::{
 #[must_use = "a widget records nothing until `show`"]
 pub struct Modal<'a> {
     widget: Widget,
+    gap: f32,
     chrome: Option<Chrome>,
     scrim: Option<Chrome>,
     click_outside: ClickOutside,
@@ -43,7 +46,8 @@ impl<'a> Modal<'a> {
     /// A modal.
     pub fn new() -> Self {
         Self {
-            widget: Widget::vstack().sense(Sense::ABSORB_POINTER),
+            widget: Widget::new().sense(Sense::ABSORB_POINTER),
+            gap: 0.0,
             chrome: None,
             scrim: None,
             click_outside: ClickOutside::Dismiss,
@@ -55,6 +59,17 @@ impl<'a> Modal<'a> {
     /// [`Self::scrim`] still win.
     pub fn style(mut self, s: impl Into<Option<&'a ModalTheme>>) -> Self {
         self.style = s.into();
+        self
+    }
+
+    /// Space between the children of the panel, one below another.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.gap = domain::length(gap);
         self
     }
 
@@ -132,7 +147,7 @@ impl<'a> Modal<'a> {
             .default_min_size(Size::new(theme_min_width, 0.0));
 
         // The root dims the surface and takes the press outside the panel.
-        let mut root = Widget::zstack()
+        let mut root = Widget::new()
             .id(root_id)
             .size(SizeSpec::FILL)
             .child_align(Align::CENTER);
@@ -143,8 +158,9 @@ impl<'a> Modal<'a> {
         };
         let scope = OverlayScope::claim(ui.recorder(), spec, &mut root);
         scope.record(ui, |ui| {
-            root.record_material(ui, Some(dim.chrome), dim.material, |ui| {
-                panel.record_material(ui, Some(panel_box.chrome), panel_box.material, body)
+            root.record_material(ui, Some(dim.chrome), dim.material, Layers, |ui| {
+                let layout = Stack::col().gap(self.gap);
+                panel.record_material(ui, Some(panel_box.chrome), panel_box.material, layout, body)
             })
         })
     }

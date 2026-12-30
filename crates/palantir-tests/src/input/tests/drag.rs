@@ -7,7 +7,7 @@ use palantir_core::{
     Sense, Ui, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 const LEFT: PointerButton = PointerButton::Left;
 
@@ -254,15 +254,16 @@ fn a_dragged_card_follows_the_pointer_in_its_frame() {
     let mut cards = vec![Card::at(20.0, 20.0), Card::at(200.0, 20.0)];
     let mut show = |h: &mut Harness<Dragged>| {
         h.frame_over(&mut cards, |ui, cards: &Vec<Card>| {
-            Panel::canvas().size(400.0).show(ui, |ui| {
+            Canvas::new().size(400.0).show(ui, |ui, canvas| {
                 for (idx, card) in cards.iter().enumerate() {
-                    Block::new()
-                        .id(Card::id(idx))
-                        .size(60.0)
-                        .at(card.pos)
-                        .sense(DRAGS)
-                        .show(ui)
-                        .on_drag(ui, LEFT, move |drag| Dragged(idx, drag));
+                    canvas.at(ui, card.pos, |ui| {
+                        Block::new()
+                            .id(Card::id(idx))
+                            .size(60.0)
+                            .sense(DRAGS)
+                            .show(ui)
+                            .on_drag(ui, LEFT, move |drag| Dragged(idx, drag))
+                    });
                 }
             });
         });

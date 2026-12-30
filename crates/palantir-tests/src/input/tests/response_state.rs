@@ -11,7 +11,7 @@ use palantir_core::{
     TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Panel};
+use palantir_widgets::{Block, Canvas, Panel};
 
 fn focusable_id() -> WidgetId {
     WidgetId::from_hash("focusable")
@@ -258,18 +258,19 @@ fn a_drag_reads_what_lies_under_the_pointer() {
     let board = WidgetId::from_hash("board");
     let [source, lower, upper] = ids;
     let scene = |ui: &mut Ui, upper_x: f32, disabled: bool| {
-        Panel::canvas()
+        Canvas::new()
             .id(board)
             .size((400.0, 40.0))
-            .show(ui, |ui| {
+            .show(ui, |ui, canvas| {
                 for (id, x) in [(source, 0.0), (lower, 100.0), (upper, upper_x)] {
-                    Block::new()
-                        .id(id)
-                        .at((x, 0.0))
-                        .size((60.0, 40.0))
-                        .sense(Sense::DRAG)
-                        .disabled(disabled && id == upper)
-                        .show(ui);
+                    canvas.at(ui, (x, 0.0), |ui| {
+                        Block::new()
+                            .id(id)
+                            .size((60.0, 40.0))
+                            .sense(Sense::DRAG)
+                            .disabled(disabled && id == upper)
+                            .show(ui)
+                    });
                 }
             });
         ui.drop_target()
@@ -420,16 +421,14 @@ fn pointer_local_uses_unclipped_widget_origin() {
     let mut h = Harness::mono(BUTTON_SURFACE);
     let id = WidgetId::from_hash("clipped-child");
     let build = |ui: &mut Ui| {
-        Panel::canvas()
+        Canvas::new()
             .id(WidgetId::from_hash("clipper"))
             .clip(ClipMode::Rect)
             .size((50.0, 40.0))
-            .show(ui, |ui| {
-                Block::new()
-                    .id(id)
-                    .at(Vec2::new(-20.0, 0.0))
-                    .size((100.0, 40.0))
-                    .show(ui);
+            .show(ui, |ui, canvas| {
+                canvas.at(ui, Vec2::new(-20.0, 0.0), |ui| {
+                    Block::new().id(id).size((100.0, 40.0)).show(ui)
+                });
             });
     };
     h.frame(build);

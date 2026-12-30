@@ -30,7 +30,7 @@ use palantir_host::{Harness, HarnessDepth};
 use palantir_render::bench::backends::Backends;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
-use palantir_widgets::Panel;
+use palantir_widgets::Canvas;
 
 const COLS: usize = 7;
 const ROWS: usize = 4;
@@ -192,10 +192,10 @@ fn record(ui: &mut Ui, arm: GlowArm, draw: Draw) {
         Vec2::ZERO,
         REACH / LoweredShadowGeometry::REACH_SIGMAS,
     );
-    Panel::canvas()
+    Canvas::new()
         .id_salt("effect-bench")
         .size(SizeSpec::FILL)
-        .show(ui, |ui| {
+        .show(ui, |ui, _| {
             for i in 0..CARDS {
                 let card = card(i);
                 let shape = Shape::rect().at(card).corners(RADIUS);

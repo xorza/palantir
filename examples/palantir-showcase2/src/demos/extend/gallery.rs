@@ -2,9 +2,7 @@
 //! keeps its rows.
 
 use bytemuck::{NoUninit, Pod, Zeroable};
-use palantir::widget::{
-    Layout, MeasureCtx, Measured, MeasuredChildren, PlaceCtx, Recorder, Widget,
-};
+use palantir::widget::{Layout, MeasureCtx, Measured, MeasuredChildren, PlaceCtx, Widget};
 use palantir::{
     Align, Axis, Chrome, Configure, Panel, Rect, Size, SizeSpec, Sizing, Text, WidgetId,
 };
@@ -136,10 +134,7 @@ impl Demo for GalleryDemo {
             seen_in: &[],
             apis: &[
                 api!(type Layout),
-                api!(
-                    Widget::place_by_list
-                        as fn(&mut Widget, &mut Recorder, Option<WidgetId>, Gallery, [f32; 9])
-                ),
+                api!(Gallery::with_list as fn(_, [f32; 9]) -> _),
                 api!(MeasuredChildren::offer),
             ],
         }),
@@ -188,16 +183,14 @@ impl Demo for GalleryDemo {
     }
 
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
-        let mut panel = Widget::placed()
-            .id(panel_id())
-            .size((self.width, Sizing::HUG));
+        let panel = Widget::new().id(panel_id()).size((self.width, Sizing::HUG));
         // `Gallery` has a `measure` and a `place`: `impl Layout for Gallery` in this file.
         let gallery = Gallery {
             row_height: self.row_height,
             gap: self.gap,
         };
-        panel.place_by_list(ui, None, gallery, PICTURES.map(|picture| picture.aspect));
-        panel.record(ui, None, |ui| {
+        let aspects = PICTURES.map(|picture| picture.aspect);
+        panel.record(ui, None, gallery.with_list(aspects), |ui| {
             let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
             for (idx, picture) in PICTURES.into_iter().enumerate() {
                 Panel::zstack()

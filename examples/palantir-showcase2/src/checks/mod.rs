@@ -4,7 +4,8 @@
 mod clips;
 
 use palantir::{
-    Align, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Text, TextEdit, TextWrap, fmt,
+    Align, Canvas, Checkbox, Configure, CursorIcon, Panel, Sense, SizeSpec, Text, TextEdit,
+    TextWrap, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -195,9 +196,9 @@ fn clip_cases(ui: &mut Ui, k: Kit) {
                 .id_salt(case.label)
                 .gap(M.space.xs)
                 .show(ui, |ui| {
-                    Panel::canvas()
+                    Canvas::new()
                         .size(clips::BOARD)
-                        .show(ui, |ui| (case.show)(ui, k));
+                        .show(ui, |ui, canvas| (case.show)(ui, canvas, k));
                     Text::new(case.label).style(&k.t.caption()).show(ui);
                 });
         }

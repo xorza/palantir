@@ -1,16 +1,17 @@
 //! The horizontal value slider and what a frame of it reports.
 
+use crate::layouts::stack::Stack;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::domain;
 use crate::widgets::axis_keys::{AxisKeys, Travel};
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
-use crate::widgets::domain;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
-use palantir_core::widget::{ConfigureDefaults, On, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, Widget};
 use palantir_core::{
     Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, SliderTheme, VAlign,
 };
@@ -56,7 +57,7 @@ impl<'a, T: Numeric> Slider<'a, T> {
         // An infinite end would make a click store `+inf`.
         let range = domain::f64::range(range);
         Self {
-            widget: Widget::hstack()
+            widget: Widget::new()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
                 .input_scope(AxisKeys::SCOPE),
@@ -150,21 +151,23 @@ fn record(
         .default_child_align(VAlign::Center);
 
     let [filled, remainder] = Sizing::split(fraction);
-    widget.record(ui, None, |ui| {
+    widget.record(ui, None, Stack::row(), |ui| {
         let track = Sizing::fixed(track_h);
-        Widget::leaf()
+        Widget::new()
             .id(id.with("fill"))
             .size((filled, track))
-            .record(ui, Some(&fill_chrome), |_| {});
+            .record(ui, Some(&fill_chrome), Leaf, |_| {});
         let knob = Sizing::fixed(knob);
-        Widget::leaf()
-            .id(id.with("knob"))
-            .size((knob, knob))
-            .record(ui, Some(&knob_chrome), |_| {});
-        Widget::leaf()
+        Widget::new().id(id.with("knob")).size((knob, knob)).record(
+            ui,
+            Some(&knob_chrome),
+            Leaf,
+            |_| {},
+        );
+        Widget::new()
             .id(id.with("rest"))
             .size((remainder, track))
-            .record(ui, Some(&track_chrome), |_| {});
+            .record(ui, Some(&track_chrome), Leaf, |_| {});
     });
 }
 

@@ -212,38 +212,39 @@ fn zoom(commands: &mut UiCommands, factor: f32) {
 }
 
 fn objects(ui: &mut Ui, view: View, picked: Option<i32>) {
-    let (panel, size) = match view {
-        View::Map => (
-            Panel::wrap_hstack().size((MAP_W, Sizing::HUG)),
-            (Sizing::fixed(OBJECT_W), Sizing::fixed(48.0)),
-        ),
-        View::List => (
-            Panel::vstack().size(SizeSpec::FILL_W),
-            (Sizing::FILL, Sizing::fixed(32.0)),
-        ),
-        View::Strip => (
-            Panel::hstack().size(SizeSpec::FILL_H),
-            (Sizing::fixed(OBJECT_W), Sizing::FILL),
-        ),
+    let buttons = |ui: &mut Ui, size: (Sizing, Sizing)| {
+        for object in 1..=OBJECTS {
+            let label = fmt!(ui, "M{object}");
+            Button::new()
+                .id(object_id(object))
+                .label(label)
+                .size(size)
+                .selected(picked == Some(object))
+                .show(ui)
+                .on_click(ui, move |_| {
+                    change(move |demo: &mut ScrollDemo| demo.picked = Some(object))
+                });
+        }
     };
-    panel
-        .padding(M.space.md)
-        .gap(GAP)
-        .line_gap(GAP)
-        .show(ui, |ui| {
-            for object in 1..=OBJECTS {
-                let label = fmt!(ui, "M{object}");
-                Button::new()
-                    .id(object_id(object))
-                    .label(label)
-                    .size(size)
-                    .selected(picked == Some(object))
-                    .show(ui)
-                    .on_click(ui, move |_| {
-                        change(move |demo: &mut ScrollDemo| demo.picked = Some(object))
-                    });
-            }
-        });
+    match view {
+        View::Map => {
+            let map = Panel::wrap_hstack().gap(GAP).line_gap(GAP);
+            let size = (Sizing::fixed(OBJECT_W), Sizing::fixed(48.0));
+            map.size((MAP_W, Sizing::HUG))
+                .padding(M.space.md)
+                .show(ui, |ui| buttons(ui, size));
+        }
+        View::List => {
+            let list = Panel::vstack().gap(GAP).size(SizeSpec::FILL_W);
+            let size = (Sizing::FILL, Sizing::fixed(32.0));
+            list.padding(M.space.md).show(ui, |ui| buttons(ui, size));
+        }
+        View::Strip => {
+            let strip = Panel::hstack().gap(GAP).size(SizeSpec::FILL_H);
+            let size = (Sizing::fixed(OBJECT_W), Sizing::FILL);
+            strip.padding(M.space.md).show(ui, |ui| buttons(ui, size));
+        }
+    }
 }
 
 const OBJECT_W: f32 = 72.0;
