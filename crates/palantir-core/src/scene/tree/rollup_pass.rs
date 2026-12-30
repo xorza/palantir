@@ -5,11 +5,11 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::panels::child_data::ChildDatum;
+use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::node::node_flags::NodeFlags;
-use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::iter::{TreeItem, TreeItems};
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::NodeRecords;
@@ -24,7 +24,7 @@ pub(super) struct RollupPass<'a> {
     pub(super) records: &'a NodeRecords,
     pub(super) shapes: &'a Shapes,
     pub(super) bounds_table: &'a [BoundsExtras],
-    pub(super) panel_table: &'a [PanelExtras],
+    pub(super) transform_table: &'a [TranslateScale],
     pub(super) chrome_table: &'a [ChromeRow],
     pub(super) layout_defs: &'a [LayoutDef],
     pub(super) child_data: &'a [ChildDatum],
@@ -94,19 +94,15 @@ impl RollupPass<'_> {
         // The transform moves no rect, so it rides the paint half and the measure cache keeps
         // hitting under a pan; it still dirties `node_hash` (pinned by
         // `self_transform_change_flips_node_hash`).
-        let panel = extras.panel.map(|s| &self.panel_table[s.idx()]);
-        if let Some(panel) = panel.filter(|panel| !panel.is_layout_default()) {
-            panel.hash_layout(&mut layout_hasher);
-        }
-        let transformed = panel.filter(|panel| !panel.transform.is_identity());
+        let transform = extras.transform.map(|s| self.transform_table[s.idx()]);
         // A leading byte says which optional payloads follow, so no stream reads as another's.
         let chrome = extras.chrome.map(|s| self.chrome_table[s.idx()].hash);
-        paint_hasher.write_u8(u8::from(chrome.is_some()) | (u8::from(transformed.is_some()) << 1));
+        paint_hasher.write_u8(u8::from(chrome.is_some()) | (u8::from(transform.is_some()) << 1));
         if let Some(hash) = chrome {
             hash.hash(&mut paint_hasher);
         }
-        if let Some(panel) = transformed {
-            panel.hash_transform(&mut paint_hasher);
+        if let Some(transform) = transform {
+            transform.hash_paint(&mut paint_hasher);
         }
 
         // Walk direct shapes and child markers in record order via `TreeItems`, as the encoder

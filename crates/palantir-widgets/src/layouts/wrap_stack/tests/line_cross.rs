@@ -372,7 +372,7 @@ impl FillCrossCell {
                 Sizing::FILL,
             ))
             .max_size(axis.compose_size(f32::INFINITY, max_cross));
-        rec.node(id, capped, Layers, |rec| {
+        rec.node(id, capped, Layers::new(), |rec| {
             let content =
                 axis::compose_sizing(axis, Sizing::fixed(0.0), Sizing::fixed(content_cross));
             rec.leaf(&format!("{id}-content"), Widget::new().size(content));

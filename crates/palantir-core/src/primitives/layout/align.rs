@@ -5,14 +5,15 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 
-/// Horizontal alignment of a child inside its parent's inner rect. `Auto` defers to the parent's
-/// `child_align`, then to the child's cross-axis `Sizing` (Fill stretches, otherwise start); any
-/// other variant overrides both. The explicit discriminants are pinned because [`Align`] packs
-/// this into three bits and [`Align::halign`] unpacks it positionally.
+/// Horizontal alignment of a child inside its parent's inner rect. `Auto` defers to the
+/// `child_align` of the parent's layout, then to the child's cross-axis `Sizing` (Fill stretches,
+/// otherwise start); any other variant overrides both. The explicit discriminants are pinned
+/// because [`Align`] packs this into three bits and [`Align::halign`] unpacks it positionally.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum HAlign {
-    /// Inherit: parent's `child_align`, then the child's cross-axis [`Sizing`](crate::Sizing).
+    /// Inherit: the `child_align` of the parent's layout, then the child's cross-axis
+    /// [`Sizing`](crate::Sizing).
     #[default]
     Auto = 0,
     /// Pin to the inner rect's left edge.
@@ -86,7 +87,8 @@ impl From<(HAlign, VAlign)> for Align {
 
 /// Two-axis alignment packed into a byte: `HAlign` in the lower 3 bits, `VAlign` in
 /// the next 3.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, bytemuck::NoUninit)]
 pub struct Align(u8);
 
 impl Align {

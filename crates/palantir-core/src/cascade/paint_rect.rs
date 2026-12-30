@@ -295,7 +295,10 @@ impl PaintRectCtx<'_> {
             // own transform moves it, and any shape keeps both while its panel's rounded clip cuts
             // it along another arc, so only its row's hash can tell the row diff that its pixels
             // changed. Chrome paints under the parent's transform and clips, so its row stays out.
-            let own_state = tree.panel(node).transform_hash().xor(own_clip);
+            let own_state = tree
+                .transform_of(node)
+                .map_or_else(ContentHash::default, TranslateScale::paint_hash)
+                .xor(own_clip);
             let widget_ids = tree.records.widget_id();
             for item in tree.tree_items(node) {
                 let (idx, s) = match item {

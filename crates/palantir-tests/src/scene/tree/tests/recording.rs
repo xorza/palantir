@@ -156,16 +156,16 @@ fn parent_post_child_shapes_dont_inflate_child_subtree_count() {
     let _cmds = h.encode_paint();
 }
 
-/// `.child_align(...)` populates `panel.table` only; `.min_size(...)` populates `bounds.table` only.
+/// `.transform(...)` populates `transform_table` alone, and `.min_size(...)` `bounds_table`.
 #[test]
 fn extras_columns_split_by_field_kind() {
-    use palantir_core::{Align, Size};
+    use palantir_core::{Size, TranslateScale};
 
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| {
         Panel::hstack()
-            .id(WidgetId::from_hash("panel-with-align"))
-            .child_align(Align::CENTER)
+            .id(WidgetId::from_hash("panel-with-transform"))
+            .transform(TranslateScale::from_scale(2.0))
             .show(ui, |ui| {
                 Block::new()
                     .id(WidgetId::from_hash("leaf-with-min"))
@@ -177,7 +177,7 @@ fn extras_columns_split_by_field_kind() {
                     .show(ui);
             });
     });
-    assert_eq!(h.ui().tree(Layer::Main).panel_table.len(), 1);
+    assert_eq!(h.ui().tree(Layer::Main).transform_table.len(), 1);
     assert_eq!(h.ui().tree(Layer::Main).bounds_table.len(), 1);
 }
 

@@ -301,11 +301,9 @@ impl<'a> TabStrip<'a> {
             drag,
         };
         widget.record(ui, Some(&strip_chrome), Stack::col(), |ui| {
-            let row = Widget::new()
-                .id(id.with("row"))
-                .size(SizeSpec::FILL_W)
-                .child_align(VAlign::Bottom);
-            row.record(ui, None, Stack::row().gap(t.gap), |ui| {
+            let row = Widget::new().id(id.with("row")).size(SizeSpec::FILL_W);
+            let layout = Stack::row().gap(t.gap).child_align(VAlign::Bottom);
+            row.record(ui, None, layout, |ui| {
                 Scroll::horizontal()
                     .id(Self::band_id(id))
                     .revealing(reveal)
@@ -647,8 +645,7 @@ impl StripPass<'_> {
             .id(chip_id.with("content"))
             .size(SizeSpec::HUG)
             .min_size(Size::new(0.0, t.close_size + padding.sums().h))
-            .padding(padding)
-            .child_align(VAlign::Center);
+            .padding(padding);
         widget.record(ui, Some(&chip_chrome), Stack::col(), |ui| {
             if selected {
                 Widget::new()
@@ -656,16 +653,17 @@ impl StripPass<'_> {
                     .size((Sizing::FILL, cap))
                     .record(ui, Some(&Chrome::new(self.cap)), Leaf, |_| {});
             }
-            inner.record(ui, None, Stack::row().gap(t.label_gap), |ui| {
+            let row = Stack::row().gap(t.label_gap).child_align(VAlign::Center);
+            inner.record(ui, None, row, |ui| {
                 content(ui, &chip);
                 if let Some(close) = &close {
                     let button = Widget::new()
                         .id(close_id)
                         .size(t.close_size)
                         .sense(Sense::CLICK)
-                        .align(VAlign::Center)
-                        .child_align(Align::CENTER);
-                    button.record(ui, Some(&close.chrome), Layers, |ui| {
+                        .align(VAlign::Center);
+                    let centered = Layers::new().child_align(Align::CENTER);
+                    button.record(ui, Some(&close.chrome), centered, |ui| {
                         close.cross(
                             ui.recorder(),
                             t.close_size,
@@ -749,9 +747,9 @@ impl StripPass<'_> {
             .size(t.close_size)
             .margin(Spacing::new(0.0, 0.0, band_r, band_b))
             .sense(Sense::CLICK)
-            .align(VAlign::Bottom)
-            .child_align(Align::CENTER);
-        button.record(ui, Some(&chevron.chrome), Layers, |ui| {
+            .align(VAlign::Bottom);
+        let centered = Layers::new().child_align(Align::CENTER);
+        button.record(ui, Some(&chevron.chrome), centered, |ui| {
             chevron.ellipsis(ui, t.close_size, t.close_glyph_span, t.close_glyph_width);
         });
         // A menu button: the chevron's click toggles a menu below it, which marks the selected

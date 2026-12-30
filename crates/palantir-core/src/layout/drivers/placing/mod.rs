@@ -42,7 +42,7 @@ pub(super) struct Placing<'t> {
 
 /// What runs over the children: core's own layers, or a layout of any type.
 enum LayoutRun<'t> {
-    Layers,
+    Layers(Layers),
     Stored {
         layout: StoredLayout<'t>,
         own: OwnSize<'t>,
@@ -55,7 +55,7 @@ impl<'t> Placing<'t> {
     pub(super) fn new(tree: &'t Tree, node: NodeId, layout: NodeLayout) -> Option<Self> {
         let run = match layout {
             NodeLayout::Leaf => return None,
-            NodeLayout::Layers => LayoutRun::Layers,
+            NodeLayout::Layers(child_align) => LayoutRun::Layers(Layers { child_align }),
             NodeLayout::Stored(id) => LayoutRun::Stored {
                 layout: tree.layouts.layout(id),
                 own: OwnSize {
@@ -176,7 +176,7 @@ impl<'t> Placing<'t> {
     fn place(&self, pass: &mut LayoutPass<'_>, inner: Size, rigid: BVec2) -> Range<usize> {
         let tree = pass.tree();
         let content = match &self.run {
-            LayoutRun::Layers => None,
+            LayoutRun::Layers(_) => None,
             LayoutRun::Stored { layout, .. } => {
                 pass.count_place_call(self.node);
                 layout
@@ -213,7 +213,6 @@ impl<'t> Placing<'t> {
         let mut children = PlacedChildren {
             child_rows: &mut rows[first..],
             tables: tree.settings_tables(),
-            child_align: tree.panel(self.node).child_align,
             rigid,
         };
         self.run
@@ -226,7 +225,7 @@ impl LayoutRun<'_> {
     #[inline]
     fn measure(&self, children: &mut MeasuredChildren<'_>) -> Measured {
         match self {
-            Self::Layers => Layers::measure(children),
+            Self::Layers(_) => Layers::measure(children),
             Self::Stored { layout, own } => layout.store.measure(layout.idx, *own, children),
         }
     }
@@ -239,7 +238,7 @@ impl LayoutRun<'_> {
         req: LenReq,
     ) -> Option<f32> {
         match self {
-            Self::Layers => Some(Layers::largest(children, axis, req)),
+            Self::Layers(_) => Some(Layers::largest(children, axis, req)),
             Self::Stored { layout, own } => layout
                 .store
                 .content_size(layout.idx, *own, children, axis, req),
@@ -255,7 +254,7 @@ impl LayoutRun<'_> {
         children: &mut PlacedChildren<'_>,
     ) {
         match self {
-            Self::Layers => Layers::place(room.size, children),
+            Self::Layers(layers) => layers.place(room.size, children),
             Self::Stored { layout, own } => layout
                 .store
                 .place(layout.idx, *own, room, works, kept, children),

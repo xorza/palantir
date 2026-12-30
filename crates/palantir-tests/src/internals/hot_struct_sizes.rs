@@ -5,7 +5,7 @@ use std::convert::Infallible;
 use palantir_core::internals::{
     AnimationRow, BoundsExtras, CascadeInputHash, ChromeRow, Draw, EntryRow, ExtrasIdx, HitRow,
     IdEntry, LayoutCore, MAX_STOPS, MeasureSnapshot, Node, NodeFlags, NodeRecord, NodeSnapshot,
-    PackedLayoutMeta, PaintRow, PanelExtras, RecordedText, Ui,
+    PackedLayoutMeta, PaintRow, RecordedText, Ui,
 };
 use palantir_core::parts::{
     CollapsedDamage, DamageRegion, LoweredBorder, LoweredPaint, LoweredShadow, MeshVertex,
@@ -80,7 +80,6 @@ const PINS: &[Pin] = &[
     pin::<PackedLayoutMeta>("scene::PackedLayoutMeta", 4, 4),
     pin::<ExtrasIdx>("scene::ExtrasIdx", 12, 4),
     pin::<BoundsExtras>("scene::BoundsExtras", 24, 4),
-    pin::<PanelExtras>("scene::PanelExtras", 16, 4),
     // A rect's shadow and material, 18 and 40 of them, set the row's size.
     pin::<ShapeRecord>("shape::ShapeRecord", 144, 8),
     pin::<RecordedText>("shapes::RecordedText", 16, 8),
@@ -151,7 +150,7 @@ const PINS: &[Pin] = &[
     pin::<Splitter<'static>>("widgets::Splitter", 144, 8),
     pin::<Panel>("widgets::Panel", 240, 8),
     pin::<Block>("widgets::Block", 232, 8),
-    pin::<Grid<'_>>("widgets::Grid", 272, 8),
+    pin::<Grid<'_>>("widgets::Grid", 280, 8),
     pin::<Scroll<'static>>("widgets::Scroll", 312, 8),
     pin::<Separator<'static>>("widgets::Separator", 136, 8),
     pin::<Spinner<'static>>("widgets::Spinner", 144, 8),

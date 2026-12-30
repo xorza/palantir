@@ -39,7 +39,7 @@ fn any_children(rec: &mut NodeRecorder<'_>, seed: u64) {
                     Sizing::HUG
                 };
                 let scroll = child.pans(BVec2::TRUE).size((along, along));
-                rec.node(&id, scroll, Layers, |rec| {
+                rec.node(&id, scroll, Layers::new(), |rec| {
                     rec.leaf(&format!("{id} inside"), Widget::new().size(size));
                 });
             }
@@ -105,10 +105,11 @@ impl Shown {
     }
 }
 
-fn grid() -> impl WidgetLayout {
+fn grid(align: Align) -> impl WidgetLayout {
     let rows = &[Track::HUG, Track::FILL];
     let cols = &[Track::HUG, Track::FILL, Track::HUG];
-    GridLayout::new().gap(3.0).line_gap(5.0).tracks(rows, cols)
+    let grid = GridLayout::new().gap(3.0).line_gap(5.0);
+    grid.child_align(align).tracks(rows, cols)
 }
 
 const WATERFALL: Waterfall = Waterfall {
@@ -123,11 +124,12 @@ const WATERFALL: Waterfall = Waterfall {
 /// children. From the cache and measured afresh alike.
 #[test]
 fn a_widget_that_pans_is_a_viewport_over_a_panel() {
-    fn check<L: WidgetLayout>(layout: impl Fn() -> L) {
+    fn check<L: WidgetLayout>(layout: impl Fn(Align) -> L) {
         let mut one = LayoutRig::new();
         let mut two = LayoutRig::new();
         for seed in 1..=SEEDS {
-            let aligned = any_align(&mut SeededRng::new(seed + SEEDS));
+            let align = any_align(&mut SeededRng::new(seed + SEEDS));
+            let layout = || layout(align);
             for (x, y) in [(true, false), (false, true), (true, true)] {
                 let pans = BVec2::new(x, y);
                 for (w, h, hugs) in [
@@ -150,13 +152,12 @@ fn a_widget_that_pans_is_a_viewport_over_a_panel() {
                             .size(size)
                             .max_size(view)
                             .padding(PAD)
-                            .child_align(aligned)
                     };
                     one.run(SURFACE, |rec| {
                         rec.node("one", viewport(), layout(), |rec| any_children(rec, seed));
                     });
                     two.run(SURFACE, |rec| {
-                        rec.node("two", viewport(), Layers, |rec| {
+                        rec.node("two", viewport(), Layers::new(), |rec| {
                             let along = |pans, view| {
                                 if pans {
                                     Sizing::HUG
@@ -168,7 +169,6 @@ fn a_widget_that_pans_is_a_viewport_over_a_panel() {
                             let least = |pans, view| if pans { view } else { 0.0 };
                             let least = (least(x, w), least(y, h));
                             let panel = Widget::new().size((along(x, w), along(y, h)));
-                            let panel = panel.child_align(aligned);
                             let panel = if hugs { panel } else { panel.min_size(least) };
                             rec.node("panel", panel, layout(), |rec| any_children(rec, seed));
                         });
@@ -185,26 +185,27 @@ fn a_widget_that_pans_is_a_viewport_over_a_panel() {
             }
         }
     }
-    check(|| Layers);
-    check(|| Stack::row().gap(3.0));
-    check(|| Stack::col().gap(3.0));
-    check(|| WrapStack::row().gap(3.0).line_gap(5.0));
-    check(|| WrapStack::col().gap(3.0).line_gap(5.0));
-    check(|| CanvasLayout);
+    check(|align| Layers::new().child_align(align));
+    check(|align| Stack::row().gap(3.0).child_align(align));
+    check(|align| Stack::col().gap(3.0).child_align(align));
+    check(|align| WrapStack::row().gap(3.0).line_gap(5.0).child_align(align));
+    check(|align| WrapStack::col().gap(3.0).line_gap(5.0).child_align(align));
+    check(|_| CanvasLayout);
     check(grid);
-    check(|| WATERFALL);
+    check(|_| WATERFALL);
 }
 
 /// A panel behind a frame puts its children where it does without, in a frame as large as it: its
 /// layout reads the size the widget was set to, and it overflows the frame no more than itself.
 #[test]
 fn a_panel_behind_a_frame_is_the_panel() {
-    fn check<L: WidgetLayout>(layout: impl Fn() -> L) {
+    fn check<L: WidgetLayout>(layout: impl Fn(Align) -> L) {
         let mut one = LayoutRig::new();
         let mut two = LayoutRig::new();
         let fixed = SizeSpec::new(Sizing::fixed(80.0), Sizing::HUG);
         for seed in 1..=SEEDS {
-            let aligned = any_align(&mut SeededRng::new(seed + SEEDS));
+            let align = any_align(&mut SeededRng::new(seed + SEEDS));
+            let layout = || layout(align);
             for (size, min, max) in [
                 (SizeSpec::HUG, Size::ZERO, Size::INF),
                 (SizeSpec::HUG, Size::ZERO, Size::new(90.0, 70.0)),
@@ -217,7 +218,7 @@ fn a_panel_behind_a_frame_is_the_panel() {
             ] {
                 let panel = || {
                     let panel = Widget::new().size(size).min_size(min).max_size(max);
-                    panel.padding(PAD).margin(2.0).child_align(aligned)
+                    panel.padding(PAD).margin(2.0)
                 };
                 one.run(SURFACE, |rec| {
                     rec.node("one", panel(), layout(), |rec| any_children(rec, seed));
@@ -225,7 +226,7 @@ fn a_panel_behind_a_frame_is_the_panel() {
                 two.run(SURFACE, |rec| {
                     let mut body = panel();
                     let frame = body.split_frame(WidgetId::from_hash("frame"));
-                    rec.node("two", frame, Layers, |rec| {
+                    rec.node("two", frame, Layers::new(), |rec| {
                         rec.node("body", body, layout(), |rec| any_children(rec, seed));
                     });
                 });
@@ -237,12 +238,12 @@ fn a_panel_behind_a_frame_is_the_panel() {
             }
         }
     }
-    check(|| Layers);
-    check(|| Stack::row().gap(3.0));
-    check(|| Stack::col().gap(3.0));
-    check(|| WrapStack::row().gap(3.0).line_gap(5.0));
-    check(|| WrapStack::col().gap(3.0).line_gap(5.0));
-    check(|| CanvasLayout);
+    check(|align| Layers::new().child_align(align));
+    check(|align| Stack::row().gap(3.0).child_align(align));
+    check(|align| Stack::col().gap(3.0).child_align(align));
+    check(|align| WrapStack::row().gap(3.0).line_gap(5.0).child_align(align));
+    check(|align| WrapStack::col().gap(3.0).line_gap(5.0).child_align(align));
+    check(|_| CanvasLayout);
     check(grid);
-    check(|| WATERFALL);
+    check(|_| WATERFALL);
 }

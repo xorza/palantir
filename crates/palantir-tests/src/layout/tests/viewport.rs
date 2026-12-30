@@ -56,7 +56,7 @@ fn both_axis_scroll_records_content_extent() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         let fixed = (Sizing::fixed(100.0), Sizing::fixed(100.0));
-        rec.node("scroll", scroll(BVec2::TRUE, fixed), Layers, |rec| {
+        rec.node("scroll", scroll(BVec2::TRUE, fixed), Layers::new(), |rec| {
             rec.leaf("wide-tall", Widget::new().size((300.0, 250.0)));
         });
     });
@@ -274,7 +274,7 @@ fn a_scroll_viewport_takes_the_slot_a_grid_places_it_in() {
         rec.node(
             "scroll",
             scroll(BVec2::TRUE, (Sizing::HUG, Sizing::HUG)),
-            Layers,
+            Layers::new(),
             |rec| rec.leaf("content", Widget::new().size(CONTENT)),
         );
     };
@@ -319,8 +319,8 @@ fn a_viewport_keeps_what_it_measured_where_its_parent_scrolls_or_it_is_fixed() {
     let hug = (Sizing::HUG, Sizing::HUG);
     rig.run(SURFACE, |rec| {
         let fixed = (Sizing::fixed(100.0), Sizing::fixed(100.0));
-        rec.node("outer", scroll(BVec2::TRUE, fixed), Layers, |rec| {
-            rec.node("inner", scroll(BVec2::TRUE, hug), Layers, |rec| {
+        rec.node("outer", scroll(BVec2::TRUE, fixed), Layers::new(), |rec| {
+            rec.node("inner", scroll(BVec2::TRUE, hug), Layers::new(), |rec| {
                 rec.leaf("content", Widget::new().size((300.0, 200.0)));
             });
         });

@@ -117,7 +117,6 @@ impl<'a> Expander<'a> {
             let mut header = Widget::new()
                 .id(header_id)
                 .size(SizeSpec::FILL_W)
-                .child_align(VAlign::Center)
                 .sense(Sense::CLICK)
                 .focusable(true);
             let state = header.activation_response(ui.recorder(), Activation::Button);
@@ -153,7 +152,8 @@ impl<'a> Expander<'a> {
             let [a, b, c] = arrow::rotated(t.arrow_size, angle);
             let text = look.text;
             let label = ui.recorder().intern(label);
-            header.record(ui, Some(&look.chrome), Stack::row().gap(t.gap), |ui| {
+            let row = Stack::row().gap(t.gap).child_align(VAlign::Center);
+            header.record(ui, Some(&look.chrome), row, |ui| {
                 let arrow_box = Widget::new().id(header_id.with("arrow")).size(t.arrow_size);
                 arrow_box.record(ui, None, Leaf, |ui| {
                     ui.recorder()

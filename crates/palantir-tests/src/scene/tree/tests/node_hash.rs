@@ -8,7 +8,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{NodeId, RgbaF16};
 use palantir_core::widget::domain::EPS;
 use palantir_core::{
-    Chrome, Configure, ContentHash, Layer, Layers, RgbaF32, Shape, Stroke, WidgetId,
+    Align, Chrome, Configure, ContentHash, Layer, Layers, RgbaF32, Shape, Stroke, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{
@@ -307,7 +307,11 @@ fn every_layout_hashes_apart() {
     }
     let hashes = [
         ("leaf", hash(|| Leaf)),
-        ("layers", hash(|| Layers)),
+        ("layers", hash(Layers::new)),
+        (
+            "layers, centered",
+            hash(|| Layers::new().child_align(Align::CENTER)),
+        ),
         ("row", hash(Stack::row)),
         ("column", hash(Stack::col)),
         ("row with a gap", hash(|| Stack::row().gap(1.0))),
@@ -315,16 +319,31 @@ fn every_layout_hashes_apart() {
             "row at the end",
             hash(|| Stack::row().justify(Justify::End)),
         ),
+        (
+            "row, centered",
+            hash(|| Stack::row().child_align(Align::CENTER)),
+        ),
         ("wrapping row", hash(WrapStack::row)),
         ("wrapping column", hash(WrapStack::col)),
         (
             "wrapping row, line gap",
             hash(|| WrapStack::row().line_gap(1.0)),
         ),
+        (
+            "wrapping row, centered",
+            hash(|| WrapStack::row().child_align(Align::CENTER)),
+        ),
         ("canvas", hash(|| CanvasLayout)),
         (
             "grid",
             hash(|| GridLayout::new().tracks(&[Track::HUG], &[Track::HUG])),
+        ),
+        (
+            "grid, centered",
+            hash(|| {
+                let grid = GridLayout::new().child_align(Align::CENTER);
+                grid.tracks(&[Track::HUG], &[Track::HUG])
+            }),
         ),
         (
             "grid of a filling column",

@@ -135,7 +135,7 @@ impl ValueArea<'_> {
 
         let texels = texel_grid::texture_size(size, texel_size, ui);
         let surface = value.surface();
-        widget.record(ui, None, Layers, |ui| {
+        widget.record(ui, None, Layers::new(), |ui| {
             value.underlay(ui, theme);
             let image = ui.with_state::<TexelSurface<V::Surface>, _>(id, |ui, built| {
                 built.fill(ui, texels, surface, V::fill).clone()

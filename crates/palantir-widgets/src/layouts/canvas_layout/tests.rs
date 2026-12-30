@@ -133,7 +133,7 @@ fn a_bounded_canvas_holds_while_its_largest_child_fits() {
                     rec.node(
                         "room",
                         Widget::new().size((room.w, room.h)),
-                        Layers,
+                        Layers::new(),
                         |rec| {
                             rec.node(
                                 "canvas",
@@ -335,34 +335,27 @@ fn a_child_pulled_back_into_a_canvas_has_the_room_inside_it() {
 #[test]
 fn canvas_ignores_stretch() {
     let stretch = (HAlign::Stretch, VAlign::Stretch);
-    for own in [true, false] {
-        for height in [Sizing::fixed(200.0), Sizing::HUG] {
-            let mut rig = LayoutRig::new();
-            rig.run(SURFACE, |rec| {
-                let mut canvas = Widget::new().size((200.0, height));
-                let mut child = Widget::new();
-                if own {
-                    child = child.align(stretch);
-                } else {
-                    canvas = canvas.child_align(stretch);
-                }
-                rec.node("panel", canvas, CanvasLayout, |rec| {
-                    rec.with_child_data(Vec2::new(30.0, 40.0), |rec| {
-                        rec.node("child", child, Stack::row(), |rec| {
-                            rec.leaf("box", Widget::new().size(50.0));
-                        });
+    for height in [Sizing::fixed(200.0), Sizing::HUG] {
+        let mut rig = LayoutRig::new();
+        rig.run(SURFACE, |rec| {
+            let canvas = Widget::new().size((200.0, height));
+            let child = Widget::new().align(stretch);
+            rec.node("panel", canvas, CanvasLayout, |rec| {
+                rec.with_child_data(Vec2::new(30.0, 40.0), |rec| {
+                    rec.node("child", child, Stack::row(), |rec| {
+                        rec.leaf("box", Widget::new().size(50.0));
                     });
                 });
             });
-            let want = Rect::new(30.0, 40.0, 50.0, 50.0);
-            assert_eq!(rig.rect("child"), want, "own {own}, height {height:?}");
-        }
+        });
+        let want = Rect::new(30.0, 40.0, 50.0, 50.0);
+        assert_eq!(rig.rect("child"), want, "height {height:?}");
     }
 }
 
 /// A child stands at its position whatever its align, one smaller than the room it fills too.
 #[test]
-fn canvas_ignores_child_align() {
+fn canvas_ignores_align() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         rec.node("panel", Widget::new().size(200.0), CanvasLayout, |rec| {

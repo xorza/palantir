@@ -14,7 +14,7 @@ use crate::common::non_max::NonMaxU32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct ExtrasIdx {
     pub bounds: Option<NonMaxU32>,
-    pub(crate) panel: Option<NonMaxU32>,
+    pub(crate) transform: Option<NonMaxU32>,
     pub(crate) chrome: Option<NonMaxU32>,
 }
 

@@ -175,7 +175,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
             drop,
             first_tab: 0,
         };
-        widget.record(ui, None, Layers, |ui| {
+        widget.record(ui, None, Layers::new(), |ui| {
             cx.node(ui, DockState::<T>::ROOT, DockPath::ROOT);
             cx.tab_menu(ui);
             if let Some(CarriedTab { tab, .. }) = carried {

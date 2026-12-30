@@ -66,7 +66,7 @@ fn add_child(rec: &mut NodeRecorder<'_>, case: ArrangeCase) {
         .max_size(case.axis.compose_size(case.max, f32::INFINITY))
         .margin(case.margin)
         .align(case.align);
-    rec.node("child", child, Layers, |rec| {
+    rec.node("child", child, Layers::new(), |rec| {
         if case.content > 0.0 {
             let content = Widget::new().size(axis_sizes(case.axis, Sizing::fixed(case.content)));
             rec.leaf("content", content);
@@ -90,22 +90,22 @@ fn arrange_with(driver: Driver, case: ArrangeCase) -> Rect {
             );
         }
         Driver::Stack => {
-            let parent = Widget::new().size(parent_size).child_align(Align::STRETCH);
+            let parent = Widget::new().size(parent_size);
             rec.node(
                 "parent",
                 parent,
-                Stack::along(axis::other(case.axis)),
+                Stack::along(axis::other(case.axis)).child_align(Align::STRETCH),
                 |rec| {
                     add_child(rec, case);
                 },
             );
         }
         Driver::WrapStack => {
-            let parent = Widget::new().size(parent_size).child_align(Align::STRETCH);
+            let parent = Widget::new().size(parent_size);
             rec.node(
                 "parent",
                 parent,
-                WrapStack::along(axis::other(case.axis)),
+                WrapStack::along(axis::other(case.axis)).child_align(Align::STRETCH),
                 |rec| {
                     let line = Widget::new().size(axis_sizes(case.axis, Sizing::fixed(case.slot)));
                     rec.leaf("line", line);
@@ -114,8 +114,13 @@ fn arrange_with(driver: Driver, case: ArrangeCase) -> Rect {
             );
         }
         Driver::ZStack => {
-            let parent = Widget::new().size(parent_size).child_align(Align::STRETCH);
-            rec.node("parent", parent, Layers, |rec| add_child(rec, case));
+            let parent = Widget::new().size(parent_size);
+            rec.node(
+                "parent",
+                parent,
+                Layers::new().child_align(Align::STRETCH),
+                |rec| add_child(rec, case),
+            );
         }
         Driver::Grid => {
             rec.node(
@@ -150,7 +155,7 @@ fn hug_driver(
         Driver::Canvas => rec.node(id, panel, CanvasLayout, body),
         Driver::Stack => rec.node(id, panel, Stack::row().gap(gap), body),
         Driver::WrapStack => rec.node(id, panel, WrapStack::row().gap(gap), body),
-        Driver::ZStack => rec.node(id, panel, Layers, body),
+        Driver::ZStack => rec.node(id, panel, Layers::new(), body),
         Driver::Grid => {
             let grid = GridLayout::new().gap(gap);
             rec.node(id, panel, grid.tracks(&[Track::HUG], cols), body);

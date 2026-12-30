@@ -184,7 +184,7 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
             rec.node("range-row", Widget::new(), Row, |rec| {
                 fixed(rec, "range-row-child", (20.0, 10.0));
             });
-            rec.node("range-zstack", Widget::new(), Layers, |rec| {
+            rec.node("range-zstack", Widget::new(), Layers::new(), |rec| {
                 fixed(rec, "range-zstack-child", (22.0, 18.0));
             });
             let size = SizeSpec::new(Sizing::fixed(100.0), Sizing::fixed(60.0));

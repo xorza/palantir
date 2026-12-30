@@ -120,7 +120,10 @@ impl<'a> MenuItem<'a> {
         // Hug+Stretch+SpaceBetween: the row hugs content, arrange stretches it to the widest row,
         // and the lead stack and shortcut pin to opposite edges (Fill would leak INF).
         self.widget.configure().default_align(HAlign::Stretch);
-        let row = Stack::row().gap(gap).justify(Justify::SpaceBetween);
+        let row = Stack::row()
+            .gap(gap)
+            .justify(Justify::SpaceBetween)
+            .child_align(VAlign::Center);
 
         let label = ui.intern(self.label);
         let shortcut = match self.shortcut {
@@ -135,10 +138,10 @@ impl<'a> MenuItem<'a> {
         let shortcut_label = shortcut.map(|s| ui.intern_fmt(format_args!("{s}")));
 
         let body = |ui: &mut Recorder| {
+            let row = Stack::row().gap(check_gap).child_align(VAlign::Center);
             Widget::new()
                 .id(id.with("lead"))
-                .child_align(VAlign::Center)
-                .record(ui, None, Stack::row().gap(check_gap), |ui| {
+                .record(ui, None, row, |ui| {
                     Widget::new()
                         .id(id.with("check"))
                         .size((check_side, check_side))

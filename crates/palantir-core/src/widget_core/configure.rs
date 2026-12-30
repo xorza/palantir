@@ -183,15 +183,6 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Default alignment for children whose own axis is `Auto` (CSS `align-items`): an
-    /// [`Align`] for both axes, or an [`HAlign`](crate::HAlign) or [`VAlign`](crate::VAlign) for
-    /// one, the other `Auto`.
-    #[inline]
-    fn child_align(mut self, a: impl Into<Align>) -> Self {
-        self.configure().node.child_align = a.into();
-        self
-    }
-
     /// Replace what this node senses.
     #[inline]
     fn sense(mut self, s: Sense) -> Self {
@@ -355,13 +346,6 @@ pub trait ConfigureDefaults: Configure {
     #[inline]
     fn default_align(mut self, a: impl Into<Align>) -> Self {
         self.configure().node.fill_align(a.into());
-        self
-    }
-
-    /// Child alignment to fall back on, per axis.
-    #[inline]
-    fn default_child_align(mut self, a: impl Into<Align>) -> Self {
-        self.configure().node.fill_child_align(a.into());
         self
     }
 

@@ -65,7 +65,6 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
             .size(30.0)
             .margin(3.0)
             .align(Align::CENTER)
-            .child_align(Align::TOP)
             .clip(ClipMode::Rect)
     };
     let defaulted = |widget: Widget| {
@@ -73,14 +72,12 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
             .default_size(30.0)
             .default_margin(3.0)
             .default_align(Align::CENTER)
-            .default_child_align(Align::TOP)
             .default_clip(ClipMode::Rect)
     };
     let other = Widget::new()
         .size(40.0)
         .margin(4.0)
         .align(Align::BOTTOM_RIGHT)
-        .child_align(Align::BOTTOM)
         .clip(ClipMode::Rounded);
     let set = other.node;
     assert_eq!(defaulted(Widget::new()).node, authored(Widget::new()).node);
@@ -105,7 +102,6 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     let padding = Spacing::new(1.0, 2.0, 3.0, 4.0);
     let margin = Spacing::new(5.0, 6.0, 7.0, 8.0);
     let align = Align::new(HAlign::Right, VAlign::Bottom);
-    let child_align = Align::new(HAlign::Center, VAlign::Top);
     let sense = Sense::CLICK | Sense::DRAG;
     let transform = TranslateScale::new(Vec2::new(11.0, 12.0), 1.5);
 
@@ -117,7 +113,6 @@ fn builder_setters_cover_the_complete_external_node_surface() {
         .padding(padding)
         .margin(margin)
         .align(align)
-        .child_align(child_align)
         .sense(sense)
         .disabled(true)
         .focusable(true)
@@ -136,7 +131,6 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     assert_eq!(widget.authored().padding(), Some(padding));
     assert_eq!(widget.authored().margin(), Some(margin));
     assert_eq!(widget.authored().align(), align);
-    assert_eq!(widget.authored().child_align(), child_align);
     assert_eq!(widget.authored().sense(), sense);
     assert!(widget.authored().disabled());
     assert!(widget.authored().focusable());
@@ -161,7 +155,6 @@ fn authored_readers_answer_the_defaults_before_anything_is_set() {
     assert_eq!(widget.authored().margin(), None);
     assert_eq!(widget.authored().clip(), None);
     assert_eq!(widget.authored().align(), Align::default());
-    assert_eq!(widget.authored().child_align(), Align::default());
     assert_eq!(widget.authored().sense(), Sense::NONE);
     assert!(!widget.authored().disabled());
     assert!(!widget.authored().focusable());
@@ -264,7 +257,7 @@ fn a_split_body_is_sized_as_its_frame() {
 #[test]
 fn a_split_gives_each_setting_to_one_half() {
     type Row = (&'static str, fn(Widget) -> Widget, Half, fn(&mut Node));
-    let rows: [Row; 19] = [
+    let rows: [Row; 18] = [
         (
             "min_size",
             |w| w.min_size(Size::new(10.0, 20.0)),
@@ -294,12 +287,6 @@ fn a_split_gives_each_setting_to_one_half() {
             |w| w.align(Align::CENTER),
             Half::Frame,
             |n| n.align = Align::CENTER,
-        ),
-        (
-            "child_align",
-            |w| w.child_align(Align::CENTER),
-            Half::Body,
-            |n| n.child_align = Align::CENTER,
         ),
         (
             "sense",

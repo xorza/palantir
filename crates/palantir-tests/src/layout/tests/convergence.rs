@@ -30,7 +30,7 @@ fn fill_siblings_with_unequal_min_content_do_not_overflow_parent() {
                     });
                     // Right: Fixed(180×80) descendant, `intrinsic_min` = 204.
                     rec.node("right", cell(), Stack::col(), |rec| {
-                        rec.node("right-z", Widget::new().size(FILL), Layers, |rec| {
+                        rec.node("right-z", Widget::new().size(FILL), Layers::new(), |rec| {
                             rec.leaf("right-bg", Widget::new().size(FILL));
                             rec.leaf("right-fixed", Widget::new().size((180.0, 80.0)));
                         });
@@ -112,7 +112,7 @@ fn second_pass_grow_then_overshoot_does_not_panic() {
                 rec.node(
                     "central",
                     Widget::new().size(FILL).padding(16.0),
-                    Layers,
+                    Layers::new(),
                     |rec| {
                         rec.node(
                             "cells",

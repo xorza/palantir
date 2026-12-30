@@ -24,7 +24,7 @@ AgentWindow
         fn widgets(&mut self, filter: Option<&str>) -> Result<Vec<InspectedWidget>, PlayError> { .. }
 
 Align
-    struct Align: Clone, Copy, Debug, Default, Eq, From<(HAlign, VAlign)>, From<HAlign>, From<VAlign>, Hash, PartialEq
+    struct Align: Clone, Copy, Debug, Default, Eq, From<(HAlign, VAlign)>, From<HAlign>, From<VAlign>, Hash, NoUninit, PartialEq
         pub const fn new(h: HAlign, v: VAlign) -> Self
         pub const fn halign(self) -> HAlign
         pub const fn valign(self) -> VAlign
@@ -476,7 +476,6 @@ Configure
         fn transform(self, t: TranslateScale) -> Self { .. }
         fn pans(self, axes: BVec2) -> Self { .. }
         fn align(self, a: impl Into<Align>) -> Self { .. }
-        fn child_align(self, a: impl Into<Align>) -> Self { .. }
         fn sense(self, s: Sense) -> Self { .. }
         fn disabled(self, disabled: bool) -> Self { .. }
         fn focusable(self, focusable: bool) -> Self { .. }
@@ -1153,6 +1152,7 @@ Grid
         pub const fn cols(self, cols: &'a [Track]) -> Self
         pub const fn gap(self, gap: f32) -> Self
         pub const fn line_gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn chrome(self, chrome: Chrome) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut GridScope) -> R) -> InnerResponse<R>
 
@@ -1171,6 +1171,7 @@ GridLayout
         pub const fn new() -> Self
         pub const fn gap(self, gap: f32) -> Self
         pub const fn line_gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn tracks<'t>(self, rows: &'t [Track], cols: &'t [Track]) -> LayoutWith<impl Layout<List = [Track]> + use<>, impl Iterator<Item = Track> + use<'t>>
 
 GridScope
@@ -1542,7 +1543,9 @@ LayerScope
         impl<'a, U: Debug> Debug for LayerScope<'a, U>
 
 Layers
-    struct Layers: Clone, Copy, Debug, WidgetLayout (blanket)
+    struct Layers: Clone, Copy, Debug, Default, WidgetLayout (blanket)
+        pub const fn new() -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
 
 Lens
     struct Lens: Clone, Copy, Debug, PartialEq, Pod, Zeroable
@@ -1779,6 +1782,7 @@ Modal
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a ModalTheme>>) -> Self
         pub const fn gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn chrome(self, chrome: Chrome) -> Self
         pub fn scrim(self, scrim: Chrome) -> Self
         pub const fn click_outside(self, click_outside: ClickOutside) -> Self
@@ -1977,6 +1981,7 @@ Panel
             pub fn stack(axis: Axis) -> Self
             pub const fn gap(self, gap: f32) -> Self
             pub const fn justify(self, justify: Justify) -> Self
+            pub fn child_align(self, align: impl Into<Align>) -> Self
         impl Panel<WrapStack>
             pub fn wrap_hstack() -> Self
             pub fn wrap_vstack() -> Self
@@ -1984,8 +1989,10 @@ Panel
             pub const fn gap(self, gap: f32) -> Self
             pub const fn line_gap(self, gap: f32) -> Self
             pub const fn justify(self, justify: Justify) -> Self
+            pub fn child_align(self, align: impl Into<Align>) -> Self
         impl Panel<Layers>
             pub fn zstack() -> Self
+            pub fn child_align(self, align: impl Into<Align>) -> Self
         impl<L: WidgetLayout> Panel<L>
             pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
             pub fn chrome(self, chrome: Chrome) -> Self
@@ -2142,6 +2149,7 @@ Popup
         pub fn new() -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
         pub const fn gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn chrome(self, chrome: Chrome) -> Self
         pub fn click_outside(self, click_outside: impl Into<Option<ClickOutside>>) -> Self
         pub const fn anchor(self, anchor: Anchor) -> Self
@@ -2160,6 +2168,7 @@ PopupTrigger
         pub fn on<E>(trigger: &Response<E>) -> Self
         pub fn style(self, s: impl Into<Option<&'a PopupTheme>>) -> Self
         pub const fn gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn chrome(self, chrome: Chrome) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Option<InnerResponse<R, OverlayClose>>
         pub fn popup_id(trigger: WidgetId) -> WidgetId
@@ -2245,6 +2254,7 @@ RadioGroup
         pub fn new(selected: &'a T) -> Self
         pub const fn axis(self, axis: Axis) -> Self
         pub const fn gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub const fn look(self, look: RadioLook<'a>) -> Self
         impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T>
             pub fn show<U: Recording>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>)) -> Response<Edit<T>>
@@ -2459,6 +2469,7 @@ Scroll
         pub const fn held_at(self, offset: Vec2, zoom: f32) -> Self
         pub fn style(self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self
         pub const fn gap(self, gap: f32) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub const fn bar_mode(self, mode: BarMode) -> Self
         pub fn content_margin(self, m: impl Into<Spacing>) -> Self
         pub fn zoom_config(self, config: ZoomConfig) -> Self
@@ -2814,6 +2825,7 @@ Stack
         pub const fn along(axis: Axis) -> Self
         pub const fn gap(self, gap: f32) -> Self
         pub const fn justify(self, justify: Justify) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
 
 StatefulLook
     struct StatefulLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
@@ -3559,6 +3571,7 @@ WrapStack
         pub const fn gap(self, gap: f32) -> Self
         pub const fn line_gap(self, gap: f32) -> Self
         pub const fn justify(self, justify: Justify) -> Self
+        pub fn child_align(self, align: impl Into<Align>) -> Self
 
 ZoomConfig
     struct ZoomConfig: Clone, Copy, Debug, Default, PartialEq
@@ -3658,7 +3671,6 @@ widget::Authored
         pub const fn margin(self) -> Option<Spacing>
         pub const fn transform(self) -> TranslateScale
         pub const fn align(self) -> Align
-        pub const fn child_align(self) -> Align
         pub const fn sense(self) -> Sense
         pub const fn disabled(self) -> bool
         pub const fn focusable(self) -> bool
@@ -3682,7 +3694,6 @@ widget::ConfigureDefaults
         fn default_padding(self, p: impl Into<Spacing>) -> Self { .. }
         fn default_margin(self, m: impl Into<Spacing>) -> Self { .. }
         fn default_align(self, a: impl Into<Align>) -> Self { .. }
-        fn default_child_align(self, a: impl Into<Align>) -> Self { .. }
         fn default_min_size(self, s: impl Into<Size>) -> Self { .. }
         fn default_max_size(self, s: impl Into<Size>) -> Self { .. }
         fn default_clip(self, mode: ClipMode) -> Self { .. }
@@ -3826,12 +3837,11 @@ widget::PlaceCtx
 
 widget::PlacedChildren
     struct PlacedChildren<'a>: Debug
-        pub child_align: Align
         pub const fn count(&self) -> usize
         pub fn child(&self, idx: usize) -> LayoutChild
         pub fn data<T: NoUninit + CheckedBitPattern>(&self, idx: usize) -> Option<T>
         pub const fn measured(&self, idx: usize) -> Measured
-        pub fn fit(&self, idx: usize, slot: Rect) -> Rect
+        pub fn fit(&self, idx: usize, slot: Rect, child_align: Align) -> Rect
         pub const fn place(&mut self, idx: usize, rect: Rect)
 
 widget::Recorder

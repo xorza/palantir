@@ -87,9 +87,9 @@ impl Widget {
     /// # use palantir_core::widget::{Leaf, Recorder, Widget};
     /// # use palantir_core::Configure;
     /// # fn show(ui: &mut Recorder) {
-    /// Widget::new().padding(4.0).record(ui, None, Layers, |ui| {
+    /// Widget::new().padding(4.0).record(ui, None, Layers::new(), |ui| {
     ///     Widget::new().size(16.0).record(ui, None, Leaf, |_| {});
-    ///     Widget::new().record(ui, None, Layers, |_| {});
+    ///     Widget::new().record(ui, None, Layers::new(), |_| {});
     /// });
     /// # }
     /// ```
@@ -351,7 +351,7 @@ impl Widget {
             Border::new(RgbaF32::TRANSPARENT, chrome.paint.border.width),
             chrome.corners,
         );
-        frame.record(ui, None, Layers, |ui| {
+        frame.record(ui, None, Layers::new(), |ui| {
             ui.recorder()
                 .add_shape(Shape::rect().corners(chrome.corners), paint);
             self.record(ui, Some(&inset), layout, body)
@@ -364,7 +364,7 @@ impl Widget {
     ///
     /// The frame takes the size and its bounds, margin, alignment and visibility, and what the
     /// parent [gives](Recording::with_child_data) its child. The widget keeps what its inside goes
-    /// by (padding, clip, child alignment, panned axes, transform), its id and its input. Set all
+    /// by (padding, clip, panned axes, transform), its id and its input. Set all
     /// of these and [resolve](Self::resolve) the id ahead of the split: an id by call site or salt
     /// is scoped to what records around the widget, which the frame then is. Record the frame by
     /// [`Layers`], which the widget covers; another layout gives it the place of any child.
@@ -375,7 +375,7 @@ impl Widget {
     /// # use palantir_core::{Configure, RgbaF32, Shape};
     /// # fn show(mut widget: Widget, ui: &mut Recorder) {
     /// let id = widget.resolve(ui);
-    /// widget.split_frame(id.with("frame")).record(ui, None, Layers, |ui| {
+    /// widget.split_frame(id.with("frame")).record(ui, None, Layers::new(), |ui| {
     ///     ui.add_shape(Shape::rect(), RgbaF32::BLACK);
     ///     widget.record(ui, None, Leaf, |_| {});
     /// });
@@ -483,12 +483,6 @@ impl Authored<'_> {
     #[inline]
     pub const fn align(self) -> Align {
         self.node.align
-    }
-
-    /// The child alignment the caller authored; `Auto` per axis if silent.
-    #[inline]
-    pub const fn child_align(self) -> Align {
-        self.node.child_align
     }
 
     /// What the caller made this widget sense.

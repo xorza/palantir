@@ -53,7 +53,7 @@ impl SegmentTrack<'_> {
             let pill =
                 checked.map(|target| self.pill(ui.recorder(), &mut memory.pill, target, count));
             widget.configure().default_padding(slot.track_padding);
-            widget.record(ui, Some(&slot.track), Layers, |ui| {
+            widget.record(ui, Some(&slot.track), Layers::new(), |ui| {
                 if let Some(Pill { at, chrome }) = &pill {
                     let rest = (count - 1) as f32;
                     let along = |weight: f32| match axis {

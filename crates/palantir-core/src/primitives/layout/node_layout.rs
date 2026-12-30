@@ -1,13 +1,15 @@
 //! What lays out the inside of a node.
 
+use crate::primitives::layout::align::Align;
+
 /// How a node sizes itself from its inside and puts its children. Core runs the two it needs for
 /// itself, and any other by what a widget gave it, of which it knows nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeLayout {
     /// By the text it draws; children it has take no part.
     Leaf,
-    /// Each child over the one before.
-    Layers,
+    /// Each child over the one before; this aligns one on an axis its own `align` leaves `Auto`.
+    Layers(Align),
     /// By a [`Layout`](crate::widget::Layout) the tree keeps.
     Stored(LayoutId),
 }
@@ -19,8 +21,9 @@ pub enum NodeLayout {
 pub struct LayoutId(u32);
 
 impl LayoutId {
-    /// How many a plane holds: what the bits a node has for its layout leave beside the other two.
-    pub(crate) const COUNT_MAX: usize = (1 << NodeLayout::BITS) - 2;
+    /// How many a plane holds: what the bits a node has for its layout leave beside the leaf and the
+    /// layers of each alignment.
+    pub(crate) const COUNT_MAX: usize = (1 << NodeLayout::BITS) - NodeLayout::STORED as usize;
 
     /// # Panics
     ///
@@ -48,13 +51,14 @@ impl NodeLayout {
 
     pub(super) const LEAF: u32 = 0;
     const LAYERS: u32 = 1;
-    const STORED: u32 = 2;
+    /// Past the layers of each of the 6 bits an [`Align`] has.
+    const STORED: u32 = Self::LAYERS + (1 << 6);
 
     #[inline(always)]
     pub(super) const fn to_bits(self) -> u32 {
         match self {
             Self::Leaf => Self::LEAF,
-            Self::Layers => Self::LAYERS,
+            Self::Layers(align) => Self::LAYERS + align.raw() as u32,
             Self::Stored(LayoutId(idx)) => Self::STORED + idx,
         }
     }
@@ -63,7 +67,9 @@ impl NodeLayout {
     pub(super) const fn from_bits(bits: u32) -> Self {
         match bits {
             Self::LEAF => Self::Leaf,
-            Self::LAYERS => Self::Layers,
+            layers if layers < Self::STORED => {
+                Self::Layers(Align::from_raw((layers - Self::LAYERS) as u8))
+            }
             stored => Self::Stored(LayoutId(stored - Self::STORED)),
         }
     }
@@ -74,12 +80,12 @@ mod tests {
     use crate::internals::panic_probe;
     use crate::primitives::layout::node_layout::LayoutId;
 
-    /// 20 bits hold 1 048 576 values, of which two are the leaf and the layers.
+    /// 20 bits hold 1 048 576 values, of which one is the leaf and 64 are the layers.
     #[test]
     fn a_layout_id_stops_at_its_ceiling() {
-        assert_eq!(LayoutId::from_idx(1_048_573).idx(), 1_048_573);
-        panic_probe::assert_panics_with("a layer holds at most 1048574 widgets", || {
-            LayoutId::from_idx(1_048_574)
+        assert_eq!(LayoutId::from_idx(1_048_510).idx(), 1_048_510);
+        panic_probe::assert_panics_with("a layer holds at most 1048511 widgets", || {
+            LayoutId::from_idx(1_048_511)
         });
     }
 }

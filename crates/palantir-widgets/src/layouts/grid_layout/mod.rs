@@ -12,13 +12,12 @@ use glam::Vec2;
 use palantir_core::widget::{
     Layout, LayoutWith, LenReq, MeasureCtx, Measured, MeasuredChildren, OwnSize, PlaceCtx,
 };
-use palantir_core::{Align, Axis, Rect, Size, Span};
+use palantir_core::{Align, Axis, HAlign, Rect, Size, Span, VAlign};
 use std::num::NonZeroU16;
 
-/// Each child in its cell of the [tracks](Self::tracks), to which it stretches unless it, or the
-/// widget, aligns it: the [`GridCell`](crate::GridCell) its panel
-/// [records it with](palantir_core::Recording::with_child_data), the first one for a child with
-/// none. A cell past the tracks is held to them, as their lists change at run time: the row and
+/// Each child in its cell of the [tracks](Self::tracks), to which it stretches unless it, or
+/// [`Self::child_align`], aligns it: the [`GridCell`](crate::GridCell) its panel [records it
+/// with](palantir_core::Recording::with_child_data), the first one for a child with none. A cell past the tracks is held to them, as their lists change at run time: the row and
 /// column to the last track, each span to the tracks left.
 ///
 /// **Width in, height out**, as WPF's grid: the columns share the width by what their cells need,
@@ -34,6 +33,8 @@ pub struct GridLayout {
     gap: f32,
     /// Between the rows.
     line_gap: f32,
+    child_align: Align,
+    _pad: [u8; 3],
 }
 
 /// A [`GridLayout`] with how many of the [`Track`]s in its list are rows, which lead it. A type of
@@ -108,6 +109,8 @@ impl GridLayout {
         Self {
             gap: 0.0,
             line_gap: 0.0,
+            child_align: Align::new(HAlign::Auto, VAlign::Auto),
+            _pad: [0; 3],
         }
     }
 
@@ -133,6 +136,17 @@ impl GridLayout {
     pub const fn line_gap(self, gap: f32) -> Self {
         Self {
             line_gap: domain::length(gap),
+            ..self
+        }
+    }
+
+    /// Where a child stands in its cell on an axis its own
+    /// [`align`](palantir_core::Configure::align) leaves `Auto`, which it else stretches over: an
+    /// [`Align`] for both, or an [`HAlign`] or a
+    /// [`VAlign`] for one.
+    pub fn child_align(self, align: impl Into<Align>) -> Self {
+        Self {
+            child_align: align.into(),
             ..self
         }
     }
@@ -438,7 +452,7 @@ impl Layout for TrackedGrid {
         let Some(counts) = axes.counts() else {
             return;
         };
-        children.child_align = children.child_align.or(Align::STRETCH);
+        let child_align = self.grid.child_align.or(Align::STRETCH);
         let GridAxes { cols, rows } = axes;
         let GridWork {
             cols: col_work,
@@ -464,7 +478,7 @@ impl Layout for TrackedGrid {
                     rows.span_size(cell.track_span(Axis::Y), &row_work.sizes),
                 ),
             };
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, child_align));
         }
     }
 }

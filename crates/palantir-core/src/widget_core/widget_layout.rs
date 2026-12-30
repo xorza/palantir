@@ -52,7 +52,7 @@ impl sealed::Store for Leaf {
 impl sealed::Store for Layers {
     #[inline]
     fn store(self, _: &mut Forest) -> NodeLayout {
-        NodeLayout::Layers
+        NodeLayout::Layers(self.child_align)
     }
 }
 

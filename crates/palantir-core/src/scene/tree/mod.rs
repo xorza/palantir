@@ -39,7 +39,6 @@ use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::node::node_cols::NodeCols;
-use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::backdrop_entry::BackdropEntry;
 use crate::scene::tree::extras_idx::ExtrasIdx;
 use crate::scene::tree::iter::{Child, ChildIter, TreeItems};
@@ -69,7 +68,7 @@ pub struct Tree {
     pub records: NodeRecords,
 
     pub bounds_table: Vec<BoundsExtras>,
-    pub panel_table: Vec<PanelExtras>,
+    pub transform_table: Vec<TranslateScale>,
     /// One row per node with chrome or `ClipMode::Rounded`; a rounded clip keeps its row even for
     /// a noop paint so the encoder can read `chrome.radius`.
     pub chrome_table: Vec<ChromeRow>,
@@ -149,7 +148,7 @@ impl Tree {
         let Self {
             records,
             bounds_table,
-            panel_table,
+            transform_table,
             chrome_table,
             focus_ring,
             shapes:
@@ -172,7 +171,7 @@ impl Tree {
         last_inputs.take_from(RecordedCols {
             records,
             bounds_table,
-            panel_table,
+            transform_table,
             chrome_table,
             shape_hashes,
             layout_defs: &mut layouts.defs,
@@ -253,7 +252,7 @@ impl Tree {
             records: &self.records,
             shapes: &self.shapes,
             bounds_table: &self.bounds_table,
-            panel_table: &self.panel_table,
+            transform_table: &self.transform_table,
             chrome_table: &self.chrome_table,
             layout_defs: &self.layouts.defs,
             child_data: &self.child_data.rows,
@@ -267,7 +266,7 @@ impl Tree {
             RollupChange::Values => {
                 let changed = self.last_inputs.changed_nodes(
                     &self.records,
-                    &self.panel_table,
+                    &self.transform_table,
                     &self.chrome_table,
                     &self.shapes.hashes,
                 );
@@ -351,9 +350,9 @@ impl Tree {
             node_extras.bounds = Some(NonMaxU32::from_idx(self.bounds_table.len()));
             self.bounds_table.push(cols.bounds);
         }
-        if !cols.panel.is_default() {
-            node_extras.panel = Some(NonMaxU32::from_idx(self.panel_table.len()));
-            self.panel_table.push(cols.panel);
+        if !cols.transform.is_identity() {
+            node_extras.transform = Some(NonMaxU32::from_idx(self.transform_table.len()));
+            self.transform_table.push(cols.transform);
         }
         if let Some(chrome) = chrome {
             // A border paints inside the arranged rect, so `padding` grows by it here, and the
@@ -440,14 +439,13 @@ impl Tree {
         TreeItems::new(&self.records, &self.shapes.records, node)
     }
 
-    /// This node's raw transform: `None` for non-panel nodes and identity. Use
+    /// This node's raw transform: `None` for the identity. Use
     /// [`Self::anchored_transform`].
     #[inline]
-    fn transform_of(&self, id: NodeId) -> Option<TranslateScale> {
+    pub(crate) fn transform_of(&self, id: NodeId) -> Option<TranslateScale> {
         self.records.extras()[id.idx()]
-            .panel
-            .map(|s| self.panel_table[s.idx()].transform)
-            .filter(|t| !t.is_identity())
+            .transform
+            .map(|s| self.transform_table[s.idx()])
     }
 
     /// This node's transform, anchored so its scale pivots about the panel's own origin instead of
@@ -498,13 +496,6 @@ impl Tree {
             bounds: &self.bounds_table,
             child_data: &self.child_data,
         }
-    }
-
-    #[inline]
-    pub fn panel(&self, id: NodeId) -> &PanelExtras {
-        self.records.extras()[id.idx()]
-            .panel
-            .map_or(&PanelExtras::DEFAULT, |s| &self.panel_table[s.idx()])
     }
 
     pub fn chrome(&self, id: NodeId) -> Option<&ChromeRow> {

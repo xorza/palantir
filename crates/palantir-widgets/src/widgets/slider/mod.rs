@@ -145,13 +145,10 @@ fn record(
     let track_chrome = Chrome::rounded(colors.track, pill);
     let knob_chrome = Chrome::rounded(colors.knob, knob * 0.5);
 
-    widget
-        .configure()
-        .default_size((Sizing::FILL, knob))
-        .default_child_align(VAlign::Center);
+    widget.configure().default_size((Sizing::FILL, knob));
 
     let [filled, remainder] = Sizing::split(fraction);
-    widget.record(ui, None, Stack::row(), |ui| {
+    widget.record(ui, None, Stack::row().child_align(VAlign::Center), |ui| {
         let track = Sizing::fixed(track_h);
         Widget::new()
             .id(id.with("fill"))

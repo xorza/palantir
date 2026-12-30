@@ -218,17 +218,17 @@ impl Demo for Containers {
     fn stage(&self, ui: &mut Ui, _app: &AppState, k: Kit) {
         let size = SizeSpec::new(Sizing::fixed(self.width), Sizing::fixed(self.height));
         let align = self.align;
-        let stack = |panel: Panel| panel.gap(self.gap).justify(self.justify);
+        let stack = |panel: Panel| panel.gap(self.gap).justify(self.justify).child_align(align);
         let wrap = |panel: Panel<WrapStack>| {
             let panel = panel.gap(self.gap).line_gap(self.line_gap);
-            panel.justify(self.justify)
+            panel.justify(self.justify).child_align(align)
         };
         match self.layout {
-            Layout::Row => sheets(ui, k, stack(Panel::hstack()).size(size), align),
-            Layout::Column => sheets(ui, k, stack(Panel::vstack()).size(size), align),
-            Layout::WrappingRow => sheets(ui, k, wrap(Panel::wrap_hstack()).size(size), align),
-            Layout::WrappingColumn => sheets(ui, k, wrap(Panel::wrap_vstack()).size(size), align),
-            Layout::Layers => sheets(ui, k, Panel::zstack().size(size), align),
+            Layout::Row => sheets(ui, k, stack(Panel::hstack()).size(size)),
+            Layout::Column => sheets(ui, k, stack(Panel::vstack()).size(size)),
+            Layout::WrappingRow => sheets(ui, k, wrap(Panel::wrap_hstack()).size(size)),
+            Layout::WrappingColumn => sheets(ui, k, wrap(Panel::wrap_vstack()).size(size)),
+            Layout::Layers => sheets(ui, k, Panel::zstack().child_align(align).size(size)),
             Layout::Canvas => {
                 let canvas = Canvas::new().size(size).padding(16.0).chrome(k.t.card());
                 canvas.show(ui, |ui, canvas| {
@@ -284,8 +284,8 @@ const SHEETS_AT: [(f32, f32); 6] = [
 ];
 
 /// The sheets in `panel`, in order.
-fn sheets<L: WidgetLayout>(ui: &mut Ui, k: Kit, panel: Panel<L>, align: Align) {
-    let panel = panel.padding(16.0).child_align(align).chrome(k.t.card());
+fn sheets<L: WidgetLayout>(ui: &mut Ui, k: Kit, panel: Panel<L>) {
+    let panel = panel.padding(16.0).chrome(k.t.card());
     panel.show(ui, |ui| {
         for idx in 0..SHEETS.len() {
             sheet(ui, k, idx);

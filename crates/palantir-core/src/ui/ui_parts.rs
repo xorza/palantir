@@ -2,6 +2,7 @@
 
 use crate::common::tracy;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::align::Align;
 use crate::primitives::layout::node_layout::NodeLayout;
 use crate::scene::id_recipe::IdRecipe;
 use crate::scene::node::Node;
@@ -60,7 +61,12 @@ impl<A: 'static> UiParts<A> {
         // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
         // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
         let viewport_id = ui.resolve_ident(IdRecipe::Verbatim(WidgetId::VIEWPORT));
-        ui.open_node(viewport_id, &Node::viewport(), NodeLayout::Layers, None);
+        ui.open_node(
+            viewport_id,
+            &Node::viewport(),
+            NodeLayout::Layers(Align::default()),
+            None,
+        );
         {
             tracy::zone!("App::record");
             app.record(Frame(ui));

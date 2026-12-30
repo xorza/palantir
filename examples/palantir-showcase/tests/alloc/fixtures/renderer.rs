@@ -28,8 +28,8 @@ const WARMUP_CYCLES: u32 = 4;
 /// every shape is re-encoded.
 ///
 /// **The nudge makes this an audit of the frontend:** a still tree damages nothing, so encode and
-/// compose would never run. The record side is not free: the panel row folds the transform into
-/// its node hash, so the measure cache misses and layout re-runs. These are whole-frame numbers.
+/// compose would never run. The record side is not free: the transform folds into the
+/// node hash, so the measure cache misses and layout re-runs. These are whole-frame numbers.
 #[track_caller]
 fn frontend_audit(mut scene: impl FnMut(&mut Ui)) {
     let mut frontend = harness::new_compose();

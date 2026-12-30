@@ -4,6 +4,7 @@ use crate::panels::measured_children::MeasuredChildren;
 use crate::panels::placed_children::PlacedChildren;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::measured::Measured;
@@ -18,10 +19,28 @@ use glam::Vec2;
 ///
 /// Core runs it for itself, under a window, a [frame](crate::widget::Widget::split_frame) and an
 /// overlay, so it is no [`Layout`](crate::widget::Layout) and nothing is stored for it.
-#[derive(Clone, Copy, Debug)]
-pub struct Layers;
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use = "a layout does nothing until a widget records by it"]
+pub struct Layers {
+    pub(crate) child_align: Align,
+}
 
 impl Layers {
+    /// With each child in the corner, but for one that aligns itself.
+    pub const fn new() -> Self {
+        Self {
+            child_align: Align::new(HAlign::Auto, VAlign::Auto),
+        }
+    }
+
+    /// Where a child stands on an axis its own [`align`](crate::Configure::align) leaves `Auto`: an
+    /// [`Align`] for both, or an [`HAlign`] or a [`VAlign`] for one.
+    pub fn child_align(self, align: impl Into<Align>) -> Self {
+        Self {
+            child_align: align.into(),
+        }
+    }
+
     pub(crate) fn measure(children: &mut MeasuredChildren<'_>) -> Measured {
         let mut all = Measured::ZERO;
         for idx in 0..children.count() {
@@ -45,13 +64,13 @@ impl Layers {
         size
     }
 
-    pub(crate) fn place(size: Size, children: &mut PlacedChildren<'_>) {
+    pub(crate) fn place(self, size: Size, children: &mut PlacedChildren<'_>) {
         let slot = Rect {
             min: Vec2::ZERO,
             size,
         };
         for idx in 0..children.count() {
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, self.child_align));
         }
     }
 }

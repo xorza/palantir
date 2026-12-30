@@ -46,7 +46,7 @@ impl PaintInput<'_> {
     pub(super) fn record(self, ui: &mut Recorder, widget: Widget) {
         let layout = self.geometry.layout;
         let block = self.block(layout, ui.display());
-        widget.record(ui, Some(&self.chrome), Layers, |ui| {
+        widget.record(ui, Some(&self.chrome), Layers::new(), |ui| {
             block.record(ui, None, Leaf, |ui| {
                 for rect in self.selection_rects {
                     let (at, color) = match self.preedit_underline {

@@ -378,7 +378,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         let track = Chrome::rounded(RgbaF32::TRANSPARENT, chrome.corners);
         let filled_chrome = Chrome::new(fill.color);
         let [filled, rest] = Sizing::split(fill.fraction);
-        outer.record(ui, Some(&field), Layers, |ui| {
+        outer.record(ui, Some(&field), Layers::new(), |ui| {
             Widget::new()
                 .id(id.with("track"))
                 .size(SizeSpec::FILL)

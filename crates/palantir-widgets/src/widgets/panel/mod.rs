@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget, WidgetLayout};
-use palantir_core::{Axis, Chrome, Configure, InnerResponse, Layers, Recording};
+use palantir_core::{Align, Axis, Chrome, Configure, InnerResponse, Layers, Recording};
 
 /// The container widget: a stack, a wrapping stack or layers `L`, chosen by constructor,
 /// with optional chrome ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome`
@@ -54,6 +54,14 @@ impl Panel<Stack> {
     /// it first, so this shares out what a maximum size leaves.
     pub const fn justify(mut self, justify: Justify) -> Self {
         self.layout = self.layout.justify(justify);
+        self
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.layout = self.layout.child_align(align);
         self
     }
 }
@@ -105,13 +113,29 @@ impl Panel<WrapStack> {
         self.layout = self.layout.justify(justify);
         self
     }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.layout = self.layout.child_align(align);
+        self
+    }
 }
 
 impl Panel<Layers> {
     /// Layered children at the parent's inner top-left; the last paints on top.
     #[track_caller]
     pub fn zstack() -> Self {
-        Self::by(Layers)
+        Self::by(Layers::new())
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.layout = self.layout.child_align(align);
+        self
     }
 }
 

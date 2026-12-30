@@ -29,8 +29,8 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
-    Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect, ScrollbarTheme,
-    Sense, Size, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
+    Align, Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect,
+    ScrollbarTheme, Sense, Size, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
 };
 
 /// What a scroll authored that its geometry needs, and nothing measured.
@@ -209,6 +209,7 @@ pub struct Scroll<'a> {
     axes: PanAxes,
     /// Between the children, where it pans one axis.
     gap: f32,
+    child_align: Align,
     style: Option<&'a ScrollbarTheme>,
     zoom: Option<ZoomConfig>,
     chrome: Option<Chrome>,
@@ -245,6 +246,7 @@ impl<'a> Scroll<'a> {
             widget: Widget::new().pans(pans).sense(Sense::SCROLL),
             axes,
             gap: 0.0,
+            child_align: Align::default(),
             style: None,
             zoom: None,
             chrome: None,
@@ -306,6 +308,14 @@ impl<'a> Scroll<'a> {
     #[track_caller]
     pub const fn gap(mut self, gap: f32) -> Self {
         self.gap = domain::length(gap);
+        self
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.child_align = align.into();
         self
     }
 
@@ -495,15 +505,18 @@ impl<'a> Scroll<'a> {
             .margin(geometry.bars.reserve)
             .transform(state.transform(geometry.content_inset(), ui.recorder().display()));
         let chrome = self.chrome.as_ref();
-        let inner_value = self.widget.record(ui, None, Layers, |ui| {
+        let inner_value = self.widget.record(ui, None, Layers::new(), |ui| {
             let along = match self.axes {
                 PanAxes::Horizontal => Some(Stack::row()),
                 PanAxes::Vertical => Some(Stack::col()),
                 PanAxes::Both => None,
             };
-            let inner_value = match along {
-                Some(stack) => view.record(ui, chrome, stack.gap(self.gap), body),
-                None => view.record(ui, chrome, Layers, body),
+            let inner_value = if let Some(stack) = along {
+                let stack = stack.gap(self.gap).child_align(self.child_align);
+                view.record(ui, chrome, stack, body)
+            } else {
+                let layers = Layers::new().child_align(self.child_align);
+                view.record(ui, chrome, layers, body)
             };
             if let Some(bars) = &bars {
                 bars.record(ui.recorder(), scroll_id, geometry.bars_at(&state));

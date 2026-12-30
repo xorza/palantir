@@ -494,3 +494,87 @@ fn a_container_spaces_the_children_it_is_given() {
         }
     }
 }
+
+/// Every widget that lays out its caller's children stands one that aligns itself nowhere by its
+/// `child_align`, at the start unless set: 20 px beside or over 40, so centered it starts 10 past
+/// the start of the larger one and at the far edge 20.
+#[test]
+fn a_container_aligns_the_children_it_is_given() {
+    const PAIR: [(&str, f32); 2] = [("large", 40.0), ("small", 20.0)];
+    fn pair(ui: &mut Ui) {
+        for (id, size) in PAIR {
+            Block::new().id(WidgetId::from_hash(id)).size(size).show(ui);
+        }
+    }
+    type Show = fn(&mut Ui, Align);
+    let containers: [(&str, Vec2, Show); 11] = [
+        ("hstack", Vec2::Y, |ui, align| {
+            Panel::hstack().auto_id().child_align(align).show(ui, pair);
+        }),
+        ("vstack", Vec2::X, |ui, align| {
+            Panel::vstack().auto_id().child_align(align).show(ui, pair);
+        }),
+        ("wrap_hstack", Vec2::Y, |ui, align| {
+            let wraps = Panel::wrap_hstack().auto_id();
+            wraps.child_align(align).show(ui, pair);
+        }),
+        ("zstack", Vec2::ONE, |ui, align| {
+            Panel::zstack().auto_id().child_align(align).show(ui, pair);
+        }),
+        ("grid", Vec2::Y, |ui, align| {
+            let grid = Grid::new().rows(&[Track::HUG]).cols(&[Track::HUG; 2]);
+            grid.child_align(align).show(ui, |ui, grid| {
+                for (col, (id, size)) in (0..).zip(PAIR) {
+                    grid.cell(ui, (0, col), |ui| {
+                        Block::new().id(WidgetId::from_hash(id)).size(size).show(ui)
+                    });
+                }
+            });
+        }),
+        ("horizontal scroll", Vec2::Y, |ui, align| {
+            let scroll = Scroll::horizontal().auto_id();
+            scroll.child_align(align).show(ui, pair);
+        }),
+        ("vertical scroll", Vec2::X, |ui, align| {
+            let scroll = Scroll::vertical().auto_id();
+            scroll.child_align(align).show(ui, pair);
+        }),
+        ("scroll of both axes", Vec2::ONE, |ui, align| {
+            let scroll = Scroll::both().auto_id().size(40.0);
+            scroll.child_align(align).show(ui, pair);
+        }),
+        ("popup", Vec2::X, |ui, align| {
+            let popup = Popup::new().anchor(Anchor::at_point(Vec2::splat(10.0)));
+            popup.child_align(align).show(ui, pair);
+        }),
+        ("popup trigger", Vec2::X, |ui, align| {
+            let trigger = Button::new().id(WidgetId::from_hash("trigger")).show(ui);
+            PopupTrigger::on(&trigger).child_align(align).show(ui, pair);
+        }),
+        ("modal", Vec2::X, |ui, align| {
+            Modal::new()
+                .size(SizeSpec::HUG)
+                .child_align(align)
+                .show(ui, pair);
+        }),
+    ];
+    for (container, across, show) in containers {
+        for (align, want) in [
+            (Align::default(), 0.0),
+            (Align::CENTER, 10.0),
+            (Align::BOTTOM_RIGHT, 20.0),
+        ] {
+            let mut h = Harness::mono(UVec2::new(200, 200));
+            h.frame(|ui| show(ui, align));
+            h.command(|commands| PopupTrigger::open(commands, WidgetId::from_hash("trigger")));
+            h.frame(|ui| show(ui, align));
+            let [large, small] =
+                PAIR.map(|(id, _)| h.rect(WidgetId::from_hash(id)).expect(container));
+            assert_eq!(
+                (small.min - large.min) * across,
+                across * want,
+                "{container}, {align:?}"
+            );
+        }
+    }
+}

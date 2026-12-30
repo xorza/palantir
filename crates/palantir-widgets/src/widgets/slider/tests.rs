@@ -9,8 +9,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
-    Align, Configure, PointerButton, Size, Sizing, SystemScale, TranslateScale, VAlign, Visibility,
-    WidgetId,
+    Configure, PointerButton, Size, Sizing, SystemScale, TranslateScale, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -58,25 +57,17 @@ fn explicit_size_overrides_fill_default() {
         }
     );
 
-    // The knob centers on the cross axis by default, and a caller's `child_align` wins:
-    // a 40-tall slider centers the 18 px knob at `(40 - 18) / 2 = 11`.
+    // The knob centers on the cross axis: in 40 px the 18 px of it start at `(40 - 18) / 2 = 11`.
     let id = WidgetId::from_hash("slider-align");
     let mut h = Harness::mono(UVec2::new(200, 100));
-    for (align, y) in [(None, 11.0), (Some(Align::from(VAlign::Top)), 0.0)] {
-        h.frame(|ui| {
-            let mut slider = Slider::new(v, 0.0..=1.0).id(id).size((200.0, 40.0));
-            if let Some(align) = align {
-                slider = slider.child_align(align);
-            }
-            slider.show(ui);
-        });
-        let knob = h.layout_rect(id.with("knob"));
-        assert_eq!(
-            knob.unwrap().min.y - h.layout_rect(id).unwrap().min.y,
-            y,
-            "{align:?}"
-        );
-    }
+    h.frame(|ui| {
+        Slider::new(v, 0.0..=1.0)
+            .id(id)
+            .size((200.0, 40.0))
+            .show(ui);
+    });
+    let knob = h.layout_rect(id.with("knob"));
+    assert_eq!(knob.unwrap().min.y - h.layout_rect(id).unwrap().min.y, 11.0);
 }
 
 /// An endpoint collapses one track segment to zero extent, and a NaN value lays out as the low end.

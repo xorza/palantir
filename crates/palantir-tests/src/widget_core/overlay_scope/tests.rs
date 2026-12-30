@@ -23,7 +23,7 @@ fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
     let opened = scope.is_opening();
     scope
         .record(ui, |ui| {
-            root.record(ui, None, Layers, |ui| {
+            root.record(ui, None, Layers::new(), |ui| {
                 let button = Button::new().id(WidgetId::from_hash("close")).size(20.0);
                 button.show(ui).closes_overlay(ui);
             });
@@ -169,7 +169,7 @@ fn a_root_that_is_the_barrier_covers_the_page_and_closes_what_stood_over_it() {
                     barrier,
                 };
                 OverlayScope::claim(ui, spec, &mut root)
-                    .record(ui, |ui| root.record(ui, None, Layers, |_| {}));
+                    .record(ui, |ui| root.record(ui, None, Layers::new(), |_| {}));
             }
         };
         let mut h = Harness::acting(UVec2::new(200, 100));
@@ -199,7 +199,7 @@ fn an_overlay_at_a_point_stays_where_it_landed() {
             barrier: Barrier::None,
         };
         OverlayScope::claim(ui, spec, &mut root)
-            .record(ui, |ui| root.record(ui, None, Layers, |_| {}));
+            .record(ui, |ui| root.record(ui, None, Layers::new(), |_| {}));
     };
     let point = |x: f32| Anchor::at_point(Vec2::new(x, 20.0));
     let rect = Anchor::below(Rect::new(190.0, 20.0, 0.0, 0.0));

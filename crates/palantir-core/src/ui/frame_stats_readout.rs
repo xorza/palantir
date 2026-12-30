@@ -69,12 +69,18 @@ pub(crate) fn record(ui: &mut Recorder) {
         ..Node::new()
     };
     ui.layer(Layer::Debug).show(|ui| {
-        record_node(ui, &row, NodeLayout::Layers, None, |ui| {
-            record_node(ui, &chip, NodeLayout::Layers, Some(&chrome), |ui| {
-                record_node(ui, &Node::new(), NodeLayout::Leaf, None, |ui| {
-                    ui.add_shape(Shape::text(label, style.font()), style.color);
-                });
-            });
+        record_node(ui, &row, NodeLayout::Layers(Align::default()), None, |ui| {
+            record_node(
+                ui,
+                &chip,
+                NodeLayout::Layers(Align::default()),
+                Some(&chrome),
+                |ui| {
+                    record_node(ui, &Node::new(), NodeLayout::Leaf, None, |ui| {
+                        ui.add_shape(Shape::text(label, style.font()), style.color);
+                    });
+                },
+            );
         });
     });
 }

@@ -5,6 +5,7 @@ use crate::panels::measure_ctx::MeasureCtx;
 use crate::panels::place_ctx::PlaceCtx;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::measured::Measured;
 use bytemuck::NoUninit;
@@ -78,7 +79,7 @@ impl Layout for Waterfall {
             let height = children.measured(idx).size.h;
             let (at, y) = self.take(ends, height);
             let slot = Rect::new(at as f32 * (column + self.gap), y, column, height);
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, Align::default()));
         }
     }
 }

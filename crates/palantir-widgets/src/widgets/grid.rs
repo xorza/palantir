@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{Chrome, Configure, InnerResponse, Recording};
+use palantir_core::{Align, Chrome, Configure, InnerResponse, Recording};
 
 /// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing
 /// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children in the cells their
@@ -96,6 +96,14 @@ impl<'a> Grid<'a> {
     #[track_caller]
     pub const fn line_gap(mut self, gap: f32) -> Self {
         self.layout = self.layout.line_gap(gap);
+        self
+    }
+
+    /// Where a child stands in its cell on an axis its own
+    /// [`align`](palantir_core::Configure::align) leaves `Auto`, which it else stretches over: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.layout = self.layout.child_align(align);
         self
     }
 

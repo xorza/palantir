@@ -498,7 +498,6 @@ impl Stepper {
             },
         }
         .padding(RING_ROOM)
-        .child_align(VAlign::Center)
         .focusable(true)
         .input_scope(KeyFilter::CARET)
     }
@@ -548,7 +547,7 @@ impl Stepper {
 
         // No fill of its own: the corners serve the framework's focus ring.
         let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS + RING_ROOM);
-        let row = Stack::row().gap(M.space.sm);
+        let row = Stack::row().child_align(VAlign::Center).gap(M.space.sm);
         self.widget.record(ui, Some(&chrome), row, |ui| {
             button(ui, "minus", Glyph::Minus, -keys.step);
             Text::new(label)
@@ -686,7 +685,7 @@ impl Layout for Waterfall {
             let (column, top) = self.next(ends, height);
             let left = column as f32 * (width + self.gap);
             let slot = Rect::new(left, top, width, height);
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, Align::default()));
         }
     }
 }

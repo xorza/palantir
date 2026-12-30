@@ -1,3 +1,4 @@
+use crate::common::content_hash::ContentHash;
 use crate::internals::panic_probe;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::{self, TranslateScale};
@@ -145,4 +146,23 @@ fn composition_rect_application_and_inverses_agree_exactly() {
     assert_eq!(physical.translation(), Vec2::new(25.5, 40.5));
     assert_eq!(physical.scale(), 8.0);
     assert_eq!(physical.apply_point(point * 1.5), Vec2::new(49.5, 76.5));
+}
+
+/// A move and a scale each hash as their own, and apart from the default a row under no transform
+/// takes, a scale 4e-5 off another among them.
+#[test]
+fn each_transform_paints_by_a_hash_of_its_own() {
+    let transforms = [
+        TranslateScale::from_translation(Vec2::new(5.0, 0.0)),
+        TranslateScale::from_translation(Vec2::new(0.0, 5.0)),
+        TranslateScale::new(Vec2::ZERO, 1.5),
+        TranslateScale::new(Vec2::ZERO, 1.00004),
+        TranslateScale::new(Vec2::ZERO, 1.00008),
+    ];
+    let mut hashes = vec![ContentHash::default()];
+    for transform in transforms {
+        let hash = transform.paint_hash();
+        assert!(!hashes.contains(&hash), "{transform:?}");
+        hashes.push(hash);
+    }
 }

@@ -240,7 +240,11 @@ fn a_viewport_fits_its_content_where_it_hugs() {
         let mut framed = viewport();
         let _ = framed.split_frame(WidgetId::from_hash("frame"));
         for widget in [whole, body, framed] {
-            let axes = widget.node.layout_core(NodeLayout::Layers).meta.pans();
+            let axes = widget
+                .node
+                .layout_core(NodeLayout::Layers(Align::default()))
+                .meta
+                .pans();
             assert!(axes.pans(Axis::X) && axes.pans(Axis::Y), "a viewport");
             assert_eq!([Axis::X, Axis::Y].map(|axis| axes.contributes(axis)), fits);
         }

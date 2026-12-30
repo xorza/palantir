@@ -16,10 +16,6 @@ pub struct PlacedChildren<'a> {
     /// One for each child.
     pub(crate) child_rows: &'a mut [PlacedRow],
     pub(crate) tables: SettingsTables<'a>,
-    /// How [`Self::fit`] aligns a child that aligns itself nowhere: the widget's
-    /// [`child_align`](crate::Configure::child_align). A layout with a way of its own sets it on
-    /// the axes left `Auto`, as a grid stretches its cells.
-    pub child_align: Align,
     /// The axes on which nothing gives way.
     pub(crate) rigid: BVec2,
 }
@@ -78,17 +74,17 @@ impl PlacedChildren<'_> {
 
     /// Where child `idx` stands in `slot`, as palantir's own panels put one: a
     /// [`Sizing::FILL`](crate::Sizing::FILL) or stretched axis takes the slot and any other what it
-    /// measured to, within the bounds of the child, aligned by its `align` and then by
-    /// [`Self::child_align`]. In a slot too small the child gives way, not below its floor, and
-    /// overflows at the far edge; a scroll that is not [`Sizing::fixed`](crate::Sizing::fixed) gives
-    /// way to any slot, as it clips.
+    /// measured to, within the bounds of the child, aligned by its `align` and, on an axis that
+    /// leaves `Auto`, by `child_align`, the layout's own. In a slot too small the child gives way,
+    /// not below its floor, and overflows at the far edge; a scroll that is not
+    /// [`Sizing::fixed`](crate::Sizing::fixed) gives way to any slot, as it clips.
     ///
     /// # Panics
     ///
     /// Panics unless `idx` is below [`Self::count`].
     #[inline]
     #[track_caller]
-    pub fn fit(&self, idx: usize, slot: Rect) -> Rect {
+    pub fn fit(&self, idx: usize, slot: Rect, child_align: Align) -> Rect {
         let ChildSettings { core, bounds } = self.settings(idx);
         PlacedChild {
             layout: core,
@@ -96,7 +92,7 @@ impl PlacedChildren<'_> {
             measured: self.measured(idx),
             rigid: self.rigid,
         }
-        .arrange_rect(self.child_align, slot)
+        .arrange_rect(child_align, slot)
     }
 
     /// Puts child `idx` at `rect`: its box, margin included, from the widget's corner inside the

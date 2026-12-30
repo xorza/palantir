@@ -253,7 +253,7 @@ fn a_child_longer_than_the_offer_sets_the_length_lines_break_at() {
     ] {
         rig.run(SURFACE, |rec| {
             let frame = Widget::new().size((60.0, 20.0));
-            rec.node("frame", frame, Layers, |rec| {
+            rec.node("frame", frame, Layers::new(), |rec| {
                 rec.node("w", wrap, WrapStack::col(), |rec| {
                     cell(rec, "a", Size::new(10.0, 14.0));
                     cell(rec, "b", Size::new(10.0, 10.0));
@@ -340,7 +340,7 @@ fn a_wrap_holds_while_its_one_line_fits() {
             for along in [from, to] {
                 rig.run(SURFACE, |rec| {
                     let room = axis.compose_size(along, 100.0);
-                    rec.node("room", Widget::new().size(room), Layers, |rec| {
+                    rec.node("room", Widget::new().size(room), Layers::new(), |rec| {
                         let wrap = Widget::new().size(SizeSpec::FILL);
                         rec.node("wrap", wrap, WrapStack::along(axis).gap(10.0), |rec| {
                             for (idx, &extent) in extents.iter().enumerate() {

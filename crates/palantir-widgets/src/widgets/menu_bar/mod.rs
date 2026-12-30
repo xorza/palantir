@@ -17,7 +17,7 @@ use palantir_core::widget::{
 use palantir_core::{
     Axis, Configure, InnerResponse, Key, MenuBarTheme, MenuTheme, OpenEdit, OverlayClose,
     PointerButton, PointerEvent, PointerWake, Recording, Response, Sense, Shape, Shortcut,
-    SizeSpec, TextInput, Theme, UiCommands, WidgetId, Window,
+    SizeSpec, TextInput, Theme, UiCommands, VAlign, WidgetId, Window,
 };
 
 /// A row of menu titles, each opening its [`MenuItem`](crate::MenuItem) rows below it, one menu
@@ -277,26 +277,25 @@ impl<'a> MenuBar<'a> {
         let style = self.style.unwrap_or(&theme.menu_bar);
         self.widget = self.widget.default_size(SizeSpec::FILL_W);
         self.widget.configure().default_padding(style.bar_padding);
-        let inner = self
-            .widget
-            .record(ui, Some(&style.bar), Stack::row().gap(style.gap), |ui| {
-                for (key, landing) in [
-                    (Key::ArrowDown, MenuLanding::First),
-                    (Key::ArrowUp, MenuLanding::Last),
-                ] {
-                    let struck = On::Shortcut(Shortcut::key(key), OpenEdit::Keep);
-                    let opens = BarPart::Bar(landing);
-                    response.handle(ui.recorder(), struck, opens, BarPart::update);
-                }
-                body(&mut MenuBarMenus {
-                    ui,
-                    bar: response,
-                    theme: &theme,
-                    style,
-                    menu_style: self.menu_style,
-                    titles: &mut titles,
-                })
-            });
+        let row = Stack::row().gap(style.gap).child_align(VAlign::Center);
+        let inner = self.widget.record(ui, Some(&style.bar), row, |ui| {
+            for (key, landing) in [
+                (Key::ArrowDown, MenuLanding::First),
+                (Key::ArrowUp, MenuLanding::Last),
+            ] {
+                let struck = On::Shortcut(Shortcut::key(key), OpenEdit::Keep);
+                let opens = BarPart::Bar(landing);
+                response.handle(ui.recorder(), struck, opens, BarPart::update);
+            }
+            body(&mut MenuBarMenus {
+                ui,
+                bar: response,
+                theme: &theme,
+                style,
+                menu_style: self.menu_style,
+                titles: &mut titles,
+            })
+        });
         ui.with_state::<MenuBarRow, _>(bar, |_, row| {
             // A menu whose title this frame did not record closes.
             row.open = row.open.filter(|open| titles.contains(&open.title));

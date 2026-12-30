@@ -137,7 +137,7 @@ fn a_share_reaches_through_a_zstack_the_stacks_and_a_grid() {
                 let body = |rec: &mut NodeRecorder<'_>| scroll(rec, "scroll", Sizing::HUG);
                 match stack {
                     Some(stack) => rec.node("between", Widget::new(), stack, body),
-                    None => rec.node("between", Widget::new(), Layers, body),
+                    None => rec.node("between", Widget::new(), Layers::new(), body),
                 }
             });
         });
@@ -217,7 +217,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
                     });
                 };
                 if axes.y {
-                    rec.node("scroll", viewport, Layers, body);
+                    rec.node("scroll", viewport, Layers::new(), body);
                 } else {
                     rec.node("scroll", viewport, Stack::row(), body);
                 }

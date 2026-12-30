@@ -61,7 +61,7 @@ impl PackedLayoutMeta {
     #[inline(always)]
     pub(super) const fn without_id(self) -> u32 {
         let id = match self.layout() {
-            NodeLayout::Leaf | NodeLayout::Layers => 0,
+            NodeLayout::Leaf | NodeLayout::Layers(_) => 0,
             NodeLayout::Stored(id) => id.idx() as u32,
         };
         self.0 - id
@@ -115,7 +115,13 @@ mod tests {
     fn every_field_round_trips_beside_the_others() {
         let first = NodeLayout::Stored(LayoutId::from_idx(0));
         let last = NodeLayout::Stored(LayoutId::from_idx(LayoutId::COUNT_MAX - 1));
-        let layouts = [NodeLayout::Leaf, NodeLayout::Layers, first, last];
+        let layouts = [
+            NodeLayout::Leaf,
+            NodeLayout::Layers(Align::default()),
+            NodeLayout::Layers(Align::STRETCH),
+            first,
+            last,
+        ];
         let fitted = ScrollAxes::BOTH.fit_content(SizeSpec::new(Sizing::HUG, Sizing::FILL));
         let pans = [
             ScrollAxes::NONE,
@@ -160,6 +166,6 @@ mod tests {
         let count = without_ids.len();
         without_ids.sort_unstable();
         without_ids.dedup();
-        assert_eq!((count, without_ids.len()), (36, 36));
+        assert_eq!((count, without_ids.len()), (48, 48));
     }
 }

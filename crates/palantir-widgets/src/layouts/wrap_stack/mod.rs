@@ -7,8 +7,8 @@ use crate::layouts::justify::Justify;
 use crate::layouts::justify_offsets::{JustifyOffsets, JustifyRow};
 use crate::layouts::{content, gaps};
 use bytemuck::NoUninit;
-use palantir_core::Axis;
 use palantir_core::widget::{Layout, LenReq, MeasureCtx, Measured, OwnSize, PlaceCtx, Room};
+use palantir_core::{Align, Axis, HAlign, VAlign};
 use std::ops::Range;
 
 /// The children in lines along one axis, a new one where the next child would not fit, each line as
@@ -24,7 +24,8 @@ pub struct WrapStack {
     line_gap: f32,
     axis: Axis,
     justify: Justify,
-    _pad: [u8; 2],
+    child_align: Align,
+    _pad: u8,
 }
 
 impl WrapStack {
@@ -45,7 +46,8 @@ impl WrapStack {
             line_gap: 0.0,
             axis,
             justify: Justify::Start,
-            _pad: [0; 2],
+            child_align: Align::new(HAlign::Auto, VAlign::Auto),
+            _pad: 0,
         }
     }
 
@@ -78,6 +80,16 @@ impl WrapStack {
     /// Where the room goes that the children of a line leave.
     pub const fn justify(self, justify: Justify) -> Self {
         Self { justify, ..self }
+    }
+
+    /// Where a child stands in its line on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`] or a
+    /// [`VAlign`] for one.
+    pub fn child_align(self, align: impl Into<Align>) -> Self {
+        Self {
+            child_align: align.into(),
+            ..self
+        }
     }
 
     /// How long the box may grow to hold a child longer than its room: under every length for one
@@ -191,7 +203,7 @@ impl Layout for WrapStack {
                     AxisExtent::new(at, extent),
                     AxisExtent::new(cross, line.cross),
                 );
-                children.place(idx, children.fit(idx, slot));
+                children.place(idx, children.fit(idx, slot, self.child_align));
                 at += extent + gap;
             }
             cross += line.cross + self.line_gap;

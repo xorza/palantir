@@ -15,7 +15,7 @@ use palantir_core::widget::{
     Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Recorder, Widget,
 };
 use palantir_core::{
-    Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, OverlayClose, PopupTheme,
+    Align, Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, OverlayClose, PopupTheme,
     Recording, Rect, Response, Sense, WidgetId,
 };
 
@@ -65,6 +65,7 @@ pub struct Popup<'a> {
     arrow_entry: bool,
     widget: Widget,
     gap: f32,
+    child_align: Align,
     /// The panel of the theme slot of the widget over this popup, in place of [`Theme::popup`]'s.
     ///
     /// [`Theme::popup`]: palantir_core::Theme::popup
@@ -86,6 +87,7 @@ impl<'a> Popup<'a> {
             arrow_entry: false,
             widget: Widget::new().sense(Sense::CLICK),
             gap: 0.0,
+            child_align: Align::default(),
             panel: None,
             chrome: None,
             style: None,
@@ -107,6 +109,14 @@ impl<'a> Popup<'a> {
     #[track_caller]
     pub const fn gap(mut self, gap: f32) -> Self {
         self.gap = domain::length(gap);
+        self
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.child_align = align.into();
         self
     }
 
@@ -208,6 +218,7 @@ impl<'a> Popup<'a> {
             arrow_entry,
             mut widget,
             gap,
+            child_align,
             panel,
             chrome,
             style,
@@ -249,7 +260,7 @@ impl<'a> Popup<'a> {
             .default_padding(slot.padding);
         let opened = scope.is_opening();
         let shown = scope.record(ui, |ui| {
-            let layout = Stack::col().gap(gap);
+            let layout = Stack::col().gap(gap).child_align(child_align);
             widget.record_material(ui, Some(panel.chrome), panel.material, layout, body)
         });
         if let Some(landing) = landing {

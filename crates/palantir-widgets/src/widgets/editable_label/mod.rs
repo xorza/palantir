@@ -10,7 +10,7 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter, Layers,
     OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, Sizing, TextEditTheme,
@@ -241,18 +241,16 @@ impl<'a> EditableLabel<'a> {
         );
         let size = self.extent();
         let label = Self::single_line(ui, self.text);
-        self.widget
-            .size(size)
-            .padding(padding)
-            .default_child_align(self.text_align)
-            .record(ui, Some(&slot.looks.normal.chrome), Layers, |ui| {
-                Text::new(label)
-                    .id(id.with("label"))
-                    .style(&text)
-                    .text_wrap(TextWrap::Ellipsis)
-                    .min_size((0.0, text.block_height(1)))
-                    .show(ui);
-            });
+        let layers = Layers::new().child_align(self.text_align);
+        let shown = self.widget.size(size).padding(padding);
+        shown.record(ui, Some(&slot.looks.normal.chrome), layers, |ui| {
+            Text::new(label)
+                .id(id.with("label"))
+                .style(&text)
+                .text_wrap(TextWrap::Ellipsis)
+                .min_size((0.0, text.block_height(1)))
+                .show(ui);
+        });
         response.making()
     }
 

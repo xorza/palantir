@@ -16,6 +16,12 @@
 //!   [`Widget`](crate::widget::Widget) takes a type parameter, or its record waits for a `Ui` it
 //!   does not have; a record call or a widget type for each shape of layout, three ways to one
 //!   result.
+//! - **The alignment of the children is a field of the layout that reads it**, as Compose's
+//!   [`Box`](https://developer.android.com/develop/ui/compose/layouts/basics) takes a
+//!   `contentAlignment` and its `Row` a `verticalAlignment`, and SwiftUI's
+//!   [`HStack`](https://developer.apple.com/documentation/swiftui/hstack) an `alignment`; a child's
+//!   own `align` goes before it. Refused: a setting of every widget, as CSS's `align-items`, which
+//!   a leaf and a canvas take and ignore.
 //! - **A leaf is said, not found out.** [`Leaf`](crate::widget::Leaf) sizes a widget by what it
 //!   draws, and a container does not, so one from which every child is gone would else change its
 //!   size rule.

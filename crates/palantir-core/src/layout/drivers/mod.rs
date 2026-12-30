@@ -115,6 +115,7 @@ mod tests {
     use crate::panels::layout::test_internals::Nowhere;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::layout::align::Align;
     use crate::primitives::layout::node_layout::NodeLayout;
     use crate::scene::tree::Tree;
     use crate::scene::tree::node_id::NodeId;
@@ -136,7 +137,7 @@ mod tests {
         plane.scroll_content = vec![Size::ZERO, content];
         for (layout, want) in [
             (NodeLayout::Leaf, None),
-            (NodeLayout::Layers, None),
+            (NodeLayout::Layers(Align::default()), None),
             (NodeLayout::Stored(alone), None),
             (NodeLayout::Stored(beside), Some(content)),
         ] {

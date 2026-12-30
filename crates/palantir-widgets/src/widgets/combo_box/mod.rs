@@ -16,7 +16,7 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
 use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
+    Activation, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
     ButtonTheme, ComboBoxTheme, Configure, Key, KeyFilter, LineCap, LineJoin, MenuTheme,
@@ -144,8 +144,8 @@ where
         let look = self.widget.wear(ui, plan);
 
         let geometry = self.style.unwrap_or(&theme.combo_box);
-        self.widget.configure().default_child_align(VAlign::Center);
         let row = Stack::row()
+            .child_align(VAlign::Center)
             .gap(geometry.gap)
             .justify(Justify::SpaceBetween);
 

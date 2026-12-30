@@ -5,8 +5,8 @@ use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{
-    Chrome, Configure, InnerResponse, OverlayClose, PopupTheme, Recording, Response, UiCommands,
-    WidgetId, Window,
+    Align, Chrome, Configure, InnerResponse, OverlayClose, PopupTheme, Recording, Response,
+    UiCommands, WidgetId, Window,
 };
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
@@ -64,6 +64,14 @@ impl<'a> PopupTrigger<'a> {
     #[track_caller]
     pub const fn gap(mut self, gap: f32) -> Self {
         self.popup = self.popup.gap(gap);
+        self
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.popup = self.popup.child_align(align);
         self
     }
 

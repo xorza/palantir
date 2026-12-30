@@ -189,7 +189,7 @@ fn a_grid_and_a_placed_widget_lay_out_behind_a_split_frame() {
             .record(ui, None, Stack::col(), |ui| {
                 let mut grid = Widget::new().auto_id().padding(5.0).margin(3.0);
                 let frame = grid.configure().split_frame(WidgetId::from_hash("grid"));
-                frame.record(ui, None, Layers, |ui| {
+                frame.record(ui, None, Layers::new(), |ui| {
                     let cols = [Track::fixed(50.0), Track::HUG];
                     let layout = GridLayout::new().tracks(&[Track::HUG], &cols);
                     grid.record(ui, None, layout, |ui| {
@@ -203,7 +203,7 @@ fn a_grid_and_a_placed_widget_lay_out_behind_a_split_frame() {
                 let frame = placed
                     .configure()
                     .split_frame(WidgetId::from_hash("placed"));
-                frame.record(ui, None, Layers, |ui| {
+                frame.record(ui, None, Layers::new(), |ui| {
                     placed.record(ui, None, Lead(0.5), |ui| {
                         block(half).record(ui, None, Leaf, |_| {});
                     });

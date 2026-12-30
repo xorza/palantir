@@ -9,11 +9,11 @@ use crate::layouts::justify::Justify;
 use crate::layouts::justify_offsets::{JustifyOffsets, JustifyRow};
 use crate::layouts::{axis_share, content, gaps};
 use bytemuck::NoUninit;
-use palantir_core::Axis;
 use palantir_core::widget::{
     Layout, LayoutChild, LenReq, MeasureCtx, Measured, MeasuredChildren, PlaceCtx, PlacedChildren,
     Room,
 };
+use palantir_core::{Align, Axis, HAlign, VAlign};
 
 /// The children in a row along one axis, which they share as grid tracks do: the floors of the
 /// `Fill` children are set aside, the others give way from what they want toward their floors, and
@@ -29,7 +29,8 @@ pub struct Stack {
     gap: f32,
     axis: Axis,
     justify: Justify,
-    _pad: [u8; 2],
+    child_align: Align,
+    _pad: u8,
 }
 
 /// The children of a stack as they share its axis, each by its index, in record order.
@@ -63,7 +64,8 @@ impl Stack {
             gap: 0.0,
             axis,
             justify: Justify::Start,
-            _pad: [0; 2],
+            child_align: Align::new(HAlign::Auto, VAlign::Auto),
+            _pad: 0,
         }
     }
 
@@ -84,6 +86,16 @@ impl Stack {
     /// it first, so this shares out what a maximum size leaves.
     pub const fn justify(self, justify: Justify) -> Self {
         Self { justify, ..self }
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`] or a
+    /// [`VAlign`] for one.
+    pub fn child_align(self, align: impl Into<Align>) -> Self {
+        Self {
+            child_align: align.into(),
+            ..self
+        }
     }
 }
 
@@ -219,7 +231,7 @@ impl Layout for Stack {
                 None => axis.main(children.measured(idx).size),
             };
             let slot = axis::compose_rect(axis, AxisExtent::new(at, extent), cross);
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, self.child_align));
             at += extent + gap;
         }
     }

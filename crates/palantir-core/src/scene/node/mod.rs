@@ -5,7 +5,6 @@
 pub(crate) mod inherited;
 pub(crate) mod node_cols;
 pub(crate) mod node_flags;
-pub(crate) mod panel_extras;
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -24,7 +23,6 @@ use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
 use crate::scene::node::node_cols::NodeCols;
 use crate::scene::node::node_flags::NodeFlags;
-use crate::scene::node::panel_extras::PanelExtras;
 
 /// Per-node config: layout, interaction and paint flags. Every [`Widget`] owns one; identity is
 /// the widget's, never the node's.
@@ -45,7 +43,6 @@ pub struct Node {
     /// The axes the node pans its inside along, as a viewport.
     pub pans: ScrollAxes,
     pub align: Align,
-    pub child_align: Align,
 
     pub flags: NodeFlags,
 
@@ -183,12 +180,6 @@ impl Node {
         self.align = self.align.or(value);
     }
 
-    /// Fills each axis of `child_align` the caller left `Auto`, leaving the other alone.
-    #[inline]
-    pub(crate) const fn fill_child_align(&mut self, value: Align) {
-        self.child_align = self.child_align.or(value);
-    }
-
     /// The synthetic root of `Layer::Main`, which fills the surface on both axes.
     pub(crate) fn viewport() -> Self {
         Self {
@@ -208,7 +199,6 @@ impl Node {
             clip: None,
             pans: ScrollAxes::NONE,
             align: Align::new(HAlign::Auto, VAlign::Auto),
-            child_align: Align::new(HAlign::Auto, VAlign::Auto),
             flags: NodeFlags::default(),
             visibility: Visibility::Visible,
             transform: TranslateScale::IDENTITY,
@@ -256,7 +246,6 @@ impl Node {
             clip,
             pans,
             align,
-            child_align,
             // Kept by the node split (`kept_as`).
             flags: _,
             tab_idx: _,
@@ -296,7 +285,6 @@ impl Node {
                 padding,
                 clip,
                 pans,
-                child_align,
                 transform,
                 ..Self::new()
             },
@@ -331,10 +319,7 @@ impl Node {
                 max_size: self.max_size.unwrap_or(Size::INF),
                 tab_idx: self.tab_idx,
             },
-            panel: PanelExtras {
-                child_align: self.child_align,
-                transform: self.transform,
-            },
+            transform: self.transform,
         }
     }
 }

@@ -43,7 +43,7 @@ fn fill_positioners_pass_finite_avail_so_nested_grid_constrains() {
             if label == "canvas" {
                 rec.node("positioner", outer, CanvasLayout, grid);
             } else {
-                rec.node("positioner", outer, Layers, grid);
+                rec.node("positioner", outer, Layers::new(), grid);
             }
         });
         assert_eq!(
@@ -61,7 +61,7 @@ fn hug_zstack_does_not_recursively_size_to_fill_child() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
         rec.node("row", Widget::new(), Stack::row(), |rec| {
-            rec.node("hug-z", Widget::new(), Layers, |rec| {
+            rec.node("hug-z", Widget::new(), Layers::new(), |rec| {
                 rec.leaf("fill-child", Widget::new().size(SizeSpec::FILL));
                 rec.leaf("fixed-child", Widget::new().size((60.0, 40.0)));
             });
@@ -155,7 +155,7 @@ fn hug_zstack_with_nested_grid_wrap_does_not_collapse() {
         let col = Widget::new().size((400.0, Sizing::HUG));
         rec.node("column", col, Stack::col(), |rec| {
             let hug_z = Widget::new().size(SizeSpec::FILL_W);
-            rec.node("hug-z", hug_z, Layers, |rec| {
+            rec.node("hug-z", hug_z, Layers::new(), |rec| {
                 let grid = Widget::new().size(SizeSpec::FILL_W);
                 let value = "the quick brown fox jumps over the lazy dog \
                              pack my box with five dozen liquor jugs";

@@ -32,7 +32,7 @@ fn two_hug_cols_nonwrapping_label_floors_at_full_width() {
                     rec.node(
                         "panel",
                         Widget::new().padding(16.0).size(FILL),
-                        Layers,
+                        Layers::new(),
                         |rec| {
                             rec.node("body", Widget::new().size(FILL), Stack::col(), |rec| {
                                 let section = Widget::new().size(SizeSpec::FILL_W);

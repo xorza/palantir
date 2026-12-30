@@ -5,7 +5,7 @@ use crate::widgets::menu::menu_item::MenuItem;
 use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::{
     ColorScheme, Engagement, InputEvent, KeyText, Layer, Palette, PressState, Reduction,
-    Reductions, Size, Spacing,
+    Reductions, Size, Sizing, Spacing,
 };
 use palantir_host::Harness;
 
@@ -638,4 +638,20 @@ fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
         frame(&mut h);
         assert_eq!(open(&h), None, "{arrow:?}");
     }
+}
+
+/// In a bar taller than its titles they stand in the middle of what the padding leaves.
+#[test]
+fn a_taller_bar_centers_its_titles() {
+    let mut h = Harness::acting(SURFACE);
+    h.frame(|ui: &mut Ui| {
+        let bar = MenuBar::new().id(bar()).size((Sizing::FILL, 60.0));
+        bar.padding(Spacing::new(0.0, 10.0, 0.0, 4.0))
+            .show(ui, |menus| {
+                menus.menu(MENUS[0].0, |_| {});
+            });
+    });
+    let first = h.rect(title(0)).expect("the title arranged");
+    assert!(first.size.h < 46.0);
+    assert_eq!(first.min.y, 10.0 + (46.0 - first.size.h) / 2.0);
 }

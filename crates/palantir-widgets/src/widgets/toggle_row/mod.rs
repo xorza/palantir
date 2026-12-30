@@ -8,9 +8,7 @@ use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 use crate::widgets::valid;
-use palantir_core::widget::{
-    Activation, ConfigureDefaults, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput,
-};
+use palantir_core::widget::{Activation, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput};
 use palantir_core::{
     Chrome, Configure, Corners, PointerButton, Response, Sense, Sizing, TextInput, TextStyle,
     ToggleTheme, VAlign, WidgetId,
@@ -100,9 +98,9 @@ impl ToggleRow<'_> {
         }
         // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
         valid::chrome(&look.chrome);
-        widget.configure().default_child_align(VAlign::Center);
+        let row = Stack::row().gap(theme.gap).child_align(VAlign::Center);
 
-        widget.record(ui, None, Stack::row().gap(theme.gap), |ui| {
+        widget.record(ui, None, row, |ui| {
             boxed
                 .id(id.with("box"))
                 .record(ui, Some(&look.chrome), CanvasLayout, |ui| {

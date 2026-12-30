@@ -18,7 +18,7 @@ use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, RadioTheme, Recording, Rect,
+    Align, Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, RadioTheme, Recording, Rect,
     Response, SegmentedTheme, Shape, Shortcut, TextInput, WidgetId, Window,
 };
 
@@ -82,6 +82,7 @@ pub struct RadioGroup<'a, T> {
     widget: Widget,
     axis: Axis,
     gap: f32,
+    child_align: Align,
     selected: &'a T,
     look: RadioLook<'a>,
 }
@@ -94,6 +95,7 @@ impl<'a, T> RadioGroup<'a, T> {
             widget: Widget::new().input_scope(KeyFilter::CARET),
             axis: Axis::Y,
             gap: 0.0,
+            child_align: Align::default(),
             selected,
             look: RadioLook::Pip(None),
         }
@@ -114,6 +116,14 @@ impl<'a, T> RadioGroup<'a, T> {
     #[track_caller]
     pub const fn gap(mut self, gap: f32) -> Self {
         self.gap = domain::length(gap);
+        self
+    }
+
+    /// Where an option of a [`RadioLook::Pip`] group stands on an axis its own
+    /// [`align`](palantir_core::Configure::align) leaves `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.child_align = align.into();
         self
     }
 
@@ -141,6 +151,7 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
             widget,
             axis,
             gap,
+            child_align,
             selected,
             look,
         } = self;
@@ -161,7 +172,7 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
                     look: OptionLook::Pip(slot.unwrap_or(&theme.radio)),
                     entry,
                 };
-                let layout = Stack::along(axis).gap(gap);
+                let layout = Stack::along(axis).gap(gap).child_align(child_align);
                 widget.record(ui, None, layout, |ui| run.record(ui, memory, body));
             }
             RadioLook::Segment(slot) => {

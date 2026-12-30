@@ -5,7 +5,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::{self, RadioGroup};
 use crate::widgets::switch::Switch;
 use palantir_core::internals::Ui;
-use palantir_core::{Configure, Layer, Sizing, Spacing, VAlign, WidgetId};
+use palantir_core::{Configure, Layer, Sizing, Spacing, WidgetId};
 use palantir_host::Harness;
 
 /// Each toggle lays its row out from its own slot: `padding`, `margin` and `gap` reach the row,
@@ -43,10 +43,10 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
             h.frame(|ui| {
                 record_spaced(ui, kind, id, explicit);
             });
-            let (padding, margin, center) = if explicit {
-                (Spacing::ZERO, Spacing::ZERO, false)
+            let (padding, margin) = if explicit {
+                (Spacing::ZERO, Spacing::ZERO)
             } else {
-                (padding, margin, true)
+                (padding, margin)
             };
             let id = row_id(kind, id);
             let node = h.ui().forest().node_for_widget_id(Layer::Main, id);
@@ -65,11 +65,7 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
             );
             let [_, top, _, bottom] = padding.to_array();
             let content_h = 120.0 - top - bottom;
-            let below = if center {
-                (content_h - boxed.unwrap().size.h) / 2.0
-            } else {
-                0.0
-            };
+            let below = (content_h - boxed.unwrap().size.h) / 2.0;
             assert_eq!(
                 boxed.unwrap().min.y - row.unwrap().min.y - top,
                 below,
@@ -83,9 +79,7 @@ fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, explicit: bool) {
     fn spaced<C: Configure>(row: C, explicit: bool) -> C {
         let row = row.size((Sizing::HUG, 120.0));
         if explicit {
-            row.padding(Spacing::ZERO)
-                .margin(Spacing::ZERO)
-                .child_align(VAlign::Top)
+            row.padding(Spacing::ZERO).margin(Spacing::ZERO)
         } else {
             row
         }

@@ -3,7 +3,7 @@
 use bytemuck::NoUninit;
 use glam::{BVec2, Vec2};
 use palantir_core::widget::{Layout, LenReq, MeasureCtx, Measured, PlaceCtx, Room};
-use palantir_core::{Axis, Rect, Size, SizeSpec};
+use palantir_core::{Align, Axis, Rect, Size, SizeSpec};
 
 /// Each child at the position its panel
 /// [records it with](palantir_core::Recording::with_child_data), a `Vec2` from the inner corner,
@@ -96,7 +96,7 @@ impl Layout for CanvasLayout {
                 min: pos,
                 size: pick(hugs, measured, bounded),
             };
-            let size = children.fit(idx, slot).size;
+            let size = children.fit(idx, slot, Align::default()).size;
             children.place(idx, Rect { min: pos, size });
         }
     }

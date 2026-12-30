@@ -35,6 +35,7 @@ use palantir_core::{
 pub struct Modal<'a> {
     widget: Widget,
     gap: f32,
+    child_align: Align,
     chrome: Option<Chrome>,
     scrim: Option<Chrome>,
     click_outside: ClickOutside,
@@ -48,6 +49,7 @@ impl<'a> Modal<'a> {
         Self {
             widget: Widget::new().sense(Sense::ABSORB_POINTER),
             gap: 0.0,
+            child_align: Align::default(),
             chrome: None,
             scrim: None,
             click_outside: ClickOutside::Dismiss,
@@ -70,6 +72,14 @@ impl<'a> Modal<'a> {
     #[track_caller]
     pub const fn gap(mut self, gap: f32) -> Self {
         self.gap = domain::length(gap);
+        self
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.child_align = align.into();
         self
     }
 
@@ -147,10 +157,7 @@ impl<'a> Modal<'a> {
             .default_min_size(Size::new(theme_min_width, 0.0));
 
         // The root dims the surface and takes the press outside the panel.
-        let mut root = Widget::new()
-            .id(root_id)
-            .size(SizeSpec::FILL)
-            .child_align(Align::CENTER);
+        let mut root = Widget::new().id(root_id).size(SizeSpec::FILL);
         let spec = OverlaySpec {
             layer: Layer::Modal,
             anchor: None,
@@ -158,8 +165,9 @@ impl<'a> Modal<'a> {
         };
         let scope = OverlayScope::claim(ui.recorder(), spec, &mut root);
         scope.record(ui, |ui| {
-            root.record_material(ui, Some(dim.chrome), dim.material, Layers, |ui| {
-                let layout = Stack::col().gap(self.gap);
+            let centered = Layers::new().child_align(Align::CENTER);
+            root.record_material(ui, Some(dim.chrome), dim.material, centered, |ui| {
+                let layout = Stack::col().gap(self.gap).child_align(self.child_align);
                 panel.record_material(ui, Some(panel_box.chrome), panel_box.material, layout, body)
             })
         })

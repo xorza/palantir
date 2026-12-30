@@ -368,10 +368,9 @@ fn hstack_child_align_per_axis_with_overrides() {
     for (label, second_override, second_y) in cases {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 100.0), |rec| {
-            let row = Widget::new()
-                .size((Sizing::FILL, 100.0))
-                .child_align(VAlign::Center);
-            rec.node("root", row, Stack::row(), |rec| {
+            let row = Widget::new().size((Sizing::FILL, 100.0));
+            let layout = Stack::row().child_align(VAlign::Center);
+            rec.node("root", row, layout, |rec| {
                 rec.leaf("a", Widget::new().size((40.0, 20.0)));
                 let mut b = Widget::new().size((40.0, 20.0));
                 if let Some(a) = *second_override {
@@ -398,14 +397,19 @@ fn a_row_holds_while_its_children_fit() {
         let mut rig = LayoutRig::new();
         for width in [150.0, to] {
             rig.run(Size::new(400.0, 300.0), |rec| {
-                rec.node("room", Widget::new().size((width, 50.0)), Layers, |rec| {
-                    let row = Widget::new().size(SizeSpec::FILL);
-                    rec.node("row", row, Stack::row().gap(10.0), |rec| {
-                        let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::Ellipsis);
-                        rec.text_leaf("text", Widget::new(), run);
-                        rec.leaf("box", Widget::new().size((30.0, 20.0)));
-                    });
-                });
+                rec.node(
+                    "room",
+                    Widget::new().size((width, 50.0)),
+                    Layers::new(),
+                    |rec| {
+                        let row = Widget::new().size(SizeSpec::FILL);
+                        rec.node("row", row, Stack::row().gap(10.0), |rec| {
+                            let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::Ellipsis);
+                            rec.text_leaf("text", Widget::new(), run);
+                            rec.leaf("box", Widget::new().size((30.0, 20.0)));
+                        });
+                    },
+                );
             });
         }
         let row = rig.tree(Layer::Main).records.widget_id()[rig.node("row").idx()];

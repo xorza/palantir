@@ -300,13 +300,14 @@ impl Trees<'_> {
                 match kind {
                     0 => rec.node(&id, widget, CanvasLayout, body),
                     1 => rec.node(&id, widget, WrapStack::along(along).gap(gap), body),
-                    _ if axes == BVec2::TRUE => rec.node(&id, widget, Layers, body),
+                    _ if axes == BVec2::TRUE => rec.node(&id, widget, Layers::new(), body),
                     _ => rec.node(&id, widget, Stack::along(along).gap(gap), body),
                 }
             }
             _ => {
                 let justify = self.justify();
-                let widget = self.boxed(me).child_align(self.align());
+                let widget = self.boxed(me);
+                let align = self.align();
                 let main = match kind {
                     8 => Some(Axis::X),
                     9 => Some(Axis::Y),
@@ -347,17 +348,20 @@ impl Trees<'_> {
                         self.node(rec, depth - 1, child(i));
                     }
                 };
-                let stack = |axis| Stack::along(axis).gap(gap).justify(justify);
+                let stack = |axis| {
+                    let stack = Stack::along(axis).gap(gap).justify(justify);
+                    stack.child_align(align)
+                };
                 let wrap = |axis| {
                     let wrap = WrapStack::along(axis).gap(gap);
-                    wrap.line_gap(gap).justify(justify)
+                    wrap.line_gap(gap).justify(justify).child_align(align)
                 };
                 match kind {
                     6 => rec.node(&id, widget, stack(Axis::X), body),
                     7 => rec.node(&id, widget, stack(Axis::Y), body),
                     8 => rec.node(&id, widget, wrap(Axis::X), body),
                     9 => rec.node(&id, widget, wrap(Axis::Y), body),
-                    _ => rec.node(&id, widget, Layers, body),
+                    _ => rec.node(&id, widget, Layers::new().child_align(align), body),
                 }
             }
         }

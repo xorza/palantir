@@ -5,7 +5,7 @@ use palantir::widget::{
     Layout, MeasureCtx, Measured, MeasuredChildren, PlaceCtx, PlacedChildren, Room, Widget,
 };
 use palantir::{
-    Axis, Chrome, Configure, Panel, Rect, Size, SizeSpec, Sizing, Text, TextWrap, WidgetId,
+    Align, Axis, Chrome, Configure, Panel, Rect, Size, SizeSpec, Sizing, Text, TextWrap, WidgetId,
 };
 
 use crate::action::Ui;
@@ -93,7 +93,7 @@ impl Layout for Waterfall {
             let (column, top) = self.next(ends, height);
             let left = column as f32 * (width + self.gap);
             let slot = Rect::new(left, top, width, height);
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, Align::default()));
         }
     }
 }

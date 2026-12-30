@@ -1,10 +1,14 @@
 //! The transform a node can carry: uniform scale plus translation, which layout and hit-test
 //! paths can invert exactly.
 
+use crate::common::content_hash::ContentHash;
+use crate::common::hash::Hasher;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::math::domain::{self, is_approx_zero, vec2};
+use crate::primitives::math::float_hash::FloatHash;
 use glam::Vec2;
+use std::hash;
 
 /// A 2D transform with uniform scale and translation, like `kurbo::TranslateScale`, used for
 /// pan/zoom of `Panel` subtrees. Stricter than a full affine (no rotation, skew or non-uniform
@@ -162,6 +166,22 @@ impl TranslateScale {
             min: self.apply_point(r.min),
             size: Size::new(r.size.w * self.scale, r.size.h * self.scale),
         }
+    }
+
+    /// Feed what the pixels under it follow from: its translation under visual canonicalization, its
+    /// scale exactly, as it multiplies distances. Callers feed nothing for the identity.
+    #[inline]
+    pub(crate) fn hash_paint<H: hash::Hasher>(self, h: &mut H) {
+        self.translation().hash_visual(h);
+        self.scale().hash_eq(h);
+    }
+
+    /// [`Self::hash_paint`] on its own, what a direct shape's paint row folds in.
+    #[inline]
+    pub(crate) fn paint_hash(self) -> ContentHash {
+        let mut h = Hasher::new();
+        self.hash_paint(&mut h);
+        ContentHash::finish(&h)
     }
 }
 

@@ -83,8 +83,10 @@ impl<'o> SegmentOption<'o> {
         look.text.color = Lerp::lerp(&rest, &lit_ink, coverage(pill_at, idx, checked));
         let track = u16::try_from(idx).expect("a track holds under 2^16 options");
         let cell = GridCell::along(axis, track);
-        widget.configure().default_child_align(VAlign::Center);
-        let row = Stack::row().gap(slot.gap).justify(Justify::Center);
+        let row = Stack::row()
+            .gap(slot.gap)
+            .child_align(VAlign::Center)
+            .justify(Justify::Center);
         ui.with_child_data(cell, |ui| {
             widget.record(ui, Some(&look.chrome), row, |ui| {
                 glyph::record(ui, id.with("icon"), &look.text, glyph);

@@ -187,8 +187,8 @@ fn self_transform_change_flips_node_hash() {
             .response
             .node(ui)
     }
-    // Both transforms are non-identity: identity is the noop sentinel
-    // (`PanelExtras::DEFAULT.transform`) and would carry no row.
+    // Both transforms are non-identity: identity is the noop sentinel and
+    // would carry no row.
     let t_a = TranslateScale::from_translation(Vec2::new(1.0, 0.0));
     let t_b = TranslateScale::from_translation(Vec2::new(10.0, 0.0));
     let (a, b) = (

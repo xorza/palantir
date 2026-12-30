@@ -81,7 +81,7 @@ fn fill_panel_grows_to_contain_wrapped_content_on_y() {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(800.0, surface_h), |rec| {
                 let chrome = Widget::new().padding(16.0).size(SizeSpec::FILL);
-                rec.node("chrome", chrome, Layers, |rec| {
+                rec.node("chrome", chrome, Layers::new(), |rec| {
                     let size = (Sizing::fixed(360.0), Sizing::HUG);
                     let paragraph = |rec: &mut NodeRecorder<'_>| {
                         let run = TextRun::new(TEXT, 14.0, TextWrap::WrapWithOverflow);
@@ -93,7 +93,7 @@ fn fill_panel_grows_to_contain_wrapped_content_on_y() {
                         Inner::WrapStack => {
                             rec.node("inner", inner, WrapStack::col(), paragraph);
                         }
-                        Inner::Layers => rec.node("inner", inner, Layers, paragraph),
+                        Inner::Layers => rec.node("inner", inner, Layers::new(), paragraph),
                         Inner::Grid => {
                             let grid = GridLayout::new().tracks(&[Track::HUG], &[Track::FILL]);
                             rec.node("inner", inner, grid, paragraph);
@@ -133,7 +133,7 @@ fn a_hug_scroll_wraps_its_text_at_the_column_width() {
     rig.run(Size::new(600.0, 400.0), |rec| {
         let col = Widget::new().size((300.0, Sizing::HUG));
         rec.node("column", col, Stack::col(), |rec| {
-            rec.node("scroll", Widget::new(), Layers, |rec| {
+            rec.node("scroll", Widget::new(), Layers::new(), |rec| {
                 let viewport = Widget::new()
                     .size((Sizing::FILL, Sizing::HUG))
                     .pans(BVec2::new(false, true));

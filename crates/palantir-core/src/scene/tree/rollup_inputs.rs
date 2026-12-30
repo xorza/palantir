@@ -5,8 +5,8 @@
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
 use crate::panels::child_data::ChildDatum;
+use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
-use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_record::NodeRecords;
 use crate::scene::tree::stored_layouts::LayoutDef;
@@ -23,7 +23,7 @@ use std::ops::Range;
 pub(super) struct RollupInputs {
     records: NodeRecords,
     bounds_table: Vec<BoundsExtras>,
-    panel_table: Vec<PanelExtras>,
+    transform_table: Vec<TranslateScale>,
     chrome_table: Vec<ChromeRow>,
     shape_hashes: Vec<ContentHash>,
     layout_defs: Vec<LayoutDef>,
@@ -41,7 +41,7 @@ pub(super) struct RollupInputs {
 pub(super) struct RecordedCols<'a> {
     pub(super) records: &'a mut NodeRecords,
     pub(super) bounds_table: &'a mut Vec<BoundsExtras>,
-    pub(super) panel_table: &'a mut Vec<PanelExtras>,
+    pub(super) transform_table: &'a mut Vec<TranslateScale>,
     pub(super) chrome_table: &'a mut Vec<ChromeRow>,
     pub(super) shape_hashes: &'a mut Vec<ContentHash>,
     pub(super) layout_defs: &'a mut Vec<LayoutDef>,
@@ -63,7 +63,7 @@ impl RollupInputs {
         let RecordedCols {
             records,
             bounds_table,
-            panel_table,
+            transform_table,
             chrome_table,
             shape_hashes,
             layout_defs,
@@ -71,14 +71,14 @@ impl RollupInputs {
         } = tree;
         mem::swap(&mut self.records, records);
         mem::swap(&mut self.bounds_table, bounds_table);
-        mem::swap(&mut self.panel_table, panel_table);
+        mem::swap(&mut self.transform_table, transform_table);
         mem::swap(&mut self.chrome_table, chrome_table);
         mem::swap(&mut self.shape_hashes, shape_hashes);
         mem::swap(&mut self.layout_defs, layout_defs);
         mem::swap(&mut self.child_data, child_data);
         records.clear();
         bounds_table.clear();
-        panel_table.clear();
+        transform_table.clear();
         chrome_table.clear();
         shape_hashes.clear();
         layout_defs.clear();
@@ -109,7 +109,7 @@ impl RollupInputs {
             return RollupChange::Structure;
         }
         let same_values = same_bytes(&tree.shapes.hashes, &self.shape_hashes)
-            && all_alike(&tree.panel_table, &self.panel_table, PartialEq::eq)
+            && all_alike(&tree.transform_table, &self.transform_table, PartialEq::eq)
             && all_alike(&tree.chrome_table, &self.chrome_table, |a, b| {
                 a.hash == b.hash
             });
@@ -124,14 +124,14 @@ impl RollupInputs {
     pub(super) const fn changed_nodes<'a>(
         &'a self,
         records: &'a NodeRecords,
-        panel_table: &'a [PanelExtras],
+        transform_table: &'a [TranslateScale],
         chrome_table: &'a [ChromeRow],
         shape_hashes: &'a [ContentHash],
     ) -> ChangedNodes<'a> {
         ChangedNodes {
             last: self,
             records,
-            panel_table,
+            transform_table,
             chrome_table,
             shape_hashes,
             next: records.len(),
@@ -141,8 +141,8 @@ impl RollupInputs {
     }
 }
 
-/// The nodes a change of values reaches, each after its children: those whose panel, chrome or
-/// shapes changed, and their ancestors.
+/// The nodes a change of values reaches, each after its children: those whose transform, chrome
+/// or shapes changed, and their ancestors.
 ///
 /// Openings cut the shapes into runs, and a run belongs to the node it opens with or to ancestors
 /// of it, which record on once their children close. So a change in a run counts for the node that
@@ -152,7 +152,7 @@ impl RollupInputs {
 pub(super) struct ChangedNodes<'a> {
     last: &'a RollupInputs,
     records: &'a NodeRecords,
-    panel_table: &'a [PanelExtras],
+    transform_table: &'a [TranslateScale],
     chrome_table: &'a [ChromeRow],
     shape_hashes: &'a [ContentHash],
     /// One past the node to look at next: the walk is in reverse pre-order.
@@ -172,8 +172,8 @@ impl ChangedNodes<'_> {
         extras.chrome.is_some_and(|s| {
             self.chrome_table[s.idx()].hash != self.last.chrome_table[s.idx()].hash
         }) || extras
-            .panel
-            .is_some_and(|s| self.panel_table[s.idx()] != self.last.panel_table[s.idx()])
+            .transform
+            .is_some_and(|s| self.transform_table[s.idx()] != self.last.transform_table[s.idx()])
             || self.shape_hashes[shapes.clone()] != self.last.shape_hashes[shapes]
     }
 }
@@ -228,7 +228,6 @@ mod tests {
     use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::geometry::corners::Corners;
     use crate::primitives::geometry::spacing::Spacing;
-    use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::layout::align::Align;
     use crate::primitives::layout::layout_core::LayoutCore;
@@ -287,7 +286,7 @@ mod tests {
                     padding: Spacing::ZERO,
                     margin: Spacing::ZERO,
                     meta: PackedLayoutMeta::new(
-                        NodeLayout::Layers,
+                        NodeLayout::Layers(Align::default()),
                         ScrollAxes::NONE,
                         Align::default(),
                         Visibility::Visible,
@@ -296,13 +295,13 @@ mod tests {
                 attrs: NodeFlags::default(),
                 extras: ExtrasIdx {
                     bounds: None,
-                    panel: row,
+                    transform: row,
                     chrome: row,
                 },
             };
             edit(id, &mut node);
             tree.records.push(node);
-            tree.panel_table.push(PanelExtras::DEFAULT);
+            tree.transform_table.push(TranslateScale::IDENTITY);
             tree.chrome_table.push(ChromeRow {
                 fill: LoweredBrush::Solid(RgbaF16::TRANSPARENT),
                 border: LoweredBorder::NONE,
@@ -345,10 +344,10 @@ mod tests {
         const SECOND: usize = 3;
         const LAST: usize = 4;
 
-        let reached = |panel: &[usize], chrome: &[usize], shapes: &[usize]| {
+        let reached = |transforms: &[usize], chrome: &[usize], shapes: &[usize]| {
             let mut tree = recorded_again(|_, _| {});
-            for &i in panel {
-                tree.panel_table[i].transform = TranslateScale::from_scale(2.0);
+            for &i in transforms {
+                tree.transform_table[i] = TranslateScale::from_scale(2.0);
             }
             for &i in chrome {
                 tree.chrome_table[i].hash = ContentHash::of("changed");
@@ -360,7 +359,7 @@ mod tests {
                 .last_inputs
                 .changed_nodes(
                     &tree.records,
-                    &tree.panel_table,
+                    &tree.transform_table,
                     &tree.chrome_table,
                     &tree.shapes.hashes,
                 )
@@ -368,7 +367,7 @@ mod tests {
             (tree.last_inputs.change_to(&tree), nodes)
         };
         assert_eq!(reached(&[], &[], &[]), (RollupChange::Nothing, vec![]));
-        for (panel, chrome, shapes, nodes) in [
+        for (transforms, chrome, shapes, nodes) in [
             (&[ROOT][..], &[][..], &[][..], &[ROOT][..]),
             (&[], &[INNER], &[], &[INNER, ROOT]),
             (&[SECOND], &[], &[], &[SECOND, INNER, ROOT]),
@@ -380,9 +379,9 @@ mod tests {
             (&[LAST], &[FIRST], &[2], &[LAST, SECOND, FIRST, INNER, ROOT]),
         ] {
             assert_eq!(
-                reached(panel, chrome, shapes),
+                reached(transforms, chrome, shapes),
                 (RollupChange::Values, nodes.to_vec()),
-                "panels {panel:?}, chrome {chrome:?}, shapes {shapes:?}",
+                "transforms {transforms:?}, chrome {chrome:?}, shapes {shapes:?}",
             );
         }
     }

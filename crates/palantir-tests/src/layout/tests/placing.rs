@@ -85,7 +85,7 @@ fn three(rec: &mut NodeRecorder<'_>, x: f32, width: f32) {
         CanvasLayout,
         |rec| {
             rec.with_child_data(Vec2::new(x, 0.0), |rec| {
-                rec.node("panel", Widget::new(), Layers, |rec| {
+                rec.node("panel", Widget::new(), Layers::new(), |rec| {
                     let placed = Widget::new().size((200.0, 100.0)).padding(10.0);
 
                     rec.node("placed", placed, Columns(width), |rec| {
@@ -257,7 +257,7 @@ fn a_work_comes_as_the_last_run_left_it() {
     let mut rig = LayoutRig::new();
     for (bytes, want) in [(0, [1.0, 2.0]), (1, [3.0, 4.0])] {
         rig.run(SURFACE, |rec| {
-            rec.node("panel", Widget::new(), Layers, |rec| {
+            rec.node("panel", Widget::new(), Layers::new(), |rec| {
                 for (id, child) in [("first", "a"), ("second", "b")] {
                     let placed = Widget::new().size(40.0);
                     rec.node(id, placed, Runs(bytes), |rec| {
@@ -360,19 +360,24 @@ fn a_layout_places_by_what_its_last_measure_kept() {
         ),
     ] {
         let calls = calls_in(&mut rig, &["outer", "inner"], |rec| {
-            rec.node("room", Widget::new().size((width, 100.0)), Layers, |rec| {
-                let outer = Widget::new().size(SizeSpec::FILL);
+            rec.node(
+                "room",
+                Widget::new().size((width, 100.0)),
+                Layers::new(),
+                |rec| {
+                    let outer = Widget::new().size(SizeSpec::FILL);
 
-                rec.node("outer", outer, Shares { gap }, |rec| {
-                    rec.leaf("a", Widget::new().size(10.0));
-                    let inner = Widget::new();
-                    rec.node("inner", inner, Shares { gap: 0.0 }, |rec| {
-                        rec.leaf("b", Widget::new().size(10.0));
-                        rec.leaf("c", Widget::new().size(30.0));
+                    rec.node("outer", outer, Shares { gap }, |rec| {
+                        rec.leaf("a", Widget::new().size(10.0));
+                        let inner = Widget::new();
+                        rec.node("inner", inner, Shares { gap: 0.0 }, |rec| {
+                            rec.leaf("b", Widget::new().size(10.0));
+                            rec.leaf("c", Widget::new().size(30.0));
+                        });
+                        rec.leaf("d", Widget::new().size(30.0));
                     });
-                    rec.leaf("d", Widget::new().size(30.0));
-                });
-            });
+                },
+            );
         });
         let want_calls = Calls {
             measured: measures,
@@ -506,7 +511,7 @@ fn a_list_of_empty_entries_is_read_by_its_length() {
     let mut rig = LayoutRig::new();
     for (count, width) in [(2, 20.0), (3, 30.0), (0, 0.0)] {
         rig.run(SURFACE, |rec| {
-            rec.node("root", Widget::new(), Layers, |rec| {
+            rec.node("root", Widget::new(), Layers::new(), |rec| {
                 let widget = Widget::new();
                 rec.node(
                     "counted",
@@ -587,14 +592,19 @@ fn a_run_for_a_content_size_keeps_nothing() {
 fn each_plane_gets_back_what_it_kept() {
     fn shares(rec: &mut NodeRecorder<'_>, width: f32, ids: [&str; 4], widths: [f32; 2]) {
         let [room, panel, first, second] = ids;
-        rec.node(room, Widget::new().size((width, 100.0)), Layers, |rec| {
-            let widget = Widget::new().size(SizeSpec::FILL);
+        rec.node(
+            room,
+            Widget::new().size((width, 100.0)),
+            Layers::new(),
+            |rec| {
+                let widget = Widget::new().size(SizeSpec::FILL);
 
-            rec.node(panel, widget, Shares { gap: 0.0 }, |rec| {
-                rec.leaf(first, Widget::new().size(widths[0]));
-                rec.leaf(second, Widget::new().size(widths[1]));
-            });
-        });
+                rec.node(panel, widget, Shares { gap: 0.0 }, |rec| {
+                    rec.leaf(first, Widget::new().size(widths[0]));
+                    rec.leaf(second, Widget::new().size(widths[1]));
+                });
+            },
+        );
     }
     let mut rig = LayoutRig::new();
     for (width, over, measures, want) in [
@@ -669,23 +679,28 @@ impl Layout for At {
 
 /// Beside a viewport 100 high over content of `height`, and a leaf `beside` high.
 fn beside_viewport(rec: &mut NodeRecorder<'_>, height: f32, beside: f32) {
-    rec.node("frame", Widget::new().size((60.0, 100.0)), Layers, |rec| {
-        let view = Widget::new()
-            .pans(BVec2::new(false, true))
-            .size(SizeSpec::FILL);
-        rec.node("view", view, Stack::col(), |rec| {
-            rec.leaf("content", Widget::new().size((50.0, height)));
-        });
-        let placed = Widget::new().size(SizeSpec::FILL);
+    rec.node(
+        "frame",
+        Widget::new().size((60.0, 100.0)),
+        Layers::new(),
+        |rec| {
+            let view = Widget::new()
+                .pans(BVec2::new(false, true))
+                .size(SizeSpec::FILL);
+            rec.node("view", view, Stack::col(), |rec| {
+                rec.leaf("content", Widget::new().size((50.0, height)));
+            });
+            let placed = Widget::new().size(SizeSpec::FILL);
 
-        rec.node(
-            "placed",
-            placed,
-            ViewShare.beside(WidgetId::from_hash("view")),
-            |rec| rec.leaf("a", Widget::new()),
-        );
-        rec.leaf("beside", Widget::new().size(beside));
-    });
+            rec.node(
+                "placed",
+                placed,
+                ViewShare.beside(WidgetId::from_hash("view")),
+                |rec| rec.leaf("a", Widget::new()),
+            );
+            rec.leaf("beside", Widget::new().size(beside));
+        },
+    );
 }
 
 /// Of 400 content, 100 shows, so the child is 100 * 100 / 400 = 25 high, and 50 over 200, with
@@ -737,7 +752,25 @@ fn a_placed_widget_in_another_keeps_its_own_rects() {
 /// Each child in the slot it holds, by its own settings.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, NoUninit)]
-struct FitIn(Rect);
+struct FitIn {
+    slot: Rect,
+    child_align: Align,
+    _pad: [u8; 3],
+}
+
+impl FitIn {
+    fn new(slot: Rect) -> Self {
+        Self::aligned(slot, Align::default())
+    }
+
+    const fn aligned(slot: Rect, child_align: Align) -> Self {
+        Self {
+            slot,
+            child_align,
+            _pad: [0; 3],
+        }
+    }
+}
 
 impl Layout for FitIn {
     type List = ();
@@ -747,7 +780,7 @@ impl Layout for FitIn {
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
         for idx in 0..children.count() {
-            children.place(idx, children.fit(idx, self.0));
+            children.place(idx, children.fit(idx, self.slot, self.child_align));
         }
     }
 }
@@ -835,12 +868,14 @@ fn a_child_fits_a_slot_by_its_settings() {
             rec.node("canvas", Widget::new(), CanvasLayout, |rec| {
                 let placed = Widget::new().size((200.0, 100.0));
 
-                rec.node("placed", placed, FitIn(slot), |rec| {
+                rec.node("placed", placed, FitIn::new(slot), |rec| {
                     rec.leaf("child", child);
                 });
                 let layers = Widget::new().size((100.0, 60.0));
                 rec.with_child_data(Vec2::new(10.0, 20.0), |rec| {
-                    rec.node("layers", layers, Layers, |rec| rec.leaf("twin", twin));
+                    rec.node("layers", layers, Layers::new(), |rec| {
+                        rec.leaf("twin", twin);
+                    });
                 });
             });
         });
@@ -849,11 +884,11 @@ fn a_child_fits_a_slot_by_its_settings() {
     }
 }
 
-/// The widget's `child_align` serves an axis the child leaves `Auto`: 30 x 20 in 100 x 60 stands 35
-/// and 20 in when centered and 70 and 40 at the far corner, and with `Right` of its own always 70
-/// across.
+/// The `child_align` a layout fits by serves an axis the child leaves `Auto`: 30 x 20 in 100 x 60
+/// stands 35 and 20 in when centered and 70 and 40 at the far corner, and with `Right` of its own
+/// always 70 across.
 #[test]
-fn a_fit_falls_back_to_the_alignment_of_the_widget() {
+fn a_fit_falls_back_to_the_alignment_of_the_layout() {
     let mut rig = LayoutRig::new();
     for (child_align, auto, right) in [
         (Align::CENTER, (35.0, 20.0), (70.0, 20.0)),
@@ -861,10 +896,10 @@ fn a_fit_falls_back_to_the_alignment_of_the_widget() {
         (Align::default(), (0.0, 0.0), (70.0, 0.0)),
     ] {
         rig.run(SURFACE, |rec| {
-            let placed = Widget::new().size(200.0).child_align(child_align);
+            let placed = Widget::new().size(200.0);
             let slot = Rect::new(0.0, 0.0, 100.0, 60.0);
 
-            rec.node("placed", placed, FitIn(slot), |rec| {
+            rec.node("placed", placed, FitIn::aligned(slot, child_align), |rec| {
                 let small = || Widget::new().size((30.0, 20.0));
                 rec.leaf("auto", small());
                 rec.leaf("right", small().align(HAlign::Right));
@@ -887,7 +922,7 @@ fn a_child_gives_way_to_its_floor() {
             let placed = Widget::new().size((200.0, 100.0));
             let slot = Rect::new(0.0, 0.0, 100.0, slot);
 
-            rec.node("placed", placed, FitIn(slot), |rec| {
+            rec.node("placed", placed, FitIn::new(slot), |rec| {
                 rec.node(
                     "scroll",
                     Widget::new().pans(BVec2::new(false, true)),
@@ -1258,7 +1293,7 @@ impl Layout for OwnLayers {
             size: ctx.size,
         };
         for idx in 0..children.count() {
-            children.place(idx, children.fit(idx, slot));
+            children.place(idx, children.fit(idx, slot, Align::default()));
         }
     }
 }
@@ -1307,7 +1342,7 @@ fn a_panel_answers_the_content_size_it_measures() {
     ) {
         let widget = || Widget::new().size(size).max_size(most);
         rig.run(SURFACE, |rec| {
-            rec.node("root", Widget::new(), Layers, |rec| {
+            rec.node("root", Widget::new(), Layers::new(), |rec| {
                 rec.node("answers", widget(), layout, |rec| {
                     any_children(rec, &mut SeededRng::new(seed));
                 });
@@ -1315,7 +1350,7 @@ fn a_panel_answers_the_content_size_it_measures() {
         });
         let answered = content_sizes(rig, "answers");
         rig.run(SURFACE, |rec| {
-            rec.node("root", Widget::new(), Layers, |rec| {
+            rec.node("root", Widget::new(), Layers::new(), |rec| {
                 rec.node("measures", widget(), by_measure, |rec| {
                     any_children(rec, &mut SeededRng::new(seed));
                 });
@@ -1345,7 +1380,7 @@ fn a_panel_answers_the_content_size_it_measures() {
                 );
             }
         }
-        check(&mut rig, free, Layers, OwnLayers, seed);
+        check(&mut rig, free, Layers::new(), OwnLayers, seed);
         for size in [SizeSpec::HUG, SizeSpec::FILL, SizeSpec::FILL_W] {
             check(
                 &mut rig,
@@ -1404,7 +1439,7 @@ fn a_grid_answers_the_content_size_it_measures() {
         for size in [SizeSpec::HUG, SizeSpec::FILL] {
             let grid = || GridLayout::new().gap(3.0).line_gap(5.0).tracks(rows, cols);
             rig.run(SURFACE, |rec| {
-                rec.node("root", Widget::new(), Layers, |rec| {
+                rec.node("root", Widget::new(), Layers::new(), |rec| {
                     let answers = Widget::new().size(size);
                     rec.node("answers", answers, grid(), |rec| {
                         any_cells(rec, &mut SeededRng::new(seed));
@@ -1413,7 +1448,7 @@ fn a_grid_answers_the_content_size_it_measures() {
             });
             let answered = content_sizes(&mut rig, "answers");
             rig.run(SURFACE, |rec| {
-                rec.node("root", Widget::new(), Layers, |rec| {
+                rec.node("root", Widget::new(), Layers::new(), |rec| {
                     let measures = Widget::new().size(size);
                     rec.node("measures", measures, ByMeasure::over(grid()), |rec| {
                         any_cells(rec, &mut SeededRng::new(seed));
@@ -1722,7 +1757,7 @@ fn a_measure_holds_as_far_as_what_the_layout_read() {
             let mut runs_at = |extent_along: f32| {
                 calls_in(&mut rig, &["panel", "child"], |rec| {
                     let room = axis.compose_size(extent_along, 100.0);
-                    rec.node("room", Widget::new().size(room), Layers, |rec| {
+                    rec.node("room", Widget::new().size(room), Layers::new(), |rec| {
                         let reader = Reader::new(what, axis, extent);
                         let panel = Widget::new().size(SizeSpec::FILL);
 
@@ -1779,15 +1814,20 @@ impl Layout for FirstAlone {
 fn a_child_left_unmeasured_is_measured_in_all_the_room() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node("room", Widget::new().size((50.0, 100.0)), Layers, |rec| {
-            let panel = Widget::new();
-            rec.node("panel", panel, FirstAlone, |rec| {
-                words(rec, "first");
-                rec.leaf("gone", Widget::new().visibility(Visibility::Collapsed));
-                let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
-                rec.text_leaf("second", Widget::new().max_size((60.0, 70.0)), run);
-            });
-        });
+        rec.node(
+            "room",
+            Widget::new().size((50.0, 100.0)),
+            Layers::new(),
+            |rec| {
+                let panel = Widget::new();
+                rec.node("panel", panel, FirstAlone, |rec| {
+                    words(rec, "first");
+                    rec.leaf("gone", Widget::new().visibility(Visibility::Collapsed));
+                    let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
+                    rec.text_leaf("second", Widget::new().max_size((60.0, 70.0)), run);
+                });
+            },
+        );
     });
     assert_eq!(rig.rect("panel"), Rect::new(0.0, 0.0, 32.0, 32.0));
 }
@@ -1937,7 +1977,7 @@ impl Layout for AsksPast {
                 let _ = children.child(past);
             }
             Self::Fit => {
-                let _ = children.fit(past, Rect::ZERO);
+                let _ = children.fit(past, Rect::ZERO, Align::default());
             }
             Self::Measured => {
                 let _ = children.measured(past);
@@ -2015,7 +2055,7 @@ fn a_placed_widget_refuses_what_it_cannot_place() {
     panic_probe::assert_panics_with("beside a viewport is recorded in no parent of it", || {
         LayoutRig::new().run(SURFACE, |rec| {
             rec.leaf("view", Widget::new().pans(BVec2::new(false, true)));
-            rec.node("panel", Widget::new(), Layers, |rec| {
+            rec.node("panel", Widget::new(), Layers::new(), |rec| {
                 let layout = ViewShare.beside(WidgetId::from_hash("view"));
                 rec.node("placed", Widget::new(), layout, |_| {});
             });

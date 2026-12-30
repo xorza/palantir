@@ -69,7 +69,6 @@ pub use crate::scene::endpoint::Endpoint;
 pub use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 pub use crate::scene::node::Node;
 pub use crate::scene::node::node_flags::NodeFlags;
-pub use crate::scene::node::panel_extras::PanelExtras;
 pub use crate::scene::plane::Plane;
 pub use crate::scene::seen_ids::IdEntry;
 pub use crate::scene::tree::extras_idx::ExtrasIdx;

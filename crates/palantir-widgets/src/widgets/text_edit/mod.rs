@@ -423,7 +423,8 @@ impl Field<'_> {
             self.widget
                 .configure()
                 .sense(sense.difference(Sense::SCROLL));
-            self.widget.record(ui, Some(&look.chrome), Layers, |_| {});
+            self.widget
+                .record(ui, Some(&look.chrome), Layers::new(), |_| {});
             return response.making();
         };
         if state.edit.drag_anchor.is_some() {

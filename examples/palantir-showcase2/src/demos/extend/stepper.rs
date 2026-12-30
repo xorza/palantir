@@ -88,7 +88,6 @@ impl Stepper {
             },
         }
         .padding(RING_ROOM)
-        .child_align(VAlign::Center)
         .focusable(true)
         .input_scope(KeyFilter::CARET)
     }
@@ -138,7 +137,7 @@ impl Stepper {
 
         // No fill of its own: the corners serve the framework's focus ring.
         let chrome = Chrome::rounded(RgbaF32::TRANSPARENT, M.radius.card + RING_ROOM);
-        let row = Stack::row().gap(M.space.sm);
+        let row = Stack::row().child_align(VAlign::Center).gap(M.space.sm);
         self.widget.record(ui, Some(&chrome), row, |ui| {
             button(ui, "minus", Glyph::Minus, -keys.step);
             Text::new(label)

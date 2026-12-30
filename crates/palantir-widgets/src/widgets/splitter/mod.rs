@@ -285,7 +285,7 @@ impl Panes {
             .size(SizeSpec::FILL)
             .clip(ClipMode::Rect);
         ui.with_child_data(GridCell::along(self.axis, main_cell), |ui| {
-            pane.record(ui, None, Layers, body);
+            pane.record(ui, None, Layers::new(), body);
         });
     }
 

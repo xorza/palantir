@@ -153,7 +153,7 @@ fn visibility(ui: &mut Ui, k: Kit) {
 fn alignment(ui: &mut Ui, k: Kit) {
     Section::new("Alignment")
         .apis(&[
-            api!(Panel::child_align as fn(Panel, Align) -> Panel),
+            api!(Panel::<Stack>::child_align as fn(Panel, Align) -> Panel),
             api!(Block::align as fn(Block, Align) -> Block),
         ])
         .show(ui, k, |ui| {

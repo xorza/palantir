@@ -13,8 +13,8 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::reduction;
 use palantir_core::suite_internals::{ONE_COLOR, panic_probe};
 use palantir_core::{
-    AnimationSpec, Axis, Brush, Configure, Easing, IconTable, Key, Modifiers, Rect, Reductions,
-    SegmentedTheme, Sizing, Spacing, Visibility, WidgetId,
+    AnimationSpec, Axis, Brush, Configure, Easing, HAlign, IconTable, Key, Modifiers, Rect,
+    Reductions, SegmentedTheme, Sizing, Spacing, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -737,5 +737,25 @@ fn a_group_spaces_its_options() {
             Axis::Y => apart.y,
         };
         assert_eq!(apart, want, "{look:?} along {axis:?}, {gap} apart");
+    }
+}
+
+/// Options of two widths, one below the other, start together unless the group aligns them.
+#[test]
+fn a_group_aligns_its_options() {
+    for (align, right) in [(HAlign::Auto, false), (HAlign::Right, true)] {
+        let mut h = Harness::mono(UVec2::new(400, 200));
+        h.frame(|ui| {
+            let options = RadioGroup::new(&0).id(group()).child_align(align);
+            options.show(ui, |ui, options| {
+                for (value, label) in ["wider", "ab"].into_iter().enumerate() {
+                    options.option(value).label(label).show(ui);
+                }
+            });
+        });
+        let [wide, narrow] = [0, 1].map(|idx| h.rect(option_id(group(), idx)).expect("an option"));
+        assert!(narrow.size.w < wide.size.w);
+        assert_eq!(narrow.min.x == wide.min.x, !right, "{align:?}");
+        assert_eq!(narrow.max().x == wide.max().x, right, "{align:?}");
     }
 }

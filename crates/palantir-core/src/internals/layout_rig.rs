@@ -90,7 +90,7 @@ impl LayoutRig {
             forest: &mut self.forest,
             effects: &self.effects,
         };
-        rec.open(WidgetId::VIEWPORT, &Node::viewport(), Layers);
+        rec.open(WidgetId::VIEWPORT, &Node::viewport(), Layers::new());
         body(&mut rec);
         rec.forest.close_node();
         self.forest.post_record();

@@ -16,6 +16,7 @@ pub struct LayoutChild {
     pub max_size: Size,
     /// The space around it, which each size and rect of the layout includes.
     pub margin: Spacing,
-    /// Where it stands in its slot; an axis left `Auto` goes by the widget's `child_align`.
+    /// Where it stands in its slot; an axis left `Auto` goes by what its layout passes to
+    /// [`PlacedChildren::fit`](crate::widget::PlacedChildren::fit).
     pub align: Align,
 }

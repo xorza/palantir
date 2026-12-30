@@ -535,3 +535,24 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     h.frame(menu);
     assert_eq!(ticks(&h, rows[1], ink).len(), 1);
 }
+
+/// In a row taller than its text the label and the shortcut stand in the middle, the latter in a
+/// smaller size of its own.
+#[test]
+fn a_taller_row_centers_its_parts() {
+    let mut h = Harness::mono(SURFACE);
+    h.ui_mut().theme_mut().menu.item.shortcut.font_size = Some(9.0);
+    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(20.0, 20.0)));
+    let row = WidgetId::from_hash("row");
+    h.frame(|ui: &mut Ui| {
+        Menu::for_id(trigger_id()).show(ui, |ui| {
+            let item = MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).id(row);
+            item.size((200.0, 60.0)).show(ui);
+        });
+    });
+    let middle = h.rect(row).expect("the row arranged").center().y;
+    for part in ["lead", "shortcut"] {
+        let rect = h.rect(row.with(part)).expect(part);
+        assert_eq!(rect.center().y, middle, "{part}");
+    }
+}

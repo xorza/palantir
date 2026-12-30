@@ -88,7 +88,7 @@ impl<'a> ColorSwatch<'a> {
         let Chrome { corners, paint } = look.chrome;
         let node = Chrome::NONE.with_corners(corners);
         let frame = widget.split_frame(Self::face_id(response.id));
-        frame.record(ui, None, Layers, |ui| {
+        frame.record(ui, None, Layers::new(), |ui| {
             let shape = Shape::rect().corners(corners);
             if color.a < 1.0 {
                 Checkerboard::new(theme).paint(ui, shape);

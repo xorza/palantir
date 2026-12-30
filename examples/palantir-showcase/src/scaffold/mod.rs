@@ -24,12 +24,13 @@ pub(crate) mod tokens;
 /// - `api!(Recorder::request_repaint)`: a value path (function, method, associated const or unit variant).
 /// - `api!(Recorder::animate as fn(&mut Recorder, ..) -> Animated<f32>)`: a generic function; the pointer type fixes
 ///   arguments a turbofish can't.
-/// - `api!(Panel::<Stack>::gap)`: an item of a generic type, its arguments left out of the text.
+/// - `api!(Panel::<Stack>::gap)`: an item of a generic type, its arguments left out of the text; a
+///   generic function of one takes the pointer type too.
 /// - `api!(type TabbedView)`: a type, trait or module item, for a method whose generic receiver
 ///   neither form can name.
 macro_rules! api {
-    ($head:ident ::<$($args:ty),+>:: $tail:ident) => {{
-        let _ = $head::<$($args),+>::$tail;
+    ($head:ident ::<$($args:ty),+>:: $tail:ident $(as $signature:ty)?) => {{
+        let _ $(: $signature)? = $head::<$($args),+>::$tail;
         concat!(stringify!($head), "::", stringify!($tail))
     }};
     ($head:ident $(:: $tail:ident)* as $signature:ty) => {{
