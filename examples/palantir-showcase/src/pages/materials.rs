@@ -218,7 +218,8 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
             DemoCell::new("the knobs' backdrop")
                 .size(CELL, CELL)
                 .show(ui, k, |ui| {
-                    Canvas::new().size(SizeSpec::FILL).show(ui, |ui, _| {
+                    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
+                        let ui = canvas.ui();
                         page(ui, k, Vec2::splat(INNER));
                         ui.add_shape(
                             Shape::rect().at(LIVE_BOX).corners(14.0),
@@ -239,7 +240,8 @@ fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: Rgba
         Canvas::new()
             .id_salt(label)
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 page(ui, k, Vec2::splat(INNER));
                 let corners = if material.effect.name() == EffectName::GLASS.name() {
                     50.0
@@ -296,7 +298,7 @@ fn chrome_demo(ui: &mut Ui, k: Kit) {
         .show(ui, |ui| {
             Canvas::new()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| page(ui, k, size));
+                .show(ui, |canvas| page(canvas.ui(), k, size));
             let trigger = Button::new()
                 .id(popup_button())
                 .label("open popup")

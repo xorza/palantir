@@ -49,7 +49,7 @@ fn overflowing_gradient_atlas_paints_every_swatch() {
     let image = VisualRig::new(VIEWPORT)
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
+            fixtures::canvas(ui, |canvas| {
                 for i in 0..SWATCHES {
                     let color = swatch_color(i);
                     let rect = Rect::new(
@@ -58,7 +58,9 @@ fn overflowing_gradient_atlas_paints_every_swatch() {
                         SWATCH as f32,
                         SWATCH as f32,
                     );
-                    ui.add_shape(Shape::rect().at(rect), Gradient::horizontal([color, color]));
+                    canvas
+                        .ui()
+                        .add_shape(Shape::rect().at(rect), Gradient::horizontal([color, color]));
                 }
             });
         })
@@ -86,8 +88,8 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
     let image = h
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
-                ui.add_shape(
+            fixtures::canvas(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 1024.0, 16.0)),
                     Gradient::horizontal([Stop::new(0.25, red), Stop::new(0.25, blue)]),
                 );

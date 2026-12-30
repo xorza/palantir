@@ -62,10 +62,10 @@ fn incremental_matches_full_across_cascade_input_classes() {
     fn nested_paint(ui: &mut Ui, color: RgbaF32) {
         Canvas::new()
             .id(WidgetId::from_hash("paint-root"))
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 Canvas::new()
                     .id(WidgetId::from_hash("paint-parent"))
-                    .show(ui, |ui, _| colored_frame(ui, color));
+                    .show(canvas.ui(), |canvas| colored_frame(canvas.ui(), color));
             });
     }
 
@@ -73,13 +73,14 @@ fn incremental_matches_full_across_cascade_input_classes() {
         Canvas::new()
             .id(WidgetId::from_hash("reparent-root"))
             .size(100.0)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 Canvas::new()
                     .id(WidgetId::from_hash("reparent-parent"))
                     .size(100.0)
-                    .show(ui, |ui, _| {
+                    .show(ui, |canvas| {
                         if nested {
-                            colored_frame(ui, RgbaF32::WHITE);
+                            colored_frame(canvas.ui(), RgbaF32::WHITE);
                         }
                     });
                 if !nested {
@@ -92,10 +93,10 @@ fn incremental_matches_full_across_cascade_input_classes() {
         Canvas::new()
             .id(WidgetId::from_hash("shape-count"))
             .size(100.0)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 for idx in 0..count {
                     let offset = idx as f32 * 10.0;
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::line(Vec2::splat(offset), Vec2::splat(offset + 20.0)),
                         Stroke::new(RgbaF32::WHITE, 2.0).with_cap(LineCap::Round),
                     );
@@ -108,7 +109,7 @@ fn incremental_matches_full_across_cascade_input_classes() {
             .id(WidgetId::from_hash("transform"))
             .size(100.0)
             .transform(transform)
-            .show(ui, |ui, _| colored_frame(ui, RgbaF32::WHITE));
+            .show(ui, |canvas| colored_frame(canvas.ui(), RgbaF32::WHITE));
     }
 
     fn clipped(ui: &mut Ui, clip: ClipMode) {
@@ -116,8 +117,8 @@ fn incremental_matches_full_across_cascade_input_classes() {
             .id(WidgetId::from_hash("clip"))
             .size(100.0)
             .clip(clip)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (80.0, 0.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((80.0, 0.0), |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("overflow"))
                         .size(50.0)
@@ -337,7 +338,8 @@ fn adding_a_shape_skips_the_doomed_incremental_walk() {
 fn a_moving_row_repacks_the_plane_in_both_directions() {
     fn record(ui: &mut Ui, owner: usize) {
         for slot in 0..2 {
-            Canvas::new().id_salt(slot).size(80.0).show(ui, |ui, _| {
+            Canvas::new().id_salt(slot).size(80.0).show(ui, |canvas| {
+                let ui = canvas.ui();
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
                     RgbaF32::WHITE,
@@ -554,10 +556,10 @@ fn refresh_recomputes_only_what_moved() {
                         .id(WidgetId::from_hash(name))
                         .size(100.0)
                         .transform(transform)
-                        .show(ui, |ui, canvas| {
+                        .show(ui, |canvas| {
                             for k in 0..3u8 {
                                 let size = if name == "a" && k == 0 { a0_size } else { 10.0 };
-                                canvas.at(ui, (f32::from(k) * 30.0, 0.0), |ui| {
+                                canvas.at((f32::from(k) * 30.0, 0.0), |ui| {
                                     Block::new()
                                         .id_salt((name, k))
                                         .size(size)

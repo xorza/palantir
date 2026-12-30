@@ -288,8 +288,8 @@ fn a_canvas_refuses_a_position_that_is_not_finite() {
         let mut h = Harness::mono(UVec2::new(40, 40));
         panic_probe::assert_panics_with(domain::OFFSET_RULE, move || {
             h.frame(|ui| {
-                Canvas::new().auto_id().show(ui, |ui, canvas| {
-                    canvas.at(ui, pos, |ui| Block::new().auto_id().show(ui))
+                Canvas::new().auto_id().show(ui, |canvas| {
+                    canvas.at(pos, |ui| Block::new().auto_id().show(ui))
                 });
             });
         });
@@ -305,9 +305,9 @@ fn canvas_places_children_at_absolute_positions_and_hugs_bbox() {
             .show(ui, |ui| {
                 let canvas = Canvas::new()
                     .id(WidgetId::from_hash("c"))
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         let mut block = |id, pos: (f32, f32), size: (f32, f32)| {
-                            canvas.at(ui, pos, |ui| {
+                            canvas.at(pos, |ui| {
                                 let block = Block::new().id(WidgetId::from_hash(id)).size(size);
                                 block.show(ui).node(ui)
                             })
@@ -431,9 +431,9 @@ fn a_container_spaces_the_children_it_is_given() {
             Block::new().id(WidgetId::from_hash(id)).size(20.0).show(ui);
         }
     }
-    fn diagonal(ui: &mut Ui, grid: &mut GridScope) {
+    fn diagonal(grid: &mut GridScope<'_, Ui>) {
         for (idx, id) in ROW.into_iter().enumerate() {
-            grid.cell(ui, (idx as u16, idx as u16), |ui| {
+            grid.cell((idx as u16, idx as u16), |ui| {
                 Block::new().id(WidgetId::from_hash(id)).size(20.0).show(ui)
             });
         }
@@ -523,9 +523,9 @@ fn a_container_aligns_the_children_it_is_given() {
         }),
         ("grid", Vec2::Y, |ui, align| {
             let grid = Grid::new().rows(&[Track::HUG]).cols(&[Track::HUG; 2]);
-            grid.child_align(align).show(ui, |ui, grid| {
+            grid.child_align(align).show(ui, |grid| {
                 for (col, (id, size)) in (0..).zip(PAIR) {
-                    grid.cell(ui, (0, col), |ui| {
+                    grid.cell((0, col), |ui| {
                         Block::new().id(WidgetId::from_hash(id)).size(size).show(ui)
                     });
                 }

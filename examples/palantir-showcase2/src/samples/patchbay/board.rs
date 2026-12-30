@@ -361,13 +361,14 @@ impl Board {
                 .id(board_id())
                 .size(BOARD)
                 .sense(Sense::DRAG)
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     grid(ui, k);
                     self.wires(ui, k);
                     for idx in 0..self.patch.nodes().len() {
-                        self.node(ui, canvas, k, idx);
+                        self.node(canvas, k, idx);
                     }
-                    self.loose_wire(ui, k);
+                    self.loose_wire(canvas.ui(), k);
                 })
                 .response;
             Self::pan(ui, board);
@@ -419,23 +420,24 @@ impl Board {
     }
 
     /// The node at `idx` with its ports and its menu.
-    fn node(&self, ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize) {
+    fn node(&self, canvas: &mut CanvasScope<'_, Ui>, k: Kit, idx: usize) {
         let node = &self.patch.nodes()[idx];
         let Node { id, kind, .. } = *node;
         let picked = self.selected == Some(id);
         let edge = if picked { k.t.ink } else { k.t.border };
         let card = k.t.card().with_fill(k.t.ground);
-        let face = canvas.at(ui, node.at, |ui| {
+        let face = canvas.at(node.at, |ui| {
             Canvas::new()
                 .id(node_id(id))
                 .size((NODE_W, height(kind)))
                 .sense(Sense::DRAG)
                 .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
                     let say = |ui: &mut Ui, text, x, y, style: TextStyle| {
                         let text = Shape::text(text, style.font()).at_origin(Vec2::new(x, y));
                         ui.add_shape(text, style.color);
                     };
+                    let ui = canvas.ui();
                     let title = ui.intern(kind.label());
                     say(ui, title, 12.0, 8.0, k.t.strong());
                     for (slot, name) in kind.inputs().iter().enumerate() {
@@ -446,7 +448,7 @@ impl Board {
                     let stroke = Stroke::new(hue(k, kind), 1.5);
                     trace(ui, self.signal(idx), TRACE, stroke);
                     if kind != Kind::Out {
-                        canvas.at(ui, DIAL_AT, |ui| {
+                        canvas.at(DIAL_AT, |ui| {
                             Dial::new(node.knob, DIAL)
                                 .id(node_id(id).with("dial"))
                                 .show(ui, k)
@@ -455,6 +457,7 @@ impl Board {
                                 })
                         });
                         let percent = 100.0 * node.knob;
+                        let ui = canvas.ui();
                         let name = ui.intern(kind.knob());
                         let x = DIAL_AT.x + DIAL + 10.0;
                         say(ui, name, x, DIAL_AT.y + 2.0, k.t.caption());
@@ -472,7 +475,7 @@ impl Board {
         });
         let full = self.patch.nodes().len() == Patch::NODES_MAX;
         let kept = kind == Kind::Out;
-        Menu::context(&face).show(ui, |ui| {
+        Menu::context(&face).show(canvas.ui(), |ui| {
             MenuItem::new("Duplicate")
                 .disabled(full || kept)
                 .show(ui)
@@ -488,11 +491,10 @@ impl Board {
             let from = node.inputs[slot].and_then(|from| self.patch.node(from));
             let ink = from.map(|from| hue(k, from.kind));
             let input = Input { node: id, slot };
-            port(ui, canvas, k, End::Into(input), input_at(node, slot), ink);
+            port(canvas, k, End::Into(input), input_at(node, slot), ink);
         }
         if kind != Kind::Out {
             port(
-                ui,
                 canvas,
                 k,
                 End::From(id),
@@ -528,22 +530,23 @@ fn wire(ui: &mut Ui, from: Vec2, to: Vec2, ink: RgbaF32) {
 }
 
 /// A dot on a node's edge, filled where a wire ends in it.
-fn port(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
+fn port(canvas: &mut CanvasScope<'_, Ui>, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
     let id = match end {
         End::From(node) => output_id(node),
         End::Into(input) => input_id(input),
     };
     let corner = at - Vec2::splat(0.5 * PORT);
-    let hot = ui.response_for(id).pointer_over;
+    let hot = canvas.ui().response_for(id).pointer_over;
     let width = if hot { 15.0 } else { 11.0 };
-    canvas.at(ui, corner, |ui| {
+    canvas.at(corner, |ui| {
         Canvas::new()
             .id(id)
             .size(PORT)
             .sense(Sense::DRAG)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 let middle = Vec2::splat(0.5 * PORT);
                 let round = Rect::from_center_size(middle, Size::new(width, width));
+                let ui = canvas.ui();
                 ui.add_shape(Shape::circle().at(round), ink.unwrap_or(k.t.ground));
                 let edge = Stroke::new(ink.map_or(k.t.ink_dim, |_| k.t.ground), 2.0);
                 ui.add_shape(Shape::circle().at(round), edge);

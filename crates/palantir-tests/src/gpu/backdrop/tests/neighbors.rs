@@ -35,7 +35,7 @@ fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Canvas::new()
         .id_salt("backdrop-neighbors")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, _| body(ui));
+        .show(ui, |canvas| body(canvas.ui()));
 }
 
 const LEFT: Rect = Rect::new(4.0, 4.0, 24.0, 40.0);
@@ -130,8 +130,8 @@ fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
         Canvas::new()
             .id_salt("clipped")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (clip.min.x, clip.min.y), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((clip.min.x, clip.min.y), |ui| {
                     Panel::zstack()
                         .id_salt("backdrop-clipped")
                         .size(clip.size)

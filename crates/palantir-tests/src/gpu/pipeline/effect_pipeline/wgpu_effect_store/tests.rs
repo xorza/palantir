@@ -169,8 +169,10 @@ fn a_want_builds_the_clipped_half_too() {
                 .size(8.0)
                 .chrome(Chrome::rounded(RgbaF32::WHITE, 3.0))
                 .clip(ClipMode::Rounded)
-                .show(ui, |ui, _| {
-                    ui.add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
+                .show(ui, |canvas| {
+                    canvas
+                        .ui()
+                        .add_shape(Shape::rect(), EffectPaint::new(BLUE, ()));
                 });
         }),
     );

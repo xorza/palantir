@@ -47,16 +47,17 @@ impl Scene {
                 Canvas::new()
                     .id(WidgetId::from_hash("under"))
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| {
+                    .show(ui, |canvas| {
                         if let Some((rect, color)) = self.under {
-                            ui.add_shape(Shape::rect().at(rect), color);
+                            canvas.ui().add_shape(Shape::rect().at(rect), color);
                         }
                     });
                 for (i, &rect) in self.backdrops.iter().enumerate() {
                     Canvas::new()
                         .id(WidgetId::from_hash(("backdrop", i)))
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, _| {
+                        .show(ui, |canvas| {
+                            let ui = canvas.ui();
                             ui.add_shape(Shape::rect().at(rect), Material::blur(SIGMA));
                             if i == 0 {
                                 ui.add_shape(Shape::rect().at(OVER), self.over);
@@ -205,16 +206,18 @@ fn a_clipped_blink_before_a_backdrop_leaves_it() {
                     .id(WidgetId::from_hash("clip"))
                     .size(20.0)
                     .clip(ClipMode::Rect)
-                    .show(ui, |ui, _| {
-                        if let Some(shape) = ui.add_shape(blink_shape(), RgbaF32::WHITE) {
+                    .show(ui, |canvas| {
+                        if let Some(shape) = canvas.ui().add_shape(blink_shape(), RgbaF32::WHITE) {
                             shape.animate(blink());
                         }
                     });
                 Canvas::new()
                     .id(WidgetId::from_hash(("backdrop", 0)))
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| {
-                        ui.add_shape(Shape::rect().at(BACKDROP), Material::blur(SIGMA));
+                    .show(ui, |canvas| {
+                        canvas
+                            .ui()
+                            .add_shape(Shape::rect().at(BACKDROP), Material::blur(SIGMA));
                     });
             });
     };
@@ -240,7 +243,8 @@ fn a_backdrop_whose_row_moves_is_stale() {
             Canvas::new()
                 .id(WidgetId::from_hash("moved"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     if lead {
                         ui.add_shape(Shape::rect().at(far), BLUE);
                     }
@@ -281,11 +285,13 @@ fn a_child_canvas_change_under_a_later_ancestor_backdrop_stales_it() {
             Canvas::new()
                 .id(WidgetId::from_hash("outer"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     Canvas::new()
                         .id(WidgetId::from_hash("inner"))
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, _| {
+                        .show(ui, |canvas| {
+                            let ui = canvas.ui();
                             ui.add_shape(Shape::rect().at(INNER), Material::blur(SIGMA));
                             ui.add_shape(Shape::rect().at(SQUARE), fill);
                         });
@@ -322,11 +328,13 @@ fn backdrops_out_of_row_order_walk_quietly() {
         Canvas::new()
             .id(WidgetId::from_hash("outer"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 Canvas::new()
                     .id(WidgetId::from_hash("inner"))
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| {
+                    .show(ui, |canvas| {
+                        let ui = canvas.ui();
                         ui.add_shape(Shape::rect().at(INNER), Material::blur(SIGMA));
                         ui.add_shape(Shape::rect().at(SQUARE), BLUE);
                     });
@@ -372,20 +380,22 @@ impl Item {
         let canvas = |id| Canvas::new().id(id).size(SizeSpec::FILL);
         match self {
             Self::Group(name, items) => {
-                canvas(WidgetId::from_hash(name)).show(ui, |ui, _| {
+                canvas(WidgetId::from_hash(name)).show(ui, |canvas| {
                     for item in items {
-                        item.record(ui);
+                        item.record(canvas.ui());
                     }
                 });
             }
             Self::Square(rect) => {
-                canvas(WidgetId::from_hash("square")).show(ui, |ui, _| {
-                    ui.add_shape(Shape::rect().at(rect), BLUE);
+                canvas(WidgetId::from_hash("square")).show(ui, |canvas| {
+                    canvas.ui().add_shape(Shape::rect().at(rect), BLUE);
                 });
             }
             Self::Glass(rect) => {
-                canvas(key(0).owner).show(ui, |ui, _| {
-                    ui.add_shape(Shape::rect().at(rect), Material::blur(SIGMA));
+                canvas(key(0).owner).show(ui, |canvas| {
+                    canvas
+                        .ui()
+                        .add_shape(Shape::rect().at(rect), Material::blur(SIGMA));
                 });
             }
         }
@@ -406,9 +416,9 @@ fn restacked(stack: Stack, before: &[Item], after: &[Item]) -> (bool, Vec<Rect>)
             Canvas::new()
                 .id(WidgetId::from_hash("stack"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
                     for item in items {
-                        item.record(ui);
+                        item.record(canvas.ui());
                     }
                 });
         }
@@ -487,7 +497,8 @@ fn a_row_moved_past_a_backdrop_of_its_node_makes_it_stale() {
             Canvas::new()
                 .id(owner)
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     if after {
                         ui.add_shape(Shape::rect().at(far(0.0)), RED);
                         ui.add_shape(Shape::rect().at(far(6.0)), RED);
@@ -557,7 +568,8 @@ fn a_backdrop_past_a_shifted_row_of_its_node_is_stale() {
                 Canvas::new()
                     .id(owner)
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| {
+                    .show(ui, |canvas| {
+                        let ui = canvas.ui();
                         for &(at, glass) in rows {
                             let shape = Shape::rect().at(at);
                             if glass {
@@ -616,10 +628,12 @@ fn a_stale_backdrop_stales_the_one_over_it_at_the_same_place() {
         let mut rig = Rig::mono(DISPLAY.physical_size());
         for color in [BLUE, BLUE, RED] {
             rig.frame(|ui| {
-                canvas("root").show(ui, |ui, _| {
-                    canvas("lower").show(ui, |ui, _| {
-                        canvas("child").show(ui, |ui, _| {
-                            ui.add_shape(Shape::rect().at(near), color);
+                canvas("root").show(ui, |root| {
+                    let ui = root.ui();
+                    canvas("lower").show(ui, |lower| {
+                        let ui = lower.ui();
+                        canvas("child").show(ui, |canvas| {
+                            canvas.ui().add_shape(Shape::rect().at(near), color);
                         });
                         ui.add_shape(Shape::rect().at(BACKDROP), Material::blur(SIGMA));
                         if !upper_beside {
@@ -627,8 +641,10 @@ fn a_stale_backdrop_stales_the_one_over_it_at_the_same_place() {
                         }
                     });
                     if upper_beside {
-                        canvas("beside").show(ui, |ui, _| {
-                            ui.add_shape(Shape::rect().at(UPPER), Material::blur(SIGMA));
+                        canvas("beside").show(ui, |canvas| {
+                            canvas
+                                .ui()
+                                .add_shape(Shape::rect().at(UPPER), Material::blur(SIGMA));
                         });
                     }
                 });

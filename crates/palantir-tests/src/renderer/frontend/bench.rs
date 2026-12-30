@@ -79,10 +79,10 @@ impl ChromeBench {
             Canvas::new()
                 .id_salt("sheet")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
                     for idx in 0..ROWS {
                         let cell = Vec2::new((idx % SHEET_COLS) as f32, (idx / SHEET_COLS) as f32);
-                        canvas.at(ui, cell * BLOCK, |ui| {
+                        canvas.at(cell * BLOCK, |ui| {
                             Block::new()
                                 .id_salt(idx)
                                 .size((BLOCK, BLOCK))
@@ -206,10 +206,10 @@ fn node_of_cubics(ui: &mut Ui, count: u32) {
     Canvas::new()
         .id_salt("node-of-cubics")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, _| {
+        .show(ui, |canvas| {
             for i in 0..count {
                 let cell = UVec2::new(i % NODE_COLS, i / NODE_COLS).as_vec2() * NODE_CELL;
-                ui.add_shape(
+                canvas.ui().add_shape(
                     Shape::cubic_bezier(CubicBezier {
                         p0: cell + Vec2::new(2.0, 8.0),
                         p1: cell + Vec2::new(5.0, 5.5),

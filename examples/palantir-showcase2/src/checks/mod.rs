@@ -198,7 +198,7 @@ fn clip_cases(ui: &mut Ui, k: Kit) {
                 .show(ui, |ui| {
                     Canvas::new()
                         .size(clips::BOARD)
-                        .show(ui, |ui, canvas| (case.show)(ui, canvas, k));
+                        .show(ui, |canvas| (case.show)(canvas, k));
                     Text::new(case.label).style(&k.t.caption()).show(ui);
                 });
         }

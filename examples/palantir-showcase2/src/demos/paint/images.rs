@@ -241,8 +241,10 @@ impl Demo for Images {
         Canvas::new()
             .size(SizeSpec::FILL)
             .margin(M.space.xl)
-            .show(ui, |ui, _| {
-                ui.add_shape(Shape::rect().corners(M.radius.card), paint);
+            .show(ui, |canvas| {
+                canvas
+                    .ui()
+                    .add_shape(Shape::rect().corners(M.radius.card), paint);
             });
     }
 }

@@ -165,8 +165,8 @@ fn self_transform_shift_damages_direct_shapes() {
                         .id(WidgetId::from_hash("xpanel"))
                         .size(SizeSpec::FILL)
                         .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
-                        .show(ui, |ui, _| {
-                            ui.add_shape(
+                        .show(ui, |canvas| {
+                            canvas.ui().add_shape(
                                 Shape::rect().at(Rect::new(40.0, 40.0, 30.0, 30.0)),
                                 RgbaF32::srgb(0.2, 0.6, 0.9),
                             );
@@ -211,8 +211,8 @@ fn self_transform_shift_with_invariant_clipped_paint_rect_contributes_damage() {
                             .id(WidgetId::from_hash("xform"))
                             .transform(transform)
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui, _| {
-                                ui.add_shape(
+                            .show(ui, |canvas| {
+                                canvas.ui().add_shape(
                                     Shape::rect().at(Rect::new(-200.0, -200.0, 500.0, 500.0)),
                                     RgbaF32::srgb(1.0, 0.0, 0.0),
                                 );
@@ -247,8 +247,8 @@ fn self_transform_shift_leaves_the_panels_own_chrome_alone() {
                 .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::new(RgbaF32::srgb(0.0, 0.0, 1.0)))
-                .show(ui, |ui, _| {
-                    ui.add_shape(
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(10.0, 10.0, 5.0, 5.0)),
                         RgbaF32::srgb(1.0, 0.0, 0.0),
                     );

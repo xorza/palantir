@@ -150,8 +150,8 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
         Canvas::new()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, Vec2::new(120.0, 250.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at(Vec2::new(120.0, 250.0), |ui| {
                     ComboBox::new(selected, OPTIONS, |text| *text)
                         .id(id)
                         .size((140.0, 30.0))
@@ -201,11 +201,11 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
                 .size(60.0)
                 .clip(ClipMode::Rect)
                 .transform(TranslateScale::from_scale(scale))
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
                     ComboBox::new(&selected, ["A", "B"], |text| *text)
                         .id(id)
                         .size((300.0, 30.0))
-                        .show(ui);
+                        .show(canvas.ui());
                 });
         };
         h.frame(&mut build);
@@ -365,8 +365,8 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
             Canvas::new()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, Vec2::new(40.0, 40.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at(Vec2::new(40.0, 40.0), |ui| {
                         ComboBox::new(&selected, options, |text| *text)
                             .id(id)
                             .menu_style(styled.then_some(&menu))

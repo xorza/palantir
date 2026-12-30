@@ -81,12 +81,12 @@ impl<S: Scene> SceneFrame<S> {
                 Canvas::new()
                     .id_salt("bench-counter")
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         // Fixed width, so a digit that changes moves nothing else.
-                        let counter = Text::new(fmt!(ui, "Frame {:08}", self.tick))
+                        let counter = Text::new(fmt!(canvas.ui(), "Frame {:08}", self.tick))
                             .id_salt("bench-counter-text")
                             .size((120.0, Sizing::HUG));
-                        canvas.at(ui, COUNTER_POS, |ui| counter.show(ui));
+                        canvas.at(COUNTER_POS, |ui| counter.show(ui));
                     });
             });
     }

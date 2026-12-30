@@ -183,7 +183,7 @@ impl Demo for Shapes {
 fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Canvas::new()
         .size((420.0, 180.0))
-        .show(ui, |ui, _| body(ui));
+        .show(ui, |canvas| body(canvas.ui()));
 }
 
 /// A star of ten triangles about its center, each vertex in a color of its own, the ones between

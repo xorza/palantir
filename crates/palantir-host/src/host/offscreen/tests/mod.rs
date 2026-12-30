@@ -338,7 +338,8 @@ fn a_retained_target_without_copies_captures_through_the_backbuffer() {
             Canvas::new()
                 .id_salt("uncopied")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     ui.add_shape(
                         Shape::rect().at(Rect::new(8.0, 8.0, 4.0, 4.0)),
                         color(under),
@@ -425,8 +426,8 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (18.0, 8.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((18.0, 8.0), |ui| {
                     Block::new()
                         .id_salt("tile")
                         .size(10.0)
@@ -483,8 +484,8 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (18.0, 8.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((18.0, 8.0), |ui| {
                     Block::new()
                         .id_salt("tile")
                         .size(10.0)

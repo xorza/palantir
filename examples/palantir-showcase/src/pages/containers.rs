@@ -50,10 +50,10 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     });
                 });
                 DemoCell::new("Canvas — positioned children").show(ui, k, |ui| {
-                    Canvas::new().size(SizeSpec::FILL).show(ui, |ui, canvas| {
-                        positioned(ui, canvas, "p1", (8.0, 8.0), k.swatch.teal);
-                        positioned(ui, canvas, "p2", (64.0, 40.0), k.swatch.orange);
-                        positioned(ui, canvas, "p3", (30.0, 88.0), k.swatch.lime);
+                    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
+                        positioned(canvas, "p1", (8.0, 8.0), k.swatch.teal);
+                        positioned(canvas, "p2", (64.0, 40.0), k.swatch.orange);
+                        positioned(canvas, "p3", (30.0, 88.0), k.swatch.lime);
                     });
                 });
             });
@@ -174,21 +174,20 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui, grid| {
+                            .show(ui, |grid| {
                                 GridTile::new(
                                     "header",
                                     GridCell::at(0, 0)
                                         .with_span(NonZeroU16::MIN, NonZeroU16::new(3).unwrap()),
                                     k.swatch.orange,
                                 )
-                                .show(ui, grid);
-                                GridTile::new("nav", GridCell::at(1, 0), k.swatch.lime)
-                                    .show(ui, grid);
+                                .show(grid);
+                                GridTile::new("nav", GridCell::at(1, 0), k.swatch.lime).show(grid);
                                 GridTile::new("content", GridCell::at(1, 1), k.swatch.teal)
-                                    .show(ui, grid);
+                                    .show(grid);
                                 GridTile::new("rail", GridCell::at(1, 2), k.swatch.violet)
                                     .size((56.0, Sizing::FILL))
-                                    .show(ui, grid);
+                                    .show(grid);
                             });
                     });
                 // The left Fill is bounded [110, 160]; the right Fill absorbs the rest.
@@ -204,11 +203,11 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                             .line_gap(8.0)
                             .gap(8.0)
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui, grid| {
+                            .show(ui, |grid| {
                                 GridTile::new("sidebar", GridCell::at(0, 0), k.swatch.teal)
-                                    .show(ui, grid);
+                                    .show(grid);
                                 GridTile::new("main", GridCell::at(0, 1), k.swatch.violet)
-                                    .show(ui, grid);
+                                    .show(grid);
                             });
                     });
             });
@@ -259,8 +258,8 @@ fn sw(w: f32, h: f32, c: RgbaF32) -> Block {
     scaffold::swatch(c).size((w, h))
 }
 
-fn positioned(ui: &mut Ui, canvas: &mut CanvasScope, salt: &str, at: (f32, f32), c: RgbaF32) {
-    canvas.at(ui, at, |ui| {
+fn positioned(canvas: &mut CanvasScope<'_, Ui>, salt: &str, at: (f32, f32), c: RgbaF32) {
+    canvas.at(at, |ui| {
         Block::new()
             .id_salt(salt)
             .size(44.0)
@@ -319,7 +318,7 @@ impl GridTile {
     }
 
     #[track_caller]
-    fn show(self, ui: &mut Ui, grid: &mut GridScope) {
+    fn show(self, grid: &mut GridScope<'_, Ui>) {
         let mut tile = Panel::zstack()
             .auto_id()
             .padding(5.0)
@@ -327,7 +326,7 @@ impl GridTile {
         if let Some(size) = self.size {
             tile = tile.size(size);
         }
-        grid.cell(ui, self.cell, |ui| {
+        grid.cell(self.cell, |ui| {
             tile.show(ui, |ui| {
                 Text::new(self.label)
                     .style(&scaffold::on_swatch_style().with_font_size(11.0))

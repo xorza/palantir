@@ -28,8 +28,8 @@ fn shape_rect_composes_self_transform() {
                 .id(WidgetId::from_hash("xpanel"))
                 .size(300.0)
                 .transform(transform)
-                .show(ui, |ui, _| {
-                    ui.add_shape(
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 30.0, 30.0)),
                         RgbaF32::srgb(0.5, 0.5, 0.5),
                     );
@@ -107,8 +107,8 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
             if case.clipped {
                 panel = panel.clip(ClipMode::Rect);
             }
-            panel.show(ui, |ui, _| {
-                ui.add_shape(
+            panel.show(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::cubic_bezier(CubicBezier {
                         p0: Vec2::new(10.0, 20.0),
                         p1: Vec2::new(20.0, 20.0),
@@ -146,8 +146,8 @@ fn self_transform_anchors_scale_at_panel_origin() {
                 .id(WidgetId::from_hash("xpanel"))
                 .size(200.0)
                 .transform(transform)
-                .show(ui, |ui, _| {
-                    ui.add_shape(
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 10.0, 10.0)),
                         RgbaF32::srgb(0.5, 0.5, 0.5),
                     );
@@ -180,8 +180,8 @@ fn cascade_screen_rect_matches_composed_quad_under_transform() {
                 .size(300.0)
                 .clip(ClipMode::Rect)
                 .transform(transform)
-                .show(ui, |ui, _| {
-                    ui.add_shape(
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 20.0, 20.0)),
                         RgbaF32::srgb(0.5, 0.5, 0.5),
                     );

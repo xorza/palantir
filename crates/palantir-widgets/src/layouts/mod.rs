@@ -7,9 +7,12 @@
 //! - **They are exported beside the widgets**, not in `widget`, as `Panel::hstack` returns a
 //!   `Panel<Stack>`, and a widget of an app's own lays out its parts in a row too.
 //! - **The parent gives a child its place**, through the scope that its `show` hands the body:
-//!   `grid.cell(ui, ..)`, `canvas.at(ui, ..)`. Each takes `&mut self`, so the body of a cell can't
-//!   put a child by the grid around it: that does not compile, where it would set data nobody
-//!   reads. A panel in between, in the grid's own body, still ignores the cells of its children.
+//!   `grid.cell(.., |ui| ..)`, `canvas.at(.., |ui| ..)`. The scope holds the record, so whatever is
+//!   nested in the grid, a cell, a panel or another grid, borrows the scope and can't put a child
+//!   by it: that does not compile. Refused: the scope beside the `ui`,
+//!   where a panel in between lost the cell and a grid in between took it for its own. Refused: a
+//!   scope that derefs to the `ui`. `Panel::show` is generic and does not take one, and a child
+//!   shown with no cell would read as put in the grid.
 //! - **A canvas is a widget of its own**, as a grid is: its body takes a scope, and a panel's does
 //!   not.
 //! - **A gap is the length it was set to**, not rounded to `f16` as the lanes of a padding are. A

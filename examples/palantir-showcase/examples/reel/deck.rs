@@ -169,9 +169,9 @@ impl App for Deck {
             .zoom_config(ZoomConfig::new(0.05..=8.0, 1.1))
             .size(SizeSpec::FILL)
             .show(ui, |ui| {
-                Canvas::new().id_salt("reel.board").show(ui, |ui, canvas| {
+                Canvas::new().id_salt("reel.board").show(ui, |canvas| {
                     for k in 0..SLIDES {
-                        canvas.at(ui, slide_origin(k), |ui| {
+                        canvas.at(slide_origin(k), |ui| {
                             Panel::zstack()
                                 .id(frame_id(k))
                                 .size((SLIDE.x, SLIDE.y))
@@ -424,13 +424,12 @@ impl Deck {
                 Canvas::new()
                     .id(id(5, "stage"))
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         for (i, hex) in [0xf97316_u32, 0xec4899, 0x3b82f6, 0x22c55e, 0xfacc15]
                             .into_iter()
                             .enumerate()
                         {
                             canvas.at(
-                                ui,
                                 (60.0 + 210.0 * i as f32, 40.0 + 90.0 * (i % 2) as f32),
                                 |ui| {
                                     Block::new()
@@ -452,7 +451,7 @@ impl Deck {
                         } else {
                             Material::frosted(18.0)
                         };
-                        ui.add_shape(
+                        canvas.ui().add_shape(
                             Shape::rect()
                                 .at(Rect::new(x, 70.0, 360.0, 220.0))
                                 .corners(32.0),
@@ -478,8 +477,8 @@ impl Deck {
                 .bar_mode(BarMode::Hidden)
                 .size(SizeSpec::FILL)
                 .show(ui, |ui| {
-                    Canvas::new().id(id(6, "art")).show(ui, |ui, canvas| {
-                        canvas.at(ui, (40.0, 20.0), |ui| {
+                    Canvas::new().id(id(6, "art")).show(ui, |canvas| {
+                        canvas.at((40.0, 20.0), |ui| {
                             Block::new()
                                 .id(id(6, "gradient"))
                                 .size((320.0, 200.0))
@@ -501,11 +500,11 @@ impl Deck {
                                 })
                                 .show(ui)
                         });
-                        ui.add_shape(
+                        canvas.ui().add_shape(
                             Shape::circle().at(Rect::new(450.0, 50.0, 140.0, 140.0)),
                             Stroke::new(RgbaF32::hex(0xfacc15), 6.0),
                         );
-                        canvas.at(ui, (440.0, 220.0), |ui| {
+                        canvas.at((440.0, 220.0), |ui| {
                             Text::new("Aa").font_size(72.0).bold().show(ui)
                         });
                     });
@@ -667,7 +666,8 @@ impl Deck {
             Canvas::new()
                 .id_salt("reel.pointer")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     if let Some((place, t)) = ring {
                         let grown = motion::min_jerk(f64::from(t)) as f32;
                         let radius = 6.0 + 20.0 * grown;

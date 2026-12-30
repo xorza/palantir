@@ -154,7 +154,8 @@ fn a_clipped_canvas_of_cards_with_fields() {
             .id_salt("graph")
             .size((300.0, 200.0))
             .clip(ClipMode::Rect)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
                 for (from, to) in [(0, 1), (0, 3)] {
                     let (p0, p3) = (
@@ -172,7 +173,7 @@ fn a_clipped_canvas_of_cards_with_fields() {
                     );
                 }
                 for (i, text) in texts.iter().enumerate() {
-                    canvas.at(ui, at[i], |ui| {
+                    canvas.at(at[i], |ui| {
                         Panel::vstack()
                             .id_salt(("card", i))
                             .size((100.0, 56.0))

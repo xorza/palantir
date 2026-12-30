@@ -105,17 +105,21 @@ fn monitor(ui: &mut Ui, app: &AppState, k: Kit, board: &Board) {
 fn screen(ui: &mut Ui, k: Kit, board: &Board) {
     let id = WidgetId::from_hash("showcase::patchbay::screen");
     let size = ui.tracked_size(id);
-    Canvas::new().id(id).size(SizeSpec::FILL).show(ui, |ui, _| {
-        let Some(size) = size else { return };
-        let fine = Stroke::new(k.t.hairline, 1.0);
-        for share in [0.0, 0.5, 1.0] {
-            let y = share * size.h;
-            ui.add_shape(Shape::line(Vec2::new(0.0, y), Vec2::new(size.w, y)), fine);
-        }
-        let area = Rect::new(0.0, 0.0, size.w, size.h);
-        let stroke = Stroke::new(k.t.accent, 2.0);
-        board::trace(ui, board.out(), area, stroke);
-    });
+    Canvas::new()
+        .id(id)
+        .size(SizeSpec::FILL)
+        .show(ui, |canvas| {
+            let Some(size) = size else { return };
+            let fine = Stroke::new(k.t.hairline, 1.0);
+            let ui = canvas.ui();
+            for share in [0.0, 0.5, 1.0] {
+                let y = share * size.h;
+                ui.add_shape(Shape::line(Vec2::new(0.0, y), Vec2::new(size.w, y)), fine);
+            }
+            let area = Rect::new(0.0, 0.0, size.w, size.h);
+            let stroke = Stroke::new(k.t.accent, 2.0);
+            board::trace(ui, board.out(), area, stroke);
+        });
 }
 
 fn level(ui: &mut Ui, k: Kit, board: &Board) {

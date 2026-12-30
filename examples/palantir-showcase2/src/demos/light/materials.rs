@@ -195,29 +195,33 @@ fn page(ui: &mut Ui) {
     const BAR: f32 = 24.0;
     let id = WidgetId::from_hash("showcase::materials::page");
     let size = ui.tracked_size(id).unwrap_or_default();
-    Canvas::new().id(id).size(SizeSpec::FILL).show(ui, |ui, _| {
-        let mut x = BAR / 2.0;
-        for color in BARS.into_iter().cycle() {
-            if x >= size.w {
-                break;
+    Canvas::new()
+        .id(id)
+        .size(SizeSpec::FILL)
+        .show(ui, |canvas| {
+            let mut x = BAR / 2.0;
+            let ui = canvas.ui();
+            for color in BARS.into_iter().cycle() {
+                if x >= size.w {
+                    break;
+                }
+                ui.add_shape(Shape::rect().at(Rect::new(x, 0.0, BAR, size.h)), color);
+                x += 2.0 * BAR;
             }
-            ui.add_shape(Shape::rect().at(Rect::new(x, 0.0, BAR, size.h)), color);
-            x += 2.0 * BAR;
-        }
-        // Essential: the page turns under reduced motion too, as it is what the material shows.
-        let turn = PaintAnimation::turn(0.0, 1.0)
-            .with_period(Duration::from_secs(12))
-            .with_motion(MotionRole::Essential);
-        let middle = Vec2::new(size.w, size.h) / 2.0;
-        let (arm, bar) = (size.h * 0.85, size.h * 0.12);
-        for arms in [Vec2::new(arm, bar), Vec2::new(bar, arm)] {
-            let min = middle - arms / 2.0;
-            let rect = Rect::new(min.x, min.y, arms.x, arms.y);
-            if let Some(shape) = ui.add_shape(Shape::rect().at(rect), RgbaF32::WHITE) {
-                shape.animate(turn);
+            // Essential: the page turns under reduced motion too, as it is what the material shows.
+            let turn = PaintAnimation::turn(0.0, 1.0)
+                .with_period(Duration::from_secs(12))
+                .with_motion(MotionRole::Essential);
+            let middle = Vec2::new(size.w, size.h) / 2.0;
+            let (arm, bar) = (size.h * 0.85, size.h * 0.12);
+            for arms in [Vec2::new(arm, bar), Vec2::new(bar, arm)] {
+                let min = middle - arms / 2.0;
+                let rect = Rect::new(min.x, min.y, arms.x, arms.y);
+                if let Some(shape) = ui.add_shape(Shape::rect().at(rect), RgbaF32::WHITE) {
+                    shape.animate(turn);
+                }
             }
-        }
-    });
+        });
 }
 
 fn playing(ui: &mut Ui) {

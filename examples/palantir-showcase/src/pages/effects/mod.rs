@@ -166,7 +166,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
             DemoCell::new("ring").size(CELL, CELL).show(ui, k, |ui| {
                 Canvas::new()
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| ring(ui, k));
+                    .show(ui, |canvas| ring(canvas.ui(), k));
             });
         });
 
@@ -192,7 +192,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit) {
             DemoCell::new("water").size(CELL, CELL).show(ui, k, |ui| {
                 Canvas::new()
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| water(ui, k));
+                    .show(ui, |canvas| water(canvas.ui(), k));
             });
         });
 }

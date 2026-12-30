@@ -122,9 +122,9 @@ fn damage_filter_paints_leaves_in_any_rect() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 for (key, at, fill) in corners {
-                    canvas.at(ui, at, |ui| {
+                    canvas.at(at, |ui| {
                         Block::new()
                             .id(WidgetId::from_hash(key))
                             .size(40.0)
@@ -170,7 +170,7 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
             Canvas::new()
                 .auto_id()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
                     for (key, pos, started_at) in [
                         (
                             "culled-visible",
@@ -182,7 +182,7 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
                         ),
                         ("kept-hidden", Vec2::new(60.0, 10.0), Duration::ZERO),
                     ] {
-                        canvas.at(ui, pos, |ui| {
+                        canvas.at(pos, |ui| {
                             Panel::zstack()
                                 .id(WidgetId::from_hash(key))
                                 .size(20.0)
@@ -255,8 +255,8 @@ fn damage_filter_includes_descendant_overflowing_parent_rect() {
             Canvas::new()
                 .id(WidgetId::from_hash("overflow-parent"))
                 .size(50.0)
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, (60.0, 0.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at((60.0, 0.0), |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("overflowing-child"))
                             .size(40.0)
@@ -309,8 +309,8 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
             Canvas::new()
                 .auto_id()
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, Vec2::new(100.0, 100.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at(Vec2::new(100.0, 100.0), |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("neighbor"))
                             .size(20.0)
@@ -347,7 +347,7 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
             .auto_id()
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(chrome))
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 let label = |ui: &mut Ui, text: &'static str, y: f32| {
                     ui.add_shape(
                         Shape::text(text, GlyphFont::new(16.0)).at_origin(Vec2::new(0.0, y)),
@@ -355,14 +355,16 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
                     );
                 };
                 let square = |x: f32| Shape::rect().at(Rect::new(x, 100.0, 20.0, 20.0));
+                let ui = canvas.ui();
                 label(ui, "one", 0.0);
                 ui.add_shape(square(0.0), a);
-                canvas.at(ui, (150.0, 0.0), |ui| {
+                canvas.at((150.0, 0.0), |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("child"))
                         .size(10.0)
                         .show(ui)
                 });
+                let ui = canvas.ui();
                 if let Some(shape) = ui.add_shape(square(40.0), b) {
                     shape.animate(PaintAnimation::alpha(0.5, 0.5).with_repeat(PaintRepeat::Held));
                 }

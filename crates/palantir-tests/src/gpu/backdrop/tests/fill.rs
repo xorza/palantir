@@ -23,8 +23,8 @@ where
         Canvas::new()
             .id_salt("backdrop-fill")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
-                ui.add_shape(Shape::rect().at(BOX), paint.clone());
+            .show(ui, |canvas| {
+                canvas.ui().add_shape(Shape::rect().at(BOX), paint.clone());
             });
     }
 }

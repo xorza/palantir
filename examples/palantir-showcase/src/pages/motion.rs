@@ -428,11 +428,11 @@ fn drag(ui: &mut Ui, k: Kit, cards: &Cards) {
             .size((Sizing::FILL, CANVAS_H))
             .chrome(k.t.card())
             .clip(ClipMode::Rounded)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 let held = cards.held.map(|held| held.card);
                 let others = (0..CARDS.len()).filter(|&idx| Some(idx) != held);
                 for idx in others.chain(held) {
-                    CARDS[idx].show(ui, canvas, k, idx, cards.at[idx]);
+                    CARDS[idx].show(canvas, k, idx, cards.at[idx]);
                 }
             });
     });
@@ -484,8 +484,8 @@ struct Card {
 }
 
 impl Card {
-    fn show(&self, ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize, at: Vec2) {
-        canvas.at(ui, at, |ui| {
+    fn show(&self, canvas: &mut CanvasScope<'_, Ui>, k: Kit, idx: usize, at: Vec2) {
+        canvas.at(at, |ui| {
             Block::new()
                 .id(WidgetId::from_hash(self.key))
                 .size((CARD_W, CARD_H))

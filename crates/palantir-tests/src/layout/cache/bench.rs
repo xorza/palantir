@@ -128,15 +128,15 @@ fn build_grid_intrinsics(ui: &mut Ui) {
         .cols(&[Track::HUG, Track::HUG])
         .rows(&[Track::HUG; GRID_ROWS])
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui, grid| {
+        .show(ui, |grid| {
             for row in 0..GRID_ROWS {
-                grid.cell(ui, (row as u16, 0), |ui| {
+                grid.cell((row as u16, 0), |ui| {
                     Text::new("unbreakable_identifier")
                         .id_salt(("grid-label", row))
                         .text_wrap(TextWrap::WrapWithOverflow)
                         .show(ui)
                 });
-                grid.cell(ui, (row as u16, 1), |ui| {
+                grid.cell((row as u16, 1), |ui| {
                     Text::new("long natural-width grid value")
                         .id_salt(("grid-value", row))
                         .text_wrap(TextWrap::WrapWithOverflow)

@@ -32,9 +32,9 @@ fn downsample_modes_encode_to_distinct_tap_flags() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 for (_, mode, _) in modes {
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::rect(),
                         ImagePaint::new(handle.clone()).downsample(mode),
                     );
@@ -80,7 +80,8 @@ fn an_image_carries_the_shape_that_clips_it() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 for corners in [Corners::all(6.0), Corners::ZERO] {
                     ui.add_shape(
                         Shape::rect().at(at).corners(corners),
@@ -189,8 +190,8 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
             Canvas::new()
                 .id(WidgetId::from_hash("root"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, (node.min.x, node.min.y), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at((node.min.x, node.min.y), |ui| {
                         Panel::zstack()
                             .id(WidgetId::from_hash("frame"))
                             .size(node.size.w)
@@ -253,8 +254,8 @@ fn a_polyline_fits_its_owner_where_it_is_drawn() {
         Canvas::new()
             .auto_id()
             .size((40.0, 20.0))
-            .show(ui, |ui, _| {
-                ui.add_shape(
+            .show(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::polyline(&points).fit(Fit::Fill),
                     Stroke::new(RgbaF32::WHITE, 1.0),
                 );
@@ -295,8 +296,8 @@ fn an_arc_of_no_sweep_paints_its_dot_in_the_ramp_start() {
     let ramp = ColorRamp::from([red, RgbaF32::new(0.0, 0.0, 1.0, 1.0)]);
     let mut h = Harness::mono(UVec2::new(100, 100));
     h.frame(|ui| {
-        Canvas::new().auto_id().size(20.0).show(ui, |ui, _| {
-            ui.add_shape(
+        Canvas::new().auto_id().size(20.0).show(ui, |canvas| {
+            canvas.ui().add_shape(
                 Shape::arc(0.0, 0.0),
                 Stroke::new(RgbaF32::WHITE, 4.0)
                     .with_ramp(ramp)
@@ -328,8 +329,8 @@ fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
         Canvas::new()
             .id(WidgetId::from_hash("root"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (40.0, 40.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((40.0, 40.0), |ui| {
                     Panel::zstack()
                         .id(WidgetId::from_hash("frame"))
                         .size(100.0)

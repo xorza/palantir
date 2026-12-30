@@ -105,12 +105,12 @@ fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
             .id(WidgetId::from_hash("scaled-outer"))
             .size((200.0, 100.0))
             .transform(TranslateScale::from_scale(2.0))
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 Button::new()
                     .id(inner)
                     .label("x")
                     .size((40.0, 20.0))
-                    .show(ui);
+                    .show(canvas.ui());
             });
     };
     let mut harness = Harness::mono(SURFACE);

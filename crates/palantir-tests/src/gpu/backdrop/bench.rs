@@ -71,13 +71,13 @@ impl<S: Scene> State<S> {
                         Canvas::new()
                             .id_salt("backdrop-capture-bench-backdrop")
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui, _| {
-                                ui.add_shape(Shape::rect(), Material::blur(SIGMA));
+                            .show(ui, |canvas| {
+                                canvas.ui().add_shape(Shape::rect(), Material::blur(SIGMA));
                             });
                         Canvas::new()
                             .id_salt("backdrop-capture-bench-rest")
                             .size(SizeSpec::FILL)
-                            .show(ui, |_, _| {});
+                            .show(ui, |_| {});
                     });
             });
     }
@@ -211,7 +211,8 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                             Canvas::new()
                                 .id_salt("backdrop-composite-bench")
                                 .size(SizeSpec::FILL)
-                                .show(ui, |ui, _| {
+                                .show(ui, |canvas| {
+                                    let ui = canvas.ui();
                                     ui.add_shape(
                                         Shape::rect().at(Rect::new(10.0, 10.0, 100.0, 100.0)),
                                         RgbaF32::WHITE,
@@ -343,7 +344,8 @@ impl<S: Scene> MaterialFrame<S> {
                     Canvas::new()
                         .id_salt("backdrop-frame-backdrops")
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, _| {
+                        .show(ui, |canvas| {
+                            let ui = canvas.ui();
                             ui.add_shape(
                                 Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)),
                                 flip(arm == Arm::Under),
@@ -616,7 +618,7 @@ fn over<S: Scene>(
             Canvas::new()
                 .id_salt("backdrop-scene-backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| backdrops(ui));
+                .show(ui, |canvas| backdrops(canvas.ui()));
         });
 }
 
@@ -650,8 +652,10 @@ fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
             Canvas::new()
                 .id_salt("backdrop-first-background")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
-                    ui.add_shape(Shape::rect(), RgbaF32::srgb(0.12, 0.13, 0.16));
+                .show(ui, |canvas| {
+                    canvas
+                        .ui()
+                        .add_shape(Shape::rect(), RgbaF32::srgb(0.12, 0.13, 0.16));
                 });
             Panel::hstack()
                 .id_salt("backdrop-first-row")
@@ -660,8 +664,10 @@ fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
                     Canvas::new()
                         .id_salt("backdrop-first-sidebar")
                         .size((240.0, Sizing::FILL))
-                        .show(ui, |ui, _| {
-                            ui.add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
+                        .show(ui, |canvas| {
+                            canvas
+                                .ui()
+                                .add_shape(Shape::rect(), Look::Frosted.paint(SIGMA));
                         });
                     fixture.record(ui);
                 });

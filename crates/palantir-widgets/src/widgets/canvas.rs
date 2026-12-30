@@ -18,30 +18,30 @@ pub struct Canvas {
     chrome: Option<Chrome>,
 }
 
-/// Puts the children of a [`Canvas`], in the body of its [`show`](Canvas::show).
+/// The body of a [`Canvas`] being recorded, which puts the children at their points. It holds the
+/// record, so nothing nested in the canvas can put a child by it, as with a
+/// [`GridScope`](crate::GridScope).
 #[derive(Debug)]
-pub struct CanvasScope(());
+pub struct CanvasScope<'u, U> {
+    ui: &'u mut U,
+}
 
-impl CanvasScope {
+impl<U: Recording> CanvasScope<'_, U> {
+    /// The record, for what stands between the children: a shape of the canvas's own, a text to make.
+    #[inline]
+    pub const fn ui(&mut self) -> &mut U {
+        self.ui
+    }
+
     /// Records `body` with each widget it records in the canvas `pos` from its inner corner. One
     /// recorded outside any `at` stands in the corner.
     ///
     /// # Panics
     ///
     /// Panics unless both axes of `pos` are [offsets](palantir_core::widget::domain::is_offset).
-    #[expect(
-        clippy::unused_self,
-        clippy::needless_pass_by_ref_mut,
-        reason = "held for the call, so a body can't put what is no child of this canvas by it"
-    )]
     #[track_caller]
-    pub fn at<U: Recording, R>(
-        &mut self,
-        ui: &mut U,
-        pos: impl Into<Vec2>,
-        body: impl FnOnce(&mut U) -> R,
-    ) -> R {
-        ui.with_child_data(vec2::offset(pos.into()), body)
+    pub fn at<R>(&mut self, pos: impl Into<Vec2>, body: impl FnOnce(&mut U) -> R) -> R {
+        self.ui.with_child_data(vec2::offset(pos.into()), body)
     }
 }
 
@@ -72,14 +72,12 @@ impl Canvas {
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
-        body: impl FnOnce(&mut U, &mut CanvasScope) -> R,
+        body: impl FnOnce(&mut CanvasScope<'_, U>) -> R,
     ) -> InnerResponse<R> {
         let theme = Rc::clone(ui.recorder().theme());
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
-        widget.show(ui, chrome, CanvasLayout, |ui| {
-            body(ui, &mut CanvasScope(()))
-        })
+        widget.show(ui, chrome, CanvasLayout, |ui| body(&mut CanvasScope { ui }))
     }
 }
 

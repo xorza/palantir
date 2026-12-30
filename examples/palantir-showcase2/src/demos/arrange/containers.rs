@@ -231,9 +231,9 @@ impl Demo for Containers {
             Layout::Layers => sheets(ui, k, Panel::zstack().child_align(align).size(size)),
             Layout::Canvas => {
                 let canvas = Canvas::new().size(size).padding(16.0).chrome(k.t.card());
-                canvas.show(ui, |ui, canvas| {
+                canvas.show(ui, |canvas| {
                     for (idx, at) in SHEETS_AT.into_iter().enumerate() {
-                        canvas.at(ui, at, |ui| sheet(ui, k, idx));
+                        canvas.at(at, |ui| sheet(ui, k, idx));
                     }
                 });
             }
@@ -244,7 +244,7 @@ impl Demo for Containers {
                     .gap(self.gap)
                     .line_gap(self.line_gap)
                     .size(size)
-                    .show(ui, |ui, grid| window(ui, grid, k));
+                    .show(ui, |grid| window(grid, k));
             }
             Layout::Splitter => {
                 Splitter::row(self.split)
@@ -309,7 +309,7 @@ fn name(ui: &mut Ui, name: &'static str) {
 }
 
 /// An app's window: a bar over all three columns, then each one's own cell.
-fn window(ui: &mut Ui, grid: &mut GridScope, k: Kit) {
+fn window(grid: &mut GridScope<'_, Ui>, k: Kit) {
     let bar = GridCell::at(0, 0).with_span(NonZeroU16::MIN, const { NonZeroU16::new(3).unwrap() });
     for (label, cell, color) in [
         ("Bar, spans 3", bar, k.swatch.orange),
@@ -317,7 +317,7 @@ fn window(ui: &mut Ui, grid: &mut GridScope, k: Kit) {
         ("Page, Fill", GridCell::at(1, 1), k.swatch.teal),
         ("Notes, Hug", GridCell::at(1, 2), k.swatch.violet),
     ] {
-        grid.cell(ui, cell, |ui| {
+        grid.cell(cell, |ui| {
             Panel::zstack()
                 .id_salt(label)
                 .size(SizeSpec::FILL)

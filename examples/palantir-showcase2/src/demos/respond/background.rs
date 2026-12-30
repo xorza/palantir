@@ -133,12 +133,14 @@ fn stacked(ui: &mut Ui, k: Kit, done: u16, of: u16) {
     let rows = of.div_ceil(COLS);
     Canvas::new()
         .size((Sizing::FILL, f32::from(rows) * PITCH))
-        .show(ui, |ui, _| {
+        .show(ui, |canvas| {
             for frame in 0..of {
                 let at = PITCH * Vec2::new(f32::from(frame % COLS), f32::from(frame / COLS));
                 let square = Rect::new(at.x, at.y, PITCH - 4.0, PITCH - 4.0);
                 let ink = if frame < done { k.t.ink } else { k.t.hairline };
-                ui.add_shape(Shape::rect().at(square).corners(3.0), ink);
+                canvas
+                    .ui()
+                    .add_shape(Shape::rect().at(square).corners(3.0), ink);
             }
         });
 }

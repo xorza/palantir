@@ -176,52 +176,52 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
         .gap(M.space.lg)
         .line_gap(M.space.md)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui, grid| {
+        .show(ui, |grid| {
             for (row, label) in LABELS.iter().enumerate() {
-                grid.cell(ui, (row as u16, 0), |ui| {
+                grid.cell((row as u16, 0), |ui| {
                     Text::new(*label)
                         .id_salt(row)
                         .style(&k.t.caption())
                         .show(ui)
                 });
             }
-            let r = grid.cell(ui, (0, 1), |ui| {
+            let r = grid.cell((0, 1), |ui| {
                 TextEdit::new(&s.name)
                     .placeholder("Ada Lovelace")
                     .size(SizeSpec::FILL_W)
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.name, v))
             });
-            note(ui, "Name", r);
-            let r = grid.cell(ui, (1, 1), |ui| {
+            note(grid.ui(), "Name", r);
+            let r = grid.cell((1, 1), |ui| {
                 TextEdit::new(&s.email)
                     .placeholder("ada@example.com")
                     .size(SizeSpec::FILL_W)
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.email, v))
             });
-            note(ui, "Email", r);
-            let r = grid.cell(ui, (2, 1), |ui| {
+            note(grid.ui(), "Email", r);
+            let r = grid.cell((2, 1), |ui| {
                 Checkbox::new(s.subscribe)
                     .label("Send me the newsletter")
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.subscribe, v))
             });
-            note(ui, "Newsletter", r);
-            let r = grid.cell(ui, (3, 1), |ui| {
+            note(grid.ui(), "Newsletter", r);
+            let r = grid.cell((3, 1), |ui| {
                 Switch::new(s.dark)
                     .label("Dark")
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.dark, v))
             });
-            note(ui, "Theme", r);
-            let r = grid.cell(ui, (4, 1), |ui| {
+            note(grid.ui(), "Theme", r);
+            let r = grid.cell((4, 1), |ui| {
                 Slider::new(s.volume, 0.0..=1.0)
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.volume, v))
             });
-            note(ui, "Volume", r);
-            grid.cell(ui, (5, 1), |ui| {
+            note(grid.ui(), "Volume", r);
+            grid.cell((5, 1), |ui| {
                 RadioGroup::new(&s.size)
                     .axis(Axis::X)
                     .gap(M.space.md)
@@ -237,14 +237,14 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                     })
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.size, v))
             });
-            let r = grid.cell(ui, (6, 1), |ui| {
+            let r = grid.cell((6, 1), |ui| {
                 ComboBox::new(&s.plan, PLANS, |text| *text)
                     .size((160.0, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.plan, v))
             });
-            note(ui, "Plan", r);
-            let r = grid.cell(ui, (7, 1), |ui| {
+            note(grid.ui(), "Plan", r);
+            let r = grid.cell((7, 1), |ui| {
                 DragValue::new(s.seats)
                     .range(1.0..=50.0)
                     .speed(0.1)
@@ -252,8 +252,8 @@ fn form(ui: &mut Ui, k: Kit, s: &State) {
                     .show(ui)
                     .on_change(ui, |v| Action::set(|pages| &mut pages.focus.seats, v))
             });
-            note(ui, "Seats", r);
-            grid.cell(ui, (8, 1), |ui| {
+            note(grid.ui(), "Seats", r);
+            grid.cell((8, 1), |ui| {
                 Panel::hstack().gap(M.space.sm).show(ui, |ui| {
                     let r = Button::new().label("Submit").show(ui);
                     note(ui, "Submit", r);

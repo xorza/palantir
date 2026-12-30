@@ -131,15 +131,15 @@ fn corner_pair_scene(salt: &'static str) -> impl FnMut(&mut Ui) + Copy {
             .auto_id()
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.15, 0.15, 0.18)))
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, Vec2::new(0.0, 0.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at(Vec2::new(0.0, 0.0), |ui| {
                     Block::new()
                         .id_salt(("tl", salt))
                         .size(20.0)
                         .chrome(Chrome::new(TOP_LEFT))
                         .show(ui)
                 });
-                canvas.at(ui, Vec2::new(180.0, 180.0), |ui| {
+                canvas.at(Vec2::new(180.0, 180.0), |ui| {
                     Block::new()
                         .id_salt(("br", salt))
                         .size(20.0)
@@ -287,8 +287,8 @@ fn damage_rect_overlay_outlines_thin_sliver() {
                 .auto_id()
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::new(RgbaF32::srgb(0.12, 0.12, 0.15)))
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, Vec2::new(60.0, 20.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at(Vec2::new(60.0, 20.0), |ui| {
                         Block::new()
                             .id_salt("sliver")
                             .size((2.0, 40.0))

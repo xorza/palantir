@@ -44,7 +44,7 @@ fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed
             Some(side) => canvas.size(side).clip(ClipMode::Rect),
             None => canvas.size(SizeSpec::FILL),
         };
-        canvas.show(ui, |ui, _| draw(ui));
+        canvas.show(ui, |canvas| draw(canvas.ui()));
     });
     let scene = FrameScene::of(h.frames().ui());
     let backdrops: Vec<PlaneBackdrop> = scene.backdrops().copied().collect();

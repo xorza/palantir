@@ -105,11 +105,13 @@ fn changed_values_roll_up_as_a_fresh_tree() {
                     .id_salt("root")
                     .visibility(visibility)
                     .size(200.0)
-                    .show(ui, |ui, _| {
+                    .show(ui, |canvas| {
+                        let ui = canvas.ui();
                         Canvas::new()
                             .id_salt("inner")
                             .size(100.0)
-                            .show(ui, |ui, _| {
+                            .show(ui, |canvas| {
+                                let ui = canvas.ui();
                                 Block::new()
                                     .id_salt("first")
                                     .size(20.0)
@@ -263,7 +265,7 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                         .id(WidgetId::from_hash("target"))
                         .cols(&cols)
                         .rows(&rows)
-                        .show(ui, |_, _| {})
+                        .show(ui, |_| {})
                         .response
                         .node(ui),
                 );
@@ -271,7 +273,7 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                     .id(WidgetId::from_hash("other"))
                     .cols(&cols)
                     .rows(&rows)
-                    .show(ui, |_, _| {});
+                    .show(ui, |_| {});
             });
     });
     let mut ui2 = Harness::mono(SURFACE);
@@ -284,13 +286,13 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                     .id(WidgetId::from_hash("other"))
                     .cols(&cols)
                     .rows(&rows)
-                    .show(ui, |_, _| {});
+                    .show(ui, |_| {});
                 g2 = Some(
                     Grid::new()
                         .id(WidgetId::from_hash("target"))
                         .cols(&cols)
                         .rows(&rows)
-                        .show(ui, |_, _| {})
+                        .show(ui, |_| {})
                         .response
                         .node(ui),
                 );

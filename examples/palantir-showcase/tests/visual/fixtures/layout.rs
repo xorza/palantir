@@ -54,9 +54,8 @@ fn grid_mixed_tracks_matches_golden() {
             .gap(6.0)
             .padding(10.0)
             .size(SizeSpec::FILL)
-            .show(ui, |ui, grid| {
+            .show(ui, |grid| {
                 grid.cell(
-                    ui,
                     GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(3).unwrap()),
                     |ui| {
                         Block::new()
@@ -65,19 +64,19 @@ fn grid_mixed_tracks_matches_golden() {
                             .show(ui)
                     },
                 );
-                grid.cell(ui, (1, 0), |ui| {
+                grid.cell((1, 0), |ui| {
                     Block::new()
                         .id_salt("side")
                         .chrome(Chrome::rounded(RgbaF32::srgb(0.35, 0.45, 0.30), 4.0))
                         .show(ui)
                 });
-                grid.cell(ui, (1, 1), |ui| {
+                grid.cell((1, 1), |ui| {
                     Block::new()
                         .id_salt("body")
                         .chrome(Chrome::rounded(RgbaF32::srgb(0.20, 0.20, 0.28), 4.0))
                         .show(ui)
                 });
-                grid.cell(ui, (1, 2), |ui| {
+                grid.cell((1, 2), |ui| {
                     Block::new()
                         .id_salt("aside")
                         .chrome(Chrome::rounded(RgbaF32::srgb(0.50, 0.30, 0.45), 4.0))
@@ -126,11 +125,11 @@ fn grid_two_hug_cols_label_not_clipped_matches_golden() {
                     .rows(&[Track::HUG])
                     .line_gap(16.0)
                     .gap(0.0)
-                    .show(ui, |ui, grid| {
+                    .show(ui, |grid| {
                         let style = TextStyle::stock(ColorScheme::Dark)
                             .with_font_size(14.0)
                             .with_color(FIXTURE_PALETTE.text);
-                        grid.cell(ui, (0, 0), |ui| {
+                        grid.cell((0, 0), |ui| {
                             Text::new(
                                 "The quick brown fox jumps over the lazy dog. \
                                  Pack my box with five dozen liquor jugs.",
@@ -140,7 +139,7 @@ fn grid_two_hug_cols_label_not_clipped_matches_golden() {
                             .text_wrap(TextWrap::WrapWithOverflow)
                             .show(ui)
                         });
-                        grid.cell(ui, (0, 1), |ui| {
+                        grid.cell((0, 1), |ui| {
                             Text::new("right column")
                                 .id_salt("label")
                                 .style(&style)

@@ -66,9 +66,9 @@ fn a_still_pointer_hovers_what_the_new_scale_puts_under_it() {
     let [near, far] =
         [("near", 75.0), ("far", 95.0)].map(|(name, at)| (WidgetId::from_hash(name), at));
     let body = |ui: &mut Ui<Infallible>| {
-        Canvas::new().auto_id().show(ui, |ui, canvas| {
+        Canvas::new().auto_id().show(ui, |canvas| {
             for (id, at) in [near, far] {
-                canvas.at(ui, (at, at), |ui| {
+                canvas.at((at, at), |ui| {
                     Button::new().id(id).size((10.0, 10.0)).show(ui)
                 });
             }

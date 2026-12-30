@@ -19,10 +19,8 @@ fn scene(ui: &mut Ui, text: &str) {
     Canvas::new()
         .auto_id()
         .size(SizeSpec::FILL)
-        .show(ui, |ui, canvas| {
-            canvas.at(ui, (4.0, 4.0), |ui| {
-                Text::new(text).id_salt("purged").show(ui)
-            });
+        .show(ui, |canvas| {
+            canvas.at((4.0, 4.0), |ui| Text::new(text).id_salt("purged").show(ui));
         });
 }
 
@@ -131,7 +129,8 @@ fn glass_scene(ui: &mut Ui, tile: RgbaF32, glass: Rect, chip: RgbaF32) {
             Canvas::new()
                 .id_salt("purged-glass")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     for i in 0..8 {
                         let stripe =
                             Rect::new(glass.min.x + 6.0 * i as f32, glass.min.y, 2.0, 30.0);

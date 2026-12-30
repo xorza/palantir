@@ -237,9 +237,9 @@ impl Stage {
                         Canvas::new()
                             .id_salt("sweep-backdrops")
                             .size(SizeSpec::FILL)
-                            .show(ui, |ui, _| {
+                            .show(ui, |canvas| {
                                 for backdrop in backdrops {
-                                    ui.add_shape(
+                                    canvas.ui().add_shape(
                                         Shape::rect().at(scaled(*backdrop, surface)),
                                         Paint::from(RgbaF32::new(1.0, 1.0, 1.0, 0.2))
                                             .with_material(Material::frosted(16.0)),

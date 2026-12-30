@@ -63,10 +63,10 @@ fn many_rects_compose_alloc_free() {
             .cols(&[Track::FILL; 16])
             .rows(&[Track::FILL; 16])
             .size(SizeSpec::FILL)
-            .show(ui, |ui, grid| {
+            .show(ui, |grid| {
                 for r in 0..16u16 {
                     for c in 0..16u16 {
-                        grid.cell(ui, (r, c), |ui| {
+                        grid.cell((r, c), |ui| {
                             Block::new()
                                 .id_salt((r, c))
                                 .chrome(Chrome::new(RgbaF32::WHITE))
@@ -135,10 +135,10 @@ fn many_icons_compose_alloc_free() {
             .cols(&[Track::FILL; 20])
             .rows(&[Track::FILL; 10])
             .size(SizeSpec::FILL)
-            .show(ui, |ui, grid| {
+            .show(ui, |grid| {
                 for r in 0..10u16 {
                     for c in 0..20u16 {
-                        grid.cell(ui, (r, c), |ui| {
+                        grid.cell((r, c), |ui| {
                             Panel::zstack().id_salt((r, c)).show(ui, |ui| {
                                 ui.add_shape(Shape::rect(), IconPaint::new(chip));
                             })

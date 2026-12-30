@@ -17,9 +17,9 @@ fn scene(ui: &mut Ui) {
     Canvas::new()
         .auto_id()
         .size(SizeSpec::FILL)
-        .show(ui, |ui, canvas| {
+        .show(ui, |canvas| {
             for row in 0..40 {
-                canvas.at(ui, (8.0, 8.0 + 18.0 * row as f32), |ui| {
+                canvas.at((8.0, 8.0 + 18.0 * row as f32), |ui| {
                     Text::new("The quick brown fox jumps over the lazy dog")
                         .id_salt(row)
                         .show(ui)

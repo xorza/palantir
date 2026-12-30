@@ -120,8 +120,8 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, POS, |ui| {
+            .show(ui, |canvas| {
+                canvas.at(POS, |ui| {
                     DragValue::new(v)
                         .id(id)
                         .padding(padding)

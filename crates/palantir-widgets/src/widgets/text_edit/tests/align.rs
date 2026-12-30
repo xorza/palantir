@@ -581,7 +581,8 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
             Canvas::new()
                 .auto_id()
                 .transform(TranslateScale::new(Vec2::ZERO, scale))
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     node = Some(
                         TextEdit::live(ui, WidgetId::from_hash("zoom-ed"), &mut buf)
                             .size((EDIT_W, EDIT_H))
@@ -630,8 +631,8 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     let mut buf = String::from("abcd");
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
-        Canvas::new().auto_id().show(ui, |ui, canvas| {
-            node = canvas.at(ui, corner, |ui| {
+        Canvas::new().auto_id().show(ui, |canvas| {
+            node = canvas.at(corner, |ui| {
                 Some(
                     TextEdit::live(ui, edit_id(), &mut buf)
                         .text_align(Align::CENTER)

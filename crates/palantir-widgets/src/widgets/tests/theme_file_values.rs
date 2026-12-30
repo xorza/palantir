@@ -189,8 +189,8 @@ fn forms(ui: &mut Ui, f: &Forms) {
                 .id_salt("probe-grid")
                 .cols(&[Track::HUG, Track::FILL])
                 .rows(&[Track::HUG])
-                .show(ui, |ui, grid| {
-                    grid.cell(ui, (0, 0), |ui| {
+                .show(ui, |grid| {
+                    grid.cell((0, 0), |ui| {
                         Text::new("cell").id_salt("probe-cell").show(ui)
                     });
                 });

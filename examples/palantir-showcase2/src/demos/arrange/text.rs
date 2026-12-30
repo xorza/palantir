@@ -331,15 +331,15 @@ impl Column {
             .rows(&[Track::HUG; ROWS.len()])
             .gap(M.space.lg)
             .line_gap(M.space.sm)
-            .show(ui, |ui, grid| {
+            .show(ui, |grid| {
                 for (row, (name, value)) in (0..).zip(ROWS) {
-                    grid.cell(ui, (row, 0), |ui| {
+                    grid.cell((row, 0), |ui| {
                         Text::new(name)
                             .id_salt(name)
                             .style(&style.with_color(k.t.ink_dim))
                             .show(ui)
                     });
-                    grid.cell(ui, (row, 1), |ui| self.text(value, style).show(ui));
+                    grid.cell((row, 1), |ui| self.text(value, style).show(ui));
                 }
             });
     }

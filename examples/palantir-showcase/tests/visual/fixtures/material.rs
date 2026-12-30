@@ -43,7 +43,8 @@ fn materials_match_golden() {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-canvas"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 backdrop_scene(ui, size);
                 ui.add_shape(
                     Shape::rect().at(Rect::new(10.0, 20.0, 90.0, 80.0)),
@@ -89,7 +90,8 @@ fn triangle_materials_match_golden() {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-triangles"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 backdrop_scene(ui, size);
                 ui.add_shape(
                     Shape::triangle(
@@ -111,7 +113,6 @@ fn triangle_materials_match_golden() {
                         .with_material(Material::frosted(12.0)),
                 );
                 canvas.at(
-                    ui,
                     (225.0, 10.0),
                     |ui| // In an owner of its own, so it turns about its own center.
                 Panel::zstack()
@@ -148,7 +149,8 @@ fn a_turned_material_matches_golden() {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-turned"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 backdrop_scene(ui, size);
                 if let Some(shape) = ui.add_shape(
                     Shape::rect()
@@ -177,7 +179,8 @@ fn glass_matches_golden() {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-glass"))
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 backdrop_scene(ui, size);
                 ui.add_shape(
                     Shape::rect()

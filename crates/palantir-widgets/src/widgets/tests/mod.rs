@@ -352,11 +352,11 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 Grid::new()
                     .cols(&[Track::fixed(10.0).with_min(30.0).with_max(20.0)])
                     .rows(&[Track::HUG])
-                    .show(ui, |ui, _| {
+                    .show(ui, |grid| {
                         Block::new()
                             .min_size((50.0, 10.0))
                             .max_size((20.0, 5.0))
-                            .show(ui);
+                            .show(grid.ui());
                     });
                 Block::new().size((40.0, 10.0)).show(ui);
                 ui.add_shape(

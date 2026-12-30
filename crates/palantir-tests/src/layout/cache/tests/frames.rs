@@ -46,11 +46,11 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .rows(&[Track::HUG])
                         .line_gap(6.0)
                         .gap(16.0)
-                        .show(ui, |ui, grid| {
-                            grid.cell(ui, (0, 0), |ui| {
+                        .show(ui, |grid| {
+                            grid.cell((0, 0), |ui| {
                                 Text::new("Title:").auto_id().font_size(14.0).show(ui)
                             });
-                            grid.cell(ui, (0, 1), |ui| {
+                            grid.cell((0, 1), |ui| {
                                 Text::new("value column")
                                     .auto_id()
                                     .font_size(14.0)
@@ -70,11 +70,11 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .size(SizeSpec::FILL_W)
                         .cols(&[Track::HUG, Track::FILL])
                         .rows(&[Track::HUG])
-                        .show(ui, |ui, grid| {
-                            grid.cell(ui, (0, 0), |ui| {
+                        .show(ui, |grid| {
+                            grid.cell((0, 0), |ui| {
                                 Text::new("outer-L").auto_id().font_size(14.0).show(ui)
                             });
-                            grid.cell(ui, (0, 1), |ui| {
+                            grid.cell((0, 1), |ui| {
                                 Panel::vstack().id(WidgetId::from_hash("inner-host")).show(
                                     ui,
                                     |ui| {
@@ -83,11 +83,11 @@ fn cache_hit_preserves_grid_cell_rects() {
                                             .size(SizeSpec::FILL_W)
                                             .cols(&[Track::HUG, Track::HUG, Track::FILL])
                                             .rows(&[Track::HUG])
-                                            .show(ui, |ui, grid| {
+                                            .show(ui, |grid| {
                                                 for (col, label) in
                                                     [(0, "a"), (1, "bb"), (2, "end")]
                                                 {
-                                                    grid.cell(ui, (0, col), |ui| {
+                                                    grid.cell((0, col), |ui| {
                                                         Text::new(label)
                                                             .id(WidgetId::from_hash((
                                                                 "inner-cell",
@@ -119,11 +119,11 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .size(SizeSpec::FILL_W)
                         .cols(&[Track::HUG, Track::FILL])
                         .rows(&[Track::HUG])
-                        .show(ui, |ui, grid| {
-                            grid.cell(ui, (0, 0), |ui| {
+                        .show(ui, |grid| {
+                            grid.cell((0, 0), |ui| {
                                 Text::new("L1:").auto_id().font_size(14.0).show(ui)
                             });
-                            grid.cell(ui, (0, 1), |ui| {
+                            grid.cell((0, 1), |ui| {
                                 Text::new("v1").auto_id().font_size(14.0).show(ui)
                             });
                         });
@@ -132,11 +132,11 @@ fn cache_hit_preserves_grid_cell_rects() {
                         .size(SizeSpec::FILL_W)
                         .cols(&[Track::HUG, Track::HUG, Track::FILL])
                         .rows(&[Track::HUG])
-                        .show(ui, |ui, grid| {
-                            grid.cell(ui, (0, 0), |ui| {
+                        .show(ui, |grid| {
+                            grid.cell((0, 0), |ui| {
                                 Text::new("Description:").auto_id().font_size(14.0).show(ui)
                             });
-                            grid.cell(ui, (0, 2), |ui| {
+                            grid.cell((0, 2), |ui| {
                                 Text::new("end").auto_id().font_size(14.0).show(ui)
                             });
                         });
@@ -246,12 +246,12 @@ fn cache_hit_preserves_per_driver_rects() {
                 Canvas::new()
                     .id(WidgetId::from_hash("c"))
                     .size((200.0, 80.0))
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         for (i, label, pos) in [
                             (0, "tl", glam::Vec2::new(4.0, 4.0)),
                             (1, "br", glam::Vec2::new(80.0, 40.0)),
                         ] {
-                            canvas.at(ui, pos, |ui| {
+                            canvas.at(pos, |ui| {
                                 Text::new(label)
                                     .id(WidgetId::from_hash(("pin", i)))
                                     .font_size(14.0)
@@ -300,11 +300,11 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                             .rows(&[Track::HUG, Track::HUG])
                             .line_gap(6.0)
                             .gap(8.0)
-                            .show(ui, |ui, grid| {
-                                grid.cell(ui, (0, 0), |ui| {
+                            .show(ui, |grid| {
+                                grid.cell((0, 0), |ui| {
                                     Text::new("Title:").auto_id().font_size(14.0).show(ui)
                                 });
-                                grid.cell(ui, (0, 1), |ui| {
+                                grid.cell((0, 1), |ui| {
                                     Text::new(
                                         "The quick brown fox jumps over the lazy dog. \
                                      Pack my box with five dozen liquor jugs.",
@@ -314,10 +314,10 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                                     .text_wrap(TextWrap::WrapWithOverflow)
                                     .show(ui)
                                 });
-                                grid.cell(ui, (1, 0), |ui| {
+                                grid.cell((1, 0), |ui| {
                                     Text::new("Tag:").auto_id().font_size(14.0).show(ui)
                                 });
-                                grid.cell(ui, (1, 1), |ui| {
+                                grid.cell((1, 1), |ui| {
                                     Text::new("layout, grid, intrinsic, wrapping")
                                         .auto_id()
                                         .font_size(14.0)
@@ -370,11 +370,11 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                             .size(SizeSpec::FILL_W)
                             .cols(&[Track::HUG, Track::FILL])
                             .rows(&[Track::HUG])
-                            .show(ui, |ui, grid| {
-                                grid.cell(ui, (0, 0), |ui| {
+                            .show(ui, |grid| {
+                                grid.cell((0, 0), |ui| {
                                     Text::new("Title:").auto_id().font_size(14.0).show(ui)
                                 });
-                                grid.cell(ui, (0, 1), |ui| {
+                                grid.cell((0, 1), |ui| {
                                     Text::new(
                                         "Lorem ipsum dolor sit amet, consectetur \
                                      adipiscing elit, sed do eiusmod tempor \
@@ -457,9 +457,9 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                     .id(WidgetId::from_hash("hug-grid"))
                     .cols(&[Track::HUG, Track::HUG])
                     .rows(&[Track::HUG])
-                    .show(ui, |ui, grid| {
+                    .show(ui, |grid| {
                         for col in 0..2u16 {
-                            grid.cell(ui, (0, col), |ui| {
+                            grid.cell((0, col), |ui| {
                                 Text::new(&LONG_LABEL[..50])
                                     .id_salt(("hug-grid-cell", col))
                                     .font_size(14.0)
@@ -497,8 +497,8 @@ fn cache_rects_match_cold_oracle_across_resizes() {
                         Canvas::new()
                             .id(WidgetId::from_hash("canvas"))
                             .size(SizeSpec::FILL_H)
-                            .show(ui, |ui, canvas| {
-                                canvas.at(ui, (20.0, 30.0), |ui| {
+                            .show(ui, |canvas| {
+                                canvas.at((20.0, 30.0), |ui| {
                                     Scroll::vertical()
                                         .id(WidgetId::from_hash("canvas-scroll"))
                                         .show(ui, |ui| rows(ui, "canvas-row"))
@@ -770,12 +770,12 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                             .rows(&[])
                             .margin(3.0)
                             .padding(5.0)
-                            .show(ui, |ui, _| {
+                            .show(ui, |grid| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash((id, "panel")))
                                     .margin(3.0)
                                     .padding(5.0)
-                                    .show(ui, |ui| {
+                                    .show(grid.ui(), |ui| {
                                         Text::new("lost")
                                             .id(WidgetId::from_hash((id, "text")))
                                             .show(ui);

@@ -171,7 +171,7 @@ impl Scene<'_> {
         Canvas::new()
             .id_salt("record-bench-root")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 for i in 0..ITEMS {
                     let cell = Panel::zstack()
                         .id_salt(("record-bench-cell", i))
@@ -182,7 +182,7 @@ impl Scene<'_> {
                     } else {
                         cell
                     };
-                    canvas.at(ui, cell_origin(i), |ui| {
+                    canvas.at(cell_origin(i), |ui| {
                         cell.show(ui, |ui| match workload {
                             Workload::GroupPerItem
                             | Workload::RoundedPerItem

@@ -274,5 +274,5 @@ fn board(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Canvas::new()
         .size(SizeSpec::FILL)
         .margin(56.0)
-        .show(ui, |ui, _| body(ui));
+        .show(ui, |canvas| body(canvas.ui()));
 }

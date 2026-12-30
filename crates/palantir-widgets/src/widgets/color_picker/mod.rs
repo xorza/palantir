@@ -319,13 +319,13 @@ impl PanelRecord<'_> {
             .gap(gap)
             .line_gap(gap)
             .size(SizeSpec::FILL_W)
-            .show(ui, |ui, grid| {
+            .show(ui, |grid| {
                 let hex = GridCell::at(0, 0)
                     .with_span(NonZeroU16::MIN, const { NonZeroU16::new(2).unwrap() });
-                grid.cell(ui, hex, |ui| self.hex_cell(ui));
+                grid.cell(hex, |ui| self.hex_cell(ui));
                 let last = if alpha_on { OPACITY } else { VALUE };
                 for value in iter::once(last).chain(VALUES) {
-                    grid.cell(ui, value.cell, |ui| self.value_cell(ui, value));
+                    grid.cell(value.cell, |ui| self.value_cell(ui, value));
                 }
             });
     }

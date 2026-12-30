@@ -34,17 +34,17 @@ fn gray(v: u8) -> RgbaF32 {
 fn ramp(ui: &mut Ui) {
     let icons = ui.assets().load_icons(icon::atlas());
     let solid = icons.by_name("solid").expect("fixture icon");
-    fixtures::canvas(ui, |ui, canvas| {
+    fixtures::canvas(ui, |canvas| {
         for (i, v) in RAMP.into_iter().enumerate() {
             let x = i as f32 * COL;
-            canvas.at(ui, Vec2::new(x, BLOCK_Y), |ui| {
+            canvas.at(Vec2::new(x, BLOCK_Y), |ui| {
                 Block::new()
                     .id_salt(("block", v))
                     .size((COL, 10.0))
                     .chrome(Chrome::new(gray(v)))
                     .show(ui)
             });
-            canvas.at(ui, Vec2::new(x + 4.0, TEXT_Y), |ui| {
+            canvas.at(Vec2::new(x + 4.0, TEXT_Y), |ui| {
                 Text::new("\u{2588}")
                     .id_salt(("text", v))
                     .family(FontFamily::MONO)
@@ -52,6 +52,7 @@ fn ramp(ui: &mut Ui) {
                     .color(gray(v))
                     .show(ui)
             });
+            let ui = canvas.ui();
             ui.add_shape(
                 Shape::line(Vec2::new(x + 2.0, LINE_Y), Vec2::new(x + COL - 2.0, LINE_Y)),
                 Stroke::new(gray(v), 6.0),
@@ -67,7 +68,7 @@ fn ramp(ui: &mut Ui) {
                 Shape::mesh(&Mesh::filled_polygon(&quad, gray(v))),
                 RgbaF32::WHITE,
             );
-            canvas.at(ui, Vec2::new(x + 5.0, ICON_Y), |ui| {
+            canvas.at(Vec2::new(x + 5.0, ICON_Y), |ui| {
                 Panel::zstack()
                     .id_salt(("icon", v))
                     .size(10.0)

@@ -99,10 +99,10 @@ fn grid(ui: &mut Ui) {
     Grid::new()
         .cols(&[Track::HUG; SIDE])
         .rows(&[Track::HUG; SIDE])
-        .show(ui, |ui, grid| {
+        .show(ui, |grid| {
             for row in 0..SIDE as u16 {
                 for col in 0..SIDE as u16 {
-                    grid.cell(ui, GridCell::at(row, col), |ui| {
+                    grid.cell(GridCell::at(row, col), |ui| {
                         Block::new().id_salt((row, col)).size((8.0, 8.0)).show(ui)
                     });
                 }
@@ -112,10 +112,10 @@ fn grid(ui: &mut Ui) {
 
 /// A canvas that hugs the blocks of [`grid`], each at a position of its own.
 fn canvas(ui: &mut Ui) {
-    Canvas::new().show(ui, |ui, canvas| {
+    Canvas::new().show(ui, |canvas| {
         for row in 0..SIDE as u16 {
             for col in 0..SIDE as u16 {
-                canvas.at(ui, (f32::from(col) * 8.0, f32::from(row) * 8.0), |ui| {
+                canvas.at((f32::from(col) * 8.0, f32::from(row) * 8.0), |ui| {
                     Block::new().id_salt((row, col)).size((8.0, 8.0)).show(ui)
                 });
             }

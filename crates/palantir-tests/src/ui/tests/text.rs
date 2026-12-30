@@ -56,13 +56,13 @@ fn text_reshape_skipped_when_unchanged() {
             .id(WidgetId::from_hash("g"))
             .size((200.0, Sizing::HUG))
             .cols(&[Track::HUG, Track::FILL])
-            .show(ui, |ui, grid| {
-                grid.cell(ui, (0, 0), |ui| {
+            .show(ui, |grid| {
+                grid.cell((0, 0), |ui| {
                     Text::new("label")
                         .id(WidgetId::from_hash("hug-col-text"))
                         .show(ui)
                 });
-                grid.cell(ui, (0, 1), |ui| {
+                grid.cell((0, 1), |ui| {
                     Text::new("the quick brown fox jumps over the lazy dog")
                         .id(WidgetId::from_hash("fill-col-text"))
                         .text_wrap(TextWrap::WrapWithOverflow)

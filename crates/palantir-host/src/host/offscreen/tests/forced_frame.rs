@@ -30,8 +30,8 @@ fn scene(ui: &mut Ui, backdrop: bool) {
                 Canvas::new()
                     .id_salt("forced-backdrops")
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, _| {
-                        ui.add_shape(
+                    .show(ui, |canvas| {
+                        canvas.ui().add_shape(
                             Shape::rect().at(BACKDROP),
                             Paint::from(RgbaF32::TRANSPARENT).with_material(Material::blur(2.0)),
                         );

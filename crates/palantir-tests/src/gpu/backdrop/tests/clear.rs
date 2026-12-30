@@ -31,7 +31,8 @@ fn scene(bg: Option<RgbaF32>, before: Before, under: Option<RgbaF32>) -> impl Fn
         Canvas::new()
             .id_salt("backdrop-clear")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 if let Some(bg) = bg {
                     ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 64.0, 48.0)), bg);
                 }

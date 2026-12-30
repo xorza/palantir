@@ -32,7 +32,8 @@ fn scene(ui: &mut Ui, sigma: Option<f32>) {
     Canvas::new()
         .id_salt("backdrop-scene")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, _| {
+        .show(ui, |canvas| {
+            let ui = canvas.ui();
             for i in 0..16 {
                 let x = i as f32 * 4.0;
                 let color = match i % 3 {
@@ -183,7 +184,8 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
         Canvas::new()
             .id_salt("wide-backdrop-scene")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 for i in 0..180 {
                     let color = match i % 3 {
                         0 => RgbaF32::WHITE,
@@ -256,7 +258,8 @@ fn a_luminance_bound_moves_only_what_is_past_it() {
             Canvas::new()
                 .id_salt("backdrop-luminance")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 32.0, 48.0)),
                         RgbaF32::WHITE,
@@ -310,7 +313,8 @@ fn layered(ui: &mut Ui, under: RgbaF32, backdrop: Rect, sigma: f32, over: RgbaF3
     Canvas::new()
         .id_salt("backdrop-layered")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, _| {
+        .show(ui, |canvas| {
+            let ui = canvas.ui();
             ui.add_shape(Shape::rect().at(Rect::new(6.0, 10.0, 14.0, 14.0)), under);
             for i in 0..8 {
                 ui.add_shape(
@@ -414,7 +418,8 @@ fn a_backdrop_over_a_backdrop_repaints_as_a_whole_frame() {
             Canvas::new()
                 .id_salt("backdrop-stacked")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     for i in 0..8 {
                         ui.add_shape(
                             Shape::rect().at(Rect::new(4.0 + 8.0 * i as f32, 2.0, 3.0, 44.0)),
@@ -480,7 +485,7 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                     Canvas::new()
                         .id_salt("backdrop-grow-stripes")
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, _| scene(ui, None));
+                        .show(ui, |canvas| scene(canvas.ui(), None));
                     let style = PopupTheme {
                         panel: Chrome::rounded(RgbaF32::new(0.04, 0.04, 0.04, 0.72), 8.0)
                             .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
@@ -503,7 +508,7 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
                                 .id_salt("backdrop-grow-row")
                                 .size((30.0, 10.0))
                                 .chrome(Chrome::new(inner))
-                                .show(ui, |_, _| {});
+                                .show(ui, |_| {});
                         });
                 });
         }

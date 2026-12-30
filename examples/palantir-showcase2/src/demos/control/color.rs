@@ -227,7 +227,7 @@ fn lamp_beside(ui: &mut Ui, k: Kit, light: RgbaF32, controls: impl FnOnce(&mut U
         .gap(M.space.xl)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            Canvas::new().size((160.0, 220.0)).show(ui, |ui, _| {
+            Canvas::new().size((160.0, 220.0)).show(ui, |canvas| {
                 let out = [
                     light,
                     light.with_alpha(light.a * 0.3),
@@ -235,6 +235,7 @@ fn lamp_beside(ui: &mut Ui, k: Kit, light: RgbaF32, controls: impl FnOnce(&mut U
                 ];
                 let glow = Gradient::centered_radial(out);
                 let at = |x, y, w, h| palantir::Rect::new(x, y, w, h);
+                let ui = canvas.ui();
                 ui.add_shape(Shape::circle().at(at(0.0, 0.0, 160.0, 160.0)), glow);
                 ui.add_shape(Shape::circle().at(at(56.0, 56.0, 48.0, 48.0)), light);
                 ui.add_shape(Shape::rect().at(at(77.0, 104.0, 6.0, 100.0)), k.t.ink_faint);

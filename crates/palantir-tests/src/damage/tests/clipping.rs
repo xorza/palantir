@@ -414,7 +414,7 @@ fn clip_change(from: ClipHost, to: ClipHost, body: impl Fn(&mut Ui)) -> Vec<Rect
                     .id(WidgetId::from_hash("window"))
                     .size(150.0)
                     .clip(ClipMode::Rect)
-                    .show(ui, |ui, _| host.show(ui, &body));
+                    .show(ui, |canvas| host.show(canvas.ui(), &body));
             });
         });
     }
@@ -515,8 +515,8 @@ fn a_padding_moves_a_run_its_clip_cuts_on_both_sides() {
                 .id(WidgetId::from_hash("viewport"))
                 .size((100.0, 50.0))
                 .clip(ClipMode::Rect)
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, (-50.0, 10.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at((-50.0, 10.0), |ui| {
                         Text::new(RUN)
                             .id(WidgetId::from_hash("run"))
                             .font_size(14.0)

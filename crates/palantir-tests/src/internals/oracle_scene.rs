@@ -345,8 +345,8 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
             Canvas::new()
                 .id(WidgetId::from_hash("canvas"))
                 .size((200.0, 30.0))
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, (k.nudge, 5.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at((k.nudge, 5.0), |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("mover"))
                             .size(20.0)
@@ -455,7 +455,7 @@ fn panes(ui: &mut Ui, k: Knobs) {
     ui.layer(Layer::Popup).at(at).show(|ui| {
         Canvas::new()
             .id(WidgetId::from_hash("panes"))
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 let order = if k.swap_panes {
                     ["glass", "solid"]
                 } else {
@@ -463,9 +463,9 @@ fn panes(ui: &mut Ui, k: Knobs) {
                 };
                 for name in order {
                     if name == "glass" {
-                        canvas.at(ui, (24.0, 0.0), |ui| glass(ui, name, 20.0));
+                        canvas.at((24.0, 0.0), |ui| glass(ui, name, 20.0));
                     } else {
-                        square(name, 20.0, RgbaF32::srgb(0.9, 0.9, 0.1)).show(ui);
+                        square(name, 20.0, RgbaF32::srgb(0.9, 0.9, 0.1)).show(canvas.ui());
                     }
                 }
             });
@@ -480,11 +480,12 @@ fn glass_rows(ui: &mut Ui, k: Knobs) {
         Canvas::new()
             .id(WidgetId::from_hash("glass-rows"))
             .size((110.0, 70.0))
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (10.0, 20.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((10.0, 20.0), |ui| {
                     square("under-glass", 10.0, k.fill).show(ui)
                 });
                 let row = |x, y, side| Shape::rect().at(Rect::new(x, y, side, side));
+                let ui = canvas.ui();
                 if k.lead_row {
                     ui.add_shape(row(0.0, 0.0, 4.0), RgbaF32::WHITE);
                 }
@@ -527,12 +528,12 @@ fn clipped(ui: &mut Ui, k: Knobs) {
                 })
                 .clip(k.clip)
                 .transform(TranslateScale::from_translation(k.pan))
-                .show(ui, |ui, canvas| {
-                    ui.add_shape(
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 35.0, 70.0)),
                         RgbaF32::srgb(0.1, 0.7, 0.6),
                     );
-                    canvas.at(ui, (30.0, -5.0), |ui| {
+                    canvas.at((30.0, -5.0), |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("clip-child"))
                             .size(70.0)
@@ -552,8 +553,8 @@ fn far(ui: &mut Ui, k: Knobs) {
             .size((60.0, 20.0))
             .clip(ClipMode::Rect)
             .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), k.zoom))
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (50_000.0, 0.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((50_000.0, 0.0), |ui| {
                     square("far-block", 20.0, RgbaF32::srgb(0.6, 0.9, 0.3)).show(ui)
                 });
             });
@@ -574,38 +575,30 @@ fn shadows(ui: &mut Ui, k: Knobs) {
         spread: 0.0,
         kind: ShadowKind::Drop,
     };
-    let cast =
-        |ui: &mut Ui, canvas: &mut CanvasScope, id: usize, at: Rect, blur: f32, radius: f32| {
-            canvas.at(ui, at.min, |ui| {
-                Canvas::new()
-                    .id(WidgetId::from_hash(("shadow", id)))
-                    .size(at.size)
-                    .show(ui, |ui, _| {
-                        ui.add_shape(
-                            Shape::rect()
-                                .at(Rect::new(0.0, 0.0, at.size.w, at.size.h))
-                                .corners(radius),
-                            shadow(blur),
-                        );
-                    })
-            });
-        };
+    let cast = |canvas: &mut CanvasScope<'_, Ui>, id: usize, at: Rect, blur: f32, radius: f32| {
+        canvas.at(at.min, |ui| {
+            Canvas::new()
+                .id(WidgetId::from_hash(("shadow", id)))
+                .size(at.size)
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
+                        Shape::rect()
+                            .at(Rect::new(0.0, 0.0, at.size.w, at.size.h))
+                            .corners(radius),
+                        shadow(blur),
+                    );
+                })
+        });
+    };
     ui.layer(Layer::Modal).at(Vec2::ZERO).show(|ui| {
         Canvas::new()
             .id(WidgetId::from_hash("shadows"))
             .size((320.0, 240.0))
-            .show(ui, |ui, canvas| {
-                cast(
-                    ui,
-                    canvas,
-                    0,
-                    Rect::new(40.0, 60.0, 240.0, 150.0),
-                    16.0,
-                    26.0,
-                );
+            .show(ui, |canvas| {
+                cast(canvas, 0, Rect::new(40.0, 60.0, 240.0, 150.0), 16.0, 26.0);
                 for card in 0..k.cards {
                     let at = Rect::new(10.0 + 70.0 * card as f32, 16.0, 40.0, 30.0);
-                    cast(ui, canvas, 1 + card, at, 4.0, 8.0);
+                    cast(canvas, 1 + card, at, 4.0, 8.0);
                 }
             });
     });

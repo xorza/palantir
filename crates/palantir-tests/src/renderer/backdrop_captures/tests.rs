@@ -363,14 +363,17 @@ fn a_backdrop_whose_key_moves_takes_a_new_result() {
                     Canvas::new()
                         .id(WidgetId::from_hash("under"))
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, _| {
+                        .show(ui, |canvas| {
                             let square = Rect::new(42.0, 42.0, 4.0, 4.0);
-                            ui.add_shape(Shape::rect().at(square), RgbaF32::WHITE);
+                            canvas
+                                .ui()
+                                .add_shape(Shape::rect().at(square), RgbaF32::WHITE);
                         });
                     Canvas::new()
                         .id(WidgetId::from_hash("moved"))
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, _| {
+                        .show(ui, |canvas| {
+                            let ui = canvas.ui();
                             if lead {
                                 let lead = Rect::new(0.0, 0.0, 4.0, 4.0);
                                 ui.add_shape(Shape::rect().at(lead), RgbaF32::WHITE);
@@ -434,7 +437,8 @@ fn canvas_sources(frames: &[&[(Rect, Fill)]]) -> Vec<(u32, BackdropSource)> {
             Canvas::new()
                 .id(WidgetId::from_hash("canvas"))
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     for &(at, fill) in *shapes {
                         let shape = Shape::rect().at(at);
                         match fill {

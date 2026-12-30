@@ -39,8 +39,8 @@ fn interactive_widgets_are_listed_with_their_own_text() {
                     .visibility(Visibility::Collapsed)
                     .show(ui);
                 let no_rows = Grid::new().auto_id().cols(&[Track::FILL]).rows(&[]);
-                no_rows.show(ui, |ui, _| {
-                    Text::new("Put nowhere").show(ui);
+                no_rows.show(ui, |grid| {
+                    Text::new("Put nowhere").show(grid.ui());
                 });
             });
             TextEdit::live(ui, edit, &mut draft).show(ui);

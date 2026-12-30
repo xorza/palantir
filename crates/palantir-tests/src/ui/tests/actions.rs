@@ -190,7 +190,8 @@ fn a_drag_hears_of_a_target_the_layout_moved() {
     let mut h = harness::<String>();
     let frame = |h: &mut Harness<String>, target_x: f32| {
         h.frame(|ui| {
-            Canvas::new().size(Sizing::FILL).show(ui, |ui, canvas| {
+            Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
+                let ui = canvas.ui();
                 Block::new()
                     .id(a())
                     .size(40.0)
@@ -199,7 +200,7 @@ fn a_drag_hears_of_a_target_the_layout_moved() {
                     .on_drag(ui, PointerButton::Left, |d| {
                         format!("{:?} {}", d.phase, d.over == Some(b()))
                     });
-                canvas.at(ui, (target_x, 0.0), |ui| {
+                canvas.at((target_x, 0.0), |ui| {
                     Block::new().id(b()).size(40.0).sense(Sense::HOVER).show(ui)
                 });
             });

@@ -277,10 +277,10 @@ fn random_trees_hold_under_two_offers() {
                 let track = [Track::HUG, Track::FILL];
                 let cols = [track[rng.below(2) as usize], track[rng.below(2) as usize]];
                 let grid = Grid::new().cols(&cols).rows(&[Track::HUG; 2]).id(id);
-                grid.size(size).show(ui, |ui, grid| {
+                grid.size(size).show(ui, |grid| {
                     for cell in 0..=children as u16 {
                         let panel = Panel::vstack().id(id.with(cell));
-                        grid.cell(ui, (cell / 2, cell % 2), |ui| {
+                        grid.cell((cell / 2, cell % 2), |ui| {
                             panel.show(ui, |ui| node(ui, rng, depth - 1))
                         });
                     }
@@ -390,8 +390,8 @@ fn a_hair_of_zoom_moves_far_content() {
                     .id(WidgetId::from_hash("far"))
                     .size(SizeSpec::FILL)
                     .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), zoom))
-                    .show(ui, |ui, canvas| {
-                        canvas.at(ui, (50_000.0, 0.0), |ui| {
+                    .show(ui, |canvas| {
+                        canvas.at((50_000.0, 0.0), |ui| {
                             Block::new()
                                 .id(block)
                                 .size(20.0)
@@ -424,19 +424,18 @@ fn a_huge_scale_holds_the_frame() {
                 canvas
                     .padding(10.0)
                     .transform(TranslateScale::from_scale(scale))
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         let inner = Canvas::new().auto_id().size(50.0);
-                        canvas.at(ui, (30.0, 5.0), |ui| {
-                            inner.transform(TranslateScale::from_scale(scale)).show(
-                                ui,
-                                |ui, canvas| {
-                                    Text::new("far").auto_id().show(ui);
+                        canvas.at((30.0, 5.0), |ui| {
+                            inner
+                                .transform(TranslateScale::from_scale(scale))
+                                .show(ui, |canvas| {
+                                    Text::new("far").auto_id().show(canvas.ui());
                                     let block = Block::new().auto_id().size(20.0);
-                                    canvas.at(ui, (5.0, 7.0), |ui| {
+                                    canvas.at((5.0, 7.0), |ui| {
                                         block.chrome(fill(RgbaF32::WHITE)).show(ui)
                                     });
-                                },
-                            )
+                                })
                         });
                     });
             }),
@@ -453,10 +452,12 @@ fn a_fitted_point_that_moves_a_hair_repaints() {
     let mut oracle = Oracle::default();
     let mut frame = |x: f32| {
         let report = h.frame_recorded(|ui| {
-            Canvas::new().id(node).size(100.0).show(ui, |ui, _| {
+            Canvas::new().id(node).size(100.0).show(ui, |canvas| {
                 let points = [Vec2::ZERO, Vec2::new(x, 1e-5), Vec2::new(4e-5, 0.0)];
                 let shape = Shape::polyline(&points).fit(Fit::Fill);
-                ui.add_shape(shape, Stroke::new(RgbaF32::WHITE, 2.0));
+                canvas
+                    .ui()
+                    .add_shape(shape, Stroke::new(RgbaF32::WHITE, 2.0));
             });
         });
         oracle.check_frame(&h, &report, &format!("at {x}"));

@@ -249,14 +249,17 @@ Canvas
     struct Canvas: Configure, ConfigureDefaults (blanket), Debug
         pub fn new() -> Self
         pub fn chrome(self, chrome: Chrome) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut CanvasScope) -> R) -> InnerResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut CanvasScope<'_, U>) -> R) -> InnerResponse<R>
 
 CanvasLayout
     struct CanvasLayout: Clone, Copy, Debug, Layout, NoUninit, WidgetLayout (blanket)
 
 CanvasScope
-    struct CanvasScope: Debug
-        pub fn at<U: Recording, R>(&mut self, ui: &mut U, pos: impl Into<Vec2>, body: impl FnOnce(&mut U) -> R) -> R
+    struct CanvasScope<'u, U>
+        impl<U: Recording> CanvasScope<'_, U>
+            pub const fn ui(&mut self) -> &mut U
+            pub fn at<R>(&mut self, pos: impl Into<Vec2>, body: impl FnOnce(&mut U) -> R) -> R
+        impl<'u, U: Debug> Debug for CanvasScope<'u, U>
 
 Caret
     struct Caret: Clone, Copy, Debug, PartialEq
@@ -1154,7 +1157,7 @@ Grid
         pub const fn line_gap(self, gap: f32) -> Self
         pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn chrome(self, chrome: Chrome) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut GridScope) -> R) -> InnerResponse<R>
+        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut GridScope<'_, U>) -> R) -> InnerResponse<R>
 
 GridCell
     struct GridCell: Clone, Copy, Debug, Default, DockTab (blanket), Eq, From<(u16, u16)>, Hash, PartialEq, Pod, Zeroable
@@ -1175,8 +1178,11 @@ GridLayout
         pub fn tracks<'t>(self, rows: &'t [Track], cols: &'t [Track]) -> LayoutWith<impl Layout<List = [Track]> + use<>, impl Iterator<Item = Track> + use<'t>>
 
 GridScope
-    struct GridScope: Debug
-        pub fn cell<U: Recording, R>(&mut self, ui: &mut U, cell: impl Into<GridCell>, body: impl FnOnce(&mut U) -> R) -> R
+    struct GridScope<'u, U>
+        impl<U: Recording> GridScope<'_, U>
+            pub const fn ui(&mut self) -> &mut U
+            pub fn cell<R>(&mut self, cell: impl Into<GridCell>, body: impl FnOnce(&mut U) -> R) -> R
+        impl<'u, U: Debug> Debug for GridScope<'u, U>
 
 HAlign
     enum HAlign: Clone, Copy, Debug, Default, Eq, Hash, PartialEq

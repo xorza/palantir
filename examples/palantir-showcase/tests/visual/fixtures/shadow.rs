@@ -21,15 +21,17 @@ const CLEAR: RgbaF32 = RgbaF32::WHITE;
 const INK: RgbaF32 = RgbaF32::srgba(0.0, 0.0, 0.0, 0.85);
 
 /// One frame over `clear`, with `scene` on a full-surface canvas.
-fn render(clear: RgbaF32, mut scene: impl FnMut(&mut Ui, &mut CanvasScope)) -> Image {
+fn render(clear: RgbaF32, mut scene: impl FnMut(&mut CanvasScope<'_, Ui>)) -> Image {
     fixtures::render(VisualRig::new(VIEWPORT).clear(clear), &mut scene)
 }
 
 /// `shadow` of `source` over white.
 fn render_shadow(source: Rect, corners: impl Into<Corners>, shadow: Shadow) -> Image {
     let corners = corners.into();
-    render(CLEAR, |ui, _| {
-        ui.add_shape(Shape::rect().at(source).corners(corners), shadow);
+    render(CLEAR, |canvas| {
+        canvas
+            .ui()
+            .add_shape(Shape::rect().at(source).corners(corners), shadow);
     })
 }
 
@@ -245,8 +247,8 @@ fn inset_chrome_shadow_paints_over_the_fill_inside_the_border() {
         kind: ShadowKind::Inset,
     };
     let boxed = |on_chrome: bool| {
-        render(CLEAR, |ui, canvas| {
-            canvas.at(ui, (40.0, 40.0), |ui| {
+        render(CLEAR, |canvas| {
+            canvas.at((40.0, 40.0), |ui| {
                 Panel::zstack()
                     .id_salt("chrome")
                     .size((140.0, 100.0))
@@ -286,9 +288,9 @@ fn a_drop_shadow_is_clipped_inside_a_translucent_box() {
     let fill = RgbaF32::srgba(0.2, 0.4, 0.9, 0.4);
     let shadow = Shadow::drop(RgbaF32::srgba(0.0, 0.0, 0.0, 0.6), Vec2::new(0.0, 6.0), 8.0);
     let cast = |shadow: Shadow, chrome: bool| {
-        render(CLEAR, |ui, canvas| {
+        render(CLEAR, |canvas| {
             if chrome {
-                canvas.at(ui, source.min, |ui| {
+                canvas.at(source.min, |ui| {
                     Panel::zstack()
                         .id_salt("box")
                         .size(source.size)
@@ -296,6 +298,7 @@ fn a_drop_shadow_is_clipped_inside_a_translucent_box() {
                         .show(ui, |_| {})
                 });
             } else {
+                let ui = canvas.ui();
                 ui.add_shape(Shape::rect().at(source).corners(radius), shadow);
                 ui.add_shape(Shape::rect().at(source).corners(radius), fill);
             }
@@ -490,8 +493,10 @@ fn a_blurred_shadow_is_the_box_convolved_with_the_gaussian() {
 #[test]
 fn an_inset_shadow_shares_its_source_edge_ramp() {
     let source = Rect::new(40.5, 40.25, 100.0, 80.0);
-    let filled = render(CLEAR, |ui, _| {
-        ui.add_shape(Shape::rect().at(source).corners(14.0), INK);
+    let filled = render(CLEAR, |canvas| {
+        canvas
+            .ui()
+            .add_shape(Shape::rect().at(source).corners(14.0), INK);
     });
     let shadow = render_shadow(
         source,
@@ -527,9 +532,9 @@ fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
     }
 
     let source = Rect::new(60.0, 40.0, 100.0, 100.0);
-    let image = render(RgbaF32::BLACK, |ui, _| {
+    let image = render(RgbaF32::BLACK, |canvas| {
         let glow = Shadow::drop(RgbaF32::WHITE, Vec2::ZERO, 8.0);
-        ui.add_shape(Shape::rect().at(source), glow);
+        canvas.ui().add_shape(Shape::rect().at(source), glow);
     });
     let reference = BlurredBox {
         rect: source,
@@ -558,9 +563,9 @@ fn a_drop_shadow_quad_holds_its_edge_ramp_and_its_tail() {
 /// (inset; left corners' end at `−193 + 4 + 64.5 = −124.5`). Those get no
 /// table, so `fs_shadow_tables` draws them with two corners it cuts nothing at.
 fn cutout_grid(ui: &mut Ui) {
-    fixtures::canvas(ui, |ui, _| {
+    fixtures::canvas(ui, |canvas| {
         for case in cutout_cases() {
-            ui.add_shape(
+            canvas.ui().add_shape(
                 Shape::rect().at(case.source).corners(case.corners),
                 case.shadow,
             );
@@ -736,14 +741,14 @@ fn a_quarter_turned_shadow_takes_its_tables() {
     let size = UVec2::new(260, 260);
     let scene = |marker: f32| {
         move |ui: &mut Ui| {
-            fixtures::canvas(ui, |ui, canvas| {
+            fixtures::canvas(ui, |canvas| {
                 for at in 0..4u32 {
-                    canvas.at(ui, Vec2::new(10.0 + 60.0 * at as f32, 10.0), |ui| {
+                    canvas.at(Vec2::new(10.0 + 60.0 * at as f32, 10.0), |ui| {
                         Canvas::new()
                             .id_salt(("turned", at))
                             .size((60.0, 240.0))
-                            .show(ui, |ui, _| {
-                                if let Some(shape) = ui.add_shape(
+                            .show(ui, |canvas| {
+                                if let Some(shape) = canvas.ui().add_shape(
                                     Shape::rect()
                                         .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
                                         .corners(8.0),
@@ -758,7 +763,7 @@ fn a_quarter_turned_shadow_takes_its_tables() {
                             })
                     });
                 }
-                ui.add_shape(
+                canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(marker, 30.0, 4.0, 4.0)),
                     RgbaF32::WHITE,
                 );
@@ -902,9 +907,9 @@ fn template_case_shadow(ui: &mut Ui, case: TemplateCase, at: Rect) {
 /// edge cells, a rounded clip over another.
 fn template_sweep(ui: &mut Ui) {
     let cases = template_cases();
-    fixtures::canvas(ui, |ui, canvas| {
+    fixtures::canvas(ui, |canvas| {
         for (i, &case) in cases.iter().enumerate() {
-            template_case_shadow(ui, case, template_case_rect(i, case));
+            template_case_shadow(canvas.ui(), case, template_case_rect(i, case));
         }
         let clipped = TemplateCase {
             inset: false,
@@ -916,7 +921,7 @@ fn template_sweep(ui: &mut Ui) {
         };
         let row = cases.len().div_ceil(SWEEP_COLS) as f32 * SWEEP_CELL;
         for (x, rounded) in [(0.0, false), (SWEEP_CELL, true)] {
-            canvas.at(ui, (x + 40.0, row + 40.0), |ui| {
+            canvas.at((x + 40.0, row + 40.0), |ui| {
                 Canvas::new()
                     .id_salt(("clip", rounded))
                     .size((170.0, 150.0))
@@ -929,9 +934,9 @@ fn template_sweep(ui: &mut Ui) {
                     } else {
                         ClipMode::Rect
                     })
-                    .show(ui, |ui, _| {
+                    .show(ui, |canvas| {
                         template_case_shadow(
-                            ui,
+                            canvas.ui(),
                             clipped,
                             Rect::new(60.0, 50.0, clipped.size.x, clipped.size.y),
                         );

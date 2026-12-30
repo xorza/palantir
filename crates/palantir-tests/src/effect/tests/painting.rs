@@ -103,15 +103,15 @@ fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
         Canvas::new()
             .id_salt("canvas")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (10.25, 4.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((10.25, 4.0), |ui| {
                     Canvas::new()
                         .id_salt("clip")
                         .size((20.0, 24.0))
                         .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 4.0))
                         .clip(ClipMode::Rounded)
-                        .show(ui, |ui, _| {
-                            ui.add_shape(
+                        .show(ui, |canvas| {
+                            canvas.ui().add_shape(
                                 Shape::rect().at(Rect::new(-20.0, -10.0, 80.0, 60.0)),
                                 EffectPaint::new(
                                     BLEND,

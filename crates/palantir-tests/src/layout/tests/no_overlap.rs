@@ -180,18 +180,18 @@ fn property_grid_emits_distinct_drawtext_x_positions() {
                     .rows(&[Track::HUG, Track::HUG, Track::HUG])
                     .line_gap(6.0)
                     .gap(16.0)
-                    .show(ui, |ui, grid| {
-                        grid.cell(ui, (0, 0), |ui| {
+                    .show(ui, |grid| {
+                        grid.cell((0, 0), |ui| {
                             Text::new("Title:").auto_id().font_size(14.0).show(ui)
                         });
-                        grid.cell(ui, (0, 1), |ui| {
+                        grid.cell((0, 1), |ui| {
                             Text::new("Lorem Ipsum is simply dummy text of the printing industry.")
                                 .auto_id()
                                 .font_size(14.0)
                                 .text_wrap(TextWrap::WrapWithOverflow)
                                 .show(ui)
                         });
-                        grid.cell(ui, (1, 0), |ui| {
+                        grid.cell((1, 0), |ui| {
                             Text::new("Description:").auto_id().font_size(14.0).show(ui)
                         });
                     });

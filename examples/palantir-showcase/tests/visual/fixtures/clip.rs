@@ -36,32 +36,27 @@ fn draws_at_a_clip_edge() -> Image {
         let icons = ui.assets().load_icons(icon::atlas());
         let solid = IconPaint::new(icons.by_name("solid").expect("fixture icon")).fit(Fit::Fill);
         let picture = ImagePaint::new(handle.clone()).fit(Fit::Fill);
-        fixtures::canvas(ui, |ui, canvas| {
-            canvas.at(ui, (20.0, 20.0), |ui| {
+        fixtures::canvas(ui, |canvas| {
+            canvas.at((20.0, 20.0), |ui| {
                 Canvas::new()
                     .id_salt("clip")
                     .size((200.0, 140.0))
                     .clip(ClipMode::Rect)
-                    .show(ui, |ui, canvas| {
-                        fixtures::cell(ui, canvas, Rect::new(0.0, 0.0, 40.0, 14.0), FILL);
-                        fixtures::cell(ui, canvas, Rect::new(180.0, 0.0, 40.0, 14.0), FILL);
-                        canvas.at(ui, (0.0, 18.0), |ui| {
+                    .show(ui, |canvas| {
+                        fixtures::cell(canvas, Rect::new(0.0, 0.0, 40.0, 14.0), FILL);
+                        fixtures::cell(canvas, Rect::new(180.0, 0.0, 40.0, 14.0), FILL);
+                        canvas.at((0.0, 18.0), |ui| {
                             Text::new("Edge").id_salt("text-in").show(ui)
                         });
-                        canvas.at(ui, (150.0, 18.0), |ui| {
+                        canvas.at((150.0, 18.0), |ui| {
                             Text::new("Across the edge").id_salt("text-across").show(ui)
                         });
-                        fixtures::cell(
-                            ui,
-                            canvas,
-                            Rect::new(0.0, 42.0, 40.0, 20.0),
-                            picture.clone(),
-                        );
-                        fixtures::cell(ui, canvas, Rect::new(180.0, 42.0, 40.0, 20.0), picture);
-                        fixtures::cell(ui, canvas, Rect::new(0.0, 66.0, 20.0, 20.0), solid);
-                        fixtures::cell(ui, canvas, Rect::new(190.0, 66.0, 20.0, 20.0), solid);
+                        fixtures::cell(canvas, Rect::new(0.0, 42.0, 40.0, 20.0), picture.clone());
+                        fixtures::cell(canvas, Rect::new(180.0, 42.0, 40.0, 20.0), picture);
+                        fixtures::cell(canvas, Rect::new(0.0, 66.0, 20.0, 20.0), solid);
+                        fixtures::cell(canvas, Rect::new(190.0, 66.0, 20.0, 20.0), solid);
                         for (from, to) in [(-20.0, 40.0), (60.0, 100.0)] {
-                            ui.add_shape(
+                            canvas.ui().add_shape(
                                 Shape::cubic_bezier(CubicBezier {
                                     p0: Vec2::new(from, 96.0),
                                     p1: Vec2::new(from + 15.0, 86.0),
@@ -71,7 +66,7 @@ fn draws_at_a_clip_edge() -> Image {
                                 Stroke::new(INK, 3.0),
                             );
                         }
-                        canvas.at(ui, (60.0, 118.0), |ui| {
+                        canvas.at((60.0, 118.0), |ui| {
                             Block::new()
                                 .id_salt("shadowed")
                                 .size((60.0, 40.0))
@@ -88,6 +83,7 @@ fn draws_at_a_clip_edge() -> Image {
                                 })
                                 .show(ui)
                         });
+                        let ui = canvas.ui();
                         ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
                         if let Some(shape) =
                             ui.add_shape(Shape::rect().at(Rect::new(110.0, -8.0, 40.0, 20.0)), INK)

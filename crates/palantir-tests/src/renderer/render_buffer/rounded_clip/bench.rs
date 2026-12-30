@@ -183,17 +183,17 @@ impl ClipScene {
                     .id_salt("clip-bench-cards")
                     .size(SizeSpec::FILL)
                     .transform(TranslateScale::from_translation(self.scroll))
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         for card in 0..CARDS {
-                            self.nest(ui, canvas, card, 0);
+                            self.nest(canvas, card, 0);
                         }
                     });
                 if matches!(self.draw, Draw::All) {
                     Canvas::new()
                         .id_salt("clip-bench-counter")
                         .size(SizeSpec::FILL)
-                        .show(ui, |ui, canvas| {
-                            canvas.at(ui, COUNTER_AT, |ui| {
+                        .show(ui, |canvas| {
+                            canvas.at(COUNTER_AT, |ui| {
                                 Text::new(fmt!(ui, "Frame {:08}", self.tick))
                                     .id_salt("clip-bench-counter-text")
                                     .size((120.0, Sizing::HUG))
@@ -207,7 +207,7 @@ impl ClipScene {
     /// Card `card`'s clip `level` deep, inside the one above it, and what it holds: the clip
     /// below, or at the arm's depth the rows. Each level steps in by [`NEST_STEP`] and loses as
     /// much radius.
-    fn nest(&self, ui: &mut Ui, canvas: &mut CanvasScope, card: usize, level: usize) {
+    fn nest(&self, canvas: &mut CanvasScope<'_, Ui>, card: usize, level: usize) {
         let step = level as f32 * NEST_STEP;
         let at = if level == 0 {
             Vec2::new(
@@ -218,24 +218,24 @@ impl ClipScene {
             Vec2::splat(NEST_STEP)
         };
         let size = CARD - Vec2::splat(2.0 * step);
-        canvas.at(ui, at, |ui| {
+        canvas.at(at, |ui| {
             Canvas::new()
                 .id_salt(("clip-bench-card", card, level))
                 .size((size.x, size.y))
                 .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, RADIUS - step))
                 .clip(self.arm.clip())
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
                     if level + 1 < self.arm.depth() {
-                        self.nest(ui, canvas, card, level + 1);
+                        self.nest(canvas, card, level + 1);
                     } else {
-                        self.rows(ui, canvas, size);
+                        self.rows(canvas, size);
                     }
                 })
         });
     }
 
     /// The rows of a card's list over a box of `size`, inset by the arm's inset.
-    fn rows(&self, ui: &mut Ui, canvas: &mut CanvasScope, size: Vec2) {
+    fn rows(&self, canvas: &mut CanvasScope<'_, Ui>, size: Vec2) {
         let inset = self.arm.inset();
         let list = Rect::new(inset, inset, size.x - 2.0 * inset, size.y - 2.0 * inset);
         let row_h = list.size.h / LIST_ROWS as f32;
@@ -246,6 +246,7 @@ impl ClipScene {
                 list.size.w,
                 row_h,
             );
+            let ui = canvas.ui();
             if self.draw.includes(BatchKind::Quads) {
                 let fill = if r % 2 == 0 {
                     RgbaF32::srgb(0.18, 0.2, 0.24)
@@ -274,7 +275,7 @@ impl ClipScene {
                 );
             }
             if self.draw.includes(BatchKind::Text) {
-                canvas.at(ui, row.min, |ui| {
+                canvas.at(row.min, |ui| {
                     Text::new(label)
                         .id_salt(("clip-bench-label", r))
                         .size((row.size.w - row_h, Sizing::HUG))

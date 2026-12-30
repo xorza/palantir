@@ -31,16 +31,18 @@ fn render_fractional_layers(grouping: Grouping) -> Image {
         .clear(CLEAR)
         .frame(|ui| {
             assert!(!ui.display().pixel_snap());
-            fixtures::canvas(ui, |ui, _| {
-                add_layer(ui, RgbaF32::srgb(1.0, 0.0, 0.0));
+            fixtures::canvas(ui, |canvas| {
+                add_layer(canvas.ui(), RgbaF32::srgb(1.0, 0.0, 0.0));
                 match grouping {
-                    Grouping::Shared => add_layer(ui, RgbaF32::srgb(0.0, 0.0, 1.0)),
+                    Grouping::Shared => add_layer(canvas.ui(), RgbaF32::srgb(0.0, 0.0, 1.0)),
                     Grouping::Split => {
                         Canvas::new()
                             .auto_id()
                             .size(SizeSpec::FILL)
                             .clip(ClipMode::Rect)
-                            .show(ui, |ui, _| add_layer(ui, RgbaF32::srgb(0.0, 0.0, 1.0)));
+                            .show(canvas.ui(), |canvas| {
+                                add_layer(canvas.ui(), RgbaF32::srgb(0.0, 0.0, 1.0));
+                            });
                     }
                 }
             });

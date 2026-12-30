@@ -195,7 +195,8 @@ fn record(ui: &mut Ui, arm: GlowArm, draw: Draw) {
     Canvas::new()
         .id_salt("effect-bench")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, _| {
+        .show(ui, |canvas| {
+            let ui = canvas.ui();
             for i in 0..CARDS {
                 let card = card(i);
                 let shape = Shape::rect().at(card).corners(RADIUS);

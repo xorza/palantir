@@ -149,8 +149,8 @@ fn a_wrapping_run_keeps_its_line_in_a_hug_column() {
                 .auto_id()
                 .rows(&[Track::HUG])
                 .cols(&[Track::HUG])
-                .show(ui, |ui, grid| {
-                    grid.cell(ui, (0, 0), |ui| {
+                .show(ui, |grid| {
+                    grid.cell((0, 0), |ui| {
                         Text::new("abcde abcdefghijklmn")
                             .id(id)
                             .font_size(14.0)

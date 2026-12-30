@@ -204,9 +204,8 @@ fn stacked(ui: &mut Ui) {
 /// The card via `Chrome`: drop shadow emitted before the chrome rect, inset after. Placed on
 /// [`CARD`] exactly, so it lines up with its shape twin.
 fn chrome_card(ui: &mut Ui, chrome: Chrome) {
-    Canvas::new().size(SizeSpec::FILL).show(ui, |ui, canvas| {
+    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
         canvas.at(
-            ui,
             (CARD.min.x - CELL_PADDING, CARD.min.y - CELL_PADDING),
             |ui| Block::new().size(CARD.size).chrome(chrome).show(ui),
         );

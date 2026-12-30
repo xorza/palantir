@@ -547,7 +547,7 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle
         .show(ui, |ui| {
             Canvas::new()
                 .size((room.x.max(PICTURE.x), room.y.max(PICTURE.y)))
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
                     let at = 0.5 * (room - PICTURE).max(Vec2::ZERO);
                     let filter = if zoom < SQUARES_FROM {
                         ImageFilter::Linear
@@ -555,7 +555,7 @@ fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle
                         ImageFilter::Nearest
                     };
                     let picture = Rect::new(at.x, at.y, PICTURE.x, PICTURE.y);
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::rect().at(picture),
                         ImagePaint::new(handle).mag_filter(filter),
                     );

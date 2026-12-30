@@ -31,7 +31,7 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
                 .size(200.0)
                 .clip(ClipMode::Rect)
                 .transform(transform)
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
                     for (name, x, color, disabled, hidden) in widgets {
                         let block = Block::new()
                             .id(WidgetId::from_hash(name))
@@ -44,9 +44,7 @@ fn cascade_matches_hit_index_for_visible_disabled_and_hidden() {
                         } else {
                             block
                         };
-                        canvas.at(ui, (x, 0.0), |ui| {
-                            block.show(ui).on_click(ui, move |_| name)
-                        });
+                        canvas.at((x, 0.0), |ui| block.show(ui).on_click(ui, move |_| name));
                     }
                 });
         });

@@ -126,14 +126,15 @@ impl App for Scene {
         Canvas::new()
             .id_salt("scene")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 ui.add_shape(Shape::rect().at(Rect::new(4.0, 4.0, 12.0, 12.0)), self.tile);
                 ui.add_shape(
                     Shape::rect().at(Rect::new(20.0, 4.0, 40.0, 12.0)),
                     Gradient::horizontal([RgbaF32::hex(0xff0000), RgbaF32::hex(0x0000ff)]),
                 );
                 for i in 0..4 {
-                    canvas.at(ui, (4.0 + 24.0 * i as f32, 24.0), |ui| {
+                    canvas.at((4.0 + 24.0 * i as f32, 24.0), |ui| {
                         Block::new()
                             .id_salt(("shadowed", i))
                             .size(16.0)
@@ -152,20 +153,21 @@ impl App for Scene {
                             .show(ui)
                     });
                 }
-                canvas.at(ui, (100.0, 4.0), |ui| {
+                canvas.at((100.0, 4.0), |ui| {
                     Canvas::new()
                         .id_salt("rounded")
                         .size(28.0)
                         .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 10.0))
                         .clip(ClipMode::Rounded)
-                        .show(ui, |ui, _| {
-                            ui.add_shape(
+                        .show(ui, |canvas| {
+                            canvas.ui().add_shape(
                                 Shape::rect().at(Rect::new(0.0, 0.0, 28.0, 14.0)),
                                 RgbaF32::BLACK,
                             );
                         })
                 });
-                canvas.at(ui, (4.0, 48.0), |ui| Text::new("Recover").show(ui));
+                canvas.at((4.0, 48.0), |ui| Text::new("Recover").show(ui));
+                let ui = canvas.ui();
                 ui.add_shape(
                     Shape::rect().at(Rect::new(60.0, 48.0, 24.0, 12.0)),
                     IconPaint::new(mask),
@@ -191,10 +193,10 @@ impl App for Scene {
                     Shape::rect().at(Rect::new(112.0, 48.0, 12.0, 8.0)),
                     ImagePaint::new(image),
                 );
-                canvas.at(ui, (112.0, 64.0), |ui| {
+                canvas.at((112.0, 64.0), |ui| {
                     GpuView::new(&self.view).id_salt("view").size(20.0).show(ui)
                 });
-                ui.add_shape(
+                canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(96.0, 60.0, 40.0, 30.0)),
                     Material::blur(2.0),
                 );
@@ -341,10 +343,10 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
         .shaper(TextShaper::test_mono())
         .build();
     let mut blocks = recorded_app(|ui: &mut Ui| {
-        Canvas::new().auto_id().show(ui, |ui, canvas| {
+        Canvas::new().auto_id().show(ui, |canvas| {
             for y in 0..SIDE {
                 for x in 0..SIDE {
-                    canvas.at(ui, (x as f32, y as f32), |ui| {
+                    canvas.at((x as f32, y as f32), |ui| {
                         Block::new()
                             .id_salt((x, y))
                             .size(1.0)
@@ -377,8 +379,8 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (4.0, 4.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((4.0, 4.0), |ui| {
                     Block::new()
                         .id_salt("tile")
                         .size(4.0)

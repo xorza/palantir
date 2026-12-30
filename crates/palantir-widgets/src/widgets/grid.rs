@@ -24,30 +24,55 @@ pub struct Grid<'a> {
     chrome: Option<Chrome>,
 }
 
-/// Puts the children of a [`Grid`] in its cells, in the body of its [`show`](Grid::show).
+/// The body of a [`Grid`] being recorded, which puts the children in its cells. It holds the
+/// record, so nothing nested in the grid can put a child by it:
+///
+/// ```
+/// # use palantir_core::Ui;
+/// # use palantir_widgets::{Grid, Panel, Text, Track};
+/// fn pair<A>(ui: &mut Ui<A>) {
+///     let cols = [Track::HUG, Track::FILL];
+///     Grid::new().cols(&cols).rows(&[Track::HUG]).show(ui, |grid| {
+///         grid.cell((0, 0), |ui| Text::new("Name").show(ui));
+///         grid.cell((0, 1), |ui| Panel::vstack().show(ui, |ui| Text::new("Ada").show(ui)));
+///     });
+/// }
+/// ```
+///
+/// A child of a panel in the grid is none of the grid's, so this does not compile:
+///
+/// ```compile_fail,E0500
+/// # use palantir_core::Ui;
+/// # use palantir_widgets::{Grid, Panel, Text};
+/// # fn pair<A>(ui: &mut Ui<A>) {
+/// Grid::new().show(ui, |grid| {
+///     Panel::vstack().show(grid.ui(), |_| {
+///         grid.cell((0, 0), |ui| Text::new("Name").show(ui));
+///     });
+/// });
+/// # }
+/// ```
 #[derive(Debug)]
-pub struct GridScope(());
+pub struct GridScope<'u, U> {
+    ui: &'u mut U,
+}
 
-impl GridScope {
+impl<U: Recording> GridScope<'_, U> {
+    /// The record, for what stands between the children: a shape of the grid's own, a text to make.
+    #[inline]
+    pub const fn ui(&mut self) -> &mut U {
+        self.ui
+    }
+
     /// Records `body` with each widget it records in the grid in `cell`: a bare `(row, col)` or a
     /// [`GridCell`]. Two in one cell stand over each other, and one recorded outside any `cell`
     /// stands in the first.
     ///
     /// A cell past the tracks is coerced at layout, as the track lists change at run time: the row
     /// and column to the last track, each span to the tracks left.
-    #[expect(
-        clippy::unused_self,
-        clippy::needless_pass_by_ref_mut,
-        reason = "held for the call, so a body can't put what is no child of this grid by it"
-    )]
     #[track_caller]
-    pub fn cell<U: Recording, R>(
-        &mut self,
-        ui: &mut U,
-        cell: impl Into<GridCell>,
-        body: impl FnOnce(&mut U) -> R,
-    ) -> R {
-        ui.with_child_data(cell.into(), body)
+    pub fn cell<R>(&mut self, cell: impl Into<GridCell>, body: impl FnOnce(&mut U) -> R) -> R {
+        self.ui.with_child_data(cell.into(), body)
     }
 }
 
@@ -124,14 +149,14 @@ impl<'a> Grid<'a> {
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
-        body: impl FnOnce(&mut U, &mut GridScope) -> R,
+        body: impl FnOnce(&mut GridScope<'_, U>) -> R,
     ) -> InnerResponse<R> {
         // A handle, not a borrow: the record reborrows `ui` mutably.
         let theme = Rc::clone(ui.recorder().theme());
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         let layout = self.layout.tracks(self.rows, self.cols);
-        widget.show(ui, chrome, layout, |ui| body(ui, &mut GridScope(())))
+        widget.show(ui, chrome, layout, |ui| body(&mut GridScope { ui }))
     }
 }
 

@@ -132,14 +132,15 @@ impl Demo for DragDemo {
             returns: self.returns,
         };
         let board = Canvas::new().size((BOARD.x, BOARD.y));
-        board.show(ui, |ui, canvas| {
+        board.show(ui, |canvas| {
             let over = self.shots.iter().find_map(|shot| shot.carried?.over);
             for tray in Tray::ALL {
                 let held = self.shots.iter().filter(|shot| shot.tray == Some(tray));
-                tray.show(ui, canvas, k, held.count(), over == Some(tray));
+                tray.show(canvas, k, held.count(), over == Some(tray));
             }
             for (idx, shot) in self.shots.iter().enumerate() {
-                let picture = picture(ui, canvas, k, idx, shot);
+                let picture = picture(canvas, k, idx, shot);
+                let ui = canvas.ui();
                 if self.cursor && picture.is_pressed() {
                     ui.request_cursor(CursorIcon::Grabbing);
                 } else if self.cursor && picture.is_hovered() {
@@ -147,7 +148,7 @@ impl Demo for DragDemo {
                 }
                 picture.on_drag(ui, PointerButton::Left, move |drag| carry.step(idx, drag));
             }
-            ghost(ui, canvas, k, &self.shots);
+            ghost(canvas, k, &self.shots);
         });
     }
 }
@@ -237,14 +238,14 @@ impl Tray {
             .or_else(lies_in)
     }
 
-    fn show(self, ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, count: usize, lit: bool) {
+    fn show(self, canvas: &mut CanvasScope<'_, Ui>, k: Kit, count: usize, lit: bool) {
         let (name, y) = match self {
             Self::Keep => ("Keep", 0.0),
             Self::Reject => ("Reject", BOARD.y - TRAY.y),
         };
         let border = if lit { k.t.ink } else { k.t.border };
         let chrome = Chrome::rounded(k.t.ground, M.radius.card);
-        canvas.at(ui, Vec2::new(BOARD.x - TRAY.x, y), |ui| {
+        canvas.at(Vec2::new(BOARD.x - TRAY.x, y), |ui| {
             Panel::zstack()
                 .id(self.id())
                 .size((TRAY.x, TRAY.y))
@@ -275,9 +276,9 @@ fn snapped(to: Vec2, snap: f32) -> Vec2 {
 }
 
 /// The picture where it lies, faint while it is carried.
-fn picture(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize, shot: &Shot) -> Response {
+fn picture(canvas: &mut CanvasScope<'_, Ui>, k: Kit, idx: usize, shot: &Shot) -> Response {
     let alpha = if shot.carried.is_some() { 0.25 } else { 1.0 };
-    canvas.at(ui, shot.at, |ui| {
+    canvas.at(shot.at, |ui| {
         Block::new()
             .id(shot_id(idx))
             .size((PICTURE.x, PICTURE.y))
@@ -289,10 +290,10 @@ fn picture(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, idx: usize, shot: &Sho
 
 /// The picture on its way, over the others. It senses nothing, so the pointer meets what it is
 /// carried over.
-fn ghost(ui: &mut Ui, canvas: &mut CanvasScope, k: Kit, shots: &[Shot]) {
+fn ghost(canvas: &mut CanvasScope<'_, Ui>, k: Kit, shots: &[Shot]) {
     for (idx, shot) in shots.iter().enumerate() {
         if let Some(Carried { to, .. }) = shot.carried {
-            canvas.at(ui, to, |ui| {
+            canvas.at(to, |ui| {
                 Block::new()
                     .id_salt(("ghost", idx))
                     .size((PICTURE.x, PICTURE.y))

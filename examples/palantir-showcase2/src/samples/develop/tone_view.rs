@@ -95,10 +95,11 @@ impl ToneView {
             .id(curve_id())
             .size(SizeSpec::FILL)
             .sense(Sense::DRAG)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 let Some(size) = size else { return };
                 let plane = Plane { size };
                 let fine = Stroke::new(k.t.hairline, 1.0);
+                let ui = canvas.ui();
                 for quarter in 0..=4_u8 {
                     let at = f32::from(quarter) / 4.0;
                     for (from, to) in [
@@ -154,7 +155,7 @@ pub(super) fn histogram(ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
         .id(histogram_id())
         .size(SizeSpec::FILL)
         .margin(M.space.md)
-        .show(ui, |ui, _| {
+        .show(ui, |canvas| {
             let Some(size) = size else { return };
             // The two ends hold what a print cuts off, which would flatten all the rest.
             let most = tones
@@ -163,12 +164,14 @@ pub(super) fn histogram(ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
                 .fold(1, |most, &count| most.max(count));
             let inks = [k.swatch.red, k.swatch.lime, k.swatch.teal];
             // Kept in the window, so a record allocates none.
-            ui.with_state(histogram_id(), |ui, fill: &mut Mesh| {
-                for (tones, ink) in tones.iter().zip(inks) {
-                    fill_under(fill, size, tones, most);
-                    ui.add_shape(Shape::mesh(fill), ink.with_alpha(0.5));
-                }
-            });
+            canvas
+                .ui()
+                .with_state(histogram_id(), |ui, fill: &mut Mesh| {
+                    for (tones, ink) in tones.iter().zip(inks) {
+                        fill_under(fill, size, tones, most);
+                        ui.add_shape(Shape::mesh(fill), ink.with_alpha(0.5));
+                    }
+                });
         });
 }
 

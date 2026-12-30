@@ -313,7 +313,8 @@ fn plot(ui: &mut Ui, k: Kit, run: Option<Run>, along: Animated<f32>) {
             .id(id)
             .size((Sizing::FILL, Course::HEIGHT))
             .clip(ClipMode::Rect)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 for level in [0.0, 1.0] {
                     let ends = [0.0, Course::SECONDS].map(|at| Course::place(at, level));
                     ui.add_shape(Shape::polyline(&ends), Stroke::new(k.t.hairline, 1.0));

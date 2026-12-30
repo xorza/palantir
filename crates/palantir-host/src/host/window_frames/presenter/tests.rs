@@ -967,9 +967,9 @@ mod cutout_census_tests {
             Canvas::new()
                 .id_salt("cards")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
+                .show(ui, |canvas| {
                     for card in 0..cards.get() {
-                        ui.add_shape(
+                        canvas.ui().add_shape(
                             Shape::rect()
                                 .at(Rect::new(10.0 + 70.0 * card as f32, 40.0, 40.0, 30.0))
                                 .corners(8.0),
@@ -985,7 +985,7 @@ mod cutout_census_tests {
                     } else {
                         RgbaF32::BLACK
                     };
-                    canvas.at(ui, (500.0, 150.0), |ui| {
+                    canvas.at((500.0, 150.0), |ui| {
                         Block::new()
                             .id_salt("tick")
                             .size(10.0)
@@ -1109,15 +1109,15 @@ mod screenshot_tests {
                 Canvas::new()
                     .auto_id()
                     .size(SizeSpec::FILL)
-                    .show(ui, |ui, canvas| {
-                        canvas.at(ui, (2.0, 2.0), |ui| {
+                    .show(ui, |canvas| {
+                        canvas.at((2.0, 2.0), |ui| {
                             Block::new()
                                 .id_salt("red")
                                 .size(10.0)
                                 .chrome(Chrome::new(RgbaF32::hex(0xd23f7a)))
                                 .show(ui)
                         });
-                        canvas.at(ui, (14.0, 6.0), |ui| {
+                        canvas.at((14.0, 6.0), |ui| {
                             Block::new()
                                 .id_salt("blue")
                                 .size(8.0)
@@ -1357,9 +1357,9 @@ mod escalation_tests {
         Canvas::new()
             .id_salt("backdrops")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 for i in 0..count {
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(20.0 + 40.0 * i as f32, 0.0, 8.0, SIDE)),
                         Material::blur(2.0),
                     );
@@ -1655,7 +1655,8 @@ mod capture_path_tests {
             Canvas::new()
                 .id_salt("backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     ui.add_shape(
                         Shape::rect().at(Rect::new(0.0, 0.0, 4.0, 4.0)),
                         RgbaF32::WHITE,

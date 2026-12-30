@@ -186,8 +186,8 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
             Canvas::new()
                 .id_salt("canvas")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, (10.0, 20.0), |ui| {
+                .show(ui, |canvas| {
+                    canvas.at((10.0, 20.0), |ui| {
                         Block::new()
                             .id_salt("tile")
                             .size(4.0)
@@ -239,8 +239,8 @@ fn a_debug_mark_goes_with_its_flag() {
             .id_salt("canvas")
             .size(SizeSpec::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, (10.0, 20.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at((10.0, 20.0), |ui| {
                     Block::new()
                         .id_salt("tile")
                         .size(4.0)
@@ -363,8 +363,8 @@ fn a_closing_window_gives_back_its_cutout_tables() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
-                ui.add_shape(
+            .show(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::rect()
                         .at(Rect::new(50.0, 50.0, 400.0, 300.0))
                         .corners(8.0),
@@ -518,9 +518,9 @@ fn two_windows_take_turns_on_one_backend() {
                     .id_salt("fill")
                     .size(SizeSpec::FILL)
                     .chrome(Chrome::new(RgbaF32::hex(FILLS[i])))
-                    .show(ui, |ui, canvas| {
+                    .show(ui, |canvas| {
                         if let Some(block) = block {
-                            canvas.at(ui, (2.0, 2.0), |ui| {
+                            canvas.at((2.0, 2.0), |ui| {
                                 Block::new()
                                     .id_salt("block")
                                     .size(4.0)

@@ -75,8 +75,11 @@ fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
     ] {
         let mut h = Harness::mono(UVec2::new(100, 100));
         h.frame(|ui| {
-            Canvas::new().auto_id().show(ui, |ui, _| {
-                ColorSwatch::new(color).id(id).style(style).show(ui);
+            Canvas::new().auto_id().show(ui, |canvas| {
+                ColorSwatch::new(color)
+                    .id(id)
+                    .style(style)
+                    .show(canvas.ui());
             });
         });
         let size = h.layout_rect(id).unwrap().size;

@@ -131,9 +131,10 @@ impl Rig {
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
                 .clip(ClipMode::Rounded)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
                     // A sharp box: the general shadow with no blur, then the tables, then the wide
                     // ones from a σ of 4 px.
+                    let ui = canvas.ui();
                     for (y, blur) in [(44.0, 0.0), (60.0, 2.0), (76.0, 10.0)] {
                         ui.add_shape(
                             Shape::rect().at(Rect::new(48.0, y, 40.0, 8.0)),
@@ -372,8 +373,10 @@ fn a_partial_frame_builds_the_quad_it_dims_by() {
                 .size(SizeSpec::FILL)
                 .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
                 .clip(ClipMode::Rounded)
-                .show(ui, |ui, _| {
-                    ui.add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)), color);
+                .show(ui, |canvas| {
+                    canvas
+                        .ui()
+                        .add_shape(Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)), color);
                 });
         });
         assert_eq!(rig.built(), if takes_worker { built } else { 20 });

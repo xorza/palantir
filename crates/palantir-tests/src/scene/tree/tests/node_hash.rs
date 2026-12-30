@@ -66,8 +66,10 @@ fn polyline_hash_uses_exact_points_and_lowered_colors() {
     fn build(ui: &mut Ui, points: &[Vec2], color: RgbaF32) -> NodeId {
         Canvas::new()
             .id(WidgetId::from_hash("polyline"))
-            .show(ui, |ui, _| {
-                ui.add_shape(Shape::polyline(points), Stroke::new(color, 2.0));
+            .show(ui, |canvas| {
+                canvas
+                    .ui()
+                    .add_shape(Shape::polyline(points), Stroke::new(color, 2.0));
             })
             .response
             .node(ui)
@@ -535,9 +537,10 @@ fn a_paint_animation_moves_the_node_hash() {
     fn build(ui: &mut Ui, animation: Option<PaintAnimation>) -> NodeId {
         Canvas::new()
             .id(WidgetId::from_hash("spinner"))
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 let line = Shape::line(Vec2::new(0.0, 10.0), Vec2::new(40.0, 10.0));
                 let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
+                let ui = canvas.ui();
                 match animation {
                     Some(animation) => {
                         if let Some(shape) = ui.add_shape(line, stroke) {

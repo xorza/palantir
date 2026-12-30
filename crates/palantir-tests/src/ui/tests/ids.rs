@@ -165,9 +165,9 @@ fn a_collision_under_a_transform_is_outlined_where_it_paints() {
             .auto_id()
             .size(SizeSpec::FILL)
             .transform(TranslateScale::new(Vec2::new(30.0, 20.0), 0.5))
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 for x in [10.0, 60.0] {
-                    canvas.at(ui, (x, 10.0), |ui| {
+                    canvas.at((x, 10.0), |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("dup"))
                             .size(40.0)

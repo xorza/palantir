@@ -391,15 +391,15 @@ fn surface(ui: &mut Ui, k: Kit) {
                 .line_gap(M.space.md)
                 .size(SizeSpec::FILL_W)
                 .child_align(VAlign::Center)
-                .show(ui, |ui, grid| {
+                .show(ui, |grid| {
                     for (row, (item, what)) in (0..).zip(surface) {
-                        grid.cell(ui, (row, 0), |ui| {
+                        grid.cell((row, 0), |ui| {
                             Text::new(item)
                                 .id_salt(("item", row))
                                 .style(&k.t.mono(k.t.ink))
                                 .show(ui)
                         });
-                        grid.cell(ui, (row, 1), |ui| {
+                        grid.cell((row, 1), |ui| {
                             Text::new(what)
                                 .id_salt(("what", row))
                                 .style(&k.t.caption())

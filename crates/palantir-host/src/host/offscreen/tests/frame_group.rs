@@ -54,9 +54,9 @@ fn shadows_and_text_share_one_atlas_group() {
     host.frame(
         target.as_target(),
         &mut recorded_app(|ui: &mut Ui| {
-            Canvas::new().id_salt("stack").show(ui, |ui, canvas| {
+            Canvas::new().id_salt("stack").show(ui, |canvas| {
                 for i in 0..2 {
-                    canvas.at(ui, (4.0 + 24.0 * i as f32, 4.0), |ui| {
+                    canvas.at((4.0 + 24.0 * i as f32, 4.0), |ui| {
                         Block::new()
                             .id_salt(("shadowed", i))
                             .size((40.0, 24.0))
@@ -70,7 +70,7 @@ fn shadows_and_text_share_one_atlas_group() {
                             })
                             .show(ui)
                     });
-                    canvas.at(ui, (8.0 + 24.0 * i as f32, 8.0), |ui| {
+                    canvas.at((8.0 + 24.0 * i as f32, 8.0), |ui| {
                         Text::new("Label").id_salt(("label", i)).show(ui)
                     });
                 }

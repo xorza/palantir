@@ -109,14 +109,13 @@ fn harness() -> Harness {
 }
 
 fn clipped(
-    ui: &mut Ui,
-    canvas: &mut CanvasScope,
+    canvas: &mut CanvasScope<'_, Ui>,
     salt: &str,
     rect: Rect,
     corners: Corners,
-    body: impl FnOnce(&mut Ui, &mut CanvasScope),
+    body: impl FnOnce(&mut CanvasScope<'_, Ui>),
 ) {
-    canvas.at(ui, rect.min, |ui| {
+    canvas.at(rect.min, |ui| {
         Canvas::new()
             .id_salt(salt)
             .size(rect.size)
@@ -126,7 +125,7 @@ fn clipped(
     });
 }
 
-fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui, &mut CanvasScope)) {
+fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut CanvasScope<'_, Ui>)) {
     Canvas::new()
         .id_salt("canvas")
         .size(SizeSpec::FILL)
@@ -170,9 +169,9 @@ fn every_family_takes_the_clips_coverage() {
     let covers = Covers { white, mesh, icon };
     for family in Family::ALL {
         h.prime(2, |ui| {
-            on_canvas(ui, |ui, canvas| {
-                clipped(ui, canvas, "clip", CLIP, Corners::all(4.0), |ui, _| {
-                    family.draw(ui, &covers);
+            on_canvas(ui, |canvas| {
+                clipped(canvas, "clip", CLIP, Corners::all(4.0), |canvas| {
+                    family.draw(canvas.ui(), &covers);
                 });
             });
         });
@@ -197,22 +196,20 @@ fn every_family_takes_the_clips_coverage() {
 fn nested_clips_multiply() {
     let mut h = harness();
     h.prime(2, |ui| {
-        on_canvas(ui, |ui, canvas| {
+        on_canvas(ui, |canvas| {
             clipped(
-                ui,
                 canvas,
                 "outer",
                 Rect::new(10.25, 2.0, 20.0, 24.0),
                 Corners::new(0.0, 4.0, 4.0, 4.0),
-                |ui, canvas| {
+                |canvas| {
                     clipped(
-                        ui,
                         canvas,
                         "inner",
                         Rect::new(-2.25, 4.25, 30.0, 20.0),
                         Corners::new(0.0, 4.0, 4.0, 4.0),
-                        |ui, _| {
-                            ui.add_shape(
+                        |canvas| {
+                            canvas.ui().add_shape(
                                 Shape::rect().at(Rect::new(-20.0, -20.0, 80.0, 60.0)),
                                 RgbaF32::WHITE,
                             );

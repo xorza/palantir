@@ -40,7 +40,8 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
         Canvas::new()
             .id_salt("dispersion-scene")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 for &(rect, color) in under {
                     ui.add_shape(Shape::rect().at(rect), color);
                 }

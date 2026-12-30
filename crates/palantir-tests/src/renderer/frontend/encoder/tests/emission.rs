@@ -359,8 +359,8 @@ fn chrome_shadow_paints_drop_under_and_inset_over_the_fill() {
                         Canvas::new()
                             .id(WidgetId::from_hash("chrome"))
                             .size((100.0, 60.0))
-                            .show(ui, |ui, _| {
-                                ui.add_shape(
+                            .show(ui, |canvas| {
+                                canvas.ui().add_shape(
                                     Shape::rect().corners(chrome.corners),
                                     chrome.paint.clone(),
                                 );

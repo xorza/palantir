@@ -25,8 +25,8 @@ use palantir_widgets::{Block, Button, Canvas, CanvasScope, Modal, Scroll, Text};
 /// "Behind" at (100, 40), a "Dup" under "Cover" at (100, 70) and another "Dup" free at (100, 100),
 /// a disabled "Off" at (200, 70), and "Hidden" placed below a 40 × 20 clip at (200, 10).
 fn scene(ui: &mut Ui) {
-    let button = |ui: &mut Ui, canvas: &mut CanvasScope, id: &str, label: &str, pos: Vec2| {
-        canvas.at(ui, pos, |ui| {
+    let button = |canvas: &mut CanvasScope<'_, Ui>, id: &str, label: &str, pos: Vec2| {
+        canvas.at(pos, |ui| {
             Button::new()
                 .id(WidgetId::from_hash(id))
                 .label(label)
@@ -38,31 +38,31 @@ fn scene(ui: &mut Ui) {
     Canvas::new()
         .auto_id()
         .size(SizeSpec::FILL)
-        .show(ui, |ui, canvas| {
-            button(ui, canvas, "one", "One", Vec2::new(10.0, 10.0));
-            button(ui, canvas, "two", "Two", Vec2::new(10.0, 40.0));
-            button(ui, canvas, "twin-a", "Twin", Vec2::new(10.0, 70.0));
-            button(ui, canvas, "twin-b", "Twin", Vec2::new(10.0, 100.0));
-            button(ui, canvas, "under", "Under", Vec2::new(100.0, 10.0));
-            button(ui, canvas, "over", "Over", Vec2::new(100.0, 10.0));
-            button(ui, canvas, "behind", "Behind", Vec2::new(100.0, 40.0));
-            canvas.at(ui, Vec2::new(100.0, 40.0), |ui| {
+        .show(ui, |canvas| {
+            button(canvas, "one", "One", Vec2::new(10.0, 10.0));
+            button(canvas, "two", "Two", Vec2::new(10.0, 40.0));
+            button(canvas, "twin-a", "Twin", Vec2::new(10.0, 70.0));
+            button(canvas, "twin-b", "Twin", Vec2::new(10.0, 100.0));
+            button(canvas, "under", "Under", Vec2::new(100.0, 10.0));
+            button(canvas, "over", "Over", Vec2::new(100.0, 10.0));
+            button(canvas, "behind", "Behind", Vec2::new(100.0, 40.0));
+            canvas.at(Vec2::new(100.0, 40.0), |ui| {
                 Text::new("Label")
                     .id(WidgetId::from_hash("label"))
                     .sense(Sense::HOVER)
                     .show(ui)
             });
-            button(ui, canvas, "dup-covered", "Dup", Vec2::new(100.0, 70.0));
-            button(ui, canvas, "cover", "Cover", Vec2::new(100.0, 70.0));
-            button(ui, canvas, "dup-free", "Dup", Vec2::new(100.0, 100.0));
-            button(ui, canvas, "off", "Off", Vec2::new(200.0, 70.0));
-            canvas.at(ui, Vec2::new(200.0, 10.0), |ui| {
+            button(canvas, "dup-covered", "Dup", Vec2::new(100.0, 70.0));
+            button(canvas, "cover", "Cover", Vec2::new(100.0, 70.0));
+            button(canvas, "dup-free", "Dup", Vec2::new(100.0, 100.0));
+            button(canvas, "off", "Off", Vec2::new(200.0, 70.0));
+            canvas.at(Vec2::new(200.0, 10.0), |ui| {
                 Canvas::new()
                     .auto_id()
                     .size((40.0, 20.0))
                     .clip(ClipMode::Rect)
-                    .show(ui, |ui, canvas| {
-                        button(ui, canvas, "hidden", "Hidden", Vec2::new(0.0, 50.0));
+                    .show(ui, |canvas| {
+                        button(canvas, "hidden", "Hidden", Vec2::new(0.0, 50.0));
                     })
             });
         });
@@ -238,17 +238,17 @@ fn an_offset_widget_is_reached_where_it_lands() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
-                let mut block = |ui: &mut Ui, id, pos, size: (f32, f32)| {
-                    canvas.at(ui, pos, |ui| {
+            .show(ui, |canvas| {
+                let block = |canvas: &mut CanvasScope<'_, Ui>, id, pos, size: (f32, f32)| {
+                    canvas.at(pos, |ui| {
                         Block::new().id(id).sense(Sense::CLICK).size(size).show(ui)
                     });
                 };
-                block(ui, row, Vec2::ZERO, (200.0, 40.0));
+                block(canvas, row, Vec2::ZERO, (200.0, 40.0));
                 let button = WidgetId::from_hash("button");
-                block(ui, button, Vec2::new(80.0, 10.0), (40.0, 20.0));
+                block(canvas, button, Vec2::new(80.0, 10.0), (40.0, 20.0));
                 let sibling = WidgetId::from_hash("sibling");
-                block(ui, sibling, Vec2::new(160.0, 0.0), (40.0, 40.0));
+                block(canvas, sibling, Vec2::new(160.0, 0.0), (40.0, 40.0));
             });
     });
     for (x, reached) in [(0.0, false), (-90.0, true), (80.0, false), (110.0, true)] {
@@ -281,7 +281,8 @@ fn a_scroll_under_a_dialog_is_covered() {
         Canvas::new()
             .auto_id()
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
                 Scroll::vertical().id(list).size(100.0).show(ui, |ui| {
                     if nested {
                         let inner = Scroll::vertical().id(WidgetId::from_hash("inner"));
@@ -296,12 +297,12 @@ fn a_scroll_under_a_dialog_is_covered() {
                     label.size(100.0).show(ui);
                 }
                 let at = Vec2::new(200.0, 0.0);
-                canvas.at(ui, at, |ui| {
+                canvas.at(at, |ui| {
                     Block::new().id(field).focusable(true).size(20.0).show(ui)
                 });
                 if press {
                     let over = Block::new().auto_id().sense(Sense::CLICK);
-                    canvas.at(ui, at, |ui| over.size(20.0).show(ui));
+                    canvas.at(at, |ui| over.size(20.0).show(ui));
                 }
             });
         if dialog {

@@ -161,11 +161,11 @@ impl Demo for Clip {
             .padding(self.padding)
             .chrome(chrome)
             .clip(self.clip)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 Canvas::new()
                     .size(SizeSpec::FILL)
                     .transform(moved)
-                    .show(ui, |ui, _| landscape(ui, self.visits));
+                    .show(canvas.ui(), |canvas| landscape(canvas.ui(), self.visits));
             });
     }
 }
@@ -185,7 +185,8 @@ fn landscape(ui: &mut Ui, visits: u32) {
     Canvas::new()
         .size(filled)
         .clip(ClipMode::Rect)
-        .show(ui, |ui, canvas| {
+        .show(ui, |canvas| {
+            let ui = canvas.ui();
             ui.add_shape(Shape::rect(), sky);
             let sun = Shape::circle().at(Rect::new(250.0, 60.0, 64.0, 64.0));
             ui.add_shape(sun, RgbaF32::hex(0xffd9a0));
@@ -199,7 +200,7 @@ fn landscape(ui: &mut Ui, visits: u32) {
                 visits => fmt!(ui, "Visited {visits}×"),
             };
             let hut = Button::new().id(hut_id()).label(label);
-            canvas.at(ui, (160.0, 256.0), |ui| {
+            canvas.at((160.0, 256.0), |ui| {
                 hut.show(ui)
                     .on_click(ui, |_| stage::change(|demo: &mut Clip| demo.visits += 1))
             });

@@ -94,10 +94,10 @@ fn a_zoomed_block_changes() {
                 .id_salt("zoomed")
                 .size(SizeSpec::FILL)
                 .transform(TranslateScale::from_scale(8.0))
-                .show(ui, |ui, canvas| {
-                    canvas.at(ui, (2.45, 1.45), |ui| block("block", fill).show(ui));
+                .show(ui, |canvas| {
+                    canvas.at((2.45, 1.45), |ui| block("block", fill).show(ui));
                     let neighbor = RgbaF32::srgb(0.9, 0.2, 0.2);
-                    canvas.at(ui, (7.45, 1.45), |ui| block("neighbor", neighbor).show(ui));
+                    canvas.at((7.45, 1.45), |ui| block("neighbor", neighbor).show(ui));
                 });
         },
     );

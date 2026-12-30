@@ -82,8 +82,8 @@ fn a_border_paints_inside_the_rect() {
     let image = VisualRig::new(UVec2::new(20, 20))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
-                ui.add_shape(
+            fixtures::canvas(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(4.0, 4.0, 12.0, 12.0)),
                     Paint::from(RgbaF32::srgb(1.0, 0.0, 0.0))
                         .with_border(Border::new(RgbaF32::WHITE, 2.0)),
@@ -132,12 +132,12 @@ fn surface_rounded_clips_full_fill_child() {
 fn rounded_clip_partially_offscreen() -> Image {
     VisualRig::new(UVec2::new(120, 90))
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, canvas| {
+            fixtures::canvas(ui, |canvas| {
                 let panel = Panel::zstack()
                     .id_salt("rounded")
                     .size((200.0, 150.0))
                     .chrome(green_rim(4.0, Corners::all(24.0)));
-                canvas.at(ui, Vec2::new(-6.0, -6.0), |ui| rounded_clip(ui, panel));
+                canvas.at(Vec2::new(-6.0, -6.0), |ui| rounded_clip(ui, panel));
             });
         })
         .image

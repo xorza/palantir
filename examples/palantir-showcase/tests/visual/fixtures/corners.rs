@@ -15,14 +15,14 @@ fn oversized_radii_fit_their_box() {
     let image = h
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, canvas| {
+            fixtures::canvas(ui, |canvas| {
                 for (y, r) in [(10.0, 30.0), (60.0, 9999.0)] {
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::rect().at(Rect::new(10.0, y, 100.0, 40.0)).corners(r),
                         RgbaF32::WHITE,
                     );
                 }
-                canvas.at(ui, (10.0, 110.0), |ui| {
+                canvas.at((10.0, 110.0), |ui| {
                     Panel::zstack()
                         .id_salt("clip")
                         .size((100.0, 40.0))

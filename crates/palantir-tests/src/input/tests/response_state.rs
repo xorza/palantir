@@ -261,9 +261,9 @@ fn a_drag_reads_what_lies_under_the_pointer() {
         Canvas::new()
             .id(board)
             .size((400.0, 40.0))
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 for (id, x) in [(source, 0.0), (lower, 100.0), (upper, upper_x)] {
-                    canvas.at(ui, (x, 0.0), |ui| {
+                    canvas.at((x, 0.0), |ui| {
                         Block::new()
                             .id(id)
                             .size((60.0, 40.0))
@@ -425,8 +425,8 @@ fn pointer_local_uses_unclipped_widget_origin() {
             .id(WidgetId::from_hash("clipper"))
             .clip(ClipMode::Rect)
             .size((50.0, 40.0))
-            .show(ui, |ui, canvas| {
-                canvas.at(ui, Vec2::new(-20.0, 0.0), |ui| {
+            .show(ui, |canvas| {
+                canvas.at(Vec2::new(-20.0, 0.0), |ui| {
                     Block::new().id(id).size((100.0, 40.0)).show(ui)
                 });
             });

@@ -271,24 +271,27 @@ fn stones(ui: &mut Ui) {
     ];
     let id = WidgetId::from_hash("showcase::shaders::floor");
     let size = ui.tracked_size(id).unwrap_or_default();
-    Canvas::new().id(id).size(SizeSpec::FILL).show(ui, |ui, _| {
-        let mut y = GAP;
-        let mut row = 0;
-        while y < size.h {
-            let mut x = GAP;
-            for tone in TONES.iter().cycle().skip(row) {
-                if x >= size.w {
-                    break;
+    Canvas::new()
+        .id(id)
+        .size(SizeSpec::FILL)
+        .show(ui, |canvas| {
+            let mut y = GAP;
+            let mut row = 0;
+            while y < size.h {
+                let mut x = GAP;
+                for tone in TONES.iter().cycle().skip(row) {
+                    if x >= size.w {
+                        break;
+                    }
+                    let tile = Shape::rect().at(Rect::new(x, y, TILE, TILE));
+                    canvas.ui().add_shape(tile.corners(8.0), *tone);
+                    x += TILE + GAP;
                 }
-                let tile = Shape::rect().at(Rect::new(x, y, TILE, TILE));
-                ui.add_shape(tile.corners(8.0), *tone);
-                x += TILE + GAP;
+                y += TILE + GAP;
+                // Three on, of four tones, so no two rows match and none repeats its neighbor.
+                row = (row + 3) % TONES.len();
             }
-            y += TILE + GAP;
-            // Three on, of four tones, so no two rows match and none repeats its neighbor.
-            row = (row + 3) % TONES.len();
-        }
-    });
+        });
 }
 
 /// A button whose theme draws `effect` at each press, from where it was pressed.

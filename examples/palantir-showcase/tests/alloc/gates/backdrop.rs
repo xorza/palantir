@@ -26,7 +26,8 @@ fn backdrops(ui: &mut Ui<Action>, shell: &Shell, look: Look, under: RgbaF32) {
             Canvas::new()
                 .id_salt("alloc-backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
+                    let ui = canvas.ui();
                     ui.add_shape(Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)), under);
                     for rect in [
                         Rect::new(0.0, 0.0, 1280.0, 48.0),

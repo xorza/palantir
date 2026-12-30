@@ -23,8 +23,8 @@ fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
     Canvas::new()
         .id_salt("canvas")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, canvas| {
-            canvas.at(ui, (30.0, 40.0), |ui| {
+        .show(ui, |canvas| {
+            canvas.at((30.0, 40.0), |ui| {
                 Block::new()
                     .id_salt("shadowed")
                     .size(16.0)
@@ -42,20 +42,21 @@ fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
                     })
                     .show(ui)
             });
-            canvas.at(ui, (52.0, 24.0), |ui| {
+            canvas.at((52.0, 24.0), |ui| {
                 Canvas::new()
                     .id_salt("rounded")
                     .size(24.0)
                     .chrome(Chrome::rounded(RgbaF32::hex(0x4cd3ff), 9.0))
                     .clip(ClipMode::Rounded)
-                    .show(ui, |ui, _| {
-                        ui.add_shape(
+                    .show(ui, |canvas| {
+                        canvas.ui().add_shape(
                             Shape::rect().at(Rect::new(0.0, 0.0, 24.0, 12.0)),
                             RgbaF32::BLACK,
                         );
                     })
             });
-            canvas.at(ui, (22.0, 26.0), |ui| Text::new("Canvas").show(ui));
+            canvas.at((22.0, 26.0), |ui| Text::new("Canvas").show(ui));
+            let ui = canvas.ui();
             ui.add_shape(Shape::mesh(mesh), RgbaF32::WHITE);
             ui.add_shape(
                 Shape::line(Vec2::new(22.5, 22.25), Vec2::new(70.1, 55.9)),

@@ -130,9 +130,9 @@ impl Scene<'_> {
         Canvas::new()
             .id_salt("image-pipeline-bench-root")
             .size(SizeSpec::FILL)
-            .show(ui, |ui, canvas| {
+            .show(ui, |canvas| {
                 for layer in 0..LAYERS {
-                    canvas.at(ui, Vec2::ZERO, |ui| {
+                    canvas.at(Vec2::ZERO, |ui| {
                         Panel::zstack()
                             .id_salt(("image-pipeline-bench-layer", layer))
                             .size((PHYSICAL.x as f32, PHYSICAL.y as f32))

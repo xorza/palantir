@@ -38,10 +38,10 @@ impl Chart {
             .id(id)
             .size(SizeSpec::FILL)
             .sense(sense)
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 if let Some(size) = size {
                     let (low, high) = span.into_inner();
-                    draw(ui, Self { size, low, high });
+                    draw(canvas.ui(), Self { size, low, high });
                 }
             })
             .response

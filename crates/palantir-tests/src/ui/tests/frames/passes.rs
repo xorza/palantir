@@ -159,11 +159,11 @@ fn a_center_taken_elsewhere_records_again() {
             kept = rects.map(|(port, node)| port.center() - node.min).or(kept);
             drawn.push(kept.map(|at| at.x));
             ui.expect_center(port, node, kept);
-            Canvas::new().size(Sizing::FILL).show(ui, |ui, canvas| {
-                canvas.at(ui, (node_x, 0.0), |ui| {
-                    Canvas::new().id(node).size(60.0).show(ui, |ui, canvas| {
+            Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
+                canvas.at((node_x, 0.0), |ui| {
+                    Canvas::new().id(node).size(60.0).show(ui, |canvas| {
                         if let Some(x) = port_x {
-                            canvas.at(ui, (x, 0.0), |ui| Block::new().id(port).size(10.0).show(ui));
+                            canvas.at((x, 0.0), |ui| Block::new().id(port).size(10.0).show(ui));
                         }
                     })
                 });
@@ -555,18 +555,20 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     .auto_id()
                     .size((100.0, 100.0))
                     .clip(ClipMode::Rect);
-                clip.show(ui, |ui, canvas| {
+                clip.show(ui, |canvas| {
                     if does == Does::ShowsGpuOutOfView {
                         let view = GpuView::new(&paint).auto_id().size((20.0, 20.0));
-                        canvas.at(ui, (x, y), |ui| view.show(ui));
+                        canvas.at((x, y), |ui| view.show(ui));
                     } else {
                         let block = Block::new().auto_id().size((20.0, 20.0));
                         let block = block.chrome(Chrome::new(RgbaF32::WHITE));
-                        canvas.at(ui, (x, y), |ui| block.show(ui));
+                        canvas.at((x, y), |ui| block.show(ui));
                     }
                     if does == Does::Turns {
                         let at = Rect::new(40.0, 40.0, 8.0, 8.0);
-                        if let Some(shape) = ui.add_shape(Shape::rect().at(at), RgbaF32::WHITE) {
+                        if let Some(shape) =
+                            canvas.ui().add_shape(Shape::rect().at(at), RgbaF32::WHITE)
+                        {
                             shape.animate(PaintAnimation::alpha(0.0, 1.0));
                         }
                     }

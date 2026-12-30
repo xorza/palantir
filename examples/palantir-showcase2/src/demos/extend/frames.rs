@@ -188,7 +188,7 @@ fn clock(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
     Canvas::new()
         .size(CLOCK)
         .chrome(Chrome::rounded(k.t.ground, 0.5 * CLOCK))
-        .show(ui, |ui, _| body(ui));
+        .show(ui, |canvas| body(canvas.ui()));
 }
 
 /// The second hand at `turn` of its round; the canvas behind it gives it its place.

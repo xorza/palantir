@@ -57,11 +57,11 @@ pub(crate) fn assert_px(got: SrgbaU8, want: SrgbaU8, what: impl fmt::Display) {
 }
 
 /// `paint` over a rect filling a cell at `at`, told apart from its siblings by where it sits.
-pub(crate) fn cell<P>(ui: &mut Ui, canvas: &mut CanvasScope, at: Rect, paint: P)
+pub(crate) fn cell<P>(canvas: &mut CanvasScope<'_, Ui>, at: Rect, paint: P)
 where
     RectShape: PaintedBy<P>,
 {
-    canvas.at(ui, at.min, |ui| {
+    canvas.at(at.min, |ui| {
         Panel::zstack()
             .id_salt(("cell", at.min.x.to_bits(), at.min.y.to_bits()))
             .size(at.size)
@@ -74,13 +74,13 @@ where
 /// `rig`'s frame of `scene` on a full-surface [`canvas`], read back.
 pub(crate) fn render(
     rig: &mut VisualRig,
-    mut scene: impl FnMut(&mut Ui, &mut CanvasScope),
+    mut scene: impl FnMut(&mut CanvasScope<'_, Ui>),
 ) -> Image {
     rig.frame(|ui| canvas(ui, &mut scene)).image
 }
 
 /// A canvas filling the surface, for content placed in absolute coordinates.
-pub(crate) fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui, &mut CanvasScope)) {
+pub(crate) fn canvas(ui: &mut Ui, body: impl FnOnce(&mut CanvasScope<'_, Ui>)) {
     Canvas::new()
         .id_salt("canvas")
         .size(SizeSpec::FILL)

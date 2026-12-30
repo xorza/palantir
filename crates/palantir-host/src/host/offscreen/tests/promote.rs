@@ -28,13 +28,12 @@ struct Screen {
 
 /// A 100 × 80 block that flips, 10 % of the window; a 4 × 4 one that flips; and `screen` around them.
 fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
-    let block = |ui: &mut Ui,
-                 canvas: &mut CanvasScope,
+    let block = |canvas: &mut CanvasScope<'_, Ui>,
                  salt: (&str, u32),
                  at: Vec2,
                  side: Vec2,
                  fill: RgbaF32| {
-        canvas.at(ui, at, |ui| {
+        canvas.at(at, |ui| {
             Block::new()
                 .id_salt(salt)
                 .size((side.x, side.y))
@@ -45,17 +44,9 @@ fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
     Canvas::new()
         .id_salt("promote-scene")
         .size(SizeSpec::FILL)
-        .show(ui, |ui, canvas| {
+        .show(ui, |canvas| {
+            block(canvas, ("big", 0), Vec2::ZERO, Vec2::new(100.0, 80.0), big);
             block(
-                ui,
-                canvas,
-                ("big", 0),
-                Vec2::ZERO,
-                Vec2::new(100.0, 80.0),
-                big,
-            );
-            block(
-                ui,
                 canvas,
                 ("tiny", 0),
                 Vec2::new(110.0, 0.0),
@@ -64,17 +55,10 @@ fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
             );
             for i in 0..screen.filler_count {
                 let at = Vec2::new((i % 50) as f32 * 3.0, 100.0 + (i / 50) as f32 * 3.0);
-                block(
-                    ui,
-                    canvas,
-                    ("filler", i),
-                    at,
-                    Vec2::splat(2.0),
-                    RgbaF32::WHITE,
-                );
+                block(canvas, ("filler", i), at, Vec2::splat(2.0), RgbaF32::WHITE);
             }
             if screen.backdrop {
-                ui.add_shape(
+                canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(220.0, 0.0, 180.0, 200.0)),
                     Paint::from(RgbaF32::TRANSPARENT).with_material(Material::blur(2.0)),
                 );

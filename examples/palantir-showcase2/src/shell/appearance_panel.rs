@@ -214,19 +214,22 @@ fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons)
         .gap(NAME_GAP)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
-        .show(ui, |ui, grid| {
-            preference_rows(ui, grid, &Segmented::new(ui.theme(), t), held, icons);
+        .show(ui, |grid| {
+            let track = Segmented::new(grid.ui().theme(), t);
+            preference_rows(grid, &track, held, icons);
         });
 }
 
 /// The rows of [`preferences`], each setting its preference.
 fn preference_rows(
-    ui: &mut Ui,
-    grid: &mut GridScope,
+    grid: &mut GridScope<'_, Ui>,
     track: &Segmented,
     held: UiPreferences,
     icons: &SchemeIcons,
 ) {
+    let ui = grid.ui();
+    let system = ui.system_reductions();
+    let saves_power = ui.reductions().power.is_reduced();
     let follows_scheme = match ui.system_color_scheme() {
         Some(ColorScheme::Light) => "Follows the system, light now",
         Some(ColorScheme::Dark) => "Follows the system, dark now",
@@ -234,7 +237,6 @@ fn preference_rows(
     };
     track
         .row(
-            ui,
             grid,
             PreferenceRow {
                 row: 0,
@@ -249,10 +251,9 @@ fn preference_rows(
                 follows: follows_scheme,
             },
         )
-        .on_change(ui, |v| Action::Shell(ShellAction::SetScheme(v)));
+        .on_change(grid.ui(), |v| Action::Shell(ShellAction::SetScheme(v)));
     track
         .row(
-            ui,
             grid,
             PreferenceRow {
                 row: 1,
@@ -260,17 +261,16 @@ fn preference_rows(
                 choices: REDUCE,
                 icons: None,
                 cur: held.motion,
-                follows: if ui.reductions().power.is_reduced() {
+                follows: if saves_power {
                     "Follows the system, transitions snap under reduced power"
                 } else {
-                    follows_reduction(ui.system_reductions().motion.is_reduced())
+                    follows_reduction(system.motion.is_reduced())
                 },
             },
         )
-        .on_change(ui, |v| Action::Shell(ShellAction::SetMotion(v)));
+        .on_change(grid.ui(), |v| Action::Shell(ShellAction::SetMotion(v)));
     track
         .row(
-            ui,
             grid,
             PreferenceRow {
                 row: 2,
@@ -278,17 +278,18 @@ fn preference_rows(
                 choices: REDUCE,
                 icons: None,
                 cur: held.transparency,
-                follows: if ui.reductions().power.is_reduced() {
+                follows: if saves_power {
                     "Follows the system, less now under reduced power"
                 } else {
-                    follows_reduction(ui.system_reductions().transparency.is_reduced())
+                    follows_reduction(system.transparency.is_reduced())
                 },
             },
         )
-        .on_change(ui, |v| Action::Shell(ShellAction::SetTransparency(v)));
+        .on_change(grid.ui(), |v| {
+            Action::Shell(ShellAction::SetTransparency(v))
+        });
     track
         .row(
-            ui,
             grid,
             PreferenceRow {
                 row: 3,
@@ -296,13 +297,12 @@ fn preference_rows(
                 choices: REDUCE,
                 icons: None,
                 cur: held.power,
-                follows: follows_reduction(ui.system_reductions().power.is_reduced()),
+                follows: follows_reduction(system.power.is_reduced()),
             },
         )
-        .on_change(ui, |v| Action::Shell(ShellAction::SetPower(v)));
+        .on_change(grid.ui(), |v| Action::Shell(ShellAction::SetPower(v)));
     track
         .row(
-            ui,
             grid,
             PreferenceRow {
                 row: 4,
@@ -310,14 +310,14 @@ fn preference_rows(
                 choices: REDUCE,
                 icons: None,
                 cur: held.frame_rate,
-                follows: if ui.reductions().power.is_reduced() {
+                follows: if saves_power {
                     "Follows the power, 30 Hz now"
                 } else {
                     "Follows the power, full now"
                 },
             },
         )
-        .on_change(ui, |v| Action::Shell(ShellAction::SetFrameRate(v)));
+        .on_change(grid.ui(), |v| Action::Shell(ShellAction::SetFrameRate(v)));
 }
 
 /// The choices of a [`Preference<Reduction>`] under the name of what it reduces: "Less", not "On"
@@ -380,8 +380,7 @@ impl Segmented {
     /// segment follows the system, and its tooltip says what that shows now.
     fn row<T: Copy + PartialEq + 'static>(
         &self,
-        ui: &mut Ui,
-        grid: &mut GridScope,
+        grid: &mut GridScope<'_, Ui>,
         spec: PreferenceRow<T>,
     ) -> Response<Edit<T>> {
         let PreferenceRow {
@@ -392,14 +391,14 @@ impl Segmented {
             cur,
             follows,
         } = spec;
-        grid.cell(ui, GridCell::at(row, 0), |ui| {
+        grid.cell(GridCell::at(row, 0), |ui| {
             Text::new(label)
                 .id_salt(label)
                 .style(&self.t.caption())
                 .align(VAlign::Center)
                 .show(ui)
         });
-        grid.cell(ui, GridCell::at(row, 1), |ui| {
+        grid.cell(GridCell::at(row, 1), |ui| {
             RadioGroup::new(&cur)
                 .look(RadioLook::Segment(Some(&self.style)))
                 .axis(Axis::X)

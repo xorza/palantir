@@ -94,12 +94,12 @@ fn off_surface_first_seen_node_skips_prev_insert() {
             .id(WidgetId::from_hash("outer"))
             .size(SizeSpec::FILL)
             .transform(TranslateScale::from_translation(Vec2::new(500.0, 500.0)))
-            .show(ui, |ui, _| {
+            .show(ui, |canvas| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("off"))
                     .size(50.0)
                     .chrome(Chrome::new(BLUE))
-                    .show(ui, |_| {});
+                    .show(canvas.ui(), |_| {});
             });
     });
 

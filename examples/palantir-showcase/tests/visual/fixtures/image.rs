@@ -80,9 +80,9 @@ fn image_updates_copy_pixels_and_repaint_every_clone() {
         .min_filter(ImageFilter::Nearest)
         .mag_filter(ImageFilter::Nearest);
     for expected in [[RED, BLUE, BLUE, RED], [BLUE, BLUE, RED, RED]] {
-        let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+        let out = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
             for x in [0.0, 2.0] {
-                fixtures::cell(ui, canvas, Rect::new(x, 0.0, 2.0, 2.0), nearest.clone());
+                fixtures::cell(canvas, Rect::new(x, 0.0, 2.0, 2.0), nearest.clone());
             }
         });
         for (UVec2 { x, y }, pixel) in out.enumerate_texels() {
@@ -111,16 +111,14 @@ fn minification_and_magnification_filters_are_independent() {
     use ImageFilter::{Linear, Nearest};
     let mut h = VisualRig::new(UVec2::new(256, 64));
     let two = load(&h, &[RED, BLUE]);
-    let magnified = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let magnified = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         let size = Vec2::new(128.0, 64.0);
         fixtures::cell(
-            ui,
             canvas,
             Rect::new(0.0, 0.0, size.x, size.y),
             filled(&two).min_filter(Nearest).mag_filter(Linear),
         );
         fixtures::cell(
-            ui,
             canvas,
             Rect::new(128.0, 0.0, size.x, size.y),
             filled(&two).min_filter(Linear).mag_filter(Nearest),
@@ -144,24 +142,19 @@ fn minification_and_magnification_filters_are_independent() {
     );
 
     let four = load(&h, &[RED, BLUE, RED, BLUE]);
-    let minified = fixtures::render(
-        h.size(UVec2::new(4, 16)).clear(RgbaF32::BLACK),
-        |ui, canvas| {
-            let size = Vec2::new(2.0, 16.0);
-            fixtures::cell(
-                ui,
-                canvas,
-                Rect::new(0.0, 0.0, size.x, size.y),
-                filled(&four).min_filter(Nearest).mag_filter(Linear),
-            );
-            fixtures::cell(
-                ui,
-                canvas,
-                Rect::new(2.0, 0.0, size.x, size.y),
-                filled(&four).min_filter(Linear).mag_filter(Nearest),
-            );
-        },
-    );
+    let minified = fixtures::render(h.size(UVec2::new(4, 16)).clear(RgbaF32::BLACK), |canvas| {
+        let size = Vec2::new(2.0, 16.0);
+        fixtures::cell(
+            canvas,
+            Rect::new(0.0, 0.0, size.x, size.y),
+            filled(&four).min_filter(Nearest).mag_filter(Linear),
+        );
+        fixtures::cell(
+            canvas,
+            Rect::new(2.0, 0.0, size.x, size.y),
+            filled(&four).min_filter(Linear).mag_filter(Nearest),
+        );
+    });
     assert_probes(
         &minified,
         8,
@@ -192,16 +185,14 @@ fn bilinear_both_nearest_and_tiled_sampling_paths_are_pinned() {
     use ImageFilter::{Linear, Nearest};
     let mut h = VisualRig::new(UVec2::new(200, 32));
     let three = load(&h, &[RED, BLUE, RED]);
-    let strips = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let strips = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         let size = Vec2::new(100.0, 32.0);
         fixtures::cell(
-            ui,
             canvas,
             Rect::new(0.0, 0.0, size.x, size.y),
             filled(&three).min_filter(Linear).mag_filter(Linear),
         );
         fixtures::cell(
-            ui,
             canvas,
             Rect::new(100.0, 0.0, size.x, size.y),
             filled(&three).min_filter(Nearest).mag_filter(Nearest),
@@ -224,10 +215,9 @@ fn bilinear_both_nearest_and_tiled_sampling_paths_are_pinned() {
     let two = load(&h, &[RED, BLUE]);
     let tiled = fixtures::render(
         h.size(UVec2::new(200, 16)).clear(RgbaF32::BLACK),
-        |ui, canvas| {
+        |canvas| {
             let size = Vec2::new(100.0, 16.0);
             fixtures::cell(
-                ui,
                 canvas,
                 Rect::new(0.0, 0.0, size.x, size.y),
                 ImagePaint::new(two.clone())
@@ -236,7 +226,6 @@ fn bilinear_both_nearest_and_tiled_sampling_paths_are_pinned() {
                     .mag_filter(Linear),
             );
             fixtures::cell(
-                ui,
                 canvas,
                 Rect::new(100.0, 0.0, size.x, size.y),
                 ImagePaint::new(two.clone())
@@ -296,13 +285,12 @@ fn downsample_modes_recover_a_texel_the_single_tap_misses() {
 
     let mut h = VisualRig::new(UVec2::new(24, 16));
     let source = load(&h, &[[STAR, SKY, SKY]; 8].concat());
-    let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let out = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         for (i, (mode, _, _)) in cases.iter().enumerate() {
             let image = ImagePaint::new(source.clone())
                 .fit(Fit::Fill)
                 .downsample(*mode);
             fixtures::cell(
-                ui,
                 canvas,
                 Rect::new(i as f32 * CELL.x, 0.0, CELL.x, CELL.y),
                 image,
@@ -362,13 +350,12 @@ fn downsample_combines_taps_in_premultiplied_space() {
 
     let mut h = VisualRig::new(UVec2::new(16, 16));
     let sources = cases.map(|(triple, _, _, _)| load(&h, &[triple; 8].concat()));
-    let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let out = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         for (i, (_, mode, _, _)) in cases.iter().enumerate() {
             let image = ImagePaint::new(sources[i].clone())
                 .fit(Fit::Fill)
                 .downsample(*mode);
             fixtures::cell(
-                ui,
                 canvas,
                 Rect::new(i as f32 * CELL.x, 0.0, CELL.x, CELL.y),
                 image,
@@ -396,9 +383,8 @@ fn a_magnified_transparent_edge_keeps_its_color() {
 
     let mut h = VisualRig::new(UVec2::new(16, 16));
     let source = load(&h, &[PURE_RED, CLEAR]);
-    let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let out = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         fixtures::cell(
-            ui,
             canvas,
             Rect::new(0.0, 0.0, 16.0, 16.0),
             ImagePaint::new(source.clone()).fit(Fit::Fill),
@@ -424,11 +410,11 @@ fn a_magnified_transparent_edge_keeps_its_color() {
 fn downsample_taps_wrap_with_the_tile_instead_of_clamping() {
     let mut h = VisualRig::new(UVec2::new(8, 16));
     let source = load(&h, &[STAR, SKY, SKY, SKY]);
-    let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let out = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         let image = ImagePaint::new(source.clone())
             .tile(Vec2::ZERO, Vec2::new(24.0, 1.0))
             .downsample(ImageDownsample::Mean);
-        fixtures::cell(ui, canvas, Rect::new(0.0, 0.0, 8.0, 16.0), image);
+        fixtures::cell(canvas, Rect::new(0.0, 0.0, 8.0, 16.0), image);
     });
 
     for x in 0..8 {
@@ -456,13 +442,12 @@ fn adjacent_same_texture_runs_composite_identically_to_per_draw() {
 
     let mut h = VisualRig::new(UVec2::new(192, 32));
     let handles = SOURCES.map(|texel| load(&h, &[texel]));
-    let out = fixtures::render(h.clear(RgbaF32::BLACK), |ui, canvas| {
+    let out = fixtures::render(h.clear(RgbaF32::BLACK), |canvas| {
         for (cell_idx, &source) in PATTERN.iter().enumerate() {
             let image = filled(&handles[source])
                 .min_filter(ImageFilter::Linear)
                 .mag_filter(ImageFilter::Linear);
             fixtures::cell(
-                ui,
                 canvas,
                 Rect::new(cell_idx as f32 * CELL, 0.0, CELL, CELL),
                 image,

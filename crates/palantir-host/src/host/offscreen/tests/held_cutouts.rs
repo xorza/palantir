@@ -23,9 +23,9 @@ fn blocks_at(ui: &mut Ui, x: f32, blocks: impl IntoIterator<Item = (u32, f32, f3
     Canvas::new()
         .auto_id()
         .size(SizeSpec::FILL)
-        .show(ui, |ui, canvas| {
+        .show(ui, |canvas| {
             for (i, r, sigma, at_x, at_y) in blocks {
-                canvas.at(ui, (x + 12.0 + at_x, 12.0 + at_y), |ui| {
+                canvas.at((x + 12.0 + at_x, 12.0 + at_y), |ui| {
                     Block::new()
                         .id_salt(("shadowed", i))
                         .size(22.0)

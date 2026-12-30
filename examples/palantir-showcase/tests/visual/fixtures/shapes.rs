@@ -61,7 +61,8 @@ fn interleaved_shapes_paint_in_record_order() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn line_diagonal_aa_matches_golden() {
     GoldenName::LineDiagonalAa.assert_scene(UVec2::new(160, 120), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
+            let ui = canvas.ui();
             ui.add_shape(
                 Shape::line(Vec2::new(10.0, 10.0), Vec2::new(150.0, 110.0)),
                 Stroke::new(RgbaF32::srgb(0.2, 0.9, 1.0), 4.0),
@@ -82,7 +83,7 @@ fn line_diagonal_aa_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_gradient_matches_golden() {
     GoldenName::PolylineGradient.assert_scene(UVec2::new(160, 140), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
             let points = [
                 Vec2::new(10.0, 10.0),
                 Vec2::new(50.0, 130.0),
@@ -95,7 +96,7 @@ fn polyline_gradient_matches_golden() {
                 RgbaF32::srgb(0.2, 1.0, 0.4),
                 RgbaF32::srgb(0.2, 0.6, 1.0),
             ];
-            ui.add_shape(
+            canvas.ui().add_shape(
                 Shape::polyline(&points).point_colors(&cols),
                 Stroke::new(RgbaF32::WHITE, 5.0),
             );
@@ -108,13 +109,14 @@ fn polyline_gradient_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_bevel_join_matches_golden() {
     GoldenName::PolylineBevelJoin.assert_scene(UVec2::new(180, 140), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
             let cyan = RgbaF32::srgb(0.2, 0.9, 1.0);
             let shallow = [
                 Vec2::new(15.0, 30.0),
                 Vec2::new(60.0, 60.0),
                 Vec2::new(105.0, 30.0),
             ];
+            let ui = canvas.ui();
             ui.add_shape(Shape::polyline(&shallow), Stroke::new(cyan, 5.0));
             let sharp = [
                 Vec2::new(15.0, 100.0),
@@ -131,13 +133,13 @@ fn polyline_bevel_join_matches_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_round_caps_match_golden() {
     GoldenName::PolylineRoundCaps.assert_scene(UVec2::new(180, 140), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
             for (y, cap, color) in [
                 (30.0_f32, LineCap::Butt, RgbaF32::srgb(1.0, 0.4, 0.4)),
                 (70.0, LineCap::Square, RgbaF32::srgb(0.4, 1.0, 0.4)),
                 (110.0, LineCap::Round, RgbaF32::srgb(0.4, 0.6, 1.0)),
             ] {
-                ui.add_shape(
+                canvas.ui().add_shape(
                     Shape::line(Vec2::new(40.0, y), Vec2::new(140.0, y)),
                     Stroke::new(color, 10.0).with_cap(cap),
                 );
@@ -151,7 +153,7 @@ fn polyline_round_caps_match_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn polyline_round_join_matches_golden() {
     GoldenName::PolylineRoundJoin.assert_scene(UVec2::new(180, 200), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
             let cyan = RgbaF32::srgb(0.2, 0.9, 1.0);
             for (y, join) in [
                 (30.0_f32, LineJoin::Miter),
@@ -163,7 +165,7 @@ fn polyline_round_join_matches_golden() {
                     Vec2::new(90.0, y),
                     Vec2::new(160.0, y + 40.0),
                 ];
-                ui.add_shape(
+                canvas.ui().add_shape(
                     Shape::polyline(&points),
                     Stroke::new(cyan, 8.0).with_join(join),
                 );
@@ -177,7 +179,7 @@ fn translucent_joins() -> Image {
     VisualRig::new(UVec2::new(180, 160))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
+            fixtures::canvas(ui, |canvas| {
                 for (i, join) in [LineJoin::Miter, LineJoin::Bevel, LineJoin::Round]
                     .iter()
                     .enumerate()
@@ -188,7 +190,7 @@ fn translucent_joins() -> Image {
                         Vec2::new(90.0, y - 25.0),
                         Vec2::new(160.0, y),
                     ];
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::polyline(&points),
                         Stroke::new(RgbaF32::srgba(0.0, 1.0, 0.0, 0.5), 14.0).with_join(*join),
                     );
@@ -229,7 +231,8 @@ fn polyline_translucent_premultiplies_in_stroke_shader() {
     let image = VisualRig::new(UVec2::new(120, 120))
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
+            fixtures::canvas(ui, |canvas| {
+                let ui = canvas.ui();
                 ui.add_shape(
                     Shape::rect().at(Rect::new(0.0, 0.0, 120.0, 120.0)),
                     RgbaF32::srgb(1.0, 0.0, 1.0),
@@ -255,7 +258,8 @@ fn polyline_translucent_premultiplies_in_stroke_shader() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn curve_caps_match_golden() {
     GoldenName::CurveCaps.assert_scene(UVec2::new(220, 240), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
+            let ui = canvas.ui();
             for (i, (cap, color)) in [
                 (LineCap::Butt, RgbaF32::srgb(1.0, 0.4, 0.4)),
                 (LineCap::Square, RgbaF32::srgb(0.4, 1.0, 0.4)),
@@ -292,7 +296,8 @@ fn curve_caps_match_golden() {
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn triangle_matches_golden() {
     GoldenName::Triangle.assert_scene(UVec2::new(240, 240), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
+            let ui = canvas.ui();
             ui.add_shape(
                 Shape::triangle(
                     Vec2::new(20.0, 100.0),
@@ -340,7 +345,8 @@ fn triangle_matches_golden() {
 fn arc_shapes_match_golden() {
     use std::f32::consts::{FRAC_PI_2, PI};
     GoldenName::ArcShapes.assert_scene(UVec2::new(180, 140), |ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
+            let ui = canvas.ui();
             ui.add_shape(
                 Shape::circle().at(Rect::new(15.0, 40.0, 60.0, 60.0)),
                 Stroke::new(RgbaF32::srgb(0.2, 0.9, 1.0), 4.0),
@@ -366,8 +372,8 @@ fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
     let image = h
         .clear(RgbaF32::WHITE)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
-                ui.add_shape(
+            fixtures::canvas(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(40.75, 20.75, 59.5, 39.5)),
                     RgbaF32::BLACK,
                 );
@@ -431,12 +437,13 @@ fn template_sweep(ui: &mut Ui) {
         let y = (i / COLS) as f32 * CELL + 6.6;
         Rect::new(x, y, w, h)
     };
-    fixtures::canvas(ui, |ui, _| {
+    fixtures::canvas(ui, |canvas| {
         let mut i = 0;
         let mut next = || {
             i += 1;
             i - 1
         };
+        let ui = canvas.ui();
         for (corners, w) in [
             (Corners::all(0.0), 0.0),
             (Corners::all(9.5), 0.0),
@@ -572,9 +579,10 @@ fn a_core_drawn_apart_gives_the_same_pixels() {
         ui.add_shape(rect, paint);
     };
     let scene = |ui: &mut Ui| {
-        fixtures::canvas(ui, |ui, _| {
+        fixtures::canvas(ui, |canvas| {
             let glass = Paint::from(RgbaF32::srgba(0.1, 0.9, 0.4, 0.5));
             let bordered = solid(0.7, 0.2, 0.3).with_border(edge);
+            let ui = canvas.ui();
             add(ui, [10.3, 10.6, 900.0, 900.0], 24.0, solid(0.2, 0.3, 0.5));
             add(ui, [40.5, 30.2, 600.0, 300.0], 12.0, bordered);
             add(ui, [60.0, 50.0, 300.0, 700.0], 0.0, glass);
@@ -638,12 +646,12 @@ fn a_template_holds_a_thick_border_beside_an_arc_past_half_a_side() {
     let [template, one_quad] = [&mut template, &mut one_quad].map(|rig| {
         rig.clear(RgbaF32::srgb(0.1, 0.1, 0.12))
             .frame(|ui| {
-                fixtures::canvas(ui, |ui, _| {
+                fixtures::canvas(ui, |canvas| {
                     for (row, border_w) in [5.0_f32, 8.0, 12.0, 14.0, 20.0].into_iter().enumerate()
                     {
                         for (col, (size, corners)) in past_half().into_iter().enumerate() {
                             let min = Vec2::new(col as f32, row as f32) * 72.0 + 6.3;
-                            ui.add_shape(
+                            canvas.ui().add_shape(
                                 Shape::rect()
                                     .at(Rect::from_min_max(min, min + size))
                                     .corners(corners),
@@ -680,9 +688,9 @@ fn a_triangle_rounded_past_its_inradius_paints_its_incircle() {
         let image = rig
             .clear(RgbaF32::BLACK)
             .frame(|ui| {
-                fixtures::canvas(ui, |ui, _| {
+                fixtures::canvas(ui, |canvas| {
                     let (b, c) = (Vec2::new(30.0, 0.0), Vec2::new(0.0, 40.0));
-                    ui.add_shape(
+                    canvas.ui().add_shape(
                         Shape::triangle(Vec2::ZERO, b, c).radius(radius),
                         RgbaF32::WHITE,
                     );
@@ -703,8 +711,8 @@ fn a_thick_border_between_two_arcs_paints_a_sharp_corner_once() {
     let image = rig
         .clear(RgbaF32::BLACK)
         .frame(|ui| {
-            fixtures::canvas(ui, |ui, _| {
-                ui.add_shape(
+            fixtures::canvas(ui, |canvas| {
+                canvas.ui().add_shape(
                     Shape::rect()
                         .at(Rect::new(0.0, 0.0, 80.0, 56.0))
                         .corners(Corners::new(56.0, 0.0, 56.0, 0.0)),
@@ -736,8 +744,8 @@ fn a_half_disk_paints_its_flat_side_once() {
         let image = rig
             .clear(RgbaF32::BLACK)
             .frame(|ui| {
-                fixtures::canvas(ui, |ui, _| {
-                    ui.add_shape(
+                fixtures::canvas(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect()
                             .at(Rect::new(0.0, 0.0, 40.0, 20.0))
                             .corners(Corners::top(20.0)),

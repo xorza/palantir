@@ -198,8 +198,8 @@ fn tile(ui: &mut Ui, k: Kit, name: &'static str, size: f32, paint: IconPaint) {
         .gap(M.space.sm)
         .child_align(Align::CENTER)
         .show(ui, |ui| {
-            Canvas::new().size(size).show(ui, |ui, _| {
-                ui.add_shape(Shape::rect(), paint);
+            Canvas::new().size(size).show(ui, |canvas| {
+                canvas.ui().add_shape(Shape::rect(), paint);
             });
             Text::new(name).style(&k.t.caption()).show(ui);
         });

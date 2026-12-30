@@ -26,9 +26,8 @@ fn dashboard_matches_golden() {
                 .gap(8.0)
                 .padding(12.0)
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, grid| {
+                .show(ui, |grid| {
                     grid.cell(
-                        ui,
                         GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap()),
                         |ui| {
                             Panel::hstack()
@@ -63,7 +62,7 @@ fn dashboard_matches_golden() {
                         },
                     );
 
-                    grid.cell(ui, (1, 0), |ui| {
+                    grid.cell((1, 0), |ui| {
                         Panel::vstack()
                             .id_salt("sidebar")
                             .padding(8.0)
@@ -88,14 +87,14 @@ fn dashboard_matches_golden() {
                             })
                     });
 
-                    grid.cell(ui, (1, 1), |ui| {
+                    grid.cell((1, 1), |ui| {
                         Grid::new()
                             .id_salt("cards")
                             .cols(&[Track::FILL, Track::FILL])
                             .rows(&[Track::FILL, Track::FILL])
                             .line_gap(8.0)
                             .gap(8.0)
-                            .show(ui, |ui, grid| {
+                            .show(ui, |grid| {
                                 let palette = [
                                     RgbaF32::srgb(0.30, 0.45, 0.70),
                                     RgbaF32::srgb(0.55, 0.35, 0.55),
@@ -105,7 +104,7 @@ fn dashboard_matches_golden() {
                                 for (i, c) in palette.iter().enumerate() {
                                     let row = (i / 2) as u16;
                                     let col = (i % 2) as u16;
-                                    grid.cell(ui, (row, col), |ui| {
+                                    grid.cell((row, col), |ui| {
                                         Panel::vstack()
                                             .id_salt(("card", i))
                                             .padding(12.0)
@@ -144,7 +143,6 @@ fn dashboard_matches_golden() {
                     });
 
                     grid.cell(
-                        ui,
                         GridCell::at(2, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap()),
                         |ui| {
                             Panel::hstack()

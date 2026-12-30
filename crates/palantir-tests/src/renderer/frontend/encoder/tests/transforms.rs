@@ -118,14 +118,14 @@ fn transformed_panel_applies_transform_to_direct_shapes() {
                 .id(WidgetId::from_hash("xpanel"))
                 .size(300.0)
                 .transform(transform)
-                .show(ui, |ui, canvas| {
-                    ui.add_shape(
+                .show(ui, |canvas| {
+                    canvas.ui().add_shape(
                         Shape::rect()
                             .at(Rect::new(0.0, 0.0, 30.0, 30.0))
                             .corners(0.0),
                         shape_color,
                     );
-                    canvas.at(ui, (50.0, 60.0), |ui| {
+                    canvas.at((50.0, 60.0), |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("child"))
                             .size(40.0)
@@ -157,7 +157,7 @@ fn transformed_panel_chrome_stays_in_parent_space() {
                 .size(150.0)
                 .transform(transform)
                 .chrome(Chrome::new(chrome_color))
-                .show(ui, |_, _| {});
+                .show(ui, |_| {});
         });
     });
 

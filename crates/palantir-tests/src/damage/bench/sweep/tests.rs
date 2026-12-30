@@ -577,8 +577,8 @@ fn a_stage_scales_rects_and_adds_the_backdrops_they_touch() {
 fn a_scene_counts_the_rows_that_draw_on_the_surface() {
     let count = |far_blocks: u32| {
         let mut h = Harness::builder(glam::UVec2::new(100, 100)).mono().build();
-        let block = |ui: &mut Ui, canvas: &mut CanvasScope, salt: u32, at: (f32, f32)| {
-            canvas.at(ui, at, |ui| {
+        let block = |canvas: &mut CanvasScope<'_, Ui>, salt: u32, at: (f32, f32)| {
+            canvas.at(at, |ui| {
                 Block::new()
                     .id_salt(("visible-rows", salt))
                     .size(10.0)
@@ -590,10 +590,10 @@ fn a_scene_counts_the_rows_that_draw_on_the_surface() {
             Canvas::new()
                 .id_salt("visible-rows")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, canvas| {
-                    block(ui, canvas, 0, (10.0, 10.0));
+                .show(ui, |canvas| {
+                    block(canvas, 0, (10.0, 10.0));
                     for far in 0..far_blocks {
-                        block(ui, canvas, far + 1, (500.0, 500.0));
+                        block(canvas, far + 1, (500.0, 500.0));
                     }
                 });
         });
@@ -612,9 +612,9 @@ fn a_scene_reads_the_share_its_backdrops_hold() {
             Canvas::new()
                 .id_salt("share-backdrops")
                 .size(SizeSpec::FILL)
-                .show(ui, |ui, _| {
+                .show(ui, |canvas| {
                     for _ in 0..backdrop_count {
-                        ui.add_shape(
+                        canvas.ui().add_shape(
                             Shape::rect().at(Rect::new(0.0, 0.0, 100.0, 100.0)),
                             Paint::from(RgbaF32::TRANSPARENT).with_material(Material::blur(2.0)),
                         );
