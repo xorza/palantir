@@ -17,7 +17,6 @@ pub(crate) mod zoom_config;
 use crate::layouts::stack::Stack;
 use glam::{BVec2, Vec2};
 
-use crate::axis;
 use crate::domain;
 use crate::domain::vec2;
 use crate::widgets::scroll::bars::{BarMode, Bars};
@@ -119,11 +118,11 @@ impl ScrollGeometry {
             if !axes.pans(axis) {
                 return 0.0;
             }
-            let start = axis::main_v(axis, pos);
+            let start = axis.main_v(pos);
             scroll_state::reveal_pan(
-                start..start + axis::main(axis, rect.size) * zoom,
-                axis::main_v(axis, offset),
-                axis::main(axis, viewport),
+                start..start + axis.main(rect.size) * zoom,
+                axis.main_v(offset),
+                axis.main(viewport),
             )
         };
         Vec2::new(along(Axis::X), along(Axis::Y))

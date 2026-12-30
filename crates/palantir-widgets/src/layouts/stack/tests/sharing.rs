@@ -1,6 +1,5 @@
 //! How a stack shares its main axis between children that do not all fit: each gives way from what it wants toward its floor.
 
-use crate::axis;
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
@@ -282,24 +281,20 @@ fn a_row_its_children_fill_exactly_holds_at_its_offer() {
 fn the_floors_of_fill_children_round_as_their_sizes_do() {
     for axis in [Axis::X, Axis::Y] {
         let mut rig = LayoutRig::new();
-        rig.run(axis::compose_size(axis, 200.0, 50.0), |rec| {
+        rig.run(axis.compose_size(200.0, 50.0), |rec| {
             let stack = Widget::new().size(SizeSpec::FILL);
             rec.node("stack", stack, Stack::along(axis), |rec| {
-                let rigid = axis::compose_size(axis, 10.2, 10.0);
+                let rigid = axis.compose_size(10.2, 10.0);
                 rec.leaf("rigid", Widget::new().size(rigid));
                 for (id, least) in [("a", 10.0), ("b", 47.6)] {
-                    let least = axis::compose_size(axis, least, 0.0);
+                    let least = axis.compose_size(least, 0.0);
                     let fill = Widget::new().size(SizeSpec::FILL);
                     rec.leaf(id, fill.min_size((least.w, least.h)));
                 }
             });
         });
         for id in ["a", "b"] {
-            assert_eq!(
-                axis::main(axis, rig.rect(id).size),
-                94.9,
-                "{id} along {axis:?}"
-            );
+            assert_eq!(axis.main(rig.rect(id).size), 94.9, "{id} along {axis:?}");
         }
     }
 }

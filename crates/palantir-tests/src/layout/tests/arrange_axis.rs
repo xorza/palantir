@@ -62,8 +62,8 @@ fn axis_sizes(axis: Axis, sizing: Sizing) -> SizeSpec {
 fn add_child(rec: &mut NodeRecorder<'_>, case: ArrangeCase) {
     let child = Widget::new()
         .size(axis_sizes(case.axis, case.sizing))
-        .min_size(axis::compose_size(case.axis, case.min, 0.0))
-        .max_size(axis::compose_size(case.axis, case.max, f32::INFINITY))
+        .min_size(case.axis.compose_size(case.min, 0.0))
+        .max_size(case.axis.compose_size(case.max, f32::INFINITY))
         .margin(case.margin)
         .align(case.align);
     rec.node("child", child, Layers, |rec| {
@@ -75,7 +75,7 @@ fn add_child(rec: &mut NodeRecorder<'_>, case: ArrangeCase) {
 }
 
 fn arrange_with(driver: Driver, case: ArrangeCase) -> Rect {
-    let parent_size = axis::compose_size(case.axis, case.slot, 100.0);
+    let parent_size = case.axis.compose_size(case.slot, 100.0);
     let mut rig = LayoutRig::new();
     rig.run(parent_size, |rec| match driver {
         Driver::Root => add_child(rec, case),
@@ -231,8 +231,8 @@ fn sizing_resolves_alike_under_every_driver() {
                     };
                     let rect = arrange_with(driver, case);
                     let at = format!("{label}: {axis:?} {driver:?} margin {margin}");
-                    assert_eq!(axis::main(axis, rect.size), extent, "{at}");
-                    assert_eq!(axis::main_v(axis, rect.min), margin, "{at}: start");
+                    assert_eq!(axis.main(rect.size), extent, "{at}");
+                    assert_eq!(axis.main_v(rect.min), margin, "{at}: start");
                 }
             }
         }
@@ -265,9 +265,9 @@ fn max_capped_fill_uses_resolved_alignment() {
                     content: 0.0,
                 };
                 let rect = arrange_with(driver, case);
-                assert_eq!(axis::main(axis, rect.size), 80.0, "{axis:?} {driver:?}");
+                assert_eq!(axis.main(rect.size), 80.0, "{axis:?} {driver:?}");
                 assert_eq!(
-                    axis::main_v(axis, rect.min),
+                    axis.main_v(rect.min),
                     expected_offset,
                     "{axis:?} {driver:?} {align:?}",
                 );

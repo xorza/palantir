@@ -106,7 +106,7 @@ impl Layout for Stack {
         hugs.clear();
         for idx in 0..children.count() {
             let child = children.child(idx);
-            if let Some(weight) = axis::main_sizing(axis, child.size).fill_weight() {
+            if let Some(weight) = axis.main_sizing(child.size).fill_weight() {
                 let floor = children.min_content(idx, axis);
                 let cap = cap(child, axis);
                 fills.push(FillItem::new(idx, FillDemand { weight, floor, cap }));
@@ -147,7 +147,7 @@ impl Layout for Stack {
                 Axis::X => child.size.w,
                 Axis::Y => child.floor.h,
             };
-            *item = HugItem::new(item.key, floor, axis::main(axis, child.size));
+            *item = HugItem::new(item.key, floor, axis.main(child.size));
         }
         if !fills.is_empty() {
             axis_share::solve(hugs, fills, children.offer(axis) - gaps);
@@ -181,12 +181,12 @@ impl Layout for Stack {
         let PlaceCtx { work, children, .. } = ctx;
         let axis = self.axis;
         let count = children.count();
-        let room = axis::main(axis, children.size) - gaps::between(self.gap, count);
+        let room = axis.main(children.size) - gaps::between(self.gap, count);
         let mut taken = 0.0_f32;
         let mut shared = false;
         for idx in 0..count {
-            taken += axis::main(axis, children.measured(idx).size);
-            let sizing = axis::main_sizing(axis, children.child(idx).size);
+            taken += axis.main(children.measured(idx).size);
+            let sizing = axis.main_sizing(children.child(idx).size);
             shared |= sizing.fill_weight().is_some();
         }
         // Where none fills and all fit, each has what it measured to.
@@ -206,12 +206,12 @@ impl Layout for Stack {
             },
         );
 
-        let cross = AxisExtent::new(0.0, axis::cross(axis, children.size));
+        let cross = AxisExtent::new(0.0, axis.cross(children.size));
         let mut at = start;
         for idx in 0..count {
             let extent = match shares {
                 Some(shares) => shares[idx],
-                None => axis::main(axis, children.measured(idx).size),
+                None => axis.main(children.measured(idx).size),
             };
             let slot = axis::compose_rect(axis, AxisExtent::new(at, extent), cross);
             children.place(idx, children.fit(idx, slot));
@@ -233,12 +233,12 @@ impl StackWork {
         for idx in 0..children.count() {
             let measured = children.measured(idx);
             let child = children.child(idx);
-            let floor = axis::main(axis, measured.floor);
-            if let Some(weight) = axis::main_sizing(axis, child.size).fill_weight() {
+            let floor = axis.main(measured.floor);
+            if let Some(weight) = axis.main_sizing(child.size).fill_weight() {
                 let cap = cap(child, axis);
                 fills.push(FillItem::new(idx, FillDemand { weight, floor, cap }));
             } else {
-                hugs.push(HugItem::new(idx, floor, axis::main(axis, measured.size)));
+                hugs.push(HugItem::new(idx, floor, axis.main(measured.size)));
             }
         }
         axis_share::solve(hugs, fills, room);
@@ -257,7 +257,7 @@ impl StackWork {
 
 /// The most a child takes along `axis`, its margin in it.
 fn cap(child: LayoutChild, axis: Axis) -> f32 {
-    axis::main(axis, child.max_size) + axis::spacing(axis, child.margin)
+    axis.main(child.max_size) + axis.spacing(child.margin)
 }
 
 /// What the children measured so far come to: a sum along the stack, the most across it.
@@ -288,10 +288,10 @@ impl MeasuredRow {
             Axis::X => children.measure(idx, main, Room::ALL),
             Axis::Y => children.measure(idx, Room::ALL, main),
         };
-        self.main += axis::main(axis, child.size);
-        self.main_floor += axis::main(axis, child.floor);
-        self.cross = self.cross.max(axis::cross(axis, child.size));
-        self.cross_floor = self.cross_floor.max(axis::cross(axis, child.floor));
+        self.main += axis.main(child.size);
+        self.main_floor += axis.main(child.floor);
+        self.cross = self.cross.max(axis.cross(child.size));
+        self.cross_floor = self.cross_floor.max(axis.cross(child.floor));
         child
     }
 
@@ -304,8 +304,8 @@ impl MeasuredRow {
             cross_floor,
         } = self;
         Measured {
-            size: axis::compose_size(axis, main + gaps, cross),
-            floor: axis::compose_size(axis, main_floor + gaps, cross_floor),
+            size: axis.compose_size(main + gaps, cross),
+            floor: axis.compose_size(main_floor + gaps, cross_floor),
         }
     }
 }

@@ -9,7 +9,6 @@ use palantir_core::{
     Align, Axis, Configure, HAlign, Layer, Layers, Rect, Size, SizeSpec, Sizing, Spacing, TextWrap,
     VAlign, Visibility, WidgetId,
 };
-use palantir_widgets::internals::axis;
 use palantir_widgets::{CanvasLayout, GridCell, GridLayout, Stack, Track, WrapStack};
 use std::fmt::Debug;
 use std::num::NonZeroU16;
@@ -216,10 +215,10 @@ impl Layout for Strip {
 
     fn place(&self, ctx: PlaceCtx<'_, '_, Self>) {
         let children = ctx.children;
-        let all = axis::main(self.axis, children.size);
+        let all = self.axis.main(children.size);
         let extent = self.track.sizing().fixed_value().unwrap_or(all);
         let at = if self.trailing { all - extent } else { 0.0 };
-        let cross = axis::cross(self.axis, children.size);
+        let cross = self.axis.cross(children.size);
         let rect = match self.axis {
             Axis::X => Rect::new(at, 0.0, extent, cross),
             Axis::Y => Rect::new(0.0, at, cross, extent),
@@ -1604,7 +1603,7 @@ impl Layout for MeasuresToAnswer {
     fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
         let children = ctx.children;
         let child = children.measure(0, Room::ALL, Room::ALL).size;
-        (axis == Axis::X || req == LenReq::MaxContent).then_some(axis::main(axis, child))
+        (axis == Axis::X || req == LenReq::MaxContent).then_some(axis.main(child))
     }
 
     fn place(&self, _: PlaceCtx<'_, '_, Self>) {}
@@ -1721,7 +1720,7 @@ fn a_measure_holds_as_far_as_what_the_layout_read() {
             let mut rig = LayoutRig::new();
             let mut runs_at = |extent_along: f32| {
                 calls_in(&mut rig, &["panel", "child"], |rec| {
-                    let room = axis::compose_size(axis, extent_along, 100.0);
+                    let room = axis.compose_size(extent_along, 100.0);
                     rec.node("room", Widget::new().size(room), Layers, |rec| {
                         let reader = Reader::new(what, axis, extent);
                         let panel = Widget::new().size(SizeSpec::FILL);

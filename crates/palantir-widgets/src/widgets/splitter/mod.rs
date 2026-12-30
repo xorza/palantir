@@ -292,8 +292,8 @@ impl Panes {
     /// The seam where the panes were arranged: past a content floor, that is not where the app's
     /// size puts it. `None` before their first layout, and while they have no extent to share.
     fn seam(self, window: &Window, floors: SeamFloors) -> Option<Seam> {
-        let extent = |pane| Some(axis::main(self.axis, window.layout_rect(pane)?.size));
-        let floor = |pane| Some(axis::main(self.axis, window.content_floor(pane)?));
+        let extent = |pane| Some(self.axis.main(window.layout_rect(pane)?.size));
+        let floor = |pane| Some(self.axis.main(window.content_floor(pane)?));
         let first = extent(self.first)?;
         let span = first + extent(self.second)?;
         (!is_invisible(span)).then_some(Seam {
@@ -412,7 +412,7 @@ impl SeamMoves {
                 return;
             };
             // Panes with no extent hold the size through the frame.
-            let travel = axis::main_v(self.panes.axis, drag.travel);
+            let travel = self.panes.axis.main_v(drag.travel);
             if let Some(seam) = seam
                 && self.move_to(seam, latched.first + travel)
             {

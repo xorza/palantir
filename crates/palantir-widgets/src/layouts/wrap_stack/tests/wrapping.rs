@@ -1,6 +1,5 @@
 //! Where the break falls on each axis, and what an oversize child does to its line.
 
-use crate::axis;
 use crate::layouts::justify::Justify;
 use crate::layouts::wrap_stack::WrapStack;
 use crate::layouts::wrap_stack::tests::support::{cell, outer};
@@ -340,16 +339,12 @@ fn a_wrap_holds_while_its_one_line_fits() {
             let mut rig = LayoutRig::new();
             for along in [from, to] {
                 rig.run(SURFACE, |rec| {
-                    let room = axis::compose_size(axis, along, 100.0);
+                    let room = axis.compose_size(along, 100.0);
                     rec.node("room", Widget::new().size(room), Layers, |rec| {
                         let wrap = Widget::new().size(SizeSpec::FILL);
                         rec.node("wrap", wrap, WrapStack::along(axis).gap(10.0), |rec| {
                             for (idx, &extent) in extents.iter().enumerate() {
-                                cell(
-                                    rec,
-                                    &format!("{idx}"),
-                                    axis::compose_size(axis, extent, 20.0),
-                                );
+                                cell(rec, &format!("{idx}"), axis.compose_size(extent, 20.0));
                             }
                         });
                     });

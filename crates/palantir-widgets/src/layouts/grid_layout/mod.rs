@@ -3,7 +3,6 @@
 pub(crate) mod grid_axis;
 mod grid_cells;
 
-use crate::axis;
 use crate::domain;
 use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges, TrackRangesMut, TrackShares};
 use crate::layouts::grid_layout::grid_cells::{GridCells, SpanRound, TrackCounts};
@@ -183,7 +182,7 @@ impl TrackedGrid {
         children: &mut MeasuredChildren<'_>,
     ) -> f32 {
         let held = grid_axis.fill_extent(&work.extents);
-        if axis::main_sizing(axis, own.size()).is_hug() {
+        if axis.main_sizing(own.size()).is_hug() {
             return held;
         }
         let rest = grid_axis.sum_non_fill(&work.sizes) + grid_axis.gaps();
@@ -332,7 +331,7 @@ impl Layout for TrackedGrid {
             if grid_axis.has_fill() {
                 grid_axis.hold(&work.sizes, &mut work.extents);
                 for (idx, span) in cells.spans_in(axis, grid_axis, SpanRound::Flexible) {
-                    let need = axis::main(axis, measured[idx].size);
+                    let need = axis.main(measured[idx].size);
                     let extents = &mut work.extents;
                     grid_axis.distribute_span(span, need, extents, &mut shares.fills);
                 }

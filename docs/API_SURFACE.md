@@ -154,6 +154,14 @@ Axis
     enum Axis: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, NoUninit, PartialEq, Serialize
         X
         Y
+        pub const fn main(self, s: Size) -> f32
+        pub const fn cross(self, s: Size) -> f32
+        pub const fn main_v(self, v: Vec2) -> f32
+        pub const fn cross_v(self, v: Vec2) -> f32
+        pub const fn main_sizing(self, s: SizeSpec) -> Sizing
+        pub fn spacing(self, s: Spacing) -> f32
+        pub const fn compose_size(self, main: f32, cross: f32) -> Size
+        pub const fn compose_point(self, main: f32, cross: f32) -> Vec2
 
 BackdropEffect
     struct BackdropEffect: Clone, Copy, Debug, EffectKind, Eq, Hash, PartialEq

@@ -59,18 +59,18 @@ impl Lines {
             let [left, top, ..] = child.margin.to_array();
             let at = rig.rect(&child.id).min - Vec2::new(left, top);
             let desired = rig.desired(&child.id);
-            let start = axis::main_v(self.main, at);
+            let start = self.main.main_v(at);
             let past = at - *first.get_or_insert(at);
             let next_line = line + self.line_gap;
-            let back = axis::main_v(self.main, past).abs() <= ROUNDING
+            let back = self.main.main_v(past).abs() <= ROUNDING
                 && next_line > ROUNDING
-                && axis::cross_v(self.main, past) >= depth + next_line - ROUNDING;
+                && self.main.cross_v(past) >= depth + next_line - ROUNDING;
             if end.is_some_and(|end| (start - end - self.line_gap).abs() > ROUNDING || back) {
                 depth += next_line;
                 line = 0.0;
             }
-            line = line.max(axis::cross(self.main, desired));
-            end = Some(start + axis::main(self.main, desired));
+            line = line.max(self.main.cross(desired));
+            end = Some(start + self.main.main(desired));
         }
         depth + line
     }
@@ -324,22 +324,15 @@ impl Trees<'_> {
                     .filter(|&main| {
                         let size = authored.size().expect("a boxed widget is sized");
                         justify == Justify::Start
-                            && axis::main_sizing(axis::other(main), size)
-                                .fixed_value()
-                                .is_none()
+                            && axis::other(main).main_sizing(size).fixed_value().is_none()
                             && authored.min_size().is_none()
                             && authored.max_size().is_none()
                     })
                     .map(|main| Lines {
                         main,
                         line_gap: gap,
-                        around: axis::spacing(
-                            axis::other(main),
-                            authored.margin().unwrap_or_default(),
-                        ) + axis::spacing(
-                            axis::other(main),
-                            authored.padding().unwrap_or_default(),
-                        ),
+                        around: axis::other(main).spacing(authored.margin().unwrap_or_default())
+                            + axis::other(main).spacing(authored.padding().unwrap_or_default()),
                     });
                 self.seen[me].free_row = kind == 6
                     && authored
@@ -508,13 +501,13 @@ fn a_random_tree_holds_the_rules_of_layout() {
                 let slot = rect.inflated_by(node.margin).size;
                 if let Some(lines) = node.lines.filter(|lines| {
                     let measured = cold.offered(id).max(cold.desired(id));
-                    axis::main(lines.main, slot) <= axis::main(lines.main, measured) + ROUNDING
+                    lines.main.main(slot) <= lines.main.main(measured) + ROUNDING
                 }) {
                     let children = seen
                         .iter()
                         .filter(|n| n.parent == Some(idx) && !n.collapsed);
                     let depth = lines.depth(&cold, children) + lines.around;
-                    let taken = axis::cross(lines.main, cold.desired(id));
+                    let taken = lines.main.cross(cold.desired(id));
                     if depth >= cold.intrinsic(id, axis::other(lines.main), LenReq::MinContent) {
                         assert!(
                             (taken - depth).abs() <= ROUNDING,

@@ -1,6 +1,5 @@
 //! A cell covering several tracks, and the internal gaps it measures against.
 
-use crate::internals::axis;
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
@@ -27,7 +26,7 @@ fn grid_span_covers_multiple_tracks_with_gap() {
             Axis::Y => GridCell::at(0, 0).with_span(NonZeroU16::new(3).unwrap(), NonZeroU16::MIN),
         };
         let mut rig = LayoutRig::new();
-        rig.run(axis::compose_size(axis, 400.0, 200.0), |rec| {
+        rig.run(axis.compose_size(400.0, 200.0), |rec| {
             let grid = Widget::new();
             rec.node(
                 "grid",
@@ -46,31 +45,15 @@ fn grid_span_covers_multiple_tracks_with_gap() {
         });
         let header = rig.rect("header");
         let body = rig.rect("body");
-        assert_eq!(
-            axis::main_v(axis, header.min),
-            0.0,
-            "{axis:?} header main min"
-        );
+        assert_eq!(axis.main_v(header.min), 0.0, "{axis:?} header main min");
         assert_eq!(
             header.size,
-            axis::compose_size(axis, 320.0, 40.0),
+            axis.compose_size(320.0, 40.0),
             "{axis:?} header"
         );
-        assert_eq!(
-            axis::main_v(axis, body.min),
-            110.0,
-            "{axis:?} body main min"
-        );
-        assert_eq!(
-            axis::cross_v(axis, body.min),
-            50.0,
-            "{axis:?} body cross min"
-        );
-        assert_eq!(
-            body.size,
-            axis::compose_size(axis, 100.0, 40.0),
-            "{axis:?} body"
-        );
+        assert_eq!(axis.main_v(body.min), 110.0, "{axis:?} body main min");
+        assert_eq!(axis.cross_v(body.min), 50.0, "{axis:?} body cross min");
+        assert_eq!(body.size, axis.compose_size(100.0, 40.0), "{axis:?} body");
     }
 }
 
@@ -149,11 +132,8 @@ fn spanned_nested_wrap_measures_against_internal_gaps_on_both_axes() {
                     rec.with_child_data(cell, |rec| {
                         rec.node("panel", panel, WrapStack::along(axis), |rec| {
                             for id in ["first", "second"] {
-                                let child = Widget::new().size(axis::compose_size(
-                                    axis,
-                                    case.child_main,
-                                    20.0,
-                                ));
+                                let child =
+                                    Widget::new().size(axis.compose_size(case.child_main, 20.0));
                                 rec.leaf(id, child);
                             }
                         });
@@ -163,32 +143,32 @@ fn spanned_nested_wrap_measures_against_internal_gaps_on_both_axes() {
 
             assert_eq!(
                 rig.desired("panel"),
-                axis::compose_size(axis, case.child_main * 2.0, 20.0),
+                axis.compose_size(case.child_main * 2.0, 20.0),
                 "{axis:?} {} measured panel",
                 case.label,
             );
             assert_eq!(
                 rig.rect("panel").size,
-                axis::compose_size(axis, case.slot, 20.0),
+                axis.compose_size(case.slot, 20.0),
                 "{axis:?} {} arranged panel",
                 case.label,
             );
             let second = rig.rect("second");
             assert_eq!(
-                axis::main_v(axis, second.min),
+                axis.main_v(second.min),
                 case.child_main,
                 "{axis:?} {} second child main offset",
                 case.label,
             );
             assert_eq!(
-                axis::cross_v(axis, second.min),
+                axis.cross_v(second.min),
                 0.0,
                 "{axis:?} {} second child cross offset",
                 case.label,
             );
             assert_eq!(
                 second.size,
-                axis::compose_size(axis, case.child_main, 20.0),
+                axis.compose_size(case.child_main, 20.0),
                 "{axis:?} {} second child extent",
                 case.label,
             );
@@ -536,7 +516,7 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
                     }
                 });
             });
-            let got = [0, 1].map(|i| axis::main(axis, rig.rect(&format!("cell{i}")).size));
+            let got = [0, 1].map(|i| axis.main(rig.rect(&format!("cell{i}")).size));
             assert_eq!(got, widths, "{what} along {axis:?}");
         }
     }

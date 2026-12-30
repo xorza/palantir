@@ -5,7 +5,6 @@ use std::ops::{Range, RangeInclusive};
 
 use glam::Vec2;
 
-use crate::axis;
 use crate::domain;
 use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
@@ -247,7 +246,7 @@ impl ScrollState {
         for axis in [Axis::X, Axis::Y] {
             let moves = match band {
                 PanBand::ZoomRubberBand => true,
-                PanBand::Natural => axis::main_v(axis, range.hi) > axis::main_v(axis, range.lo),
+                PanBand::Natural => axis.main_v(range.hi) > axis.main_v(range.lo),
             };
             sense.set(Self::sense_along(axis), axes.pans(axis) && moves);
         }
@@ -274,7 +273,7 @@ impl ScrollState {
     pub(super) fn pan_boxless(&mut self, axes: PanAxes, delta: Vec2) {
         let along = |axis: Axis| {
             if axes.pans(axis) {
-                axis::main_v(axis, delta)
+                axis.main_v(delta)
             } else {
                 0.0
             }
@@ -322,7 +321,7 @@ impl ScrollState {
             // Projected into the bar domain: the thumb expresses only `[0, max_off]`, so a raw
             // offset below zero (in a `content_margin` band) would spend the gesture's start
             // climbing back to 0.
-            let start = axis::main_v(axis, self.offset);
+            let start = axis.main_v(self.offset);
             self.drag_anchor = Some(DragAnchor {
                 axis,
                 start: travel.map_or(start, |t| t.domain.clamp(start)),
@@ -343,11 +342,11 @@ impl ScrollState {
             self.drag_anchor = None;
             return;
         };
-        let delta = axis::main_v(axis, drag.travel);
+        let delta = axis.main_v(drag.travel);
         if anchor.scale != scale {
             anchor = DragAnchor {
                 axis,
-                start: travel.domain.clamp(axis::main_v(axis, self.offset)),
+                start: travel.domain.clamp(axis.main_v(self.offset)),
                 from: delta,
                 scale,
             };
@@ -366,7 +365,7 @@ impl ScrollState {
     /// A click at `click_main` along the track of the bar `thumb` pages toward it as Page Up and
     /// Down do; a click on the thumb does nothing.
     pub(super) fn apply_track_page(&mut self, axis: Axis, thumb: BarGeometry, click_main: f32) {
-        let cur = axis::main_v(axis, self.offset);
+        let cur = axis.main_v(self.offset);
         // Both directions clamp through the bar domain so the thumb can follow.
         let domain = BarDomain::new(thumb.max_offset);
         let page = page_step(thumb.view);

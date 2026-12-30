@@ -83,13 +83,10 @@ impl WrapStack {
     /// How long the box may grow to hold a child longer than its room: under every length for one
     /// of a fixed size, which grows to nothing.
     fn grows_to(self, own: OwnSize<'_>) -> f32 {
-        if axis::main_sizing(self.axis, own.size())
-            .fixed_value()
-            .is_some()
-        {
+        if self.axis.main_sizing(own.size()).fixed_value().is_some() {
             f32::NEG_INFINITY
         } else {
-            axis::main(self.axis, own.max())
+            self.axis.main(own.max())
         }
     }
 
@@ -100,7 +97,7 @@ impl WrapStack {
         let axis = self.axis;
         let longest = children
             .iter()
-            .map(|child| axis::main(axis, child.size))
+            .map(|child| axis.main(child.size))
             .fold(0.0, f32::max);
         Lines {
             children,
@@ -149,7 +146,7 @@ impl Layout for WrapStack {
             count += 1;
         }
         let gaps = gaps::between(self.line_gap, count);
-        axis::compose_size(axis, main, cross + gaps).into()
+        axis.compose_size(main, cross + gaps).into()
     }
 
     /// Across the lines, what the one line takes that there is with no bound on its length. Along
@@ -172,7 +169,7 @@ impl Layout for WrapStack {
             ..
         } = ctx;
         let axis = self.axis;
-        let room = axis::main(axis, children.size);
+        let room = axis.main(children.size);
         measured.clear();
         measured.extend((0..children.count()).map(|idx| children.measured(idx)));
         let mut cross = 0.0_f32;
@@ -187,7 +184,7 @@ impl Layout for WrapStack {
             );
             let mut at = start;
             for idx in line.children {
-                let extent = axis::main(axis, measured[idx].size);
+                let extent = axis.main(measured[idx].size);
                 let slot = axis::compose_rect(
                     axis,
                     AxisExtent::new(at, extent),
@@ -238,18 +235,18 @@ impl Iterator for Lines<'_> {
         let axis = self.axis;
         let start = self.next;
         let first = self.children.get(start)?.size;
-        let mut main = axis::main(axis, first);
+        let mut main = axis.main(first);
         let mut peak = main;
-        let mut cross = axis::cross(axis, first).max(0.0);
+        let mut cross = axis.cross(first).max(0.0);
         let mut end = start + 1;
         for child in &self.children[end..] {
-            let longer = main + self.gap + axis::main(axis, child.size);
+            let longer = main + self.gap + axis.main(child.size);
             if longer - FIT_TOLERANCE > self.room {
                 break;
             }
             main = longer;
             peak = peak.max(longer);
-            cross = cross.max(axis::cross(axis, child.size));
+            cross = cross.max(axis.cross(child.size));
             end += 1;
         }
         self.next = end;

@@ -1,4 +1,3 @@
-use crate::axis;
 use crate::layouts::canvas_layout::CanvasLayout;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
@@ -130,7 +129,7 @@ fn a_bounded_canvas_holds_while_its_largest_child_fits() {
             let mut rig = LayoutRig::new();
             for along in [100.0, to] {
                 rig.run(SURFACE, |rec| {
-                    let room = axis::compose_size(axis, along, 100.0);
+                    let room = axis.compose_size(along, 100.0);
                     rec.node(
                         "room",
                         Widget::new().size((room.w, room.h)),
@@ -141,7 +140,7 @@ fn a_bounded_canvas_holds_while_its_largest_child_fits() {
                                 Widget::new().size(SizeSpec::FILL),
                                 CanvasLayout,
                                 |rec| {
-                                    let child = axis::compose_size(axis, 60.0, 20.0);
+                                    let child = axis.compose_size(60.0, 20.0);
                                     let child = Widget::new().size((child.w, child.h));
                                     rec.with_child_data(Vec2::new(10.0, 10.0), |rec| {
                                         rec.leaf("child", child);

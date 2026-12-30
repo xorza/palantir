@@ -2,7 +2,6 @@
 
 use glam::{UVec2, Vec2};
 
-use crate::axis;
 use crate::internals::given::Given;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
@@ -181,7 +180,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         (Axis::Y, SplitHalf::Second, 0.55),
     ] {
         let label = format!("{axis:?} {rigid_half:?}");
-        let along = |main: f32| axis::compose_point(axis, main, 50.0);
+        let along = |main: f32| axis.compose_point(main, 50.0);
         let extent = |main: Sizing, cross: Sizing| match axis {
             Axis::X => (main, cross),
             Axis::Y => (cross, main),
@@ -214,7 +213,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         };
         h.hover(along(past));
         assert_eq!(frame(&mut h, &mut size), [Changed(ratio(want))], "{label}");
-        let main_of = |id: WidgetId| axis::main(axis, h.layout_rect(id).unwrap().size);
+        let main_of = |id: WidgetId| axis.main(h.layout_rect(id).unwrap().size);
         let shrinking = match rigid_half {
             SplitHalf::First => "first",
             SplitHalf::Second => "second",
@@ -223,7 +222,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         assert_eq!(main_of(split_id().with("rigid")), 180.0, "{label}");
         let divider = h.rect(split_id().with("divider")).unwrap();
         assert_eq!(
-            axis::main_v(axis, divider.center()),
+            axis.main_v(divider.center()),
             want * 400.0 + 0.5,
             "{label}: the divider stands on the pane's edge"
         );

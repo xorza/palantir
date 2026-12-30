@@ -15,8 +15,7 @@
 //! - **A gap is the length it was set to**, not rounded to `f16` as the lanes of a padding are. A
 //!   layout is bytes of its own, with no row of every widget to keep small.
 //! - **The arithmetic that shares a line stays private**: it is the rule of `Sizing` over types of
-//!   its own, and a panel with another rule writes its own. So do the helpers along an axis, which
-//!   as methods of `Axis` would be a public call for each of one line.
+//!   its own, and a panel with another rule writes its own.
 //! - **The grid keeps the least and the most of each track**, as they come from the content of its
 //!   cells and hold at any size. The tracks are solved again for the size it got.
 //! - **The stacks, wrap stacks and canvas keep nothing.** What `place` works out again is at most a

@@ -133,7 +133,7 @@ impl ScrollBounds {
     pub(crate) fn settled(self, offset: Vec2, zoom: f32, band: PanBand) -> Vec2 {
         let OffsetBounds { lo, hi } = self.offsets(zoom, band);
         let along = |axis: Axis| {
-            let at = axis::main_v(axis, offset);
+            let at = axis.main_v(offset);
             let rests = match band {
                 PanBand::Natural => false,
                 PanBand::ZoomRubberBand => !self.strands(axis, at, zoom),
@@ -141,7 +141,7 @@ impl ScrollBounds {
             if rests {
                 at
             } else {
-                at.clamp(axis::main_v(axis, lo), axis::main_v(axis, hi))
+                at.clamp(axis.main_v(lo), axis.main_v(hi))
             }
         };
         Vec2::new(along(Axis::X), along(Axis::Y))
@@ -150,10 +150,7 @@ impl ScrollBounds {
     /// Whether `offset` along `axis` leaves content that has a size wholly out of a view that has
     /// one.
     fn strands(self, axis: Axis, offset: f32, zoom: f32) -> bool {
-        let (content, view) = (
-            axis::main(axis, self.content) * zoom,
-            axis::main(axis, self.viewport),
-        );
+        let (content, view) = (axis.main(self.content) * zoom, axis.main(self.viewport));
         content > 0.0 && view > 0.0 && (offset >= content || offset + view <= 0.0)
     }
 }
@@ -167,7 +164,7 @@ impl ScrollbarsDef {
         content: Size,
         content_margin: Spacing,
     ) -> Option<ScrollBounds> {
-        let flat = |axis: Axis| self.axes.pans(axis) && axis::main(axis, outer) <= 0.0;
+        let flat = |axis: Axis| self.axes.pans(axis) && axis.main(outer) <= 0.0;
         if flat(Axis::X) || flat(Axis::Y) {
             return None;
         }
@@ -199,10 +196,10 @@ impl ScrollbarsDef {
     /// Whether `axis` has a bar over a `viewport` of content that measured `content` before zoom:
     /// it pans, the viewport is not empty, and the content overflows it.
     fn shows(&self, axis: Axis, viewport: Size, content: Size) -> bool {
-        let view = axis::main(axis, viewport);
+        let view = axis.main(viewport);
         self.axes.pans(axis)
             && view > 0.0
-            && overflow_past(axis::main(axis, content), self.zoom, view) > 0.0
+            && overflow_past(axis.main(content), self.zoom, view) > 0.0
     }
 
     /// The bar on `axis` over content that measured `content` before zoom
@@ -217,12 +214,12 @@ impl ScrollbarsDef {
         if !self.shows(axis, viewport, content) {
             return None;
         }
-        let view = axis::main(axis, viewport);
-        let content_main = axis::main(axis, content) * self.zoom;
+        let view = axis.main(viewport);
+        let content_main = axis.main(content) * self.zoom;
         let covered = if self.shows(axis::other(axis), viewport, content) {
             let trailing = |spacing: Spacing| {
                 let [_, _, right, bottom] = spacing.to_array();
-                axis::main_v(axis, Vec2::new(right, bottom))
+                axis.main_v(Vec2::new(right, bottom))
             };
             (self.bar_thickness - trailing(self.reserve) - trailing(self.padding)).max(0.0)
         } else {
@@ -240,12 +237,11 @@ impl ScrollbarsDef {
             .round()
             .clamp(1.0, floored);
         let travel = floored - thumb_size;
-        let max_offset = overflow_past(axis::main(axis, content), self.zoom, view);
-        let fraction =
-            domain::share_of(axis::main_v(axis, self.offset), max_offset).clamp(0.0, 1.0);
+        let max_offset = overflow_past(axis.main(content), self.zoom, view);
+        let fraction = domain::share_of(axis.main_v(self.offset), max_offset).clamp(0.0, 1.0);
         Some(BarGeometry {
             view,
-            start: axis::main_v(axis, self.content_origin()),
+            start: axis.main_v(self.content_origin()),
             length,
             thumb_size,
             thumb_offset: (fraction * travel).round(),
@@ -271,10 +267,10 @@ impl Layout for ScrollbarsDef {
             let Some(bar) = self.thumb(axis, size, content) else {
                 continue;
             };
-            let cross = axis::cross(axis, size) - self.bar_thickness;
+            let cross = axis.cross(size) - self.bar_thickness;
             let along = |start: f32, length: f32| {
-                let min = axis::compose_point(axis, start, cross);
-                let size = axis::compose_point(axis, length, self.bar_thickness);
+                let min = axis.compose_point(start, cross);
+                let size = axis.compose_point(length, self.bar_thickness);
                 Rect::new(min.x, min.y, size.x, size.y)
             };
             children.place(track, along(bar.start, bar.length));

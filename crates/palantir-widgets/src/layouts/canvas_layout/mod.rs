@@ -1,6 +1,5 @@
 //! [`CanvasLayout`]: each child where it says.
 
-use crate::axis;
 use bytemuck::NoUninit;
 use glam::{BVec2, Vec2};
 use palantir_core::widget::{Layout, LenReq, MeasureCtx, Measured, PlaceCtx, Room};
@@ -56,7 +55,7 @@ impl Layout for CanvasLayout {
     #[inline]
     fn content_size(&self, ctx: MeasureCtx<'_, '_, Self>, axis: Axis, req: LenReq) -> Option<f32> {
         let children = ctx.children;
-        let hugs = axis::main_sizing(axis, ctx.own.size()).is_hug();
+        let hugs = axis.main_sizing(ctx.own.size()).is_hug();
         if !hugs && req == LenReq::MinContent {
             return Some(0.0);
         }
@@ -67,7 +66,7 @@ impl Layout for CanvasLayout {
                 LenReq::MaxContent => children.max_content(idx, axis),
             };
             let past = if hugs {
-                axis::main_v(axis, children.data(idx).unwrap_or_default())
+                axis.main_v(children.data(idx).unwrap_or_default())
             } else {
                 0.0
             };

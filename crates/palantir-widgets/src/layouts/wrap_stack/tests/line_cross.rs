@@ -54,8 +54,8 @@ fn zero_main_child_still_occupies_the_line_on_both_axes() {
     ];
 
     for case in cases {
-        let zero_size = axis::compose_size(case.axis, 0.0, 30.0);
-        let normal_size = axis::compose_size(case.axis, 20.0, 10.0);
+        let zero_size = case.axis.compose_size(0.0, 30.0);
+        let normal_size = case.axis.compose_size(20.0, 10.0);
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 200.0), |rec| {
             outer(rec, |rec| {
@@ -193,13 +193,13 @@ fn all_fill_lines_preserve_measured_cross_floors_on_both_axes() {
 
             let wrap = rig.rect("all-fill-wrap");
             assert_eq!(
-                axis::main(axis, wrap.size),
+                axis.main(wrap.size),
                 125.0,
                 "{axis:?} {} wrap main",
                 case.label
             );
             assert_eq!(
-                axis::cross(axis, wrap.size),
+                axis.cross(wrap.size),
                 case.expected_wrap_cross,
                 "{axis:?} {} wrap cross",
                 case.label
@@ -207,25 +207,25 @@ fn all_fill_lines_preserve_measured_cross_floors_on_both_axes() {
             for (idx, id) in IDS.iter().enumerate().take(case.floors.len()) {
                 let rect = rig.rect(id);
                 assert_eq!(
-                    axis::main_v(axis, rect.min),
+                    axis.main_v(rect.min),
                     [0.0, 65.0, 0.0][idx],
                     "{axis:?} {} child {idx} main position",
                     case.label
                 );
                 assert_eq!(
-                    axis::cross_v(axis, rect.min),
+                    axis.cross_v(rect.min),
                     case.expected_cross_poss[idx],
                     "{axis:?} {} child {idx} cross position",
                     case.label
                 );
                 assert_eq!(
-                    axis::main(axis, rect.size),
+                    axis.main(rect.size),
                     60.0,
                     "{axis:?} {} child {idx} main size",
                     case.label
                 );
                 assert_eq!(
-                    axis::cross(axis, rect.size),
+                    axis.cross(rect.size),
                     case.expected_cross_sizes[idx],
                     "{axis:?} {} child {idx} cross size",
                     case.label
@@ -257,30 +257,30 @@ fn fill_floor_can_establish_a_mixed_line_cross_extent() {
                             main: 50.0,
                         }
                         .floored(rec, 40.0);
-                        cell(rec, "mixed-fixed", axis::compose_size(axis, 50.0, 20.0));
-                        cell(rec, "mixed-next", axis::compose_size(axis, 50.0, 10.0));
+                        cell(rec, "mixed-fixed", axis.compose_size(50.0, 20.0));
+                        cell(rec, "mixed-next", axis.compose_size(50.0, 10.0));
                     },
                 );
             });
         });
 
         assert_eq!(
-            axis::cross(axis, rig.rect("mixed-fill-wrap").size),
+            axis.cross(rig.rect("mixed-fill-wrap").size),
             57.0,
             "{axis:?} wrap cross"
         );
         assert_eq!(
-            axis::cross(axis, rig.rect("mixed-fill").size),
+            axis.cross(rig.rect("mixed-fill").size),
             40.0,
             "{axis:?} fill cross"
         );
         assert_eq!(
-            axis::cross(axis, rig.rect("mixed-fixed").size),
+            axis.cross(rig.rect("mixed-fixed").size),
             20.0,
             "{axis:?} fixed cross"
         );
         assert_eq!(
-            axis::cross_v(axis, rig.rect("mixed-next").min),
+            axis.cross_v(rig.rect("mixed-next").min),
             47.0,
             "{axis:?} second line origin"
         );
@@ -317,27 +317,23 @@ fn all_fill_line_cross_floors_respect_explicit_min_and_max() {
         });
 
         assert_eq!(
-            axis::cross(axis, rig.rect("bounded-fill-wrap").size),
+            axis.cross(rig.rect("bounded-fill-wrap").size),
             55.0,
             "{axis:?} wrap cross"
         );
         assert_eq!(
-            axis::cross(axis, rig.rect("min-fill").size),
+            axis.cross(rig.rect("min-fill").size),
             35.0,
             "{axis:?} min fill"
         );
         assert_eq!(
-            axis::cross(axis, rig.rect("max-fill").size),
+            axis.cross(rig.rect("max-fill").size),
             35.0,
             "{axis:?} max fill"
         );
         let next = rig.rect("next-fill");
-        assert_eq!(
-            axis::cross_v(axis, next.min),
-            40.0,
-            "{axis:?} second line origin"
-        );
-        assert_eq!(axis::cross(axis, next.size), 15.0, "{axis:?} next fill");
+        assert_eq!(axis.cross_v(next.min), 40.0, "{axis:?} second line origin");
+        assert_eq!(axis.cross(next.size), 15.0, "{axis:?} next fill");
     }
 }
 
@@ -362,7 +358,7 @@ impl FillCrossCell {
     fn floored(self, rec: &mut NodeRecorder<'_>, min_cross: f32) {
         let floored = self
             .widget()
-            .min_size(axis::compose_size(self.axis, 0.0, min_cross));
+            .min_size(self.axis.compose_size(0.0, min_cross));
         rec.leaf(self.id, floored);
     }
 
@@ -375,7 +371,7 @@ impl FillCrossCell {
                 Sizing::fixed(self.main),
                 Sizing::FILL,
             ))
-            .max_size(axis::compose_size(axis, f32::INFINITY, max_cross));
+            .max_size(axis.compose_size(f32::INFINITY, max_cross));
         rec.node(id, capped, Layers, |rec| {
             let content =
                 axis::compose_sizing(axis, Sizing::fixed(0.0), Sizing::fixed(content_cross));

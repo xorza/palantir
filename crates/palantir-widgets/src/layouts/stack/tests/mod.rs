@@ -246,12 +246,9 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
         let axis = case.axis;
         let mut rig = LayoutRig::new();
         rig.run(case.viewport, |rec| {
-            let stack = Widget::new().size(axis::compose_size(axis, 200.0, 40.0));
+            let stack = Widget::new().size(axis.compose_size(200.0, 40.0));
             rec.node("root", stack, Stack::along(axis).gap(5.0), |rec| {
-                rec.leaf(
-                    "fixed",
-                    Widget::new().size(axis::compose_size(axis, 20.0, 10.0)),
-                );
+                rec.leaf("fixed", Widget::new().size(axis.compose_size(20.0, 10.0)));
                 let hug_size = axis::compose_sizing(axis, Sizing::HUG, Sizing::fixed(10.0));
                 rec.node(
                     "hug",
@@ -260,7 +257,7 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
                     |rec| {
                         rec.leaf(
                             "hug-content",
-                            Widget::new().size(axis::compose_size(axis, 30.0, 10.0)),
+                            Widget::new().size(axis.compose_size(30.0, 10.0)),
                         );
                     },
                 );
@@ -276,8 +273,8 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
         });
 
         let rect = |main_start, main_len, cross_len| Rect {
-            min: axis::compose_point(axis, main_start, 0.0),
-            size: axis::compose_size(axis, main_len, cross_len),
+            min: axis.compose_point(main_start, 0.0),
+            size: axis.compose_size(main_len, cross_len),
         };
         let expected = [
             rect(0.0, 20.0, 10.0),
@@ -430,17 +427,14 @@ fn an_overfull_stack_starts_at_its_edge() {
         ] {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(400.0, 400.0), |rec| {
-                let stack = Widget::new().size(axis::compose_size(axis, 100.0, 50.0));
+                let stack = Widget::new().size(axis.compose_size(100.0, 50.0));
                 rec.node("stack", stack, Stack::along(axis).justify(justify), |rec| {
                     for (id, extent) in [("a", 80.0), ("b", 60.0)] {
-                        rec.leaf(
-                            id,
-                            Widget::new().size(axis::compose_size(axis, extent, 20.0)),
-                        );
+                        rec.leaf(id, Widget::new().size(axis.compose_size(extent, 20.0)));
                     }
                 });
             });
-            let starts = ["a", "b"].map(|id| axis::main_v(axis, rig.rect(id).min));
+            let starts = ["a", "b"].map(|id| axis.main_v(rig.rect(id).min));
             assert_eq!(starts, [0.0, 80.0], "{axis:?} {justify:?}");
         }
     }

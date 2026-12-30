@@ -4,7 +4,6 @@ use std::convert::Infallible;
 
 use glam::Vec2;
 
-use crate::axis;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::scroll::PanZoom;
 use crate::widgets::scroll::scroll_state;
@@ -124,10 +123,9 @@ impl ScrollMoves {
                 continue;
             }
             let travel = Travel::of(press, keys);
-            let view = axis::main(axis, bounds.viewport);
-            let reach = (axis::main(axis, bounds.content) + axis::main(axis, margins))
-                * geometry.bars.zoom
-                + view;
+            let view = axis.main(bounds.viewport);
+            let reach =
+                (axis.main(bounds.content) + axis.main(margins)) * geometry.bars.zoom + view;
             let along = match travel.end {
                 Some(AxisEnd::Start) => -reach,
                 Some(AxisEnd::End) => reach,
@@ -136,7 +134,7 @@ impl ScrollMoves {
                         + travel.pages as f32 * scroll_state::page_step(view)
                 }
             };
-            pan += axis::compose_point(axis, along, 0.0);
+            pan += axis.compose_point(along, 0.0);
         }
         let asked = PanZoom {
             pan,
@@ -159,7 +157,7 @@ impl ScrollMoves {
     fn click_track(&self, state: &mut ScrollState, window: &Window, axis: Axis, at: Vec2) {
         let geometry = self.viewport.frame.measure(window, self.viewport.id, state);
         if let Some(thumb) = geometry.thumb(axis, state) {
-            state.apply_track_page(axis, thumb, axis::main_v(axis, at));
+            state.apply_track_page(axis, thumb, axis.main_v(at));
         }
     }
 

@@ -1,6 +1,5 @@
 //! How a track resolves: fixed, fill weights, hug, and the floors under each.
 
-use crate::axis;
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges, TrackShares};
@@ -768,7 +767,7 @@ fn a_capped_track_counts_no_more_than_its_max() {
                 Widget::new(),
                 GridLayout::new().tracks(rows, cols),
                 |rec| {
-                    let long = axis::compose_size(axis, 300.0, 10.0);
+                    let long = axis.compose_size(300.0, 10.0);
                     for (id, cell) in [("own", own), ("span", span)] {
                         rec.with_child_data(cell, |rec| {
                             rec.leaf(id, Widget::new().size(long));
@@ -780,7 +779,7 @@ fn a_capped_track_counts_no_more_than_its_max() {
                 },
             );
         });
-        assert_eq!(axis::main_v(axis, rig.rect("last").min), 300.0, "{axis:?}");
+        assert_eq!(axis.main_v(rig.rect("last").min), 300.0, "{axis:?}");
     }
 }
 

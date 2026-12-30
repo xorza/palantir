@@ -1,52 +1,11 @@
-//! What a widget laid out along either [`Axis`] reads and builds by it.
+//! What the widgets build along either [`Axis`] beside its own methods.
 
-use glam::Vec2;
-use palantir_core::{Axis, Rect, Size, SizeSpec, Sizing, Spacing};
-
-pub const fn main(axis: Axis, size: Size) -> f32 {
-    match axis {
-        Axis::X => size.w,
-        Axis::Y => size.h,
-    }
-}
+use palantir_core::{Axis, Rect, Spacing};
 
 pub const fn other(axis: Axis) -> Axis {
     match axis {
         Axis::X => Axis::Y,
         Axis::Y => Axis::X,
-    }
-}
-
-pub const fn cross(axis: Axis, size: Size) -> f32 {
-    match axis {
-        Axis::X => size.h,
-        Axis::Y => size.w,
-    }
-}
-
-pub const fn main_v(axis: Axis, v: Vec2) -> f32 {
-    match axis {
-        Axis::X => v.x,
-        Axis::Y => v.y,
-    }
-}
-
-pub const fn main_sizing(axis: Axis, size: SizeSpec) -> Sizing {
-    match axis {
-        Axis::X => size.w(),
-        Axis::Y => size.h(),
-    }
-}
-
-/// The spacing on both sides along `axis`.
-pub fn spacing(axis: Axis, spacing: Spacing) -> f32 {
-    main(axis, spacing.sums())
-}
-
-pub const fn compose_size(axis: Axis, main: f32, cross: f32) -> Size {
-    match axis {
-        Axis::X => Size::new(main, cross),
-        Axis::Y => Size::new(cross, main),
     }
 }
 
@@ -70,13 +29,6 @@ pub(crate) const fn compose_rect(axis: Axis, main: AxisExtent, cross: AxisExtent
     }
 }
 
-pub const fn compose_point(axis: Axis, main: f32, cross: f32) -> Vec2 {
-    match axis {
-        Axis::X => Vec2::new(main, cross),
-        Axis::Y => Vec2::new(cross, main),
-    }
-}
-
 /// `main` on the two sides across `axis`, `cross` on the two along it.
 pub(crate) fn compose_spacing(axis: Axis, main: f32, cross: f32) -> Spacing {
     match axis {
@@ -96,15 +48,7 @@ pub(crate) const fn rows_cols<T: Copy>(axis: Axis, main: T, cross: T) -> [T; 2] 
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use glam::Vec2;
     use palantir_core::{Axis, SizeSpec, Sizing};
-
-    pub const fn cross_v(axis: Axis, v: Vec2) -> f32 {
-        match axis {
-            Axis::X => v.y,
-            Axis::Y => v.x,
-        }
-    }
 
     pub const fn compose_sizing(axis: Axis, main: Sizing, cross: Sizing) -> SizeSpec {
         match axis {
