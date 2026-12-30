@@ -10,32 +10,16 @@ down together.** The measure cache writes its snapshot, and the scratch reads it
 borrows the whole engine, and wraps its other two inputs in a struct. The grid carries an axis
 beside the axis's own tracks. A new side table of the tree is told in eleven places.
 
-Four bugs come from the same places, each shown by a test that fails today. They are fixed first.
-Then each fact gets one owner. Twelve types that only carried values go and five come, and the
-longest parameter list in layout goes from seven to three. The public API changes in one place: a
-widget takes its tracks or its layout in the call that records it.
+Each fact gets one owner. Twelve types that only carried values go and five come, and the longest
+parameter list in layout goes from seven to three. The public API changes in one place: a widget
+takes its tracks or its layout in the call that records it.
 
-### Four bugs
+### A widget takes its tracks in one call and is recorded in another
 
-- **A pane's content floor jumps after a popup moves**, from 40 px to 240 in the test, so a
-  splitter will not shrink the pane until something else changes. On a run where only an overlay
-  moved, a restored subtree leaves out its content sizes, and `PlaneLayout::finish` takes the
-  pane's size for its floor.
-- **A panel put nowhere, then placed again at width 0, has lost its text**, which panics in debug.
-  By the code, a release build paints another run or panics. `capture_container_text` stores an
-  empty list of runs for it, which reads as "these are its runs".
-- **A grid lays out by another grid's tracks** when it records in a layer opened after its
-  `grid_tracks`, or a frame later. The widget holds a bare index into the tables of one plane in
-  one pass.
-- **A panel that stops drawing text keeps its shaped buffers** until the widget leaves. Only a
-  panel that has text is asked to drop the rows it no longer uses.
-
-The first is a mode that should not exist: `cache_rebuild` decides whether a restore is complete.
-A restore copies everything or it is no restore, so the flag goes.
-
-The third is a gap in the public API. One call stores the tracks in the current layer's tree,
-another records the widget, and whatever stands between them can change the layer or the frame. One
-call leaves no between:
+**A grid lays out by another grid's tracks** when it records in a layer opened after its
+`grid_tracks`, or a frame later. The widget holds a bare index into the tables of one plane in one
+pass, and whatever stands between the two calls can change the layer or the frame. One call leaves
+no between:
 
 ```rust
 // before
@@ -598,22 +582,6 @@ layout_scratch → {panel_scratch, measure_cols, kept_pool}
 
 Bench cases are of `atomic/layout`, `integration/measure_cache` and `atomic/record`.
 
-### 1. Three bugs
-
-`layout/{engine,layout_scratch,pass}.rs`, `layout/cache/mod.rs`, palantir-tests
-`internals/oracle.rs`, `ui/tests/`.
-
-- [ ] `restore_after_cache_hit` (`layout_scratch.rs`) and `replay_arranged` (`pass.rs`) copy every
-  column on every run. `cache_rebuild` becomes a local of `run`. Test: a pane over a wrap stack of
-  40 px blocks keeps its `content_floor` of 40 as a size-capped popup moves.
-- [ ] `assert_layout_matches_cold` compares `content_floors` too, for each node whose width a cold
-  run asks for.
-- [ ] `capture_container_text` skips a node in `nowhere`. Test: a text in the empty stack of
-  `a_page_put_nowhere_is_gone_with_all_in_it`.
-- [ ] `LayoutPass::measure` trims the text rows of a missed panel whose `container_text` bit is
-  unset. Test:
-  `a_widget_recording_fewer_runs_loses_the_rows_above_its_count` with a panel going from 1 run to 0.
-
 ### 2. The one call
 
 `widget_core/widget/`, `scene/node/`, palantir-widgets, both showcases, palantir-tests. A public
@@ -736,10 +704,11 @@ and batch 10 keeps the walks of `text_shape_input.rs`.
   `container_spans` go. `NodeRuns` then serves the kept words alone and loses its type parameter.
 - [ ] `shape_container_text` loops over `Tree::text_runs` and shapes the run of a panel in
   `container_text`, outside `nowhere`, whose row is `None` or has another width bit for bit. The
-  loop never walks a panel's children. Tests: the one of the second bug still holds, and a panel
-  shown after its parent was hidden shapes its text.
-- [ ] A missed node trims its text rows to `own_runs`, leaf and panel alike, in place of the bit
-  batch 1 reads. A hidden panel then keeps its buffers.
+  loop never walks a panel's children. Tests:
+  `a_page_put_nowhere_is_gone_with_all_in_it` still holds, and a panel shown after its parent was
+  hidden shapes its text.
+- [ ] A missed node trims its text rows to `own_runs`, leaf and panel alike, in place of
+  asking `container_text`. A hidden panel then keeps its buffers.
 
 ### 10. The text run
 

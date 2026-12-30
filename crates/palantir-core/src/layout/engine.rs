@@ -101,13 +101,13 @@ impl LayoutEngine {
             self.cache.forget_all();
         }
         let last_run = self.compare_last_run(forest, surface);
-        self.scratch.cache_rebuild =
+        let cache_rebuild =
             last_run == LastRun::Differs || !self.cache.holds_nodes(forest.total_nodes());
-        if !self.scratch.cache_rebuild && last_run == LastRun::Same {
+        if !cache_rebuild && last_run == LastRun::Same {
             self.scratch.counters.kept_last_run();
             return;
         }
-        if self.scratch.cache_rebuild {
+        if cache_rebuild {
             self.cache.begin_frame();
         }
         self.last_roots.clear();
@@ -148,7 +148,7 @@ impl LayoutEngine {
                     slot: arranged,
                 });
             }
-            if self.scratch.cache_rebuild {
+            if cache_rebuild {
                 self.cache.capture_tree(
                     tree,
                     CaptureTreeInput {
@@ -174,12 +174,12 @@ impl LayoutEngine {
                 let runs = TextShapeInput::on_container(tree, &interned_text, node);
                 pass.shape_text_runs(node, available_w, runs);
             }
-            if self.scratch.cache_rebuild {
+            if cache_rebuild {
                 self.cache.capture_container_text(tree, plane_out);
             }
             out[plane].finish(&self.scratch.measure);
         }
-        if self.scratch.cache_rebuild {
+        if cache_rebuild {
             self.cache.end_frame();
         }
     }

@@ -121,8 +121,8 @@ impl Layout for Pager {
 }
 
 /// Of two pages under a header the one shown alone has a size, paints and takes the focus, though
-/// the other holds a title of its own, a text, which paints past a box of no size, a turning line
-/// and a 40 x 20 block in a box of none. That holds as the header moves both, and the block has its
+/// the other holds a title of its own, a text, which paints past a box of no size, a turning line,
+/// and a caption and a 40 x 20 block in a box of none. That holds as the header moves both, and the block has its
 /// size again once its page comes back, of which the box alone would not tell. The width of the
 /// window alone turns the page, and page 2 is none.
 #[test]
@@ -151,6 +151,9 @@ fn a_page_put_nowhere_is_gone_with_all_in_it() {
                         button.focusable(true).show(ui);
                         let empty = Panel::zstack().id(id(page, "empty")).size(0.0);
                         empty.show(ui, |ui| {
+                            let caption = Shape::text("caption", GlyphFont::new(16.0));
+                            ui.add_shape(caption, RgbaF32::WHITE)
+                                .expect("a caption paints");
                             let block = Block::new().id(id(page, "block")).size((40.0, 20.0));
                             block.chrome(fill(RgbaF32::WHITE)).show(ui);
                         });
@@ -189,9 +192,15 @@ fn a_page_put_nowhere_is_gone_with_all_in_it() {
                 let painted = h.frames().damage().prev().contains_key(&id(page, part));
                 assert_eq!(painted, is_shown, "{label}: {part} of {page}");
             }
-            let node = h.node_for_widget_id(id(page, "page"));
-            let titles = h.ui().plane_layout(Layer::Main).text_spans[node.idx()].len;
-            assert_eq!(titles, u32::from(is_shown), "{label}: title of {page}");
+            for part in ["page", "empty"] {
+                let node = h.node_for_widget_id(id(page, part));
+                let runs = h.ui().plane_layout(Layer::Main).text_spans[node.idx()].len;
+                assert_eq!(
+                    runs,
+                    u32::from(is_shown),
+                    "{label}: own text of {part} of {page}"
+                );
+            }
             let focused = h.ui().focused() == Some(id(page, "button"));
             assert!(
                 !focused || is_shown || frame == 0,

@@ -2,11 +2,12 @@
 
 use glam::{UVec2, Vec2};
 
+use crate::internals::oracle::Oracle;
 use palantir_core::internals::Ui;
 use palantir_core::suite_internals::{layer, panic_probe};
 use palantir_core::{Anchor, Configure, Layer, OverlayClose, Recording, Rect, SizeSpec, WidgetId};
 use palantir_host::Harness;
-use palantir_widgets::{Panel, Popup};
+use palantir_widgets::{Block, Panel, Popup};
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 const BODY_W: f32 = 120.0;
@@ -274,5 +275,41 @@ fn main_is_refused_as_an_overlay_layer() {
             ui.layer(layer).at(Vec2::new(10.0, 10.0)).show(body);
         });
         assert_eq!(h.ui().tree(layer).roots.len(), 1, "{layer:?}");
+    }
+}
+
+/// A run where only an overlay moves restores the measure of the rest, content floors included: a
+/// pane over a wrap stack of 40 px blocks can shrink to one block, wherever the popup is. Its size
+/// is capped, so its offer is the same at each place.
+#[test]
+fn a_moved_overlay_keeps_the_content_floors_of_the_rest() {
+    let pane = WidgetId::from_hash("pane");
+    let mut h = Harness::mono(SURFACE);
+    let mut oracle = Oracle::default();
+    for x in [10.0, 10.0, 40.0, 40.0, 70.0] {
+        let report = h.frame_recorded(|ui: &mut Ui| {
+            Panel::vstack()
+                .auto_id()
+                .size(SizeSpec::FILL)
+                .show(ui, |ui| {
+                    Panel::zstack()
+                        .id(pane)
+                        .size(SizeSpec::FILL)
+                        .show(ui, |ui| {
+                            Panel::wrap_hstack().auto_id().show(ui, |ui| {
+                                for idx in 0..6 {
+                                    Block::new().id_salt(idx).size((40.0, 20.0)).show(ui);
+                                }
+                            });
+                        });
+                });
+            ui.layer(Layer::Popup)
+                .at(Vec2::new(x, 10.0))
+                .max_size((150.0, 120.0))
+                .show(body);
+        });
+        oracle.check_frame(&h, &report, &format!("popup at {x}"));
+        let floor = h.ui().content_floor(pane).expect("the pane is laid out");
+        assert_eq!(floor.w, 40.0, "popup at {x}");
     }
 }

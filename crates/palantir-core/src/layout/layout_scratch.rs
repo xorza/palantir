@@ -36,7 +36,7 @@ pub(super) struct RestoreTarget<'a> {
 ///
 /// 2. **Retained measure → arrange/record** — `measure.desired`, `measure.floor`, `PlaneLayout::scroll_content` and `placing.kept`. The cache round-trips them through [`CachedSubtree`], so a hit must call [`Self::restore_after_cache_hit`] to splat them back.
 ///
-/// 3. **Node-indexed measure memos** — `measure.intrinsics`, `measure.available`, `measure.stable_from`. Nothing truncates them, and [`MeasureCache::capture_tree`](crate::layout::cache::MeasureCache::capture_tree) reads them after arrange, so a hit subtree must splat them back or its snapshot is silently uncacheable.
+/// 3. **Node-indexed measure memos** — `measure.intrinsics`, `measure.available`, `measure.stable_from`. Nothing truncates them, and [`MeasureCache::capture_tree`](crate::layout::cache::MeasureCache::capture_tree) and [`PlaneLayout::finish`] read them after arrange, so a hit subtree must splat them back on every run, captured or not.
 ///
 /// **A new measure column** goes on [`MeasureCols`], which the scratch, the arena and a hit share, and takes a restore branch in [`Self::restore_after_cache_hit`]; exhaustive destructuring enforces both.
 ///
@@ -53,8 +53,6 @@ pub struct LayoutScratch {
     pub(super) placing: PlacingScratch,
     /// Snapshot arena row of each node whose subtree measure was restored from the cache this frame. `None` makes arrange run the drivers.
     pub(super) arrange_src: Vec<Option<NonMaxU32>>,
-    /// Whether this frame rebuilds the measure snapshot rather than reusing the previous one. Decided at the top of [`LayoutEngine::run`](crate::layout::engine::LayoutEngine::run).
-    pub(super) cache_rebuild: bool,
 }
 
 impl LayoutScratch {
@@ -63,8 +61,6 @@ impl LayoutScratch {
         let n = tree.records.len();
         let Self {
             counters: _,
-            // Decided by `LayoutEngine::run` before the plane loop; resetting here would wipe it.
-            cache_rebuild: _,
             measure,
             arrange_src,
             local,
@@ -124,15 +120,12 @@ impl LayoutScratch {
         self.placing.kept.restore(subtree.clone(), kept);
         // Arrange reads the floor beside `desired`, so restore it on every hit.
         self.measure.floor[subtree.clone()].copy_from_slice(&floor[rows.clone()]);
-        if self.cache_rebuild {
-            for (dst, src) in self.measure.intrinsics[subtree.clone()]
-                .iter_mut()
-                .zip(&intrinsics[rows.clone()])
-            {
-                dst.fill_from(src);
-            }
+        for (dst, src) in self.measure.intrinsics[subtree.clone()]
+            .iter_mut()
+            .zip(&intrinsics[rows.clone()])
+        {
+            dst.fill_from(src);
         }
-        // `PlaneLayout::finish` reads the class of every node, whether this run is captured or not.
         self.measure.available[subtree.clone()].copy_from_slice(&available[rows.clone()]);
         self.measure.stable_from[subtree].copy_from_slice(&stable_from[rows]);
     }
@@ -152,7 +145,6 @@ pub(crate) mod suite_internals {
                 replay_origins,
                 placing,
                 arrange_src,
-                cache_rebuild: _,
             } = self;
             measure.scratch_bytes()
                 + heap::vec_bytes(local)

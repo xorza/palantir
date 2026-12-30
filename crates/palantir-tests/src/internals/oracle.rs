@@ -231,9 +231,9 @@ fn shows(rect: Rect, within: Rect) -> bool {
 }
 
 /// Lay `h`'s forest out again with a cold engine, no measure cache and no last run, and assert
-/// every plane's result equals the last frame's: each node's arranged rect and scroll content, and
-/// each shaped run's extent and buffer key, as a stale measure can arrange at the right rect while
-/// it paints the text it was shaped to. `label` names the failure.
+/// every plane's result equals the last frame's: each node's arranged rect, scroll content and
+/// content floor, and each shaped run's extent and buffer key, as a stale measure can arrange at
+/// the right rect while it paints the text it was shaped to. `label` names the failure.
 pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
     let mut engine = LayoutEngine::new(h.ui().shaper().clone());
     let mut cold = FrameLayout::default();
@@ -251,6 +251,12 @@ pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str
                 warm.scroll_content[node],
                 cold.scroll_content[node],
                 "scroll content of {}",
+                at(),
+            );
+            assert_eq!(
+                warm.content_floors()[node],
+                cold.content_floors()[node],
+                "content floor of {}",
                 at(),
             );
             let runs = |layout: &PlaneLayout| {

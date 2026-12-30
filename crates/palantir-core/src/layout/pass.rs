@@ -232,10 +232,15 @@ impl LayoutPass<'_> {
             return NodeMeasure::ZERO;
         }
 
-        if !layout.meta.is_leaf()
-            && let Some(measured) = self.restore(node, available)
-        {
-            return measured;
+        if !layout.meta.is_leaf() {
+            if let Some(measured) = self.restore(node, available) {
+                return measured;
+            }
+            // `shape_text_runs` trims the rows of a panel that has text, and never sees this one.
+            if !tree.container_text.contains(node.idx()) {
+                let widget_id = tree.records.widget_id()[node.idx()];
+                self.engine.text.trim_rows(widget_id, 0);
+            }
         }
 
         let intrinsic_min = self.intrinsic_min(node, layout.size);
@@ -354,10 +359,8 @@ impl LayoutPass<'_> {
             locals,
             nowhere,
         } = engine.cache.arranged(base.idx(), end - start);
-        // For the next capture alone; the root's own origin is this frame's.
-        if engine.scratch.cache_rebuild {
-            engine.scratch.local[start + 1..end].copy_from_slice(&locals[1..]);
-        }
+        // The root's own origin is this frame's.
+        engine.scratch.local[start + 1..end].copy_from_slice(&locals[1..]);
         self.out.nowhere.extend_moved(nowhere, base.idx(), start);
         let dst = &mut self.out.rect[start..end];
         if rendered.min == rects[0].min {

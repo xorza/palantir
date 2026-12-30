@@ -94,7 +94,7 @@ impl PlaneLayout {
         self.content_floors
             .extend(
                 iter::zip(&measure.intrinsics, &measure.floor).map(|(intrinsics, floor)| {
-                    // A width no grid asked for is not worked out.
+                    // Not asked for at a fixed width, which is the floor then.
                     let min_content = intrinsics.get(Axis::X, LenReq::MinContent);
                     let w = if min_content.is_nan() {
                         floor.w
@@ -117,6 +117,18 @@ impl PlaneLayout {
             h.write_u64(column.finish());
         }
         self.output_hash = ContentHash::finish(&h);
+    }
+}
+
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::layout::plane_layout::PlaneLayout;
+    use crate::primitives::geometry::size::Size;
+
+    impl PlaneLayout {
+        pub fn content_floors(&self) -> &[Size] {
+            &self.content_floors
+        }
     }
 }
 

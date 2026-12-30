@@ -260,10 +260,14 @@ impl MeasureCache {
     }
 
     /// Append the container runs `layout` holds for `tree`, the tree [`Self::capture_tree`]
-    /// captured last, once the container pass has shaped them.
+    /// captured last, once the container pass has shaped them. One put nowhere shaped none, so it
+    /// keeps its `None`: no runs, and not the runs of a container that has none.
     pub(super) fn capture_container_text(&mut self, tree: &Tree, layout: &PlaneLayout) {
         let node_base = self.cur.nodes.measure.len() - tree.records.len();
         for idx in tree.container_text.ones() {
+            if layout.nowhere.holds(idx) {
+                continue;
+            }
             let span = layout.text_spans[idx];
             let start = self.cur.text_shapes.len() as u32;
             self.cur

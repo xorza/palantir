@@ -175,6 +175,26 @@ fn a_widget_recording_fewer_runs_loses_the_rows_above_its_count() {
     );
     assert!(!h.frames().layout().has_text_entry(widget_id, 1));
     assert!(!h.frames().layout().has_text_entry(widget_id, 2));
+
+    // A panel shapes its runs after arrange, where one that has none is not visited.
+    let mut h = Harness::mono(UVec2::new(400, 200));
+    for (frame, runs) in [2, 1, 0, 1, 0].into_iter().enumerate() {
+        h.frame(|ui| {
+            Panel::zstack().id(widget_id).size(100.0).show(ui, |ui| {
+                Text::new("a child's own").auto_id().show(ui);
+                for i in 0..runs {
+                    let run = Shape::text(format!("run {i}"), GlyphFont::new(14.0));
+                    ui.add_shape(run, RgbaF32::WHITE);
+                }
+            });
+        });
+        let held = [0, 1].map(|at| h.frames().layout().has_text_entry(widget_id, at));
+        assert_eq!(
+            held,
+            [runs > 0, runs > 1],
+            "frame {frame}: a panel of {runs} runs"
+        );
+    }
 }
 
 #[test]
