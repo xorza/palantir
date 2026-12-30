@@ -1,11 +1,11 @@
 //! A cell covering several tracks, and the internal gaps it measures against.
 
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
 use crate::scene::plane::Plane;

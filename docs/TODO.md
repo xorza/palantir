@@ -9,9 +9,8 @@
 
 - request wgpu features and limits
 - register a mesh once
-- custom panels: the measure half, a size from the children's; `Widget::placed` has the other
-  ([proposal](proposals/custom-panels.md))
 - built-in colors
+- custom widget event API
 
 ## Rendering
 
@@ -25,7 +24,7 @@
 - reorderable list: drag handle, Alt+arrows
 - hover card at a point
 - scroll by a finger's drag
-- rich text edit ([proposal](proposals/rich-text-editor.md))
+- rich text edit ([facts](research/2026-11-14-text-editors.md))
 - Markdown viewer, and with it a PNG decoded on a worker: the size from its header at once, the
   texels through `stream_image`
 

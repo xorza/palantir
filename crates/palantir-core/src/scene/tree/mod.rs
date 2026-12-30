@@ -26,17 +26,18 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
+use crate::panels::layout::Layout;
+use crate::panels::measured_children::ChildSettings;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
+use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
-use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::layer::Layer;
-use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::node::node_cols::NodeCols;
 use crate::scene::node::panel_extras::PanelExtras;
@@ -62,7 +63,6 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::shapes::Shapes;
-use bytemuck::Pod;
 
 /// A single plane's arena. Planes share no storage, so `Recorder::layer` records straight into its
 /// destination tree. `records` is in pre-order paint order; reverse iteration is topmost-first.
@@ -187,7 +187,7 @@ impl Tree {
             grid_defs,
             placing_defs: &mut placings.defs,
         });
-        placings.clear_props();
+        placings.clear_layouts();
         *focus_ring = LoweredRing::NONE;
         shape_records.clear();
         paint_animations.clear();
@@ -295,13 +295,12 @@ impl Tree {
         }
     }
 
-    pub(crate) fn push_placing<P: Pod>(
+    pub(crate) fn push_placing<L: Layout>(
         &mut self,
         viewport: Option<PlacingViewport>,
-        props: P,
-        place: Place<P>,
+        layout: L,
     ) -> PlacingId {
-        self.placings.push(viewport, props, place)
+        self.placings.push(viewport, layout)
     }
 
     pub(crate) fn push_grid_def(&mut self, rows: &[Track], cols: &[Track]) -> GridDefId {
@@ -509,7 +508,7 @@ impl Tree {
     /// arranged rect; `None` for a node that clips otherwise or not at all. The encoder cuts by
     /// them and the cascade hashes them, so what paints and what damage compares are one shape.
     ///
-    /// [`LayoutCore::inner_rect`]: crate::scene::node::layout_core::LayoutCore::inner_rect
+    /// [`LayoutCore::inner_rect`]: crate::primitives::layout::layout_core::LayoutCore::inner_rect
     #[inline]
     pub fn rounded_corners(&self, id: NodeId, rect: Rect) -> Option<Corners> {
         if self.records.attrs()[id.idx()].clip_mode() != ClipMode::Rounded {
@@ -528,6 +527,15 @@ impl Tree {
         self.records.extras()[id.idx()]
             .bounds
             .map_or(&BoundsExtras::DEFAULT, |s| &self.bounds_table[s.idx()])
+    }
+
+    /// What `id` was set to, as the layout of its parent reads it.
+    #[inline]
+    pub(crate) fn child_settings(&self, id: NodeId) -> ChildSettings<'_> {
+        ChildSettings {
+            core: &self.records.layout()[id.idx()],
+            bounds: self.bounds(id),
+        }
     }
 
     #[inline]

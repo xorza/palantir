@@ -2,11 +2,11 @@
 //! this and on [`GridAxis`]'s predicates rather than on each other.
 
 use crate::common::span::Span;
-use crate::layout::axis_share;
 use crate::layout::drivers::grid::grid_axis::GridAxis;
-use crate::layout::fill_item::{FillDemand, FillItem};
-use crate::layout::hug_item::HugItem;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
+use crate::panels::axis_share;
+use crate::panels::fill_item::{FillDemand, FillItem};
+use crate::panels::hug_item::HugItem;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
 use crate::primitives::layout::offer;
@@ -82,7 +82,7 @@ struct TrackSlot {
     /// `0.0` sentinel: a zero-extent slot resolves against a legitimate `0.0`.
     total: Option<f32>,
     /// The least finite `total` from which the last solve sizes its Fixed and Hug tracks the same
-    /// (see [`Measured::stable_from`](crate::layout::measured::Measured)). Fixed tracks read no
+    /// (see [`NodeMeasure::stable_from`](crate::layout::node_measure::NodeMeasure)). Fixed tracks read no
     /// total; Hug tracks only while they do not all fit at their preferred extent. Fill tracks
     /// read every total, which the caller answers for.
     stable_from: f32,

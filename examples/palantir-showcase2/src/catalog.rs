@@ -14,6 +14,7 @@ use crate::demos::control::overlays::Overlays;
 use crate::demos::control::tabs::Tabs;
 use crate::demos::control::text_field::TextFields;
 use crate::demos::control::values::Values;
+use crate::demos::extend::custom_panel::CustomPanel;
 use crate::demos::extend::custom_widget::CustomWidget;
 use crate::demos::extend::frames::Frames;
 use crate::demos::extend::testing::Testing;
@@ -74,6 +75,7 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
         Page::Windows => Windows::ENTRY,
         Page::Background => Background::ENTRY,
         Page::CustomWidget => CustomWidget::ENTRY,
+        Page::CustomPanel => CustomPanel::ENTRY,
         Page::Theme => Themes::ENTRY,
         Page::Frames => Frames::ENTRY,
         Page::Testing => Testing::ENTRY,
@@ -132,6 +134,7 @@ mod tests {
     use crate::demos::control::tabs::Tabs;
     use crate::demos::control::text_field::TextFields;
     use crate::demos::control::values::Values;
+    use crate::demos::extend::custom_panel::CustomPanel;
     use crate::demos::extend::custom_widget::CustomWidget;
     use crate::demos::extend::frames::Frames;
     use crate::demos::extend::testing::Testing;
@@ -251,6 +254,7 @@ mod tests {
             DemoCheck::of::<Windows>(),
             DemoCheck::of::<Background>(),
             DemoCheck::of::<CustomWidget>(),
+            DemoCheck::of::<CustomPanel>(),
             DemoCheck::of::<Themes>(),
             DemoCheck::of::<Frames>(),
             DemoCheck::of::<Testing>(),

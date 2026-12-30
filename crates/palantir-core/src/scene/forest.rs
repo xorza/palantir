@@ -2,10 +2,10 @@
 //! plane stack that recording needs.
 
 use crate::common::tracy;
+use crate::panels::layout::Layout;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode, PlacingId};
-use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::placement::Placement;
 use crate::primitives::layout::track::Track;
 use crate::scene::endpoint::Endpoint;
@@ -27,7 +27,6 @@ use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::record_store::Resolve;
 use crate::text::family_keys::FamilyKeys;
-use bytemuck::Pod;
 
 /// One arena per [`Plane`]; recording dispatches to `trees[cur_plane]`.
 #[derive(Debug, Default)]
@@ -75,11 +74,10 @@ impl Forest {
     /// [`Widget::place_by`](crate::widget_core::widget::Widget::place_by) into the current plane's
     /// tree, with its viewport resolved to the node recorded this pass.
     #[track_caller]
-    pub(crate) fn push_placing<P: Pod>(
+    pub(crate) fn push_placing<L: Layout>(
         &mut self,
         viewport: Option<WidgetId>,
-        props: P,
-        place: Place<P>,
+        layout: L,
     ) -> PlacingId {
         let plane = self.cur_plane();
         let viewport = viewport.map(|id| {
@@ -101,7 +99,7 @@ impl Forest {
             );
             PlacingViewport { id, node }
         });
-        self.trees[plane].push_placing(viewport, props, place)
+        self.trees[plane].push_placing(viewport, layout)
     }
 
     /// Resolves `recipe` against the open parent into the id this frame records under.

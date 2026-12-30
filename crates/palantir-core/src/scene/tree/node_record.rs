@@ -2,7 +2,7 @@
 
 use crate::common::span::Span;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::scene::node::layout_core::LayoutCore;
+use crate::primitives::layout::layout_core::LayoutCore;
 use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::tree::extras_idx::ExtrasIdx;
 use crate::scene::tree::node_id::NodeId;

@@ -664,7 +664,7 @@ fn every_page_draws_in_dark() {
 /// Each page's census: draws, pipelines, bind groups, scissors, viewport pushes, vertex buffers and
 /// index buffers.
 #[rustfmt::skip]
-const CENSUS: [(Page, [u32; 7]); 37] = [
+const CENSUS: [(Page, [u32; 7]); 38] = [
     //                   draws  pipes  groups  scissors  viewports  vertex  index
     (Page::Home,         [   18,    18,      3,        1,         3,     18,    15]),
     (Page::Settings,     [    3,     3,      2,        1,         1,      3,     2]),
@@ -699,6 +699,7 @@ const CENSUS: [(Page, [u32; 7]); 37] = [
     (Page::Windows,      [    6,     6,      2,        1,         1,      6,     1]),
     (Page::Background,   [   10,    10,      2,        5,         1,     10,     1]),
     (Page::CustomWidget, [    7,     7,      2,        1,         1,      7,     5]),
+    (Page::CustomPanel,  [    8,     8,      2,        3,         1,      8,     1]),
     (Page::Theme,        [   15,    15,      2,        3,         1,     15,     3]),
     (Page::Frames,       [   12,    12,      2,        3,         1,     12,     5]),
     (Page::Testing,      [   10,    10,      2,        5,         1,     10,     1]),

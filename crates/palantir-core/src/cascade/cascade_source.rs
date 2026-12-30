@@ -1,7 +1,7 @@
 //! The frame state one cascade run reads.
 
 use crate::display::Display;
-use crate::layout::Layout;
+use crate::layout::frame_layout::FrameLayout;
 use crate::scene::forest::Forest;
 
 /// What a cascade is built from: `CascadeKey::new`
@@ -9,7 +9,7 @@ use crate::scene::forest::Forest;
 #[derive(Clone, Copy, Debug)]
 pub struct CascadeSource<'a> {
     pub forest: &'a Forest,
-    pub layout: &'a Layout,
+    pub layout: &'a FrameLayout,
     pub display: Display,
     /// `ShaperParts::font_epoch`: a later font load can move ink extent without moving any rect or
     /// authoring.

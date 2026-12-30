@@ -1,0 +1,16 @@
+//! The cells and the outer row the wrap stack cases share.
+
+use crate::internals::layout_rig::NodeRecorder;
+use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::sizing::SizeSpec;
+use crate::widget_core::configure::Configure;
+use crate::widget_core::widget::Widget;
+
+pub(super) fn cell(rec: &mut NodeRecorder<'_>, id: &str, size: Size) {
+    rec.leaf(id, Widget::leaf().size(size));
+}
+
+/// A Fill hstack around `body`, as an app's root row.
+pub(super) fn outer(rec: &mut NodeRecorder<'_>, body: impl FnOnce(&mut NodeRecorder<'_>)) {
+    rec.node("outer", Widget::hstack().size(SizeSpec::FILL), body);
+}

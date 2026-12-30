@@ -16,3 +16,22 @@ pub enum Justify {
     /// Equal padding around each child: half at each edge, full between siblings.
     SpaceAround,
 }
+
+impl Justify {
+    /// Each at the place of its discriminant.
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Start,
+        Self::Center,
+        Self::End,
+        Self::SpaceBetween,
+        Self::SpaceAround,
+    ];
+}
+
+const _: () = {
+    let mut at = 0;
+    while at < Justify::ALL.len() {
+        assert!(Justify::ALL[at] as usize == at);
+        at += 1;
+    }
+};

@@ -3,14 +3,10 @@
 //! [`Widget`]: crate::widget_core::widget::Widget
 
 mod authored_gaps;
-pub(crate) mod bounds_extras;
-mod gaps;
 pub(crate) mod inherited;
-pub(crate) mod layout_core;
 pub(crate) mod node_cols;
 pub(crate) mod node_flags;
 pub(crate) mod node_mode;
-pub(crate) mod packed_layout_meta;
 pub(crate) mod panel_extras;
 
 use crate::primitives::geometry::size::Size;
@@ -18,16 +14,17 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
+use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::justify::Justify;
+use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::layout_mode::LayoutMode;
+use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
 use crate::scene::node::authored_gaps::AuthoredGaps;
-use crate::scene::node::bounds_extras::BoundsExtras;
-use crate::scene::node::layout_core::LayoutCore;
 use crate::scene::node::node_cols::NodeCols;
 use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::node::node_mode::NodeMode;
@@ -348,6 +345,18 @@ impl Node {
         }
     }
 
+    #[inline]
+    fn layout_core(&self) -> LayoutCore {
+        let size = self.size.unwrap_or_default();
+        let mode = self.mode.sized(size).resolved();
+        LayoutCore {
+            size,
+            padding: self.padding.unwrap_or(Spacing::ZERO),
+            margin: self.margin.unwrap_or(Spacing::ZERO),
+            meta: PackedLayoutMeta::new(mode, self.align, self.visibility),
+        }
+    }
+
     /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` fields to
     /// layout defaults. Takes `&self` so the opener chain moves no 100-byte `Node` per hop.
     #[inline(always)]
@@ -356,7 +365,7 @@ impl Node {
         attrs.set_clip(self.clip.unwrap_or(ClipMode::None));
         NodeCols {
             widget_id,
-            layout: LayoutCore::from_node(self),
+            layout: self.layout_core(),
             attrs,
             bounds: BoundsExtras {
                 pos: self.pos,

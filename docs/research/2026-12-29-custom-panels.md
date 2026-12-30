@@ -1,7 +1,7 @@
 # How toolkits let an app size a panel from its children (2026-12-29)
 
-Read from the sources at the commits named, for the proposal
-[`custom-panels.md`](../proposals/custom-panels.md).
+Read from the sources at the commits named, for the decisions in the module doc of `panels`, in
+`palantir-core`.
 
 | Toolkit | An app writes | It measures a child | Its minimum and natural size |
 | --- | --- | --- | --- |
@@ -68,3 +68,16 @@ room must; the canvas and the grid were left as they are.
 `measure_cache/{broad,deep}/resizing` do not run in B: they assert that the whole scene is restored.
 In A they take 82.0 and 19.0 µs, and with the cache emptied (`forced_miss`) 119 and 30.7 µs, the most
 that B could cost them.
+
+## What a content size of its own is worth
+
+Timed on 2026-12-30 on a recent Apple laptop, 1 s a case, the layout cache emptied, with the canvas,
+the layers and the stacks on `Layout`. In copy B no layout answers `content_size`, so each size
+asked for is a run of `measure`. The other half of the run was disturbed and is left out.
+
+| Case | With it | B |
+| --- | --- | --- |
+| `atomic/layout/cpu/forced_miss` | 41.0 µs | 51.0 µs (+24 %) |
+| `atomic/layout/cpu/canvas_forced_miss` | 71.0 µs | 100.4 µs (+41 %) |
+| `measure_cache/broad/forced_miss` | 150.9 µs | 195.4 µs (+29 %) |
+| `measure_cache/deep/forced_miss` | 46.3 µs | 51.8 µs (+12 %) |

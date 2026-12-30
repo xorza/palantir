@@ -3,8 +3,8 @@
 
 use crate::layout::tests::text_wrap::PARAGRAPH;
 use glam::UVec2;
-use palantir_core::internals::LenReq;
 use palantir_core::suite_internals::{GridTracks, LayoutRig, TextRun};
+use palantir_core::widget::LenReq;
 use palantir_core::widget::Widget;
 use palantir_core::{
     Axis, Configure, FontFamily, Size, SizeSpec, Sizing, TextWrap, Track, WidgetId,

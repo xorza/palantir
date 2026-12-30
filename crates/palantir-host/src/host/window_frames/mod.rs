@@ -678,7 +678,7 @@ impl<A: 'static> WindowFrames<A> {
 pub(crate) mod internals {
     use crate::host::window_frames::{WindowFrames, window_parts};
     use palantir_core::parts::{
-        Damage, DamageEngine, FrameAsks, Layout, LayoutEngine, RecordPass, RecordedFrame,
+        Damage, DamageEngine, FrameAsks, FrameLayout, LayoutEngine, RecordPass, RecordedFrame,
         RecorderParts, RenderPlan, UiParts,
     };
     use palantir_core::{App, ColorScheme, Rect, Theme, ThemeEffectError, Ui};
@@ -748,7 +748,7 @@ pub(crate) mod internals {
         }
 
         /// One layout run over the recorded forest into `out`, as a bench times it alone.
-        pub fn run_layout(&mut self, surface: Rect, out: &mut Layout) {
+        pub fn run_layout(&mut self, surface: Rect, out: &mut FrameLayout) {
             self.engines
                 .layout
                 .run(&RecorderParts::of(&self.ui).forest, surface, out);

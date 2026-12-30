@@ -7,7 +7,7 @@ use std::mem;
 
 use palantir_core::internals::{OwnedPaint, widget_id};
 use palantir_core::parts::{
-    Cascade, CascadeEngine, CascadeSource, Damage, Layout, LayoutEngine, PlaneBackdrop,
+    Cascade, CascadeEngine, CascadeSource, Damage, FrameLayout, LayoutEngine, PlaneBackdrop,
     PlaneLayout, RecordedFrame, ShapedText,
 };
 use palantir_core::{App, ContentHash, FrameReport, Rect};
@@ -236,7 +236,7 @@ fn shows(rect: Rect, within: Rect) -> bool {
 /// it paints the text it was shaped to. `label` names the failure.
 pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
     let mut engine = LayoutEngine::new(h.ui().shaper().clone());
-    let mut cold = Layout::default();
+    let mut cold = FrameLayout::default();
     engine.run(h.ui().forest(), h.ui().display().logical_rect(), &mut cold);
     for (plane, tree) in h.ui().forest().trees.iter_paint_order() {
         let (warm, cold) = (&h.ui().layout()[plane], &cold[plane]);

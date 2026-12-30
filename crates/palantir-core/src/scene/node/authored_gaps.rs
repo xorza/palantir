@@ -1,7 +1,7 @@
 //! A panel's two inter-child gaps while a builder still owns them.
 
+use crate::primitives::layout::gaps::Gaps;
 use crate::primitives::math::domain;
-use crate::scene::node::gaps::Gaps;
 use half::f16;
 use std::fmt;
 

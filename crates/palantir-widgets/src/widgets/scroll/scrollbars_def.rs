@@ -1,5 +1,4 @@
-//! What a scroll's bars are placed from, and the thumb arithmetic their layout and the pointer
-//! mapping share.
+//! The layout of a scroll's bars, and the thumb arithmetic it shares with the pointer mapping.
 
 use bytemuck::{Pod, Zeroable};
 use glam::Vec2;
@@ -7,7 +6,8 @@ use glam::Vec2;
 use crate::widgets::axis;
 use crate::widgets::domain;
 use crate::widgets::scroll::pan_axes::PanAxes;
-use palantir_core::{Axis, Size, Spacing};
+use palantir_core::widget::{Layout, PlacedChildren};
+use palantir_core::{Axis, Rect, Size, Spacing};
 
 /// What the bars of a scroll are placed from, beside the size of the scroll and the extent of its
 /// content, which layout knows after the record; [`Self::thumb`] maps drags and clicks too.
@@ -252,6 +252,32 @@ impl ScrollbarsDef {
             travel,
             max_offset,
         })
+    }
+}
+
+/// The bars where the content overflows its view, in the order `Bars::axes` records them: a thumb's
+/// extent is a share of the content, unknown while the scroll records. Each stands in the strip at
+/// the far edge that `BarMode::gutter` set aside.
+impl Layout for ScrollbarsDef {
+    type Work = ();
+
+    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+        let size = children.size;
+        let content = children.content.expect("the bars name their viewport");
+        for (axis, track) in [(Axis::Y, 0), (Axis::X, 2)] {
+            let Some(bar) = self.thumb(axis, size, content) else {
+                continue;
+            };
+            let cross = axis::cross(axis, size) - self.bar_thickness;
+            let along = |start: f32, length: f32| {
+                let min = axis::compose_point(axis, start, cross);
+                let size = axis::compose_point(axis, length, self.bar_thickness);
+                Rect::new(min.x, min.y, size.x, size.y)
+            };
+            children.place(track, along(bar.start, bar.length));
+            let thumb = along(bar.start + bar.thumb_offset, bar.thumb_size);
+            children.place(track + 1, thumb);
+        }
     }
 }
 

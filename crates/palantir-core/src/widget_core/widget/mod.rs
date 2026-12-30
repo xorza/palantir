@@ -4,11 +4,11 @@
 
 use std::panic::Location;
 
-use bytemuck::Pod;
 use glam::{BVec2, Vec2};
 
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_slot::AnimationSlot;
+use crate::panels::layout::Layout;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::geometry::corners::Corners;
@@ -26,7 +26,6 @@ use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::grid_cell::GridCell;
 use crate::primitives::layout::justify::Justify;
 use crate::primitives::layout::layout_mode::LayoutMode;
-use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::track::Track;
@@ -173,31 +172,38 @@ impl Widget {
         Self::new(NodeMode::Resolved(LayoutMode::Scroll(axes)))
     }
 
-    /// A widget whose children go where the fn of its [`Self::place_by`] puts them, once layout knows
-    /// its size: for what stands at a share of a size, as a scroll's thumb does. They add nothing to
-    /// its own size, so give it one.
+    /// A widget whose children go where the [`Layout`] of its [`Self::place_by`] puts them: a panel
+    /// of your own, or what stands at a share of a size, as a scroll's thumb does. It hugs what
+    /// [`Layout::measure`] answers, nothing unless the layout writes it, so give it a size then.
     ///
-    /// Each child is measured in the widget's inner size and arranged in the rect the fn gives it,
-    /// whatever its own size says. One given no rect keeps its id and its state at no size, and takes
-    /// no press, so a child that comes and goes records in every frame.
+    /// Each child is arranged in the rect the layout gives it, whatever its own size says;
+    /// [`PlacedChildren::fit`] answers the one its settings ask for. One given no
+    /// rect keeps its id and its state at no size, and takes no press, so a child that comes and
+    /// goes records in every frame.
+    ///
+    /// [`PlacedChildren::fit`]: crate::widget::PlacedChildren::fit
     ///
     /// ```
     /// # use bytemuck::{Pod, Zeroable};
     /// # use palantir_core::{Configure, Rect, SizeSpec, WidgetId};
-    /// # use palantir_core::widget::{PlacedChildren, Recorder, Widget};
+    /// # use palantir_core::widget::{Layout, PlacedChildren, Recorder, Widget};
     /// #[repr(C)]
     /// #[derive(Clone, Copy, Pod, Zeroable)]
-    /// struct Share(f32);
+    /// struct LeadingShare(f32);
     ///
     /// /// The one child over the leading share of the widget.
-    /// fn fill_share(&Share(share): &Share, children: &mut PlacedChildren<'_>) {
-    ///     let size = children.size;
-    ///     children.rects[0] = Rect::new(0.0, 0.0, size.w * share, size.h);
+    /// impl Layout for LeadingShare {
+    ///     type Work = ();
+    ///
+    ///     fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+    ///         let size = children.size;
+    ///         children.place(0, Rect::new(0.0, 0.0, size.w * self.0, size.h));
+    ///     }
     /// }
     ///
     /// # fn record(ui: &mut Recorder, id: WidgetId, fill: Widget) {
     /// let mut track = Widget::placed().id(id).size(SizeSpec::FILL);
-    /// track.place_by(ui, None, Share(0.4), fill_share);
+    /// track.place_by(ui, None, LeadingShare(0.4));
     /// track.record(ui, None, |ui| fill.record(ui, None, |_| ()));
     /// # }
     /// ```
@@ -548,29 +554,26 @@ impl Widget {
         self.node.set_mode(LayoutMode::Grid(id));
     }
 
-    /// Have `place` put the children of this [`Self::placed`], from `props` and the size the widget
-    /// gets. With a `viewport`, a [`Self::scroll`] recorded before it in the same parent, there or
-    /// deeper, it also reads the extent of the content there, as this frame's layout has it.
-    ///
-    /// `place` runs once in each layout that may move a child: a widget whose props, children and size
-    /// hold keeps the rects it gave. So it takes all it reads as `props`, compared by their bytes.
+    /// Have `layout` put the children of this [`Self::placed`], in the size the widget gets. With a
+    /// `viewport`, a [`Self::scroll`] recorded before it in the same parent, there or deeper, it
+    /// also reads the extent of the content there, as this frame's layout has it.
     ///
     /// # Panics
     ///
     /// Panics on a widget that is no [`Self::placed`], and unless `viewport` names a
     /// [`Self::scroll`] or a [`Self::scroll_layers`] recorded earlier in the frame on this layer.
     /// Recording the widget panics outside a parent that holds the viewport, and with no `place_by`
-    /// at all. The frame panics as it lays out where `place` gives a rect that is not finite or has a
-    /// negative size.
+    /// at all. The frame panics as it lays out where `layout` gives a rect that is not finite, or
+    /// whose size is negative past what a negative margin of the child takes off it, and as
+    /// [`Layout::measure`] says.
     #[track_caller]
-    pub fn place_by<P: Pod>(
+    pub fn place_by<L: Layout>(
         &mut self,
         ui: &mut Recorder,
         viewport: Option<WidgetId>,
-        props: P,
-        place: Place<P>,
+        layout: L,
     ) {
-        let id = ui.push_placing(viewport, props, place);
+        let id = ui.push_placing(viewport, layout);
         self.node.set_mode(LayoutMode::Placed(id));
     }
 }

@@ -8,7 +8,6 @@ use std::panic::Location;
 use std::rc::Rc;
 use std::time::Duration;
 
-use bytemuck::Pod;
 use glam::Vec2;
 
 use crate::animation::animated::Animated;
@@ -19,6 +18,7 @@ use crate::display::frame_pacing;
 use crate::gpu_paint::GpuPaint;
 use crate::gpu_paint::gpu_views::ViewContent;
 use crate::input::key_reader::KeyReader;
+use crate::panels::layout::Layout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -30,7 +30,6 @@ use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::layout::layout_mode::{GridDefId, PlacingId};
-use crate::primitives::layout::placed_children::Place;
 use crate::primitives::layout::track::Track;
 use crate::primitives::math::animatable::Animatable;
 use crate::primitives::paint::chrome::Chrome;
@@ -321,13 +320,12 @@ impl Recorder {
     }
 
     #[track_caller]
-    pub(crate) fn push_placing<P: Pod>(
+    pub(crate) fn push_placing<L: Layout>(
         &mut self,
         viewport: Option<WidgetId>,
-        props: P,
-        place: Place<P>,
+        layout: L,
     ) -> PlacingId {
-        self.parts.forest.push_placing(viewport, props, place)
+        self.parts.forest.push_placing(viewport, layout)
     }
 
     /// The [`Response`] of the widget `id`, wherever it is recorded. `rect` and `disabled` are the
@@ -778,7 +776,7 @@ impl<A> Recording for Ui<A> {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::layout::Layout;
+    use crate::layout::frame_layout::FrameLayout;
     use crate::scene::forest::Forest;
     use crate::text::shaper::{ShaperParts, TextShaper};
     use crate::theme::Theme;
@@ -805,7 +803,7 @@ pub(crate) mod internals {
             ShaperParts::of(self.parts.window.parts.resources.text()).font_epoch()
         }
 
-        pub const fn layout(&self) -> &Layout {
+        pub const fn layout(&self) -> &FrameLayout {
             &self.parts.window.parts.input.arranged.layout
         }
 

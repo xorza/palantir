@@ -1,11 +1,12 @@
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
+use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::plane_input::PlaneInput;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;
@@ -32,15 +33,15 @@ fn wrapping_row(rig: &mut LayoutRig, text: &str) {
 }
 
 /// Driver-triggered intrinsic queries during `run` populate the per-node cache; HStack with Fill wrap
-/// triggers them (`Stack::share_widths`).
+/// triggers them (`Stack::measure`).
 #[test]
 fn intrinsic_cache_populated_after_run() {
     let mut rig = LayoutRig::new();
     wrapping_row(&mut rig, "lorem ipsum dolor sit amet");
-    let slot = LenReq::MinContent.slot(Axis::X);
     // Mono's 8 px a char: the widest unbreakable word is five chars, 40.
     assert_eq!(
-        rig.engine().scratch.measure.intrinsics[rig.node("message").idx()][slot],
+        rig.engine().scratch.measure.intrinsics[rig.node("message").idx()]
+            .get(Axis::X, LenReq::MinContent),
         40.0,
         "MinContent X for the Fill+wrap child must be cached after run"
     );
@@ -54,8 +55,11 @@ fn intrinsic_query_short_circuits_on_cache_hit() {
     let mut rig = LayoutRig::new();
     wrapping_row(&mut rig, "hello world");
     let child = rig.node("message");
-    let slot = LenReq::MinContent.slot(Axis::X);
-    rig.parts().engine.scratch.measure.intrinsics[child.idx()][slot] = SENTINEL;
+    rig.parts().engine.scratch.measure.intrinsics[child.idx()].set(
+        Axis::X,
+        LenReq::MinContent,
+        SENTINEL,
+    );
 
     let v = rig.intrinsic("message", Axis::X, LenReq::MinContent);
     assert_eq!(
@@ -64,9 +68,8 @@ fn intrinsic_query_short_circuits_on_cache_hit() {
     );
 
     let expected_max = rig.intrinsic("message", Axis::X, LenReq::MaxContent);
-    let max_slot = LenReq::MaxContent.slot(Axis::X);
     let parts = rig.parts();
-    parts.engine.scratch.measure.intrinsics[child.idx()][max_slot] = f32::NAN;
+    parts.engine.scratch.measure.intrinsics[child.idx()].set(Axis::X, LenReq::MaxContent, f32::NAN);
     parts.engine.scratch.counters.reset_intrinsic_computes();
     let interned_text = parts.forest.record_store.text.interned();
     let input = PlaneInput {
@@ -107,15 +110,16 @@ fn parent_intrinsic_query_populates_descendant_cache() {
     // Drop measure-cache snapshots so the root query takes the recursive compute path.
     let engine = rig.parts().engine;
     engine.cache.forget_all();
-    let slot = LenReq::MaxContent.slot(Axis::X);
     for entry in &mut engine.scratch.measure.intrinsics {
-        entry[slot] = f32::NAN;
+        entry.set(Axis::X, LenReq::MaxContent, f32::NAN);
     }
 
     rig.intrinsic("row", Axis::X, LenReq::MaxContent);
 
     // Mono's 8 px a char: "abc" is 24, "defgh" 40, side by side 64.
-    let cached = |id| rig.engine().scratch.measure.intrinsics[rig.node(id).idx()][slot];
+    let cached = |id| {
+        rig.engine().scratch.measure.intrinsics[rig.node(id).idx()].get(Axis::X, LenReq::MaxContent)
+    };
     assert_eq!(cached("row"), 64.0, "root slot must be cached");
     assert_eq!(
         [cached("a"), cached("b")],
@@ -231,9 +235,10 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
     }
 }
 
-/// One walk over a text leaf answers both axes and records the axis not asked about, else
-/// `LayoutPass::measure`'s pair of min-content queries shapes twice. Both lanes are pinned to
-/// hand-computed values: mono at 16 px has 8-wide glyphs and 16-tall lines; the longest word `lorem` on X:
+/// One walk over a text leaf answers both axes and records the axis not asked about, else a row that
+/// asks for a width ahead of the measure, which asks for both axes, shapes twice. Both lanes are
+/// pinned to hand-computed values: mono at 16 px has 8-wide glyphs and 16-tall lines; the longest
+/// word is `lorem` on X:
 /// - X: `5 * 8 + 2 * 3` padding `+ 2 * 1` margin = 48
 /// - Y: `16 + 2 * 5` padding `+ 2 * 2` margin = 30
 #[test]
@@ -267,12 +272,12 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
     );
 
     assert_eq!(
-        slots(&rig)[LenReq::MinContent.slot(Axis::Y)],
+        slots(&rig).get(Axis::Y, LenReq::MinContent),
         EXPECT_Y,
         "the X walk must record Y's outer min-content, padding and margin folded in",
     );
     assert!(
-        slots(&rig)[LenReq::MaxContent.slot(Axis::Y)].is_nan(),
+        slots(&rig).get(Axis::Y, LenReq::MaxContent).is_nan(),
         "a min-content query may record only the half it asked for",
     );
 
@@ -283,4 +288,36 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
         1,
         "the second axis must read the recorded lane, not shape the runs again",
     );
+}
+
+/// A query may ask for the most along one axis and the least along the other, and a leaf of a fixed
+/// width still finds each size it records: `aaaa bbbb` is 16 high at its least and its most, and 50
+/// wide as set.
+#[test]
+fn a_leaf_answers_a_query_of_unlike_sizes() {
+    let mut rig = LayoutRig::new();
+    rig.run(SURFACE, |rec| {
+        let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
+        let leaf = Widget::leaf().size((50.0, Sizing::HUG));
+        rec.text_leaf("leaf", leaf, run);
+    });
+    let node = rig.node("leaf");
+    let parts = rig.parts();
+    parts.engine.forget_intrinsics();
+    let interned_text = parts.forest.record_store.text.interned();
+    let input = PlaneInput {
+        tree: &parts.forest.trees[Plane::MAIN],
+        interned_text: &interned_text,
+    };
+    let most_x_least_y = IntrinsicQuery::range(Axis::X)
+        .on_both_axes()
+        .retain(|axis, req| (axis == Axis::X) == (req == LenReq::MaxContent))
+        .unwrap();
+    let mut pass = IntrinsicPass::new(parts.engine, input);
+    let sizes = *pass.query(node, most_x_least_y);
+    for (axis, want) in [(Axis::X, 50.0), (Axis::Y, 16.0)] {
+        for req in [LenReq::MinContent, LenReq::MaxContent] {
+            assert_eq!(sizes.get(axis, req), want, "{axis:?} {req:?}");
+        }
+    }
 }

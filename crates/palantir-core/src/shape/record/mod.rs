@@ -55,7 +55,7 @@ pub enum ShapeRecord {
         stroke: LoweredStroke,
     },
     /// Shaped text run, authoring inputs only: measured size and the shaped-buffer key are layout
-    /// outputs in `Layout.text_shapes`. `align` positions the glyph bbox (`Auto`/`Stretch`
+    /// outputs in `PlaneLayout::text_shapes`. `align` positions the glyph bbox (`Auto`/`Stretch`
     /// collapse to top-left).
     ///
     /// `local_origin` `None` paints into the owner's rect deflated by `padding`; `Some(origin)`

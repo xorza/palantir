@@ -5,15 +5,16 @@ use crate::primitives::layout::offer;
 use crate::layout::drivers::grid::grid_axis::GridAxis;
 use crate::layout::drivers::grid::{Grid, SpanRound};
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-use crate::layout::intrinsic::len_req::LenReq;
-use crate::layout::measured::ContentMeasure;
+use crate::layout::node_measure::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::math::num::F32Px;
 use std::num::NonZeroU16;
 
 /// [`drivers::measure`](crate::layout::drivers::measure) for `grid`.
+#[inline(never)]
 pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner_avail: Size) -> ContentMeasure {
     let tree = pass.tree();
     let node = grid.node;

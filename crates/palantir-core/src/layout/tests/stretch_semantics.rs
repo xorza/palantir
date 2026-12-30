@@ -1,9 +1,9 @@
 //! Pin: `Sizing::fill` is a WPF Stretch: content size at measure, fills its slot at arrange.
 
 use crate::internals::layout_rig::{LayoutRig, TextRun};
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::text::wrap::TextWrap;
 use crate::widget_core::configure::Configure;

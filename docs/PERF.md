@@ -274,6 +274,13 @@ do not compare.
 
 ## Rejected
 
+- **A layout that arranges each child as it puts it** (2026-12-30, apple): no row and no list of
+  rects, by a call into the pass. Slower on every panel, as each level of nesting holds the layout
+  on the stack: `canvas_forced_miss` 80 µs against 71, `wrap_forced_miss` 62.5 against 55,
+  `broad/resizing` 97 against 91, `deep/resizing` 24.5 against 21.4.
+- **The child list generic over the pass**, in place of a trait object (2026-12-30, apple):
+  `deep/forced_miss` 42.6 to 38.3 µs and every other case the same or slower, for a type parameter
+  on each app's layout.
 - **A node's intrinsic slots looked up together** (2026-12-23, apple, two ABBAs): one probe of the
   snapshot map filling all four slots of a node's memo, in place of one a slot.
   `integration/frame/cpu/resizing` −0.04 % (spread 2.4 %), `measure_cache/*/resizing` −0.2 to
@@ -454,6 +461,31 @@ do not compare.
 
 ## Decisions
 
+- **The panels run by a public `Layout` cost what the drivers they replaced did** (2026-12-30,
+  apple and intel, there and back, medians; change against the drivers): the first form, with a
+  row copied for each child, lost up to half on a layout with nothing kept.
+
+  | case | apple, first | apple, now | intel, first | intel, now |
+  | --- | --- | --- | --- | --- |
+  | `atomic/layout/cpu/forced_miss` | +25.3 % | −6.4 % | +31.8 % | +5.1 % |
+  | `canvas_forced_miss` | +35.2 % | −6.1 % | +31.7 % | −5.1 % |
+  | `wrap_forced_miss` | +36.2 % | +0.3 % | +38.2 % | +4.0 % |
+  | `integration/measure_cache/cpu/broad/forced_miss` | +24.6 % | −8.6 % | +29.5 % | +7.9 % |
+  | `broad/resizing` | +11.8 % | −3.4 % | +8.2 % | +1.7 % |
+  | `deep/forced_miss` | +49.6 % | +6.6 % | +40.3 % | +0.6 % |
+  | `deep/resizing` | +13.2 % | +0.9 % | +9.8 % | +3.4 % |
+  | `list/forced_miss` | +17.2 % | −11.6 % | +16.4 % | −0.3 % |
+
+  `integration/frame/cpu` on the apple: `resizing` +3.9 to −0.4 %, `theming` +6.5 to −1.7 %,
+  `typing` +3.0 to −0.9 %, the rest 1.8 to 2.8 % under the drivers. What did it:
+  - A child is a node and a mark until a layout asks for more, and its settings stay in the tree.
+  - One stack frame a level, not one of each driver: the drivers' measure and arrange, and the
+    restore of a kept subtree, are never inlined, and a layout's work is boxed.
+  - One walk down the tree finds every content size a query asks for, where one walk an axis did.
+- **What is written in parts is not read whole right after** (2026-12-30, intel): the load waits
+  for the stores to leave the store buffer, `ld_blocks.store_forward`. A node's four content sizes
+  returned by value cost `wrap_forced_miss` 11 %, with fewer instructions; lent from the memo row
+  they cost nothing. The apple shows the same at 2 %.
 - **A literal color is a constant where it is written** (2026-12-29, board, ABBA): `RgbaF32::srgb`,
   `srgba` and the test a `Paint` is checked by are `#[inline]`, so a color spelled in a record
   closure costs no decode and no check. `integration/damage/cpu/skip` 322.8 to 208.3 µs,
@@ -730,6 +762,11 @@ do not compare.
 
 ## Open
 
+- **Stalled reads left in a layout with nothing kept** (2026-12-30, intel): about 4,000 a
+  `wrap_forced_miss` of 80 µs, where a rect built from the extents of an axis is read whole, in
+  `LayoutPass::arrange`, `PlacedChildren::place` and `PassChildren::measure`. Not tried: a rect
+  that keeps to registers across those calls. The record has them too, in `Recorder::open_node`,
+  `WidgetId::from_hash` and `Forest::widget_id`.
 - **A segment with no glyph as one node**, its label a shape on it, as `Button` draws its own: 12
   nodes fewer on the first page, about 4 % of its record by the cost of a node. Not measured. It
   waits for a workload with many segments, as an option's `justify` would have to place a shape.

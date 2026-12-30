@@ -521,7 +521,7 @@ impl CascadeEngine {
             let subtree_end = ends[idx].end();
             let has_children = ends[idx].has_children(idx);
             let mode = LayoutMode::from(layout_core.meta);
-            let outside = drivers::outside_input(tree, layout, id, mode);
+            let outside = drivers::outside_input(tree, layout, mode);
             let cascade_input =
                 CascadeInputHash::finish(parent_prefix, layout_rect, outside, invisible);
             let offer_class = layout.offer_classes[idx];

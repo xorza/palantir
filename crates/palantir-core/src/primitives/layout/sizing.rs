@@ -205,6 +205,16 @@ impl SizeSpec {
     pub(crate) const fn as_u64(self) -> u64 {
         Word::new().u32(self.w_packed).u32(self.h_packed).get()
     }
+
+    /// The axes of a fixed length.
+    #[inline]
+    pub(crate) const fn fixed_axes(self) -> BVec2 {
+        BVec2::new(
+            self.w().fixed_value().is_some(),
+            self.h().fixed_value().is_some(),
+        )
+    }
+
     /// The horizontal axis.
     #[inline]
     pub const fn w(self) -> Sizing {

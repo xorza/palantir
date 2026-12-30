@@ -44,7 +44,7 @@ Within a crate a top-level module imports only modules to its left, by its full 
 
 ```text
 core    common → primitives → {animation, text, display, window, clipboard, image_registry,
-                               diagnostics, effect}
+                               diagnostics, effect, panels}
                → {shape, icons, gpu_paint} → scene → layout → cascade → {damage, input}
                → theme → ui → widget_core
 render  common → {renderer, device} → gpu
@@ -99,6 +99,13 @@ and so do the submodules of `primitives`:
   of them to it (`internals::boundary`). What one of them needs is a public call that serves
   any widget, not that one. Refused: hidden calls for the stock widgets, with which none of an app's
   own is as good; a call for each caller, twice as many as the general ones.
+- **The stacks, wrap stacks, layers and canvas stand on the public `Layout`**, the trait an app's
+  own panel implements, though they live in core. Two tests hold them to it: `panels` is below the
+  tree and the passes in the module order, and none uses what the children keep from an app
+  (`internals::boundary`). What one of them needs is a public call, as for the widgets. The module
+  doc of `panels` holds the decisions, and why the grid and the scroll are no layouts. Refused: a
+  crate for them, which first needs one of `primitives` below it, with up to 600 items turned `pub`,
+  for an order the test holds already.
 - **What palantir's crates share is under `parts`**, a module of core and of render that the facade
   does not re-export, so what an app cannot name it cannot call, which the compiler checks: Rust has
   no visibility between `pub(crate)` and `pub`

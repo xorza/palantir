@@ -4,10 +4,10 @@ use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
+use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::primitives::layout::track::Track;
 use crate::primitives::layout::visibility::Visibility;
-use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::grid_def::GridDef;
@@ -85,7 +85,7 @@ impl RollupPass<'_> {
         let extras = records.extras()[i];
         let mut layout_hasher = Hasher::new();
         let mut paint_hasher = Hasher::new();
-        core.hash_with_flags(records.attrs()[i], &mut layout_hasher);
+        core.hash_with_flags(records.attrs()[i].bits(), &mut layout_hasher);
         // A row that layout reads as defaults hashes as no row, so a node that gains one for its
         // transform or its Tab key keeps its ancestors' measure.
         let bounds = extras.bounds.map(|s| &self.bounds_table[s.idx()]);

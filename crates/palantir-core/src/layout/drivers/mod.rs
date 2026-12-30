@@ -1,32 +1,33 @@
-//! The layout drivers, one module a container kind, and what a pass asks of them: [`measure`],
-//! [`arrange`], [`intrinsic`] and [`outside_input`], each a match over [`LayoutMode`] with no `_`
-//! arm, so a new mode answers all four. A driver's value holds its node and the config off the
-//! mode. Refused: a trait of the four with a visitor to write the match once, an op type a pass.
+//! The layout drivers, and what a pass asks of them: [`measure`], [`arrange`], [`intrinsic`] and
+//! [`outside_input`], each a match over [`LayoutMode`] with no `_` arm, so a new mode answers all
+//! four. [`placing`] runs the [`Layout`](crate::panels::layout::Layout) of a panel, and the grid
+//! and the scroll are drivers of their own. A driver's value holds its node and the config off the
+//! mode.
+//!
+//! A driver's measure and arrange, through which a tree nests, are never inlined: the match would
+//! hold the stack of all of them at each level, and a deep tree outgrow the fastest cache.
+//!
+//! Refused: a trait of the four with a visitor to write the match once, an op type a pass.
 
-mod canvas;
 pub(crate) mod grid;
-mod per_axis_hug;
-mod placing;
+pub(crate) mod placing;
 mod scroll;
-pub(crate) mod stack;
-pub(crate) mod wrapstack;
-mod zstack;
 
-use crate::layout::drivers::canvas::Canvas;
 use crate::layout::drivers::grid::Grid;
 use crate::layout::drivers::placing::Placing;
 use crate::layout::drivers::scroll::Scroll;
-use crate::layout::drivers::stack::Stack;
-use crate::layout::drivers::wrapstack::WrapStack;
-use crate::layout::drivers::zstack::ZStack;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-use crate::layout::intrinsic::intrinsic_walk::IntrinsicWalk;
-use crate::layout::measured::ContentMeasure;
+use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
+use crate::layout::node_measure::ContentMeasure;
 use crate::layout::pass::LayoutPass;
 use crate::layout::plane_layout::PlaneLayout;
+use crate::panels::canvas::Canvas;
+use crate::panels::layers::Layers;
+use crate::panels::stack::Stack;
+use crate::panels::wrap_stack::WrapStack;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::LayoutMode;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
@@ -43,13 +44,22 @@ pub(super) fn measure(
 ) -> ContentMeasure {
     match mode {
         LayoutMode::Leaf => pass.measure_leaf(node, inner_avail),
-        LayoutMode::Stack(axis) => Stack::new(node, axis).measure(pass, inner_avail),
-        LayoutMode::WrapStack(axis) => WrapStack::new(node, axis).measure(pass, inner_avail),
-        LayoutMode::ZStack => ZStack::new(node).measure(pass, inner_avail),
-        LayoutMode::Canvas => Canvas::new(node).measure(pass, inner_avail),
+        LayoutMode::Stack(axis) => {
+            Placing::new(node, &stack(pass.tree(), node, axis)).measure(pass, inner_avail)
+        }
+        LayoutMode::WrapStack(axis) => {
+            Placing::new(node, &wrap_stack(pass.tree(), node, axis)).measure(pass, inner_avail)
+        }
+        LayoutMode::ZStack => Placing::new(node, &Layers).measure(pass, inner_avail),
+        LayoutMode::Canvas => {
+            Placing::new(node, &canvas(pass.tree(), node)).measure(pass, inner_avail)
+        }
         LayoutMode::Grid(def) => Grid::new(node, def).measure(pass, inner_avail),
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).measure(pass, inner_avail),
-        LayoutMode::Placed(id) => Placing::new(node, id).measure(pass, inner_avail),
+        LayoutMode::Placed(id) => {
+            pass.count_measure_call();
+            Placing::placed(pass.tree(), node, id).measure(pass, inner_avail)
+        }
     }
 }
 
@@ -60,53 +70,86 @@ pub(super) fn measure(
 pub(super) fn arrange(pass: &mut LayoutPass<'_>, node: NodeId, mode: LayoutMode, inner: Size) {
     match mode {
         LayoutMode::Leaf => {}
-        LayoutMode::Stack(axis) => Stack::new(node, axis).arrange(pass, inner),
-        LayoutMode::WrapStack(axis) => WrapStack::new(node, axis).arrange(pass, inner),
-        LayoutMode::ZStack => ZStack::new(node).arrange(pass, inner),
-        LayoutMode::Canvas => Canvas::new(node).arrange(pass, inner),
+        LayoutMode::Stack(axis) => {
+            Placing::new(node, &stack(pass.tree(), node, axis)).arrange(pass, inner);
+        }
+        LayoutMode::WrapStack(axis) => {
+            Placing::new(node, &wrap_stack(pass.tree(), node, axis)).arrange(pass, inner);
+        }
+        LayoutMode::ZStack => Placing::new(node, &Layers).arrange(pass, inner),
+        LayoutMode::Canvas => Placing::new(node, &canvas(pass.tree(), node)).arrange(pass, inner),
         LayoutMode::Grid(def) => Grid::new(node, def).arrange(pass, inner),
         LayoutMode::Scroll(axes) => Scroll::new(node, axes).arrange(pass, inner),
-        LayoutMode::Placed(id) => Placing::new(node, id).arrange(pass, inner),
+        LayoutMode::Placed(id) => {
+            pass.count_place_call();
+            Placing::placed(pass.tree(), node, id).arrange(pass, inner);
+        }
     }
 }
 
-/// What `node` asks for on [`IntrinsicQuery::axis`], the one step taking an [`IntrinsicPass`]: it
-/// must not reach the frame's text shapes. A driver whose answer depends on its pack axis compares
-/// it with the query's.
+/// Writes the content sizes of `node` that `query` asks for to `content`, zero in each until then.
+/// The one step taking an [`IntrinsicPass`]: it must not reach the frame's text shapes.
 pub(super) fn intrinsic(
     pass: &mut IntrinsicPass<'_>,
     node: NodeId,
     mode: LayoutMode,
     query: IntrinsicQuery,
-) -> IntrinsicWalk {
-    IntrinsicWalk::one_axis(match mode {
-        LayoutMode::Leaf => return pass.leaf(node, query),
-        LayoutMode::Stack(axis) => Stack::new(node, axis).intrinsic(pass, query),
-        LayoutMode::WrapStack(axis) => WrapStack::new(node, axis).intrinsic(pass, query),
-        LayoutMode::ZStack => ZStack::new(node).intrinsic(pass, query),
-        LayoutMode::Canvas => Canvas::new(node).intrinsic(pass, query),
-        LayoutMode::Grid(def) => Grid::new(node, def).intrinsic(pass, query),
-        LayoutMode::Scroll(axes) => Scroll::new(node, axes).intrinsic(pass, query),
-        // Its children add nothing to its size.
-        LayoutMode::Placed(_) => IntrinsicRange::ZERO,
-    })
+    content: &mut IntrinsicSizes,
+) {
+    match mode {
+        LayoutMode::Leaf => unreachable!("a leaf has no driver"),
+        LayoutMode::Stack(axis) => {
+            Placing::new(node, &stack(pass.tree(), node, axis)).intrinsic(pass, query, content);
+        }
+        LayoutMode::WrapStack(axis) => {
+            Placing::new(node, &wrap_stack(pass.tree(), node, axis))
+                .intrinsic(pass, query, content);
+        }
+        LayoutMode::ZStack => Placing::new(node, &Layers).intrinsic(pass, query, content),
+        LayoutMode::Canvas => {
+            Placing::new(node, &canvas(pass.tree(), node)).intrinsic(pass, query, content);
+        }
+        LayoutMode::Grid(def) => Grid::new(node, def).intrinsic(pass, query, content),
+        LayoutMode::Scroll(axes) => Scroll::new(node, axes).intrinsic(pass, query, content),
+        LayoutMode::Placed(id) => {
+            Placing::placed(pass.tree(), node, id).intrinsic(pass, query, content);
+        }
+    }
 }
 
-/// The extent [`arrange`] read from outside `node`'s subtree, on which its rects depend beside its
-/// slot; `None` for a driver whose arrange is a pure function of its slot.
+fn stack(tree: &Tree, node: NodeId, axis: Axis) -> Stack {
+    let panel = tree.panel(node);
+    Stack::new(axis, panel.gaps.gap(), panel.justify)
+}
+
+fn wrap_stack(tree: &Tree, node: NodeId, axis: Axis) -> WrapStack {
+    let panel = tree.panel(node);
+    let layout = &tree.records.layout()[node.idx()];
+    let grows_to = if axis.main_sizing(layout.size).fixed_value().is_some() {
+        f32::NEG_INFINITY
+    } else {
+        axis.main(tree.bounds(node).max_size) - axis.spacing(layout.padding)
+    };
+    WrapStack::new(axis, panel.gaps, panel.justify, grows_to)
+}
+
+fn canvas(tree: &Tree, node: NodeId) -> Canvas {
+    Canvas::new(tree.records.layout()[node.idx()].size)
+}
+
+/// The extent [`arrange`] read from outside the subtree of a node of `mode`, on which its rects
+/// depend beside its slot; `None` for a driver whose arrange is a pure function of its slot.
 ///
 /// The cascade folds it into the node's input, so damage sees a subtree whose rects moved with no
 /// change of its own. `LayoutPass::replay_arranged` copies a measure-hit subtree's rects forward
 /// only for `None`; a driver that reads outside its subtree would replay stale rects with no panic.
 /// So each mode is named, and a new one answers.
-pub(crate) fn outside_input(
-    tree: &Tree,
-    layout: &PlaneLayout,
-    node: NodeId,
-    mode: LayoutMode,
-) -> Option<Size> {
+pub(crate) fn outside_input(tree: &Tree, layout: &PlaneLayout, mode: LayoutMode) -> Option<Size> {
     match mode {
-        LayoutMode::Placed(id) => Placing::new(node, id).viewport_content(tree, layout),
+        LayoutMode::Placed(id) => {
+            let viewport = tree.placings.def(id).viewport?;
+            Some(layout.scroll_content[viewport.idx()])
+        }
         LayoutMode::Leaf
         | LayoutMode::Stack(_)
         | LayoutMode::WrapStack(_)
@@ -121,12 +164,11 @@ pub(crate) fn outside_input(
 mod tests {
     use crate::layout::drivers;
     use crate::layout::plane_layout::PlaneLayout;
-    use crate::primitives::geometry::rect::Rect;
+    use crate::panels::layout::test_internals::Nowhere;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::layout::axis::Axis;
     use crate::primitives::layout::layout_mode::{GridDefId, LayoutMode};
-    use crate::primitives::layout::placed_children::PlacedChildren;
     use crate::primitives::layout::scroll_axes::ScrollAxes;
     use crate::scene::tree::Tree;
     use crate::scene::tree::node_id::NodeId;
@@ -136,19 +178,17 @@ mod tests {
     /// replays. It is the sole one: every other driver answers `None`, one that names none among them.
     #[test]
     fn only_a_placed_widget_reads_outside_its_subtree() {
-        fn nowhere(_: &Rect, _: &mut PlacedChildren<'_>) {}
-
         let mut tree = Tree::default();
         let viewport = PlacingViewport {
             id: WidgetId::from_hash("viewport"),
             node: NodeId(1),
         };
-        let beside = tree.push_placing(Some(viewport), Rect::ZERO, nowhere);
-        let alone = tree.push_placing(None, Rect::ZERO, nowhere);
+        let beside = tree.push_placing(Some(viewport), Nowhere);
+        let alone = tree.push_placing(None, Nowhere);
         let content = Size::new(30.0, 70.0);
         let mut layout = PlaneLayout::default();
         layout.scroll_content = vec![Size::ZERO, content];
-        let outside = |mode| drivers::outside_input(&tree, &layout, NodeId(0), mode);
+        let outside = |mode| drivers::outside_input(&tree, &layout, mode);
         let slot_pure = [
             LayoutMode::Leaf,
             LayoutMode::Stack(Axis::X),

@@ -15,8 +15,8 @@ pub struct ReplayCounts {
 }
 
 /// What the layout pass did this `run`. Reset by [`Self::begin_pass`] once per run,
-/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs` and `place_calls` count over
-/// runs.
+/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs`,
+/// `measure_calls` and `place_calls` count over runs.
 #[derive(Debug, Default)]
 pub struct LayoutCounters {
     intrinsic_computes: TestOnly<u32>,
@@ -24,6 +24,7 @@ pub struct LayoutCounters {
     /// *where* it hit.
     cache_hits: TestOnly<Vec<WidgetId>>,
     kept_runs: TestOnly<u32>,
+    measure_calls: TestOnly<u32>,
     place_calls: TestOnly<u32>,
     replays: TestOnly<ReplayCounts>,
 }
@@ -46,7 +47,14 @@ impl LayoutCounters {
         self.kept_runs.edit(|runs| *runs += 1);
     }
 
-    /// A placed widget's fn ran.
+    /// The layout of a placed widget measured its children, for the pass and not for a content
+    /// size.
+    #[inline]
+    pub(crate) fn measure_called(&mut self) {
+        self.measure_calls.edit(|calls| *calls += 1);
+    }
+
+    /// The layout of a placed widget placed its children.
     #[inline]
     pub(crate) fn place_called(&mut self) {
         self.place_calls.edit(|calls| *calls += 1);
@@ -91,6 +99,10 @@ pub(crate) mod suite_internals {
 
         pub const fn kept_runs(&self) -> u32 {
             *self.kept_runs.get()
+        }
+
+        pub const fn measure_calls(&self) -> u32 {
+            *self.measure_calls.get()
         }
 
         pub const fn place_calls(&self) -> u32 {

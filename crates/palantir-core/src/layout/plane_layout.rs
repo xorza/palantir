@@ -6,11 +6,11 @@ use std::iter;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::measure_cols::MeasureCols;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::offer::OfferClass;
 use crate::primitives::math::float_hash::FloatHash;
 use crate::scene::tree::Tree;
@@ -89,7 +89,7 @@ impl PlaneLayout {
             .extend(
                 iter::zip(&measure.intrinsics, &measure.floor).map(|(intrinsics, floor)| {
                     // A width no grid asked for is not worked out.
-                    let min_content = intrinsics[LenReq::MinContent.slot(Axis::X)];
+                    let min_content = intrinsics.get(Axis::X, LenReq::MinContent);
                     let w = if min_content.is_nan() {
                         floor.w
                     } else {

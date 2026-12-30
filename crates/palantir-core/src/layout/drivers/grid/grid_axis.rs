@@ -2,7 +2,7 @@
 
 use crate::common::span::Span;
 use crate::layout::drivers::grid::grid_track_store::{GridAxisId, GridTrackStore};
-use crate::layout::fill_item::{FillDemand, FillItem};
+use crate::panels::fill_item::{FillDemand, FillItem};
 use crate::primitives::layout::offer;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::track::Track;
@@ -24,7 +24,7 @@ pub(super) struct FillShare {
     /// track's `MinSize`. Where the grid fills a finite offer, at most what the tracks resolved
     /// to at it: a min-clamped track would raise the shared fraction past the offer.
     pub(super) extent: f32,
-    /// The axis's [`ContentMeasure::stable_from`](crate::layout::measured::ContentMeasure::stable_from), the tracks' own and the cap's.
+    /// The axis's [`ContentMeasure::stable_from`](crate::layout::node_measure::ContentMeasure::stable_from), the tracks' own and the cap's.
     pub(super) stable_from: f32,
 }
 

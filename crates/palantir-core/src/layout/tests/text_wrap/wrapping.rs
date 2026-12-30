@@ -1,11 +1,11 @@
 //! A wrapping leaf's height, and the intrinsics it reports.
 
 use crate::internals::layout_rig::{GridTracks, LayoutRig, NodeRecorder, TextRun};
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::tests::support::{PARAGRAPH, two_hug_cols_with_wrap};
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::track::Track;

@@ -21,6 +21,7 @@ const CORE_ORDER: [&[&str]; 11] = [
         "image_registry",
         "diagnostics",
         "effect",
+        "panels",
     ],
     &["shape", "icons", "gpu_paint"],
     &["scene"],

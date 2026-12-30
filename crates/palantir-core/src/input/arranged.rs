@@ -3,7 +3,7 @@
 use glam::Vec2;
 
 use crate::cascade::Cascade;
-use crate::layout::Layout;
+use crate::layout::frame_layout::FrameLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -14,7 +14,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 #[derive(Debug, Default)]
 pub struct Arranged {
     pub cascade: Cascade,
-    pub layout: Layout,
+    pub layout: FrameLayout,
 }
 
 impl Arranged {

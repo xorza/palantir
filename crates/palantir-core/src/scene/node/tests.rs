@@ -132,7 +132,7 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
     let mut grid = Node::new(NodeMode::PendingGrid);
     panic_probe::assert_panics_with(
         "grid node recorded before its definition was installed",
-        || LayoutCore::from_node(&grid),
+        || grid.layout_core(),
     );
     let grid_id = GridDefId::from_idx(42);
     grid.set_mode(LayoutMode::Grid(grid_id));
@@ -140,7 +140,7 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
 
     let mut placed = Node::new(NodeMode::PendingPlacing);
     panic_probe::assert_panics_with("a placed widget was recorded with no `place_by`", || {
-        LayoutCore::from_node(&placed)
+        placed.layout_core()
     });
     let placing_id = PlacingId::from_idx(3);
     placed.set_mode(LayoutMode::Placed(placing_id));
@@ -173,7 +173,7 @@ fn set_mode_refines_a_node_and_never_rekinds_it() {
     });
 }
 
-/// `LayoutCore::from_node` packs the node's mode, alignment and visibility; the packing is tested
+/// `Node::layout_core` packs the node's mode, alignment and visibility; the packing is tested
 /// beside `PackedLayoutMeta`.
 #[test]
 fn layout_core_carries_mode_align_visibility() {
@@ -184,7 +184,7 @@ fn layout_core_carries_mode_align_visibility() {
     let mut node = Node::new(NodeMode::Resolved(mode));
     node.align = align;
     node.visibility = Visibility::Collapsed;
-    let core = LayoutCore::from_node(&node);
+    let core = node.layout_core();
     assert_eq!(LayoutMode::from(core.meta), mode);
     assert_eq!(core.meta.align(), align);
     assert_eq!(core.meta.visibility(), Visibility::Collapsed);
@@ -306,7 +306,7 @@ fn a_viewport_fits_its_content_where_it_hugs() {
         let mut framed = viewport();
         let _ = framed.split_frame(WidgetId::from_hash("frame"));
         for widget in [whole, body, framed] {
-            let core = LayoutCore::from_node(&widget.node);
+            let core = widget.node.layout_core();
             let LayoutMode::Scroll(axes) = LayoutMode::from(core.meta) else {
                 panic!("a viewport");
             };

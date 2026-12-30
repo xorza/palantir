@@ -4,11 +4,11 @@ use crate::common::span::Span;
 use crate::internals::layout_rig::{GridTracks, LayoutRig, TextRun};
 use crate::layout::drivers::grid::grid_axis::GridAxis;
 use crate::layout::drivers::grid::grid_track_store::{GridAxisId, GridTrackStore};
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::grid_cell::GridCell;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::offer;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
@@ -80,18 +80,17 @@ fn grid_hug_column_takes_max_span1_child_intrinsic() {
             );
         });
     });
-    let min_slot = LenReq::MinContent.slot(Axis::X);
-    let max_slot = LenReq::MaxContent.slot(Axis::X);
     let cached = |id| rig.engine().scratch.measure.intrinsics[rig.node(id).idx()];
     for id in ["short", "long"] {
         assert!(
-            !cached(id)[min_slot].is_nan() && !cached(id)[max_slot].is_nan(),
+            !cached(id).get(Axis::X, LenReq::MinContent).is_nan()
+                && !cached(id).get(Axis::X, LenReq::MaxContent).is_nan(),
             "a Hug cell must populate both intrinsic slots in one query",
         );
     }
-    assert!(!cached("body")[min_slot].is_nan());
+    assert!(!cached("body").get(Axis::X, LenReq::MinContent).is_nan());
     assert!(
-        cached("body")[max_slot].is_nan(),
+        cached("body").get(Axis::X, LenReq::MaxContent).is_nan(),
         "a Fill cell keeps Stack's single min-content path",
     );
     let body = rig.rect("body");

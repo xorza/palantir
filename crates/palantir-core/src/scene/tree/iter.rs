@@ -4,8 +4,8 @@
 //! hash walks.
 
 use crate::common::span::Span;
+use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::visibility::Visibility;
-use crate::scene::node::layout_core::LayoutCore;
 use crate::scene::tree::node_id::NodeId;
 use crate::scene::tree::node_record::NodeRecords;
 use crate::scene::tree::subtree_end::SubtreeEnd;

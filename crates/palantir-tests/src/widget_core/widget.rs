@@ -7,7 +7,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{PlacedBox, PlacedClosed};
 use palantir_core::suite_internals::panic_probe;
-use palantir_core::widget::{PlacedChildren, Selection, Widget};
+use palantir_core::widget::{Layout, PlacedChildren, Selection, Widget};
 use palantir_core::{
     AnimationSpec, Axis, ColorScheme, Configure, EffectName, Layer, Material, PointerButton,
     PressEffect, Recording as _, Rect, RgbaF32, Sense, Theme, WidgetId,
@@ -61,14 +61,19 @@ fn a_press_draws_over_a_material() {
     }
 }
 
-/// The one child over the leading `share` of the widget, and nowhere at a share of 0.
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "a `Place` borrows its props, whatever their size"
-)]
-fn lead(&share: &f32, children: &mut PlacedChildren<'_>) {
-    if share > 0.0 {
-        children.rects[0] = Rect::new(0.0, 0.0, children.size.w * share, children.size.h);
+/// The one child over the leading share of the widget, and nowhere at a share of 0.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+struct Lead(f32);
+
+impl Layout for Lead {
+    type Work = ();
+
+    fn place(&self, (): &mut (), children: &mut PlacedChildren<'_>) {
+        if self.0 > 0.0 {
+            let size = children.size;
+            children.place(0, Rect::new(0.0, 0.0, size.w * self.0, size.h));
+        }
     }
 }
 
@@ -81,7 +86,7 @@ fn a_child_placed_nowhere_keeps_its_state_and_takes_no_press() {
     let record = |share: f32| {
         move |ui: &mut Ui| {
             let mut placed = Widget::placed().id(track).size((80.0, 30.0));
-            placed.place_by(ui, None, share, lead);
+            placed.place_by(ui, None, Lead(share));
             placed.record(ui, None, |ui| {
                 let child = Widget::leaf().id(fill).sense(Sense::CLICK);
                 child.record(ui, None, |_| {});
@@ -116,7 +121,7 @@ fn a_placed_widget_and_its_viewport_share_a_layer() {
         Harness::mono(UVec2::new(100, 100)).frame(|ui: &mut Ui| {
             Widget::scroll(Axis::Y).id(view).record(ui, None, |_| {});
             ui.layer(Layer::Popup).show(|ui| {
-                Widget::placed().place_by(ui, Some(view), 1.0, lead);
+                Widget::placed().place_by(ui, Some(view), Lead(1.0));
             });
         });
     });

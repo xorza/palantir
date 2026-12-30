@@ -1,10 +1,11 @@
-//! Which axes a scroll viewport pans, which size to content, and the resulting child driver.
+//! Which axes a scroll viewport pans, which size to content, and how its children lie.
 
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::sizing::SizeSpec;
 use glam::BVec2;
 
-/// Which driver lays out a scroll viewport's children, derived from the pan axes so measure, arrange and intrinsics agree.
+/// Which panel lays out the children of a scroll viewport, one answer for its measure, its arrange
+/// and its content sizes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScrollChildLayout {
     Layered,

@@ -1,14 +1,15 @@
 //! Where a grid puts what it measured.
 
-use crate::layout::axis_align_pair::AxisAlignPair;
 use crate::layout::drivers::grid::Grid;
 use crate::layout::pass::LayoutPass;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
 use glam::Vec2;
 
 /// [`drivers::arrange`](crate::layout::drivers::arrange) for `grid`.
+#[inline(never)]
 pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner: Size) {
     let tree = pass.tree();
     let node = grid.node;
@@ -32,7 +33,8 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner: Size) {
         tracks.compute_offsets(rows.id, rows.gap);
     }
 
-    let parent_child_align = tree.panel(node).child_align;
+    // Grid's default alignment stretches non-Fixed children to their cell.
+    let fallback = tree.panel(node).child_align.or(Align::STRETCH);
     for child in tree.children(node) {
         let c = child.id;
         let placed = pass.placed(c);
@@ -51,9 +53,6 @@ pub(super) fn run(grid: Grid, pass: &mut LayoutPass<'_>, inner: Size) {
                 ),
             }
         };
-
-        // Grid's default alignment stretches non-Fixed children to their cell.
-        let align = AxisAlignPair::resolve(placed.layout, parent_child_align).or_stretch_if_auto();
-        pass.arrange(c, placed.arrange_rect(align, slot));
+        pass.arrange(c, placed.arrange_rect(fallback, slot));
     }
 }

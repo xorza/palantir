@@ -149,17 +149,17 @@ impl Align {
     pub const BOTTOM_RIGHT: Self = Self::new(HAlign::Right, VAlign::Bottom);
     /// Fill the inner rect on both axes.
     pub const STRETCH: Self = Self::new(HAlign::Stretch, VAlign::Stretch);
-    /// Each axis left `Auto` taken from `fallback`, the other kept.
+    /// Each axis left `Auto`, whose bits are zero, taken from `fallback`, the other kept.
+    #[inline]
     pub(crate) const fn or(self, fallback: Self) -> Self {
-        let h = match self.halign() {
-            HAlign::Auto => fallback.halign(),
-            h => h,
-        };
-        let v = match self.valign() {
-            VAlign::Auto => fallback.valign(),
-            v => v,
-        };
-        Self::new(h, v)
+        let mut auto = 0;
+        if self.0 & Self::HMASK == 0 {
+            auto |= Self::HMASK;
+        }
+        if self.0 & Self::VMASK == 0 {
+            auto |= Self::VMASK;
+        }
+        Self(self.0 | fallback.0 & auto)
     }
 
     pub(crate) const fn axis(self, axis: Axis) -> AxisAlign {
@@ -207,16 +207,6 @@ impl AxisAlign {
             Self::Center => (slot - extent) * 0.5,
             Self::End => slot - extent,
             Self::Auto | Self::Start | Self::Stretch => 0.0,
-        }
-    }
-
-    /// `Auto → Stretch`, otherwise unchanged. Grid's per-cell default is stretch
-    /// (WPF); other drivers leave `Auto` to the child's `Sizing`.
-    #[inline]
-    pub(crate) const fn or_stretch_if_auto(self) -> Self {
-        match self {
-            Self::Auto => Self::Stretch,
-            other => other,
         }
     }
 }

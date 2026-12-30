@@ -2,9 +2,9 @@
 //! snapshot check deciding whether last frame's measurements still apply.
 
 use crate::common::tracy;
-use crate::layout::Layout;
 use crate::layout::cache::measure_snapshot::SubtreeKey;
 use crate::layout::cache::{CaptureTreeInput, MeasureCache};
+use crate::layout::frame_layout::FrameLayout;
 use crate::layout::layout_scratch::LayoutScratch;
 use crate::layout::measure_cols::MeasureCols;
 use crate::layout::pass::LayoutPass;
@@ -85,7 +85,7 @@ impl LayoutEngine {
 
     /// Run measure and arrange for every root of every plane's tree against `surface`, in paint
     /// order, each through a `LayoutPass` bound to that plane's output slot.
-    pub fn run(&mut self, forest: &Forest, surface: Rect, out: &mut Layout) {
+    pub fn run(&mut self, forest: &Forest, surface: Rect, out: &mut FrameLayout) {
         tracy::zone!();
         // First, so a run kept whole still leaves a slot for a plane that grew empty: the
         // cascade and the encoder index every plane the forest holds.
@@ -211,8 +211,7 @@ pub(crate) mod suite_internals {
     use crate::layout::engine::LayoutEngine;
     use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
     use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-    use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-    use crate::layout::intrinsic::len_req::SLOT_COUNT;
+    use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
     use crate::layout::plane_input::PlaneInput;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
@@ -227,13 +226,13 @@ pub(crate) mod suite_internals {
             forest: &Forest,
             node: NodeId,
             query: IntrinsicQuery,
-        ) -> IntrinsicRange {
+        ) -> IntrinsicSizes {
             let interned_text = forest.record_store.text.interned();
             let input = PlaneInput {
                 tree: &forest.trees[Plane::MAIN],
                 interned_text: &interned_text,
             };
-            IntrinsicPass::new(self, input).query(node, query)
+            *IntrinsicPass::new(self, input).query(node, query)
         }
 
         pub const fn scratch_bytes(&self) -> usize {
@@ -266,7 +265,10 @@ pub(crate) mod suite_internals {
 
         /// Drop every cached intrinsic and zero the compute counter.
         pub fn forget_intrinsics(&mut self) {
-            self.scratch.measure.intrinsics.fill([f32::NAN; SLOT_COUNT]);
+            self.scratch
+                .measure
+                .intrinsics
+                .fill(IntrinsicSizes::UNKNOWN);
             self.scratch.counters.reset_intrinsic_computes();
         }
     }

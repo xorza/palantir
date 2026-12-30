@@ -1,4 +1,4 @@
-//! Axis enum and axis-symmetric helpers for stack drivers, intrinsics and cache keys.
+//! Axis enum and axis-symmetric helpers for the panels, intrinsics and cache keys.
 
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -38,13 +38,6 @@ impl Axis {
         }
     }
 
-    /// The axis this one is not.
-    pub(crate) const fn other(self) -> Self {
-        match self {
-            Self::X => Self::Y,
-            Self::Y => Self::X,
-        }
-    }
     pub(crate) const fn main(self, s: Size) -> f32 {
         match self {
             Self::X => s.w,
@@ -120,6 +113,14 @@ pub(crate) mod test_internals {
     use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 
     impl Axis {
+        /// The axis this one is not.
+        pub(crate) const fn other(self) -> Self {
+            match self {
+                Self::X => Self::Y,
+                Self::Y => Self::X,
+            }
+        }
+
         pub(crate) const fn compose_sizing(self, main: Sizing, cross: Sizing) -> SizeSpec {
             match self {
                 Self::X => SizeSpec::new(main, cross),

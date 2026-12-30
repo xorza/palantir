@@ -5,7 +5,7 @@
 //!
 //! The snapshot is a copy of the engine's columns, taken on a frame that
 //! rebuilds it. Refused: measure and arrange writing the snapshot columns in
-//! place, which moves every reader of `Layout` onto forest-wide columns to save
+//! place, which moves every reader of `FrameLayout` onto forest-wide columns to save
 //! the copy, about 1 % of a resizing frame (2026-10-28, `sample` on
 //! `integration/frame/cpu/resizing`).
 
@@ -17,8 +17,9 @@ use crate::common::counters::BenchOnly;
 use crate::common::span::Span;
 use crate::layout::cache::measure_snapshot::{MeasureSnapshot, SubtreeDesc, SubtreeKey};
 use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
+use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
 use crate::layout::measure_cols::{MeasureCols, UNMEASURED, same_offer};
-use crate::layout::measured::Measured;
+use crate::layout::node_measure::NodeMeasure;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -34,7 +35,7 @@ use std::ops::Range;
 /// column of which holds the subtree's nodes in pre-order.
 #[derive(Debug)]
 pub(super) struct CachedSubtree<'a> {
-    pub(super) root: Measured,
+    pub(super) root: NodeMeasure,
     pub(super) rows: Range<usize>,
     pub(super) measure: &'a MeasureCols,
     pub(super) scroll_content: &'a [Size],
@@ -120,7 +121,7 @@ impl MeasureCache {
 
     /// Last frame's measure of the subtree `key` names, if its authoring is
     /// unchanged and it holds under `key.available`: per axis, the offer it was
-    /// measured at, bit for bit, or any finite offer past [`Measured::stable_from`].
+    /// measured at, bit for bit, or any finite offer past [`NodeMeasure::stable_from`].
     #[inline]
     pub(super) fn try_lookup(&self, key: SubtreeKey) -> Option<CachedSubtree<'_>> {
         let snap = self.prev.desc(key.widget_id)?;
@@ -152,21 +153,17 @@ impl MeasureCache {
         })
     }
 
-    /// Last frame's intrinsic `slot` of `widget_id`'s subtree root, if its authoring
-    /// is unchanged and the slot was computed.
+    /// Last frame's content sizes of `widget_id`'s subtree root; `None` unless its authoring is
+    /// unchanged.
     #[inline]
-    pub(super) fn lookup_root_intrinsic(
+    pub(super) fn root_intrinsics(
         &self,
         widget_id: WidgetId,
         subtree_hash: ContentHash,
-        slot: usize,
-    ) -> Option<f32> {
+    ) -> Option<&IntrinsicSizes> {
         let snap = self.prev.desc(widget_id)?;
-        if snap.subtree_hash != subtree_hash {
-            return None;
-        }
-        let value = self.prev.nodes.measure.intrinsics[snap.nodes.start as usize][slot];
-        (!value.is_nan()).then_some(value)
+        (snap.subtree_hash == subtree_hash)
+            .then(|| &self.prev.nodes.measure.intrinsics[snap.nodes.start as usize])
     }
 
     pub(super) fn capture_tree(&mut self, tree: &Tree, input: CaptureTreeInput<'_>) {

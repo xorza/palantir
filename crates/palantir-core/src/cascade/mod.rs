@@ -451,7 +451,7 @@ pub(crate) mod internals {
     use crate::cascade::plane_cascade::internals::OwnedPaints;
     use crate::common::content_hash::ContentHash;
     use crate::display::Display;
-    use crate::layout::Layout;
+    use crate::layout::frame_layout::FrameLayout;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
@@ -483,7 +483,7 @@ pub(crate) mod internals {
         pub fn owned_paints(
             &self,
             forest: &Forest,
-            layout: &Layout,
+            layout: &FrameLayout,
             display: Display,
             out: &mut Vec<OwnedPaint>,
         ) {

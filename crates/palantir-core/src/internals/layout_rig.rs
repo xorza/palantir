@@ -3,17 +3,17 @@
 //! [`Widget`] carries no defaults: its `Configure` setters are the node.
 
 use crate::effect::effect_registry::EffectRegistry;
-use crate::layout::Layout;
 use crate::layout::engine::LayoutEngine;
+use crate::layout::frame_layout::FrameLayout;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-use crate::layout::intrinsic::len_req::LenReq;
+use crate::panels::layout::Layout;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_mode::LayoutMode;
-use crate::primitives::layout::placed_children::Place;
+use crate::primitives::layout::len_req::LenReq;
 use crate::primitives::layout::track::Track;
 use crate::primitives::reduction::Reductions;
 use crate::scene::endpoint::Endpoint;
@@ -33,7 +33,6 @@ use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::{ShaperParts, TextShaper};
 use crate::text::wrap::TextWrap;
 use crate::widget_core::widget::Widget;
-use bytemuck::Pod;
 use glam::Vec2;
 
 /// A forest, the layout engine and the layout it writes, kept across runs as a window keeps them
@@ -43,7 +42,7 @@ use glam::Vec2;
 pub struct LayoutRig {
     forest: Forest,
     engine: LayoutEngine,
-    layout: Layout,
+    layout: FrameLayout,
     effects: EffectRegistry,
 }
 
@@ -76,7 +75,7 @@ impl LayoutRig {
         Self {
             forest: Forest::new(ShaperParts::of(&shaper).family_keys()),
             engine: LayoutEngine::new(shaper),
-            layout: Layout::default(),
+            layout: FrameLayout::default(),
             effects: EffectRegistry::default(),
         }
     }
@@ -144,7 +143,7 @@ impl LayoutRig {
         let node = self.endpoint(id).node;
         self.engine
             .main_intrinsic(&self.forest, node, IntrinsicQuery::single(axis, req))
-            .get(req)
+            .get(axis, req)
     }
 
     /// The tree the last run recorded on `plane`; a `Layer` names its base plane.
@@ -227,15 +226,14 @@ impl NodeRecorder<'_> {
     /// [`Widget::place_by`] over this forest: `widget` a [`Widget::placed`], `viewport` the id of a
     /// scroll recorded in this run.
     #[track_caller]
-    pub fn place_by<P: Pod>(
+    pub fn place_by<L: Layout>(
         &mut self,
         mut widget: Widget,
         viewport: Option<&str>,
-        props: P,
-        place: Place<P>,
+        layout: L,
     ) -> Widget {
         let viewport = viewport.map(WidgetId::from_hash);
-        let id = self.forest.push_placing(viewport, props, place);
+        let id = self.forest.push_placing(viewport, layout);
         widget.node.set_mode(LayoutMode::Placed(id));
         widget
     }

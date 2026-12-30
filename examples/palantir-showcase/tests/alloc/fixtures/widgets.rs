@@ -7,13 +7,13 @@ use std::time::Duration;
 use palantir::UiCommands;
 use palantir::glam::Vec2;
 use palantir::internals::Ui;
-use palantir::widget::{PlacedChildren, Widget};
+use palantir::widget::{Layout, Measured, MeasuredChildren, PlacedChildren, Room, Widget};
 use palantir::{
     Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal,
-    Panel, Popup, ProgressBar, RadioGroup, Rect, RgbaF32, Scroll, Separator, Shortcut, SizeSpec,
-    Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip,
-    WidgetId,
+    Panel, Popup, ProgressBar, RadioGroup, Rect, RgbaF32, Scroll, Separator, Shortcut, Size,
+    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme,
+    Tooltip, WidgetId,
 };
 use palantir::{Harness, Recording};
 
@@ -258,19 +258,44 @@ fn scroll_alloc_free() {
     }
 }
 
-/// Children placed by a fn, one inside another and one by the content of a viewport.
-#[test]
-fn placed_alloc_free() {
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "a `Place` borrows its props, whatever their size"
-    )]
-    fn halves(_: &f32, children: &mut PlacedChildren<'_>) {
+/// As large as the children one under another, each put at half the size there is, both worked out
+/// in a list of all of them.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Halves {
+    /// Another in each frame, so both halves run in each.
+    frame: f32,
+}
+
+impl Layout for Halves {
+    type Work = Vec<Rect>;
+
+    fn measure(&self, rows: &mut Vec<Rect>, children: &mut MeasuredChildren<'_>) -> Measured {
+        rows.clear();
+        let width = children.offer(Axis::X);
+        for idx in 0..children.count() {
+            let y = rows.last().map_or(0.0, |above: &Rect| above.max().y);
+            let size = children.measure(idx, width, Room::ALL).size;
+            rows.push(Rect::new(0.0, y, size.w, size.h));
+        }
+        let widest = rows.iter().map(|row| row.size.w).fold(0.0, f32::max);
+        Size::new(widest, rows.last().map_or(0.0, |last| last.max().y)).into()
+    }
+
+    fn place(&self, halves: &mut Vec<Rect>, children: &mut PlacedChildren<'_>) {
         let content = children.content.unwrap_or(children.size);
-        for rect in &mut *children.rects {
-            *rect = Rect::new(0.0, 0.0, children.size.w * 0.5, content.h * 0.5);
+        let half = Rect::new(0.0, 0.0, children.size.w * 0.5, content.h * 0.5);
+        halves.clear();
+        halves.resize(children.count(), half);
+        for (idx, &half) in halves.iter().enumerate() {
+            children.place(idx, half);
         }
     }
+}
+
+/// Panels of an app's own, one inside another and one by the content of a viewport.
+#[test]
+fn placed_alloc_free() {
     let view = WidgetId::from_hash("view");
     let mut frame = 0.0;
     Audit::new().run(move |ui| {
@@ -279,13 +304,13 @@ fn placed_alloc_free() {
             Block::new().id_salt("content").size(80.0).show(ui);
         });
         let mut outer = Widget::placed().id_salt("outer").size(100.0);
-        outer.place_by(ui, Some(view), frame, halves);
+        outer.place_by(ui, Some(view), Halves { frame });
         outer.record(ui, None, |ui| {
             let mut inner = Widget::placed().id_salt("inner");
-            inner.place_by(ui, None, frame, halves);
+            inner.place_by(ui, None, Halves { frame });
             inner.record(ui, None, |ui| {
                 for idx in 0..8 {
-                    Block::new().id_salt(idx).show(ui);
+                    Block::new().id_salt(idx).size(4.0).show(ui);
                 }
             });
         });

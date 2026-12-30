@@ -600,21 +600,21 @@ fn measure_cache_restores_intrinsics_so_localized_change_skips_sibling_rewalk() 
     let mut h = Harness::mono(size);
 
     h.frame(|ui| build(ui, 0));
-    // Each of the three panels (the harness root, the outer stack, `heavy`) is walked once per
-    // axis, and each of the 31 text leaves once for both: 3·2 + 31 = 37.
+    // Each of the three panels (the harness root, the outer stack, `heavy`) and of the 31 text
+    // leaves is walked once for both axes: 3 + 31 = 34.
     let cold = h.frames().layout().scratch.counters.intrinsic_computes() as usize;
     assert_eq!(
         cold,
-        3 * 2 + HEAVY + 1,
+        3 + HEAVY + 1,
         "cold frame should compute the whole tree's intrinsics once",
     );
 
     // `heavy` hits and its restored intrinsics skip a re-walk: the count is the changed chain,
-    // the two panels above `tiny` once per axis and `tiny` once, 2·2 + 1 = 5, not ~2·HEAVY.
+    // the two panels above `tiny` and `tiny` itself once, 2 + 1 = 3, not ~HEAVY.
     h.frame(|ui| build(ui, 1));
     let warm = h.frames().layout().scratch.counters.intrinsic_computes() as usize;
     assert_eq!(
-        warm, 5,
+        warm, 3,
         "localized change re-walked the unchanged sibling: {warm} intrinsic \
          computes (heavy={HEAVY}, cold={cold}); the cache-hit intrinsic restore \
          should bound this to the changed ancestor chain",

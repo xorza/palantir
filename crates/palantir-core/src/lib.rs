@@ -25,6 +25,7 @@ pub(crate) mod icons;
 pub(crate) mod image_registry;
 pub(crate) mod input;
 pub(crate) mod layout;
+pub(crate) mod panels;
 pub(crate) mod primitives;
 pub(crate) mod scene;
 pub(crate) mod shape;
@@ -92,7 +93,13 @@ macro_rules! fmt {
 pub mod widget {
     pub use crate::gpu_paint::gpu_views::ViewContent;
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
-    pub use crate::primitives::layout::placed_children::{Place, PlacedChildren};
+    pub use crate::panels::layout::Layout;
+    pub use crate::panels::measured_children::MeasuredChildren;
+    pub use crate::panels::placed_children::PlacedChildren;
+    pub use crate::primitives::layout::layout_child::LayoutChild;
+    pub use crate::primitives::layout::len_req::LenReq;
+    pub use crate::primitives::layout::measured::Measured;
+    pub use crate::primitives::layout::room::Room;
     pub use crate::primitives::math::animatable::Animatable;
     pub use crate::primitives::math::lerp::Lerp;
     pub use crate::text::hard_lines::is_hard_break;

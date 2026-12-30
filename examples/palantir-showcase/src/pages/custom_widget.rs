@@ -1,15 +1,21 @@
-//! Authoring a widget from the published API only: `Stepper` (`[ − ] value [ + ]` over an
-//! `i32` of its caller's) is built as an outside crate would be.
+//! Authoring from the published API only, as an outside crate would: a widget, `Stepper`
+//! (`[ − ] value [ + ]` over an `i32` of its caller's), and a panel, `Waterfall`.
 //!
 //! The showcase names only what `palantir` exports; its tests turn on `internals`, so the listing
 //! beside the demo is what shows it reaches no further.
 
+use std::ops::RangeInclusive;
+
+use bytemuck::{Pod, Zeroable};
 use palantir::glam::Vec2;
-use palantir::widget::{On, Recorder, Widget, WidgetInput};
+use palantir::widget::{
+    Layout, Measured, MeasuredChildren, On, PlacedChildren, Recorder, Room, Widget, WidgetInput,
+};
 use palantir::{
-    AddedShape, Align, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key, KeyFilter,
-    LineCap, LineJoin, Panel, PointerButton, PolylineShape, Response, RgbaF32, Sense, Shape,
-    SizeSpec, Sizing, Stroke, Text, Track, VAlign, WidgetId, Window, fmt,
+    AddedShape, Align, Axis, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key,
+    KeyFilter, LineCap, LineJoin, Panel, PointerButton, PolylineShape, Rect, Response, RgbaF32,
+    Sense, Shape, Size, SizeSpec, Sizing, Stroke, Text, TextWrap, Track, VAlign, WidgetId, Window,
+    fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -37,6 +43,8 @@ pub(crate) struct State {
     lo: i64,
     hi: i64,
     step: i64,
+    columns: i64,
+    gap: i64,
 }
 
 impl Default for State {
@@ -47,6 +55,8 @@ impl Default for State {
             lo: 0,
             hi: 100,
             step: 5,
+            columns: 3,
+            gap: 8,
         }
     }
 }
@@ -59,9 +69,20 @@ fn volume_id() -> WidgetId {
     WidgetId::from_hash("showcase::custom_widget::volume")
 }
 
+fn waterfall_id() -> WidgetId {
+    WidgetId::from_hash("showcase::custom_widget::waterfall")
+}
+
+fn note_id(idx: usize) -> WidgetId {
+    WidgetId::from_hash(("showcase::custom_widget::note", idx))
+}
+
 fn page(ui: &mut Ui, k: Kit, s: &State) {
     scaffold::cols(ui, |ui, col| match col {
-        Col::Left => demo(ui, k, s),
+        Col::Left => {
+            demo(ui, k, s);
+            waterfall(ui, k, s);
+        }
         Col::Right => surface(ui, k),
     });
 }
@@ -105,25 +126,15 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
             "The volume stepper's range and step: drag a value, and the stepper and the call \
              site below follow it.",
         );
-        scaffold::row(ui, |ui| {
-            type Knob = fn(&mut State) -> &mut i64;
-            let knobs: [(_, _, _, Knob); 3] = [
+        knobs(
+            ui,
+            k,
+            [
                 ("from", s.lo, -100.0..=0.0, |s| &mut s.lo),
                 ("to", s.hi, 1.0..=200.0, |s| &mut s.hi),
                 ("step", s.step, 1.0..=25.0, |s| &mut s.step),
-            ];
-            for (label, value, range, knob) in knobs {
-                Text::new(label).style(&k.t.caption()).show(ui);
-                DragValue::new(value)
-                    .id_salt(label)
-                    .range(range)
-                    .size((64.0, Sizing::HUG))
-                    .show(ui)
-                    .on_change(ui, move |v| {
-                        Action::knob(move |pages| *knob(&mut pages.custom_widget) = v)
-                    });
-            }
-        });
+            ],
+        );
         scaffold::well(ui, k, |ui| {
             let range = fmt!(ui, "    .range({}, {})", s.lo, s.hi);
             let step = fmt!(ui, "    .step({})", s.step);
@@ -144,9 +155,92 @@ fn demo(ui: &mut Ui, k: Kit, s: &State) {
     });
 }
 
+/// A panel of the page's own, each note under the column that ends first.
+fn waterfall(ui: &mut Ui, k: Kit, s: &State) {
+    Section::new("Waterfall")
+        .apis(&[api!(type Layout), api!(Widget::placed)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "A panel of its own: each note goes under the column that ends first. Resize the \
+                 window, and the notes wrap again and change columns.",
+            );
+            // Three columns 16 apart still hold the longest word in the narrowest window.
+            knobs(
+                ui,
+                k,
+                [
+                    ("columns", s.columns, 1.0..=3.0, |s| &mut s.columns),
+                    ("gap", s.gap, 0.0..=16.0, |s| &mut s.gap),
+                ],
+            );
+            scaffold::well(ui, k, |ui| {
+                let mut panel = Widget::placed().id(waterfall_id()).size(SizeSpec::FILL_W);
+                let layout = Waterfall {
+                    columns: u32::try_from(s.columns).expect("the knob starts at 1"),
+                    gap: s.gap as f32,
+                };
+                panel.place_by(ui, None, layout);
+                panel.record(ui, None, |ui| {
+                    let colors = [k.swatch.teal, k.swatch.orange, k.swatch.lime];
+                    for (idx, note) in NOTES.into_iter().enumerate() {
+                        Panel::zstack()
+                            .id(note_id(idx))
+                            .size(SizeSpec::FILL_W)
+                            .padding(M.space.md)
+                            .chrome(scaffold::swatch_chrome(colors[idx % colors.len()]))
+                            .show(ui, |ui| {
+                                Text::new(note)
+                                    .style(&scaffold::on_swatch_style())
+                                    .text_wrap(TextWrap::WrapWithOverflow)
+                                    .show(ui);
+                            });
+                    }
+                });
+            });
+        });
+}
+
+/// Of many lengths, so of many heights in one width.
+const NOTES: [&str; 7] = [
+    "1. Measured in the width of a column.",
+    "2. Then placed under the column that ends first, whichever of them that is.",
+    "3. Short.",
+    "4. A stock wrapping row would start a new line under the tallest note of the last.",
+    "5. The panel is as tall as its longest column.",
+    "6. Short too.",
+    "7. All of it by the trait the stock stacks use.",
+];
+
+/// A knob of the page: its name, its value, its range and the field it sets.
+type Knob = (
+    &'static str,
+    i64,
+    RangeInclusive<f64>,
+    fn(&mut State) -> &mut i64,
+);
+
+#[track_caller]
+fn knobs<const N: usize>(ui: &mut Ui, k: Kit, knobs: [Knob; N]) {
+    scaffold::row(ui, |ui| {
+        for (label, value, range, knob) in knobs {
+            Text::new(label).style(&k.t.caption()).show(ui);
+            DragValue::new(value)
+                .id_salt(label)
+                .range(range)
+                .size((64.0, Sizing::HUG))
+                .show(ui)
+                .on_change(ui, move |v| {
+                    Action::knob(move |pages| *knob(&mut pages.custom_widget) = v)
+                });
+        }
+    });
+}
+
 type Body = fn(&mut Ui);
 
-/// What an outside crate needs to write the same widget, each name checked by [`api!`].
+/// What an outside crate needs to write the same two, each name checked by [`api!`].
 fn surface(ui: &mut Ui, k: Kit) {
     let surface = [
         (api!(type Widget), "what it records, built and configured"),
@@ -192,8 +286,9 @@ fn surface(ui: &mut Ui, k: Kit) {
         ),
         (api!(Window::theme), "the live theme its buttons wear"),
         (api!(type Response), "what the app takes the turns from"),
+        (api!(type Layout), "how the waterfall lays out its notes"),
     ];
-    Section::new("The authoring surface it uses").show(ui, k, |ui| {
+    Section::new("The authoring surface they use").show(ui, k, |ui| {
         scaffold::well(ui, k, |ui| {
             Grid::new()
                 .cols(&[Track::HUG, Track::FILL])
@@ -419,6 +514,74 @@ impl StepButton {
     }
 }
 
+/// Columns of one width; each child goes under the column that ends first.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+struct Waterfall {
+    columns: u32,
+    gap: f32,
+}
+
+impl Waterfall {
+    fn gaps(self) -> f32 {
+        self.gap * (self.columns - 1) as f32
+    }
+
+    fn column_width(self, width: f32) -> f32 {
+        (width - self.gaps()) / self.columns as f32
+    }
+
+    /// Every column empty, whatever an earlier run left.
+    fn restart(self, ends: &mut Vec<f32>) {
+        ends.clear();
+        ends.resize(self.columns as usize, 0.0);
+    }
+
+    /// Where a child of `height` goes: its column, and how far down that one ends so far.
+    fn next(self, ends: &mut [f32], height: f32) -> (usize, f32) {
+        let mut first = 0;
+        for (column, end) in ends.iter().enumerate() {
+            if *end < ends[first] {
+                first = column;
+            }
+        }
+        let top = ends[first];
+        ends[first] += height + self.gap;
+        (first, top)
+    }
+}
+
+impl Layout for Waterfall {
+    /// How far down each column ends.
+    type Work = Vec<f32>;
+
+    fn measure(&self, ends: &mut Vec<f32>, children: &mut MeasuredChildren<'_>) -> Measured {
+        self.restart(ends);
+        let column = self.column_width(children.offer(Axis::X));
+        let (mut widest, mut height) = (0.0_f32, 0.0_f32);
+        for idx in 0..children.count() {
+            let child = children.measure(idx, column, Room::ALL).size;
+            let (_, top) = self.next(ends, child.h);
+            widest = widest.max(child.w);
+            height = height.max(top + child.h);
+        }
+        // Not the offer, which has no bound where a parent asks what the panel would like.
+        Size::new(widest * self.columns as f32 + self.gaps(), height).into()
+    }
+
+    fn place(&self, ends: &mut Vec<f32>, children: &mut PlacedChildren<'_>) {
+        self.restart(ends);
+        let width = self.column_width(children.size.w);
+        for idx in 0..children.count() {
+            let height = children.measured(idx).size.h;
+            let (column, top) = self.next(ends, height);
+            let left = column as f32 * (width + self.gap);
+            let slot = Rect::new(left, top, width, height);
+            children.place(idx, children.fit(idx, slot));
+        }
+    }
+}
+
 fn paint_bar(ui: &mut Recorder, ink: RgbaF32, points: &[Vec2]) {
     ui.add_shape(
         Shape::polyline(points),
@@ -430,10 +593,10 @@ fn paint_bar(ui: &mut Recorder, ink: RgbaF32, points: &[Vec2]) {
 
 #[cfg(test)]
 mod tests {
-    use palantir::glam::UVec2;
+    use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key};
 
-    use crate::pages::custom_widget::{StepKeys, volume_id};
+    use crate::pages::custom_widget::{NOTES, StepKeys, note_id, volume_id, waterfall_id};
     use crate::shell::Shell;
 
     /// A step lands in the range from inside it, past either end and from a value outside it, by
@@ -485,5 +648,43 @@ mod tests {
         }
         h.frame_app(&mut shell);
         assert_eq!(volume(&shell), 95);
+    }
+
+    /// Each note stands under the end of the column that ended first, as wide as the column: with
+    /// three of them 16 apart too, the narrowest the knobs give in a window of 1000 px.
+    #[test]
+    fn each_note_goes_under_the_column_that_ends_first() {
+        let mut h = Harness::builder(UVec2::new(1000, 680)).actions().build();
+        let page = Shell::page_idx("Custom widget").expect("the tour has the page");
+        let mut shell = Shell::open(page, h.assets());
+        for (columns, gap) in [(1_u8, 0_u8), (2, 8), (3, 16)] {
+            let state = &mut shell.app.pages.custom_widget;
+            state.columns = columns.into();
+            state.gap = gap.into();
+            h.session(&mut shell).settle().unwrap();
+            let rect = |id| h.shown().response_for(id).layout_rect.unwrap();
+            let panel = rect(waterfall_id());
+            let (count, gap) = (f32::from(columns), f32::from(gap));
+            let width = (panel.size.w - gap * (count - 1.0)) / count;
+            let mut ends = vec![0.0_f32; columns.into()];
+            for idx in 0..NOTES.len() {
+                let note = rect(note_id(idx));
+                let first = ends.iter().copied().fold(f32::INFINITY, f32::min);
+                let column = ends.iter().position(|end| *end == first).unwrap();
+                let at = Vec2::new(column as f32 * (width + gap), first);
+                let off = (note.min - panel.min - at).abs().max_element();
+                assert!(
+                    off < 0.01,
+                    "{columns} columns, note {}: off by {off}",
+                    idx + 1
+                );
+                assert!(
+                    (note.size.w - width).abs() < 0.01,
+                    "{columns} columns, note {}",
+                    idx + 1
+                );
+                ends[column] += note.size.h + gap;
+            }
+        }
     }
 }

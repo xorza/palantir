@@ -6,21 +6,20 @@
 //! cannot write the frame's text shapes. [`LayoutPass::intrinsic`] and
 //! [`LayoutPass::intrinsic_range`] forward.
 
+use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
 use crate::layout::axis_slot::NodeSlot;
 use crate::layout::cache::ArrangedRows;
 use crate::layout::cache::measure_snapshot::SubtreeKey;
 use crate::layout::drivers;
 use crate::layout::drivers::grid::grid_track_store::GridTrackStore;
-use crate::layout::drivers::stack::stack_scratch::StackScratch;
-use crate::layout::drivers::wrapstack::WrapScratch;
+use crate::layout::drivers::placing::placing_scratch::PlacingScratch;
 use crate::layout::engine::LayoutEngine;
 use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
+use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
 use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-use crate::layout::intrinsic::len_req::LenReq;
 use crate::layout::layout_scratch::{ReplayOrigin, RestoreTarget};
-use crate::layout::measured::{ContentMeasure, Measured};
-use crate::layout::placed_child::{Placed, PlacedChild};
+use crate::layout::node_measure::{ContentMeasure, NodeMeasure};
 use crate::layout::plane_input::PlaneInput;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::layout::text::text_shape_input::TextShapeInput;
@@ -29,8 +28,12 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::axis::Axis;
+use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::layout_mode::LayoutMode;
-use crate::scene::node::layout_core::LayoutCore;
+use crate::primitives::layout::len_req::LenReq;
+use crate::primitives::layout::measured::Measured;
+use crate::primitives::layout::placed_child::PlacedChild;
+use crate::primitives::layout::sizing::SizeSpec;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use crate::text::system::{RunBinding, RunMeasure, TextRunSlot};
@@ -61,17 +64,6 @@ fn place(origin: Vec2, slot: Rect, margin: Spacing) -> Rect {
 }
 
 impl<'a> LayoutPass<'a> {
-    /// Min-content intrinsic on one axis: the smallest this node can shrink to without breaking a
-    /// rigid descendant (Fixed widget, explicit `min_size`, longest unbreakable word). The lower
-    /// bound `AxisSlot::resolve` clamps Hug/Fill to, cached per (node, axis, slot). Zero on a
-    /// Fixed axis, which skips the query so a Fixed leaf triggers no subtree walk.
-    fn intrinsic_min(&mut self, node: NodeId, layout: &LayoutCore, axis: Axis) -> f32 {
-        if axis.main_sizing(layout.size).fixed_value().is_some() {
-            return 0.0;
-        }
-        self.intrinsic(node, axis, LenReq::MinContent)
-    }
-
     pub(super) const fn new(
         engine: &'a mut LayoutEngine,
         input: PlaneInput<'a>,
@@ -90,17 +82,18 @@ impl<'a> LayoutPass<'a> {
         self.input.tree
     }
 
-    /// `node`'s box and what it measured to, as a parent places it ([`Placed::of`]).
+    /// `node`'s box and what it measured to, as a parent places it.
     #[inline]
     pub(super) fn placed(&self, node: NodeId) -> PlacedChild<'a> {
         let tree = self.input.tree;
         PlacedChild {
             layout: &tree.records.layout()[node.idx()],
             bounds: tree.bounds(node),
-            measured: Placed::of(
-                self.desired(node),
-                self.engine.scratch.measure.floor[node.idx()],
-            ),
+            measured: Measured {
+                size: self.desired(node),
+                floor: self.floor(node),
+            }
+            .with_width_kept(),
             rigid: BVec2::FALSE,
         }
     }
@@ -123,24 +116,23 @@ impl LayoutPass<'_> {
     }
 
     #[inline]
-    pub(super) const fn stack_scratch_mut(&mut self) -> &mut StackScratch {
-        &mut self.engine.scratch.stack
-    }
-
-    #[inline]
-    pub(super) const fn wrap_scratch_mut(&mut self) -> &mut WrapScratch {
-        &mut self.engine.scratch.wrap
-    }
-
-    #[inline]
     pub(super) fn count_place_call(&mut self) {
         self.engine.scratch.counters.place_called();
     }
 
-    /// The rects of the children of the placed widgets being arranged, the innermost's last.
     #[inline]
-    pub(super) const fn placed_rects_mut(&mut self) -> &mut Vec<Rect> {
-        &mut self.engine.scratch.placed_rects
+    pub(super) fn count_measure_call(&mut self) {
+        self.engine.scratch.counters.measure_called();
+    }
+
+    #[inline]
+    pub(super) const fn placing(&self) -> &PlacingScratch {
+        &self.engine.scratch.placing
+    }
+
+    #[inline]
+    pub(super) const fn placing_mut(&mut self) -> &mut PlacingScratch {
+        &mut self.engine.scratch.placing
     }
 
     /// Content extent of a scroll viewport, written by `Scroll::measure` and read by
@@ -187,15 +179,33 @@ impl LayoutPass<'_> {
         IntrinsicPass::new(self.engine, self.input)
     }
 
+    /// The least this node takes on each axis without breaking a rigid descendant (Fixed widget,
+    /// explicit `min_size`, longest unbreakable word). The lower bound `AxisSlot::resolve` clamps
+    /// Hug/Fill to. Zero on a Fixed axis, which is not asked about, so a Fixed leaf triggers no
+    /// subtree walk.
+    fn intrinsic_min(&mut self, node: NodeId, size: SizeSpec) -> Size {
+        let asked = !size.fixed_axes();
+        let Some(query) = IntrinsicQuery::min_content(asked) else {
+            return Size::ZERO;
+        };
+        let mut pass = self.intrinsic_pass();
+        let sizes = pass.query(node, query);
+        let least = Size::new(
+            sizes.get(Axis::X, LenReq::MinContent),
+            sizes.get(Axis::Y, LenReq::MinContent),
+        );
+        least.select(asked, Size::ZERO)
+    }
+
     /// Bottom-up measure dispatcher; drivers call back here to recurse. Stores each node's
     /// resolved size and floor.
     ///
     /// `available` is margin-inclusive, so a node a negative margin pulls out past its own size is
     /// offered an extent under zero, no lower than that margin. Refused: an offer floored at zero,
     /// which hands such a node the room its margin takes back, and its row overflows by it.
-    pub(super) fn measure(&mut self, node: NodeId, available: Size) -> Measured {
+    pub(super) fn measure(&mut self, node: NodeId, available: Size) -> NodeMeasure {
         let tree = self.input.tree;
-        let layout = tree.records.layout()[node.idx()];
+        let layout = &tree.records.layout()[node.idx()];
         let least = layout.least_offer();
         for axis in [Axis::X, Axis::Y] {
             debug_assert!(
@@ -212,57 +222,21 @@ impl LayoutPass<'_> {
             self.engine
                 .scratch
                 .measure
-                .set_measured(node.idx(), Measured::ZERO);
-            return Measured::ZERO;
+                .set_measured(node.idx(), NodeMeasure::ZERO);
+            return NodeMeasure::ZERO;
         }
 
-        // Measure-cache short-circuit for any non-leaf node: the same `WidgetId`, subtree hash and
-        // an `available` the last measure holds under restore the subtree's `desired` and text
-        // shapes. The offer check guards a parent resize, since `Hug` and `Fill` read their offer.
-        if LayoutMode::from(layout.meta) != LayoutMode::Leaf {
-            let key = SubtreeKey {
-                widget_id: tree.records.widget_id()[node.idx()],
-                subtree_hash: tree.rollups.layout_subtree[node.idx()],
-                available,
-            };
-            if let Some(hit) = self.engine.cache.try_lookup(key) {
-                self.engine.scratch.counters.cache_hit(key.widget_id);
-                let cur_start = node.idx();
-                let cur_end = cur_start + hit.rows.len();
-                // The subtree hash includes child count, so a mismatch means a broken rollup.
-                debug_assert_eq!(cur_end, tree.subtree_end_of(cur_start));
-                self.engine.scratch.restore_after_cache_hit(
-                    &hit,
-                    RestoreTarget {
-                        tree,
-                        subtree: cur_start..cur_end,
-                        plane: self.out,
-                    },
-                );
-                let root = hit.root;
-                self.engine.cache.restores.edit(|count| *count += 1);
-                // Recorded under this offer, not the one restored with the subtree: one captured
-                // under a stale offer would miss every later lookup.
-                self.engine.scratch.measure.available[cur_start] = available;
-                return root;
-            }
+        if !layout.meta.is_leaf()
+            && let Some(measured) = self.restore(node, available)
+        {
+            return measured;
         }
 
-        let intrinsic_min = Size::new(
-            self.intrinsic_min(node, &layout, Axis::X),
-            self.intrinsic_min(node, &layout, Axis::Y),
-        );
+        let intrinsic_min = self.intrinsic_min(node, layout.size);
 
-        // Fold content and floor into a margin-inclusive `desired`; see `NodeSlot::resolve`.
-        let measured = NodeSlot {
-            layout,
-            bounds: tree.bounds(node),
-            available,
-            intrinsic_min,
-        }
-        .resolve(|inner_avail| {
-            drivers::measure(self, node, LayoutMode::from(layout.meta), inner_avail)
-        });
+        let slot = NodeSlot::new(layout, tree.bounds(node), available, intrinsic_min);
+        let mode = LayoutMode::from(layout.meta);
+        let measured = slot.resolve(drivers::measure(self, node, mode, slot.inner_avail()));
 
         self.engine
             .scratch
@@ -272,6 +246,41 @@ impl LayoutPass<'_> {
         measured
     }
 
+    /// Last frame's measure of the subtree at `node`, where the same `WidgetId` and subtree hash
+    /// hold under `available`; its `desired` and text shapes are restored with it. The offer check
+    /// guards a parent resize, since `Hug` and `Fill` read their offer.
+    ///
+    /// Never inlined, so that a level of nesting costs [`Self::measure`] none of its stack.
+    #[inline(never)]
+    fn restore(&mut self, node: NodeId, available: Size) -> Option<NodeMeasure> {
+        let tree = self.input.tree;
+        let key = SubtreeKey {
+            widget_id: tree.records.widget_id()[node.idx()],
+            subtree_hash: tree.rollups.layout_subtree[node.idx()],
+            available,
+        };
+        let hit = self.engine.cache.try_lookup(key)?;
+        self.engine.scratch.counters.cache_hit(key.widget_id);
+        let cur_start = node.idx();
+        let cur_end = cur_start + hit.rows.len();
+        // The subtree hash includes child count, so a mismatch means a broken rollup.
+        debug_assert_eq!(cur_end, tree.subtree_end_of(cur_start));
+        self.engine.scratch.restore_after_cache_hit(
+            &hit,
+            RestoreTarget {
+                tree,
+                subtree: cur_start..cur_end,
+                plane: self.out,
+            },
+        );
+        let root = hit.root;
+        self.engine.cache.restores.edit(|count| *count += 1);
+        // Recorded under this offer, not the one restored with the subtree: one captured
+        // under a stale offer would miss every later lookup.
+        self.engine.scratch.measure.available[cur_start] = available;
+        Some(root)
+    }
+
     /// A leaf's size: its text, shaped in the offered width.
     pub(super) fn measure_leaf(&mut self, node: NodeId, inner_avail: Size) -> ContentMeasure {
         let runs = TextShapeInput::on_leaf(self.tree(), self.input.interned_text, node);
@@ -279,20 +288,25 @@ impl LayoutPass<'_> {
     }
 
     /// Top-down arrange dispatcher. `slot` is the margin-inclusive rect the parent reserved. A
-    /// collapsed subtree is zeroed here at its slot, so drivers needn't mention it; only the two
-    /// stacks, whose main-axis cursor a collapsed child must not advance, test for it.
+    /// collapsed subtree is zeroed here at its slot, so drivers needn't mention it; only `Placing`,
+    /// whose layout knows none, tests for it.
     pub(super) fn arrange(&mut self, node: NodeId, slot: Rect) {
         let tree = self.input.tree;
-        let layout = tree.records.layout()[node.idx()];
+        let layout = &tree.records.layout()[node.idx()];
         if layout.meta.visibility().is_collapsed() {
             self.zero_subtree(node, slot.min);
             return;
         }
         self.engine.scratch.local[node.idx()] = slot.min;
         let rendered = place(self.origin, slot, layout.margin);
+        if layout.meta.is_leaf() {
+            self.out.rect[node.idx()] = rendered;
+            return;
+        }
         let mode = LayoutMode::from(layout.meta);
-        let slot_pure = drivers::outside_input(tree, self.out, node, mode).is_none();
-        if slot_pure && self.replay_arranged(node, rendered) {
+        let slot_pure = drivers::outside_input(tree, self.out, mode).is_none();
+        if slot_pure && let Some(base) = self.replay_base(node, rendered) {
+            self.replay_arranged(node, base, rendered);
             return;
         }
         self.out.rect[node.idx()] = rendered;
@@ -302,33 +316,34 @@ impl LayoutPass<'_> {
         self.origin = parent;
     }
 
-    /// Replay a measure-cache-hit subtree's arranged rects instead of re-running the drivers;
-    /// `false` means arrange normally. Sound because arrange's only output is `out.rect` and the
-    /// slot origins, and the measure hit proves authoring and `desired` identical, so arrange is a
-    /// pure function of the slot. That holds for drivers whose arrange stays inside their subtree;
-    /// the caller gates on [`drivers::outside_input`].
-    ///
-    /// Two of three slot outcomes replay:
+    /// The arena row [`Self::replay_arranged`] copies `node` from: one of a measure-cache hit, whose
+    /// size `rendered` has kept, as a new size redistributes `Fill` children. Keyed by `WidgetId`,
+    /// so a subtree that moved still replays.
+    #[inline]
+    fn replay_base(&self, node: NodeId, rendered: Rect) -> Option<NonMaxU32> {
+        let base = self.engine.scratch.arrange_src[node.idx()]?;
+        let ArrangedRows { rects, .. } = self.engine.cache.arranged(base.idx(), 1);
+        (rects[0].size == rendered.size).then_some(base)
+    }
+
+    /// Replay a measure-cache-hit subtree's arranged rects instead of re-running the drivers, from
+    /// the arena rows at `base`, which [`Self::replay_base`] found. Sound because arrange's only
+    /// output is `out.rect` and the slot origins, and the measure hit proves authoring and `desired`
+    /// identical, so arrange is a pure function of the slot. That holds for drivers whose arrange
+    /// stays inside their subtree; the caller gates on [`drivers::outside_input`].
     ///
     /// - **Unchanged** rendered rect: a straight `copy_from_slice`.
     /// - **Translated** (same size, moved origin): each rect is rebuilt from its slot origin with
     ///   the same adds [`Self::arrange`] makes, so it lands bit for bit where a cold arrange does.
-    /// - **Resized**: bails, since a new size redistributes `Fill` children.
     ///
-    /// The source is keyed by `WidgetId`, so a subtree that moved still replays.
-    #[inline]
-    fn replay_arranged(&mut self, node: NodeId, rendered: Rect) -> bool {
-        let Some(base) = self.engine.scratch.arrange_src[node.idx()] else {
-            return false;
-        };
+    /// Never inlined, as [`Self::restore`].
+    #[inline(never)]
+    fn replay_arranged(&mut self, node: NodeId, base: NonMaxU32, rendered: Rect) {
         let tree = self.input.tree;
         let start = node.idx();
         let end = tree.subtree_end_of(start);
         let engine = &mut *self.engine;
         let ArrangedRows { rects, locals } = engine.cache.arranged(base.idx(), end - start);
-        if rects[0].size != rendered.size {
-            return false;
-        }
         // For the next capture alone; the root's own origin is this frame's.
         if engine.scratch.cache_rebuild {
             engine.scratch.local[start + 1..end].copy_from_slice(&locals[1..]);
@@ -337,7 +352,7 @@ impl LayoutPass<'_> {
         if rendered.min == rects[0].min {
             engine.scratch.counters.arrange_copied();
             dst.copy_from_slice(rects);
-            return true;
+            return;
         }
         engine.scratch.counters.arrange_translated();
         let layouts = tree.records.layout();
@@ -355,7 +370,7 @@ impl LayoutPass<'_> {
         };
         if places_nothing(layouts[start]) {
             collapse(&mut dst[1..], layouts[start].inner_rect(rendered).min);
-            return true;
+            return;
         }
         let mut i = start + 1;
         while i < end {
@@ -397,7 +412,6 @@ impl LayoutPass<'_> {
             }
             i += 1;
         }
-        true
     }
 
     /// Copy last frame's container runs of `node` forward instead of shaping them again; `false`

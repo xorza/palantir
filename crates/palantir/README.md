@@ -167,7 +167,8 @@ The [first showcase](https://github.com/xorza/palantir/tree/master/examples/pala
 `palantir::widget` is what a widget is built from. The showcase's
 **custom widget** page,
 [`examples/palantir-showcase2/src/demos/extend/custom_widget.rs`](https://github.com/xorza/palantir/blob/master/examples/palantir-showcase2/src/demos/extend/custom_widget.rs),
-builds a dial entirely against the published API.
+builds a dial entirely against the published API. The **custom panel** page beside it lays its
+children out in a waterfall by a `Layout`, the trait that the stock stacks measure and place by.
 
 ## Performance
 

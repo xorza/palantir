@@ -12,7 +12,7 @@ use crate::renderer::frontend::encoder::Encoder;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::row_table::RowTable;
 use palantir_core::parts::{
-    Cascade, Forest, FrameStamp, Layout, PlaneBackdrop, RenderPlan, TextureLimit, paint, tracy,
+    Cascade, Forest, FrameLayout, FrameStamp, PlaneBackdrop, RenderPlan, TextureLimit, paint, tracy,
 };
 
 /// What a frame builds: the plan it paints by, each backdrop's ticket, planes and backdrops in
@@ -27,7 +27,7 @@ pub struct BuildPlan<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct FrameScene<'a> {
     pub forest: &'a Forest,
-    pub layout: &'a Layout,
+    pub layout: &'a FrameLayout,
     pub cascade: &'a Cascade,
     /// The display and time; the time drives backend `GpuView` frame deltas.
     pub stamp: FrameStamp,

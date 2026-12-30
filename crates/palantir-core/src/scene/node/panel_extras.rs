@@ -5,9 +5,9 @@ use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
+use crate::primitives::layout::gaps::Gaps;
 use crate::primitives::layout::justify::Justify;
 use crate::primitives::math::float_hash::FloatHash;
-use crate::scene::node::gaps::Gaps;
 use std::hash;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

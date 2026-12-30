@@ -631,7 +631,7 @@ fn the_text_clock_ticks_once_per_host_frame() {
 }
 
 /// A load reaches the frame, not only the text caches. Two facts: `response_for`
-/// takes the entry rect from the cascade and the arranged rect from `Layout`,
+/// takes the entry rect from the cascade and the arranged rect from `FrameLayout`,
 /// assuming the cascade rebuilds whenever an arranged rect moves, so a load
 /// that moves one must reach the cascade key; and a glyph redrawn in a new face
 /// inside an unmoved rect is invisible to per-widget diffs, so the load frame

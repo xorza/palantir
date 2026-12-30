@@ -4,8 +4,8 @@
 #[cfg(debug_assertions)]
 use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
+use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::track::Track;
-use crate::scene::node::bounds_extras::BoundsExtras;
 use crate::scene::node::panel_extras::PanelExtras;
 use crate::scene::tree::Tree;
 use crate::scene::tree::grid_def::GridDef;
@@ -231,18 +231,17 @@ mod tests {
     use super::*;
     use crate::common::non_max::NonMaxU32;
     use crate::common::span::Span;
+    use crate::panels::layout::test_internals::Nowhere;
     use crate::primitives::color::rgba_f16::RgbaF16;
     use crate::primitives::geometry::corners::Corners;
-    use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::spacing::Spacing;
     use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::primitives::layout::layout_core::LayoutCore;
     use crate::primitives::layout::layout_mode::LayoutMode;
-    use crate::primitives::layout::placed_children::PlacedChildren;
+    use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
     use crate::primitives::layout::sizing::SizeSpec;
-    use crate::scene::node::layout_core::LayoutCore;
     use crate::scene::node::node_flags::NodeFlags;
-    use crate::scene::node::packed_layout_meta::PackedLayoutMeta;
     use crate::scene::tree::extras_idx::ExtrasIdx;
     use crate::scene::tree::node_id::NodeId;
     use crate::scene::tree::node_record::NodeRecord;
@@ -321,10 +320,8 @@ mod tests {
             spans_rows: false,
             spans_cols: false,
         });
-        tree.push_placing(None, Rect::ZERO, nowhere);
+        tree.push_placing(None, Nowhere);
     }
-
-    fn nowhere(_: &Rect, _: &mut PlacedChildren<'_>) {}
 
     fn end(id: u32, end: u32) -> SubtreeEnd {
         let mut subtree = SubtreeEnd::new_open(id, false);

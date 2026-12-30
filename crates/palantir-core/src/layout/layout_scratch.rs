@@ -5,11 +5,9 @@ use crate::common::span::Span;
 use crate::layout::cache::CachedSubtree;
 use crate::layout::counters::LayoutCounters;
 use crate::layout::drivers::grid::grid_ctx::GridCtx;
-use crate::layout::drivers::stack::stack_scratch::StackScratch;
-use crate::layout::drivers::wrapstack::WrapScratch;
+use crate::layout::drivers::placing::placing_scratch::PlacingScratch;
 use crate::layout::measure_cols::MeasureCols;
 use crate::layout::plane_layout::PlaneLayout;
-use crate::primitives::geometry::rect::Rect;
 use crate::scene::tree::Tree;
 use glam::Vec2;
 use std::ops::Range;
@@ -35,7 +33,9 @@ pub(super) struct RestoreTarget<'a> {
 ///
 /// Fields fall into three lifecycle categories:
 ///
-/// 1. **Drained on measure exit** — driver stacks, pushed on enter and truncated on exit, so a [`MeasureCache`](crate::layout::cache::MeasureCache) hit that skips a measure is invisible to them.
+/// 1. **Drained on measure exit** — driver pools, pushed on enter and truncated on exit, so a
+///    [`MeasureCache`](crate::layout::cache::MeasureCache) hit that skips a measure is invisible to
+///    them.
 ///
 /// 2. **Retained measure → arrange/record** — `measure.desired`, `measure.floor`, `PlaneLayout::scroll_content` and `grid.track_state`. The cache round-trips the node-indexed ones through [`CachedSubtree`]. `grid.track_state` is per-grid, so a hit must call [`Self::restore_after_cache_hit`] to splat [`CachedSubtree::tracks`] back, or every cell collapses to (0, 0).
 ///
@@ -49,16 +49,12 @@ pub struct LayoutScratch {
     /// Test-only observability for this run; see [`LayoutCounters`].
     pub counters: LayoutCounters,
     pub(super) grid: GridCtx,
-    pub(super) wrap: WrapScratch,
-    pub(super) stack: StackScratch,
     pub measure: MeasureCols,
     /// Each node's slot origin in its parent's inner box; captured beside `rect` so a translated replay rebuilds it with the same adds.
     pub(super) local: Vec<Vec2>,
     /// Inner-box origins of the nodes a translated replay is inside, innermost last. Drained by every replay.
     pub(super) replay_origins: Vec<ReplayOrigin>,
-    /// The rects of the children of the placed widgets being arranged, the innermost's last; drained
-    /// as each ends.
-    pub(super) placed_rects: Vec<Rect>,
+    pub(super) placing: PlacingScratch,
     /// Snapshot arena row of each node whose subtree measure was restored from the cache this frame. `None` makes arrange run the drivers.
     pub(super) arrange_src: Vec<Option<NonMaxU32>>,
     /// Whether this frame rebuilds the measure snapshot rather than reusing the previous one. Decided at the top of [`LayoutEngine::run`](crate::layout::engine::LayoutEngine::run).
@@ -66,7 +62,7 @@ pub struct LayoutScratch {
 }
 
 impl LayoutScratch {
-    /// Destructured so a new field cannot be left un-reset; the driver stacks reset themselves.
+    /// Destructured so a new field cannot be left un-reset.
     pub(super) fn resize_for(&mut self, tree: &Tree) {
         let n = tree.records.len();
         let Self {
@@ -74,22 +70,19 @@ impl LayoutScratch {
             // Decided by `LayoutEngine::run` before the plane loop; resetting here would wipe it.
             cache_rebuild: _,
             grid,
-            wrap: _,
-            stack: _,
             measure,
             arrange_src,
             local,
             replay_origins: _,
-            // Emptied here too: a `Place` that panicked left its rects.
-            placed_rects,
+            placing,
         } = self;
-        placed_rects.clear();
+        placing.reset();
         measure.resize_for(n);
         arrange_src.clear();
         arrange_src.resize(n, None);
         local.clear();
         local.resize(n, Vec2::ZERO);
-        grid.track_state.reset_for(tree);
+        grid.reset_for(tree);
     }
 
     /// Splat a cache hit's per-subtree columns back into the live pools and point each node's
@@ -157,11 +150,7 @@ impl LayoutScratch {
                 .iter_mut()
                 .zip(&intrinsics[rows.clone()])
             {
-                for (dst_slot, src_slot) in dst.iter_mut().zip(src) {
-                    if dst_slot.is_nan() {
-                        *dst_slot = *src_slot;
-                    }
-                }
+                dst.fill_from(src);
             }
         }
         // `PlaneLayout::finish` reads the class of every node, whether this run is captured or not.
@@ -184,22 +173,18 @@ pub(crate) mod suite_internals {
             let Self {
                 counters: _,
                 grid,
-                wrap,
-                stack,
                 measure,
                 local,
                 replay_origins,
-                placed_rects,
+                placing,
                 arrange_src,
                 cache_rebuild: _,
             } = self;
             grid.scratch_bytes()
-                + wrap.scratch_bytes()
-                + stack.scratch_bytes()
                 + measure.scratch_bytes()
                 + heap::vec_bytes(local)
                 + heap::vec_bytes(replay_origins)
-                + heap::vec_bytes(placed_rects)
+                + placing.scratch_bytes()
                 + heap::vec_bytes(arrange_src)
         }
     }

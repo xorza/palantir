@@ -1,8 +1,8 @@
 //! [`MeasureCols`]: what a measure leaves on each node, as the scratch, the snapshot arena and
 //! a cache hit hold it.
 
-use crate::layout::intrinsic::len_req::SLOT_COUNT;
-use crate::layout::measured::Measured;
+use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
+use crate::layout::node_measure::NodeMeasure;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::offer;
 
@@ -24,12 +24,12 @@ pub const fn same_offer(a: Size, b: Size) -> bool {
 #[derive(Debug, Default)]
 pub struct MeasureCols {
     pub desired: Vec<Size>,
-    /// Each node's measured floor, margin-inclusive; see [`Measured`]. Arrange places a node at it
-    /// when its slot is smaller than `desired`.
+    /// Each node's measured floor, margin-inclusive; see [`NodeMeasure`]. Arrange places a node at
+    /// it when its slot is smaller than `desired`.
     pub(super) floor: Vec<Size>,
-    /// Each node's [`Measured::stable_from`].
+    /// Each node's [`NodeMeasure::stable_from`].
     pub(super) stable_from: Vec<Size>,
-    pub intrinsics: Vec<[f32; SLOT_COUNT]>,
+    pub intrinsics: Vec<IntrinsicSizes>,
     /// The offer each node was measured at; [`UNMEASURED`] where no measure reached it.
     pub available: Vec<Size>,
 }
@@ -37,8 +37,8 @@ pub struct MeasureCols {
 impl MeasureCols {
     /// Row `idx`'s measure, as [`Self::set_measured`] wrote it.
     #[inline]
-    pub(super) fn measured(&self, idx: usize) -> Measured {
-        Measured {
+    pub(super) fn measured(&self, idx: usize) -> NodeMeasure {
+        NodeMeasure {
             size: self.desired[idx],
             floor: self.floor[idx],
             stable_from: self.stable_from[idx],
@@ -47,8 +47,8 @@ impl MeasureCols {
 
     /// `measured` as row `idx`'s size, floor and stable offer.
     #[inline]
-    pub(super) fn set_measured(&mut self, idx: usize, measured: Measured) {
-        let Measured {
+    pub(super) fn set_measured(&mut self, idx: usize, measured: NodeMeasure) {
+        let NodeMeasure {
             size,
             floor,
             stable_from,
@@ -76,7 +76,7 @@ impl MeasureCols {
         stable_from.clear();
         stable_from.resize(n, Size::new(offer::AT_OFFER_ONLY, offer::AT_OFFER_ONLY));
         intrinsics.clear();
-        intrinsics.resize(n, [f32::NAN; SLOT_COUNT]);
+        intrinsics.resize(n, IntrinsicSizes::UNKNOWN);
         available.clear();
         available.resize(n, UNMEASURED);
     }

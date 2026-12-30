@@ -2580,6 +2580,7 @@ Size
         pub const fn min(self, other: Self) -> Self
         pub const fn max(self, other: Self) -> Self
         pub const fn scaled_by(self, factor: f32) -> Self
+        impl From<Size> for Measured
         impl From<Size> for SizeSpec
         impl From<Size> for Vec2
         impl<T: Number> From<T> for Size
@@ -3651,6 +3652,27 @@ widget::HandlerCtx
         pub events: &'a mut Vec<E>
         impl<'a, E: Debug> Debug for HandlerCtx<'a, E>
 
+widget::Layout
+    trait Layout: Pod
+        type Work: Default + 'static
+        fn measure(&self, work: &mut Self::Work, children: &mut MeasuredChildren<'_>) -> Measured { .. }
+        fn content_size(&self, children: &mut MeasuredChildren<'_>, axis: Axis, req: LenReq) -> Option<f32> { .. }
+        fn place(&self, work: &mut Self::Work, children: &mut PlacedChildren<'_>)
+
+widget::LayoutChild
+    struct LayoutChild: Clone, Copy, Debug, PartialEq
+        pub size: SizeSpec
+        pub max_size: Size
+        pub margin: Spacing
+        pub align: Align
+        pub pos: Vec2
+        pub grid_cell: GridCell
+
+widget::LenReq
+    enum LenReq: Clone, Copy, Debug, Eq, Hash, PartialEq
+        MinContent
+        MaxContent
+
 widget::Lerp
     trait Lerp: Sized
         fn lerp(a: &Self, b: &Self, t: f32) -> Self
@@ -3659,6 +3681,22 @@ widget::Lerp
 widget::LookPlan
     struct LookPlan: Debug
         pub fn new(look: &WidgetLook, pick: impl Hash, defaults: SlotDefaults, response: &Response, text: TextStyle) -> Self
+
+widget::Measured
+    struct Measured: Clone, Copy, Debug, From<Size>, PartialEq
+        pub size: Size
+        pub floor: Size
+        pub const ZERO: Self
+
+widget::MeasuredChildren
+    struct MeasuredChildren<'a>: Debug
+        pub const fn count(&self) -> usize
+        pub fn child(&self, idx: usize) -> LayoutChild
+        pub fn min_content(&mut self, idx: usize, axis: Axis) -> f32
+        pub fn max_content(&mut self, idx: usize, axis: Axis) -> f32
+        pub fn fits(&mut self, axis: Axis, need: f32) -> bool
+        pub fn offer(&mut self, axis: Axis) -> f32
+        pub fn measure(&mut self, idx: usize, w: impl Into<Room>, h: impl Into<Room>) -> Measured
 
 widget::On
     enum On: Clone, Copy, Debug, Eq, PartialEq
@@ -3682,14 +3720,15 @@ widget::OverlaySpec
         pub anchor: Option<Anchor>
         pub barrier: Barrier
 
-widget::Place
-    type Place<P> = fn(&P, &mut PlacedChildren<'_>)
-
 widget::PlacedChildren
     struct PlacedChildren<'a>: Debug
         pub size: Size
         pub content: Option<Size>
-        pub rects: &'a mut [Rect]
+        pub const fn count(&self) -> usize
+        pub fn child(&self, idx: usize) -> LayoutChild
+        pub const fn measured(&self, idx: usize) -> Measured
+        pub fn fit(&self, idx: usize, slot: Rect) -> Rect
+        pub const fn place(&mut self, idx: usize, rect: Rect)
 
 widget::Recorder
     struct Recorder: Debug, Deref, Recording
@@ -3716,6 +3755,12 @@ widget::Recorder
         pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd)
         pub const fn pointer_pos(&mut self) -> Option<Vec2>
         pub const fn modifiers(&mut self) -> Modifiers
+
+widget::Room
+    enum Room: Clone, Copy, Debug, From<f32>, PartialEq
+        Exact(f32)
+        AllBut(f32)
+        pub const ALL: Self
 
 widget::Selection
     enum Selection: Clone, Copy, Debug, Default, Eq, From<bool>, Hash, PartialEq
@@ -3767,7 +3812,7 @@ widget::Widget
         pub fn show<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub const fn authored(&self) -> Authored<'_>
         pub fn grid_tracks(&mut self, ui: &mut Recorder, rows: &[Track], cols: &[Track])
-        pub fn place_by<P: Pod>(&mut self, ui: &mut Recorder, viewport: Option<WidgetId>, props: P, place: Place<P>)
+        pub fn place_by<L: Layout>(&mut self, ui: &mut Recorder, viewport: Option<WidgetId>, layout: L)
         impl Configure for &mut Widget
 
 widget::WidgetInput

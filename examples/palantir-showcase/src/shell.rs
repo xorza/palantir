@@ -214,7 +214,7 @@ pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Widgets,
         label: "Custom widget",
-        blurb: "A widget written against the public authoring API and nothing else.",
+        blurb: "A widget and a panel written against the public authoring API and nothing else.",
         keys: &["click", "Tab", "↑↓"],
         flow: Flow::Scroll,
         source: source!(custom_widget),
