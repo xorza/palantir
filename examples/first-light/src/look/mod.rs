@@ -1,17 +1,108 @@
-//! [`Look`]: the app's own part of the theme a window shows.
+//! The look: the colors, the text and the frosted glass every control lies on.
 
-pub(crate) mod appearance;
-pub(crate) mod look_action;
-pub(crate) mod per_scheme;
+pub(crate) mod rescale;
 mod swatches;
 
 use palantir::widget::{Lerp, ThemePart, ThemeSlots};
 use palantir::{
-    Border, ButtonTheme, Chrome, ColorScheme, FontFamily, FontWeight, Metrics, Palette, RgbaF32,
-    StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
+    Border, ButtonTheme, Chrome, ColorScheme, Configure, FontFamily, FontWeight, InternedStr,
+    Material, Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, StatefulLook, Text,
+    TextStyle, TextStyleOverrides, Theme, ThemeSet, WidgetLook,
 };
 
+use crate::action::Ui;
 use crate::look::swatches::{SWATCH_INK, Swatches};
+use crate::settings::config::Filter;
+
+/// What is read, and what is read second.
+pub(crate) const INK: RgbaF32 = RgbaF32::hex(0xf4f1ea);
+pub(crate) const DIM: RgbaF32 = RgbaF32::hex(0xcfcbc3);
+/// What is set or picked, and the target's path.
+pub(crate) const GOLD: RgbaF32 = RgbaF32::hex(0xf3c98b);
+/// The window with no picture in it.
+pub(crate) const NIGHT: RgbaF32 = RgbaF32::hex(0x07080b);
+const GLASS: RgbaF32 = RgbaF32::hex(0x15161a).with_alpha(0.46);
+const GLASS_EDGE: RgbaF32 = RgbaF32::WHITE.with_alpha(0.14);
+
+/// The color a filter's frames and wires have.
+pub(crate) const fn filter(filter: Filter) -> RgbaF32 {
+    match filter {
+        Filter::Luminance => RgbaF32::hex(0xe9e6df),
+        Filter::Red => RgbaF32::hex(0xff8a75),
+        Filter::Green => RgbaF32::hex(0x8fd694),
+        Filter::Blue => RgbaF32::hex(0x7db8ff),
+    }
+}
+
+pub(crate) const BODY: TextStyle = TextStyle::stock(ColorScheme::Dark)
+    .with_font_size(15.0)
+    .with_color(INK);
+pub(crate) const SMALL: TextStyle = BODY.with_font_size(13.0).with_color(DIM);
+pub(crate) const HEAD: TextStyle = BODY.with_font_size(17.0).with_weight(FontWeight::BOLD);
+pub(crate) const LARGE: TextStyle = HEAD.with_font_size(26.0);
+pub(crate) const TITLE: TextStyle = HEAD.with_font_size(44.0);
+
+/// The colors palantir's own widgets wear.
+const fn palette() -> Palette {
+    Palette {
+        text: INK,
+        text_muted: DIM,
+        window_bg: NIGHT,
+        surround: RgbaF32::hex(0x15161a),
+        element: RgbaF32::hex(0x1f2026),
+        element_mid: RgbaF32::WHITE.with_alpha(0.06),
+        element_strong: RgbaF32::WHITE.with_alpha(0.13),
+        border_focused: GOLD,
+        accent: GOLD,
+        on_accent: RgbaF32::hex(0x15161a),
+        ..Palette::DARK
+    }
+}
+
+pub(crate) fn theme() -> ThemeSet {
+    let palette = palette();
+    let mut metrics = Metrics::DEFAULT;
+    // Half the height of the tallest control, so all have round ends.
+    metrics.radius.control = 24.0;
+    ThemeSet::from(Theme::from_parts(&palette, &metrics))
+        .with(Look::new(ColorScheme::Dark, &palette))
+}
+
+/// A pane of frosted glass over the picture, with `body` in a column on it.
+pub(crate) fn glass(
+    ui: &mut Ui,
+    id: &'static str,
+    size: impl Into<SizeSpec>,
+    body: impl FnOnce(&mut Ui),
+) {
+    // Holds the picture under it dark enough to read the text by, however bright it is there.
+    let frost = Material::frosted(22.0).with_max_luminance_for(DIM, GLASS);
+    let paint = Paint::from(GLASS)
+        .with_border(Border::new(GLASS_EDGE, 1.0))
+        .with_material(frost);
+    Panel::zstack().id_salt(id).size(size).show(ui, |ui| {
+        ui.add_shape(Shape::rect().corners(18.0), paint);
+        Panel::vstack()
+            .size(SizeSpec::FILL)
+            .padding(16.0)
+            .gap(10.0)
+            .show(ui, body);
+    });
+}
+
+/// The head of a pane: what it is about, and how that stands.
+pub(crate) fn heading(ui: &mut Ui, title: &'static str, value: InternedStr) {
+    Panel::hstack()
+        .id_salt("heading")
+        .size(SizeSpec::FILL_W)
+        .show(ui, |ui| {
+            Text::new(title)
+                .style(&BODY.with_color(DIM))
+                .size(SizeSpec::FILL_W)
+                .show(ui);
+            Text::new(value).style(&HEAD).show(ui);
+        });
+}
 
 /// The stock metrics, under the one short name the app reads them by.
 pub(crate) const M: Metrics = Metrics::DEFAULT;

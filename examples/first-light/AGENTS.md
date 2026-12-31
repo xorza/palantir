@@ -12,16 +12,19 @@ its pictures.
   Wonderous first, "[a fully functional app](https://flutter.dev/blog/wonderous-explore-the-world-with-flutter)".
   Refused: a gallery with sample apps in it, which holds most features twice.
 - **It reaches palantir's public API alone**, so all it does another app can do.
-- **It opens in the stock theme and accent**, what an app gets without a setting, and follows the
-  system in motion, transparency and power.
+- **It has one look, dark, whatever the system says.** The picture is dark, so a light window would
+  outshine it, as Lightroom and Darktable are dark. Refused: a light scheme and an accent to pick,
+  hundreds of lines for what `palantir-showcase` shows.
+- **The picture is the window.** It covers every view, and what is worked on changes behind the
+  controls. Glass lies on what floats over it and never on the picture, as Apple [says of its
+  own](https://developer.apple.com/design/human-interface-guidelines/materials). Refused: the
+  picture in a card on a flat ground, which made it the smallest thing on the screen.
 - **It opens on a night half done**, so the first screen holds a picture and half-filled charts.
 - **Every setting does something in another view**: the latitude and the horizon limit decide when the
   target is high enough, the plan which frames are taken. Refused: settings that stand for a real
   mount's, as its Wi-Fi, which nothing here reads.
-- **A bar with tabs, and no rail**: a rail of pages is what a gallery looks like. Settings stands
-  apart from the tabs, as it is no step of the work.
-- **The look holds as it is picked; the mount's settings wait for Save.** A person has to see a theme
-  to pick it, and a telescope should not turn while a number is typed.
+- **A bar over the picture, and no rail**: a rail of pages is what a gallery looks like.
+- **The mount's settings wait for Save**, as a telescope should not turn while a number is typed.
 
 ## The code
 
@@ -34,8 +37,11 @@ its pictures.
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget
   gave. Refused: a boxed closure over the app's state, which no log, test or `match` can read.
-- **One clock, in the bar.** It runs by the time passed, so it plays on whatever view shows, and while
-  it plays every view follows it.
+- **One timeline, in every view**: the hour, the target's height and a tick for each frame, on one
+  axis. It runs by the time passed, and while it plays every view follows it. Refused: a gauge, bars
+  and a slider, each with an axis of its own.
+- **A slider with no colors lies over the timeline** and takes the drag and the arrow keys, so the
+  strip only draws.
 - **The night is a function of the hour and the saved settings.** `night` works out where the target
   stands, when the mount may shoot it and which frames are taken, and keeps nothing but the hour, so
   a seek costs what a frame costs and no two views can disagree.
@@ -62,9 +68,8 @@ its pictures.
 - **Develop opens on the picture as Process shows it.** A recipe that sets nothing changes nothing, so
   each setting shows what it does alone. Refused: a film's shoulder under every recipe, which made
   the picture change on the way from one view to the next.
-- **The app's colors are a theme part**, `Look`, so they fade with palantir's own widgets as the scheme
-  or the accent changes, and a view reads them from the window. Refused: a struct of colors handed to
-  each view, which turns at once while the widgets around it fade.
+- **The app's colors are constants**, in `look`, and palantir's own widgets wear them through one
+  theme built at the start.
 - **Who waits for the pictures asks `FirstLight::is_busy`**: the shot tool before each picture, and
   the tests that measure or compare a frame, as palantir knows of no work off the frame.
 - **Settings holds still while the clock stands**, so nothing on it moves unasked: the allocator's gates of a still

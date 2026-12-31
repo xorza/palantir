@@ -89,7 +89,7 @@ pub(crate) fn reset_id() -> WidgetId {
     WidgetId::from_hash("first_light::settings::reset")
 }
 
-pub(crate) fn show(ui: &mut Ui, settings: &Settings, look_card: LookCard<'_>) {
+pub(crate) fn show(ui: &mut Ui, settings: &Settings, look_card: LookCard) {
     let look = ui.theme_part::<Look>();
     ui.on_shortcut(SAVE, |_| Action::Settings(SettingsAction::Save));
     Scroll::vertical()
@@ -111,7 +111,7 @@ const fn set(change: ConfigChange) -> Action {
 /// The widest the cards run, so a wide window does not stretch a slider across it.
 const CARDS_W: f32 = 1040.0;
 
-fn cards(ui: &mut Ui, look: &Look, draft: &Config, look_card: LookCard<'_>) {
+fn cards(ui: &mut Ui, look: &Look, draft: &Config, look_card: LookCard) {
     let column = |salt: &'static str| {
         Panel::vstack()
             .id_salt(salt)

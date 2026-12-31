@@ -4,23 +4,23 @@ use std::time::Duration;
 use std::vec;
 
 use palantir::{
-    App, Assets, Button, Commands, Configure, Frame, ImageHandle, Panel, Shortcut, SizeSpec,
-    Window, WindowSettings, WindowToken,
+    App, Assets, Button, ColorScheme, Commands, Configure, Fit, Frame, Gradient, ImageHandle,
+    ImagePaint, Panel, Preference, Shape, Shortcut, SizeSpec, Window, WindowSettings, WindowToken,
 };
 
 use crate::action::{Action, Ui};
 use crate::bar;
 use crate::develop::{self, Develop};
 use crate::dialog::Dialog;
-use crate::look::appearance::Appearance;
-use crate::look::look_action::{LookAction, Rescale};
-use crate::look::{Look, M};
+use crate::look::rescale::Rescale;
+use crate::look::{self, Look, M, NIGHT};
 use crate::night::{self, Gathered, Night};
 use crate::pictures::{Picture, Pictures, Subject};
 use crate::process;
 use crate::process::board::Board;
 use crate::settings::look_card::LookCard;
 use crate::settings::{self, Settings};
+use crate::timeline::{self, Strip};
 use crate::tonight;
 use crate::view::View;
 
@@ -30,9 +30,8 @@ pub(crate) const WINDOW: WindowToken = WindowToken(0);
 #[derive(Debug)]
 pub struct FirstLight {
     assets: Assets,
-    /// What the window's record says of it. Motion, transparency and power follow the system.
+    /// What the window's record says of it: the app's own dark look, and the size a person sets.
     window: WindowSettings,
-    appearance: Appearance,
     view: View,
     settings: Settings,
     night: Night,
@@ -44,11 +43,15 @@ pub struct FirstLight {
 }
 
 impl FirstLight {
-    pub fn open(view: View, assets: Assets) -> Self {
+    pub fn open(view: View, mut assets: Assets) -> Self {
+        let mut window = WindowSettings::default();
+        window.preferences.scheme = Preference::Fixed(ColorScheme::Dark);
+        *window.theme_mut(ColorScheme::Dark) = assets
+            .load_theme(look::theme())
+            .expect("a theme built from parts names no press effect");
         Self {
             assets,
-            window: WindowSettings::default(),
-            appearance: Appearance::new(),
+            window,
             view,
             settings: Settings::default(),
             night: Night::default(),
@@ -65,13 +68,9 @@ impl FirstLight {
             Action::Close if self.settings.is_unsaved() => self.asks_to_close = true,
             Action::Close | Action::CloseAnyway => commands.close_window(WINDOW),
             Action::CloseQuestion => self.asks_to_close = false,
-            Action::Look(action) => match action {
-                LookAction::SetScheme(scheme) => self.window.preferences.scheme = scheme,
-                LookAction::SetSeed(seed) => self.appearance.set_seed(seed),
-                LookAction::Rescale(rescale) => {
-                    self.window.user_scale = rescale.of(self.window.user_scale);
-                }
-            },
+            Action::Rescale(rescale) => {
+                self.window.user_scale = rescale.of(self.window.user_scale);
+            }
             Action::Night(action) => self.night.update(action, now),
             Action::Process(action) => self.board.update(action, commands),
             Action::Develop(action) => self.develop.update(action, commands),
@@ -91,7 +90,6 @@ impl FirstLight {
             self.pictures
                 .ask(graph, gathered, recipe, || window.waker());
         }
-        self.appearance.apply(&mut self.assets, &mut self.window);
     }
 
     /// The light of the night so far.
@@ -110,6 +108,16 @@ impl FirstLight {
         }
     }
 
+    /// The picture as large as covers the window, darker where the bar and the strip lie.
+    fn backdrop(&self, ui: &mut Ui) {
+        let Some(picture) = self.picture() else {
+            return;
+        };
+        ui.add_shape(Shape::rect(), ImagePaint::new(picture).fit(Fit::Cover));
+        let shade = [0.6, 0.0, 0.0, 0.4].map(|strength| NIGHT.with_alpha(strength));
+        ui.add_shape(Shape::rect(), Gradient::vertical(shade));
+    }
+
     /// Whether a thread of the app still works at what its window will show, for a tool or a test
     /// that waits for it.
     pub fn is_busy(&self) -> bool {
@@ -122,32 +130,42 @@ impl FirstLight {
         ui.on_shortcut(Shortcut::ctrl('Q'), |_| Action::Close);
         ui.on_close_request(|()| Action::Close);
         Rescale::on_keys(ui);
-        Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            bar::show(ui, self.view, &self.night);
-            // Keyed by the view, so what one keeps does not carry over to another.
+        Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
+            self.backdrop(ui);
             Panel::vstack()
-                .id_salt(self.view)
                 .size(SizeSpec::FILL)
-                .padding(M.space.xl)
-                .gap(M.space.lg)
-                .show(ui, |ui| match self.view {
-                    View::Tonight => {
-                        tonight::show(ui, &self.night, self.settings.saved(), self.picture());
-                    }
-                    View::Process => {
-                        process::show(ui, &self.board, &self.pictures, self.gathered());
-                    }
-                    View::Develop => {
-                        let out = self.board.graph.out().step.id;
-                        develop::show(ui, &self.develop, &self.pictures, out);
-                    }
-                    View::Settings => {
-                        let look = LookCard {
-                            appearance: &self.appearance,
-                            window: &self.window,
-                        };
-                        settings::show(ui, &self.settings, look);
-                    }
+                .padding(20.0)
+                .gap(16.0)
+                .show(ui, |ui| {
+                    bar::show(ui, self.view);
+                    // Keyed by the view, so what one keeps does not carry over to another.
+                    Panel::vstack()
+                        .id_salt(self.view)
+                        .size(SizeSpec::FILL)
+                        .gap(M.space.lg)
+                        .show(ui, |ui| match self.view {
+                            View::Tonight => {
+                                tonight::show(ui, self.night.at(), self.settings.saved());
+                            }
+                            View::Process => {
+                                process::show(ui, &self.board, &self.pictures, self.gathered());
+                            }
+                            View::Develop => {
+                                let out = self.board.graph.out().step.id;
+                                develop::show(ui, &self.develop, &self.pictures, out);
+                            }
+                            View::Settings => {
+                                let look = LookCard {
+                                    scale: self.window.user_scale,
+                                };
+                                settings::show(ui, &self.settings, look);
+                            }
+                        });
+                    let strip = match self.view {
+                        View::Tonight | View::Settings => Strip::Tall,
+                        View::Process | View::Develop => Strip::Low,
+                    };
+                    timeline::show(ui, &self.night, self.settings.saved(), strip);
                 });
         });
         if self.asks_to_close {

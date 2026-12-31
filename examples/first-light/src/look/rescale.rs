@@ -1,18 +1,8 @@
-//! [`LookAction`]: what a person sets of the app's look, which holds at once.
+//! [`Rescale`]: what a person does to the size of all that shows.
 
-use palantir::{
-    ColorScheme, Key, OpenEdit, Preference, RgbaF32, Shortcut, ShortcutMods, UserScale,
-};
+use palantir::{Key, OpenEdit, Shortcut, ShortcutMods, UserScale};
 
 use crate::action::{Action, Ui};
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum LookAction {
-    SetScheme(Preference<ColorScheme>),
-    /// Accent the app with a seed, or with each palette's own.
-    SetSeed(Option<RgbaF32>),
-    Rescale(Rescale),
-}
 
 /// What becomes of the UI scale.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,9 +37,7 @@ impl Rescale {
             (Self::DOWN, Self::Down),
             (Self::RESET, Self::Reset),
         ] {
-            ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| {
-                Action::Look(LookAction::Rescale(rescale))
-            });
+            ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| Action::Rescale(rescale));
         }
     }
 }

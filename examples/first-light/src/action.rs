@@ -1,7 +1,7 @@
 //! [`Action`], what a row of the app gives, and the [`Ui`] that names it.
 
 use crate::develop::DevelopAction;
-use crate::look::look_action::LookAction;
+use crate::look::rescale::Rescale;
 use crate::night::NightAction;
 use crate::process::board::ProcessAction;
 use crate::settings::SettingsAction;
@@ -18,7 +18,7 @@ pub enum Action {
     CloseAnyway,
     /// The question before a close is gone, answered or not.
     CloseQuestion,
-    Look(LookAction),
+    Rescale(Rescale),
     Night(NightAction),
     Process(ProcessAction),
     Develop(DevelopAction),

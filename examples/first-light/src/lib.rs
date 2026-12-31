@@ -11,6 +11,7 @@
 
 mod action;
 mod bar;
+mod chart;
 mod develop;
 mod dialog;
 mod first_light;
@@ -20,6 +21,7 @@ mod noise;
 mod pictures;
 mod process;
 mod settings;
+mod timeline;
 mod tonight;
 mod view;
 

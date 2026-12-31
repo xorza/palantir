@@ -251,7 +251,7 @@ const READOUT_S: f32 = 10.0;
 /// The frames of `config`'s plan and the hour each ends, while the target is clear. The filters take
 /// turns, the one that has the least of its run first, so there is color early in the night, and
 /// some of each if clouds come.
-fn frames(config: &Config) -> impl Iterator<Item = (Filter, f32)> {
+pub(crate) fn frames(config: &Config) -> impl Iterator<Item = (Filter, f32)> {
     let clear = clear(config);
     let mut taken = Taken::default();
     let mut end_s = clear
@@ -287,6 +287,10 @@ pub(crate) struct Gathered([u32; Filter::ALL.len()]);
 impl Gathered {
     pub(crate) const fn seconds(self, filter: Filter) -> u32 {
         self.0[filter as usize]
+    }
+
+    pub(crate) fn seconds_all(self) -> u32 {
+        self.0.iter().sum()
     }
 }
 

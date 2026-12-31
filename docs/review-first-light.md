@@ -5,12 +5,8 @@ code behind it is hard to read for someone new. This proposal lets the picture f
 every control on frosted glass above it, and cuts the app to about half its code. The screens are
 drawn on the design page that goes with it.
 
-Step 1 is done: the picture is a real photograph of Andromeda, 1200×800, with a clean Denoise and all
-its work on one thread. `examples/first-light/AGENTS.md` holds its decisions.
-
-A rough version of Tonight was built on palantir to test the idea, then thrown away. The glass, the
-full-window picture and the timeline all drew with today's public API. Process, Develop and Settings
-exist only as drawings.
+Steps 1 and 2 are done: the picture is a real photograph of Andromeda behind every view, under the
+glass and the timeline. `examples/first-light/AGENTS.md` holds their decisions.
 
 ## What is wrong
 
@@ -51,23 +47,6 @@ the curve over the histogram, the sliders, and the presets as small pictures.
 it. Reset becomes Undo until the next change, which needs no dialog.
 
 ## Decisions
-
-**Colors are constants.** A reader finds the whole look in one file, and the glass is one function:
-
-```rust
-pub fn glass(ui: &mut Ui, id: &'static str, size: SizeSpec, body: impl FnOnce(&mut Ui)) {
-    let frost = Material::frosted(22.0).with_max_luminance_for(DIM, GLASS);
-    Panel::zstack().id_salt(id).size(size).show(ui, |ui| {
-        ui.add_shape(
-            Shape::rect().corners(16.0),
-            Paint::from(GLASS).with_border(GLASS_EDGE).with_material(frost),
-        );
-        Panel::vstack().size(SizeSpec::FILL).padding(16.0).gap(10.0).show(ui, body);
-    });
-}
-```
-
-`with_max_luminance_for` keeps text readable when a bright part of the galaxy lies under a panel.
 
 **An edit hands over the whole value.** `Settings` and `Recipe` are small `Copy` structs, so a slider
 needs no action of its own:
@@ -166,13 +145,9 @@ that play the app from `palantir-showcase` stay, and so do its checks of an idle
 Each step leaves the gate green and the app whole.
 
 1. The picture. Done.
-2. The look: constants and `glass()`, the picture behind every view, the timeline, Tonight.
+2. The look. Done.
 3. Settings as a sheet; the draft, the dialogs and the close question go.
 4. Process: glass cards, the plus on a wire.
 5. `Slider::fill_from`, then Develop: the split, the lens, one panel; the docks go.
 6. What is left of the theme part goes, files settle into the layout above, and the lasting decisions
    move to `examples/first-light/AGENTS.md`, which today says the opposite of several.
-
-Two things are still unmeasured: what the glass costs the GPU while the night plays, when the blur is
-redrawn each time the picture changes, and how the app feels in a real window. Step 2 answers both
-before the rest is built on it.
