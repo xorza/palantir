@@ -2710,6 +2710,7 @@ Slider
             pub fn new(value: T, range: RangeInclusive<f64>) -> Self
             pub const fn step(self, step: f64) -> Self
             pub const fn decimals(self, n: usize) -> Self
+            pub const fn fill_from(self, value: f64) -> Self
             pub fn style(self, s: impl Into<Option<&'a SliderTheme>>) -> Self
             pub fn show(self, ui: &mut Recorder) -> Response<Edit<T>>
         impl<'a, T: Debug> Debug for Slider<'a, T>

@@ -27,6 +27,11 @@ its pictures.
 - **A step goes in and out of a wire whole.** The plus on a wire puts a step there and moves the rest
   on, and a step that goes leaves its wire closed, so the picture never breaks on the way. Refused: a
   menu on the board, which nothing on the screen tells of.
+- **Before and after meet on the picture**, at a handle to drag, with no pane or button to hold. The
+  handle is the one lens: bent glass shows best over a picture that differs on its two sides. Refused:
+  docks, which `palantir-showcase` shows, and which hid the settings behind tabs here.
+- **A setting rests at 0 and says which way it went**, by its sign and by a fill that starts at the
+  middle. A preset is a small picture of what it does.
 - **Settings hold as they change**, on a sheet over the view, so what a change does shows at once.
   Reset asks no question, as Undo stands in its place. Refused: a draft with Save and Discard, and
   a question at the close, state that a person has to leave again.
@@ -42,11 +47,15 @@ its pictures.
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget
   gave. Refused: a boxed closure over the app's state, which no log, test or `match` can read.
+- **An edit hands over the whole value**: a slider of `Settings` or `Recipe` gives a copy with its own
+  field changed. Refused: an enum with a case for each field, a second list of the fields to keep.
+- **The app writes no macro, derives nothing of palantir's and implements `App` alone** of its traits,
+  so its code reads without them. `fmt!` stays, as each app needs it.
 - **One timeline, in every view**: the hour, the target's height and a tick for each frame, on one
   axis. It runs by the time passed, and while it plays every view follows it. Refused: a gauge, bars
   and a slider, each with an axis of its own.
-- **A slider with no colors lies over the timeline** and takes the drag and the arrow keys, so the
-  strip only draws.
+- **A slider with no colors lies over a drawing that is dragged**, the timeline and Develop's handle,
+  and takes the drag and the arrow keys, so the drawing only draws.
 - **The night is a function of the hour and the settings.** `night` works out where the target
   stands, when the mount may shoot it and which frames are taken, and keeps nothing but the hour, so
   a seek costs what a frame costs and no two views can disagree.

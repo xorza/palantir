@@ -2,13 +2,13 @@
 
 use palantir::Image;
 
-use crate::develop::recipe::Recipe;
 use crate::graph::{INPUTS_MAX, Kind, NodeId, Step};
 use crate::night::Gathered;
 use crate::pictures::Subject;
 use crate::pictures::plate::Plate;
-use crate::pictures::print::{Print, TONES, Tones};
+use crate::pictures::print::{self, Print, TONES, Tones};
 use crate::pictures::sky::Sky;
+use crate::recipe::{Preset, Recipe};
 
 /// How many of a plate's texels in a row stand in one of a node's small picture.
 const GLANCE: u32 = 4;
@@ -115,7 +115,8 @@ impl Lab {
         }
     }
 
-    /// Develop Out's plate by `recipe`, unless the last print is of both.
+    /// Develop Out's plate by `recipe`, unless the last print is of both, and a new plate by each
+    /// preset too.
     fn print(&mut self, recipe: &Recipe, pictures: &mut Vec<Made>) {
         let out = self.kept.iter().find(|kept| kept.from.kind == Kind::Out);
         let out = out.expect("a graph always holds Out");
@@ -125,6 +126,15 @@ impl Lab {
         });
         if self.printed == printed {
             return;
+        }
+        if self.printed.is_none_or(|last| last.out != out.revision) {
+            for preset in Preset::ALL {
+                let plate = out.plate.as_ref();
+                pictures.push(Made {
+                    of: Subject::Preset(preset),
+                    image: plate.map(|plate| print::thumbnail(plate, &preset.recipe())),
+                });
+            }
         }
         self.printed = printed;
         let print = out.plate.as_ref().map(|plate| Print::of(plate, recipe));
@@ -192,13 +202,13 @@ impl Lab {
 mod tests {
     use palantir::glam::Vec2;
 
-    use crate::develop::recipe::{Recipe, RecipeChange};
     use crate::graph::{Graph, Input, Kind, NodeId};
     use crate::night::Gathered;
     use crate::pictures::Subject;
     use crate::pictures::lab::{GLANCE, Lab, Made, Order, Results};
     use crate::pictures::plate::SIZE;
     use crate::plan::Filter;
+    use crate::recipe::{Preset, Recipe};
 
     fn order(graph: &Graph, gathered: [u32; 4]) -> Order {
         Order {
@@ -233,7 +243,7 @@ mod tests {
         let mut lab = Lab::new();
         let mut graph = Graph::default();
         let first = lab.work(&order(&graph, [600, 600, 0, 0])).pictures;
-        assert_eq!(first.len(), graph.nodes().len() + 1);
+        assert_eq!(first.len(), graph.nodes().len() + 1 + Preset::ALL.len());
         for Made { of, image } in &first {
             let (dark, side) = match *of {
                 Subject::Node(id) => match graph.node(id).unwrap().step.kind {
@@ -242,6 +252,7 @@ mod tests {
                     _ => (false, GLANCE),
                 },
                 Subject::Print => (false, 1),
+                Subject::Preset(_) => (false, 8),
             };
             assert_eq!(image.is_none(), dark, "{of:?}");
             if let Some(image) = image {
@@ -271,9 +282,10 @@ mod tests {
         assert_ne!(brighter.tones, made.tones, "the print follows the knob");
 
         let mut silver = order(&graph, [600, 600, 180, 0]);
-        silver.recipe.set(RecipeChange::Saturation(0.0));
+        silver.recipe.saturation = -1.0;
         let silver = lab.work(&silver);
         assert_eq!(redone(&graph, &silver), (vec![], true));
+        assert_eq!(silver.pictures.len(), 1, "the presets stand");
         assert_eq!(silver.tones[0], silver.tones[2], "no color is left");
         assert_ne!(silver.tones, brighter.tones);
 

@@ -34,8 +34,9 @@ use palantir_core::{Chrome, Configure, Corners, KeyPress, Response, Sense, Sizin
 /// The knob sits between two `Fill` leaves weighted `fraction`
 /// and `1 − fraction`, so it tracks the resolved width without knowing it at record time; a
 /// press reads the width on the screen. The parts are `id.with("fill")`, `id.with("knob")` and
-/// `id.with("rest")`, the unfilled remainder, which wears the track's color. Visuals come from
-/// [`crate::SliderTheme`] (slot `slider`).
+/// `id.with("rest")`, the unfilled remainder, which wears the track's color; one that
+/// [fills from inside its range](Self::fill_from) has `id.with("lead")` too, the track before the
+/// fill. Visuals come from [`crate::SliderTheme`] (slot `slider`).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Slider<'a, T> {
@@ -43,6 +44,7 @@ pub struct Slider<'a, T> {
     value: T,
     range: SliderRange,
     decimals: usize,
+    fill_from: Option<f64>,
     style: Option<&'a SliderTheme>,
 }
 
@@ -69,6 +71,7 @@ impl<'a, T: Numeric> Slider<'a, T> {
                 step: None,
             },
             decimals: 2,
+            fill_from: None,
             style: None,
         }
     }
@@ -91,6 +94,14 @@ impl<'a, T: Numeric> Slider<'a, T> {
     /// holds.
     pub const fn decimals(mut self, n: usize) -> Self {
         self.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
+        self
+    }
+
+    /// Fill the track from `value` to the knob, on either side of it, in place of from the range's
+    /// `min`: for a setting that rests inside its range, as an exposure at 0 of `-3.0..=3.0`. A
+    /// `value` outside the range fills from its nearer end, and a NaN from `min`.
+    pub const fn fill_from(mut self, value: f64) -> Self {
+        self.fill_from = Some(value);
         self
     }
 
@@ -117,7 +128,15 @@ impl<'a, T: Numeric> Slider<'a, T> {
             PressEdit::show_held(ui, id, &mut moves);
         }
         let fraction = self.range.fraction_of(moves.value.bind().read().widen());
-        record(self.widget, ui, theme, &response, fraction);
+        let parts = match self.fill_from {
+            None => Parts::from_start(fraction),
+            Some(value) => {
+                // A resize records once more, so no frame shows the parts of another width.
+                let width = ui.tracked_size(id).map_or(0.0, |size| size.w);
+                Parts::from_inside(width, knob, fraction, self.range.fraction_of(value))
+            }
+        };
+        record(self.widget, ui, theme, &response, parts);
         let moves = PressEdit { id, value: moves };
         response
             .making()
@@ -125,13 +144,58 @@ impl<'a, T: Numeric> Slider<'a, T> {
     }
 }
 
-/// Record the slider's parts with the knob `fraction` of the way along, whatever its number is.
+/// The widths of a slider's parts, from the left, as shares of what the knob leaves.
+#[derive(Clone, Copy, Debug)]
+struct Parts {
+    /// The track before the fill; `None` where the fill begins the slider.
+    lead: Option<Sizing>,
+    fill: Sizing,
+    /// The fill stands after the knob.
+    fill_trails: bool,
+    rest: Sizing,
+}
+
+impl Parts {
+    const fn from_start(fraction: f32) -> Self {
+        let [fill, rest] = Sizing::split(fraction);
+        Self {
+            lead: None,
+            fill,
+            fill_trails: false,
+            rest,
+        }
+    }
+
+    /// The parts of a slider `width` px wide whose fill ends under the middle of a knob at `from`, or
+    /// at the end of the track where `from` is one.
+    fn from_inside(width: f32, knob: f32, fraction: f32, from: f32) -> Self {
+        let travel = (width - knob).max(0.0);
+        let (left, right) = (fraction * travel, (1.0 - fraction) * travel);
+        let origin = if from <= 0.0 {
+            0.0
+        } else if from >= 1.0 {
+            travel + knob
+        } else {
+            from * travel + 0.5 * knob
+        };
+        let after = (origin - left - knob).max(0.0);
+        let lead = origin.min(left);
+        Self {
+            lead: Some(Sizing::fill(lead)),
+            fill: Sizing::fill(if after > 0.0 { after } else { left - lead }),
+            fill_trails: after > 0.0,
+            rest: Sizing::fill((right - after).max(0.0)),
+        }
+    }
+}
+
+/// Record the slider's `parts` around its knob, whatever its number is.
 fn record(
     mut widget: Widget,
     ui: &mut Recorder,
     theme: &SliderTheme,
     response: &Response,
-    fraction: f32,
+    parts: Parts,
 ) {
     let id = response.id;
     let knob = domain::length_at_least(theme.knob_diameter, 1.0);
@@ -141,32 +205,48 @@ fn record(
     } else {
         &theme.enabled
     };
-    let pill = Corners::all(track_h * 0.5);
-    let fill_chrome = Chrome::rounded(colors.fill, pill);
-    let track_chrome = Chrome::rounded(colors.track, pill);
-    let knob_chrome = Chrome::rounded(colors.knob, knob * 0.5);
+    let round = track_h * 0.5;
+    let bar = |ui: &mut Recorder, name: &'static str, width: Sizing, color, corners: Corners| {
+        Widget::new()
+            .id(id.with(name))
+            .size((width, Sizing::fixed(track_h)))
+            .record(ui, Some(&Chrome::rounded(color, corners)), Leaf, |_| {});
+    };
+    // Two parts that meet away from the knob meet square, so the track reads as one.
+    let ends_square = Corners::new(round, 0.0, 0.0, round);
+    let starts_square = Corners::new(0.0, round, round, 0.0);
+    let all = Corners::all(round);
+    let has_fill = is_wide(parts.fill);
+    let after_lead = has_fill && !parts.fill_trails && parts.lead.is_some_and(is_wide);
+    let before_rest = has_fill && parts.fill_trails && is_wide(parts.rest);
 
     widget.configure().default_size((Sizing::FILL, knob));
 
-    let [filled, remainder] = Sizing::split(fraction);
     widget.record(ui, None, Stack::row().child_align(VAlign::Center), |ui| {
-        let track = Sizing::fixed(track_h);
+        if let Some(lead) = parts.lead {
+            let corners = if after_lead { ends_square } else { all };
+            bar(ui, "lead", lead, colors.track, corners);
+        }
+        if !parts.fill_trails {
+            let corners = if after_lead { starts_square } else { all };
+            bar(ui, "fill", parts.fill, colors.fill, corners);
+        }
+        let chrome = Chrome::rounded(colors.knob, knob * 0.5);
         Widget::new()
-            .id(id.with("fill"))
-            .size((filled, track))
-            .record(ui, Some(&fill_chrome), Leaf, |_| {});
-        let knob = Sizing::fixed(knob);
-        Widget::new().id(id.with("knob")).size((knob, knob)).record(
-            ui,
-            Some(&knob_chrome),
-            Leaf,
-            |_| {},
-        );
-        Widget::new()
-            .id(id.with("rest"))
-            .size((remainder, track))
-            .record(ui, Some(&track_chrome), Leaf, |_| {});
+            .id(id.with("knob"))
+            .size((Sizing::fixed(knob), Sizing::fixed(knob)))
+            .record(ui, Some(&chrome), Leaf, |_| {});
+        if parts.fill_trails {
+            let corners = if before_rest { ends_square } else { all };
+            bar(ui, "fill", parts.fill, colors.fill, corners);
+        }
+        let corners = if before_rest { starts_square } else { all };
+        bar(ui, "rest", parts.rest, colors.track, corners);
     });
+}
+
+const fn is_wide(width: Sizing) -> bool {
+    width.fill_weight().is_some()
 }
 
 /// The slider's number, with what a place on the track and a key make of it.

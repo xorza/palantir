@@ -1,16 +1,12 @@
 //! The look: the colors, the text and the frosted glass every control lies on.
 
-mod swatches;
-
-use palantir::widget::{Lerp, ThemePart, ThemeSlots};
 use palantir::{
-    Align, Block, Border, Chrome, ColorScheme, Configure, FontFamily, FontWeight, InternedStr,
-    Material, Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, Sizing, Text, TextStyle,
-    Theme, ThemeSet, VAlign,
+    Align, Block, Border, Chrome, ColorScheme, Configure, FontWeight, InternedStr, Material,
+    Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, Sizing, SliderColors, SliderTheme,
+    Text, TextStyle, Theme, ThemeSet, VAlign,
 };
 
 use crate::action::Ui;
-use crate::look::swatches::Swatches;
 use crate::plan::Filter;
 
 /// What is read, and what is read second.
@@ -64,7 +60,22 @@ pub(crate) fn theme() -> ThemeSet {
     // Half the height of the tallest control, so all have round ends.
     metrics.radius.control = 24.0;
     ThemeSet::from(Theme::from_parts(&palette, &metrics))
-        .with(Look::new(ColorScheme::Dark, &palette))
+}
+
+/// A slider with no colors, to lie over a drawing and take the drag and the arrow keys: what it stands
+/// at is drawn there already.
+pub(crate) const fn unseen(knob_diameter: f32) -> SliderTheme {
+    const NONE: SliderColors = SliderColors {
+        track: RgbaF32::TRANSPARENT,
+        fill: RgbaF32::TRANSPARENT,
+        knob: RgbaF32::TRANSPARENT,
+    };
+    SliderTheme {
+        enabled: NONE,
+        disabled: NONE,
+        knob_diameter,
+        track_thickness: 0.0,
+    }
 }
 
 /// A pane of frosted glass over the picture, with `body` in a column on it.
@@ -141,102 +152,4 @@ pub(crate) fn row(
                 .text_align(Align::RIGHT)
                 .show(ui);
         });
-}
-
-/// The stock metrics, under the one short name the app reads them by.
-pub(crate) const M: Metrics = Metrics::DEFAULT;
-
-/// The largest text: Fluent 2's Title 3, 24 px semibold, two steps over the 16 px subtitle
-/// `Metrics` carries as its title (<https://fluent2.microsoft.design/typography>).
-const TITLE_PX: f32 = 24.0;
-
-/// What the app paints with past palantir's own widgets. It is a part of the window's theme, so it
-/// fades with them as the scheme or the accent changes; a view reads it by
-/// [`theme_part`](palantir::widget::Recorder::theme_part).
-#[derive(Clone, Debug, Lerp, PartialEq, ThemeSlots)]
-pub(crate) struct Look {
-    pub(crate) ground: RgbaF32,
-    pub(crate) surround: RgbaF32,
-    pub(crate) raised: RgbaF32,
-    pub(crate) border: RgbaF32,
-    pub(crate) hairline: RgbaF32,
-    pub(crate) ink: RgbaF32,
-    pub(crate) ink_dim: RgbaF32,
-    pub(crate) ink_faint: RgbaF32,
-    pub(crate) swatch: Swatches,
-    pub(crate) text: TextRamp,
-    /// A card's frame: the ground, the default edge, the card radius.
-    pub(crate) card: Chrome,
-}
-
-#[derive(Clone, Debug, Lerp, PartialEq, ThemeSlots)]
-pub(crate) struct TextRamp {
-    pub(crate) title: TextStyle,
-    /// A part's title: `Metrics`' 16 px title, semibold, as Fluent 2's Subtitle 2.
-    pub(crate) subtitle: TextStyle,
-    pub(crate) body: TextStyle,
-    pub(crate) strong: TextStyle,
-    pub(crate) dim: TextStyle,
-    pub(crate) caption: TextStyle,
-    pub(crate) mono: TextStyle,
-}
-
-impl ThemePart for Look {
-    fn stock(scheme: ColorScheme) -> Self {
-        Self::new(scheme, Palette::stock(scheme))
-    }
-}
-
-impl Look {
-    /// The look over `p`, a palette of `scheme`.
-    pub(crate) fn new(scheme: ColorScheme, p: &Palette) -> Self {
-        let swatch = Swatches::solve(scheme);
-        let border = p.border_mid();
-        Self {
-            ground: p.window_bg,
-            surround: p.surround,
-            raised: p.element,
-            border,
-            hairline: p.border_soft(),
-            ink: p.text,
-            ink_dim: p.text_muted,
-            ink_faint: p.text_disabled,
-            text: TextRamp::new(p),
-            card: Chrome::rounded(p.window_bg, M.radius.card)
-                .with_border(Border::new(border, M.stroke.hairline)),
-            swatch,
-        }
-    }
-}
-
-impl TextRamp {
-    const fn new(p: &Palette) -> Self {
-        let body = TextStyle::from_parts(p, &M);
-        let strong = body.with_weight(FontWeight::SEMI_BOLD);
-        let caption = body.with_font_size(M.text.caption);
-        Self {
-            title: strong.with_font_size(TITLE_PX),
-            subtitle: strong.with_font_size(M.text.title),
-            body,
-            strong,
-            dim: body.with_color(p.text_muted),
-            caption: caption.with_color(p.text_muted),
-            mono: caption.with_family(FontFamily::MONO),
-        }
-    }
-}
-
-/// The least `x` in `0..=1` that `reaches` holds for, `reaches` turning true once as `x` rises
-/// and holding at 1: 24 halvings, as many as an f32 mantissa holds bits.
-pub(crate) fn bisect(reaches: impl Fn(f32) -> bool) -> f32 {
-    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
-    for _ in 0..24 {
-        let mid = f32::midpoint(lo, hi);
-        if reaches(mid) {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    hi
 }

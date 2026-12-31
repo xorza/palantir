@@ -4,8 +4,8 @@ use std::array;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Button, Configure, Panel, Rect, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Slider,
-    SliderColors, SliderTheme, Stroke, Text, VAlign, WidgetId, fmt,
+    Button, Configure, Panel, Rect, Sense, Shape, Size, SizeSpec, Sizing, Slider, SliderTheme,
+    Stroke, Text, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -68,19 +68,8 @@ pub(crate) fn show(ui: &mut Ui, night: &Night, settings: &Settings, strip: Strip
     );
 }
 
-/// A slider lies over the drawing and takes the drag and the arrow keys; what it stands at is drawn
-/// there already.
-const UNSEEN: SliderTheme = SliderTheme {
-    enabled: NO_COLORS,
-    disabled: NO_COLORS,
-    knob_diameter: 1.0,
-    track_thickness: 0.0,
-};
-const NO_COLORS: SliderColors = SliderColors {
-    track: RgbaF32::TRANSPARENT,
-    fill: RgbaF32::TRANSPARENT,
-    knob: RgbaF32::TRANSPARENT,
-};
+/// The slider's knob is as narrow as the line it stands for.
+const UNSEEN: SliderTheme = look::unseen(1.0);
 
 fn play(ui: &mut Ui, is_playing: bool) {
     Panel::zstack().id_salt("play").size(48.0).show(ui, |ui| {

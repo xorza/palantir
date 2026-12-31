@@ -5,9 +5,10 @@ code behind it is hard to read for someone new. This proposal lets the picture f
 every control on frosted glass above it, and cuts the app to about half its code. The screens are
 drawn on the design page that goes with it.
 
-Steps 1 to 4 are done: the picture is a real photograph of Andromeda behind every view, under the
+Steps 1 to 5 are done: the picture is a real photograph of Andromeda behind every view, under the
 glass and the timeline, the settings are a sheet over it,
-and Process is glass cards. `examples/first-light/AGENTS.md` holds their decisions.
+Process is glass cards, and Develop parts
+before from after. `examples/first-light/AGENTS.md` holds their decisions.
 
 ## What is wrong
 
@@ -137,6 +138,6 @@ Each step leaves the gate green and the app whole.
 2. The look. Done.
 3. Settings as a sheet. Done.
 4. Process: glass cards, the plus on a wire. Done.
-5. `Slider::fill_from`, then Develop: the split, the lens, one panel; the docks go.
+5. `Slider::fill_from`, then Develop: the split, the lens, one panel. Done.
 6. What is left of the theme part goes, files settle into the layout above, and the lasting decisions
    move to `examples/first-light/AGENTS.md`, which today says the opposite of several.

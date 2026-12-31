@@ -12,6 +12,7 @@
 mod action;
 mod bar;
 mod chart;
+mod curve;
 mod develop;
 mod first_light;
 mod graph;
@@ -21,6 +22,7 @@ mod noise;
 mod pictures;
 mod plan;
 mod process;
+mod recipe;
 mod settings;
 mod timeline;
 mod tonight;

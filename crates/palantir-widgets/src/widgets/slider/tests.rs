@@ -95,6 +95,45 @@ fn endpoint_rails_collapse_without_invalid_fill_weights() {
     }
 }
 
+/// Over 120 px a knob of 18 travels 102. From the middle of the range, whose knob has its own middle at
+/// 60, the fill runs to the knob on either side and hides under it near there; from an end it runs
+/// from the end of the track, and so it does from a value past the range or a NaN. The parts are given
+/// as `[lead, fill, knob, rest]`, whose fill comes after the knob where it is over it.
+#[test]
+fn a_fill_runs_from_inside_the_range() {
+    let id = WidgetId::from_hash("slider-from");
+    for (value, from, lead, fill, knob, rest) in [
+        (0.0, 0.0, 51.0, 0.0, 51.0, 51.0),
+        (0.5, 0.0, 60.0, 16.5, 76.5, 25.5),
+        (-0.5, 0.0, 25.5, 16.5, 25.5, 60.0),
+        (1.0, 0.0, 60.0, 42.0, 102.0, 0.0),
+        (-1.0, 0.0, 0.0, 42.0, 0.0, 60.0),
+        (0.5, -1.0, 0.0, 76.5, 76.5, 25.5),
+        (0.5, f64::NAN, 0.0, 76.5, 76.5, 25.5),
+        (0.5, 1.0, 76.5, 25.5, 76.5, 0.0),
+        (0.5, 7.0, 76.5, 25.5, 76.5, 0.0),
+    ] {
+        let mut h = Harness::mono(UVec2::new(200, 30));
+        h.frame(|ui| {
+            Slider::new(value, -1.0..=1.0)
+                .fill_from(from)
+                .id(id)
+                .size((120.0, 18.0))
+                .show(ui);
+        });
+        let part = |name| h.layout_rect(id.with(name)).unwrap();
+        let widths = ["lead", "fill", "rest"].map(|name| part(name).size.w);
+        assert_eq!(widths, [lead, fill, rest], "{value} from {from}");
+        assert_eq!(part("knob").min.x, knob, "{value} from {from}");
+        let is_after = part("fill").min.x > knob;
+        assert_eq!(
+            is_after,
+            value < from.clamp(-1.0, 1.0),
+            "{value} from {from}"
+        );
+    }
+}
+
 #[test]
 fn fraction_of_maps_and_clamps() {
     let cases = [

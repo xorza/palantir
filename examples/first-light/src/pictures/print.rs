@@ -1,9 +1,10 @@
 //! [`Print`]: a plate as a [`Recipe`] develops it, and the count of its tones.
 
 use palantir::Image;
+use palantir::glam::UVec2;
 
-use crate::develop::recipe::{self, Recipe, Tables};
 use crate::pictures::plate::{Plate, SIZE};
+use crate::recipe::{self, Recipe, Tables};
 
 /// The steps a histogram counts tones in.
 pub(crate) const TONES: usize = 64;
@@ -15,6 +16,19 @@ pub(crate) type Tones = [[u32; TONES]; 3];
 pub(super) struct Print {
     pub(super) image: Image,
     pub(super) tones: Tones,
+}
+
+/// A preset's picture, small as it is shown.
+pub(super) fn thumbnail(plate: &Plate, recipe: &Recipe) -> Image {
+    /// How many texels of a plate in a row it takes one of.
+    const EACH: u32 = 8;
+    let tables = Tables::of(recipe);
+    let mut image = Image::blank(SIZE / EACH);
+    image.fill_with(|at| {
+        let UVec2 { x, y } = at * EACH;
+        recipe::bytes(tables.print(plate.color((y * SIZE.x + x) as usize)))
+    });
+    image
 }
 
 impl Print {
@@ -37,9 +51,9 @@ impl Print {
 mod tests {
     use palantir::SrgbaU8;
 
-    use crate::develop::recipe::Recipe;
-    use crate::pictures::plate::{Plate, TEXELS};
-    use crate::pictures::print::{Print, TONES};
+    use crate::pictures::plate::{Plate, SIZE, TEXELS};
+    use crate::pictures::print::{Print, TONES, thumbnail};
+    use crate::recipe::Recipe;
 
     /// A gray of a quarter over half of the picture and black over the rest, as it is and two stops
     /// up. Encoded, a quarter is `1.055 · 0.25^(1/2.4) − 0.055 = 0.5371`, the byte 137 and the tone
@@ -62,6 +76,24 @@ mod tests {
             counts[0] = HALF as u32;
             counts[tone] = HALF as u32;
             assert_eq!(print.tones, [counts; 3]);
+        }
+    }
+
+    /// A thumbnail is the print of every eighth texel each way.
+    #[test]
+    fn a_thumbnail_is_a_small_print() {
+        let light = (0..TEXELS).map(|idx| idx as f32 / TEXELS as f32);
+        let plate = Plate::mono(light.collect());
+        let recipe = Recipe {
+            contrast: 0.5,
+            ..Recipe::default()
+        };
+        let print = Print::of(&plate, &recipe).image;
+        let small = thumbnail(&plate, &recipe);
+        assert_eq!(small.size(), SIZE / 8);
+        for (idx, texel) in small.texels().iter().enumerate() {
+            let (col, row) = (idx % 150, idx / 150);
+            assert_eq!(*texel, print.texels()[8 * (row * 1200 + col)]);
         }
     }
 }

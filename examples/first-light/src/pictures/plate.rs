@@ -42,7 +42,7 @@ impl Plate {
     }
 
     /// The color of the texel `idx`, gray on a plate of one channel.
-    fn color(&self, idx: usize) -> Vec3 {
+    pub(crate) fn color(&self, idx: usize) -> Vec3 {
         if self.texels.len() == TEXELS {
             Vec3::splat(self.texels[idx])
         } else {

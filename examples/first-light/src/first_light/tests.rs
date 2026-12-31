@@ -121,7 +121,7 @@ const CENSUS: [(View, [u32; 7]); 3] = [
     //                draws  pipes  groups  scissors  viewports  vertex  index
     (View::Tonight,  [   18,    17,     12,        3,         8,     16,     9]),
     (View::Process,  [   32,    32,     29,        5,        24,     31,     8]),
-    (View::Develop,  [   19,    15,      9,        7,         6,     14,     8]),
+    (View::Develop,  [   29,    23,     21,        8,        11,     23,    13]),
 ];
 
 /// The census: the calls each view's main pass records, at the bench window's logical size,

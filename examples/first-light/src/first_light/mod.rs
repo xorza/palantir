@@ -4,15 +4,15 @@ use std::time::Duration;
 use std::vec;
 
 use palantir::{
-    App, Assets, ColorScheme, Commands, Configure, Fit, Frame, Gradient, ImageHandle, ImagePaint,
-    Justify, Material, Paint, Panel, Preference, Shape, Shortcut, SizeSpec, Window, WindowSettings,
-    WindowToken,
+    App, Assets, Block, Chrome, ColorScheme, Commands, Configure, Fit, Frame, Gradient,
+    ImageHandle, ImagePaint, Justify, Material, Paint, Panel, Preference, Shape, Shortcut,
+    SizeSpec, Window, WindowSettings, WindowToken,
 };
 
 use crate::action::{Action, Ui};
 use crate::bar;
-use crate::develop::{self, Develop};
-use crate::look::{self, M, NIGHT};
+use crate::develop::Develop;
+use crate::look::{self, NIGHT};
 use crate::night::{self, Gathered, Night};
 use crate::pictures::{Picture, Pictures, Subject};
 use crate::process::Board;
@@ -78,7 +78,7 @@ impl FirstLight {
             }
             Action::Night(action) => self.night.update(action, now),
             Action::Process(action) => self.board.update(action, commands),
-            Action::Develop(action) => self.develop.update(action, commands),
+            Action::Develop(action) => self.develop.update(action),
         }
     }
 
@@ -126,8 +126,18 @@ impl FirstLight {
             return;
         };
         ui.add_shape(Shape::rect(), ImagePaint::new(picture).fit(Fit::Cover));
+        let is_develop = self.view == View::Develop;
+        if is_develop && let Picture::Shown(after) = self.pictures.of(Subject::Print) {
+            self.develop.after(ui, after);
+        }
         let shade = [0.6, 0.0, 0.0, 0.4].map(|strength| NIGHT.with_alpha(strength));
-        ui.add_shape(Shape::rect(), Gradient::vertical(shade));
+        Block::new()
+            .size(SizeSpec::FILL)
+            .chrome(Chrome::new(Gradient::vertical(shade)))
+            .show(ui);
+        if is_develop {
+            self.develop.handle(ui);
+        }
         if self.view == View::Process {
             let veil = Paint::from(NIGHT.with_alpha(0.6)).with_material(Material::blur(14.0));
             ui.add_shape(Shape::rect(), veil);
@@ -168,41 +178,29 @@ impl FirstLight {
         });
     }
 
-    /// The view, and the sheet over its right end while that is open.
+    /// The view, and what stands at its right end: the settings while they are open, else its own.
     fn body(&self, ui: &mut Ui) {
-        // Keyed by the view, so what one keeps does not carry over to another.
-        Panel::vstack()
+        if self.view == View::Process {
+            self.board.show(ui, &self.pictures, self.gathered());
+        }
+        Panel::hstack()
             .id_salt(self.view)
             .size(SizeSpec::FILL)
-            .gap(M.space.lg)
-            .show(ui, |ui| match self.view {
-                View::Tonight => self.tonight(ui),
-                View::Process => {
-                    self.board.show(ui, &self.pictures, self.gathered());
-                }
-                View::Develop => {
-                    let out = self.board.graph.out().step.id;
-                    develop::show(ui, &self.develop, &self.pictures, out);
+            .justify(Justify::SpaceBetween)
+            .show(ui, |ui| {
+                let at = self.night.at();
+                Panel::vstack().show(ui, |ui| {
+                    if self.view == View::Tonight {
+                        tonight::title(ui, at, &self.settings);
+                    }
+                });
+                match (self.sheet, self.view) {
+                    (Some(sheet), _) => settings::show(ui, self.settings, sheet),
+                    (None, View::Tonight) => tonight::cards(ui, at, &self.settings),
+                    (None, View::Develop) => self.develop.show(ui, &self.pictures),
+                    (None, View::Process) => {}
                 }
             });
-        if let Some(sheet) = self.sheet {
-            Panel::hstack()
-                .id_salt("sheet")
-                .size(SizeSpec::FILL)
-                .justify(Justify::End)
-                .show(ui, |ui| settings::show(ui, self.settings, sheet));
-        }
-    }
-
-    fn tonight(&self, ui: &mut Ui) {
-        let at = self.night.at();
-        Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
-            tonight::title(ui, at, &self.settings);
-            // The sheet takes their place.
-            if self.sheet.is_none() {
-                tonight::cards(ui, at, &self.settings);
-            }
-        });
     }
 }
 

@@ -145,7 +145,7 @@ const PINS: &[Pin] = &[
     pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 152, 8),
     pin::<TextEdit<'static>>("widgets::TextEdit", 312, 8),
     pin::<Text<'static>>("widgets::Text", 264, 8),
-    pin::<Slider<'static, f64>>("widgets::Slider", 176, 8),
+    pin::<Slider<'static, f64>>("widgets::Slider", 192, 8),
     pin::<ProgressBar<'static>>("widgets::ProgressBar", 136, 8),
     pin::<Splitter<'static>>("widgets::Splitter", 160, 8),
     pin::<Panel>("widgets::Panel", 256, 8),

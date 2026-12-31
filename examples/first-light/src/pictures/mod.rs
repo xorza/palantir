@@ -11,11 +11,11 @@ use std::thread;
 
 use palantir::{Assets, Image, ImageHandle, Waker};
 
-use crate::develop::recipe::Recipe;
 use crate::graph::{Graph, NodeId};
 use crate::night::Gathered;
 use crate::pictures::lab::{Lab, Made, Order, Results};
 use crate::pictures::print::{TONES, Tones};
+use crate::recipe::{Preset, Recipe};
 
 /// Whose picture it is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,6 +23,8 @@ pub(crate) enum Subject {
     Node(NodeId),
     /// Out's, as the recipe develops it.
     Print,
+    /// Out's, small, as the preset develops it.
+    Preset(Preset),
 }
 
 #[derive(Debug)]
@@ -113,7 +115,7 @@ impl Pictures {
         }
         self.shown.retain(|shown| match shown.of {
             Subject::Node(id) => graph.node(id).is_some(),
-            Subject::Print => true,
+            Subject::Print | Subject::Preset(_) => true,
         });
         for print in self.shown.iter().filter_map(|shown| shown.print.as_ref()) {
             if !print.handle.is_resident() {
@@ -235,13 +237,13 @@ mod tests {
     use palantir::Harness;
     use palantir::glam::UVec2;
 
-    use crate::develop::recipe::Recipe;
     use crate::graph::{Graph, Kind};
     use crate::night::Gathered;
     use crate::pictures::{Pictures, Subject};
+    use crate::recipe::{Preset, Recipe};
 
-    /// Many orders at once end in the last one's pictures, one for each node and the print, after a
-    /// wake; then it rests, and the last order again gives it no work.
+    /// Many orders at once end in the last one's pictures, one for each node, the print and each
+    /// preset, after a wake; then it rests, and the last order again gives it no work.
     #[test]
     fn the_newest_order_wins() {
         let mut h = Harness::builder(UVec2::new(16, 16)).mono().build();
@@ -265,7 +267,10 @@ mod tests {
             h.frame(|_| {});
             pictures.follow(&mut assets, &graph);
         }
-        assert_eq!(pictures.shown.len(), graph.nodes().len() + 1);
+        assert_eq!(
+            pictures.shown.len(),
+            graph.nodes().len() + 1 + Preset::ALL.len()
+        );
         // The last order leaves Stretch at 0, so it shows what it reads.
         let denoise = id(&graph, Kind::Denoise);
         let shown = |node| pictures.image(Subject::Node(node)).unwrap();

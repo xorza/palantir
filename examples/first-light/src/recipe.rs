@@ -1,15 +1,16 @@
-//! [`Recipe`]: every setting of the developed picture, and the tables a texel is read through.
+//! [`Recipe`]: every setting of the developed picture, the presets, and the tables a texel is read
+//! through.
 
 use std::array;
 
+use palantir::SrgbaU8;
 use palantir::glam::Vec3;
-use palantir::{RgbaF32, SrgbaU8};
 
-use crate::develop::curve::Curve;
+use crate::curve::Curve;
 
-/// What is done to the raw light, in the order the fields stand.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Recipe {
+/// What is done to the raw light. All of it at 0 leaves the picture as it came.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Recipe {
     /// In stops: each doubles the light.
     pub(crate) exposure: f32,
     /// −1, bluer, to 1, more orange.
@@ -17,59 +18,66 @@ pub(crate) struct Recipe {
     pub(crate) contrast: f32,
     pub(crate) highlights: f32,
     pub(crate) shadows: f32,
-    /// One for all three channels, then one for each.
+    /// One for all three channels, then one for each, as [`Channel::ALL`] has them.
     pub(crate) curves: [Curve; Channel::ALL.len()],
-    /// 0 leaves gray, 1 the colors as they are.
+    /// −1 leaves gray, 1 doubles the colors.
     pub(crate) saturation: f32,
-    /// Laid into the shadows, as strong as its alpha.
-    pub(crate) tint: RgbaF32,
 }
 
-impl Default for Recipe {
-    fn default() -> Self {
-        Self {
-            exposure: 0.0,
-            warmth: 0.0,
-            contrast: 0.0,
-            highlights: 0.0,
-            shadows: 0.0,
-            curves: [Curve::default(); _],
-            saturation: 1.0,
-            tint: RgbaF32::hexa(0x3a78_a000),
+/// A recipe to start from.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum Preset {
+    Plain,
+    Ember,
+    Glacier,
+    Silver,
+}
+
+impl Preset {
+    pub(crate) const ALL: [Self; 4] = [Self::Plain, Self::Ember, Self::Glacier, Self::Silver];
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Plain => "Plain",
+            Self::Ember => "Ember",
+            Self::Glacier => "Glacier",
+            Self::Silver => "Silver",
         }
     }
-}
 
-/// A setting and the value it takes; the curves bend by a [press and a
-/// drag](crate::develop::DevelopAction).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum RecipeChange {
-    Exposure(f32),
-    Warmth(f32),
-    Contrast(f32),
-    Highlights(f32),
-    Shadows(f32),
-    Saturation(f32),
-    Tint(RgbaF32),
-}
-
-impl Recipe {
-    pub(crate) const fn set(&mut self, change: RecipeChange) {
-        match change {
-            RecipeChange::Exposure(exposure) => self.exposure = exposure,
-            RecipeChange::Warmth(warmth) => self.warmth = warmth,
-            RecipeChange::Contrast(contrast) => self.contrast = contrast,
-            RecipeChange::Highlights(highlights) => self.highlights = highlights,
-            RecipeChange::Shadows(shadows) => self.shadows = shadows,
-            RecipeChange::Saturation(saturation) => self.saturation = saturation,
-            RecipeChange::Tint(tint) => self.tint = tint,
+    pub(crate) fn recipe(self) -> Recipe {
+        let plain = Recipe::default();
+        match self {
+            Self::Plain => plain,
+            Self::Ember => Recipe {
+                exposure: 0.35,
+                warmth: 0.55,
+                contrast: 0.35,
+                saturation: 0.45,
+                ..plain
+            },
+            Self::Glacier => Recipe {
+                exposure: 0.2,
+                warmth: -0.8,
+                highlights: -0.4,
+                shadows: 0.3,
+                saturation: -0.1,
+                ..plain
+            },
+            Self::Silver => Recipe {
+                contrast: 0.6,
+                shadows: 0.4,
+                saturation: -1.0,
+                ..plain
+            },
         }
     }
 }
 
 /// What a curve bends.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Channel {
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum Channel {
+    #[default]
     All,
     Red,
     Green,
@@ -77,9 +85,9 @@ pub(super) enum Channel {
 }
 
 impl Channel {
-    pub(super) const ALL: [Self; 4] = [Self::All, Self::Red, Self::Green, Self::Blue];
+    pub(crate) const ALL: [Self; 4] = [Self::All, Self::Red, Self::Green, Self::Blue];
 
-    pub(super) const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::All => "All",
             Self::Red => "R",
@@ -104,8 +112,6 @@ const LIGHT_MAX: f32 = 8.0;
 pub(crate) struct Tables {
     channels: [Vec<f32>; 3],
     saturation: f32,
-    tint: Vec3,
-    tint_strength: f32,
 }
 
 impl Tables {
@@ -123,12 +129,9 @@ impl Tables {
             });
             tone.collect()
         };
-        let tint = recipe.tint.to_srgba8();
         Self {
             channels: array::from_fn(table),
             saturation: recipe.saturation,
-            tint: Vec3::new(f32::from(tint.r), f32::from(tint.g), f32::from(tint.b)) / 255.0,
-            tint_strength: recipe.tint.a,
         }
     }
 
@@ -143,9 +146,7 @@ impl Tables {
         let [red, green, blue] = &self.channels;
         let toned = Vec3::new(red[r], green[g], blue[b]);
         let luma = toned.dot(LUMA);
-        let color = Vec3::splat(luma) + self.saturation * (toned - luma);
-        let dark = 1.0 - luma;
-        let color = color.lerp(self.tint, self.tint_strength * dark * dark);
+        let color = Vec3::splat(luma) + (1.0 + self.saturation) * (toned - luma);
         color.clamp(Vec3::ZERO, Vec3::ONE)
     }
 }
@@ -180,36 +181,13 @@ pub(crate) fn bytes(print: Vec3) -> SrgbaU8 {
 
 #[cfg(test)]
 mod tests {
-    use palantir::RgbaF32;
     use palantir::glam::{Vec2, Vec3};
 
-    use crate::develop::curve::Curve;
-    use crate::develop::recipe::{Recipe, RecipeChange, Tables};
+    use crate::curve::Curve;
+    use crate::recipe::{Preset, Recipe, Tables};
 
     fn printed(recipe: &Recipe, raw: Vec3) -> Vec3 {
         Tables::of(recipe).print(raw)
-    }
-
-    /// Each change sets its own setting and no other.
-    #[test]
-    fn each_change_sets_its_own_setting() {
-        let stock = Recipe::default();
-        let tint = RgbaF32::srgb(0.0, 0.0, 1.0);
-        #[rustfmt::skip]
-        let each = [
-            (RecipeChange::Exposure(0.5), Recipe { exposure: 0.5, ..stock }),
-            (RecipeChange::Warmth(0.5), Recipe { warmth: 0.5, ..stock }),
-            (RecipeChange::Contrast(0.5), Recipe { contrast: 0.5, ..stock }),
-            (RecipeChange::Highlights(0.5), Recipe { highlights: 0.5, ..stock }),
-            (RecipeChange::Shadows(0.5), Recipe { shadows: 0.5, ..stock }),
-            (RecipeChange::Saturation(0.5), Recipe { saturation: 0.5, ..stock }),
-            (RecipeChange::Tint(tint), Recipe { tint, ..stock }),
-        ];
-        for (change, expected) in each {
-            let mut recipe = stock;
-            recipe.set(change);
-            assert_eq!(recipe, expected, "{change:?}");
-        }
     }
 
     /// Each setting does its own thing to a dim orange and leaves what it should not touch.
@@ -229,13 +207,13 @@ mod tests {
         let warm = with(|r| r.warmth = 1.0);
         assert!(warm.x > plain.x, "{warm}");
         assert!(warm.z < plain.z, "{warm}");
-        let gray = with(|r| r.saturation = 0.0);
+        let gray = with(|r| r.saturation = -1.0);
         assert!((gray.max_element() - gray.min_element()) < 1e-6, "{gray}");
-        let blue = with(|r| r.tint = RgbaF32::srgb(0.0, 0.0, 1.0));
-        assert!(blue.z > plain.z, "{blue}");
+        let vivid = with(|r| r.saturation = 0.5);
+        assert!(vivid.x > plain.x, "{vivid}");
+        assert!(vivid.z < plain.z, "{vivid}");
         let red_out = with(|r| {
             r.curves[1] = Curve::through(&[Vec2::ZERO, Vec2::X]);
-            r.saturation = 1.0;
         });
         assert_eq!(red_out.x, 0.0);
         assert_eq!(red_out.y, plain.y, "one channel's curve leaves the others");
@@ -259,5 +237,16 @@ mod tests {
             ),
             Vec3::ZERO
         );
+    }
+
+    /// Plain is the picture as it came, and no two presets are one.
+    #[test]
+    fn each_preset_is_its_own() {
+        assert_eq!(Preset::Plain.recipe(), Recipe::default());
+        for (idx, preset) in Preset::ALL.into_iter().enumerate() {
+            let recipe = preset.recipe();
+            let same = |other: Preset| other.recipe() == recipe;
+            assert_eq!(Preset::ALL.into_iter().position(same), Some(idx));
+        }
     }
 }

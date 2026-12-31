@@ -1,6 +1,17 @@
-//! [`Curve`]: a tone curve through the points a person sets.
+//! [`Curve`]: a tone curve through the points a person sets, and the box they set them in.
+
+use std::array;
 
 use palantir::glam::Vec2;
+use palantir::{Click, CursorIcon, PointerButton, Rect, Sense, Shape, Size, Stroke, WidgetId};
+
+use crate::action::{Action, Ui};
+use crate::chart;
+use crate::develop::DevelopAction;
+use crate::look::{self, DIM, INK, NIGHT};
+use crate::pictures::print::{TONES, Tones};
+use crate::plan::Filter;
+use crate::recipe::Channel;
 
 /// A smooth rise through its points, which never passes a point's height between two of them:
 /// Steffen's monotone cubic (<https://ui.adsabs.harvard.edu/abs/1990A%26A...239..443S>). Refused: a
@@ -19,11 +30,11 @@ impl Default for Curve {
 }
 
 impl Curve {
-    pub(super) const POINTS_MAX: usize = 8;
+    pub(crate) const POINTS_MAX: usize = 6;
     /// How close two points may stand along x.
     const APART: f32 = 0.03;
 
-    pub(super) fn through(points: &[Vec2]) -> Self {
+    pub(crate) fn through(points: &[Vec2]) -> Self {
         assert!(points.len() >= 2);
         assert!(points.is_sorted_by(|a, b| a.x < b.x));
         let mut held = [Vec2::ZERO; Self::POINTS_MAX];
@@ -34,12 +45,12 @@ impl Curve {
         }
     }
 
-    pub(super) fn points(&self) -> &[Vec2] {
+    pub(crate) fn points(&self) -> &[Vec2] {
         &self.points[..self.count]
     }
 
     /// Move the point `idx` toward `to`, as far as its neighbors let it; an end keeps its `x`.
-    pub(super) fn move_point(&mut self, idx: usize, to: Vec2) {
+    pub(crate) fn move_point(&mut self, idx: usize, to: Vec2) {
         let x = if idx == 0 {
             0.0
         } else if idx + 1 == self.count {
@@ -52,9 +63,25 @@ impl Curve {
         self.points[idx] = Vec2::new(x, to.y.clamp(0.0, 1.0));
     }
 
+    /// Take the point near a press, or put one there; a double click takes it away. The index is that of
+    /// the point now held.
+    pub(crate) fn grab(&mut self, plane: Plane, press: Click) -> Option<usize> {
+        /// How near a press takes hold of a point, in px.
+        const REACH: f32 = 14.0;
+        let near = |&point: &Vec2| plane.place(point).distance(press.local) <= REACH;
+        let near = self.points().iter().position(near);
+        if let Some(idx) = near
+            && press.count == 2
+        {
+            self.remove(idx);
+            return None;
+        }
+        near.or_else(|| self.insert(plane.tone(press.local)))
+    }
+
     /// Put a point at `at` and return its index; `None` where the curve is full or a point is too
     /// close.
-    pub(super) fn insert(&mut self, at: Vec2) -> Option<usize> {
+    pub(crate) fn insert(&mut self, at: Vec2) -> Option<usize> {
         let idx = self.points().iter().position(|point| point.x > at.x)?;
         let room = idx > 0
             && at.x - self.points[idx - 1].x >= Self::APART
@@ -69,7 +96,7 @@ impl Curve {
     }
 
     /// Take the point `idx` away; the two ends stay.
-    pub(super) fn remove(&mut self, idx: usize) {
+    pub(crate) fn remove(&mut self, idx: usize) {
         if idx == 0 || idx + 1 == self.count {
             return;
         }
@@ -79,7 +106,7 @@ impl Curve {
         self.points[self.count] = Vec2::ZERO;
     }
 
-    pub(super) fn at(&self, x: f32) -> f32 {
+    pub(crate) fn at(&self, x: f32) -> f32 {
         let points = self.points();
         let x = x.clamp(0.0, 1.0);
         let next = points.partition_point(|point| point.x <= x);
@@ -121,11 +148,108 @@ impl Curve {
     }
 }
 
+/// The square of tones in its box, y up.
+#[derive(Clone, Copy, Debug)]
+pub struct Plane {
+    size: Size,
+}
+
+impl Plane {
+    /// Room for a point that stands on an edge.
+    const INSET: f32 = 8.0;
+
+    const fn span(self) -> Vec2 {
+        Vec2::new(
+            self.size.w - 2.0 * Self::INSET,
+            self.size.h - 2.0 * Self::INSET,
+        )
+    }
+
+    fn place(self, tone: Vec2) -> Vec2 {
+        Vec2::splat(Self::INSET) + Vec2::new(tone.x, 1.0 - tone.y) * self.span()
+    }
+
+    pub(crate) fn tone(self, at: Vec2) -> Vec2 {
+        let share = (at - Vec2::splat(Self::INSET)) / self.span();
+        Vec2::new(share.x, 1.0 - share.y)
+    }
+}
+
+pub(crate) fn id() -> WidgetId {
+    WidgetId::from_hash("first_light::curve")
+}
+
+/// The curve of `channel` over the count of the print's tones, dark at the left.
+pub(crate) fn show(ui: &mut Ui, curve: &Curve, channel: Channel, tones: &Tones) {
+    let shown = chart::show(ui, id(), Sense::DRAG, |ui, size| {
+        let plane = Plane { size };
+        ui.add_shape(Shape::rect().corners(10.0), NIGHT.with_alpha(0.45));
+        histogram(ui, plane, tones);
+        for (from, to) in [(Vec2::ZERO, Vec2::ONE), (Vec2::ZERO, Vec2::X)] {
+            let ends = [plane.place(from), plane.place(to)];
+            chart::line(ui, &ends, DIM.with_alpha(0.25), 1.0);
+        }
+        let line: [Vec2; 65] = array::from_fn(|step| {
+            let x = step as f32 / 64.0;
+            plane.place(Vec2::new(x, curve.at(x)))
+        });
+        let color = match channel {
+            Channel::All => INK,
+            Channel::Red => look::filter(Filter::Red),
+            Channel::Green => look::filter(Filter::Green),
+            Channel::Blue => look::filter(Filter::Blue),
+        };
+        chart::line(ui, &line, color, 2.0);
+        for &point in curve.points() {
+            let dot = Rect::from_center_size(plane.place(point), Size::new(10.0, 10.0));
+            ui.add_shape(Shape::circle().at(dot), NIGHT);
+            ui.add_shape(Shape::circle().at(dot), Stroke::new(color, 2.0));
+        }
+    });
+    if shown.is_pressed() {
+        ui.request_cursor(CursorIcon::Grabbing);
+    } else if shown.is_hovered() {
+        ui.request_cursor(CursorIcon::Crosshair);
+    }
+    if let Some(size) = ui.tracked_size(id()) {
+        let plane = Plane { size };
+        shown
+            .on_press(ui, PointerButton::Left, move |press| {
+                Action::Develop(DevelopAction::Grab(plane, press))
+            })
+            .on_drag(ui, PointerButton::Left, move |drag| {
+                Action::Develop(DevelopAction::Carry(plane, drag.local))
+            });
+    }
+}
+
+fn histogram(ui: &mut Ui, plane: Plane, tones: &Tones) {
+    // The two ends hold what a print cuts off, which would flatten all the rest.
+    let inner = tones.iter().flat_map(|tones| &tones[1..TONES - 1]);
+    let most = inner.fold(1, |most, &count| most.max(count));
+    // Each covers the ones before it, so where all three stand an equal part of each shows: gray.
+    let layers = [
+        (Filter::Red, 0.5),
+        (Filter::Green, 1.0 / 3.0),
+        (Filter::Blue, 0.25),
+    ];
+    for (tones, (filter, strength)) in tones.iter().zip(layers) {
+        let tops: [Vec2; TONES] = array::from_fn(|tone| {
+            // By the root, so one tone a sky is full of does not hide the others.
+            let share = (tones[tone] as f32 / most as f32).min(1.0).sqrt();
+            plane.place(Vec2::new(tone as f32 / (TONES - 1) as f32, share))
+        });
+        let foot = plane.place(Vec2::ZERO).y;
+        let color = look::filter(filter).with_alpha(strength);
+        chart::fill_under(ui, id().with(filter), &tops, foot, color);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use palantir::glam::Vec2;
 
-    use crate::develop::curve::Curve;
+    use crate::curve::Curve;
 
     /// Two ends make a line; a third point is met, and the curve stays between its points.
     #[test]
