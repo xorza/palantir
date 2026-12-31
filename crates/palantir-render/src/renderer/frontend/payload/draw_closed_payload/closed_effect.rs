@@ -50,8 +50,8 @@ pub struct EffectCaptureDraw {
 
 /// What palantir lays around a material's effect: the luminance bounds it holds what the effect
 /// shows to, then the box's fill and border over the whole shape, in the material's own draw
-/// (`src/shape/AGENTS.md`, "A box's fill reaches under its border, a material under both, in one
-/// draw"); the two routes share one composite.
+/// (`crates/palantir-core/src/shape/AGENTS.md`, "A box's fill reaches under its border, a material
+/// under both, in one draw"); the two routes share one composite.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MaterialStage {
     pub(crate) paint: ClosedFill,

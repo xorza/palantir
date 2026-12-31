@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use palantir_core::parts::{FrameCause, RecordWake};
 
-/// The two times that wake a window: `src/ui/AGENTS.md`, "What wakes a window is two times, not a
-/// queue".
+/// The two times that wake a window (`crates/palantir-core/src/ui/AGENTS.md`, "What wakes a window
+/// is two times, not a queue").
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Wakes {
     /// The soonest

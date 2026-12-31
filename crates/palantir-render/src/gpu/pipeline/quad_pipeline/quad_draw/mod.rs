@@ -19,8 +19,8 @@ pub enum QuadDraw {
     Fill(FillForm),
     /// A [`FillForm::BOX_SOLID`] that hides what is under it, on a device that drops what it hides
     /// ([`HiddenFragments`]): its template's interior with no blend, then the rim as any fill's.
-    /// The interior's coverage is 1, so the pixels are the fill's own (`gpu/AGENTS.md`, "A large
-    /// opaque fill draws its core with no blend, its rim after it").
+    /// The interior's coverage is 1, so the pixels are the fill's own (`src/gpu/AGENTS.md`, "A
+    /// large opaque fill draws its core with no blend, its rim after it").
     Core,
     Shadow(ShadowEntry),
 }

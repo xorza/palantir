@@ -25,8 +25,9 @@ use crate::primitives::input::pointer::PointerButton;
 ///
 /// Owned, not a lazy probe over `&Recorder`: probing every widget as it shows costs 9 µs a record pass
 /// of the frame bench's tree, and the borrow made an owned twin of each response
-/// (`src/widgets/AGENTS.md`, "A `Response` is owned"). One struct with inherent reads, not an id
-/// beside a state it derefs to, which the Rust API Guidelines keep for smart pointers (C-DEREF).
+/// (`crates/palantir-widgets/src/widgets/AGENTS.md`, "A `Response` is owned"). One struct with
+/// inherent reads, not an id beside a state it derefs to, which the Rust API Guidelines keep for
+/// smart pointers (C-DEREF).
 ///
 /// # Reaching one out of a richer result
 ///
