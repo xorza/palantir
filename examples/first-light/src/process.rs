@@ -9,15 +9,12 @@ use palantir::{
 };
 
 use crate::app::{Action, Ui};
-use crate::graph::{BOARD, Graph, Input, Kind, Knob, Node, NodeId, Step};
+use crate::graph::{BOARD, CARD_W, Graph, Input, Kind, Knob, Node, NodeId, PICTURE_H, Step};
 use crate::look::{self, DIM, GLASS, GLASS_EDGE, GOLD, INK, NIGHT};
 use crate::night::Gathered;
 use crate::pictures::{Picture, Pictures, Subject};
 
-const CARD_W: f32 = 186.0;
 const CARD_RADIUS: f32 = 14.0;
-/// Of a card's picture, over its foot; the ports stand at its middle.
-const PICTURE_H: f32 = 124.0;
 /// The side of the square a port is caught in, larger than the dot it shows.
 const PORT: f32 = 22.0;
 /// Of the round button on a wire.
@@ -110,15 +107,13 @@ fn plus_id(input: Input) -> WidgetId {
     WidgetId::from_hash(("first_light::process::plus", input))
 }
 
-const fn height(kind: Kind) -> f32 {
-    PICTURE_H
-        + match kind {
-            Kind::Stack(_) => 34.0,
-            Kind::Out => 58.0,
-            _ => 90.0,
-        }
+/// Where a node's card lies on the board.
+const fn area(node: &Node) -> Rect {
+    let size = node.step.kind.card();
+    Rect::new(node.at.x, node.at.y, size.w, size.h)
 }
 
+/// The ports stand at the middle of the picture.
 fn output_at(node: &Node) -> Vec2 {
     node.at + Vec2::new(CARD_W, 0.5 * PICTURE_H)
 }
@@ -141,15 +136,13 @@ const fn hue(kind: Kind) -> RgbaF32 {
 impl Board {
     /// A step of the drag of the node `id`.
     fn carry(&mut self, id: NodeId, drag: Drag) {
-        let Some(node) = self.graph.node_mut(id) else {
-            return;
-        };
-        if drag.phase == DragPhase::Started {
+        if drag.phase == DragPhase::Started
+            && let Some(node) = self.graph.node(id)
+        {
             self.lifted = node.at;
             self.settled = true;
         }
-        let far = Vec2::new(BOARD.w - CARD_W, BOARD.h - height(node.step.kind));
-        node.at = (self.lifted + drag.travel).clamp(Vec2::ZERO, far);
+        self.graph.place(id, self.lifted + drag.travel);
     }
 
     /// A step of the drag of `port`, whose square's corner is at `corner` of the board: a loose
@@ -232,7 +225,7 @@ impl Board {
             }
             ProcessAction::Remove(id) => {
                 self.graph.remove(id);
-                self.selected = None;
+                self.selected = self.selected.filter(|&id| self.graph.node(id).is_some());
             }
             ProcessAction::Pick(id) => {
                 self.graph.raise(id);
@@ -308,8 +301,7 @@ impl Board {
     /// The offset and the zoom that show the whole graph in `viewport`, no larger than it is.
     fn framing(&self, viewport: Size) -> (Vec2, f32) {
         let nodes = self.graph.nodes().iter();
-        let cards =
-            nodes.map(|node| Rect::new(node.at.x, node.at.y, CARD_W, height(node.step.kind)));
+        let cards = nodes.map(area);
         let all = cards.reduce(Rect::union).expect("a graph keeps its Out");
         // Room for the ports on the first card and the last.
         let all = all.inflated(12.0);
@@ -334,7 +326,8 @@ impl Board {
             let half = viewport.map_or(Vec2::ZERO, |size| 0.5 * Vec2::new(size.w, size.h));
             let middle = (Scroll::offset(ui, view_id()) + half) / Scroll::zoom(ui, view_id());
             for kind in Kind::ADDABLE {
-                let at = middle - 0.5 * Vec2::new(CARD_W, height(kind));
+                let card = kind.card();
+                let at = middle - 0.5 * Vec2::new(card.w, card.h);
                 MenuItem::new(kind.label())
                     .id_salt(kind.label())
                     .show(ui)
@@ -419,7 +412,7 @@ impl Board {
         let face = canvas.at(node.at, |ui| {
             Panel::vstack()
                 .id(node_id(id))
-                .size((CARD_W, height(kind)))
+                .size(kind.card())
                 .sense(Sense::DRAG)
                 .chrome(card)
                 .show(ui, |ui| face(ui, node, picture, gathered))
@@ -432,11 +425,10 @@ impl Board {
                 })
         });
         if self.selected == Some(id) {
-            let card = Rect::new(node.at.x, node.at.y, CARD_W, height(kind));
             let ring = Border::new(GOLD, 2.0);
             canvas
                 .ui()
-                .add_shape(Shape::rect().at(card).corners(CARD_RADIUS), ring);
+                .add_shape(Shape::rect().at(area(node)).corners(CARD_RADIUS), ring);
         }
         if kind != Kind::Out {
             Menu::context(&face).show(canvas.ui(), |ui| {
@@ -696,6 +688,29 @@ mod tests {
             node(&app, Kind::Stretch).step.inputs[0],
             Some(node(&app, Kind::Flatten).step.id)
         );
+    }
+
+    /// A node that goes by its own menu leaves another one picked, and one that goes picked leaves none.
+    #[test]
+    fn a_node_that_goes_leaves_the_pick_of_another() {
+        let (mut h, mut app) = opened();
+        let [stretch, denoise] =
+            [Kind::Stretch, Kind::Denoise].map(|kind| node(&app, kind).step.id);
+        let title = |h: &Harness<Action>, id| {
+            h.shown().response_for(node_id(id)).rect.unwrap().min + Vec2::new(60.0, 12.0)
+        };
+        h.click(title(&h, stretch));
+        h.session(&mut app).settle().unwrap();
+        for (goes, left) in [(denoise, Some(stretch)), (stretch, None)] {
+            assert_eq!(app.board().selected, Some(stretch));
+            h.press(title(&h, goes), PointerButton::Right);
+            h.release(PointerButton::Right);
+            h.session(&mut app).settle().unwrap();
+            h.click("Remove ⌦");
+            h.session(&mut app).settle().unwrap();
+            assert!(app.board().graph.node(goes).is_none());
+            assert_eq!(app.board().selected, left);
+        }
     }
 
     /// The plus of a wire opens a menu, and what is picked there lands on the wire.

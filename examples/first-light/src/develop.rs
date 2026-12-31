@@ -1,13 +1,12 @@
 //! Develop: the picture before and after, on both sides of a handle, and the panel that makes the
 //! difference.
 
-use std::ops::RangeInclusive;
-
 use palantir::glam::Vec2;
 use palantir::{
-    Align, Axis, Border, Button, Canvas, Click, ClipMode, Configure, Fit, ImageHandle, ImagePaint,
-    Lens, Material, Paint, Panel, RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Sense, Shape, Size,
-    SizeSpec, Sizing, Slider, SliderTheme, Text, WidgetId, fmt,
+    Align, Axis, Border, Button, Canvas, Chrome, Click, ClipMode, Configure, Drag, DragPhase, Fit,
+    ImageHandle, ImagePaint, Key, KeyFilter, Lens, Material, Paint, Panel, PointerButton,
+    RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Sense, Shape, SizeSpec, Sizing, Slider, Text,
+    WidgetId, fmt,
 };
 
 use crate::app::{Action, Ui};
@@ -15,7 +14,7 @@ use crate::chart;
 use crate::curve::{self, Plane};
 use crate::look::{self, GOLD, INK};
 use crate::pictures::{Picture, Pictures, Subject};
-use crate::recipe::{Channel, Preset, Recipe};
+use crate::recipe::{Channel, Preset, Recipe, Setting};
 
 #[derive(Debug)]
 pub(crate) struct Develop {
@@ -24,8 +23,10 @@ pub(crate) struct Develop {
     channel: Channel,
     /// The point of that curve the last press took.
     held: Option<usize>,
-    /// Where before meets after, of the handle's way across the window.
+    /// Where before meets after, 0 to 1 of the handle's way.
     split: f32,
+    /// Where that was as the handle's drag began.
+    lifted: f32,
 }
 
 impl Default for Develop {
@@ -34,25 +35,30 @@ impl Default for Develop {
             recipe: Recipe::default(),
             channel: Channel::All,
             held: None,
-            split: 0.4,
+            split: 0.55,
+            lifted: 0.0,
         }
     }
 }
 
 /// What a person does at the picture.
 #[derive(Clone, Copy, Debug)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a few actions wait at most, and a box would allocate at each step of a drag"
-)]
 pub enum DevelopAction {
-    Recipe(Recipe),
+    /// By a preset's recipe, in place of all that is set.
+    Develop(Preset),
+    Set(Setting, f32),
     ShowCurve(Channel),
     /// A press on the curve that shows.
     Grab(Plane, Click),
     /// The point the press took goes here.
     Carry(Plane, Vec2),
-    Split(f32),
+    /// A step of a drag of the handle, which has `way` px to go.
+    Slide {
+        drag: Drag,
+        way: f32,
+    },
+    /// The handle goes this much of its way on.
+    Nudge(f32),
 }
 
 impl Develop {
@@ -63,22 +69,36 @@ impl Develop {
     pub(crate) fn update(&mut self, action: DevelopAction) {
         let curve = &mut self.recipe.curves[self.channel as usize];
         match action {
-            DevelopAction::Recipe(recipe) => self.recipe = recipe,
-            DevelopAction::ShowCurve(channel) => self.channel = channel,
+            // A press still down holds a point of the curve that goes.
+            DevelopAction::Develop(preset) => {
+                self.recipe = preset.recipe();
+                self.held = None;
+            }
+            DevelopAction::ShowCurve(channel) => {
+                self.channel = channel;
+                self.held = None;
+            }
+            DevelopAction::Set(setting, value) => *self.recipe.setting_mut(setting) = value,
             DevelopAction::Grab(plane, press) => self.held = curve.grab(plane, press),
             DevelopAction::Carry(plane, at) => {
                 if let Some(held) = self.held {
                     curve.move_point(held, plane.tone(at));
                 }
             }
-            DevelopAction::Split(split) => self.split = split,
+            DevelopAction::Slide { drag, way } => {
+                if drag.phase == DragPhase::Started {
+                    self.lifted = self.split;
+                }
+                self.split = (self.lifted + drag.travel.x / way).clamp(0.0, 1.0);
+            }
+            DevelopAction::Nudge(by) => self.split = (self.split + by).clamp(0.0, 1.0),
         }
     }
 
     /// The panel: the curve, the settings and the presets.
     pub(crate) fn show(&self, ui: &mut Ui, pictures: &Pictures) {
-        let recipe = self.recipe;
-        look::glass(ui, "adjust", (Sizing::fixed(344.0), Sizing::HUG), |ui| {
+        let mut recipe = self.recipe;
+        look::glass(ui, "adjust", (Sizing::fixed(PANEL_W), Sizing::HUG), |ui| {
             Scroll::vertical()
                 .size((Sizing::FILL, Sizing::HUG))
                 .gap(12.0)
@@ -91,14 +111,14 @@ impl Develop {
                         .show(ui, |ui| {
                             curve::show(ui, curve, self.channel, pictures.tones());
                         });
-                    settings(ui, recipe);
-                    presets(ui, recipe, pictures);
+                    settings(ui, &mut recipe);
+                    presets(ui, &recipe, pictures);
                     Button::new()
                         .label("Reset all")
                         .size(SizeSpec::FILL_W)
                         .disabled(recipe == Recipe::default())
                         .show(ui)
-                        .on_click(ui, |_| set(Recipe::default()));
+                        .on_click(ui, |_| develop(Preset::Plain));
                 });
         });
     }
@@ -143,54 +163,41 @@ impl Develop {
             });
     }
 
-    /// The handle on the line where before meets after, over a slider without colors that takes the
-    /// drag and the arrow keys.
+    /// The handle on the line where before meets after: it goes where it is dragged, and an arrow key
+    /// moves it a hundredth of its way.
     pub(crate) fn handle(&self, ui: &mut Ui) {
         let id = WidgetId::from_hash("first_light::develop::handle");
-        chart::show(ui, id, Sense::NONE, |ui, size| {
-            let middle = Vec2::new(self.handle_x(size.w), 0.5 * size.h);
-            // Clear of the bar and the strip, where the pictures part without it. The glass bends it.
-            let ends = [0.1, 0.85].map(|share| Vec2::new(middle.x, share * size.h));
-            chart::line(ui, &ends, INK.with_alpha(0.7), 1.5);
-            let round = Rect::from_center_size(middle, Size::new(HANDLE, HANDLE));
-            let glass = Paint::from(RgbaF32::WHITE.with_alpha(0.05))
-                .with_border(Border::new(INK.with_alpha(0.6), 1.5))
-                .with_material(Material::glass(LENS));
-            ui.add_shape(Shape::circle().at(round), glass);
-            for side in [-1.0, 1.0] {
-                let arrow = [(9.0, -6.0), (15.0, 0.0), (9.0, 6.0)]
-                    .map(|(x, y)| middle + Vec2::new(side * x, y));
-                chart::line(ui, &arrow, INK, 2.0);
-            }
-            let under = middle.y + 0.5 * HANDLE + 14.0;
-            for (name, x) in [("Before", -56.0), ("After", 14.0)] {
-                let at = Vec2::new(middle.x + x, under);
-                ui.add_shape(Shape::text(name, look::SMALL.font()).at_origin(at), INK);
-            }
-        });
-        Panel::zstack()
-            .id_salt("split")
+        let Some(size) = ui.tracked_size(id) else {
+            Panel::zstack().id(id).size(SizeSpec::FILL).show(ui, |_| {});
+            return;
+        };
+        let middle = Vec2::new(self.handle_x(size.w), 0.5 * size.h);
+        Canvas::new()
+            .id(id)
             .size(SizeSpec::FILL)
-            .child_align(Align::CENTER)
-            .show(ui, |ui| {
-                Slider::new(self.split, 0.0..=1.0)
-                    .id(split_id())
-                    .style(&UNSEEN)
-                    .size((Sizing::FILL, Sizing::fixed(HANDLE)))
-                    .decimals(4)
-                    .show(ui)
-                    .on_change(ui, |split| Action::Develop(DevelopAction::Split(split)));
+            .show(ui, |canvas| {
+                let ui = canvas.ui();
+                // Between the bar and the strip. The glass bends it.
+                let ends = [84.0, size.h - 124.0].map(|y| Vec2::new(middle.x, y));
+                chart::line(ui, &ends, INK.with_alpha(0.7), 1.5);
+                let under = middle.y + 0.5 * HANDLE + 14.0;
+                for (name, x) in [("Before", -56.0), ("After", 14.0)] {
+                    let at = Vec2::new(middle.x + x, under);
+                    ui.add_shape(Shape::text(name, look::SMALL.font()).at_origin(at), INK);
+                }
+                canvas.at(middle - Vec2::splat(0.5 * HANDLE), |ui| {
+                    knob(ui, way(size.w));
+                });
             });
     }
 
-    /// The handle's middle in a window `width` wide, where the slider has its knob.
+    /// The handle's middle in a window `width` wide.
     const fn handle_x(&self, width: f32) -> f32 {
-        0.5 * HANDLE + self.split * (width - HANDLE).max(0.0)
+        0.5 * HANDLE + self.split * way(width)
     }
 }
 
 const HANDLE: f32 = 64.0;
-const UNSEEN: SliderTheme = look::unseen(HANDLE);
 const LENS: Lens = Lens {
     bezel: 28.0,
     thickness: 40.0,
@@ -198,71 +205,77 @@ const LENS: Lens = Lens {
     dispersion: 0.06,
     highlight: 0.6,
 };
+const PANEL_W: f32 = 344.0;
+
+/// How far the handle goes in a window `width` wide: up to the panel, under which none could take it.
+const fn way(width: f32) -> f32 {
+    /// Of the window, right of the panel.
+    const EDGE: f32 = 20.0;
+    (width - PANEL_W - EDGE - HANDLE).max(1.0)
+}
+
+/// The round glass, which goes `way` px from one end to the other.
+fn knob(ui: &mut Ui, way: f32) {
+    let glass = Paint::from(RgbaF32::WHITE.with_alpha(0.05))
+        .with_border(Border::new(INK.with_alpha(0.6), 1.5))
+        .with_material(Material::glass(LENS));
+    Canvas::new()
+        .id(split_id())
+        .size(HANDLE)
+        // Round, for the ring the keyboard's focus draws along it.
+        .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 0.5 * HANDLE))
+        .sense(Sense::DRAG)
+        .focusable(true)
+        .input_scope(KeyFilter::CARET)
+        .show(ui, |canvas| {
+            let ui = canvas.ui();
+            ui.add_shape(Shape::circle(), glass);
+            for side in [-1.0, 1.0] {
+                let arrow = [(9.0, -6.0), (15.0, 0.0), (9.0, 6.0)]
+                    .map(|(x, y)| Vec2::splat(0.5 * HANDLE) + Vec2::new(side * x, y));
+                chart::line(ui, &arrow, INK, 2.0);
+            }
+            for (key, by) in [(Key::ArrowLeft, -0.01), (Key::ArrowRight, 0.01)] {
+                ui.on_key(key, move |_| Action::Develop(DevelopAction::Nudge(by)));
+            }
+        })
+        .response
+        .on_drag(ui, PointerButton::Left, move |drag| {
+            Action::Develop(DevelopAction::Slide { drag, way })
+        });
+}
 
 pub(crate) fn split_id() -> WidgetId {
     WidgetId::from_hash("first_light::develop::split")
 }
 
-const fn set(recipe: Recipe) -> Action {
-    Action::Develop(DevelopAction::Recipe(recipe))
+const fn develop(preset: Preset) -> Action {
+    Action::Develop(DevelopAction::Develop(preset))
 }
 
-fn settings(ui: &mut Ui, now: Recipe) {
-    setting(ui, "Exposure", now.exposure, -3.0..=3.0, move |exposure| {
-        Recipe { exposure, ..now }
-    });
-    setting(ui, "Contrast", now.contrast, EITHER_WAY, move |contrast| {
-        Recipe { contrast, ..now }
-    });
-    setting(
-        ui,
-        "Highlights",
-        now.highlights,
-        EITHER_WAY,
-        move |highlights| Recipe { highlights, ..now },
-    );
-    setting(ui, "Shadows", now.shadows, EITHER_WAY, move |shadows| {
-        Recipe { shadows, ..now }
-    });
-    setting(ui, "Warmth", now.warmth, EITHER_WAY, move |warmth| Recipe {
-        warmth,
-        ..now
-    });
-    setting(
-        ui,
-        "Saturation",
-        now.saturation,
-        EITHER_WAY,
-        move |saturation| Recipe { saturation, ..now },
-    );
-}
-
-const EITHER_WAY: RangeInclusive<f64> = -1.0..=1.0;
-
-/// A slider that rests at 0, and what the recipe is with another `value`.
-fn setting(
-    ui: &mut Ui,
-    name: &'static str,
-    value: f32,
-    range: RangeInclusive<f64>,
-    changed: impl Fn(f32) -> Recipe + 'static,
-) {
-    let shown = if value == 0.0 {
-        ui.intern("0.00")
-    } else {
-        fmt!(ui, "{value:+.2}")
-    };
-    look::row(ui, name, shown, |ui| {
-        Slider::new(value, range)
-            .step(0.01)
-            .fill_from(0.0)
-            .show(ui)
-            .on_change(ui, move |value| set(changed(value)));
-    });
+/// A slider for each setting, with how far it went and which way.
+fn settings(ui: &mut Ui, now: &mut Recipe) {
+    for setting in Setting::ALL {
+        let value = *now.setting_mut(setting);
+        let shown = if value == 0.0 {
+            ui.intern("0.00")
+        } else {
+            fmt!(ui, "{value:+.2}")
+        };
+        look::row(ui, setting.label(), shown, |ui| {
+            Slider::new(value, -setting.reach()..=setting.reach())
+                .step(0.01)
+                .fill_from(0.0)
+                .show(ui)
+                .on_change(ui, move |value| {
+                    Action::Develop(DevelopAction::Set(setting, value))
+                });
+        });
+    }
 }
 
 /// Each preset as it makes the picture, the one that stands ringed.
-fn presets(ui: &mut Ui, now: Recipe, pictures: &Pictures) {
+fn presets(ui: &mut Ui, now: &Recipe, pictures: &Pictures) {
     Panel::hstack()
         .id_salt("presets")
         .size(SizeSpec::FILL_W)
@@ -286,14 +299,14 @@ fn presets(ui: &mut Ui, now: Recipe, pictures: &Pictures) {
                                     let picture = ImagePaint::new(handle).fit(Fit::Cover);
                                     ui.add_shape(area(), picture);
                                 }
-                                if now == preset.recipe() {
+                                if *now == preset.recipe() {
                                     ui.add_shape(area(), Border::new(GOLD, 2.0));
                                 }
                             });
                         Text::new(preset.label()).style(&look::SMALL).show(ui);
                     })
                     .response
-                    .on_click(ui, move |_| set(preset.recipe()));
+                    .on_click(ui, move |_| develop(preset));
             }
         });
 }
@@ -304,14 +317,14 @@ mod tests {
 
     use palantir::glam::{UVec2, Vec2};
     use palantir::internals::headless_test_gpu;
-    use palantir::{AgentWindow, Harness, HarnessDepth, Key, PointerButton, SrgbaU8};
+    use palantir::{AgentWindow, Harness, HarnessDepth, Key, PointerButton, Size, SrgbaU8};
 
     use crate::app::{FirstLight, View};
-    use crate::curve;
-    use crate::develop::split_id;
+    use crate::curve::{self, Curve, Plane};
+    use crate::develop::{Develop, DevelopAction, split_id};
     use crate::night::NightAction;
     use crate::pictures::Subject;
-    use crate::recipe::Recipe;
+    use crate::recipe::{Channel, Preset, Recipe};
 
     fn recipe(app: &FirstLight) -> Recipe {
         app.develop().recipe
@@ -409,7 +422,7 @@ mod tests {
     }
 
     /// Before stands left of the handle and after right of it, wherever it is dragged: Silver, which has
-    /// no color, meets the picture as it came there. An arrow moves the handle too.
+    /// no color, meets the picture as it came there. An arrow moves the handle too, once for each press.
     #[test]
     fn the_handle_parts_before_from_after() {
         let gpu = headless_test_gpu();
@@ -421,12 +434,13 @@ mod tests {
         app.rest(&mut h);
         h.click("Silver");
         app.rest(&mut h);
-        let band = h.layout_rect(split_id()).unwrap();
         for edge in [500_u16, 300] {
-            h.press(
-                Vec2::new(f32::from(edge), band.center().y),
-                PointerButton::Left,
-            );
+            let handle = h.layout_rect(split_id()).unwrap();
+            // Off its middle, which keeps its way from the pointer.
+            let (held, to) = (Vec2::splat(10.0), Vec2::new(f32::from(edge), 340.0));
+            h.press(handle.center() + held, PointerButton::Left);
+            h.frame_app(&mut app);
+            h.drag_to(to + held);
             h.frame_app(&mut app);
             h.release(PointerButton::Left);
             let shot = h.session(&mut app).shot(None).unwrap();
@@ -443,5 +457,41 @@ mod tests {
         h.key(Key::ArrowRight);
         h.frame_app(&mut app);
         assert!((app.develop().split - before - 0.01).abs() < 1e-5);
+
+        // Pulled as far as it goes it stops at the panel: 1000 less 344, 20 at the edge and its half.
+        for (to, x) in [(990.0, 604.0), (0.0, 32.0)] {
+            h.press(split_id(), PointerButton::Left);
+            h.frame_app(&mut app);
+            h.drag_to(Vec2::new(to, 340.0));
+            h.session(&mut app).settle().unwrap();
+            h.release(PointerButton::Left);
+            h.session(&mut app).settle().unwrap();
+            assert_eq!(h.layout_rect(split_id()).unwrap().center().x, x);
+        }
+    }
+
+    /// A preset picked while a press holds a point of the curve, as a key on Reset all sets one, lets go
+    /// of it: the rest of the drag moves nothing. So does a change to another channel's curve.
+    #[test]
+    fn a_held_point_goes_with_its_curve() {
+        for ends in [
+            DevelopAction::Develop(Preset::Plain),
+            DevelopAction::ShowCurve(Channel::Red),
+        ] {
+            let mut develop = Develop::default();
+            let curve = &mut develop.recipe.curves[0];
+            // As many as it takes, so the last point has the last place there is.
+            let mut tone = 0.1;
+            while curve.insert(Vec2::splat(tone)).is_some() {
+                tone += 0.1;
+            }
+            assert_eq!(curve.points().len(), Curve::POINTS_MAX);
+            develop.held = Some(Curve::POINTS_MAX - 1);
+            develop.update(ends);
+            let before = develop.recipe;
+            let plane = Plane::of(Size::new(100.0, 100.0));
+            develop.update(DevelopAction::Carry(plane, Vec2::splat(50.0)));
+            assert_eq!(develop.recipe, before, "{ends:?}");
+        }
     }
 }

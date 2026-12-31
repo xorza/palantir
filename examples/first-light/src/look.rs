@@ -2,8 +2,8 @@
 
 use palantir::{
     Align, Block, Border, Chrome, ColorScheme, Configure, FontWeight, InternedStr, Material,
-    Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, Sizing, SliderColors, SliderTheme,
-    Text, TextStyle, Theme, ThemeSet, VAlign,
+    Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, Sizing, Text, TextStyle, Theme,
+    ThemeSet, VAlign,
 };
 
 use crate::app::Ui;
@@ -60,22 +60,6 @@ pub(crate) fn theme() -> ThemeSet {
     // Half the height of the tallest control, so all have round ends.
     metrics.radius.control = 24.0;
     ThemeSet::from(Theme::from_parts(&palette, &metrics))
-}
-
-/// A slider with no colors, to lie over a drawing and take the drag and the arrow keys: what it stands
-/// at is drawn there already.
-pub(crate) const fn unseen(knob_diameter: f32) -> SliderTheme {
-    const NONE: SliderColors = SliderColors {
-        track: RgbaF32::TRANSPARENT,
-        fill: RgbaF32::TRANSPARENT,
-        knob: RgbaF32::TRANSPARENT,
-    };
-    SliderTheme {
-        enabled: NONE,
-        disabled: NONE,
-        knob_diameter,
-        track_thickness: 0.0,
-    }
 }
 
 /// A pane of frosted glass over the picture, with `body` in a column on it.

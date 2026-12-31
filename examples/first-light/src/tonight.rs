@@ -4,7 +4,8 @@ use std::array;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Configure, Panel, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Text, WidgetId, fmt,
+    BarMode, Configure, Panel, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing, Text,
+    TextWrap, WidgetId, fmt,
 };
 
 use crate::app::Ui;
@@ -23,7 +24,11 @@ pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
         .padding(8.0)
         .gap(8.0)
         .show(ui, |ui| {
-            Text::new("Andromeda Galaxy").style(&look::TITLE).show(ui);
+            Text::new("Andromeda Galaxy")
+                .style(&look::TITLE)
+                .size(SizeSpec::FILL_W)
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
             let light = fmt!(
                 ui,
                 "{} of {} frames, {minutes} minutes of light",
@@ -52,8 +57,9 @@ pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
 
 /// How well the telescope does: the air over it, and its own hold on the target.
 pub(crate) fn cards(ui: &mut Ui, at: f32, settings: &Settings) {
-    Panel::vstack()
+    Scroll::vertical()
         .id_salt("cards")
+        .bar_mode(BarMode::Overlay)
         .size((300.0, Sizing::HUG))
         .gap(14.0)
         .show(ui, |ui| {

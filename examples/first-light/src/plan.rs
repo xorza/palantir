@@ -54,10 +54,8 @@ impl Plan {
         self.0[filter as usize]
     }
 
-    /// This plan with `run` through `filter`.
-    pub(crate) const fn with_run(mut self, filter: Filter, run: Run) -> Self {
-        self.0[filter as usize] = run;
-        self
+    pub(crate) const fn run_mut(&mut self, filter: Filter) -> &mut Run {
+        &mut self.0[filter as usize]
     }
 
     /// All its frames.
@@ -80,7 +78,8 @@ mod tests {
             frames: 40,
         };
         for filter in [Filter::Red, Filter::Green, Filter::Blue] {
-            let plan = stock.with_run(filter, run);
+            let mut plan = stock;
+            *plan.run_mut(filter) = run;
             assert_eq!(plan.frames(), 120);
             for other in Filter::ALL {
                 let want = if other == filter {

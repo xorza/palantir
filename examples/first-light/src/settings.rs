@@ -8,10 +8,10 @@ use palantir::{
 use crate::app::{Action, Ui};
 use crate::look;
 use crate::night::{self, Clock, HOURS};
-use crate::plan::{Filter, Plan, Run};
+use crate::plan::{Filter, Plan};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Settings {
+pub(crate) struct Settings {
     pub(crate) latitude_deg: f64,
     /// The telescope shoots nothing lower than this.
     pub(crate) horizon_deg: f32,
@@ -31,6 +31,35 @@ impl Default for Settings {
     }
 }
 
+/// One change of the settings. It says what to do to them as they stand when it lands, so two that come
+/// in one frame both count.
+#[derive(Clone, Copy, Debug)]
+pub enum SettingsEdit {
+    Latitude(f64),
+    Horizon(f32),
+    Frames(Filter, u16),
+    Exposure(Filter, u16),
+    Larger,
+    Smaller,
+    PlainSize,
+}
+
+impl Settings {
+    pub(crate) fn update(&mut self, edit: SettingsEdit) {
+        match edit {
+            SettingsEdit::Latitude(degrees) => self.latitude_deg = degrees,
+            SettingsEdit::Horizon(degrees) => self.horizon_deg = degrees,
+            SettingsEdit::Frames(filter, frames) => self.plan.run_mut(filter).frames = frames,
+            SettingsEdit::Exposure(filter, seconds) => {
+                self.plan.run_mut(filter).exposure_s = seconds;
+            }
+            SettingsEdit::Larger => self.scale = self.scale.stepped_up(),
+            SettingsEdit::Smaller => self.scale = self.scale.stepped_down(),
+            SettingsEdit::PlainSize => self.scale = UserScale::ONE,
+        }
+    }
+}
+
 /// The sheet while it is open.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Sheet {
@@ -39,24 +68,21 @@ pub(crate) struct Sheet {
 }
 
 /// The keys a browser scales a page by, in every view.
-pub(crate) fn scale_keys(ui: &mut Ui, settings: Settings) {
-    let up = settings.scale.stepped_up();
+pub(crate) fn scale_keys(ui: &mut Ui) {
     // A plus is another press on each keyboard: `=` on one, `+` on the next, a shifted one there.
     let shifted = Shortcut::new(ShortcutMods::CTRL | ShortcutMods::SHIFT, Key::Char('+'));
-    for (shortcut, scale) in [
-        (Shortcut::ctrl('='), up),
-        (Shortcut::ctrl('+'), up),
-        (shifted, up),
-        (Shortcut::ctrl('-'), settings.scale.stepped_down()),
-        (Shortcut::ctrl('0'), UserScale::ONE),
+    for (shortcut, edit) in [
+        (Shortcut::ctrl('='), SettingsEdit::Larger),
+        (Shortcut::ctrl('+'), SettingsEdit::Larger),
+        (shifted, SettingsEdit::Larger),
+        (Shortcut::ctrl('-'), SettingsEdit::Smaller),
+        (Shortcut::ctrl('0'), SettingsEdit::PlainSize),
     ] {
-        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| {
-            Action::Settings(Settings { scale, ..settings })
-        });
+        ui.on_shortcut_with(shortcut, OpenEdit::Keep, move |_| Action::Settings(edit));
     }
 }
 
-pub(crate) fn show(ui: &mut Ui, settings: Settings, sheet: Sheet) {
+pub(crate) fn show(ui: &mut Ui, settings: &Settings, sheet: Sheet) {
     ui.on_key(Key::Escape, |_| Action::ToggleSheet);
     look::glass(ui, "settings", (Sizing::fixed(400.0), Sizing::HUG), |ui| {
         Scroll::vertical()
@@ -74,7 +100,7 @@ pub(crate) fn show(ui: &mut Ui, settings: Settings, sheet: Sheet) {
 const NUMBER_W: f32 = 104.0;
 
 /// The runs in the order they take turns, and whether the night has room for them.
-fn plan(ui: &mut Ui, settings: Settings) {
+fn plan(ui: &mut Ui, settings: &Settings) {
     Panel::hstack()
         .id_salt("head")
         .size(SizeSpec::FILL_W)
@@ -92,10 +118,6 @@ fn plan(ui: &mut Ui, settings: Settings) {
         });
     for filter in Filter::ALL {
         let run = settings.plan.run(filter);
-        let set = move |run: Run| {
-            let plan = settings.plan.with_run(filter, run);
-            Action::Settings(Settings { plan, ..settings })
-        };
         Panel::hstack()
             .id_salt(filter)
             .size(SizeSpec::FILL_W)
@@ -110,8 +132,7 @@ fn plan(ui: &mut Ui, settings: Settings) {
                     .size((NUMBER_W, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, move |frames| {
-                        let frames = in_range(frames);
-                        set(Run { frames, ..run })
+                        Action::Settings(SettingsEdit::Frames(filter, in_range(frames)))
                     });
                 DragValue::new(i32::from(run.exposure_s))
                     .range(10.0..=900.0)
@@ -119,12 +140,11 @@ fn plan(ui: &mut Ui, settings: Settings) {
                     .size((NUMBER_W, Sizing::HUG))
                     .show(ui)
                     .on_change(ui, move |seconds| {
-                        let exposure_s = in_range(seconds);
-                        set(Run { exposure_s, ..run })
+                        Action::Settings(SettingsEdit::Exposure(filter, in_range(seconds)))
                     });
             });
     }
-    let room = room(ui, &settings);
+    let room = room(ui, settings);
     Text::new(room)
         .style(&look::SMALL)
         .size(SizeSpec::FILL_W)
@@ -158,7 +178,7 @@ fn room(ui: &mut Ui, settings: &Settings) -> InternedStr {
     }
 }
 
-fn telescope(ui: &mut Ui, settings: Settings) {
+fn telescope(ui: &mut Ui, settings: &Settings) {
     Text::new("Telescope")
         .style(&look::HEAD)
         .margin((0.0, 12.0, 0.0, 0.0))
@@ -168,11 +188,8 @@ fn telescope(ui: &mut Ui, settings: Settings) {
         Slider::new(settings.latitude_deg, -90.0..=90.0)
             .step(0.1)
             .show(ui)
-            .on_change(ui, move |latitude_deg| {
-                Action::Settings(Settings {
-                    latitude_deg,
-                    ..settings
-                })
+            .on_change(ui, |degrees| {
+                Action::Settings(SettingsEdit::Latitude(degrees))
             });
     });
     let horizon = fmt!(ui, "{:.1}°", settings.horizon_deg);
@@ -180,16 +197,13 @@ fn telescope(ui: &mut Ui, settings: Settings) {
         Slider::new(settings.horizon_deg, 0.0..=60.0)
             .step(0.5)
             .show(ui)
-            .on_change(ui, move |horizon_deg| {
-                Action::Settings(Settings {
-                    horizon_deg,
-                    ..settings
-                })
+            .on_change(ui, |degrees| {
+                Action::Settings(SettingsEdit::Horizon(degrees))
             });
     });
 }
 
-fn size(ui: &mut Ui, settings: Settings) {
+fn size(ui: &mut Ui, settings: &Settings) {
     Panel::hstack()
         .id_salt("size")
         .size(SizeSpec::FILL_W)
@@ -199,24 +213,22 @@ fn size(ui: &mut Ui, settings: Settings) {
         .show(ui, |ui| {
             let size = Text::new("Text size").style(&look::HEAD);
             size.size(SizeSpec::FILL_W).show(ui);
-            let step = |ui: &mut Ui, label: &'static str, scale: UserScale| {
+            let step = |ui: &mut Ui, label: &'static str, edit: SettingsEdit| {
                 Button::new()
                     .id_salt(label)
                     .label(label)
                     .size((36.0, Sizing::HUG))
                     .show(ui)
-                    .on_click(ui, move |_| {
-                        Action::Settings(Settings { scale, ..settings })
-                    });
+                    .on_click(ui, move |_| Action::Settings(edit));
             };
-            step(ui, "−", settings.scale.stepped_down());
+            step(ui, "−", SettingsEdit::Smaller);
             let percent = fmt!(ui, "{}%", settings.scale.percent());
             Text::new(percent)
                 .style(&look::BODY)
                 .size((48.0, Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
-            step(ui, "+", settings.scale.stepped_up());
+            step(ui, "+", SettingsEdit::Larger);
         });
 }
 
@@ -245,7 +257,7 @@ fn footer(ui: &mut Ui, sheet: Sheet) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, Harness, Key};
+    use palantir::{AgentWindow, Harness, InputEvent, Key, KeyText, Modifiers};
 
     use crate::app::{FirstLight, Ui, View};
     use crate::plan::{Filter, Plan, Run};
@@ -293,9 +305,10 @@ mod tests {
             exposure_s: 60,
             frames: 0,
         };
-        let empty = Filter::ALL
-            .into_iter()
-            .fold(Plan::default(), |plan, filter| plan.with_run(filter, none));
+        let mut empty = Plan::default();
+        for filter in Filter::ALL {
+            *empty.run_mut(filter) = none;
+        }
         for (settings, want) in [
             (
                 stock,
@@ -334,5 +347,29 @@ mod tests {
             });
             assert_eq!(said, want);
         }
+    }
+
+    /// A held key steps the size once for each press, also where a slow frame takes in several: 100, 110,
+    /// 125 and 150 percent.
+    #[test]
+    fn every_press_of_a_frame_scales() {
+        let mut h = Harness::builder(UVec2::new(1280, 800))
+            .mono()
+            .actions()
+            .build();
+        let mut app = FirstLight::open(View::Tonight, h.assets());
+        h.session(&mut app).settle().unwrap();
+        h.on_input(InputEvent::ModifiersChanged(Modifiers::CTRL));
+        let key = Key::Char('=');
+        for repeat in [false, true, true] {
+            h.on_input(InputEvent::KeyDown {
+                key,
+                repeat,
+                physical: key,
+                text: KeyText::EMPTY,
+            });
+        }
+        h.frame_app(&mut app);
+        assert_eq!(app.settings().scale.percent(), 150);
     }
 }

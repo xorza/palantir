@@ -32,6 +32,9 @@ pub(crate) const LIFT: f32 = 0.5;
 pub(crate) const BOARD: Size = Size::new(3200.0, 1700.0);
 /// From one column of nodes to the next.
 pub(crate) const COLUMN: f32 = 234.0;
+pub(crate) const CARD_W: f32 = 186.0;
+/// Of a card's picture, over its foot.
+pub(crate) const PICTURE_H: f32 = 124.0;
 
 /// The most inputs a node has.
 pub(crate) const INPUTS_MAX: usize = 4;
@@ -65,6 +68,22 @@ impl Kind {
             Self::Stretch => "Stretch",
             Self::Out => "Picture",
         }
+    }
+
+    /// The size of its card.
+    pub(crate) const fn card(self) -> Size {
+        let foot = match self {
+            Self::Stack(_) => 34.0,
+            Self::Out => 58.0,
+            _ => 90.0,
+        };
+        Size::new(CARD_W, PICTURE_H + foot)
+    }
+
+    /// The nearest place to `at` where its whole card lies on the board.
+    fn on_board(self, at: Vec2) -> Vec2 {
+        let card = self.card();
+        at.clamp(Vec2::ZERO, Vec2::new(BOARD.w - card.w, BOARD.h - card.h))
     }
 
     /// The names of what it reads; the only input of a node goes without one.
@@ -184,6 +203,13 @@ impl Graph {
         self.nodes.iter_mut().find(|node| node.step.id == id)
     }
 
+    /// Lay the node `id` at `at`, or as near as the board lets it.
+    pub(crate) fn place(&mut self, id: NodeId, at: Vec2) {
+        if let Some(node) = self.node_mut(id) {
+            node.at = node.step.kind.on_board(at);
+        }
+    }
+
     /// A new node, or `None` where the graph is full.
     pub(crate) fn add(&mut self, kind: Kind, at: Vec2) -> Option<NodeId> {
         if self.nodes.len() == Self::NODES_MAX {
@@ -198,7 +224,7 @@ impl Graph {
                 knob: kind.knob().map_or(0.0, |knob| knob.start),
                 inputs: [None; INPUTS_MAX],
             },
-            at,
+            at: kind.on_board(at),
         });
         Some(id)
     }
@@ -213,7 +239,7 @@ impl Graph {
         let id = self.add(kind, Vec2::new(to.x + short - COLUMN, source.y))?;
         for node in &mut self.nodes {
             if node.step.id != id && node.at.x >= to.x {
-                node.at.x = (node.at.x + short).min(BOARD.w - COLUMN);
+                node.at = node.step.kind.on_board(node.at + Vec2::new(short, 0.0));
             }
         }
         self.connect(from, Input { node: id, slot: 0 });
@@ -246,10 +272,13 @@ impl Graph {
         }
     }
 
-    /// Let `input` read `from`, in place of what it read; whether it does. A wire that would let a
-    /// node read itself, straight or through others, is refused.
+    /// Let `input` read `from`, in place of what it read; whether it does. Refused is a wire that would
+    /// let a node read itself, straight or through others, and one from Out or from a node that is
+    /// gone, as it may be while its wire hangs on the pointer.
     pub(crate) fn connect(&mut self, from: NodeId, input: Input) -> bool {
-        if from == input.node || self.reads(from, input.node) {
+        let source = self.node(from);
+        let has_output = source.is_some_and(|node| node.step.kind != Kind::Out);
+        if !has_output || from == input.node || self.reads(from, input.node) {
             return false;
         }
         let Some(node) = self.node_mut(input.node) else {
@@ -305,7 +334,8 @@ impl Graph {
 mod tests {
     use palantir::glam::Vec2;
 
-    use crate::graph::{COLUMN, Graph, Input, Kind, NodeId};
+    use crate::graph::{BOARD, COLUMN, Graph, Input, Kind, NodeId};
+    use crate::plan::Filter;
 
     fn chain() -> (Graph, [NodeId; 3]) {
         let mut graph = Graph::default();
@@ -404,5 +434,45 @@ mod tests {
         }
         graph.disconnect(input);
         assert_eq!(graph.splice(Kind::Sharpen, input), None);
+    }
+
+    /// A wire starts at a node that is there and has an output, as one may go while its wire is pulled.
+    #[test]
+    fn a_wire_starts_at_an_output() {
+        let (mut graph, [stretch, denoise, _]) = chain();
+        let input = Input {
+            node: stretch,
+            slot: 0,
+        };
+        let out = graph.out().step.id;
+        assert!(!graph.connect(out, input));
+        graph.remove(denoise);
+        assert!(!graph.connect(denoise, input));
+        assert_eq!(graph.node(stretch).unwrap().step.inputs[0], None);
+    }
+
+    /// A step put in where there is room moves no card, one at the board's right edge included, and one
+    /// put in at the edge stays on the board.
+    #[test]
+    fn a_step_put_in_stays_on_the_board() {
+        let mut graph = Graph::default();
+        let nodes = graph.nodes().iter();
+        let [stretch, blue] = [Kind::Stretch, Kind::Stack(Filter::Blue)].map(|kind| {
+            let node = nodes.clone().find(|node| node.step.kind == kind);
+            node.unwrap().step.id
+        });
+        let out = graph.out().step.id;
+        let edge = BOARD.w - 186.0;
+        graph.place(out, Vec2::new(edge, 652.0));
+        let into = |node| Input { node, slot: 0 };
+        graph.splice(Kind::Sharpen, into(out)).unwrap();
+        assert_eq!(graph.node(out).unwrap().at.x, edge);
+        graph.place(stretch, Vec2::new(edge, 0.0));
+        graph.place(blue, Vec2::new(edge, 1542.0));
+        assert!(graph.connect(blue, into(stretch)));
+        let new = graph.splice(Kind::Sharpen, into(stretch)).unwrap();
+        let at = |node| graph.node(node).unwrap().at;
+        assert_eq!(at(blue), Vec2::new(edge, 1542.0));
+        assert_eq!(at(new), Vec2::new(edge, 1700.0 - 214.0));
     }
 }

@@ -10,7 +10,7 @@ use crate::curve::Curve;
 
 /// What is done to the raw light. All of it at 0 leaves the picture as it came.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Recipe {
+pub(crate) struct Recipe {
     /// In stops: each doubles the light.
     pub(crate) exposure: f32,
     /// −1, bluer, to 1, more orange.
@@ -24,9 +24,63 @@ pub struct Recipe {
     pub(crate) saturation: f32,
 }
 
+/// A setting of a [`Recipe`] that is one number and rests at 0.
+#[derive(Clone, Copy, Debug)]
+pub enum Setting {
+    Exposure,
+    Contrast,
+    Highlights,
+    Shadows,
+    Warmth,
+    Saturation,
+}
+
+impl Setting {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Exposure,
+        Self::Contrast,
+        Self::Highlights,
+        Self::Shadows,
+        Self::Warmth,
+        Self::Saturation,
+    ];
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Exposure => "Exposure",
+            Self::Contrast => "Contrast",
+            Self::Highlights => "Highlights",
+            Self::Shadows => "Shadows",
+            Self::Warmth => "Warmth",
+            Self::Saturation => "Saturation",
+        }
+    }
+
+    /// How far it goes either way.
+    pub(crate) const fn reach(self) -> f64 {
+        match self {
+            Self::Exposure => 3.0,
+            _ => 1.0,
+        }
+    }
+}
+
+impl Recipe {
+    pub(crate) const fn setting_mut(&mut self, setting: Setting) -> &mut f32 {
+        match setting {
+            Setting::Exposure => &mut self.exposure,
+            Setting::Contrast => &mut self.contrast,
+            Setting::Highlights => &mut self.highlights,
+            Setting::Shadows => &mut self.shadows,
+            Setting::Warmth => &mut self.warmth,
+            Setting::Saturation => &mut self.saturation,
+        }
+    }
+}
+
 /// A recipe to start from.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum Preset {
+pub enum Preset {
     Plain,
     Ember,
     Glacier,

@@ -30,7 +30,7 @@ impl Default for Curve {
 }
 
 impl Curve {
-    pub(crate) const POINTS_MAX: usize = 6;
+    pub(crate) const POINTS_MAX: usize = 8;
     /// How close two points may stand along x.
     const APART: f32 = 0.03;
 
@@ -158,6 +158,10 @@ impl Plane {
     /// Room for a point that stands on an edge.
     const INSET: f32 = 8.0;
 
+    pub(crate) const fn of(size: Size) -> Self {
+        Self { size }
+    }
+
     const fn span(self) -> Vec2 {
         Vec2::new(
             self.size.w - 2.0 * Self::INSET,
@@ -182,7 +186,7 @@ pub(crate) fn id() -> WidgetId {
 /// The curve of `channel` over the count of the print's tones, dark at the left.
 pub(crate) fn show(ui: &mut Ui, curve: &Curve, channel: Channel, tones: &Tones) {
     let shown = chart::show(ui, id(), Sense::DRAG, |ui, size| {
-        let plane = Plane { size };
+        let plane = Plane::of(size);
         ui.add_shape(Shape::rect().corners(10.0), NIGHT.with_alpha(0.45));
         histogram(ui, plane, tones);
         for (from, to) in [(Vec2::ZERO, Vec2::ONE), (Vec2::ZERO, Vec2::X)] {
@@ -212,7 +216,7 @@ pub(crate) fn show(ui: &mut Ui, curve: &Curve, channel: Channel, tones: &Tones) 
         ui.request_cursor(CursorIcon::Crosshair);
     }
     if let Some(size) = ui.tracked_size(id()) {
-        let plane = Plane { size };
+        let plane = Plane::of(size);
         shown
             .on_press(ui, PointerButton::Left, move |press| {
                 Action::Develop(DevelopAction::Grab(plane, press))

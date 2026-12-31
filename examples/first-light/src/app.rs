@@ -15,7 +15,7 @@ use crate::look::{self, NIGHT};
 use crate::night::{self, Gathered, Night, NightAction};
 use crate::pictures::{Picture, Pictures, Subject};
 use crate::process::{Board, ProcessAction};
-use crate::settings::{self, Settings, Sheet};
+use crate::settings::{self, Settings, SettingsEdit, Sheet};
 use crate::timeline::{self, Strip};
 use crate::tonight;
 
@@ -54,7 +54,7 @@ pub enum Action {
     Close,
     /// Open the settings, or close them.
     ToggleSheet,
-    Settings(Settings),
+    Settings(SettingsEdit),
     ResetSettings,
     UndoReset,
     Night(NightAction),
@@ -108,23 +108,28 @@ impl FirstLight {
                     None => Some(Sheet::default()),
                 };
             }
-            Action::Settings(settings) => self.set(settings, None),
-            Action::ResetSettings => self.set(Settings::default(), Some(self.settings)),
+            Action::Settings(edit) => {
+                self.settings.update(edit);
+                self.offer_undo(None);
+            }
+            Action::ResetSettings => {
+                self.offer_undo(Some(self.settings));
+                self.settings = Settings::default();
+            }
             Action::UndoReset => {
                 if let Some(before) = self.sheet.and_then(|sheet| sheet.undo) {
-                    self.set(before, None);
+                    self.settings = before;
+                    self.offer_undo(None);
                 }
             }
             Action::Night(action) => self.night.update(action, now),
             Action::Process(action) => self.board.update(action, commands),
             Action::Develop(action) => self.develop.update(action),
         }
+        self.window.user_scale = self.settings.scale;
     }
 
-    /// Take `settings`, and on an open sheet offer `undo` for them.
-    const fn set(&mut self, settings: Settings, undo: Option<Settings>) {
-        self.settings = settings;
-        self.window.user_scale = settings.scale;
+    const fn offer_undo(&mut self, undo: Option<Settings>) {
         if let Some(sheet) = &mut self.sheet {
             sheet.undo = undo;
         }
@@ -194,7 +199,7 @@ impl FirstLight {
         // palantir drops winit's default macOS menu, and with it the native ⌘Q.
         ui.on_shortcut(Shortcut::ctrl('Q'), |_| Action::Close);
         ui.on_close_request(|()| Action::Close);
-        settings::scale_keys(ui, self.settings);
+        settings::scale_keys(ui);
         Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
             self.backdrop(ui);
             Panel::vstack()
@@ -228,13 +233,13 @@ impl FirstLight {
             .justify(Justify::SpaceBetween)
             .show(ui, |ui| {
                 let at = self.night.at();
-                Panel::vstack().show(ui, |ui| {
+                Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
                     if self.view == View::Tonight {
                         tonight::title(ui, at, &self.settings);
                     }
                 });
                 match (self.sheet, self.view) {
-                    (Some(sheet), _) => settings::show(ui, self.settings, sheet),
+                    (Some(sheet), _) => settings::show(ui, &self.settings, sheet),
                     (None, View::Tonight) => tonight::cards(ui, at, &self.settings),
                     (None, View::Develop) => self.develop.show(ui, &self.pictures),
                     (None, View::Process) => {}
@@ -334,7 +339,7 @@ mod tests {
     use crate::app::{Action, FirstLight, View, WINDOW};
     use crate::look::NIGHT;
     use crate::night::NightAction;
-    use crate::timeline;
+    use crate::timeline::{self, seek_id};
 
     fn opened(view: View) -> (Harness<Action>, FirstLight) {
         let mut h = Harness::builder(UVec2::new(1280, 800))
@@ -446,7 +451,7 @@ mod tests {
         //                draws  pipes  groups  scissors  viewports  vertex  index
         (View::Tonight,  [   18,    17,     12,        3,         8,     16,     9]),
         (View::Process,  [   32,    32,     29,        5,        24,     31,     8]),
-        (View::Develop,  [   29,    23,     21,        8,        11,     23,    13]),
+        (View::Develop,  [   30,    24,     21,        8,        11,     24,    13]),
     ];
 
     /// The census: the calls each view's main pass records, at the bench window's logical size,
@@ -481,5 +486,37 @@ mod tests {
             (view, calls)
         });
         assert_eq!(census, CENSUS);
+    }
+
+    /// At half as large again every view still fits the smallest window: the last button of the bar takes
+    /// its click, and the strip at the foot ends 20 px over the edge.
+    #[test]
+    fn every_view_fits_the_smallest_window_enlarged() {
+        for view in View::ALL {
+            let mut h = Harness::builder(UVec2::new(1000, 680))
+                .mono()
+                .actions()
+                .build();
+            let mut app = FirstLight::open(view, h.assets());
+            h.session(&mut app).settle().unwrap();
+            for _ in 0..3 {
+                h.key(Shortcut::ctrl('='));
+            }
+            h.session(&mut app).settle().unwrap();
+            assert_eq!(app.settings.scale.percent(), 150);
+            // The glass has 16 px of room around the strip.
+            let foot = h.layout_rect(seek_id()).unwrap().max();
+            assert!(
+                (foot.y - (680.0 / 1.5 - 36.0)).abs() < 1.0,
+                "{view:?} {foot}"
+            );
+            assert!(
+                (foot.x - (1000.0 / 1.5 - 36.0)).abs() < 1.0,
+                "{view:?} {foot}"
+            );
+            h.click("Settings");
+            h.session(&mut app).settle().unwrap();
+            assert!(app.is_sheet_open(), "{view:?}");
+        }
     }
 }

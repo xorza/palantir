@@ -50,15 +50,17 @@ its pictures.
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget
   gave. Refused: a boxed closure over the app's state, which no log, test or `match` can read.
-- **An edit hands over the whole value**: a slider of `Settings` or `Recipe` gives a copy with its own
-  field changed. Refused: an enum with a case for each field, a second list of the fields to keep.
+- **An edit says what to change**, one step larger or this exposure, and is worked out on what the app
+  holds when it lands. Refused: a copy of all the settings with one field changed, by which three
+  presses of a held key in one slow frame made one step.
 - **The app writes no macro, derives nothing of palantir's and implements `App` alone** of its traits,
   so its code reads without them. `fmt!` stays, as each app needs it.
 - **One timeline, in every view**: the hour, the target's height and a tick for each frame, on one
   axis. It runs by the time passed, and while it plays every view follows it. Refused: a gauge, bars
   and a slider, each with an axis of its own.
-- **A slider with no colors lies over a drawing that is dragged**, the timeline and Develop's handle,
-  and takes the drag and the arrow keys, so the drawing only draws.
+- **A slider with no colors lies over the timeline** and takes the drag and the arrow keys, so the
+  strip only draws. Develop's handle is a widget of its own size. Refused there: such a slider across
+  the window, whose focus ring crosses the picture and which takes each click beside the handle.
 - **The night is a function of the hour and the settings.** `night` works out where the target
   stands, when the mount may shoot it and which frames are taken, and keeps nothing but the hour, so
   a seek costs what a frame costs and no two views can disagree.
