@@ -2,7 +2,7 @@
 
 use palantir::{
     Align, Button, Configure, DragValue, InternedStr, Justify, Key, OpenEdit, Panel, Scroll,
-    Shortcut, ShortcutMods, SizeSpec, Sizing, Slider, Text, TextWrap, UserScale, VAlign, fmt,
+    Shortcut, ShortcutMods, Size, SizeSpec, Sizing, Slider, Text, TextWrap, UserScale, VAlign, fmt,
 };
 
 use crate::app::{Action, Ui};
@@ -16,7 +16,7 @@ pub(crate) struct Settings {
     /// The telescope shoots nothing lower than this.
     pub(crate) horizon_deg: f32,
     pub(crate) plan: Plan,
-    /// The size of all that shows.
+    /// The size a person wants all that shows in; [`Settings::fitted`] is what the window gets.
     pub(crate) scale: UserScale,
 }
 
@@ -44,8 +44,35 @@ pub enum SettingsEdit {
     PlainSize,
 }
 
+/// The room every view fits in at 100%.
+const ROOM: Size = Size::new(660.0, 450.0);
+
+/// The largest text size at which every view still fits a window of `window` logical px. Never under
+/// 100%, as a small window is no reason to shrink what is read.
+pub(crate) fn largest(window: Size) -> UserScale {
+    let room = (window.w / ROOM.w).min(window.h / ROOM.h);
+    let step = UserScale::LADDER
+        .into_iter()
+        .rev()
+        .find(|&step| step <= room);
+    step.and_then(UserScale::new)
+        .filter(|&step| step > UserScale::ONE)
+        .unwrap_or(UserScale::ONE)
+}
+
 impl Settings {
-    pub(crate) fn update(&mut self, edit: SettingsEdit) {
+    /// The size that shows where the window has room for `largest`.
+    pub(crate) fn fitted(&self, largest: UserScale) -> UserScale {
+        if self.scale > largest {
+            largest
+        } else {
+            self.scale
+        }
+    }
+
+    /// Take `edit`, where the window has room for text of the size `largest`: a step goes from the size
+    /// that shows.
+    pub(crate) fn update(&mut self, edit: SettingsEdit, largest: UserScale) {
         match edit {
             SettingsEdit::Latitude(degrees) => self.latitude_deg = degrees,
             SettingsEdit::Horizon(degrees) => self.horizon_deg = degrees,
@@ -53,8 +80,12 @@ impl Settings {
             SettingsEdit::Exposure(filter, seconds) => {
                 self.plan.run_mut(filter).exposure_s = seconds;
             }
-            SettingsEdit::Larger => self.scale = self.scale.stepped_up(),
-            SettingsEdit::Smaller => self.scale = self.scale.stepped_down(),
+            SettingsEdit::Larger => {
+                if self.scale < largest {
+                    self.scale = self.scale.stepped_up();
+                }
+            }
+            SettingsEdit::Smaller => self.scale = self.fitted(largest).stepped_down(),
             SettingsEdit::PlainSize => self.scale = UserScale::ONE,
         }
     }
@@ -82,7 +113,7 @@ pub(crate) fn scale_keys(ui: &mut Ui) {
     }
 }
 
-pub(crate) fn show(ui: &mut Ui, settings: &Settings, sheet: Sheet) {
+pub(crate) fn show(ui: &mut Ui, settings: &Settings, largest: UserScale, sheet: Sheet) {
     ui.on_key(Key::Escape, |_| Action::ToggleSheet);
     look::glass(ui, "settings", (Sizing::fixed(400.0), Sizing::HUG), |ui| {
         Scroll::vertical()
@@ -91,7 +122,7 @@ pub(crate) fn show(ui: &mut Ui, settings: &Settings, sheet: Sheet) {
             .show(ui, |ui| {
                 plan(ui, settings);
                 telescope(ui, settings);
-                size(ui, settings);
+                size(ui, settings, largest);
             });
         footer(ui, sheet);
     });
@@ -203,7 +234,9 @@ fn telescope(ui: &mut Ui, settings: &Settings) {
     });
 }
 
-fn size(ui: &mut Ui, settings: &Settings) {
+/// The text size, and why it grows no further where the window is what stops it.
+fn size(ui: &mut Ui, settings: &Settings, largest: UserScale) {
+    let shown = settings.fitted(largest);
     Panel::hstack()
         .id_salt("size")
         .size(SizeSpec::FILL_W)
@@ -213,23 +246,32 @@ fn size(ui: &mut Ui, settings: &Settings) {
         .show(ui, |ui| {
             let size = Text::new("Text size").style(&look::HEAD);
             size.size(SizeSpec::FILL_W).show(ui);
-            let step = |ui: &mut Ui, label: &'static str, edit: SettingsEdit| {
+            let step = |ui: &mut Ui, label: &'static str, edit: SettingsEdit, stops: UserScale| {
                 Button::new()
                     .id_salt(label)
                     .label(label)
                     .size((36.0, Sizing::HUG))
+                    .disabled(shown == stops)
                     .show(ui)
                     .on_click(ui, move |_| Action::Settings(edit));
             };
-            step(ui, "−", SettingsEdit::Smaller);
-            let percent = fmt!(ui, "{}%", settings.scale.percent());
+            step(ui, "−", SettingsEdit::Smaller, shown.stepped_down());
+            let percent = fmt!(ui, "{}%", shown.percent());
             Text::new(percent)
                 .style(&look::BODY)
                 .size((48.0, Sizing::HUG))
                 .text_align(Align::CENTER)
                 .show(ui);
-            step(ui, "+", SettingsEdit::Larger);
+            step(ui, "+", SettingsEdit::Larger, largest);
         });
+    if shown == largest && largest.stepped_up() != largest {
+        let says = if settings.scale > largest {
+            fmt!(ui, "{}% needs a larger window.", settings.scale.percent())
+        } else {
+            ui.intern("Larger text needs a larger window.")
+        };
+        Text::new(says).style(&look::SMALL).show(ui);
+    }
 }
 
 /// Reset, which needs no question, as Undo stands in its place until the next change.

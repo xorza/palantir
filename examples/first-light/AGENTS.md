@@ -19,6 +19,12 @@ its pictures.
   controls. Glass lies on what floats over it and never on the picture, as Apple [says of its
   own](https://developer.apple.com/design/human-interface-guidelines/materials). Refused: the
   picture in a card on a flat ground, which made it the smallest thing on the screen.
+- **Text grows as far as the window has room for every view**, and the size a person set waits for a
+  larger window, as Android
+  [caps its display size](https://github.com/aosp-mirror/platform_frameworks_base/blob/master/packages/SettingsLib/src/com/android/settingslib/display/DisplayDensityUtils.java)
+  at 320 dp. Refused: a second, narrow layout of each view, which an app that is read as an example
+  would hold twice; a page that scrolls both ways, which
+  [WCAG](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) advises against.
 - **It opens on a night half done**, so the first screen holds a picture and half-filled charts.
 - **Every setting does something in another view**: the latitude and the horizon limit decide when the
   target is high enough, the plan which frames are taken. Refused: settings that stand for a real

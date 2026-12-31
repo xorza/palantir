@@ -6,7 +6,7 @@ use std::vec;
 use palantir::{
     App, Assets, Block, Chrome, ColorScheme, Commands, Configure, Fit, Frame, Gradient,
     ImageHandle, ImagePaint, Justify, Material, Paint, Panel, Preference, Shape, Shortcut,
-    SizeSpec, Window, WindowSettings, WindowToken,
+    SizeSpec, UserScale, Window, WindowSettings, WindowToken,
 };
 
 use crate::bar;
@@ -70,6 +70,8 @@ pub struct FirstLight {
     window: WindowSettings,
     view: View,
     settings: Settings,
+    /// The largest text size the window has room for.
+    largest: UserScale,
     /// `None` while it is closed.
     sheet: Option<Sheet>,
     night: Night,
@@ -90,6 +92,7 @@ impl FirstLight {
             window,
             view,
             settings: Settings::default(),
+            largest: UserScale::ONE,
             sheet: None,
             night: Night::default(),
             board: Board::default(),
@@ -109,7 +112,7 @@ impl FirstLight {
                 };
             }
             Action::Settings(edit) => {
-                self.settings.update(edit);
+                self.settings.update(edit, self.largest);
                 self.offer_undo(None);
             }
             Action::ResetSettings => {
@@ -126,7 +129,6 @@ impl FirstLight {
             Action::Process(action) => self.board.update(action, commands),
             Action::Develop(action) => self.develop.update(action),
         }
-        self.window.user_scale = self.settings.scale;
     }
 
     const fn offer_undo(&mut self, undo: Option<Settings>) {
@@ -222,29 +224,35 @@ impl FirstLight {
         });
     }
 
-    /// The view, and what stands at its right end: the settings while they are open, else its own.
+    /// The view, and over its right end the settings while they are open, else what is its own there.
     fn body(&self, ui: &mut Ui) {
         if self.view == View::Process {
             self.board.show(ui, &self.pictures, self.gathered());
         }
+        let at = self.night.at();
         Panel::hstack()
             .id_salt(self.view)
             .size(SizeSpec::FILL)
-            .justify(Justify::SpaceBetween)
+            .justify(Justify::End)
             .show(ui, |ui| {
-                let at = self.night.at();
-                Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-                    if self.view == View::Tonight {
-                        tonight::title(ui, at, &self.settings);
-                    }
-                });
+                if self.view == View::Tonight {
+                    tonight::title(ui, at, &self.settings);
+                }
                 match (self.sheet, self.view) {
-                    (Some(sheet), _) => settings::show(ui, &self.settings, sheet),
                     (None, View::Tonight) => tonight::cards(ui, at, &self.settings),
                     (None, View::Develop) => self.develop.show(ui, &self.pictures),
-                    (None, View::Process) => {}
+                    (Some(_), _) | (None, View::Process) => {}
                 }
             });
+        if let Some(sheet) = self.sheet {
+            Panel::hstack()
+                .id_salt("sheet")
+                .size(SizeSpec::FILL)
+                .justify(Justify::End)
+                .show(ui, |ui| {
+                    settings::show(ui, &self.settings, self.largest, sheet);
+                });
+        }
     }
 }
 
@@ -258,9 +266,11 @@ impl App for FirstLight {
         commands: &mut Commands<Action>,
     ) {
         let now = window.now();
+        self.largest = settings::largest(window.display().system_logical_size());
         for action in actions {
             self.act(action, now, commands);
         }
+        self.window.user_scale = self.settings.fitted(self.largest);
         self.follow(window);
     }
 
@@ -488,35 +498,58 @@ mod tests {
         assert_eq!(census, CENSUS);
     }
 
-    /// At half as large again every view still fits the smallest window: the last button of the bar takes
-    /// its click, and the strip at the foot ends 20 px over the edge.
+    /// Text grows as far as every view still fits the window: the last button of the bar takes its click,
+    /// and the strip at the foot ends 20 px over the edge. The room is 660 by 450 at 100%, so 1000 by 680
+    /// holds 1.51 of it, 1440 by 900 just 2, a px less only 1.99, and 1980 by 1350 the largest there is.
     #[test]
-    fn every_view_fits_the_smallest_window_enlarged() {
-        for view in View::ALL {
-            let mut h = Harness::builder(UVec2::new(1000, 680))
-                .mono()
-                .actions()
-                .build();
-            let mut app = FirstLight::open(view, h.assets());
-            h.session(&mut app).settle().unwrap();
-            for _ in 0..3 {
-                h.key(Shortcut::ctrl('='));
+    fn text_grows_as_far_as_the_window_has_room() {
+        for (size, percent) in [
+            (UVec2::new(1000, 680), 150),
+            (UVec2::new(1440, 899), 175),
+            (UVec2::new(1440, 900), 200),
+            (UVec2::new(1980, 1350), 300),
+        ] {
+            for view in View::ALL {
+                let mut h = Harness::builder(size).mono().actions().build();
+                let mut app = FirstLight::open(view, h.assets());
+                h.session(&mut app).settle().unwrap();
+                for _ in UserScale::LADDER {
+                    h.key(Shortcut::ctrl('='));
+                    h.session(&mut app).settle().unwrap();
+                }
+                assert_eq!(app.window.user_scale.percent(), percent, "{size}");
+                for opens in [true, false] {
+                    // The glass has 16 px of room around the strip.
+                    let foot = h.layout_rect(seek_id()).unwrap().max();
+                    let want = size.as_vec2() / app.window.user_scale.get() - 36.0;
+                    assert!((foot - want).length() < 1.0, "{view:?} {size} {foot}");
+                    h.click("Settings");
+                    h.session(&mut app).settle().unwrap();
+                    assert_eq!(app.is_sheet_open(), opens, "{view:?} {size}");
+                }
             }
-            h.session(&mut app).settle().unwrap();
-            assert_eq!(app.settings.scale.percent(), 150);
-            // The glass has 16 px of room around the strip.
-            let foot = h.layout_rect(seek_id()).unwrap().max();
-            assert!(
-                (foot.y - (680.0 / 1.5 - 36.0)).abs() < 1.0,
-                "{view:?} {foot}"
-            );
-            assert!(
-                (foot.x - (1000.0 / 1.5 - 36.0)).abs() < 1.0,
-                "{view:?} {foot}"
-            );
-            h.click("Settings");
-            h.session(&mut app).settle().unwrap();
-            assert!(app.is_sheet_open(), "{view:?}");
         }
+    }
+
+    /// The size a person set outlives a window that has no room for it, which shows as much of it as it
+    /// can in its first frame; a smaller one is set from what shows.
+    #[test]
+    fn a_text_size_waits_for_its_room() {
+        let (small, large) = (UVec2::new(1000, 680), UVec2::new(1980, 1350));
+        let mut h = Harness::builder(large).mono().actions().build();
+        let mut app = FirstLight::open(View::Tonight, h.assets());
+        app.settings.scale = UserScale::new(3.0).unwrap();
+        for (size, percent) in [(large, 300), (small, 150), (large, 300), (small, 150)] {
+            h.resize(size);
+            h.frame_app(&mut app);
+            let shown = h.shown().display().user_scale();
+            assert_eq!(shown.percent(), percent, "{size}");
+        }
+        h.key(Shortcut::ctrl('='));
+        h.session(&mut app).settle().unwrap();
+        assert_eq!(app.settings.scale.percent(), 300, "no room for a step up");
+        h.key(Shortcut::ctrl('-'));
+        h.session(&mut app).settle().unwrap();
+        assert_eq!(app.settings.scale.percent(), 125);
     }
 }

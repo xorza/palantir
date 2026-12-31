@@ -21,7 +21,7 @@ pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
     Panel::vstack()
         .id_salt("title")
         .size(SizeSpec::FILL)
-        .padding(8.0)
+        .padding((8.0, 4.0))
         .gap(8.0)
         .show(ui, |ui| {
             Text::new("Andromeda Galaxy")
