@@ -1,8 +1,9 @@
 # palantir-derive
 
 Derive macros for [Palantir](https://github.com/xorza/palantir), an immediate-mode GUI library
-for Rust: `#[derive(Lerp)]` and `#[derive(Animatable)]` for themes and motion, and
-`#[derive(EffectParams)]` for an effect's parameter struct.
+for Rust: `#[derive(Lerp)]` and `#[derive(Animatable)]` for themes and motion,
+`#[derive(ThemeSlots)]` for an app's own theme part, and `#[derive(EffectParams)]` for an effect's
+parameter struct.
 
 This crate is an implementation detail of `palantir` and is not meant to be
 depended on directly — `palantir` re-exports each derive next to its trait, so
@@ -34,9 +35,11 @@ apply to structs with named fields only.
 field by field, with each field's name, offset and WGSL type, which `Assets::load_effect` checks
 against the effect's WGSL parameter struct.
 
-`#[derive(ThemeWalk)]` is palantir's own: a theme part's walks over its text, press and material
-slots, which visit every field through the field type's own walk. So is `#[derive(Soa)]`: a row
-type's columns, one buffer a field under one row count.
+`ThemeSlots`, in `palantir::widget` too, visits the text, press and material slots of a theme part,
+so an app's own look is checked and scaled as the stock one. Each field's type says what it holds,
+and `#[slots(skip)]` leaves out a field whose type cannot: one of another crate, as a `u32`.
+
+`#[derive(Soa)]` is palantir's own: a row type's columns, one buffer a field under one row count.
 
 ## License
 
