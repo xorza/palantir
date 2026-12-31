@@ -10,9 +10,9 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::look::{Look, M};
 use crate::night::Gathered;
+use crate::pictures::{Picture, Pictures, Subject};
 use crate::process::dial::Dial;
 use crate::process::graph::{Graph, Input, Kind, Knob, Node, NodeId, Step};
-use crate::process::pictures::{Picture, Pictures};
 use crate::settings::config::Filter;
 
 /// Between two lines of the board's grid.
@@ -34,7 +34,7 @@ const ZOOM: ZoomConfig = ZoomConfig::new(0.25..=3.0, 1.15);
 
 #[derive(Debug, Default)]
 pub(crate) struct Board {
-    pub(super) graph: Graph,
+    pub(crate) graph: Graph,
     selected: Option<NodeId>,
     /// Where the node under way was as its drag began.
     lifted: Vec2,
@@ -365,7 +365,7 @@ impl Board {
                     grid(ui, look);
                     self.wires(ui, look);
                     for node in self.graph.nodes() {
-                        let picture = pictures.of(node.step.id);
+                        let picture = pictures.of(Subject::Node(node.step.id));
                         self.node(canvas, look, node, picture, gathered);
                     }
                     self.loose_wire(canvas.ui(), look);
@@ -622,7 +622,7 @@ mod tests {
 
     /// The first node of `kind`, as the graph has it now.
     fn node(app: &FirstLight, kind: Kind) -> Node {
-        let nodes = app.process().board.graph.nodes();
+        let nodes = app.board().graph.nodes();
         nodes
             .iter()
             .find(|node| node.step.kind == kind)

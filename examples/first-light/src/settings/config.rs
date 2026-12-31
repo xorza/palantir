@@ -11,7 +11,7 @@ pub enum Filter {
 }
 
 impl Filter {
-    /// In the order a plan runs them.
+    /// In the order they take turns.
     pub(crate) const ALL: [Self; 4] = [Self::Luminance, Self::Red, Self::Green, Self::Blue];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -31,7 +31,7 @@ pub(crate) struct Run {
     pub(crate) frames: u16,
 }
 
-/// The runs of a night, one after another in the order of [`Filter::ALL`].
+/// The runs of a night, which take turns.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Plan([Run; Filter::ALL.len()]);
 

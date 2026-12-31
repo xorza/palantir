@@ -9,6 +9,7 @@ criterion = { version = "0.8", default-features = false }
 foldhash = { version = "0.2", default-features = false, features = ["std"] }
 half = { version = "2.7", default-features = false, features = ["std", "bytemuck"] }
 hashbrown = { version = "0.17", default-features = false }
+image = { version = "0.25", default-features = false }
 libm = { version = "0.2", default-features = false, features = ["arch"] }
 log = { version = "0.4", default-features = false }
 naga = { version = "31.0", default-features = false, features = ["wgsl-in"] }

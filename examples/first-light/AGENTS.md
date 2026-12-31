@@ -28,8 +28,8 @@ its pictures.
 - **`FirstLight` alone knows every part.** It hands a view what the view shows, never itself, so a
   view can change inside with no edit in another.
 - **What is worked out flows one way**: the saved settings and the clock make the night, the night's
-  light and the graph make the picture, and Develop prints it. Each part reads the ones before it and
-  names none after it, so an edit late in the chain works nothing out again before it.
+  light and the graph make the picture, and Develop's recipe prints it. Each part reads the ones
+  before it and names none after it, so an edit late in the chain works nothing out again before it.
 - **An action is a case of an enum**: `Action` holds one for each part of the app, and a part with
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget
@@ -43,14 +43,22 @@ its pictures.
   light in it, so a filter's stack is the galaxy, the glow of a town, and one fixed grain scaled by
   that root. Refused: adding up each frame, a hundred times the work for a picture no eye tells
   apart.
-- **The galaxy is made by code**: nothing to license, and nothing added to the repository. Refused: a
-  real stack, 1 to 2 MB of images that need a free license, and grain added by code all the same.
+- **The filters take turns**, so the picture is in color from the first half hour, and has
+  [some of each if clouds come](https://app.astrobin.com/forum/topic/179656/sequences-for-lrgb).
+  Refused: one filter after another, which left the app to open on a picture with no green or blue.
+- **The galaxy is a photograph**, [Andromeda
+  (M31)](https://www.flickr.com/photos/133259498@N05/55042239452/) by Giuseppe Donatiello, CC0. Its
+  own lift is taken off, so the graph starts from faint light as a telescope does and brings the
+  picture back. Refused: a galaxy made by code, which was no Andromeda.
+- **Denoise smooths by the luminance**, the guided filter, all channels in the same places. Refused: a
+  wavelet for each channel, which stood rings of one color around the stars.
 - **The graph's steps are an astrophotographer's**, and a wire carries one channel or three. Each step
   takes either, so no wire is refused for its kind.
-- **The graph runs on a thread of its own**, as a new frame's light takes longer to work through than
-  a display's frame lasts. The view shows the last pictures until the next are there. One order waits
-  at most, so a dragged knob piles up no work, and one that has begun is finished, or a long drag
-  would show nothing. The thread keeps each node's plate and works out only what a change reaches.
+- **Every picture is made on one thread**, the print included, as a new frame's light takes longer to
+  work through than a display's frame lasts. The view shows the last pictures until the next are
+  there. The thread skips to the newest order, so a dragged knob piles up no work, and one that has
+  begun is finished, or a long drag would show nothing. It keeps each node's plate and works out only
+  what a change reaches.
 - **Develop opens on the picture as Process shows it.** A recipe that sets nothing changes nothing, so
   each setting shows what it does alone. Refused: a film's shoulder under every recipe, which made
   the picture change on the way from one view to the next.

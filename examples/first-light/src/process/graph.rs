@@ -24,8 +24,11 @@ pub enum Kind {
     Out,
 }
 
+/// The lift Stretch opens with, which the picture was made for.
+pub(crate) const LIFT: f32 = 0.5;
+
 /// The most inputs a node has.
-pub(super) const INPUTS_MAX: usize = 4;
+pub(crate) const INPUTS_MAX: usize = 4;
 
 impl Kind {
     pub(super) const ADDABLE: [Self; 9] = [
@@ -64,21 +67,21 @@ impl Kind {
         }
     }
 
-    pub(super) const fn knob(self) -> Option<Knob> {
+    pub(crate) const fn knob(self) -> Option<Knob> {
         let (name, start) = match self {
             Self::Stack(_) | Self::Out => return None,
             Self::Combine => ("Color", 1.0),
             Self::Flatten => ("Glow taken", 1.0),
             Self::Denoise => ("Strength", 0.4),
             Self::Sharpen => ("Strength", 0.3),
-            Self::Stretch => ("Lift", 0.5),
+            Self::Stretch => ("Lift", LIFT),
         };
         Some(Knob { name, start })
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Knob {
+pub(crate) struct Knob {
     pub(super) name: &'static str,
     /// Where it stands on a new node.
     pub(super) start: f32,
@@ -86,33 +89,33 @@ pub(super) struct Knob {
 
 /// What a node does, to what: all that its picture hangs on.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Step {
-    pub(super) id: NodeId,
-    pub(super) kind: Kind,
+pub(crate) struct Step {
+    pub(crate) id: NodeId,
+    pub(crate) kind: Kind,
     /// 0 to 1, for a kind that has one.
-    pub(super) knob: f32,
+    pub(crate) knob: f32,
     /// What each input reads. An input holds one source, so no two wires can end in it.
-    pub(super) inputs: [Option<NodeId>; INPUTS_MAX],
+    pub(crate) inputs: [Option<NodeId>; INPUTS_MAX],
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Node {
-    pub(super) step: Step,
+pub(crate) struct Node {
+    pub(crate) step: Step,
     /// Its top-left corner on the board.
-    pub(super) at: Vec2,
+    pub(crate) at: Vec2,
 }
 
 /// One input of a node.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Input {
-    pub(super) node: NodeId,
-    pub(super) slot: usize,
+    pub(crate) node: NodeId,
+    pub(crate) slot: usize,
 }
 
 /// Its nodes stand in the order they are drawn in, the last on top, and never read each other in a
 /// ring: [`Graph::connect`] refuses the wire that would close one.
 #[derive(Debug)]
-pub(super) struct Graph {
+pub(crate) struct Graph {
     nodes: Vec<Node>,
     given: u32,
 }
@@ -154,18 +157,18 @@ impl Default for Graph {
 }
 
 impl Graph {
-    /// Bounds the plates the thread keeps, one a node, under 50 MiB.
-    pub(super) const NODES_MAX: usize = 16;
+    /// Bounds the plates the thread keeps, one a node of 11 MiB at most, under 140 MiB.
+    pub(super) const NODES_MAX: usize = 12;
 
-    pub(super) fn nodes(&self) -> &[Node] {
+    pub(crate) fn nodes(&self) -> &[Node] {
         &self.nodes
     }
 
-    pub(super) fn node(&self, id: NodeId) -> Option<&Node> {
+    pub(crate) fn node(&self, id: NodeId) -> Option<&Node> {
         self.nodes.iter().find(|node| node.step.id == id)
     }
 
-    pub(super) fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.iter_mut().find(|node| node.step.id == id)
     }
 
@@ -189,7 +192,7 @@ impl Graph {
     }
 
     /// Take `id` away with every wire to it; Out stays.
-    pub(super) fn remove(&mut self, id: NodeId) {
+    pub(crate) fn remove(&mut self, id: NodeId) {
         if self.node(id).is_none_or(|node| node.step.kind == Kind::Out) {
             return;
         }
@@ -200,7 +203,7 @@ impl Graph {
     }
 
     /// Draw `id` over the others.
-    pub(super) fn raise(&mut self, id: NodeId) {
+    pub(crate) fn raise(&mut self, id: NodeId) {
         if let Some(idx) = self.nodes.iter().position(|node| node.step.id == id) {
             self.nodes[idx..].rotate_left(1);
         }
@@ -220,7 +223,7 @@ impl Graph {
     }
 
     /// Take the wire off `input` and say what it read.
-    pub(super) fn disconnect(&mut self, input: Input) -> Option<NodeId> {
+    pub(crate) fn disconnect(&mut self, input: Input) -> Option<NodeId> {
         self.node_mut(input.node)?.step.inputs[input.slot].take()
     }
 
@@ -249,7 +252,7 @@ impl Graph {
     }
 
     /// The node of the picture it makes.
-    pub(super) fn out(&self) -> &Node {
+    pub(crate) fn out(&self) -> &Node {
         self.nodes
             .iter()
             .find(|node| node.step.kind == Kind::Out)

@@ -215,7 +215,7 @@ fn every_view_draws_in_dark() {
 const CENSUS: [(View, [u32; 7]); 4] = [
     //                draws  pipes  groups  scissors  viewports  vertex  index
     (View::Tonight,  [    8,     8,      4,        1,         3,      8,     6]),
-    (View::Process,  [   12,     6,     10,        3,         3,      6,     4]),
+    (View::Process,  [   14,     6,     12,        3,         3,      6,     4]),
     (View::Develop,  [    9,     7,      4,        4,         3,      8,     5]),
     (View::Settings, [    2,     2,      2,        1,         1,      2,     1]),
 ];

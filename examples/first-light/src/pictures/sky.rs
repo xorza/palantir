@@ -1,27 +1,26 @@
-//! [`Sky`]: what the telescope looks at, and the frames it takes of it. The Andromeda Galaxy as code
-//! draws it, through each filter, under the glow of a town.
+//! [`Sky`]: what the telescope looks at, and the frames it takes of it: a photograph of the Andromeda
+//! Galaxy, through each filter, under the glow of a town.
 
 use std::array;
 use std::f32::consts::TAU;
 
-use palantir::glam::{Vec2, Vec3};
+use palantir::glam::{UVec2, Vec2, Vec3};
+use palantir::{RgbaF32, SrgbaU8};
 
-use crate::noise::{self, smoothstep};
-use crate::process::plate::{LUMA, Plate, SIZE, TEXELS};
+use crate::noise;
+use crate::pictures::plate::{LUMA, Lift, Plate, SIZE, TEXELS};
+use crate::process::graph::LIFT;
 use crate::settings::config::Filter;
+
+/// [Andromeda (M31)](https://www.flickr.com/photos/133259498@N05/55042239452/) by Giuseppe
+/// Donatiello, CC0, cropped to 3 by 2 and scaled to [`SIZE`].
+const PHOTO: &[u8] = include_bytes!("../../assets/andromeda.jpg");
 
 const FILTERS: usize = Filter::ALL.len();
 
 /// The light of the town over the middle of the picture, and what it gains toward a corner.
 const GLOW: Vec3 = Vec3::new(0.085, 0.066, 0.055);
 const GLOW_SLOPE: Vec2 = Vec2::new(0.55, 0.45);
-
-const WARM: Vec3 = Vec3::new(1.0, 0.8, 0.58);
-const YOUNG: Vec3 = Vec3::new(0.72, 0.88, 1.25);
-const NEBULA: Vec3 = Vec3::new(1.3, 0.35, 0.6);
-
-/// The rows of texels in the picture's height, its unit of length.
-const HEIGHT: f32 = SIZE.y as f32;
 
 #[derive(Debug)]
 pub(super) struct Sky {
@@ -33,8 +32,7 @@ pub(super) struct Sky {
 
 impl Sky {
     pub(super) fn new() -> Self {
-        let mut color: Vec<Vec3> = (0..TEXELS).map(|idx| galaxy(place(idx))).collect();
-        stars(&mut color);
+        let mut color = galaxy();
         for (idx, color) in color.iter_mut().enumerate() {
             *color += GLOW * (1.0 + place(idx).dot(GLOW_SLOPE));
         }
@@ -60,8 +58,8 @@ impl Sky {
         }
         // Clear glass lets three times a color's light through.
         let each: f32 = match filter {
-            Filter::Luminance => 1.4,
-            Filter::Red | Filter::Green | Filter::Blue => 2.4,
+            Filter::Luminance => 0.45,
+            Filter::Red | Filter::Green | Filter::Blue => 0.78,
         };
         let noise = each / (seconds as f32).sqrt();
         let texels = self.light[filter as usize]
@@ -73,69 +71,29 @@ impl Sky {
     }
 }
 
+/// The light the photograph was made of. It was lifted once to be seen, so the lift the graph opens
+/// with is taken off here, and the graph puts it back.
+fn galaxy() -> Vec<Vec3> {
+    let photo = image::load_from_memory(PHOTO).expect("the photograph is a JPEG");
+    let photo = photo.into_rgb8();
+    assert_eq!(UVec2::from(photo.dimensions()), SIZE);
+    let lift = Lift::of(LIFT);
+    photo
+        .pixels()
+        .map(|pixel| {
+            let [r, g, b] = pixel.0;
+            let shown = RgbaF32::from(SrgbaU8::rgb(r, g, b));
+            let shown = Vec3::new(shown.r, shown.g, shown.b);
+            lift.share_before(shown.dot(LUMA)) * shown
+        })
+        .collect()
+}
+
 /// Where the texel `idx` lies from the middle, in the picture's heights.
 fn place(idx: usize) -> Vec2 {
     let (col, row) = (idx as u32 % SIZE.x, idx as u32 / SIZE.x);
     let from_corner = Vec2::new(col as f32 + 0.5, row as f32 + 0.5);
-    (from_corner - 0.5 * SIZE.as_vec2()) / HEIGHT
-}
-
-/// The galaxy's light at `at`: a warm bulge in a disc seen from its side, whose two arms hold young
-/// blue stars, pink nebulas and lanes of dust; and the two small ones beside it.
-fn galaxy(at: Vec2) -> Vec3 {
-    /// How it lies in the picture, and how far the disc is tilted from us.
-    const TURN: f32 = -0.62;
-    const TILT: f32 = 0.3;
-    let flat = Vec2::from_angle(-TURN).rotate(at);
-    let disc = flat / Vec2::new(1.0, TILT);
-    let out = disc.length();
-    let grain = noise::layered(9.0 * disc + 40.0, 4);
-    let phase = 2.0 * disc.y.atan2(disc.x) + 6.5 * (out + 0.06).ln() + 2.4 * (grain - 0.5);
-    let arm = (0.5 + 0.5 * phase.cos()).powi(2);
-    let clump = noise::layered(34.0 * disc + 7.0, 3);
-
-    let old = 0.17 * (-out / 0.17).exp() * WARM;
-    let young = 0.26 * (-out / 0.24).exp() * smoothstep(0.08, 0.3, out) * arm;
-    let nebulas = 0.5 * young * smoothstep(0.55, 0.75, clump);
-    let mut light = old + young * (0.35 + 1.2 * clump) * YOUNG + nebulas * NEBULA;
-    // The dust lies on the inner side of each arm, and darkens most the half that is nearer to us.
-    let lane = (0.5 + 0.5 * (phase + 1.5).cos()).powi(3) * smoothstep(0.05, 0.16, out);
-    let nearer = 0.55 + 0.35 * smoothstep(-0.1, 0.1, disc.y);
-    light *= Vec3::ONE - nearer * lane * (0.5 + grain) * Vec3::new(0.75, 0.88, 1.0);
-
-    let round = |middle: Vec2, squash: f32| ((flat - middle) / Vec2::new(1.0, squash)).length();
-    let bulge = round(Vec2::ZERO, 0.62);
-    light += (1.1 * (-bulge / 0.014).exp() + 0.3 * (-bulge / 0.055).exp()) * WARM;
-    light += 0.5 * (-round(Vec2::new(-0.06, 0.13), 0.9) / 0.012).exp() * WARM;
-    light += 0.11 * (-round(Vec2::new(0.1, -0.22), 0.5) / 0.04).exp() * WARM;
-    light
-}
-
-/// Lay the stars of our own galaxy over `color`: many faint ones and few bright, as wide as the air
-/// smears a point.
-fn stars(color: &mut [Vec3]) {
-    const COUNT: u32 = 520;
-    /// How many texels from its middle a star's light is laid.
-    const REACH: u32 = 9;
-    for star in 0..COUNT {
-        let random = |which: f32| noise::hash(Vec2::new(star as f32, -7.0 - which));
-        let at = Vec2::new(random(0.0), random(1.0)) * SIZE.as_vec2();
-        let bright = 0.02 / (random(2.0) + 0.008);
-        let ink = Vec3::new(1.1, 0.75, 0.5).lerp(Vec3::new(0.75, 0.9, 1.3), random(3.0));
-        let middle = at.as_uvec2();
-        let near =
-            |middle: u32, end: u32| middle.saturating_sub(REACH)..(middle + REACH + 1).min(end);
-        for row in near(middle.y, SIZE.y) {
-            for col in near(middle.x, SIZE.x) {
-                let from = Vec2::new(col as f32 + 0.5, row as f32 + 0.5) - at;
-                let square = from.length_squared();
-                // A core, and the wide faint foot of a real star's image.
-                let foot = 0.012 / (1.0 + 0.35 * square) * (1.0 - square / 100.0).max(0.0);
-                let share = (-square / 1.3).exp() + foot;
-                color[(row * SIZE.x + col) as usize] += bright * share * ink;
-            }
-        }
-    }
+    (from_corner - 0.5 * SIZE.as_vec2()) / SIZE.y as f32
 }
 
 /// Noise around 0 with a spread of 1, by Box and Muller's transform.
@@ -148,9 +106,28 @@ fn gaussian(idx: usize, filter: usize) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::process::plate::TEXELS;
-    use crate::process::sky::{Sky, gaussian};
+    use crate::pictures::plate::{Plate, TEXELS};
+    use crate::pictures::sky::{PHOTO, Sky, galaxy, gaussian};
+    use crate::process::graph::LIFT;
     use crate::settings::config::Filter;
+
+    /// The graph's opening lift gives the photograph back, to the last bit of a byte.
+    #[test]
+    fn the_opening_lift_shows_the_photograph() {
+        let photo = image::load_from_memory(PHOTO).unwrap().into_rgb8();
+        let galaxy = galaxy();
+        let channel =
+            |channel: usize| Plate::mono(galaxy.iter().map(|light| light[channel]).collect());
+        let [r, g, b] = [0, 1, 2].map(channel);
+        let plate = Plate::combine(None, [Some(&r), Some(&g), Some(&b)], 1.0);
+        let shown = plate.unwrap().stretch(LIFT).image(1);
+        for (shown, photo) in shown.texels().iter().zip(photo.pixels()) {
+            let bytes = [shown.r, shown.g, shown.b];
+            for (shown, photo) in bytes.into_iter().zip(photo.0) {
+                assert!(shown.abs_diff(photo) <= 1, "{shown} for {photo}");
+            }
+        }
+    }
 
     /// Noise around 0 of spread 1, and another one for each filter.
     #[test]

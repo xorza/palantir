@@ -16,7 +16,7 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::look::{Look, M};
 use crate::night::{self, Clock, HOURS, Night, NightAction};
-use crate::process::plate::SIZE;
+use crate::pictures::plate::SIZE;
 use crate::settings::config::{Config, Filter};
 use crate::tonight::chart::{Chart, GUTTER};
 

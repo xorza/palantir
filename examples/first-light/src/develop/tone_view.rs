@@ -12,9 +12,9 @@ use palantir::{
 use crate::action::{Action, Ui};
 use crate::develop::DevelopAction;
 use crate::develop::curve::Curve;
-use crate::develop::print::TONES;
 use crate::develop::recipe::Channel;
 use crate::look::{Look, M};
+use crate::pictures::print::{TONES, Tones};
 
 pub(super) fn curve_id() -> WidgetId {
     WidgetId::from_hash("first_light::develop::curve")
@@ -148,7 +148,7 @@ impl ToneView {
 }
 
 /// The three channels' counts over each other, dark at the left.
-pub(super) fn histogram(ui: &mut Ui, look: &Look, tones: &[[u32; TONES]; 3]) {
+pub(super) fn histogram(ui: &mut Ui, look: &Look, tones: &Tones) {
     let size = ui.tracked_size(histogram_id());
     Canvas::new()
         .id(histogram_id())

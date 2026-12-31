@@ -7,7 +7,7 @@ use palantir::glam::Vec2;
 /// natural spline, which swings past them and turns a tone back. Both axes run 0 to 1; the points
 /// stand in the order of their `x`, the first at 0 and the last at 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Curve {
+pub(crate) struct Curve {
     points: [Vec2; Self::POINTS_MAX],
     count: usize,
 }

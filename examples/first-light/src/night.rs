@@ -1,6 +1,7 @@
 //! [`Night`]: how far into the night it is, and what the sky and the mount do by then under the
 //! settings the mount keeps.
 
+use std::iter;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -247,26 +248,36 @@ impl Taken {
 const FIRST_S: f32 = 600.0;
 const READOUT_S: f32 = 10.0;
 
-/// The frames of `config`'s plan that are taken `at` hours into the night: one run after another,
-/// while the target is clear.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a count held to the run's own"
-)]
+/// The frames of `config`'s plan and the hour each ends, while the target is clear. The filters take
+/// turns, the one that has the least of its run first, so there is color early in the night, and
+/// some of each if clouds come.
+fn frames(config: &Config) -> impl Iterator<Item = (Filter, f32)> {
+    let clear = clear(config);
+    let mut taken = Taken::default();
+    let mut end_s = clear
+        .as_ref()
+        .map_or(0.0, |clear| (clear.start() * 3600.0).max(FIRST_S));
+    iter::from_fn(move || {
+        let run = |filter| config.plan.run(filter);
+        let share = |filter| f32::from(taken.of(filter)) / f32::from(run(filter).frames);
+        let filter = Filter::ALL
+            .into_iter()
+            .filter(|&filter| taken.of(filter) < run(filter).frames)
+            .min_by(|&a, &b| share(a).total_cmp(&share(b)))?;
+        end_s += f32::from(run(filter).exposure_s) + READOUT_S;
+        taken.0[filter as usize] += 1;
+        let end = end_s / 3600.0;
+        (end <= *clear.as_ref()?.end()).then_some((filter, end))
+    })
+}
+
+/// The frames taken `at` hours into the night.
 pub(crate) fn taken(config: &Config, at: f32) -> Taken {
-    let Some(clear) = clear(config) else {
-        return Taken::default();
-    };
-    let from = (clear.start() * 3600.0).max(FIRST_S);
-    let mut left = at.min(*clear.end()) * 3600.0 - from;
-    Taken(Filter::ALL.map(|filter| {
-        let run = config.plan.run(filter);
-        let each = f32::from(run.exposure_s) + READOUT_S;
-        let done = (left / each).floor().clamp(0.0, f32::from(run.frames)) as u16;
-        left -= f32::from(run.frames) * each;
-        done
-    }))
+    let mut taken = Taken::default();
+    for (filter, _) in frames(config).take_while(|&(_, end)| end <= at) {
+        taken.0[filter as usize] += 1;
+    }
+    taken
 }
 
 /// The seconds of light each filter's frames hold together.
@@ -440,46 +451,50 @@ mod tests {
         assert!((mean - one.ra.hypot(one.dec)).abs() < 1e-6, "{mean}");
     }
 
-    /// The first run starts at 600 s and takes 310 s a frame: none by 909 s, one by 911 s, its 40 by
-    /// 13,000 s; red, at 190 s a frame, has one by 13,191 s. The plan ends by 24,400 s, before dawn.
+    /// The first frame starts at 600 s. A turn is L R G B L, as the luminance has twice the frames:
+    /// 310 s for each of its two and 190 s for a color, 1190 s in all. So L ends at 910 s, R at 1100,
+    /// the first turn at 1790, and the twentieth at 24,400, before dawn.
     #[test]
-    fn the_plan_runs_in_order() {
+    fn the_filters_take_turns() {
         let config = Config::default();
         let at = |seconds: f32| taken(&config, seconds / 3600.0);
         assert_eq!(at(0.0), Taken([0; 4]));
         assert_eq!(at(909.0), Taken([0; 4]));
         assert_eq!(at(911.0), Taken([1, 0, 0, 0]));
-        assert_eq!(at(13_001.0), Taken([40, 0, 0, 0]));
-        assert_eq!(at(13_191.0), Taken([40, 1, 0, 0]));
-        // 40 of 300 s and one of 180 s.
+        assert_eq!(at(1101.0), Taken([1, 1, 0, 0]));
+        assert_eq!(at(1791.0), Taken([2, 1, 1, 1]));
+        // Ten turns by 12,500 s, then L by 12,810 and R by 13,000.
+        assert_eq!(at(13_001.0), Taken([21, 11, 10, 10]));
         assert_eq!(
-            gathered(&config, 13_191.0 / 3600.0),
-            Gathered([12_000, 180, 0, 0])
+            gathered(&config, 13_001.0 / 3600.0),
+            Gathered([6300, 1980, 1800, 1800])
         );
+        assert_eq!(at(24_399.0), Taken([39, 20, 20, 20]));
         let end = taken(&config, HOURS);
         assert_eq!(end, Taken([40, 20, 20, 20]));
         assert_eq!(end.all(), config.plan.frames());
     }
 
-    /// Under a limit of 60° the target sets 5.10333 h in, 18,372 s: 40 of luminance by 13,000 s, then
-    /// `5372 / 190 = 28.3` more, 20 of them red and 8 green. From a latitude where it never clears the
+    /// Under a limit of 60° the target sets 5.10333 h in, 18,372 s: 14 turns by 17,260 s, then L, R, G
+    /// and B by 18,140, and the next L would end at 18,450. From a latitude where it never clears the
     /// limit no frame is taken.
     #[test]
     fn no_frame_is_taken_under_the_limit() {
         let low = at_latitude(48.2, 60.0);
-        assert_eq!(taken(&low, 5.0), Taken([40, 20, 6, 0]));
-        assert_eq!(taken(&low, HOURS), Taken([40, 20, 8, 0]));
+        // 18,000 s, before the last B.
+        assert_eq!(taken(&low, 5.0), Taken([29, 15, 15, 14]));
+        assert_eq!(taken(&low, HOURS), Taken([29, 15, 15, 15]));
         assert_eq!(taken(&at_latitude(-60.0, 15.0), HOURS), Taken::default());
     }
 
-    /// The stock plan fits; under a limit of 60° 68 of it, as above; none from the far south.
+    /// The stock plan fits; under a limit of 60° 74 of it, as above; none from the far south.
     #[test]
     fn a_plan_fits_as_far_as_the_night_goes() {
         assert_eq!(Fit::of(&Config::default()), Fit::All(100));
         assert_eq!(
             Fit::of(&at_latitude(48.2, 60.0)),
             Fit::Some {
-                fitting: 68,
+                fitting: 74,
                 planned: 100
             }
         );

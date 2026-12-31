@@ -1,5 +1,7 @@
 //! [`Recipe`]: every setting of the developed picture, and the tables a texel is read through.
 
+use std::array;
+
 use palantir::glam::Vec3;
 use palantir::{RgbaF32, SrgbaU8};
 
@@ -7,20 +9,20 @@ use crate::develop::curve::Curve;
 
 /// What is done to the raw light, in the order the fields stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Recipe {
+pub(crate) struct Recipe {
     /// In stops: each doubles the light.
-    pub(super) exposure: f32,
+    pub(crate) exposure: f32,
     /// −1, bluer, to 1, more orange.
-    pub(super) warmth: f32,
-    pub(super) contrast: f32,
-    pub(super) highlights: f32,
-    pub(super) shadows: f32,
+    pub(crate) warmth: f32,
+    pub(crate) contrast: f32,
+    pub(crate) highlights: f32,
+    pub(crate) shadows: f32,
     /// One for all three channels, then one for each.
-    pub(super) curves: [Curve; Channel::ALL.len()],
+    pub(crate) curves: [Curve; Channel::ALL.len()],
     /// 0 leaves gray, 1 the colors as they are.
-    pub(super) saturation: f32,
+    pub(crate) saturation: f32,
     /// Laid into the shadows, as strong as its alpha.
-    pub(super) tint: RgbaF32,
+    pub(crate) tint: RgbaF32,
 }
 
 impl Default for Recipe {
@@ -52,7 +54,7 @@ pub enum RecipeChange {
 }
 
 impl Recipe {
-    pub(super) const fn set(&mut self, change: RecipeChange) {
+    pub(crate) const fn set(&mut self, change: RecipeChange) {
         match change {
             RecipeChange::Exposure(exposure) => self.exposure = exposure,
             RecipeChange::Warmth(warmth) => self.warmth = warmth,
@@ -90,33 +92,16 @@ impl Channel {
 /// Rec. 709's weights of the encoded channels.
 const LUMA: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 
-/// A texel's raw light, as the step of a [`Tables`] table each channel is read at. The steps go by
-/// the light's square root, which puts more of them where a print is dark.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct RawTexel {
-    steps: [u16; 3],
-}
+/// The steps of a [`Tables`] table. They go by the light's square root, which puts more of them
+/// where a print is dark.
+const STEPS: usize = 4096;
+/// The light the last step stands for.
+const LIGHT_MAX: f32 = 8.0;
 
-impl RawTexel {
-    const STEPS: usize = 4096;
-    /// The light the last step stands for.
-    const LIGHT_MAX: f32 = 8.0;
-
-    #[expect(clippy::cast_sign_loss, reason = "a root is never below 0")]
-    pub(super) fn of(light: Vec3) -> Self {
-        let share = (light / Self::LIGHT_MAX).clamp(Vec3::ZERO, Vec3::ONE);
-        let last = (Self::STEPS - 1) as f32;
-        let steps = share
-            .to_array()
-            .map(|share| (share.sqrt() * last + 0.5) as u16);
-        Self { steps }
-    }
-}
-
-/// What a [`Recipe`] makes of each channel's raw light, worked out once a change instead of once a
-/// texel: only what crosses the channels is left to do there.
+/// What a [`Recipe`] makes of each channel's light, worked out once a print instead of once a texel:
+/// only what crosses the channels is left to do there.
 #[derive(Debug)]
-pub(super) struct Tables {
+pub(crate) struct Tables {
     channels: [Vec<f32>; 3],
     saturation: f32,
     tint: Vec3,
@@ -124,38 +109,38 @@ pub(super) struct Tables {
 }
 
 impl Tables {
-    pub(super) const fn new() -> Self {
-        Self {
-            channels: [const { Vec::new() }; 3],
-            saturation: 1.0,
-            tint: Vec3::ZERO,
-            tint_strength: 0.0,
-        }
-    }
-
-    pub(super) fn set(&mut self, recipe: &Recipe) {
+    pub(crate) fn of(recipe: &Recipe) -> Self {
         let [all, own @ ..] = &recipe.curves;
         let light = recipe.exposure.exp2();
         let warm = (0.6 * recipe.warmth).exp2();
         let gains = [light * warm, light, light / warm];
-        for ((table, curve), gain) in self.channels.iter_mut().zip(own).zip(gains) {
-            table.clear();
-            table.extend((0..RawTexel::STEPS).map(|step| {
-                let root = step as f32 / (RawTexel::STEPS - 1) as f32;
-                let tone = toned(gain * RawTexel::LIGHT_MAX * root * root, recipe);
-                curve.at(all.at(tone))
-            }));
-        }
-        self.saturation = recipe.saturation;
+        let table = |channel: usize| {
+            let steps = 0..STEPS;
+            let tone = steps.map(|step| {
+                let root = step as f32 / (STEPS - 1) as f32;
+                let tone = toned(gains[channel] * LIGHT_MAX * root * root, recipe);
+                own[channel].at(all.at(tone))
+            });
+            tone.collect()
+        };
         let tint = recipe.tint.to_srgba8();
-        self.tint = Vec3::new(f32::from(tint.r), f32::from(tint.g), f32::from(tint.b)) / 255.0;
-        self.tint_strength = recipe.tint.a;
+        Self {
+            channels: array::from_fn(table),
+            saturation: recipe.saturation,
+            tint: Vec3::new(f32::from(tint.r), f32::from(tint.g), f32::from(tint.b)) / 255.0,
+            tint_strength: recipe.tint.a,
+        }
     }
 
-    /// The print of `raw`, encoded, each channel 0 to 1.
-    pub(super) fn print(&self, raw: RawTexel) -> Vec3 {
+    /// The print of `light`, encoded, each channel 0 to 1.
+    #[expect(clippy::cast_sign_loss, reason = "a root is never below 0")]
+    pub(crate) fn print(&self, light: Vec3) -> Vec3 {
+        let share = (light / LIGHT_MAX).clamp(Vec3::ZERO, Vec3::ONE);
+        let last = (STEPS - 1) as f32;
+        let [r, g, b] = share
+            .to_array()
+            .map(|share| (share.sqrt() * last + 0.5) as usize);
         let [red, green, blue] = &self.channels;
-        let [r, g, b] = raw.steps.map(usize::from);
         let toned = Vec3::new(red[r], green[g], blue[b]);
         let luma = toned.dot(LUMA);
         let color = Vec3::splat(luma) + self.saturation * (toned - luma);
@@ -186,7 +171,7 @@ fn toned(light: f32, recipe: &Recipe) -> f32 {
 
 /// `print`'s bytes.
 #[expect(clippy::cast_sign_loss, reason = "a print is 0 to 1")]
-pub(super) fn bytes(print: Vec3) -> SrgbaU8 {
+pub(crate) fn bytes(print: Vec3) -> SrgbaU8 {
     let [r, g, b] = (255.0 * print + 0.5)
         .to_array()
         .map(|channel| channel as u8);
@@ -199,12 +184,10 @@ mod tests {
     use palantir::glam::{Vec2, Vec3};
 
     use crate::develop::curve::Curve;
-    use crate::develop::recipe::{RawTexel, Recipe, RecipeChange, Tables};
+    use crate::develop::recipe::{Recipe, RecipeChange, Tables};
 
     fn printed(recipe: &Recipe, raw: Vec3) -> Vec3 {
-        let mut tables = Tables::new();
-        tables.set(recipe);
-        tables.print(RawTexel::of(raw))
+        Tables::of(recipe).print(raw)
     }
 
     /// Each change sets its own setting and no other.

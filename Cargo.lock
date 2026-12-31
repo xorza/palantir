@@ -727,6 +727,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 name = "first-light"
 version = "1.0.0"
 dependencies = [
+ "image",
  "palantir",
  "shot",
 ]
@@ -1028,6 +1029,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

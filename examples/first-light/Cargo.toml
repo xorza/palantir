@@ -3,7 +3,7 @@ name = "first-light"
 version = "1.0.0"
 authors = ["xxorza <xxorza@gmail.com>"]
 edition = "2024"
-license = "(MIT OR Apache-2.0) AND OFL-1.1"
+license = "(MIT OR Apache-2.0) AND OFL-1.1 AND CC0-1.0"
 publish = false
 repository = "https://github.com/xorza/palantir"
 description = """
@@ -20,6 +20,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
+image = { workspace = true, features = ["jpeg"] }
 palantir = { workspace = true, features = ["winit"] }
 shot = { workspace = true }
 

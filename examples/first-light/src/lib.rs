@@ -17,6 +17,7 @@ mod first_light;
 mod look;
 mod night;
 mod noise;
+mod pictures;
 mod process;
 mod settings;
 mod tonight;

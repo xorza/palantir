@@ -6,7 +6,7 @@ use palantir::glam::{UVec2, Vec3};
 use palantir::{Image, RgbaF32};
 
 /// Every plate's size in texels.
-pub(crate) const SIZE: UVec2 = UVec2::new(600, 400);
+pub(crate) const SIZE: UVec2 = UVec2::new(1200, 800);
 const COLS: usize = SIZE.x as usize;
 const ROWS: usize = SIZE.y as usize;
 pub(super) const TEXELS: usize = COLS * ROWS;
@@ -113,39 +113,35 @@ impl Plate {
         })
     }
 
-    /// Take the grain off: the picture is split into details of four sizes, and those no larger
-    /// than the noise of their size go; the à trous wavelet of [Starck and
-    /// Murtagh](https://doi.org/10.1086/316124). At 1 the limit is six times the noise.
+    /// Take the grain off by the [guided filter](https://people.csail.mit.edu/kaiming/eccv10/): in
+    /// each small window a channel becomes a straight line of the luminance, as flat as the noise
+    /// makes it. All channels follow one guide, so no star gets a ring of one color. At 1 a detail
+    /// has to stand eight times over the noise to keep half of itself.
     pub(super) fn denoise(&self, strength: f32) -> Self {
-        /// What each size keeps of noise of 1.
-        const KEPT: [f32; 4] = [0.889, 0.200, 0.086, 0.041];
-        /// The median of the noise's size, for noise of 1.
-        const MEDIAN: f32 = 0.6745;
-        let mut smooth = vec![0.0; TEXELS];
-        let mut across = vec![0.0; TEXELS];
-        let mut sizes = Vec::with_capacity(TEXELS);
+        if strength == 0.0 {
+            return self.clone();
+        }
+        let guide: Vec<f32> = (0..TEXELS).map(|idx| self.luma(idx)).collect();
+        let squares: Vec<f32> = guide.iter().map(|light| light * light).collect();
+        let level = window_means(&guide);
+        let mut spread = window_means(&squares);
+        for (spread, level) in spread.iter_mut().zip(&level) {
+            *spread = (*spread - level * level).max(0.0);
+        }
+        // Over 0 also where the picture is even, so nothing is divided by 0.
+        let limit = (8.0 * strength * noise(&guide)).powi(2).max(1e-14);
         self.each(|from, to| {
-            let mut rest = from.to_vec();
-            let mut noise = 0.0;
-            for (size, kept) in KEPT.into_iter().enumerate() {
-                blur(&rest, &mut across, &mut smooth, 1 << size);
-                if size == 0 {
-                    sizes.clear();
-                    sizes.extend(rest.iter().zip(&smooth).map(|(a, b)| (a - b).abs()));
-                    noise = median(&mut sizes) / (MEDIAN * kept);
-                }
-                let limit = 6.0 * strength * noise * kept;
-                for ((to, rest), smooth) in to.iter_mut().zip(&rest).zip(&smooth) {
-                    let detail = rest - smooth;
-                    // The garrote: a detail far over the limit stays whole, so no star gets a ring.
-                    if detail.abs() > limit {
-                        *to += detail - limit * limit / detail;
-                    }
-                }
-                rest.copy_from_slice(&smooth);
+            let products: Vec<f32> = from.iter().zip(&guide).map(|(a, b)| a * b).collect();
+            let mut slope = window_means(&products);
+            let mut foot = window_means(from);
+            for idx in 0..TEXELS {
+                let together = slope[idx] - foot[idx] * level[idx];
+                slope[idx] = together / (spread[idx] + limit);
+                foot[idx] -= slope[idx] * level[idx];
             }
-            for (to, rest) in to.iter_mut().zip(&rest) {
-                *to += rest;
+            let (slope, foot) = (window_means(&slope), window_means(&foot));
+            for (idx, to) in to.iter_mut().enumerate() {
+                *to = slope[idx] * guide[idx] + foot[idx];
             }
         })
     }
@@ -164,26 +160,14 @@ impl Plate {
         })
     }
 
-    /// Lift what is dark and hold white where it is, by the curve of [Lupton et
-    /// al.](https://arxiv.org/abs/astro-ph/0312483) on the light alone, so no color shifts: 0 leaves
-    /// the plate as it is, and 1 makes the darkest a hundred and thirty times brighter.
+    /// Lift what is dark and hold white where it is, on the light alone, so no color shifts: 0
+    /// leaves the plate as it is, and 1 makes the darkest a hundred and thirty times brighter.
     pub(super) fn stretch(&self, strength: f32) -> Self {
-        let softening = (3.0 * strength * LN_10).exp_m1();
-        if softening == 0.0 {
+        if strength == 0.0 {
             return self.clone();
         }
-        let white = softening.asinh();
-        let gains: Vec<f32> = (0..TEXELS)
-            .map(|idx| {
-                let light = self.luma(idx);
-                // The curve's slope in the dark, which what lies under 0 keeps.
-                if light <= 1e-6 {
-                    softening / white
-                } else {
-                    (softening * light).asinh() / (white * light)
-                }
-            })
-            .collect();
+        let lift = Lift::of(strength);
+        let gains: Vec<f32> = (0..TEXELS).map(|idx| lift.gain(self.luma(idx))).collect();
         self.each(|from, to| {
             for ((to, from), gain) in to.iter_mut().zip(from).zip(&gains) {
                 *to = gain * from;
@@ -209,8 +193,45 @@ impl Plate {
     }
 }
 
+/// The curve of [Lupton et al.](https://arxiv.org/abs/astro-ph/0312483), `asinh(β light) / asinh(β)`.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Lift {
+    softening: f32,
+    white: f32,
+}
+
+impl Lift {
+    /// The lift of a `strength` over 0.
+    pub(super) fn of(strength: f32) -> Self {
+        let softening = (3.0 * strength * LN_10).exp_m1();
+        Self {
+            softening,
+            white: softening.asinh(),
+        }
+    }
+
+    /// How many times brighter `light` gets.
+    fn gain(self, light: f32) -> f32 {
+        // The curve's slope in the dark, which what lies under 0 keeps.
+        if light <= 1e-6 {
+            self.softening / self.white
+        } else {
+            (self.softening * light).asinh() / (self.white * light)
+        }
+    }
+
+    /// The share of `shown` that was there before the lift.
+    pub(super) fn share_before(self, shown: f32) -> f32 {
+        if shown <= 1e-6 {
+            self.white / self.softening
+        } else {
+            (self.white * shown).sinh() / (self.softening * shown)
+        }
+    }
+}
+
 /// The side of the tiles the glow is read from.
-const TILE: usize = 50;
+const TILE: usize = 100;
 
 /// A sky's glow over one channel: `level` in the middle, and what it gains a tile to the right and
 /// a tile down.
@@ -222,14 +243,13 @@ struct Glow {
 }
 
 impl Glow {
-    /// The plane of least squares through the medians of the tiles along the edge. The tiles lie
-    /// alike on both sides of the middle, so each of its three numbers is a sum of its own.
+    /// The plane under the medians of the tiles along the edge: tilted as they are by least squares,
+    /// and as high as the darkest one lets it be, as the galaxy reaches into the others. The tiles
+    /// lie alike on both sides of the middle, so each tilt is a sum of its own.
     fn of(channel: &[f32], tile: &mut Vec<f32>) -> Self {
         const ACROSS: usize = COLS / TILE;
         const DOWN: usize = ROWS / TILE;
-        let (mut count, mut level) = (0.0, 0.0);
-        let (mut right, mut rights) = (0.0, 0.0);
-        let (mut down, mut downs) = (0.0, 0.0);
+        let mut medians = Vec::with_capacity(2 * (ACROSS + DOWN));
         for row in 0..DOWN {
             for col in 0..ACROSS {
                 if (1..ACROSS - 1).contains(&col) && (1..DOWN - 1).contains(&row) {
@@ -240,22 +260,22 @@ impl Glow {
                     let from = line * COLS + col * TILE;
                     tile.extend_from_slice(&channel[from..from + TILE]);
                 }
-                let light = median(tile);
                 let x = col as f32 - 0.5 * (ACROSS - 1) as f32;
                 let y = row as f32 - 0.5 * (DOWN - 1) as f32;
-                count += 1.0;
-                level += light;
-                right += x * light;
-                rights += x * x;
-                down += y * light;
-                downs += y * y;
+                medians.push(Vec3::new(x, y, median(tile)));
             }
         }
-        Self {
-            level: level / count,
-            right: right / rights,
-            down: down / downs,
-        }
+        let tilt = |axis: usize| {
+            let along: f32 = medians.iter().map(|at| at[axis] * at.z).sum();
+            let squares: f32 = medians.iter().map(|at| at[axis] * at[axis]).sum();
+            along / squares
+        };
+        let (right, down) = (tilt(0), tilt(1));
+        let level = medians
+            .iter()
+            .map(|at| at.z - right * at.x - down * at.y)
+            .fold(f32::INFINITY, f32::min);
+        Self { level, right, down }
     }
 
     fn at(self, col: usize, row: usize) -> f32 {
@@ -269,6 +289,65 @@ impl Glow {
 fn median(values: &mut [f32]) -> f32 {
     let half = values.len() / 2;
     *values.select_nth_unstable_by(half, f32::total_cmp).1
+}
+
+/// The spread of the noise in `channel`, from the details one texel wide: most of those are noise.
+fn noise(channel: &[f32]) -> f32 {
+    /// What the details keep of noise of 1, and the median of its size.
+    const KEPT: f32 = 0.889;
+    const MEDIAN: f32 = 0.6745;
+    let mut smooth = vec![0.0; TEXELS];
+    blur(channel, &mut vec![0.0; TEXELS], &mut smooth, 1);
+    let details = channel.iter().zip(&smooth);
+    let mut sizes: Vec<f32> = details.map(|(a, b)| (a - b).abs()).collect();
+    median(&mut sizes) / (MEDIAN * KEPT)
+}
+
+/// The mean of the window of 11 by 11 texels around each, of what of it lies in the picture. A sum
+/// runs along with the window, so a wider one costs no more.
+fn window_means(from: &[f32]) -> Vec<f32> {
+    const REACH: usize = 5;
+    let held = |idx: usize, count: usize| (idx + REACH + 1).min(count) - idx.saturating_sub(REACH);
+    let mut across = vec![0.0; TEXELS];
+    let rows = from.as_chunks::<COLS>().0;
+    for (from, across) in rows.iter().zip(across.as_chunks_mut::<COLS>().0) {
+        // In `f64`, so a bright star leaves nothing behind in the dark after it.
+        let mut sum: f64 = from[..REACH].iter().copied().map(f64::from).sum();
+        for (col, across) in across.iter_mut().enumerate() {
+            if let Some(&next) = from.get(col + REACH) {
+                sum += f64::from(next);
+            }
+            if col > REACH {
+                sum -= f64::from(from[col - REACH - 1]);
+            }
+            *across = (sum / held(col, COLS) as f64) as f32;
+        }
+    }
+    let rows = across.as_chunks::<COLS>().0;
+    let mut sums = vec![0.0_f64; COLS];
+    for row in &rows[..REACH] {
+        for (sum, &next) in sums.iter_mut().zip(row) {
+            *sum += f64::from(next);
+        }
+    }
+    let mut means = vec![0.0; TEXELS];
+    for (row, means) in means.as_chunks_mut::<COLS>().0.iter_mut().enumerate() {
+        if let Some(next) = rows.get(row + REACH) {
+            for (sum, &next) in sums.iter_mut().zip(next) {
+                *sum += f64::from(next);
+            }
+        }
+        if row > REACH {
+            for (sum, &last) in sums.iter_mut().zip(&rows[row - REACH - 1]) {
+                *sum -= f64::from(last);
+            }
+        }
+        let share = 1.0 / held(row, ROWS) as f64;
+        for (mean, sum) in means.iter_mut().zip(&sums) {
+            *mean = (share * sum) as f32;
+        }
+    }
+    means
 }
 
 /// `from` through the B3 spline, `1 4 6 4 1` over 16, its taps `gap` texels apart, first along the
@@ -313,7 +392,7 @@ fn blur(from: &[f32], across: &mut [f32], to: &mut [f32], gap: usize) {
 /// What the tests of the sky read of a plate.
 #[cfg(test)]
 mod test_internals {
-    use crate::process::plate::Plate;
+    use crate::pictures::plate::Plate;
 
     impl Plate {
         pub(crate) fn texels(&self) -> &[f32] {
@@ -328,7 +407,7 @@ mod tests {
     use palantir::glam::{UVec2, Vec2, Vec3};
 
     use crate::noise;
-    use crate::process::plate::{COLS, LUMA, Plate, SIZE, TEXELS};
+    use crate::pictures::plate::{COLS, LUMA, Plate, ROWS, SIZE, TEXELS, window_means};
 
     fn made(texel: impl Fn(usize, usize) -> f32) -> Plate {
         Plate::mono(
@@ -387,6 +466,13 @@ mod tests {
         };
         let plate = made(|col, row| glow(col, row) + galaxy(col, row));
         assert!(farthest(&plate.flatten(1.0), &made(galaxy)) < 1e-4);
+        // One that reaches over two corners leaves the glow under it as it is.
+        let wide = |col: usize, row: usize| {
+            let over = |x: usize, y: usize| if x < 100 && y < 100 { 0.2 } else { 0.0 };
+            over(col, row) + over(COLS - 1 - col, ROWS - 1 - row)
+        };
+        let plate_of_wide = made(|col, row| glow(col, row) + wide(col, row));
+        assert!(farthest(&plate_of_wide.flatten(1.0), &made(wide)) < 1e-2);
         let half = made(|col, row| 0.5 * glow(col, row) + galaxy(col, row));
         assert!(farthest(&plate.flatten(0.5), &half) < 1e-4);
         assert_eq!(plate.flatten(0.0), plate);
@@ -420,6 +506,55 @@ mod tests {
         assert!(more < some);
         let peak = plate.denoise(0.5).texels[200 * COLS + 300];
         assert!(peak > 0.25 + 0.9, "{peak}");
+    }
+
+    /// The mean of what of the window lies in the picture: a texel of 1 in the corner is one of 6 by 6
+    /// there and of 11 by 11 five texels in, and out of the window of the sixth.
+    #[test]
+    fn a_window_mean_counts_what_lies_in_the_picture() {
+        let last = TEXELS - 1;
+        for corner in [0, last] {
+            let mut light = vec![0.0; TEXELS];
+            light[corner] = 1.0;
+            let means = window_means(&light);
+            let inward = |steps: usize| corner.abs_diff(steps * (COLS + 1));
+            for (steps, want) in [(0, 1.0 / 36.0), (5, 1.0 / 121.0), (6, 0.0)] {
+                assert!((means[inward(steps)] - want).abs() < 1e-7, "{steps}");
+            }
+        }
+        let even = window_means(&vec![0.3; TEXELS]);
+        assert!(even.iter().all(|mean| (mean - 0.3).abs() < 1e-6));
+    }
+
+    /// A white star in grain keeps its white: no channel leaves its neighbors around it, where one
+    /// smoothed by itself would.
+    #[test]
+    fn denoise_leaves_no_ring_of_one_color() {
+        let star = |col: usize, row: usize| {
+            let from = Vec2::new(col as f32 - 300.0, row as f32 - 200.0);
+            (-from.length_squared() / 4.0).exp()
+        };
+        let channel = |seed: f32| {
+            made(move |col, row| {
+                let grain = noise::hash(Vec2::new(col as f32 + seed, row as f32)) - 0.5;
+                0.05 + 0.02 * grain + star(col, row)
+            })
+        };
+        let [r, g, b] = [0.0, 5000.0, 9000.0].map(channel);
+        let plate = Plate::combine(None, [Some(&r), Some(&g), Some(&b)], 1.0).unwrap();
+        let apart = |plate: &Plate| {
+            let mut farthest = 0.0_f32;
+            for row in 185..215 {
+                for col in 285..315 {
+                    let color = plate.color(row * COLS + col);
+                    farthest = farthest.max(color.max_element() - color.min_element());
+                }
+            }
+            farthest
+        };
+        let (before, after) = (apart(&plate), apart(&plate.denoise(0.4)));
+        assert!(before > 0.015, "{before}");
+        assert!(after < 0.5 * before, "{after} of {before}");
     }
 
     /// A step in the light grows on both sides of its edge, and even light does not change.

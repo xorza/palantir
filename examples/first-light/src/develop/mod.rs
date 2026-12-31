@@ -1,8 +1,7 @@
 //! Develop: a raw picture and the panes that develop it, each setting shown in the frame it moves.
 
 mod curve;
-mod print;
-mod recipe;
+pub(crate) mod recipe;
 mod tone_view;
 
 use std::ops::RangeInclusive;
@@ -10,7 +9,7 @@ use std::ops::RangeInclusive;
 use palantir::glam::Vec2;
 use palantir::widget::Recorder;
 use palantir::{
-    Align, Assets, BarMode, Button, Canvas, Click, ColorButton, ColorPicker, Configure, DockDrop,
+    Align, BarMode, Button, Canvas, Click, ColorButton, ColorPicker, Configure, DockDrop,
     DockOperation, DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint,
     InternedStr, Modifiers, Panel, Rect, RgbaF32, Scroll, ScrollInput, Shape, Size, SizeSpec,
     Sizing, Slider, SplitHalf, SplitSide, SplitSize, TabbedView, Text, TextWrap, UiCommands,
@@ -19,12 +18,12 @@ use palantir::{
 
 use crate::action::{Action, Ui};
 use crate::develop::curve::Curve;
-use crate::develop::print::Print;
-use crate::develop::recipe::{Channel, RawTexel, Recipe, RecipeChange};
+use crate::develop::recipe::{Channel, Recipe, RecipeChange};
 use crate::develop::tone_view::{Plane, ToneView};
 use crate::look::{Look, M};
-use crate::process::lab::Finished;
-use crate::process::plate;
+use crate::pictures::print::Tones;
+use crate::pictures::{Picture, Pictures, Subject, plate};
+use crate::process::graph::NodeId;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Pane {
@@ -73,10 +72,6 @@ pub enum DevelopAction {
 pub(crate) struct Develop {
     dock: DockState<Pane>,
     recipe: Recipe,
-    /// `None` while there is no picture to develop.
-    prints: Option<Prints>,
-    /// Of the plate the prints are made from.
-    revision: u64,
     /// The channel whose curve shows.
     channel: usize,
     tones: ToneView,
@@ -84,22 +79,11 @@ pub(crate) struct Develop {
     fitted: bool,
 }
 
-/// The picture as the recipe develops it, and as it came, for a look at it before: two, so the
-/// button that holds the first back shows the other at once.
-#[derive(Debug)]
-struct Prints {
-    raw: Vec<RawTexel>,
-    developed: Print,
-    stacked: Print,
-}
-
 impl Default for Develop {
     fn default() -> Self {
         Self {
             dock: arranged(),
             recipe: Recipe::default(),
-            prints: None,
-            revision: Finished::default().revision,
             channel: 0,
             tones: ToneView::default(),
             fitted: true,
@@ -108,29 +92,8 @@ impl Default for Develop {
 }
 
 impl Develop {
-    /// Develop what the graph finished last by the recipe as it is now.
-    pub(crate) fn follow(&mut self, assets: &mut Assets, finished: &Finished) {
-        let is_new = self.revision != finished.revision;
-        self.revision = finished.revision;
-        let Some(plate) = &finished.plate else {
-            self.prints = None;
-            return;
-        };
-        let prints = self.prints.get_or_insert_with(|| Prints {
-            raw: Vec::new(),
-            developed: Print::new(assets),
-            stacked: Print::new(assets),
-        });
-        if is_new {
-            prints.raw.clear();
-            prints.raw.extend(plate.colors().map(RawTexel::of));
-            prints.developed.spoil();
-            prints.stacked.spoil();
-        }
-        prints.developed.follow(assets, &prints.raw, &self.recipe);
-        prints
-            .stacked
-            .follow(assets, &prints.raw, &Recipe::default());
+    pub(crate) const fn recipe(&self) -> &Recipe {
+        &self.recipe
     }
 
     pub(crate) fn update(&mut self, action: DevelopAction, commands: &mut UiCommands) {
@@ -205,20 +168,24 @@ fn before_id() -> WidgetId {
     WidgetId::from_hash("first_light::develop::before")
 }
 
-pub(crate) fn show(ui: &mut Ui, state: &Develop) {
+/// Develop as `state` stands, over the picture the graph's node `out` gave.
+pub(crate) fn show(ui: &mut Ui, state: &Develop, pictures: &Pictures, out: NodeId) {
     let look = ui.theme_part::<Look>();
     // Held, the button shows the picture as it came.
     let before = ui.response_for(before_id()).is_pressed();
+    let subject = if before {
+        Subject::Node(out)
+    } else {
+        Subject::Print
+    };
     let mut panes = Panes {
         look: &look,
         state,
-        print: state.prints.as_ref().map(|prints| {
-            if before {
-                &prints.stacked
-            } else {
-                &prints.developed
-            }
-        }),
+        picture: match pictures.of(subject) {
+            Picture::Shown(handle) => Some(handle),
+            Picture::Awaited | Picture::Nothing => None,
+        },
+        tones: pictures.tones(),
     };
     DockView::new(&state.dock)
         .min_pane(110.0)
@@ -233,7 +200,8 @@ struct Panes<'a> {
     look: &'a Look,
     state: &'a Develop,
     /// The one that shows.
-    print: Option<&'a Print>,
+    picture: Option<ImageHandle>,
+    tones: &'a Tones,
 }
 
 impl DockTabs for Panes<'_> {
@@ -253,8 +221,8 @@ impl DockTabs for Panes<'_> {
         match tab {
             Pane::Picture => self.picture(ui),
             Pane::Tones => {
-                if let Some(print) = self.print {
-                    tone_view::histogram(ui, self.look, print.tones());
+                if self.picture.is_some() {
+                    tone_view::histogram(ui, self.look, self.tones);
                 }
             }
             Pane::Adjust => settings(ui, |ui| self.adjust(ui)),
@@ -266,7 +234,7 @@ impl DockTabs for Panes<'_> {
 
 impl Panes<'_> {
     fn picture(&self, ui: &mut Ui) {
-        let Some(print) = self.print else {
+        let Some(handle) = self.picture.clone() else {
             Text::new("No picture yet. What comes to Out in Process is developed here.")
                 .style(&self.look.text.dim)
                 .margin(M.space.lg)
@@ -274,7 +242,6 @@ impl Panes<'_> {
                 .show(ui);
             return;
         };
-        let handle = print.handle().clone();
         let fitted = self.state.fitted;
         let look = self.look;
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
@@ -600,6 +567,7 @@ mod tests {
     use crate::develop::tone_view;
     use crate::first_light::FirstLight;
     use crate::night::NightAction;
+    use crate::pictures::Subject;
     use crate::view::View;
 
     fn recipe(app: &FirstLight) -> Recipe {
@@ -645,38 +613,36 @@ mod tests {
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());
         app.rest(&mut h);
-        let plate = app.process().finished().plate.as_ref().unwrap();
-        let shown = app.develop().prints.as_ref().unwrap().developed.image();
-        for (ours, theirs) in shown.texels().iter().zip(plate.image(1).texels()) {
+        let out = Subject::Node(app.board().graph.out().step.id);
+        let image = |app: &FirstLight, subject| app.pictures().image(subject).cloned();
+        let print = image(&app, Subject::Print).unwrap();
+        let stacked = image(&app, out).unwrap();
+        for (ours, theirs) in print.texels().iter().zip(stacked.texels()) {
             for (a, b) in [(ours.r, theirs.r), (ours.g, theirs.g), (ours.b, theirs.b)] {
                 assert!(a.abs_diff(b) <= 1, "{ours:?} for {theirs:?}");
             }
         }
-        let tones = |app: &FirstLight| {
-            let prints = app.develop().prints.as_ref().unwrap();
-            [&prints.developed, &prints.stacked].map(|print| *print.tones())
-        };
-        let [developed, stacked] = tones(&app);
-        assert_eq!(developed, stacked);
         h.click("Presets");
         h.session(&mut app).settle().unwrap();
         h.click("Silver");
-        h.frame_app(&mut app);
-        let [developed, after] = tones(&app);
-        assert_eq!(after, stacked);
-        assert_eq!(developed[0], developed[2], "no color is left");
-        assert_ne!(developed, stacked);
+        app.rest(&mut h);
+        let silver = image(&app, Subject::Print).unwrap();
+        let same = silver == print;
+        assert!(!same, "the print follows the recipe");
+        assert!(silver.texels().iter().all(|texel| texel.r == texel.b));
+        let same = image(&app, out).unwrap() == stacked;
+        assert!(same, "a recipe leaves the picture it develops");
 
         let mut seek = |hour| {
             let seek = NightAction::Seek(hour);
             app.night_mut().update(seek, Duration::ZERO);
             app.rest(&mut h);
-            app.develop().prints.is_some().then(|| tones(&app))
+            [Subject::Print, out].map(|subject| image(&app, subject))
         };
-        assert_eq!(seek(0.0), None);
-        let [silver, at_dawn] = seek(8.0).unwrap();
-        assert_ne!(silver, developed);
-        assert_ne!(at_dawn, stacked);
+        assert!(seek(0.0).iter().all(Option::is_none));
+        let [silver_at_dawn, at_dawn] = seek(8.0).map(Option::unwrap);
+        let same = silver_at_dawn == silver || at_dawn == stacked;
+        assert!(!same, "both follow the light");
     }
 
     /// A preset sets every setting at once, and the picture as it came is one of them.

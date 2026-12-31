@@ -4,8 +4,8 @@ use std::time::Duration;
 use std::vec;
 
 use palantir::{
-    App, Assets, Button, Commands, Configure, Frame, Panel, Shortcut, SizeSpec, Window,
-    WindowSettings, WindowToken,
+    App, Assets, Button, Commands, Configure, Frame, ImageHandle, Panel, Shortcut, SizeSpec,
+    Window, WindowSettings, WindowToken,
 };
 
 use crate::action::{Action, Ui};
@@ -16,7 +16,9 @@ use crate::look::appearance::Appearance;
 use crate::look::look_action::{LookAction, Rescale};
 use crate::look::{Look, M};
 use crate::night::{self, Gathered, Night};
-use crate::process::{self, Process};
+use crate::pictures::{Picture, Pictures, Subject};
+use crate::process;
+use crate::process::board::Board;
 use crate::settings::look_card::LookCard;
 use crate::settings::{self, Settings};
 use crate::tonight;
@@ -34,8 +36,9 @@ pub struct FirstLight {
     view: View,
     settings: Settings,
     night: Night,
-    process: Process,
+    board: Board,
     develop: Develop,
+    pictures: Pictures,
     /// The question before a close over unsaved settings is up.
     asks_to_close: bool,
 }
@@ -49,8 +52,9 @@ impl FirstLight {
             view,
             settings: Settings::default(),
             night: Night::default(),
-            process: Process::default(),
+            board: Board::default(),
             develop: Develop::default(),
+            pictures: Pictures::default(),
             asks_to_close: false,
         }
     }
@@ -69,23 +73,23 @@ impl FirstLight {
                 }
             },
             Action::Night(action) => self.night.update(action, now),
-            Action::Process(action) => self.process.update(action, commands),
+            Action::Process(action) => self.board.update(action, commands),
             Action::Develop(action) => self.develop.update(action, commands),
             Action::Settings(action) => self.settings.update(action),
         }
     }
 
     /// Bring each part up to the ones it follows, in the order they stand: the clock runs whatever
-    /// shows, a view that shows a picture asks for the night's, and Develop works on what came.
+    /// shows, and a view that shows a picture asks for the night's.
     fn follow(&mut self, window: &Window) {
         self.night.advance(window.now());
-        self.process.follow(&mut self.assets);
+        let graph = &self.board.graph;
+        self.pictures.follow(&mut self.assets, graph);
         if self.view != View::Settings {
-            self.process.ask(self.gathered(), || window.waker());
-        }
-        if self.view == View::Develop {
-            self.develop
-                .follow(&mut self.assets, self.process.finished());
+            let gathered = self.gathered();
+            let recipe = self.develop.recipe();
+            self.pictures
+                .ask(graph, gathered, recipe, || window.waker());
         }
         self.appearance.apply(&mut self.assets, &mut self.window);
     }
@@ -95,10 +99,21 @@ impl FirstLight {
         night::gathered(self.settings.saved(), self.night.at())
     }
 
+    /// The picture as the graph makes it, once there is one.
+    fn picture(&self) -> Option<ImageHandle> {
+        match self
+            .pictures
+            .of(Subject::Node(self.board.graph.out().step.id))
+        {
+            Picture::Shown(handle) => Some(handle),
+            Picture::Awaited | Picture::Nothing => None,
+        }
+    }
+
     /// Whether a thread of the app still works at what its window will show, for a tool or a test
     /// that waits for it.
     pub fn is_busy(&self) -> bool {
-        self.process.is_busy()
+        self.pictures.is_busy()
     }
 
     /// Record the app whole, for a test that draws around it.
@@ -117,15 +132,15 @@ impl FirstLight {
                 .gap(M.space.lg)
                 .show(ui, |ui| match self.view {
                     View::Tonight => {
-                        tonight::show(
-                            ui,
-                            &self.night,
-                            self.settings.saved(),
-                            self.process.picture(),
-                        );
+                        tonight::show(ui, &self.night, self.settings.saved(), self.picture());
                     }
-                    View::Process => process::show(ui, &self.process, self.gathered()),
-                    View::Develop => develop::show(ui, &self.develop),
+                    View::Process => {
+                        process::show(ui, &self.board, &self.pictures, self.gathered());
+                    }
+                    View::Develop => {
+                        let out = self.board.graph.out().step.id;
+                        develop::show(ui, &self.develop, &self.pictures, out);
+                    }
                     View::Settings => {
                         let look = LookCard {
                             appearance: &self.appearance,
@@ -190,7 +205,8 @@ pub(crate) mod test_internals {
     use crate::develop::Develop;
     use crate::first_light::FirstLight;
     use crate::night::Night;
-    use crate::process::Process;
+    use crate::pictures::Pictures;
+    use crate::process::board::Board;
     use crate::settings::Settings;
 
     impl FirstLight {
@@ -216,12 +232,16 @@ pub(crate) mod test_internals {
             &mut self.night
         }
 
-        pub(crate) const fn process_mut(&mut self) -> &mut Process {
-            &mut self.process
+        pub(crate) const fn board_mut(&mut self) -> &mut Board {
+            &mut self.board
         }
 
-        pub(crate) const fn process(&self) -> &Process {
-            &self.process
+        pub(crate) const fn board(&self) -> &Board {
+            &self.board
+        }
+
+        pub(crate) const fn pictures(&self) -> &Pictures {
+            &self.pictures
         }
 
         pub(crate) const fn develop(&self) -> &Develop {
