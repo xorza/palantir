@@ -657,3 +657,27 @@ fn a_held_slider_keeps_its_value_over_a_scale_change() {
         }
     }
 }
+
+/// A press maps over the box the parts have, whatever padding is asked for: 160 wide, the knob's middle
+/// travels from 9 to 151, so 80 is the middle of the range.
+#[test]
+fn a_press_on_a_padded_slider_lands_under_the_pointer() {
+    let id = WidgetId::from_hash("slider-padded-press");
+    let slider = |value| {
+        Slider::new(value, -1.0..=1.0)
+            .fill_from(0.0)
+            .id(id)
+            .padding((20.0, 0.0))
+            .size((160.0, 18.0))
+    };
+    for (x, want) in [(9.0, -1.0), (44.5, -0.5), (80.0, 0.0), (151.0, 1.0)] {
+        let mut h = Harness::acting(UVec2::new(200, 18));
+        let mut value = 0.3;
+        frame(&mut h, &mut value, slider);
+        h.press(Vec2::new(x, 9.0), PointerButton::Left);
+        frame(&mut h, &mut value, slider);
+        assert_eq!(value, want, "at {x}");
+        let knob = h.layout_rect(id.with("knob")).unwrap();
+        assert!((knob.center().x - x).abs() < 1e-3, "{knob:?} at {x}");
+    }
+}

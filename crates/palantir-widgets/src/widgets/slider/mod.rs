@@ -15,7 +15,9 @@ use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::slider::slider_theme::SliderTheme;
 use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, Widget};
-use palantir_core::{Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, VAlign};
+use palantir_core::{
+    Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, Spacing, VAlign,
+};
 
 /// Horizontal slider of a number the app keeps, over a range. Where a press or a drag points, and
 /// where an arrow takes it, is what [`on_change`](palantir_core::Response::on_change) hands over;
@@ -113,6 +115,8 @@ impl<'a, T: Numeric> Slider<'a, T> {
 
     /// Record the slider.
     pub fn show(mut self, ui: &mut Recorder) -> Response<Edit<T>> {
+        // The track spans the whole box, so a press on it lands under the pointer.
+        self.widget.configure().padding(Spacing::ZERO);
         let response = self.widget.response(ui);
         let ui_theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&ui_theme.slider);
