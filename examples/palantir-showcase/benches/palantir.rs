@@ -4,13 +4,13 @@
 //!
 //! The drivers live in `palantir-tests` (`palantir_tests::bench`) and `palantir-render`, each in a
 //! `bench.rs` at the place of the code it measures. The frame-level ones run
-//! over the showcase's first page, which is why the target lives here: palantir cannot depend on the
+//! over the showcase's Controls page, which is why the target lives here: palantir cannot depend on the
 //! crate that depends on it.
 
-use palantir_showcase::bench::Showcase;
+use palantir_showcase::bench::ControlsScene;
 use palantir_tests::bench;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    bench::main::<Showcase>()
+    bench::main::<ControlsScene>()
 }

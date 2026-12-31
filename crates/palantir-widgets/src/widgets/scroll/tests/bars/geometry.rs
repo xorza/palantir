@@ -9,7 +9,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::scroll::pan_axes::PanAxes;
-use crate::widgets::scroll::scrollbars_def::ScrollbarsDef;
+use crate::widgets::scroll::scrollbars_def::{BarGeometry, ScrollbarsDef};
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::Ui;
@@ -23,6 +23,7 @@ fn vertical_def(offset: f32) -> ScrollbarsDef {
         axes: PanAxes::Vertical,
         reserve: Spacing::ZERO,
         padding: Spacing::ZERO,
+        inset: Spacing::ZERO,
         bar_thickness: 8.0,
         min_thumb: theme().min_thumb,
     }
@@ -252,6 +253,37 @@ fn two_overlay_bars_leave_the_corner_between_them() {
             "{axis:?}: the view's, not the track's"
         );
     }
+}
+
+/// What floats over the scroll shortens the track and moves it clear, and changes nothing the bar is
+/// a share of. A 200 px box under a 60 px bar, over 60 of its room and 540 of content: the track
+/// runs from 60 for 140, its thumb is 140 / 540 · 140 = 36.3 → 36, and the offset still ends at
+/// 600 − 200 = 400, as it would in a box of 140 over the 540 alone. A covered view has no bar.
+#[test]
+fn a_track_keeps_clear_of_the_inset() {
+    let content = Size::new(200.0, 600.0);
+    let outer = Size::new(200.0, 200.0);
+    let under = |top| ScrollbarsDef {
+        inset: Spacing::new(0.0, top, 0.0, 0.0),
+        ..vertical_def(0.0)
+    };
+    let bar = under(60.0).thumb(Axis::Y, outer, content).unwrap();
+    assert_eq!((bar.start, bar.length, bar.view), (60.0, 140.0, 140.0));
+    assert_eq!((bar.thumb_size, bar.max_offset), (36.0, 400.0));
+    let alone = vertical_def(0.0)
+        .thumb(Axis::Y, Size::new(200.0, 140.0), Size::new(200.0, 540.0))
+        .unwrap();
+    assert_eq!(
+        (alone.start, bar),
+        (
+            0.0,
+            BarGeometry {
+                start: 60.0,
+                ..alone
+            }
+        )
+    );
+    assert_eq!(under(200.0).thumb(Axis::Y, outer, content), None);
 }
 
 /// A track runs along the viewport, inside the scroll's padding: 16 px around in a 200 px box

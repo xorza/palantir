@@ -2504,6 +2504,7 @@ Scroll
         pub fn child_align(self, align: impl Into<Align>) -> Self
         pub const fn bar_mode(self, mode: BarMode) -> Self
         pub fn content_margin(self, m: impl Into<Spacing>) -> Self
+        pub fn inset(self, inset: impl Into<Spacing>) -> Self
         pub fn zoom_config(self, config: ZoomConfig) -> Self
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R>
         pub fn chrome(self, chrome: Chrome) -> Self

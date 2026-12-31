@@ -3,15 +3,13 @@
 //! radial and conic shader paths on chrome.
 
 use palantir::glam::UVec2;
-use palantir::{
-    ColorScheme, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop,
-};
+use palantir::{Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop};
 use palantir_showcase::internals::PageScene;
 
 use crate::fixtures;
 use crate::fixtures::SRGB_ROUND_TRIP;
 use crate::golden_name::GoldenName;
-use crate::visual_rig::{FIXTURE_PALETTE, VisualRig};
+use crate::visual_rig::VisualRig;
 
 /// More distinct gradients than the 256 soft rows a table holds before it evicts, all in one frame.
 const COLS: u32 = 20;
@@ -104,13 +102,13 @@ fn a_gradient_samples_its_lut_at_texel_centers() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_gradients_page_matches_golden() {
-    let size = UVec2::new(560, 1180);
+    let size = UVec2::new(760, 2100);
     GoldenName::ShowcaseGradientsPage.assert_page(
         size,
         0,
         |_| {},
         |assets| {
-            let page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            let page = PageScene::new("Gradients", assets);
             move |ui| page.record(ui)
         },
     );

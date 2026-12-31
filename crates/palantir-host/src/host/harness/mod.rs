@@ -1080,7 +1080,7 @@ pub(crate) mod internals {
     use palantir_core::internals::MergePolicy;
     use palantir_core::parts::{CollapsedDamage, Damage, DamageRegion, RecordedFrame, RenderPlan};
     use palantir_core::{App, ColorScheme, Image, ThemeError, ThemeSet, Ui};
-    use palantir_render::parts::{BuildPlan, FrameScene, RenderBuffer, RowTable};
+    use palantir_render::parts::{RenderBuffer, RowTable};
 
     impl HarnessPaint {
         /// The row table a build outside a painted frame registers its gradients in: the device
@@ -1126,17 +1126,16 @@ pub(crate) mod internals {
             self.window.cpu.frontend.buffer()
         }
 
-        /// Build the draw list of the last frame's scene by `plan`, its backdrops left out, and
-        /// read it: the encode and compose alone, as a bench times them.
+        /// Build the draw list of the last frame's scene by `plan`, under the backdrops that frame
+        /// decided, and read it: the encode and compose alone, as a bench times them.
         ///
         /// # Panics
         ///
         /// At [`HarnessDepth::Record`](crate::HarnessDepth::Record), which builds no draw list.
         pub fn rebuild(&mut self, plan: RenderPlan) -> &RenderBuffer {
-            self.window.cpu.frontend.build(
-                FrameScene::of(self.window.frames.ui()),
-                BuildPlan::without_backdrops(plan, self.paint.rows_mut()),
-            );
+            self.window
+                .frames
+                .rebuild(&mut self.window.cpu.frontend, self.paint.rows_mut(), plan);
             self.window.cpu.frontend.buffer()
         }
 

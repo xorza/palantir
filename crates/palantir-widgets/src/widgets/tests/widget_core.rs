@@ -198,6 +198,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
         || drop(Panel::vstack().default_margin(70000.0)),
         || drop(Panel::vstack().margin(70000.0)),
         || drop(Scroll::vertical().content_margin(70000.0)),
+        || drop(Scroll::vertical().inset(70000.0)),
     ];
     for &build in unbuilt {
         panic_probe::assert_panics_with(lane, build);

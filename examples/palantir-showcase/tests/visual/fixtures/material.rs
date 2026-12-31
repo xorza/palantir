@@ -3,13 +3,12 @@
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
-    Border, Canvas, ColorScheme, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat,
-    Panel, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
+    Border, Canvas, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat, Panel,
+    PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 
 use crate::golden_name::GoldenName;
-use crate::visual_rig::FIXTURE_PALETTE;
 
 /// Stripes of three colors and widths, and two lines of text over them, filling `size`.
 fn backdrop_scene(ui: &mut Ui, size: UVec2) {
@@ -214,13 +213,13 @@ fn glass_matches_golden() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn showcase_materials_page_matches_golden() {
-    let size = UVec2::new(760, 760);
+    let size = UVec2::new(760, 1500);
     GoldenName::ShowcaseMaterialsPage.assert_page(
         size,
         2,
         |commands| PopupTrigger::open(commands, internals::materials_popup_button()),
         |assets| {
-            let page = PageScene::new("Materials", ColorScheme::Dark, FIXTURE_PALETTE, assets);
+            let page = PageScene::new("Materials", assets);
             move |ui| page.record(ui)
         },
     );

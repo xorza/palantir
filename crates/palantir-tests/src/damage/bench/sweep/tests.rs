@@ -794,6 +794,8 @@ struct SmallScene {
 impl Scene for SmallScene {
     type Action = String;
 
+    const BACKDROPS: usize = 0;
+
     fn open(_: Assets) -> Self {
         Self::default()
     }

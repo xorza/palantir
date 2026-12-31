@@ -676,15 +676,29 @@ impl<A: 'static> WindowFrames<A> {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::host::window_frames::presenter::finished_frame::PresentParts;
     use crate::host::window_frames::{WindowFrames, window_parts};
     use palantir_core::parts::{
         Damage, DamageEngine, FrameAsks, FrameLayout, LayoutEngine, RecordPass, RecordedFrame,
         RecorderParts, RenderPlan, UiParts,
     };
     use palantir_core::{App, ColorScheme, Rect, ThemeError, ThemeSet, Ui};
-    use palantir_render::parts::FrameScene;
+    use palantir_render::parts::{FrameScene, Frontend, RowTable};
 
     impl<A: 'static> WindowFrames<A> {
+        /// Encode and compose the last frame's scene by `plan`, under the backdrops that frame
+        /// decided.
+        pub(crate) fn rebuild(
+            &mut self,
+            frontend: &mut Frontend,
+            rows: &mut RowTable,
+            plan: RenderPlan,
+        ) {
+            let dirty = self.engines.dirty_backdrops();
+            let parts = PresentParts::new(&mut self.ui, dirty);
+            self.presenter.encode(frontend, rows, parts.frame, plan);
+        }
+
         /// Load `theme` and hold it for `scheme`.
         pub fn set_scheme_theme(
             &mut self,

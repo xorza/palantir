@@ -81,7 +81,9 @@ impl ScrollMoves {
         let (pan, wheel) = if let Some(config) = zooms {
             (Vec2::ZERO, delta.wheel_zoom(config.step(), line_px))
         } else {
-            let view = geometry.bounds().map(|bounds| bounds.viewport);
+            let view = geometry
+                .bounds()
+                .map(|bounds| geometry.bars.clear_of(bounds.viewport));
             let pan = delta.pan(line_px, view.unwrap_or_default());
             (pan, ZoomFactor::ONE)
         };
@@ -113,6 +115,7 @@ impl ScrollMoves {
             None => AxisKeys::SCROLL_X_ALONE,
         };
         let margins = bounds.content_margin.sums();
+        let clear = geometry.bars.clear_of(bounds.viewport);
         let line_px = window.theme().text.font().line_height;
         let mut pan = Vec2::ZERO;
         for (axis, keys, owner) in [
@@ -131,7 +134,7 @@ impl ScrollMoves {
                 Some(AxisEnd::End) => reach,
                 None => {
                     travel.steps as f32 * line_px
-                        + travel.pages as f32 * scroll_state::page_step(view)
+                        + travel.pages as f32 * scroll_state::page_step(axis.main(clear))
                 }
             };
             pan += axis.compose_point(along, 0.0);

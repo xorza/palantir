@@ -1,31 +1,74 @@
-//! App-written effects: a background, the two stock press ripples, a ring past a card's edge and
-//! water over a picture, each a WGSL `fn effect` the page loads once.
+//! Effects: drawings the GPU works out pixel by pixel, from a function you write.
 
 use std::time::Duration;
 
-use palantir::glam::Vec2;
 use palantir::{
-    Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Canvas, Configure, Corners,
-    EffectError, EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation,
-    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, WidgetsTheme,
+    Align, Assets, BackdropEffect, BackdropReach, Block, Button, ButtonTheme, Chrome, Configure,
+    EffectName, EffectPaint, EffectParams, EffectSource, FontWeight, PaintAnimation, Panel,
+    PressEffect, PressParams, ReducedEffect, RgbaF32, Shape, SizeSpec, Sizing, Text, WidgetsTheme,
 };
 
-use crate::action::Ui;
-use crate::scaffold;
-use crate::scaffold::CELL_PADDING;
-use crate::scaffold::api;
-use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::section::Section;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, knob, row};
+use crate::style::{self, BLUE, DEMO_COLORS, INK_ON_COLOR, VIOLET};
 
-/// [`Assets::load_effect`] for the background's parameters, which its chip names.
-type LoadSky = fn(&mut Assets, EffectName<Sky>, EffectSource<Sky>) -> Result<(), EffectError>;
-/// [`EffectSource::reach`] over the water's parameters.
-type WaterReach = fn(WaterSource, fn(&Water) -> BackdropReach) -> WaterSource;
-type WaterSource = EffectSource<Water, BackdropEffect>;
+const SOURCE: Source = Source {
+    file: "pages/effects/mod.rs",
+    text: include_str!("mod.rs"),
+};
+const WATER_SOURCE: Source = Source {
+    file: "pages/effects/water.wgsl",
+    text: include_str!("water.wgsl"),
+};
 
-const CELL: f32 = 260.0;
+#[derive(Debug)]
+pub(crate) struct State {
+    glow: f32,
+    bend: f32,
+    wavelength: f32,
+}
 
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    Glow(f32),
+    Bend(f32),
+    Wavelength(f32),
+}
+
+impl State {
+    /// Give palantir the effects, by the names their paints call them.
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let aurora = EffectSource::new(include_str!("aurora.wgsl"))
+            // Still, for a machine that saves its battery.
+            .power_saver(ReducedEffect::Other(DUSK));
+        // It bends what is under it, so palantir has to copy that much around it.
+        let water = EffectSource::new(include_str!("water.wgsl"))
+            .reach(|water: &Water| BackdropReach::Px(water.bend));
+        for loaded in [
+            assets.load_effect(DUSK, EffectSource::new(include_str!("dusk.wgsl"))),
+            assets.load_effect(AURORA, aurora),
+            assets.load_effect(RING, EffectSource::new(include_str!("ring.wgsl"))),
+            assets.load_effect(WATER, water),
+        ] {
+            loaded.expect("the app's effects compile");
+        }
+        Self {
+            glow: 8.0,
+            bend: 6.0,
+            wavelength: 36.0,
+        }
+    }
+
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::Glow(glow) => self.glow = glow,
+            Edit::Bend(bend) => self.bend = bend,
+            Edit::Wavelength(wavelength) => self.wavelength = wavelength,
+        }
+    }
+}
+
+/// What the aurora's code reads. The fields are those of its `Params`, in the same order.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable, EffectParams)]
 #[repr(C)]
 struct Sky {
@@ -38,9 +81,9 @@ struct Sky {
 struct Ring {
     color_a: RgbaF32,
     color_b: RgbaF32,
-    /// The halo's reach, logical px, where the glow has faded to nothing.
+    /// How far the glow gets, where it has faded to nothing.
     reach: f32,
-    /// The distance over which the glow falls to 1/e.
+    /// The distance over which it falls to 1/e.
     glow: f32,
     pad0: f32,
     pad1: f32,
@@ -50,9 +93,9 @@ struct Ring {
 #[repr(C)]
 struct Water {
     tint: RgbaF32,
-    /// How far a ring bends what is under it, logical px.
-    amplitude: f32,
-    /// The distance between two rings.
+    /// How far a ring bends what is under it.
+    bend: f32,
+    /// From one ring to the next.
     wavelength: f32,
     pad0: f32,
     pad1: f32,
@@ -64,252 +107,160 @@ const RING: EffectName<Ring> = EffectName::named("showcase.ring").expect("the na
 const WATER: EffectName<Water, BackdropEffect> =
     EffectName::named("showcase.water").expect("the name fits");
 
-/// The ring's glow and the water's bend, logical px: how far each paints or reads past its card.
-const RING_REACH: f32 = 28.0;
-const WATER_AMPLITUDE: f32 = 6.0;
-
-pub(crate) fn build(ui: &mut Ui, k: Kit) {
-    Section::new("Background")
-        .apis(&[
-            api!(Assets::load_effect as LoadSky),
-            api!(EffectPaint::new as fn(EffectName<Sky>, Sky) -> EffectPaint<Sky>),
-            api!(
-                EffectSource::power_saver
-                    as fn(EffectSource<Sky>, ReducedEffect<Sky>) -> EffectSource<Sky>
-            ),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Two colors swept by crossing waves, read from the effect's time. It holds still \
-                 while motion is reduced, and under the power saver it paints a plain blend its \
-                 source names in its place.",
-            );
-            DemoCell::new("aurora")
-                .size(CELL * 2.0, CELL * 0.6)
-                .show(ui, k, |ui| {
-                    if let Some(shape) = ui.add_shape(
-                        Shape::rect().corners(10.0),
-                        EffectPaint::new(AURORA, sky(k)),
-                    ) {
-                        shape.animate(looping(AURORA_LOOP_S));
-                    }
-                });
-        });
-
-    Section::new("Press ripples")
-        .apis(&[
-            api!(type PressEffect),
-            api!(EffectName::RIPPLE as EffectName<PressParams>),
-            api!(EffectName::SPARKLE as EffectName<PressParams>),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A theme slot names the effect each press draws, over the chrome and inside its \
-                 corners. Press and hold: Material's flat ripple grows from the press toward the \
-                 center, Android's sparkle ripple adds a ring of sparkles.",
-            );
-            // The ink of the shown scheme, so each scheme's presses read on its ground; the
-            // sparkles at Android's α, 141/255.
-            let color = k.t.ink.with_alpha(0.2);
-            let highlight = k.t.ink.with_alpha(141.0 / 255.0);
-            let flat = pressing(
-                ui,
-                PressEffect {
-                    effect: EffectName::RIPPLE,
-                    color,
-                    highlight,
-                    enter: Duration::from_millis(225),
-                    exit: Duration::from_millis(150),
-                },
-            );
-            let sparkle = pressing(
-                ui,
-                PressEffect {
-                    effect: EffectName::SPARKLE,
-                    color,
-                    highlight,
-                    enter: Duration::from_millis(450),
-                    exit: Duration::from_millis(375),
-                },
-            );
-            scaffold::row(ui, |ui| {
-                Button::new()
-                    .id_salt("flat")
-                    .label("flat ripple")
-                    .size((160.0, 48.0))
-                    .style(&flat)
-                    .show(ui);
-                Button::new()
-                    .id_salt("sparkle")
-                    .label("sparkle ripple")
-                    .size((160.0, 48.0))
-                    .style(&sparkle)
-                    .show(ui);
-            });
-        });
-
-    Section::new("Ring")
-        .apis(&[api!(
-            EffectPaint::outside as fn(EffectPaint<Ring>, f32) -> EffectPaint<Ring>
-        )])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A halo paints outside its shape alone: the glow runs 28 px out from the card, \
-                 and its color turns once every 6 s.",
-            );
-            DemoCell::new("ring").size(CELL, CELL).show(ui, k, |ui| {
-                Canvas::new()
-                    .size(SizeSpec::FILL)
-                    .show(ui, |canvas| ring(canvas.ui(), k));
-            });
-        });
-
-    Section::new("Water")
-        .apis(&[
-            api!(
-                EffectPaint::new
-                    as fn(
-                        EffectName<Water, BackdropEffect>,
-                        Water,
-                    ) -> EffectPaint<Water, BackdropEffect>
-            ),
-            api!(EffectSource::reach as WaterReach),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A backdrop effect reads what is painted under it. Rings run out from the center \
-                 and bend the picture along their slope, reading up to 6 px past each pixel, the \
-                 reach its source reads from the paint's amplitude.",
-            );
-            DemoCell::new("water").size(CELL, CELL).show(ui, k, |ui| {
-                Canvas::new()
-                    .size(SizeSpec::FILL)
-                    .show(ui, |canvas| water(canvas.ui(), k));
-            });
-        });
-}
-
-pub(crate) fn load(assets: &mut Assets) {
-    let loads = [
-        assets.load_effect(DUSK, EffectSource::new(include_str!("dusk.wgsl"))),
-        assets.load_effect(
-            AURORA,
-            EffectSource::new(include_str!("aurora.wgsl")).power_saver(ReducedEffect::Other(DUSK)),
-        ),
-        assets.load_effect(RING, EffectSource::new(include_str!("ring.wgsl"))),
-        // The waves bend each read up to their amplitude past the rect, so the capture reaches
-        // as far.
-        assets.load_effect(
-            WATER,
-            EffectSource::new(include_str!("water.wgsl"))
-                .reach(|water: &Water| BackdropReach::Px(water.amplitude)),
-        ),
-    ];
-    for load in loads {
-        load.expect("the page's effects meet the contract");
-    }
-}
-
-/// Each loop's length, seconds, which its WGSL's `LOOP_S` holds too, so the waves join at the
-/// clock's wrap.
+/// How long each effect takes to come back to its start, as its code has it too.
 const AURORA_LOOP_S: u64 = 20;
 const RING_LOOP_S: u64 = 6;
 const WATER_LOOP_S: u64 = 4;
 
-const fn looping(period_s: u64) -> PaintAnimation {
-    PaintAnimation::clock().with_period(Duration::from_secs(period_s))
+const SKY: Demo = Demo::new("A moving sky", SOURCE, "fn sky")
+    .about("The app gives two colors, and the effect does the rest. It stands still while motion is reduced.")
+    .whole(220.0);
+const HALO: Demo = Demo::new("A ring around a card", SOURCE, "fn halo")
+    .about("An effect may draw outside its shape.")
+    .drawing(300.0, 240.0);
+const PICTURE: Demo = Demo::new("Water over a picture", WATER_SOURCE, "fn effect")
+    .about("This one reads what is painted under it. The code is the effect's own, in WGSL: it runs once for each pixel.")
+    .drawing(340.0, 240.0);
+const PRESSES: Demo = Demo::new("A press that spreads", SOURCE, "fn presses")
+    .about("Palantir brings these two. Press and hold a button.");
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    let state = &app.pages.effects;
+    SKY.show(ui, app, sky);
+    HALO.show_with(
+        ui,
+        app,
+        |ui| halo(ui, state),
+        |ui| {
+            knob(ui, "Glow", state.glow, 2.0..=20.0, " px", |v| {
+                Action::Effects(Edit::Glow(v))
+            });
+        },
+    );
+    PICTURE.show_with(
+        ui,
+        app,
+        |ui| picture(ui, state),
+        |ui| {
+            knob(ui, "Bend", state.bend, 0.0..=16.0, " px", |v| {
+                Action::Effects(Edit::Bend(v))
+            });
+            knob(
+                ui,
+                "Wavelength",
+                state.wavelength,
+                12.0..=80.0,
+                " px",
+                |v| Action::Effects(Edit::Wavelength(v)),
+            );
+        },
+    );
+    PRESSES.show(ui, app, presses);
 }
 
-/// The aurora's colors: the accent over the page's ground.
-const fn sky(k: Kit) -> Sky {
-    Sky {
-        low: k.t.ground,
-        high: k.t.accent,
+fn sky(ui: &mut Ui) {
+    let colors = Sky {
+        low: RgbaF32::hex(0x0b1424),
+        high: RgbaF32::hex(0x37b59a),
+    };
+    let clock = PaintAnimation::clock().with_period(Duration::from_secs(AURORA_LOOP_S));
+    if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(AURORA, colors)) {
+        shape.animate(clock);
     }
 }
 
-fn pressing(ui: &mut Ui, press: PressEffect) -> ButtonTheme {
+fn halo(ui: &mut Ui, state: &State) {
+    let reach = 4.0 * state.glow;
+    let ring = Ring {
+        color_a: BLUE,
+        color_b: VIOLET,
+        reach,
+        glow: state.glow,
+        pad0: 0.0,
+        pad1: 0.0,
+    };
+    let clock = PaintAnimation::clock().with_period(Duration::from_secs(RING_LOOP_S));
+    Panel::zstack()
+        .size((180.0, 120.0))
+        .align(Align::CENTER)
+        .show(ui, |ui| {
+            let card = Shape::rect().corners(18.0);
+            if let Some(shape) = ui.add_shape(card, EffectPaint::new(RING, ring).outside(reach)) {
+                shape.animate(clock);
+            }
+            ui.add_shape(card, RgbaF32::hex(0x26333a));
+        });
+}
+
+fn picture(ui: &mut Ui, state: &State) {
+    let water = Water {
+        tint: BLUE.with_alpha(0.18),
+        bend: state.bend,
+        wavelength: state.wavelength,
+        pad0: 0.0,
+        pad1: 0.0,
+    };
+    let clock = PaintAnimation::clock().with_period(Duration::from_secs(WATER_LOOP_S));
+    Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
+        for (stripe, color) in DEMO_COLORS.into_iter().enumerate() {
+            Block::new()
+                .id_salt(stripe)
+                .size(SizeSpec::FILL)
+                .chrome(Chrome::new(color))
+                .show(ui);
+        }
+    });
+    Text::new("Water")
+        .font_size(72.0)
+        .weight(FontWeight::BOLD)
+        .color(INK_ON_COLOR)
+        .align(Align::CENTER)
+        .show(ui);
+    Panel::zstack()
+        .id_salt("water")
+        .size(SizeSpec::FILL)
+        .show(ui, |ui| {
+            if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(WATER, water)) {
+                shape.animate(clock);
+            }
+        });
+}
+
+fn presses(ui: &mut Ui) {
+    let flat = pressed_by(ui, EffectName::RIPPLE, 225);
+    let sparkle = pressed_by(ui, EffectName::SPARKLE, 450);
+    row(ui, |ui| {
+        let size = (Sizing::fixed(180.0), Sizing::fixed(52.0));
+        Button::new().label("Flat").style(&flat).size(size).show(ui);
+        Button::new()
+            .label("Sparkling")
+            .style(&sparkle)
+            .size(size)
+            .show(ui);
+    });
+}
+
+/// The theme's button, whose press spreads by `effect` over `enter_ms`.
+fn pressed_by(ui: &mut Ui, effect: EffectName<PressParams>, enter_ms: u64) -> ButtonTheme {
+    let ink = style::colors(ui).ink;
     let mut theme = ui.theme_part::<WidgetsTheme>().button.clone();
-    theme.defaults.press = Some(press);
+    theme.defaults.press = Some(PressEffect {
+        effect,
+        color: ink.with_alpha(0.2),
+        highlight: ink.with_alpha(0.55),
+        enter: Duration::from_millis(enter_ms),
+        exit: Duration::from_millis(300),
+    });
     theme
-}
-
-fn ring(ui: &mut Ui, k: Kit) {
-    let inner = CELL - 2.0 * CELL_PADDING;
-    let side = inner - 2.0 * (RING_REACH + 16.0);
-    let card = Rect::new((inner - side) / 2.0, (inner - side) / 2.0, side, side);
-    let corners = Corners::all(16.0);
-    if let Some(shape) = ui.add_shape(
-        Shape::rect().at(card).corners(corners),
-        EffectPaint::new(
-            RING,
-            Ring {
-                color_a: k.t.accent,
-                color_b: RgbaF32::new(0.95, 0.35, 0.55, 1.0),
-                reach: RING_REACH,
-                glow: 8.0,
-                pad0: 0.0,
-                pad1: 0.0,
-            },
-        )
-        .outside(RING_REACH),
-    ) {
-        shape.animate(looping(RING_LOOP_S));
-    }
-    ui.add_shape(Shape::rect().at(card).corners(corners), k.t.raised);
-    ui.add_shape(
-        Shape::text("ring", GlyphFont::new(18.0))
-            .at_origin(Vec2::new(card.min.x + 16.0, card.min.y + 32.0)),
-        k.t.ink,
-    );
-}
-
-fn water(ui: &mut Ui, k: Kit) {
-    let size = CELL - 2.0 * CELL_PADDING;
-    for (i, color) in (0..10).zip(k.swatch.all().iter().cycle()) {
-        let x = i as f32 * size / 10.0;
-        ui.add_shape(
-            Shape::rect().at(Rect::new(x, 0.0, size / 20.0, size)),
-            *color,
-        );
-    }
-    ui.add_shape(
-        Shape::text("water", GlyphFont::new(40.0)).at_origin(Vec2::new(size * 0.22, size * 0.55)),
-        k.t.ink,
-    );
-    let backdrop = Rect::new(size * 0.1, size * 0.1, size * 0.8, size * 0.8);
-    if let Some(shape) = ui.add_shape(
-        Shape::rect().at(backdrop).corners(20.0),
-        EffectPaint::new(
-            WATER,
-            Water {
-                tint: RgbaF32::new(0.1, 0.45, 0.7, 0.18),
-                amplitude: WATER_AMPLITUDE,
-                wavelength: 36.0,
-                pad0: 0.0,
-                pad1: 0.0,
-            },
-        ),
-    ) {
-        shape.animate(looping(WATER_LOOP_S));
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::pages::effects::{AURORA_LOOP_S, RING_LOOP_S, WATER_LOOP_S};
 
-    /// Each effect's WGSL loops over the clock's period.
+    /// Each effect's code comes back to its start when its clock does.
     #[test]
-    fn each_wgsl_loops_over_its_clock() {
+    fn each_effect_loops_with_its_clock() {
         for (wgsl, loop_s) in [
             (include_str!("aurora.wgsl"), AURORA_LOOP_S),
             (include_str!("ring.wgsl"), RING_LOOP_S),

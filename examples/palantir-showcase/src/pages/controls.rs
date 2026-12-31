@@ -1,27 +1,66 @@
-//! Form controls in one composition. The left column is a settings form: "Airplane mode"
-//! cascade-disables the network group, and Apply starts a fake sync. The
-//! right column demos ButtonTheme styling and a progress bar; below, `Expander` disclosure.
+//! Controls: what a person sets, picks and presses.
 
 use std::time::Duration;
 
 use palantir::{
-    AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
-    DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32, Separator,
-    SizeSpec, Sizing, Slider, SlotDefaults, Spinner, Stack, StatefulLook, Switch, Text, TextEdit,
-    TextStyleOverrides, Tooltip, WidgetId, WidgetLook, WidgetsTheme, fmt,
+    AnimationSpec, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure, DragValue,
+    Expander, FontWeight, Panel, ProgressBar, RadioGroup, RgbaF32, SizeSpec, Sizing, Slider,
+    Spinner, StatefulLook, Switch, Text, TextEdit, TextStyleOverrides, TextWrap, Tooltip, WidgetId,
+    WidgetLook, WidgetsTheme, fmt,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::Col;
-use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, note, readout, row};
+use crate::style::{self, INK_ON_COLOR, RED};
 
-static REGIONS: [&str; 5] = [
+const SOURCE: Source = Source {
+    file: "pages/controls.rs",
+    text: include_str!("controls.rs"),
+};
+
+#[derive(Debug)]
+pub(crate) struct State {
+    airplane: bool,
+    wifi: bool,
+    bluetooth: bool,
+    updates: Updates,
+    volume: f64,
+    name: String,
+    disabled: bool,
+    region: &'static str,
+    fps: i64,
+    metered: bool,
+    /// When the last sync started.
+    sync: Option<Duration>,
+    forgotten: String,
+    kept: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Updates {
+    Automatic,
+    Ask,
+    Never,
+}
+
+#[derive(Clone, Debug)]
+pub enum Edit {
+    Airplane(bool),
+    Wifi(bool),
+    Bluetooth(bool),
+    Updates(Updates),
+    Volume(f64),
+    Name(String),
+    Disabled(bool),
+    Region(&'static str),
+    Fps(i64),
+    Metered(bool),
+    Sync,
+    Forgotten(String),
+    Kept(String),
+}
+
+const REGIONS: [&str; 5] = [
     "Europe",
     "North America",
     "South America",
@@ -29,443 +68,226 @@ static REGIONS: [&str; 5] = [
     "Oceania",
 ];
 
-/// How long the pretended sync takes.
-const SYNC: Duration = Duration::from_millis(1500);
-
-/// The form's radio group: when updates download.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Updates {
-    Automatic,
-    Ask,
-    Never,
-}
-
-/// The form's field, its checkbox and its first button, on screen at the first scroll, which a
-/// bench's input aims at.
-pub(crate) fn device_name_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::device_name")
-}
-
-pub(crate) fn metered_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::metered")
-}
-
-pub(crate) fn apply_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::apply")
-}
-
-/// What a person does at the form, past its fields.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ControlsAction {
-    /// Start the pretended sync.
-    Sync,
-    /// Put the form as the page opened with it.
-    Reset,
-}
-
-impl ControlsAction {
-    pub(crate) fn apply(self, app: &mut AppState) {
-        let state = &mut app.pages.controls;
-        match self {
-            Self::Sync => state.syncing = Some(app.now),
-            Self::Reset => *state = State::default(),
-        }
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct State {
-    device_name: String,
-    airplane: bool,
-    wifi: bool,
-    bluetooth: bool,
-    metered: bool,
-    region: &'static str,
-    updates: Updates,
-    volume: f64,
-    fps: i64,
-    /// When the last sync started.
-    syncing: Option<Duration>,
-    progress: f32,
-    /// Each disclosure demo holds one, so the state a collapsed body keeps or loses is visible.
-    skipped_note: String,
-    kept_note: String,
-}
-
 impl Default for State {
     fn default() -> Self {
         Self {
-            device_name: String::new(),
             airplane: false,
             wifi: true,
             bluetooth: false,
-            metered: false,
-            region: REGIONS[0],
             updates: Updates::Automatic,
             volume: 0.6,
+            name: String::new(),
+            disabled: false,
+            region: REGIONS[0],
             fps: 120,
-            syncing: None,
-            progress: 0.4,
-            skipped_note: String::from("type here"),
-            kept_note: String::from("type here"),
+            metered: false,
+            sync: None,
+            forgotten: String::from("type here"),
+            kept: String::from("type here"),
         }
     }
 }
 
 impl State {
-    /// How far the sync under way is at `now`, by the clock and not by an animation, which reduced
-    /// motion snaps to its end.
+    pub(crate) fn update(&mut self, edit: Edit, now: Duration) {
+        match edit {
+            Edit::Airplane(on) => self.airplane = on,
+            Edit::Wifi(on) => self.wifi = on,
+            Edit::Bluetooth(on) => self.bluetooth = on,
+            Edit::Updates(updates) => self.updates = updates,
+            Edit::Volume(volume) => self.volume = volume,
+            Edit::Name(name) => self.name = name,
+            Edit::Disabled(on) => self.disabled = on,
+            Edit::Region(region) => self.region = region,
+            Edit::Fps(fps) => self.fps = fps,
+            Edit::Metered(on) => self.metered = on,
+            Edit::Sync => self.sync = Some(now),
+            Edit::Forgotten(text) => self.forgotten = text,
+            Edit::Kept(text) => self.kept = text,
+        }
+    }
+
+    /// How much of the sync is done at `now`, while one runs. It goes by the clock and not by an
+    /// animation, which a person can ask the system to cut short.
     fn synced(&self, now: Duration) -> Option<f32> {
-        let passed = now.saturating_sub(self.syncing?);
-        (passed < SYNC).then(|| passed.div_duration_f32(SYNC))
+        const TAKES: Duration = Duration::from_millis(1500);
+        let passed = now.saturating_sub(self.sync?);
+        (passed < TAKES).then(|| passed.div_duration_f32(TAKES))
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let themes = Themes {
-        accent: app.appearance.accent_button(ui.color_scheme()),
-        outlined: outlined_style(k, &ui.theme_part::<WidgetsTheme>().button),
-        danger: danger_style(k, &ui.theme_part::<WidgetsTheme>().button),
-    };
-
-    let s = &app.pages.controls;
-    scaffold::cols(ui, |ui, col| match col {
-        Col::Left => Section::new("Settings form")
-            .apis(&[api!(Panel::<Stack>::disabled)])
-            .show(ui, k, |ui| form(ui, k, s, &themes)),
-        Col::Right => side(ui, k, s, &themes),
-    });
-    Section::new("Disclosure")
-        .apis(&[api!(Expander::start_open), api!(Expander::keep_body)])
-        .show(ui, k, |ui| disclosure(ui, k, s));
+/// Two options of the form and its field, which the benches point at.
+pub(crate) fn ask_id() -> WidgetId {
+    WidgetId::from_hash("showcase::controls::ask")
 }
 
-/// The three things an [`Expander`] decides: whether it starts open, whether its reveal animates,
-/// and whether its body keeps recording while closed. A closed body that is not recorded loses
-/// its widgets' state, as palantir sweeps unrecorded state.
-fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
-    let animated = animated_expander(&ui.theme_part::<WidgetsTheme>().expander);
-    scaffold::cols(ui, |ui, col| match col {
-        Col::Left => {
-            Expander::new("Open by default")
-                .start_open(true)
-                .show(ui, |ui| {
-                    scaffold::note(
-                        ui,
-                        k,
-                        "A plain section. The reveal snaps, as the stock expander theme \
-                         sets no animation.",
-                    );
-                });
-            Expander::new("Animated reveal")
-                .style(&animated)
-                .show(ui, |ui| {
-                    scaffold::note(
-                        ui,
-                        k,
-                        "The same widget with an animation on its theme. The first open \
-                         snaps — there is no measured height to tween against yet — and every \
-                         one after it animates.",
-                    );
-                });
-        }
-        Col::Right => {
-            Expander::new("Skips its body")
-                .start_open(true)
-                .show(ui, |ui| {
-                    TextEdit::new(&s.skipped_note)
-                        .size(SizeSpec::FILL_W)
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.controls.skipped_note, v)
-                        });
-                });
-            Expander::new("Keeps its body")
-                .start_open(true)
-                .keep_body(true)
-                .show(ui, |ui| {
-                    TextEdit::new(&s.kept_note)
-                        .size(SizeSpec::FILL_W)
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.controls.kept_note, v)
-                        });
-                });
-            scaffold::note(
-                ui,
-                k,
-                "Click into both fields, collapse both, then reopen: the upper field's caret \
-                 and selection are gone with its state row, and the lower one's are not.",
-            );
-        }
-    });
+pub(crate) fn never_id() -> WidgetId {
+    WidgetId::from_hash("showcase::controls::never")
 }
 
-fn animated_expander(base: &ExpanderTheme) -> ExpanderTheme {
-    ExpanderTheme {
-        defaults: SlotDefaults {
-            transition: AnimationSpec::MEDIUM,
-            ..base.defaults
+pub(crate) fn name_id() -> WidgetId {
+    WidgetId::from_hash("showcase::controls::name")
+}
+
+const FORM: Demo = Demo::new("A form", SOURCE, "fn form");
+const BUTTONS: Demo = Demo::new("Buttons", SOURCE, "fn buttons");
+const VALUES: Demo = Demo::new("Lists and numbers", SOURCE, "fn values")
+    .about("Drag the number to change it, or click it and type.");
+const PROGRESS: Demo = Demo::new("Work under way", SOURCE, "fn progress");
+const SECTIONS: Demo = Demo::new("Sections that open", SOURCE, "fn sections");
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    let state = &app.pages.controls;
+    let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
+    FORM.show(ui, app, |ui| form(ui, state));
+    BUTTONS.show_with(
+        ui,
+        app,
+        |ui| buttons(ui, state, &accent),
+        |ui| {
+            Switch::new(state.disabled)
+                .label("Disabled")
+                .show(ui)
+                .on_change(ui, |on| Action::Controls(Edit::Disabled(on)));
         },
-        ..base.clone()
-    }
+    );
+    VALUES.show(ui, app, |ui| values(ui, state));
+    PROGRESS.show(ui, app, |ui| progress(ui, state));
+    SECTIONS.show(ui, app, |ui| sections(ui, state));
 }
 
-#[derive(Debug)]
-struct Themes {
-    accent: ButtonTheme,
-    outlined: ButtonTheme,
-    danger: ButtonTheme,
-}
-
-fn form(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
-    Panel::vstack()
-        .size((360.0, Sizing::HUG))
-        .padding(M.space.lg)
-        .gap(M.space.md)
-        .chrome(k.t.card())
+fn form(ui: &mut Ui, state: &State) {
+    Panel::hstack()
+        .size(SizeSpec::FILL_W)
+        .gap(20.0)
         .show(ui, |ui| {
-            group(ui, k, "DEVICE");
-            TextEdit::new(&s.device_name)
-                .id(device_name_id())
-                .size(SizeSpec::FILL_W)
-                .show(ui)
-                .on_change(ui, |v| {
-                    Action::set(|pages| &mut pages.controls.device_name, v)
-                });
-
-            Separator::horizontal().show(ui);
-            group(ui, k, "NETWORK");
-            Switch::new(s.airplane)
-                .label("Airplane mode")
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.airplane, v));
-            Panel::vstack()
-                .size(SizeSpec::FILL_W)
-                .gap(M.space.md)
-                .disabled(s.airplane)
-                .show(ui, |ui| {
-                    Switch::new(s.wifi)
-                        .label("Wi-Fi")
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|pages| &mut pages.controls.wifi, v));
-                    Switch::new(s.bluetooth)
-                        .label("Bluetooth")
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.controls.bluetooth, v)
-                        });
-                    Checkbox::new(s.metered)
-                        .id(metered_id())
-                        .label("Treat as metered")
-                        .show(ui)
-                        .on_change(ui, |v| Action::set(|pages| &mut pages.controls.metered, v));
-                    scaffold::row(ui, |ui| {
-                        Text::new("Region").style(&k.t.caption()).show(ui);
-                        ComboBox::new(&s.region, REGIONS, |text| *text)
-                            .size((170.0, Sizing::HUG))
+            group(ui, "Network", |ui| {
+                Switch::new(state.airplane)
+                    .label("Airplane mode")
+                    .show(ui)
+                    .on_change(ui, |on| Action::Controls(Edit::Airplane(on)));
+                // What is in a disabled panel is disabled with it.
+                Panel::vstack()
+                    .gap(12.0)
+                    .disabled(state.airplane)
+                    .show(ui, |ui| {
+                        Switch::new(state.wifi)
+                            .label("Wi-Fi")
                             .show(ui)
-                            .on_change(ui, |v| Action::set(|pages| &mut pages.controls.region, v));
+                            .on_change(ui, |on| Action::Controls(Edit::Wifi(on)));
+                        Switch::new(state.bluetooth)
+                            .label("Bluetooth")
+                            .show(ui)
+                            .on_change(ui, |on| Action::Controls(Edit::Bluetooth(on)));
                     });
-                });
-
-            Separator::horizontal().show(ui);
-            group(ui, k, "UPDATES");
-            RadioGroup::new(&s.updates)
-                .axis(Axis::X)
-                .gap(M.space.md)
-                .show(ui, |ui, options| {
-                    for (value, label) in [
-                        (Updates::Automatic, "Automatic"),
-                        (Updates::Ask, "Ask"),
-                        (Updates::Never, "Never"),
-                    ] {
-                        options.option(value).label(label).show(ui);
-                    }
-                })
-                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.updates, v));
-
-            Separator::horizontal().show(ui);
-            group(ui, k, "AUDIO & VIDEO");
-            scaffold::row(ui, |ui| {
-                Slider::new(s.volume, 0.0..=1.0)
-                    .size((Sizing::fill(1.0), Sizing::HUG))
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.controls.volume, v));
-                let volume = fmt!(ui, "{:.0}%", s.volume * 100.0);
-                Text::new(volume)
-                    .style(&k.t.caption())
-                    .min_size((36.0, 0.0))
-                    .show(ui);
             });
-            scaffold::row(ui, |ui| {
-                DragValue::new(s.fps)
-                    .speed(0.25)
-                    .range(24.0..=240.0)
-                    .decimals(0)
-                    .suffix(" fps")
-                    .size((110.0, Sizing::HUG))
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.controls.fps, v));
-                Text::new("drag to scrub, click to type")
-                    .style(&k.t.caption())
-                    .show(ui);
+            group(ui, "Updates", |ui| {
+                RadioGroup::new(&state.updates)
+                    .gap(12.0)
+                    .show(ui, |ui, options| {
+                        options
+                            .option(Updates::Automatic)
+                            .label("Automatic")
+                            .show(ui);
+                        options
+                            .option(Updates::Ask)
+                            .id(ask_id())
+                            .label("Ask")
+                            .show(ui);
+                        options
+                            .option(Updates::Never)
+                            .id(never_id())
+                            .label("Never")
+                            .show(ui);
+                    })
+                    .on_change(ui, |updates| Action::Controls(Edit::Updates(updates)));
             });
-
-            Separator::horizontal().show(ui);
-            Panel::hstack().gap(M.space.sm).show(ui, |ui| {
-                Button::new()
-                    .id(apply_id())
-                    .label("Apply")
-                    .style(&themes.accent)
+            group(ui, "Sound", |ui| {
+                let volume = fmt!(ui, "{:.0}%", 100.0 * state.volume);
+                readout(ui, "Volume", volume);
+                Slider::new(state.volume, 0.0..=1.0)
+                    .size((Sizing::FILL, Sizing::HUG))
                     .show(ui)
-                    .on_click(ui, |_| Action::Controls(ControlsAction::Sync));
-                Button::new()
-                    .style(&themes.outlined)
-                    .label("Reset")
-                    .show(ui)
-                    .on_click(ui, |_| Action::Controls(ControlsAction::Reset));
-                let delete = Button::new()
-                    .style(&themes.danger)
-                    .label("Delete profile")
+                    .on_change(ui, |volume| Action::Controls(Edit::Volume(volume)));
+                Text::new("Name of the room")
+                    .color(style::colors(ui).dim)
                     .show(ui);
-                Tooltip::on(
-                    &delete,
-                    "Deletes the profile. No undo — hence the danger theme.",
-                )
+                TextEdit::new(&state.name)
+                    .id(name_id())
+                    .size(SizeSpec::FILL_W)
+                    .show(ui)
+                    .on_change(ui, |name| Action::Controls(Edit::Name(name)));
+            });
+        });
+}
+
+/// A card of the form.
+fn group(ui: &mut Ui, title: &'static str, body: impl FnOnce(&mut Ui)) {
+    style::card(ui, title, SizeSpec::FILL, 14.0, |ui| {
+        Panel::vstack()
+            .size(SizeSpec::FILL)
+            .padding(20.0)
+            .gap(12.0)
+            .show(ui, |ui| {
+                Text::new(title).weight(FontWeight::SEMI_BOLD).show(ui);
+                body(ui);
+            });
+    });
+}
+
+fn buttons(ui: &mut Ui, state: &State, accent: &ButtonTheme) {
+    let outlined = outlined(ui);
+    let danger = danger(ui);
+    row(ui, |ui| {
+        Button::new()
+            .label("Default")
+            .disabled(state.disabled)
+            .show(ui);
+        for (label, theme) in [("Accent", accent), ("Outlined", &outlined)] {
+            Button::new()
+                .id_salt(label)
+                .label(label)
+                .style(theme)
+                .disabled(state.disabled)
                 .show(ui);
-            });
-
-            // The bar shows only while a sync runs, so the form holds no empty track at rest.
-            let Some(frac) = s.synced(ui.now()) else {
-                return;
-            };
-            ui.request_repaint();
-            ProgressBar::new(frac).show(ui);
-            scaffold::row(ui, |ui| {
-                Spinner::new().size(16.0).show(ui);
-                let percent = fmt!(ui, "syncing {:.0}%", frac * 100.0);
-                Text::new(percent).style(&k.t.caption()).show(ui);
-            });
-        });
+        }
+        let delete = Button::new()
+            .label("Danger")
+            .style(&danger)
+            .disabled(state.disabled)
+            .show(ui);
+        Tooltip::on(&delete, "It would delete something, and says so first").show(ui);
+    });
 }
 
-fn side(ui: &mut Ui, k: Kit, s: &State, themes: &Themes) {
-    Section::new("Button themes")
-        .apis(&[api!(type ButtonTheme), api!(ButtonTheme::accent)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "The default and palantir's accent, then an outlined and a danger ButtonTheme of \
-                 the page's own, each beside its disabled look.",
-            );
-            scaffold::well(ui, k, |ui| {
-                scaffold::row(ui, |ui| {
-                    Button::new().label("default").show(ui);
-                    Button::new().label("disabled").disabled(true).show(ui);
-                });
-                scaffold::row(ui, |ui| {
-                    Button::new().style(&themes.accent).label("accent").show(ui);
-                    Button::new()
-                        .style(&themes.accent)
-                        .label("disabled")
-                        .disabled(true)
-                        .show(ui);
-                });
-                scaffold::row(ui, |ui| {
-                    Button::new()
-                        .style(&themes.outlined)
-                        .label("outlined")
-                        .show(ui);
-                    Button::new()
-                        .style(&themes.outlined)
-                        .label("disabled")
-                        .disabled(true)
-                        .show(ui);
-                });
-                scaffold::row(ui, |ui| {
-                    Button::new().style(&themes.danger).label("danger").show(ui);
-                    Button::new()
-                        .style(&themes.danger)
-                        .label("disabled")
-                        .disabled(true)
-                        .show(ui);
-                });
-            });
-        });
-
-    Section::new("Progress")
-        .apis(&[api!(ProgressBar::new)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A bar for work whose share is known, set here by hand. The Motion page holds the \
-                 spinner, for work whose share is not.",
-            );
-            scaffold::well(ui, k, |ui| {
-                Knob {
-                    label: "done",
-                    range: 0.0..=1.0,
-                    step: 0.01,
-                    unit: "",
-                }
-                .show(ui, k, s.progress)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.controls.progress, v));
-                ProgressBar::new(s.progress).show(ui);
-            });
-        });
-}
-
-fn group(ui: &mut Ui, k: Kit, label: &'static str) {
-    Text::new(label)
-        .id_salt(label)
-        .style(&k.t.caption())
-        .show(ui);
-}
-
-/// Transparent fill, accent border. The border is the stock button's hairline, so every theme of
-/// the page sizes a label alike.
-fn outlined_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
-    let accent = k.t.accent;
-    let border = Border::new(accent, M.stroke.hairline);
-    let chrome =
-        |fill: RgbaF32, border| Chrome::rounded(fill, M.radius.control).with_border(border);
+/// A theme of our own: a clear button with an edge in the accent.
+fn outlined(ui: &mut Ui) -> ButtonTheme {
+    let accent = ui.theme().focus_ring.color;
+    let look = |fill: f32, edge: f32| WidgetLook {
+        chrome: Chrome::rounded(accent.with_alpha(fill), 9.0)
+            .with_border(Border::new(accent.with_alpha(edge), 1.0)),
+        text: TextStyleOverrides::NONE,
+    };
     ButtonTheme {
         unselected: StatefulLook {
-            normal: WidgetLook::new(chrome(RgbaF32::TRANSPARENT, border)),
-            hovered: WidgetLook::new(chrome(accent.with_alpha(0.18), border)),
-            active: WidgetLook::new(chrome(accent.with_alpha(0.35), border)),
-            disabled: WidgetLook {
-                chrome: chrome(
-                    RgbaF32::TRANSPARENT,
-                    Border::new(accent.with_alpha(0.35), M.stroke.hairline),
-                ),
-                text: TextStyleOverrides::NONE.with_color(k.t.ink_faint),
-            },
+            normal: look(0.0, 1.0),
+            hovered: look(0.18, 1.0),
+            active: look(0.35, 1.0),
+            disabled: look(0.0, 0.35),
         },
-        ..base.clone()
+        ..ui.theme_part::<WidgetsTheme>().button.clone()
     }
 }
 
-/// The red swatch under the swatch ink, which it holds 4.5:1 against; hovered and pressed it
-/// moves toward white, which only raises that contrast. A hairline of its own fill borders it, as
-/// palantir's accent button does, so it sizes a label as the stock button does.
-fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
-    let red = k.swatch.red;
-    let ink = scaffold::on_swatch_style().color;
-    let look = |toward_white: f32| {
-        let fill = RgbaF32::new(
-            red.r + (1.0 - red.r) * toward_white,
-            red.g + (1.0 - red.g) * toward_white,
-            red.b + (1.0 - red.b) * toward_white,
-            1.0,
-        );
+/// Another: red, and lighter as it is pressed.
+fn danger(ui: &mut Ui) -> ButtonTheme {
+    let base = ui.theme_part::<WidgetsTheme>().button.clone();
+    let look = |light: f32| {
+        let lighter = |channel: f32| channel + (1.0 - channel) * light;
+        let fill = RgbaF32::new(lighter(RED.r), lighter(RED.g), lighter(RED.b), 1.0);
         WidgetLook {
-            chrome: Chrome::rounded(fill, M.radius.control)
-                .with_border(Border::new(fill, M.stroke.hairline)),
-            text: TextStyleOverrides::NONE.with_color(ink),
+            chrome: Chrome::rounded(fill, 9.0).with_border(Border::new(fill, 1.0)),
+            text: TextStyleOverrides::NONE.with_color(INK_ON_COLOR),
         }
     };
     ButtonTheme {
@@ -475,8 +297,76 @@ fn danger_style(k: Kit, base: &ButtonTheme) -> ButtonTheme {
             active: look(0.24),
             disabled: base.unselected.disabled.clone(),
         },
-        ..base.clone()
+        ..base
     }
+}
+
+fn values(ui: &mut Ui, state: &State) {
+    row(ui, |ui| {
+        ComboBox::new(&state.region, REGIONS, |region| *region)
+            .size((180.0, Sizing::HUG))
+            .show(ui)
+            .on_change(ui, |region| Action::Controls(Edit::Region(region)));
+        DragValue::new(state.fps)
+            .range(24.0..=240.0)
+            .speed(0.25)
+            .suffix(" fps")
+            .size((110.0, Sizing::HUG))
+            .show(ui)
+            .on_change(ui, |fps| Action::Controls(Edit::Fps(fps)));
+        Checkbox::new(state.metered)
+            .label("Treat as metered")
+            .show(ui)
+            .on_change(ui, |on| Action::Controls(Edit::Metered(on)));
+    });
+}
+
+fn progress(ui: &mut Ui, state: &State) {
+    let done = state.synced(ui.now());
+    row(ui, |ui| {
+        Button::new()
+            .label("Sync")
+            .disabled(done.is_some())
+            .show(ui)
+            .on_click(ui, |_| Action::Controls(Edit::Sync));
+        if let Some(done) = done {
+            // The bar follows the clock, so each frame asks for the next.
+            ui.request_repaint();
+            Spinner::new().size(16.0).show(ui);
+            Text::new(fmt!(ui, "{:.0}%", 100.0 * done)).show(ui);
+        }
+    });
+    ProgressBar::new(done.unwrap_or(0.0)).show(ui);
+}
+
+fn sections(ui: &mut Ui, state: &State) {
+    let mut animated = ui.theme_part::<WidgetsTheme>().expander.clone();
+    animated.defaults.transition = AnimationSpec::MEDIUM;
+    Expander::new("Opens with an animation")
+        .style(&animated)
+        .start_open(true)
+        .show(ui, |ui| {
+            Text::new("The theme says how a section opens. The stock one opens it at once.")
+                .size(SizeSpec::FILL_W)
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+        });
+    Expander::new("Forgets its body while closed").show(ui, |ui| {
+        TextEdit::new(&state.forgotten)
+            .show(ui)
+            .on_change(ui, |text| Action::Controls(Edit::Forgotten(text)));
+    });
+    Expander::new("Keeps its body while closed")
+        .keep_body(true)
+        .show(ui, |ui| {
+            TextEdit::new(&state.kept)
+                .show(ui)
+                .on_change(ui, |text| Action::Controls(Edit::Kept(text)));
+        });
+    note(
+        ui,
+        "Select some text in both fields, then close and open them: one still has its selection.",
+    );
 }
 
 #[cfg(test)]
@@ -484,64 +374,38 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::UVec2;
-    use palantir::{
-        AnimationSpec, ColorScheme, ExpanderTheme, Harness, Preference, Reduction, SlotDefaults,
-        Theme,
-    };
+    use palantir::{Harness, Preference, Reduction};
 
-    use crate::pages::controls::animated_expander;
-    use crate::shell::Shell;
+    use crate::app::Showcase;
+    use crate::pages;
 
-    /// Apply runs a sync of 1.5 s, 15 frames of 100 ms, under reduced motion too, and again after.
+    /// A sync takes 1.5 s, 15 frames of 100 ms, under reduced motion too, and again after.
     #[test]
     fn a_sync_takes_its_time_whatever_the_motion() {
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
-            let mut h = Harness::builder(UVec2::new(1000, 1600))
+            let mut h = Harness::builder(UVec2::new(1000, 2400))
                 .mono()
                 .actions()
                 .build();
-            let page = Shell::page_idx("Controls").expect("the tour has the page");
-            let mut shell = Shell::open(page, h.assets());
-            shell.app.settings.preferences.motion = Preference::Fixed(motion);
-            h.frame_app(&mut shell);
-            h.frame_app(&mut shell);
-            let synced = |shell: &Shell| shell.app.pages.controls.synced(shell.app.now);
+            let mut app = Showcase::open(pages::named("Controls"), h.assets());
+            app.window.preferences.motion = Preference::Fixed(motion);
+            h.frame_app(&mut app);
+            h.frame_app(&mut app);
             for _ in 0..2 {
-                h.click("Apply");
-                h.frame_app(&mut shell);
+                h.click("Sync");
+                h.frame_app(&mut app);
                 for _ in 0..14 {
                     h.advance(Duration::from_millis(100));
-                    h.frame_app(&mut shell);
+                    h.frame_app(&mut app);
                 }
-                let frac = synced(&shell).expect("it runs still");
-                assert!((frac - 14.0 / 15.0).abs() < 1e-6, "{motion:?}: {frac}");
+                let done = app.pages.controls.synced(h.window().now());
+                let done = done.expect("it runs still");
+                assert!((done - 14.0 / 15.0).abs() < 1e-6, "{motion:?}: {done}");
                 h.advance(Duration::from_millis(100));
-                h.frame_app(&mut shell);
-                assert_eq!(synced(&shell), None, "{motion:?}");
+                h.frame_app(&mut app);
+                let done = app.pages.controls.synced(h.window().now());
+                assert_eq!(done, None, "{motion:?}");
             }
         }
-    }
-
-    /// The theme the page shows sets every lane but the reveal's transition.
-    #[test]
-    fn the_animated_expander_changes_its_transition_alone() {
-        let dark = Theme::stock(ColorScheme::Dark).widgets.expander;
-        let animated = animated_expander(&dark);
-        assert_eq!(animated.defaults.transition, AnimationSpec::MEDIUM);
-        assert_ne!(dark.defaults.transition, AnimationSpec::MEDIUM);
-        let without = ExpanderTheme {
-            defaults: SlotDefaults {
-                transition: dark.defaults.transition,
-                ..animated.defaults
-            },
-            ..animated
-        };
-        assert_eq!(without, dark);
-
-        let light = Theme::stock(ColorScheme::Light).widgets.expander;
-        assert_ne!(
-            animated_expander(&light).looks,
-            animated_expander(&dark).looks
-        );
     }
 }

@@ -21,6 +21,9 @@ pub(crate) struct ScrollbarsDef {
     /// ancestor jumps.
     pub(crate) reserve: Spacing,
     pub(crate) padding: Spacing,
+    /// What something floating over the scroll covers of it, per side: the content passes under it,
+    /// and the bars stand clear of it.
+    pub(crate) inset: Spacing,
     pub(crate) bar_thickness: f32,
     pub(crate) min_thumb: f32,
 }
@@ -29,9 +32,9 @@ pub(crate) struct ScrollbarsDef {
 /// pointer mapping cannot disagree by a rounding.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) struct BarGeometry {
-    /// The viewport's extent on this axis, which the thumb is the share of.
+    /// The extent of the viewport nothing covers on this axis, which the thumb is the share of.
     pub(crate) view: f32,
-    /// Where the track starts in the overlay: the viewport's leading edge.
+    /// Where the track starts in the overlay: the leading edge of [`Self::view`].
     pub(crate) start: f32,
     /// The track's length: [`Self::view`], less what the other axis's bar covers of it.
     pub(crate) length: f32,
@@ -155,6 +158,18 @@ impl ScrollBounds {
     }
 }
 
+/// The left and the top of `spacing`.
+fn leading(spacing: Spacing) -> Vec2 {
+    let [left, top, _, _] = spacing.to_array();
+    Vec2::new(left, top)
+}
+
+/// The right and the bottom of `spacing`.
+fn trailing(spacing: Spacing) -> Vec2 {
+    let [_, _, right, bottom] = spacing.to_array();
+    Vec2::new(right, bottom)
+}
+
 impl ScrollbarsDef {
     /// The box an offset is solved in, of a scroll arranged at `outer`; `None` where there is none
     /// to hold it, as while the scroll has no size on a panned axis.
@@ -184,13 +199,23 @@ impl ScrollbarsDef {
         )
     }
 
+    /// The part of `viewport` that [`Self::inset`] leaves uncovered.
+    pub(crate) fn clear_of(&self, viewport: Size) -> Size {
+        let covered = self.inset.sums();
+        Size::new(
+            (viewport.w - covered.w).max(0.0),
+            (viewport.h - covered.h).max(0.0),
+        )
+    }
+
     /// Where the viewport starts in the overlay: past the leading gutter and padding.
     pub(crate) fn content_origin(&self) -> Vec2 {
-        let leading = |spacing: Spacing| {
-            let [left, top, _, _] = spacing.to_array();
-            Vec2::new(left, top)
-        };
         leading(self.padding) + leading(self.reserve)
+    }
+
+    /// Where the uncovered part of the viewport starts in it.
+    pub(crate) fn clear_origin(&self) -> Vec2 {
+        leading(self.inset)
     }
 
     /// Whether `axis` has a bar over a `viewport` of content that measured `content` before zoom:
@@ -206,22 +231,24 @@ impl ScrollbarsDef {
     /// ([`Window::scroll_content`](palantir_core::Window::scroll_content)); `None` when the axis does
     /// not pan, the viewport is empty, or the content fits.
     ///
-    /// The track runs along the viewport, short of the strip the other axis's bar takes at the
-    /// overlay's far edge, so two bars never cross. The thumb is the viewport's share of the
-    /// content in it, and slides along its length floored to whole logical pixels.
+    /// The track runs along the uncovered part of the viewport, short of the strip the other axis's
+    /// bar takes at its far edge, so two bars never cross. The thumb is that part's share of the
+    /// content, and slides along its length floored to whole logical pixels.
     pub(crate) fn thumb(&self, axis: Axis, outer: Size, content: Size) -> Option<BarGeometry> {
         let viewport = self.viewport(outer);
         if !self.shows(axis, viewport, content) {
             return None;
         }
-        let view = axis.main(viewport);
-        let content_main = axis.main(content) * self.zoom;
+        let view = axis.main(self.clear_of(viewport));
+        if view <= 0.0 {
+            return None;
+        }
+        // The content holds the inset's room, so what is left is as long as the view it overflows.
+        let max_offset = overflow_past(axis.main(content), self.zoom, axis.main(viewport));
+        let content_main = view + max_offset;
         let covered = if self.shows(axis::other(axis), viewport, content) {
-            let trailing = |spacing: Spacing| {
-                let [_, _, right, bottom] = spacing.to_array();
-                axis.main_v(Vec2::new(right, bottom))
-            };
-            (self.bar_thickness - trailing(self.reserve) - trailing(self.padding)).max(0.0)
+            let kept = axis.main_v(trailing(self.reserve) + trailing(self.padding));
+            (self.bar_thickness - kept).max(0.0)
         } else {
             0.0
         };
@@ -237,11 +264,10 @@ impl ScrollbarsDef {
             .round()
             .clamp(1.0, floored);
         let travel = floored - thumb_size;
-        let max_offset = overflow_past(axis.main(content), self.zoom, view);
         let fraction = domain::share_of(axis.main_v(self.offset), max_offset).clamp(0.0, 1.0);
         Some(BarGeometry {
             view,
-            start: axis.main_v(self.content_origin()),
+            start: axis.main_v(self.content_origin() + self.clear_origin()),
             length,
             thumb_size,
             thumb_offset: (fraction * travel).round(),
@@ -252,8 +278,8 @@ impl ScrollbarsDef {
 }
 
 /// The bars where the content overflows its view, in the order `Bars::axes` records them: a thumb's
-/// extent is a share of the content, unknown while the scroll records. Each stands in the strip at
-/// the far edge that `BarMode::gutter` set aside.
+/// extent is a share of the content, unknown while the scroll records. Each stands at the far edge,
+/// as far in as `BarMode::gutter` set aside and short of what the inset covers.
 impl Layout for ScrollbarsDef {
     type List = ();
     type Kept = ();
@@ -267,7 +293,9 @@ impl Layout for ScrollbarsDef {
             let Some(bar) = self.thumb(axis, size, content) else {
                 continue;
             };
-            let cross = axis.cross(size) - self.bar_thickness;
+            let cross = axis.cross(size)
+                - axis::other(axis).main_v(trailing(self.inset))
+                - self.bar_thickness;
             let along = |start: f32, length: f32| {
                 let min = axis.compose_point(start, cross);
                 let size = axis.compose_point(length, self.bar_thickness);

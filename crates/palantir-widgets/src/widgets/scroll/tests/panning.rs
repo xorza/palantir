@@ -9,14 +9,14 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::support::{
-    SURFACE, build, driven, fixed_block, read_state, scroll_viewport,
+    SURFACE, build, driven, fixed_block, read_state, scroll_content, scroll_viewport,
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::{ScrollTargets, Ui};
 use palantir_core::parts::DisplayFacts;
 use palantir_core::{
-    Configure, Display, InputEvent, Key, PointerButton, Size, SizeSpec, Sizing, SystemScale,
-    TranslateScale, Visibility, WheelDelta, WidgetId,
+    Align, Configure, Display, InputEvent, Key, PointerButton, Size, SizeSpec, Sizing, Spacing,
+    SystemScale, TranslateScale, Visibility, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -1017,6 +1017,87 @@ fn a_reveal_aligns_the_nearest_edge() {
     // which aligns: 10 − 50 = −40.
     assert_eq!(reveal_pan(60.0..130.0, 50.0, 100.0), 0.0);
     assert_eq!(reveal_pan(10.0..60.0, 50.0, 100.0), -40.0);
+}
+
+/// Ten 30 px rows in a 100 px view whose top 20 and bottom 10 something covers: the first row stands
+/// at 20, the content is 300 + 30 long, and the offset runs to 330 − 100 = 230. Row `i` spans
+/// 20 + 30 i and shows clear while it is in `offset + 20 .. offset + 90`. A page is 87.5 % of the 70
+/// clear, 61.25. The bar's track keeps to the same part.
+#[test]
+fn an_inset_keeps_what_is_shown_clear() {
+    let inset = Spacing::new(0.0, 20.0, 0.0, 10.0);
+    let scene = |ui: &mut Ui| buttons_in(ui, Scroll::vertical().inset(inset));
+    let row = |i: usize| WidgetId::from_hash(("row", i));
+    let scroll = WidgetId::from_hash("scroll");
+
+    let mut h = Harness::mono(SURFACE);
+    h.prime(2, scene);
+    let top = h.layout_rect(scroll).unwrap().min.y;
+    assert_eq!(h.layout_rect(row(0)).unwrap().min.y - top, 20.0);
+    assert_eq!(scroll_content(h.ui(), scroll).h, 330.0);
+    let track = h
+        .layout_rect(scroll.with("viewport").with("vtrack"))
+        .unwrap();
+    assert_eq!((track.min.y - top, track.size.h), (20.0, 70.0));
+
+    // Row 2 is 80..110 and ends 20 past 90; row 9 is 290..320, whose end aligns at 320 − 90 = 230;
+    // row 8 is 260..290, in 250..320; row 0 aligns its start, 20 − 20 = 0.
+    for (i, want) in [(2, 20.0), (9, 230.0), (8, 230.0), (0, 0.0)] {
+        h.command(|commands| Scroll::reveal(commands, scroll, row(i)));
+        h.prime(2, scene);
+        assert_eq!(read_state(&h).offset().y, want, "a reveal of row {i}");
+    }
+
+    h.ui_mut().set_focus(row(1));
+    h.prime(2, scene);
+    h.key(Key::Tab);
+    h.prime(2, scene);
+    assert_eq!(h.ui().focused(), Some(row(2)), "premise");
+    assert_eq!(read_state(&h).offset().y, 20.0, "Tab shows the row clear");
+
+    for (key, want) in [
+        (Key::Home, 0.0),
+        (Key::PageDown, 61.25),
+        (Key::End, 230.0),
+        (Key::Home, 0.0),
+    ] {
+        h.key(key);
+        h.prime(2, scene);
+        assert_eq!(read_state(&h).offset().y, want, "{key:?}");
+    }
+}
+
+/// An inset lays its content out as the bare viewport would the part it leaves: a child that fills
+/// takes that part across, and one centered in content that fits stands in its middle.
+#[test]
+fn an_inset_lays_out_in_the_part_it_leaves() {
+    let inset = Spacing::new(30.0, 40.0, 10.0, 20.0);
+    let child = WidgetId::from_hash("child");
+    let scroll = WidgetId::from_hash("scroll");
+    let place = |scroll_of: fn() -> Scroll<'static>, size: SizeSpec| {
+        let mut h = Harness::mono(SURFACE);
+        h.prime(2, |ui: &mut Ui| {
+            let scroll = scroll_of().id(scroll).bar_mode(BarMode::Hidden);
+            scroll.size(200.0).inset(inset).show(ui, |ui| {
+                Block::new().id(child).size(size).show(ui);
+            });
+        });
+        let at = h.layout_rect(child).unwrap();
+        (at.min - h.layout_rect(scroll).unwrap().min, at.size)
+    };
+    // Across, 200 − 30 − 10 = 160.
+    assert_eq!(
+        place(Scroll::vertical, SizeSpec::from((Sizing::FILL, 50.0))),
+        (Vec2::new(30.0, 40.0), Size::new(160.0, 50.0))
+    );
+    // Centered in 160 × 140 from (30, 40): (30 + 50, 40 + 40).
+    assert_eq!(
+        place(
+            || Scroll::both().child_align(Align::CENTER),
+            SizeSpec::from(60.0)
+        ),
+        (Vec2::new(80.0, 80.0), Size::new(60.0, 60.0))
+    );
 }
 
 /// Showing the eighth row, 210..240 of a scroll nested in a 120 px one, pans the inner scroll and

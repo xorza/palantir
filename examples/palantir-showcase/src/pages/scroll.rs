@@ -1,288 +1,226 @@
-//! Scroll viewports in splitter panes. The outer horizontal splitter holds a vertical list; its
-//! right half splits vertically into a horizontal strip and a two-axis grid of buttons that zooms
-//! about the pointer, `Scroll::zoom_config`, its clicks hit-tested through the zoom.
-
-use std::fmt::{self as std_fmt, Display, Formatter};
+//! Scroll and zoom: a list, a wide board that zooms, and halves that resize.
 
 use palantir::glam::Vec2;
 use palantir::{
-    Border, Button, Chrome, Configure, DragValue, Panel, Scroll, SizeSpec, Sizing, SplitHalf,
-    SplitSize, Splitter, Text, UiCommands, VAlign, WidgetId, ZoomConfig, fmt,
+    Block, Button, Chrome, Commands, Configure, Panel, Scroll, SizeSpec, Sizing, SplitHalf,
+    SplitSize, Splitter, Text, VAlign, WidgetId, ZoomConfig, fmt,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::tokens::M;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, knob, note, readout, tray};
+use crate::style::BLUE;
 
-const ITEMS: u32 = 40;
-const SIDE: u32 = 24;
-
-/// What a person asks of the viewports.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ScrollAction {
-    /// Scroll this item of the list into view.
-    Reveal(u32),
-    /// Put the grid back at its corner, unzoomed.
-    ResetView,
-}
-
-impl ScrollAction {
-    pub(crate) fn apply(self, commands: &mut UiCommands) {
-        match self {
-            Self::Reveal(item) => Scroll::reveal(commands, list_id(), item_id(item)),
-            Self::ResetView => {
-                Scroll::set_zoom(commands, grid_id(), 1.0);
-                Scroll::set_offset(commands, grid_id(), Vec2::ZERO);
-            }
-        }
-    }
-}
+const SOURCE: Source = Source {
+    file: "pages/scroll.rs",
+    text: include_str!("scroll.rs"),
+};
 
 #[derive(Debug)]
 pub(crate) struct State {
-    h: SplitSize,
-    v: SplitSize,
+    sought: i32,
     clicked: Option<Cell>,
-    reveal: i64,
+    split: SplitSize,
+}
+
+/// A button of the board.
+#[derive(Clone, Copy, Debug)]
+pub struct Cell {
+    row: u32,
+    col: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    /// The item that [`Self::Reveal`] goes to.
+    Sought(i32),
+    Reveal,
+    Click(Cell),
+    /// Put the board back at its corner, at its own size.
+    ResetBoard,
+    Split(SplitSize),
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
-            h: SplitSize::Ratio(0.45),
-            v: SplitSize::HALF,
+            sought: 20,
             clicked: None,
-            reveal: 20,
+            split: SplitSize::Ratio(0.4),
         }
     }
 }
+
+impl State {
+    pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
+        match edit {
+            Edit::Sought(item) => self.sought = item,
+            Edit::Reveal => Scroll::reveal(commands, list_id(), item_id(self.sought)),
+            Edit::Click(cell) => self.clicked = Some(cell),
+            Edit::ResetBoard => {
+                Scroll::set_zoom(commands, board_id(), 1.0);
+                Scroll::set_offset(commands, board_id(), Vec2::ZERO);
+            }
+            Edit::Split(split) => self.split = split,
+        }
+    }
+}
+
+const ITEMS: i32 = 40;
 
 fn list_id() -> WidgetId {
     WidgetId::from_hash("showcase::scroll::list")
 }
 
-fn item_id(n: u32) -> WidgetId {
-    list_id().with(n)
+fn item_id(item: i32) -> WidgetId {
+    list_id().with(item)
 }
 
-fn grid_id() -> WidgetId {
-    WidgetId::from_hash("showcase::scroll::grid")
+fn board_id() -> WidgetId {
+    WidgetId::from_hash("showcase::scroll::board")
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Cell {
-    row: u32,
-    col: u32,
-}
+const LIST: Demo = Demo::new("A list", SOURCE, "fn list")
+    .about("The button scrolls no more than it takes to bring the item into sight.");
+const BOARD: Demo = Demo::new("Both ways, and closer", SOURCE, "fn board")
+    .about("Pinch, or hold Ctrl or Cmd and turn the wheel: the board grows about the pointer. A click still lands on the button you see.")
+    .whole(320.0);
+const HALVES: Demo = Demo::new("Two halves", SOURCE, "fn halves")
+    .about("Drag the line between them. At its left the items scroll sideways.")
+    .whole(180.0);
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    split_panes(ui, k, &app.pages.scroll);
-}
-
-fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
-    scaffold::row(ui, |ui| {
-        DragValue::new(s.reveal)
-            .range(0.0..=f64::from(ITEMS - 1))
-            .size((64.0, Sizing::HUG))
-            .show(ui)
-            .on_change(ui, |v| Action::set(|pages| &mut pages.scroll.reveal, v));
-        let n = u32::try_from(s.reveal).expect("the field's range holds an index");
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    let state = &app.pages.scroll;
+    LIST.show_with(ui, app, list, |ui| {
+        let last = f64::from(ITEMS - 1);
+        knob(ui, "Item", state.sought, 0.0..=last, "", |v| {
+            Action::Scroll(Edit::Sought(v))
+        });
         Button::new()
-            .label("Reveal")
+            .label("Bring it into sight")
             .show(ui)
-            .on_click(ui, move |_| Action::Scroll(ScrollAction::Reveal(n)));
+            .on_click(ui, |_| Action::Scroll(Edit::Reveal));
     });
-    Splitter::row(s.h)
-        .min_pane(120.0)
-        .show(ui, |ui, half| match half {
-            SplitHalf::First => pane(ui, k, "vertical", |ui| {
-                Scroll::vertical()
-                    .id(list_id())
-                    .size(SizeSpec::FILL)
-                    .gap(M.space.xs)
-                    .show(ui, |ui| {
-                        for i in 0..ITEMS {
-                            Item {
-                                id: item_id(i),
-                                number: i,
-                                size: (Sizing::FILL, Sizing::fixed(28.0)),
-                            }
-                            .show(ui, k);
-                        }
-                    });
-            }),
-            SplitHalf::Second => {
-                Splitter::col(s.v)
-                    .min_pane(100.0)
-                    .show(ui, |ui, half| match half {
-                        SplitHalf::First => pane(ui, k, "horizontal", |ui| {
-                            Scroll::horizontal()
-                                .size(SizeSpec::FILL)
-                                .gap(M.space.xs)
-                                .show(ui, |ui| {
-                                    for i in 0..ITEMS {
-                                        Item {
-                                            id: WidgetId::from_hash(("showcase::scroll::strip", i)),
-                                            number: i,
-                                            size: (Sizing::fixed(60.0), Sizing::FILL),
-                                        }
-                                        .show(ui, k);
-                                    }
-                                });
-                        }),
-                        SplitHalf::Second => pane(ui, k, "two-axis, zoomable", |ui| {
-                            Scroll::both()
-                                .id(grid_id())
-                                .zoom_config(ZoomConfig::default())
-                                .size(SizeSpec::FILL)
-                                .show(ui, grid);
-                        }),
-                    })
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.scroll.v, v));
-            }
-        })
-        .on_change(ui, |h| Action::set(|pages| &mut pages.scroll.h, h));
-
-    let readouts = Panel::wrap_hstack()
-        .id_salt("readouts")
-        .size(SizeSpec::FILL_W)
-        .gap(M.space.xl)
-        .line_gap(M.space.xs)
-        .child_align(VAlign::Center);
-    readouts.show(ui, |ui| {
-        let sizes = fmt!(ui, "row {}  column {}", Shown(s.h), Shown(s.v));
-        scaffold::readout(ui, k, "split sizes", sizes);
-        let click = match s.clicked {
-            Some(Cell { row, col }) => fmt!(ui, "row {row}, column {col}"),
-            None => ui.intern("— click a button to check hit-testing through the zoom"),
+    BOARD.show_with(ui, app, board, |ui| {
+        let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, board_id()));
+        readout(ui, "Zoom", zoom);
+        let clicked = match state.clicked {
+            Some(Cell { row, col }) => fmt!(ui, "{row}, {col}"),
+            None => ui.intern("none yet"),
         };
-        scaffold::readout(ui, k, "last click", click);
-        let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, grid_id()));
-        scaffold::readout(ui, k, "zoom", zoom);
+        readout(ui, "Last click", clicked);
         Button::new()
-            .label("Reset view")
+            .label("Back to the corner")
             .show(ui)
-            .on_click(ui, |_| Action::Scroll(ScrollAction::ResetView));
+            .on_click(ui, |_| Action::Scroll(Edit::ResetBoard));
     });
+    HALVES.show(ui, app, |ui| halves(ui, state));
 }
 
-#[track_caller]
-fn pane(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
-    Panel::vstack()
-        .auto_id()
-        .size(SizeSpec::FILL)
-        .padding(M.space.sm)
-        .gap(M.space.xs)
-        .chrome(k.t.card())
+fn list(ui: &mut Ui) {
+    Scroll::vertical()
+        .id(list_id())
+        .size((Sizing::FILL, 240.0))
+        .gap(4.0)
         .show(ui, |ui| {
-            Text::new(label).style(&k.t.caption()).show(ui);
-            body(ui);
+            for item in 0..ITEMS {
+                Panel::hstack()
+                    .id(item_id(item))
+                    .size((Sizing::FILL, 28.0))
+                    .padding((12.0, 4.0))
+                    .child_align(VAlign::Center)
+                    .chrome(tray(ui))
+                    .show(ui, |ui| {
+                        Text::new(fmt!(ui, "Item {item}")).show(ui);
+                    });
+            }
         });
 }
 
-/// One numbered item of the list or the strip; the hairline keeps it apart from a light ground.
-#[derive(Debug)]
-struct Item {
-    id: WidgetId,
-    number: u32,
-    size: (Sizing, Sizing),
-}
-
-impl Item {
-    fn show(self, ui: &mut Ui, k: Kit) {
-        let number = self.number;
-        Panel::hstack()
-            .id(self.id)
-            .size(self.size)
-            .padding((M.space.md, M.space.xs))
-            .chrome(
-                Chrome::rounded(k.t.raised, M.radius.control)
-                    .with_border(Border::new(k.t.hairline, M.stroke.hairline)),
-            )
-            .show(ui, |ui| {
-                Text::new(fmt!(ui, "{number:02}"))
-                    .style(&k.t.body())
-                    .show(ui);
-            });
-    }
-}
-
-/// A grid of stock buttons, wider and taller than the pane, so it pans on both axes.
-fn grid(ui: &mut Ui) {
-    Panel::vstack().gap(M.space.xs).show(ui, |ui| {
-        for row in 0..SIDE {
-            Panel::hstack().id_salt(row).gap(M.space.xs).show(ui, |ui| {
-                for col in 0..SIDE {
-                    // Formatted into the record arena, not a `String`, as this runs for every
-                    // button every frame.
-                    let label = fmt!(ui, "{row},{col}");
-                    let cell = Cell { row, col };
-                    Button::new()
-                        .id_salt(col)
-                        .label(label)
-                        .size((56.0, 32.0))
-                        .show(ui)
-                        .on_click(ui, move |_| {
-                            Action::set(|pages| &mut pages.scroll.clicked, Some(cell))
-                        });
+fn board(ui: &mut Ui) {
+    Scroll::both()
+        .id(board_id())
+        .zoom_config(ZoomConfig::default())
+        .size(SizeSpec::FILL)
+        .show(ui, |ui| {
+            Panel::vstack().gap(6.0).padding(16.0).show(ui, |ui| {
+                for row in 0..24 {
+                    Panel::hstack().id_salt(row).gap(6.0).show(ui, |ui| {
+                        for col in 0..24 {
+                            let label = fmt!(ui, "{row}, {col}");
+                            Button::new()
+                                .id_salt(col)
+                                .label(label)
+                                .size((72.0, 34.0))
+                                .show(ui)
+                                .on_click(ui, move |_| {
+                                    Action::Scroll(Edit::Click(Cell { row, col }))
+                                });
+                        }
+                    });
                 }
             });
-        }
-    });
+        });
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Shown(SplitSize);
-
-impl Display for Shown {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std_fmt::Result {
-        match self.0 {
-            SplitSize::Ratio(ratio) => write!(f, "{ratio:.2}"),
-            SplitSize::Fixed { px, .. } => write!(f, "{px:.0} px"),
-        }
-    }
+fn halves(ui: &mut Ui, state: &State) {
+    Splitter::row(state.split)
+        .min_pane(120.0)
+        .show(ui, |ui, half| match half {
+            SplitHalf::First => {
+                Scroll::horizontal()
+                    .size(SizeSpec::FILL)
+                    .gap(8.0)
+                    .padding(16.0)
+                    .show(ui, |ui| {
+                        for item in 0..12 {
+                            Block::new()
+                                .id_salt(item)
+                                .size((90.0, Sizing::FILL))
+                                .chrome(Chrome::rounded(BLUE, 8.0))
+                                .show(ui);
+                        }
+                    });
+            }
+            SplitHalf::Second => {
+                Panel::vstack()
+                    .size(SizeSpec::FILL)
+                    .padding(16.0)
+                    .show(ui, |ui| {
+                        note(ui, "The app keeps the split, so it can save it and set it.");
+                    });
+            }
+        })
+        .on_change(ui, |split| Action::Scroll(Edit::Split(split)));
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::action::Action;
     use palantir::glam::UVec2;
-    use palantir::{Harness, Metrics, Scroll};
+    use palantir::{Harness, Scroll};
 
+    use crate::app::{Action, Showcase};
+    use crate::pages;
     use crate::pages::scroll::list_id;
-    use crate::shell::Shell;
 
-    /// Reveal pans the list the least that shows item 20, the field's start: its end, at
-    /// 20 × (28 + 4) + 28 = 668 px down the content, meets the viewport's bottom. Item 0, above
-    /// the view after that, comes back to the top.
+    /// The button moves the list the least that shows item 20: its end, at 20 × (28 + 4) + 28 = 668
+    /// px down, meets the end of the 240 px in view. Item 0, above them after that, comes back to the
+    /// top.
     #[test]
-    fn reveal_brings_the_item_into_view() {
-        assert_eq!(Metrics::DEFAULT.space.xs, 4.0);
-        let mut h = Harness::builder(UVec2::new(1000, 680))
+    fn the_button_scrolls_no_more_than_it_takes() {
+        let mut h = Harness::builder(UVec2::new(1000, 800))
             .mono()
             .actions()
             .build();
-        let page = Shell::page_idx("Scroll & zoom").unwrap();
-        let mut shell = Shell::open(page, h.assets());
-        h.frame_app(&mut shell);
-        let offset = |h: &mut Harness<Action>| Scroll::offset(h.window(), list_id()).y;
-        assert_eq!(offset(&mut h), 0.0);
-        let view = h
-            .shown()
-            .response_for(list_id())
-            .layout_rect
-            .unwrap()
-            .size
-            .h;
-        h.click("Reveal");
-        h.frame_app(&mut shell);
-        assert_eq!(offset(&mut h), 668.0 - view);
-
-        shell.app.pages.scroll.reveal = 0;
-        h.click("Reveal");
-        h.frame_app(&mut shell);
-        assert_eq!(offset(&mut h), 0.0);
+        let mut app = Showcase::open(pages::named("Scroll & zoom"), h.assets());
+        h.frame_app(&mut app);
+        let mut offset_after = |h: &mut Harness<Action>, item: i32| {
+            app.pages.scroll.sought = item;
+            h.frame_app(&mut app);
+            h.click("Bring it into sight");
+            h.frame_app(&mut app);
+            Scroll::offset(h.window(), list_id()).y
+        };
+        assert_eq!(offset_after(&mut h, 20), 668.0 - 240.0);
+        assert_eq!(offset_after(&mut h, 0), 0.0);
     }
 }

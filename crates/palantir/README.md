@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/xorza/palantir/master/assets/logo/palantir-badge.svg" width="256" alt="Palantir logo" />
+  <img src="https://raw.githubusercontent.com/xorza/palantir/master/assets/logo/palantir-logo.png" width="600" alt="Palantir logo" />
 </p>
 
 <p align="center">
@@ -67,8 +67,8 @@ declaration, good-looking and fast. I made it.
 <img width="712" height="734" alt="Screenshot 2026-11-15 at 20 37 27" src="https://github.com/user-attachments/assets/54245ac8-7178-4942-856a-20111a8e3c5b" />
 
 A short screen recording of the
-[showcase](https://github.com/xorza/palantir/tree/master/examples/palantir-showcase), a page of variants
-for each feature:
+[showcase](https://github.com/xorza/palantir/tree/master/examples/palantir-showcase), a page for each
+feature, live over its code:
 
 https://github.com/user-attachments/assets/6ae8305c-dba6-4998-8fb1-9522f9331e02
 
@@ -153,8 +153,8 @@ The same app is a package of its own,
 `cargo run -p counter`.
 
 For every widget and shape, run the
-[showcase](https://github.com/xorza/palantir/tree/master/examples/palantir-showcase), a page of
-variants for each feature:
+[showcase](https://github.com/xorza/palantir/tree/master/examples/palantir-showcase), a page for each
+feature, live over the code that draws it:
 
 ```sh
 cargo run --profile release-dev -p palantir-showcase
@@ -171,13 +171,13 @@ cargo run --profile release-dev -p first-light
 **Your own widgets.** The crate root is what an application types;
 `palantir::widget` is what a widget is built from. The showcase's
 **custom widget** page,
-[`examples/palantir-showcase/src/pages/custom_widget.rs`](https://github.com/xorza/palantir/blob/master/examples/palantir-showcase/src/pages/custom_widget.rs),
+[`examples/palantir-showcase/src/pages/custom_widget`](https://github.com/xorza/palantir/tree/master/examples/palantir-showcase/src/pages/custom_widget),
 builds a stepper entirely against the published API, and two panels that lay their
 children out by a `Layout`, the trait that the stock stacks measure and place by.
 
 ## Performance
 
-The `frame` bench drives the showcase's first page on a 2560×1440 surface at
+The `frame` bench drives the showcase's Controls page on a 2560×1440 surface at
 2× scale. Each scenario runs two ways: the deviceless **CPU pipeline** (record →
 measure → arrange → cascade → damage → encode + compose), and the full
 public path through `OffscreenHost`, the **CPU + GPU frame**, with the GPU
@@ -186,23 +186,23 @@ drained before the next iteration.
 |                     | Apple M5<br>Metal | Raspberry Pi 5<br>V3D, Vulkan | Steam Deck<br>RADV, Vulkan | Intel i9-13980HX<br>RTX 4090 Laptop, Vulkan |
 | ------------------- | ----------------: | ----------------------------: | -------------------------: | ------------------------------------------: |
 | **CPU pipeline**    |                   |                               |                            |                                             |
-| `cached`            |           21.6 µs |                       85.0 µs |                    51.7 µs |                                     22.5 µs |
-| `hovering`          |           25.5 µs |                        106 µs |                    64.8 µs |                                     27.1 µs |
-| `partial`           |           33.4 µs |                        142 µs |                    87.4 µs |                                     34.0 µs |
-| `alternating`       |           38.9 µs |                        160 µs |                     138 µs |                                     38.7 µs |
-| `scrolling`         |           43.8 µs |                        170 µs |                    99.0 µs |                                     42.6 µs |
-| `resizing`          |           54.7 µs |                        212 µs |                     127 µs |                                     52.5 µs |
-| `typing`            |           44.1 µs |                        251 µs |                     154 µs |                                     63.8 µs |
-| `theming`           |           80.6 µs |                        362 µs |                     224 µs |                                     99.2 µs |
+| `cached`            |           19.2 µs |                       85.0 µs |                    51.7 µs |                                     22.5 µs |
+| `hovering`          |           22.5 µs |                        106 µs |                    64.8 µs |                                     27.1 µs |
+| `partial`           |           28.2 µs |                        142 µs |                    87.4 µs |                                     34.0 µs |
+| `alternating`       |           29.7 µs |                        160 µs |                     138 µs |                                     38.7 µs |
+| `scrolling`         |           30.6 µs |                        170 µs |                    99.0 µs |                                     42.6 µs |
+| `resizing`          |           43.5 µs |                        212 µs |                     127 µs |                                     52.5 µs |
+| `typing`            |           35.3 µs |                        251 µs |                     154 µs |                                     63.8 µs |
+| `theming`           |           66.7 µs |                        362 µs |                     224 µs |                                     99.2 µs |
 | **CPU + GPU frame** |                   |                               |                            |                                             |
-| `cached`            |           21.7 µs |                       86.9 µs |                    66.9 µs |                                     22.7 µs |
-| `hovering`          |            265 µs |                       2.42 ms |                     661 µs |                                      140 µs |
-| `partial`           |            277 µs |                       2.70 ms |                     753 µs |                                      152 µs |
-| `alternating`       |            322 µs |                       5.41 ms |                    1.04 ms |                                      156 µs |
-| `scrolling`         |            284 µs |                       4.20 ms |                     797 µs |                                      171 µs |
-| `resizing`          |            286 µs |                       4.29 ms |                     930 µs |                                      185 µs |
-| `typing`            |            286 µs |                       2.60 ms |                     894 µs |                                      197 µs |
-| `theming`           |            362 µs |                       5.13 ms |                    1.57 ms |                                      373 µs |
+| `cached`            |           19.3 µs |                       86.9 µs |                    66.9 µs |                                     22.7 µs |
+| `hovering`          |            278 µs |                       2.42 ms |                     661 µs |                                      140 µs |
+| `partial`           |            278 µs |                       2.70 ms |                     753 µs |                                      152 µs |
+| `alternating`       |           1.66 ms |                       5.41 ms |                    1.04 ms |                                      156 µs |
+| `scrolling`         |           1.59 ms |                       4.20 ms |                     797 µs |                                      171 µs |
+| `resizing`          |           1.77 ms |                       4.29 ms |                     930 µs |                                      185 µs |
+| `typing`            |            281 µs |                       2.60 ms |                     894 µs |                                      197 µs |
+| `theming`           |           1.89 ms |                       5.13 ms |                    1.57 ms |                                      373 µs |
 
 - **Scenarios.** `cached` changes nothing, so layout hits its cache and
   damage skips the paint. `hovering` moves the pointer between two widgets,
@@ -213,18 +213,18 @@ drained before the next iteration.
   deletes it. `theming` blends two themes at a new phase every frame, so text
   reshapes and rasterizes anew.
 - **Run.** The Apple M5 column is the lower median of two full runs,
-  unpinned, measured on 2026-12-28. The others are the median of one full
-  run, pinned to one core, on older builds: the Raspberry Pi 5 on
-  2026-11-11, the Steam Deck and Intel before that. So the columns do not
-  compare machines exactly. From the build of 2026-11-11 to this one, the
-  CPU pipeline on the Apple M5 went from 57.6 to 44.1 µs for `typing`, and
-  the other scenarios take 6 to 10% longer, as the page has more nodes: each
-  segmented row now slides a pill under its options.
+  unpinned, measured on 2026-12-31 over the page below. The others ran an
+  earlier look of it, flat and opaque, and older builds: the median of one
+  full run, pinned to one core, the Raspberry Pi 5 on 2026-11-11, the Steam
+  Deck and Intel before that. So read them down, not across.
+- **The look has a price.** A frame that repaints the whole window takes
+  1.7 ms of GPU work and wait here, against 0.32 ms on the flat page: the
+  three lights behind everything cost 0.55 ms, and the frosted bar 0.17 ms.
 - **Build.** An aarch64 build sets no flag; an x86 build sets
   `-C target-cpu=x86-64-v3` (see
   [Recommended build flag](#recommended-build-flag)).
 
-The bench screen, the showcase's first page:
+The bench screen, the showcase's Controls page:
 
 ![Frame bench screen](https://raw.githubusercontent.com/xorza/palantir/master/docs/media/frame_bench.png)
 

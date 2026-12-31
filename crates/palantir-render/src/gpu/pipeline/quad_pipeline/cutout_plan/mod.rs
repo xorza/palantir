@@ -14,7 +14,9 @@
 //! A partial repaint must pick the same forms as a full one (a table and the shaded cutout differ
 //! by an 8-bit level), but the encoder culls draws outside the damage. So the plan keeps a census
 //! of the last frame's shadows; if a key's decision moves under a shadow not redrawn whole,
-//! [`Census::Stale`] makes the frame repaint in full.
+//! [`Census::Stale`] makes the frame repaint in full. The census holds what a shadow's clip lets
+//! show, as the encoder culls by that: a card's shadow that reaches past its clip is not redrawn by a
+//! repaint out there.
 //!
 //! A shadow whose shown corners all read tables draws through the cheaper `fs_shadow_tables`
 //! ([`ShadowEntry`]), else `fs_shadow`.
@@ -159,9 +161,16 @@ impl CutoutKey {
 
 #[derive(Clone, Copy, Debug)]
 struct CensusShadow {
-    /// The whole pixels the shadow shades, on the surface.
+    /// The whole pixels the shadow shades, on the surface and in its clip.
     shaded: Rect,
     uses: [KeyUse; 4],
+}
+
+/// A shadow of the frame, and where on the surface its clip lets it draw.
+#[derive(Clone, Copy, Debug)]
+struct DrawnShadow {
+    instance: ShadowInstance,
+    visible: Rect,
 }
 
 /// How shadow corners get their cutout; the shaded reference exists only in builds that test it.
@@ -281,21 +290,21 @@ impl CutoutPlan {
         };
         let covered = |shaded: Rect| match partial {
             None => true,
-            Some(rects) => shaded.intersect(viewport).is_none_or(|shown| {
-                let touched = URect::covering(shown);
+            Some(rects) => {
+                let touched = URect::covering(shaded);
                 rects
                     .iter()
                     .filter_map(|rect| rect.intersect(touched))
                     .map(URect::area)
                     .sum::<u64>()
                     == touched.area()
-            }),
+            }
         };
         self.next.clear();
         self.next
             .extend(self.census.iter().filter(|shadow| !reached(shadow.shaded)));
-        for shadow in shadows(quads).flatten() {
-            if let Some(shadow) = Self::census_shadow(&shadow, viewport)
+        for shadow in shadows(quads, viewport).flatten() {
+            if let Some(shadow) = Self::census_shadow(&shadow)
                 && reached(shadow.shaded)
             {
                 self.next.push(shadow);
@@ -333,17 +342,17 @@ impl CutoutPlan {
         self.spans.resize(self.keys.len(), TexelSpan::EMPTY);
         self.corners.reserve(quads.len());
         self.entries.reserve(quads.len());
-        for shadow in shadows(quads) {
-            let Some((shadow, corners)) = shadow
-                .and_then(|shadow| Self::cutout_corners(&shadow).map(|corners| (shadow, corners)))
-            else {
+        for shadow in shadows(quads, viewport) {
+            let Some((DrawnShadow { instance, visible }, corners)) = shadow.and_then(|shadow| {
+                Self::cutout_corners(&shadow.instance).map(|corners| (shadow, corners))
+            }) else {
                 self.corners.push(CornerTables::NONE);
                 self.entries.push(ShadowEntry::General);
                 continue;
             };
-            let sigma = shadow.sigma();
-            let shaded = shadow.header.own_shaded_rect();
-            let shown = shadow.header.in_own_frame(viewport);
+            let sigma = instance.sigma();
+            let shaded = instance.header.own_shaded_rect();
+            let shown = instance.header.in_own_frame(visible);
             let mut codes = CornerTables::NONE.0;
             let mut tabled = true;
             for (code, corner) in codes.iter_mut().zip(&corners) {
@@ -353,7 +362,7 @@ impl CutoutPlan {
                         *code = self.codes[at];
                         let side = Self::side(key);
                         for &rect in &self.repaint {
-                            let Some(seen) = shaded.intersect(shadow.header.in_own_frame(rect))
+                            let Some(seen) = shaded.intersect(instance.header.in_own_frame(rect))
                             else {
                                 continue;
                             };
@@ -539,21 +548,20 @@ impl CutoutPlan {
         });
     }
 
-    fn census_shadow(shadow: &ShadowInstance, viewport: Rect) -> Option<CensusShadow> {
-        let corners = Self::cutout_corners(shadow)?;
-        let sigma = shadow.sigma();
-        let own_shaded = shadow.header.own_shaded_rect();
-        let shown = shadow.header.in_own_frame(viewport);
+    fn census_shadow(shadow: &DrawnShadow) -> Option<CensusShadow> {
+        let DrawnShadow { instance, visible } = shadow;
+        let corners = Self::cutout_corners(instance)?;
+        let shaded = instance.header.shaded_rect().intersect(*visible)?;
+        let sigma = instance.sigma();
+        let own_shaded = instance.header.own_shaded_rect();
+        let shown = instance.header.in_own_frame(*visible);
         let uses = corners.map(|corner| KeyUse {
             key: CutoutKey::new(corner.r, sigma),
             area: corner.shown_area(own_shaded, shown),
         });
         uses.iter()
             .any(|used| used.area > 0.0)
-            .then_some(CensusShadow {
-                shaded: shadow.header.shaded_rect(),
-                uses,
-            })
+            .then_some(CensusShadow { shaded, uses })
     }
 
     /// A shadow's corners `(tl, tr, br, bl)` as the shader cuts them, or `None` if blurred below
@@ -594,12 +602,23 @@ impl CutoutPlan {
     }
 }
 
-fn shadows(quads: &QuadDrawRows) -> impl Iterator<Item = Option<ShadowInstance>> + '_ {
-    quads
+/// Each quad that is a shadow, `None` for another. A run's scissor cuts what the clips of its quads
+/// cut and no more.
+fn shadows(quads: &QuadDrawRows, viewport: Rect) -> impl Iterator<Item = Option<DrawnShadow>> + '_ {
+    let rows = quads
         .key()
         .iter()
-        .zip(quads.instance())
-        .map(|(&key, &quad)| (key == QuadKey::Shadow).then(|| ShadowInstance::from(quad)))
+        .zip(quads.scissor())
+        .zip(quads.instance());
+    rows.map(move |((&key, &scissor), &quad)| {
+        (key == QuadKey::Shadow).then(|| DrawnShadow {
+            instance: ShadowInstance::from(quad),
+            visible: scissor.map_or(viewport, |scissor| {
+                let cut = viewport.intersect(Rect::from(scissor));
+                cut.unwrap_or(Rect::ZERO)
+            }),
+        })
+    })
 }
 
 /// The box whose blur a shadow paints, relative to its quad's center, with the radii fitted to it:

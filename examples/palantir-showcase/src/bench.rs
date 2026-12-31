@@ -1,27 +1,28 @@
-//! The tour's first page as the scene palantir's frame-level benches run.
+//! The Controls page as the scene palantir's frame-level benches run.
 
 use std::vec;
 
 use palantir::{App, Assets, Commands, WidgetId, Window};
 use palantir_tests::bench::scene::Scene;
 
-use crate::action::{Action, Ui};
-use crate::pages::controls;
-use crate::shell::{MAIN_WINDOW, Shell};
+use crate::app::{Action, Showcase, Ui};
+use crate::pages::{self, controls};
 
-/// The Controls page, the rail beside it, as a person opens the tour.
+/// The Controls page, between the rail and the bar, as a person sees it.
 #[derive(Debug)]
-pub struct Showcase {
-    shell: Shell,
+pub struct ControlsScene {
+    app: Showcase,
 }
 
-impl Scene for Showcase {
+impl Scene for ControlsScene {
     type Action = Action;
 
+    /// The bar.
+    const BACKDROPS: usize = 1;
+
     fn open(assets: Assets) -> Self {
-        let page = Shell::page_idx("Controls").expect("the tour has a Controls page");
         Self {
-            shell: Shell::open(page, assets),
+            app: Showcase::open(pages::named("Controls"), assets),
         }
     }
 
@@ -31,31 +32,31 @@ impl Scene for Showcase {
         actions: vec::Drain<'_, Action>,
         commands: &mut Commands<Action>,
     ) {
-        self.shell.update(window, actions, commands);
+        self.app.update(window, actions, commands);
     }
 
     fn record(&self, ui: &mut Ui) {
-        self.shell.show(MAIN_WINDOW, ui);
+        self.app.show(ui);
     }
 
     fn hover_targets(&self) -> [WidgetId; 2] {
-        [controls::metered_id(), controls::apply_id()]
+        [controls::ask_id(), controls::never_id()]
     }
 
     fn field(&self) -> WidgetId {
-        controls::device_name_id()
+        controls::name_id()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::action::Action;
+    use crate::app::Action;
     use palantir::Locator;
     use palantir::internals::{BENCH_DPR, BENCH_SURFACE};
     use palantir::{Harness, Key};
     use palantir_tests::bench::scene::Scene;
 
-    use crate::bench::Showcase;
+    use crate::bench::ControlsScene;
 
     /// What the frame cases aim at answers on their surface: a pointer at the middle of a hover
     /// target hovers it, as one under the page's fold would not, a click on each leaves the field
@@ -67,7 +68,7 @@ mod tests {
             .system_scale(BENCH_DPR)
             .actions()
             .build();
-        let scene = Showcase::open(h.assets());
+        let scene = ControlsScene::open(h.assets());
         h.frame(|ui| scene.record(ui));
         for id in scene.hover_targets() {
             let rect = h.shown().response_for(id).rect.expect("the target shows");

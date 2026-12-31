@@ -364,7 +364,7 @@ impl Presenter {
 
     /// Encode and compose the frame `plan` paints, under the ledger's tickets, its gradients in
     /// `rows`.
-    fn encode(
+    pub(super) fn encode(
         &self,
         frontend: &mut Frontend,
         rows: &mut RowTable,

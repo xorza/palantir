@@ -206,6 +206,7 @@ mod tests {
                 axes: PanAxes::Vertical,
                 reserve: Spacing::ZERO,
                 padding: Spacing::ZERO,
+                inset: Spacing::ZERO,
                 content_margin: Spacing::ZERO,
                 bar_thickness: 0.0,
                 min_thumb: 0.0,

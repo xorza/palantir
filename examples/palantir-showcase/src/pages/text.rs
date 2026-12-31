@@ -1,382 +1,247 @@
-//! Text measurement and wrapping. The left column is single-text wrapping in a box the knobs size
-//! (`TextWrap::WrapWithOverflow` and the intrinsic-min overflow rule), a font the app loads and a
-//! run probed under the pointer; the right is composition:
-//! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
-//! live.
+//! Text: faces, wrapping, a font of the app's own, and the caret under the pointer.
 
-use palantir::widget::Recorder;
 use palantir::{
-    Assets, Block, Button, Chrome, Configure, FontFamily, FontLoadError, Grid, Panel, Rect,
-    RgbaF32, Shape, SizeSpec, Sizing, Text, TextRun, TextWrap, Track,
+    Assets, Block, Button, Chrome, Configure, FontFamily, FontWeight, Grid, Panel, Rect, RgbaF32,
+    Shape, SizeSpec, Sizing, Text, TextRun, TextWrap, Track,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::Col;
-use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, choice, knob, tray};
+use crate::style::{self, BLUE, ORANGE};
 
-const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
-    Pack my box with five dozen liquor jugs. \
-    How vexingly quick daft zebras jump!";
+const SOURCE: Source = Source {
+    file: "pages/text.rs",
+    text: include_str!("text.rs"),
+};
 
+const PARAGRAPH: &str = "On a clear night the band of the Milky Way runs from one horizon to the \
+    other. Astrophotographers stack hundreds of frames to lift it out of the dark.";
 /// Under the SIL Open Font License 1.1, beside it.
 const HEBREW_FONT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../crates/palantir-core/assets/fonts/test/NotoSansHebrew-Regular.ttf"
 ));
 
-/// [`Assets::load_font`] for bytes the binary holds.
-type LoadFont = fn(&mut Assets, &'static [u8]) -> Result<FontFamily, FontLoadError>;
-
-pub(crate) fn load_hebrew(assets: &mut Assets) -> FontFamily {
-    assets
-        .load_font(HEBREW_FONT)
-        .expect("the bundled font is one")
-}
-
 #[derive(Debug)]
 pub(crate) struct State {
     width: f32,
-    font_size: f32,
+    size: f32,
+    wrap: TextWrap,
+    hebrew: FontFamily,
 }
 
-impl Default for State {
-    fn default() -> Self {
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    Width(f32),
+    Size(f32),
+    Wrap(TextWrap),
+}
+
+impl State {
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let hebrew = assets.load_font(HEBREW_FONT);
         Self {
-            width: 240.0,
-            font_size: M.text.body,
+            width: 280.0,
+            size: 16.0,
+            wrap: TextWrap::Wrap,
+            hebrew: hebrew.expect("the font in the app is one"),
+        }
+    }
+
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::Width(width) => self.width = width,
+            Edit::Size(size) => self.size = size,
+            Edit::Wrap(wrap) => self.wrap = wrap,
         }
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    let s = &app.pages.text;
-    scaffold::cols(ui, |ui, col| match col {
-        Col::Left => {
-            wrapping(ui, k, s);
-            loaded_font(ui, k, app.hebrew);
-            probe(ui, k);
-        }
-        Col::Right => compositions(ui, k),
-    });
+const FACES: Demo = Demo::new("Sizes and weights", SOURCE, "fn faces");
+const WRAPPED: Demo = Demo::new("Wrapping", SOURCE, "fn wrapped")
+    .about("What a text does when its line runs out of room. Anywhere breaks a word only when it fits in no line.");
+const LABEL: Demo = Demo::new("A label longer than its button", SOURCE, "fn label")
+    .about("A button cuts its label at the end, or says otherwise. One with no width grows with its label.");
+const LOADED: Demo = Demo::new("A font of your own", SOURCE, "fn loaded")
+    .about("The app brings a Hebrew font as bytes. A letter that a font does not have comes from another that has it, so each line here borrows from the other's font.");
+const CARET: Demo = Demo::new("The letter under the pointer", SOURCE, "fn caret")
+    .about("Move over the text: a probe finds the place between two letters that is nearest.");
+const TABLE: Demo = Demo::new("Names and values", SOURCE, "fn table")
+    .about("The names take what they need, and the values wrap in what is left.");
+const CHAT: Demo = Demo::new("Messages", SOURCE, "fn chat");
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const WRAPS: [(TextWrap, &str); 5] = [
+        (TextWrap::Wrap, "Wrap, anywhere"),
+        (TextWrap::WrapWithOverflow, "Wrap, between words"),
+        (TextWrap::Ellipsis, "Dots at the end"),
+        (TextWrap::EllipsisMiddle, "Dots in the middle"),
+        (TextWrap::Truncate, "Cut"),
+    ];
+    let state = &app.pages.text;
+    FACES.show(ui, app, faces);
+    WRAPPED.show_with(
+        ui,
+        app,
+        |ui| wrapped(ui, state),
+        |ui| {
+            choice(ui, "Out of room", state.wrap, &WRAPS, |v| {
+                Action::Text(Edit::Wrap(v))
+            });
+            knob(ui, "Width", state.width, 60.0..=360.0, " px", |v| {
+                Action::Text(Edit::Width(v))
+            });
+            knob(ui, "Size", state.size, 10.0..=28.0, " px", |v| {
+                Action::Text(Edit::Size(v))
+            });
+        },
+    );
+    LABEL.show(ui, app, label);
+    LOADED.show(ui, app, |ui| loaded(ui, state));
+    CARET.show(ui, app, caret);
+    TABLE.show(ui, app, table);
+    CHAT.show(ui, app, chat);
 }
 
-fn wrapping(ui: &mut Ui, k: Kit, s: &State) {
-    Section::new("Single line")
-        .apis(&[api!(type Text)])
-        .show(ui, k, |ui| {
-            scaffold::note(ui, k, "With no width to fit, text hugs its natural width.");
-            Text::new("The quick brown fox jumps over the lazy dog")
-                .style(&k.t.body())
+fn faces(ui: &mut Ui) {
+    Text::new("Bold, at 32")
+        .font_size(32.0)
+        .weight(FontWeight::BOLD)
+        .show(ui);
+    Text::new("Half bold, at 20")
+        .font_size(20.0)
+        .weight(FontWeight::SEMI_BOLD)
+        .show(ui);
+    Text::new("Regular, as the theme has it").show(ui);
+    Text::new("Every letter as wide: 0123456789")
+        .family(FontFamily::MONO)
+        .show(ui);
+    Text::new("In a color").color(ORANGE).show(ui);
+}
+
+fn wrapped(ui: &mut Ui, state: &State) {
+    Panel::vstack()
+        .size((state.width, Sizing::HUG))
+        .padding(12.0)
+        .chrome(tray(ui))
+        .show(ui, |ui| {
+            Text::new(PARAGRAPH)
+                .font_size(state.size)
+                .text_wrap(state.wrap)
+                .size(SizeSpec::FILL_W)
                 .show(ui);
         });
-
-    Section::new("Wrapping")
-        .apis(&[api!(Text::text_wrap)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A paragraph in a box of the width and at the size the knobs set: it wraps \
-                 again between words as either moves.",
-            );
-            Knob {
-                label: "width",
-                range: 60.0..=480.0,
-                step: 10.0,
-                unit: " px",
-            }
-            .show(ui, k, s.width)
-            .on_change(ui, |v| Action::set(|pages| &mut pages.text.width, v));
-            Knob {
-                label: "font size",
-                range: 10.0..=24.0,
-                step: 1.0,
-                unit: " px",
-            }
-            .show(ui, k, s.font_size)
-            .on_change(ui, |v| Action::set(|pages| &mut pages.text.font_size, v));
-            WrapPanel {
-                id: "live",
-                width: s.width,
-                font_size: s.font_size,
-                text: PARAGRAPH,
-            }
-            .show(ui, k);
-        });
-
-    Section::new("Overflow")
-        .apis(&[api!(type TextWrap)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Wrapping breaks only between words: a word wider than its 40 px slot \
-                 spills out whole rather than breaking.",
-            );
-            WrapPanel {
-                id: "overflow-inner",
-                width: 40.0,
-                font_size: M.text.body,
-                text: "supercalifragilistic",
-            }
-            .show(ui, k);
-        });
-
-    Section::new("Label overflow")
-        .apis(&[api!(Button::text_wrap)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A fixed-width button cuts a long label at its box. Single-line wrapping lets the \
-                 label run past the box; a Hug-width button grows to fit.",
-            );
-            scaffold::well(ui, k, |ui| {
-                scaffold::row(ui, |ui| {
-                    Button::new()
-                        .size((140.0, Sizing::HUG))
-                        .label("Screenshot 2026-05-28 at 01.21.25.png")
-                        .show(ui);
-                    Button::new().label("fits its content").show(ui);
-                });
-                scaffold::row(ui, |ui| {
-                    Button::new()
-                        .size((140.0, Sizing::HUG))
-                        .text_wrap(TextWrap::SingleLine)
-                        .label("Screenshot 2026-05-28 at 01.21.25.png")
-                        .show(ui);
-                });
-            });
-        });
 }
 
-#[derive(Debug)]
-struct WrapPanel {
-    id: &'static str,
-    width: f32,
-    font_size: f32,
-    text: &'static str,
+fn label(ui: &mut Ui) {
+    const NAME: &str = "Andromeda 2026-10-28 at 01.21.25.fits";
+    Button::new().label(NAME).show(ui);
+    Button::new()
+        .id_salt("end")
+        .label(NAME)
+        .size((200.0, Sizing::HUG))
+        .show(ui);
+    Button::new()
+        .id_salt("middle")
+        .label(NAME)
+        .text_wrap(TextWrap::EllipsisMiddle)
+        .size((200.0, Sizing::HUG))
+        .show(ui);
 }
 
-impl WrapPanel {
-    fn show(self, ui: &mut Ui, k: Kit) {
-        Panel::vstack()
-            .id_salt(self.id)
-            .size((self.width, Sizing::HUG))
-            .padding(M.space.sm)
-            .chrome(k.t.card())
-            .show(ui, |ui| {
-                Text::new(self.text)
-                    .style(&k.t.body().with_font_size(self.font_size))
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .show(ui);
-            });
-    }
+fn loaded(ui: &mut Ui, state: &State) {
+    Text::new("לילה בהיר, בלי רוח, 57 תמונות")
+        .family(state.hebrew)
+        .font_size(20.0)
+        .show(ui);
+    Text::new("M57, ערפילית הטבעת").font_size(20.0).show(ui);
 }
 
-fn loaded_font(ui: &mut Ui, k: Kit, hebrew: FontFamily) {
-    Section::new("Loaded font")
-        .apis(&[api!(Assets::load_font as LoadFont), api!(type FontFamily)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "The app loads a Hebrew font from bytes. A letter the style's own font lacks \
-                 falls back to one that has it: the first line wears the loaded font and borrows \
-                 its digits, the second wears the stock one and borrows its Hebrew.",
-            );
-            let body = k.t.body().with_font_size(18.0);
-            for (key, text, style) in [
-                (
-                    "loaded",
-                    "לילה בהיר, בלי רוח, 57 תמונות",
-                    body.with_family(hebrew),
-                ),
-                ("fallback", "M57, ערפילית הטבעת", body),
-            ] {
-                Text::new(text).id_salt(key).style(&style).show(ui);
-            }
-        });
-}
-
-fn probe(ui: &mut Ui, k: Kit) {
-    Section::new("Probe")
-        .apis(&[api!(Recorder::probe_text), api!(type TextRun)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Point at the paragraph: a probe shapes the run as the widget does, and gives the \
-                 caret nearest the pointer.",
-            );
-            Panel::zstack().size(SizeSpec::FILL_W).show(ui, |ui| {
-                let style = k.t.body();
-                let shown = Text::new(PARAGRAPH)
-                    .style(&style)
-                    .text_wrap(TextWrap::Wrap)
-                    .size(SizeSpec::FILL_W)
-                    .show(ui);
-                // Read for its watch: a move over a text that senses nothing asks for no frame, and
-                // the caret would stay behind.
-                if ui.pointer_pos().is_none() {
-                    return;
-                }
-                let Some((pos, rect)) = shown.pointer_local.zip(shown.layout_rect) else {
-                    return;
-                };
-                if !Rect::new(0.0, 0.0, rect.size.w, rect.size.h).contains(pos) {
-                    return;
-                }
-                let run = TextRun::new(PARAGRAPH, style.font())
-                    .with_wrap(TextWrap::Wrap)
-                    .with_max_width(rect.size.w);
-                let caret = {
-                    let probe = ui.probe_text(run);
-                    probe.caret(probe.hit(pos))
-                };
-                let line = Rect::new(caret.x - 1.0, caret.y_top, 2.0, caret.line_height);
-                ui.add_shape(Shape::rect().at(line), k.t.accent);
-            });
-        });
-}
-
-fn compositions(ui: &mut Ui, k: Kit) {
-    Section::new("Two Hug columns")
-        .apis(&[api!(Track::HUG)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Under a width limit the paragraph wraps to fit, and the label beside it keeps \
-                 its natural width.",
-            );
-            Grid::new()
-                .cols(&[Track::HUG, Track::HUG])
-                .rows(&[Track::HUG])
-                .line_gap(0.0)
-                .gap(16.0)
-                .show(ui, |grid| {
-                    grid.cell((0, 0), |ui| {
-                        Text::new(PARAGRAPH)
-                            .style(&k.t.body())
-                            .text_wrap(TextWrap::WrapWithOverflow)
-                            .show(ui)
-                    });
-                    grid.cell((0, 1), |ui| {
-                        Text::new("right column").style(&k.t.body()).show(ui)
-                    });
-                });
-        });
-
-    Section::new("Property grid")
-        .apis(&[api!(Track::FILL)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A Hug label column and a Fill value column that wraps.",
-            );
-            Grid::new()
-                .size(SizeSpec::FILL_W)
-                .cols(&[Track::HUG, Track::FILL])
-                .rows(&[Track::HUG, Track::HUG, Track::HUG])
-                .line_gap(6.0)
-                .gap(16.0)
-                .show(ui, |grid| {
-                    let rows = [
-                        (
-                            "Title:",
-                            "Lorem Ipsum is simply dummy text of the printing industry.",
-                        ),
-                        ("Description:", PARAGRAPH),
-                        ("Tags:", "layout, grid, intrinsic, wrapping, css"),
-                    ];
-                    for (i, (label, value)) in rows.into_iter().enumerate() {
-                        let r = i as u16;
-                        grid.cell((r, 0), |ui| {
-                            Text::new(label).id_salt((i, 0)).style(&k.t.body()).show(ui)
-                        });
-                        grid.cell((r, 1), |ui| {
-                            Text::new(value)
-                                .id_salt((i, 1))
-                                .style(&k.t.body())
-                                .text_wrap(TextWrap::WrapWithOverflow)
-                                .show(ui)
-                        });
-                    }
-                });
-        });
-
-    Section::new("Chat").show(ui, k, |ui| {
-        scaffold::note(
-            ui,
-            k,
-            "A Fixed avatar and a Fill message. Resize the window and the messages wrap \
-                 again.",
-        );
-        Panel::vstack()
+fn caret(ui: &mut Ui) {
+    let font = ui.theme().text.with_font_size(18.0);
+    let accent = ui.theme().focus_ring.color;
+    Panel::zstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+        let text = Text::new(PARAGRAPH)
+            .style(&font)
+            .text_wrap(TextWrap::Wrap)
             .size(SizeSpec::FILL_W)
-            .gap(8.0)
-            .show(ui, |ui| {
-                ChatRow {
-                    key: "alice-1",
-                    avatar: k.swatch.teal,
-                    message: "Hey! Did you finish reading src/layout/intrinsic.md last night?",
-                }
-                .show(ui, k);
-                ChatRow {
-                    key: "bob-1",
-                    avatar: k.swatch.orange,
-                    message: "Yeah — it clicked once I saw the property grid above actually wrap. \
-                         Resize the window and this column flows again, live.",
-                }
-                .show(ui, k);
-                ChatRow {
-                    key: "alice-2",
-                    avatar: k.swatch.teal,
-                    message: "Right? layout is fun.",
-                }
-                .show(ui, k);
-            });
+            .show(ui);
+        // Asked for its watch: without it a move over a text brings no frame.
+        if ui.pointer_pos().is_none() {
+            return;
+        }
+        let (Some(pointer), Some(rect)) = (text.pointer_local, text.layout_rect) else {
+            return;
+        };
+        if !Rect::new(0.0, 0.0, rect.size.w, rect.size.h).contains(pointer) {
+            return;
+        }
+        let run = TextRun::new(PARAGRAPH, font.font())
+            .with_wrap(TextWrap::Wrap)
+            .with_max_width(rect.size.w);
+        let caret = {
+            let probe = ui.probe_text(run);
+            probe.caret(probe.hit(pointer))
+        };
+        let line = Rect::new(caret.x - 1.0, caret.y_top, 2.0, caret.line_height);
+        ui.add_shape(Shape::rect().at(line), accent);
     });
 }
 
-#[derive(Debug)]
-struct ChatRow {
-    key: &'static str,
-    avatar: RgbaF32,
-    message: &'static str,
+fn table(ui: &mut Ui) {
+    const ROWS: [(&str, &str); 3] = [
+        ("Object", "The Ring Nebula"),
+        ("Filters", "Hydrogen, oxygen, luminance"),
+        ("Notes", PARAGRAPH),
+    ];
+    let dim = style::colors(ui).dim;
+    Grid::new()
+        .cols(&[Track::HUG, Track::FILL])
+        .rows(&[Track::HUG; ROWS.len()])
+        .gap(24.0)
+        .line_gap(8.0)
+        .size(SizeSpec::FILL_W)
+        .show(ui, |grid| {
+            for (row, (name, value)) in (0..).zip(ROWS) {
+                grid.cell((row, 0), |ui| {
+                    Text::new(name).id_salt(name).color(dim).show(ui)
+                });
+                grid.cell((row, 1), |ui| {
+                    Text::new(value)
+                        .id_salt(value)
+                        .text_wrap(TextWrap::Wrap)
+                        .size(SizeSpec::FILL_W)
+                        .show(ui)
+                });
+            }
+        });
 }
 
-impl ChatRow {
-    fn show(self, ui: &mut Ui, k: Kit) {
-        let Self {
-            key,
-            avatar,
-            message,
-        } = self;
-        Panel::hstack()
-            .id_salt(("chat-row", key))
-            .size(SizeSpec::FILL_W)
-            .gap(10.0)
-            .show(ui, |ui| {
-                Block::new()
-                    .id_salt(("avatar", key))
-                    .size(36.0)
-                    .chrome(Chrome::rounded(avatar, 18.0))
-                    .show(ui);
-                Text::new(message)
-                    .id_salt(("message", key))
-                    .style(&k.t.body())
-                    .size(SizeSpec::FILL_W)
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .show(ui);
-            });
-    }
+fn chat(ui: &mut Ui) {
+    message(ui, BLUE, "Did you get anything last night?");
+    message(
+        ui,
+        ORANGE,
+        "Four hours of Andromeda, before the clouds came. The first stack is running \
+        now, and I think the dust lanes will show.",
+    );
+    message(ui, BLUE, "Send it over!");
+}
+
+fn message(ui: &mut Ui, who: RgbaF32, text: &'static str) {
+    Panel::hstack()
+        .id_salt(text)
+        .size(SizeSpec::FILL_W)
+        .gap(12.0)
+        .show(ui, |ui| {
+            Block::new()
+                .size(32.0)
+                .chrome(Chrome::rounded(who, 16.0))
+                .show(ui);
+            Text::new(text)
+                .text_wrap(TextWrap::Wrap)
+                .size(SizeSpec::FILL_W)
+                .margin((0.0, 6.0, 0.0, 0.0))
+                .show(ui);
+        });
 }

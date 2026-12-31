@@ -181,6 +181,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `crates/palantir-core/src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
 | `crates/palantir-host/src/host/AGENTS.md` | hosts and the harness |
 | `examples/palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
+| `examples/palantir-showcase/AGENTS.md` | the gallery |
 | `examples/first-light/AGENTS.md` | the sample app |
 
 ## Platforms
@@ -491,15 +492,15 @@ each crate's unit tests after its library.
   [`egui_demo_lib`](https://docs.rs/crate/egui_demo_lib/0.34.0/source/README.md): it reaches the
   public API alone, and the nowinit lanes leave it out. Refused: the tour in `src` behind a feature,
   which reaches crate privates.
-- **A gallery and an app stand side by side.** `palantir-showcase` has a page for each feature, a wall
-  of its variants, and holds the benches and the integration tests, which run over both crates.
+- **A gallery and an app stand side by side.** `palantir-showcase` has a page for each feature, live
+  over its code, and holds the benches and the integration tests, which run over both crates.
   `first-light` is one sample app, which shows the parts at work together. Refused: a second gallery,
   as a change palantir forces on a page then lands in both; an app alone, which hides what each part
   can do.
 - **The example apps share one command line**, `examples/shot`: the page to open, a script to play with
   no desktop, the log and the report of an error. A sample holds only what an app's author would
   write.
-- **The frame benches run over the showcase's first page**, so a number comes from a screen a person
+- **The frame benches run over the showcase's Controls page**, so a number comes from a screen a person
   opens; the page holds no bench code. Refused: a view of `first-light`, whose numbers compare with
   none of the machines measured before.
 - **One oracle per property**, over every column it covers, and **one fixture per costly

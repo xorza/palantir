@@ -1,5 +1,4 @@
-//! Raw-wgpu demo: a slowly auto-rotating colored cube rendered through a [`GpuView`]; drag to orbit.
-//! [`CubeRenderer`] holds the wgpu, and this page its turn and continuous repaint.
+//! GPU view: raw wgpu inside a widget. Drag the cube to turn it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -11,34 +10,88 @@ use palantir::{
     SizeSpec, Switch, WidgetId,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
+use crate::app::{Action, Showcase, Ui};
 use crate::cube_renderer::CubeRenderer;
-use crate::scaffold;
-use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::section::Section;
+use crate::demo::{Demo, Source};
 
-/// What a person does at the cube.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum GpuViewAction {
-    /// Let it turn on its own, or hold it.
+const SOURCE: Source = Source {
+    file: "pages/gpu_view.rs",
+    text: include_str!("gpu_view.rs"),
+};
+
+#[derive(Debug, Default)]
+pub(crate) struct State {
+    cube: Rc<RefCell<Cube>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    /// Let the cube turn on its own, or hold it.
     Spin(bool),
     /// A step of a drag that turns it.
     Orbit(Drag),
 }
 
-impl GpuViewAction {
-    pub(crate) fn apply(self, cube: &RefCell<Cube>, now: Duration) {
-        let mut cube = cube.borrow_mut();
-        match self {
-            Self::Spin(turning) => cube.spin.set_turning(turning, now),
-            Self::Orbit(drag) => cube.orbit(drag),
-        }
+impl State {
+    pub(crate) fn update(&self, edit: Edit, now: Duration) {
+        self.cube.borrow_mut().update(edit, now);
+    }
+
+    /// Have the cube paint for the frame at `now`.
+    pub(crate) fn show_at(&self, now: Duration) {
+        self.cube.borrow_mut().now = now;
     }
 }
 
-/// The app's persistent renderer; `'static` so it can live behind the framework's `Rc<RefCell<…>>`.
+const CUBE: Demo = Demo::new("A cube", SOURCE, "pub(crate) fn view")
+    .about("Drag it. It is drawn into a texture that palantir then lays out as it does a picture.")
+    .whole(440.0);
+const PAINT: Demo = Demo::new("What paints it", SOURCE, "impl GpuPaint for Cube").about(
+    "One call for each new device, and one for each frame that needs it. The rest is plain wgpu, in cube_renderer.rs.",
+);
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    let state = &app.pages.gpu_view;
+    let is_turning = state.cube.borrow().spin.is_turning();
+    CUBE.show_with(
+        ui,
+        app,
+        |ui| view(ui, state),
+        |ui| {
+            Switch::new(is_turning)
+                .label("Turn on its own")
+                .show(ui)
+                .on_change(ui, |on| Action::GpuView(Edit::Spin(on)));
+        },
+    );
+    PAINT.show_code(ui, app);
+}
+
+fn view_id() -> WidgetId {
+    WidgetId::from_hash("showcase::gpu_view::view")
+}
+
+pub(crate) fn view(ui: &mut Ui, state: &State) {
+    let (is_turning, is_turned) = {
+        let cube = state.cube.borrow();
+        (cube.spin.is_turning(), cube.painted != Some(cube.turn))
+    };
+    if is_turning {
+        ui.request_repaint();
+    }
+    GpuView::new(&state.cube)
+        .id(view_id())
+        // A cube at rest keeps its texture through a frame that something else brings.
+        .repaint(is_turning || is_turned)
+        .sense(Sense::DRAG)
+        .size(SizeSpec::FILL)
+        .show(ui)
+        .on_drag(ui, PointerButton::Left, |drag| {
+            Action::GpuView(Edit::Orbit(drag))
+        });
+}
+
+/// What paints the cube. palantir calls it while it draws a frame, which is why it is shared.
 #[derive(Debug)]
 pub(crate) struct Cube {
     renderer: CubeRenderer,
@@ -119,6 +172,13 @@ impl Default for Cube {
 }
 
 impl Cube {
+    fn update(&mut self, edit: Edit, now: Duration) {
+        match edit {
+            Edit::Spin(on) => self.spin.set_turning(on, now),
+            Edit::Orbit(drag) => self.orbit(drag),
+        }
+    }
+
     /// Turn by a drag's travel since its press, 0.01 rad a px.
     fn orbit(&mut self, drag: Drag) {
         if drag.phase == DragPhase::Started {
@@ -145,68 +205,16 @@ impl GpuPaint for Cube {
     }
 }
 
-/// Have the cube paint for the frame at `now`.
-pub(crate) fn show_at(cube: &RefCell<Cube>, now: Duration) {
-    cube.borrow_mut().now = now;
-}
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    view(ui, k, &app.pages.gpu_view);
-}
-
-fn view_id() -> WidgetId {
-    WidgetId::from_hash("showcase::gpu_view::view")
-}
-
-fn view(ui: &mut Ui, k: Kit, cube: &Rc<RefCell<Cube>>) {
-    Section::new("Cube")
-        .apis(&[api!(type GpuView), api!(type GpuPaint)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Drawn with raw wgpu into an off-screen texture the framework owns, then \
-             composited as an ordinary image — so clipping, rounded corners, z-order and \
-             partial repaint all come for free. It clears to transparent, so the page shows \
-             around the cube. Drag inside the view to orbit it.",
-            );
-            Switch::new(cube.borrow().spin.is_turning())
-                .label("Spin")
-                .show(ui)
-                .on_change(ui, |turning| Action::GpuView(GpuViewAction::Spin(turning)));
-        });
-    let spinning = cube.borrow().spin.is_turning();
-    if spinning {
-        ui.request_repaint();
-    }
-
-    // GpuView doesn't sense by default: opt into drag so its rows get the orbit. A cube at rest keeps
-    // its texture through a frame something else brings.
-    let turned = {
-        let cube = cube.borrow();
-        cube.painted != Some(cube.turn)
-    };
-    GpuView::new(cube)
-        .id(view_id())
-        .repaint(spinning || turned)
-        .sense(Sense::DRAG)
-        .size(SizeSpec::FILL)
-        .show(ui)
-        .on_drag(ui, PointerButton::Left, |drag| {
-            Action::GpuView(GpuViewAction::Orbit(drag))
-        });
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use crate::action::Action;
     use palantir::glam::{UVec2, Vec2};
     use palantir::{Harness, InputEvent, PointerButton, PointerKind};
 
+    use crate::app::{Action, Showcase};
+    use crate::pages;
     use crate::pages::gpu_view::{Spin, Turn, view_id};
-    use crate::shell::Shell;
 
     /// Turned on after a rest of 60 s the cube goes on from the angle it had, 0.6 rad a second:
     /// 1.2 rad 2 s later, the same after a rest at that angle, and 0.6 more a second after that.
@@ -236,10 +244,9 @@ mod tests {
                 .mono()
                 .actions()
                 .build();
-            let page = Shell::page_idx("GPU view").expect("the tour has the page");
-            let mut shell = Shell::open(page, h.assets());
-            h.frame_app(&mut shell);
-            h.frame_app(&mut shell);
+            let mut app = Showcase::open(pages::named("GPU view"), h.assets());
+            h.frame_app(&mut app);
+            h.frame_app(&mut app);
             let mut drag = |h: &mut Harness<Action>| {
                 let start = h
                     .shown()
@@ -252,19 +259,19 @@ mod tests {
                     button: PointerButton::Left,
                     kind: PointerKind::Mouse,
                 });
-                h.frame_app(&mut shell);
+                h.frame_app(&mut app);
                 for step in 1..=moves {
                     let share = f32::from(step) / f32::from(moves);
                     let to = start + Vec2::new(100.0, -20.0) * share;
                     h.on_input(InputEvent::PointerMoved(to));
-                    h.frame_app(&mut shell);
+                    h.frame_app(&mut app);
                 }
                 for _ in 0..3 {
-                    h.frame_app(&mut shell);
+                    h.frame_app(&mut app);
                 }
                 h.on_input(InputEvent::PointerReleased(PointerButton::Left));
-                h.frame_app(&mut shell);
-                shell.app.pages.gpu_view.borrow().turn
+                h.frame_app(&mut app);
+                app.pages.gpu_view.cube.borrow().turn
             };
             let near = |turn: Turn, yaw: f32, pitch: f32| {
                 assert!((turn.yaw - yaw).abs() < 1e-5, "{moves} moves: {turn:?}");

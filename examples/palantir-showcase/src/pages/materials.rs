@@ -1,327 +1,291 @@
-//! Materials: palantir's stock materials over a page that keeps moving under them, and the same
-//! material under a popup's and a context menu's panel.
-
-use std::time::Duration;
+//! Materials: what a pane does to the picture under it.
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, BackdropEffect, BackdropFallback, Border, Button, Canvas, Chrome, Configure, EffectName,
-    EffectPaint, FloatMaterial, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
-    MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32,
-    Shape, SizeSpec, Switch, Text, WidgetId, WidgetsTheme, fmt,
+    Align, Border, Button, Configure, FontWeight, Gradient, Lens, Material, Menu, MenuItem, Paint,
+    Panel, PopupTrigger, Preference, Reduction, RgbaF32, Shape, SizeSpec, Sizing, Switch, Text,
+    TextWrap, WidgetId,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::CELL_PADDING;
-use crate::scaffold::api;
-use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
+use crate::app::{self, Action, Showcase, Ui};
+use crate::demo::{CONTROLS_WIDTH, Demo, Source, choice, knob, note};
+use crate::look;
+use crate::style::{BLUE, GREEN, INK_ON_COLOR, ORANGE, RED, VIOLET};
 
-const CELL: f32 = 220.0;
-/// The side a cell's padding leaves its body.
-const INNER: f32 = CELL - 2.0 * CELL_PADDING;
-
-pub(crate) fn popup_button() -> WidgetId {
-    WidgetId::from_hash("materials-popup-button")
-}
-
-const LIVE_BOX: Rect = Rect::new(22.0, 52.0, 160.0, 100.0);
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Looks")
-        .apis(&[
-            api!(Material::blur),
-            api!(Material::frosted),
-            api!(Material::glass),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Each box wears a stock material, a backdrop effect that shows the pixels \
-                 painted before it under its fill, which colors them. The page under it turns, so \
-                 each box blurs again every frame; a box over a still page costs nothing. With \
-                 transparency reduced, each paints the theme's fallback instead.",
-            );
-            scaffold::tiles(ui, |ui| {
-                look(
-                    ui,
-                    k,
-                    "blur — σ 8",
-                    Material::blur(8.0),
-                    RgbaF32::TRANSPARENT,
-                );
-                look(
-                    ui,
-                    k,
-                    "frosted — σ 16, filled",
-                    Material::frosted(16.0),
-                    RgbaF32::new(1.0, 1.0, 1.0, 0.18),
-                );
-                look(
-                    ui,
-                    k,
-                    "glass — a dense lens, σ 1, filled",
-                    Material::glass(Lens {
-                        bezel: 32.0,
-                        thickness: 28.0,
-                        refractive_index: 1.6,
-                        dispersion: 0.55,
-                        ..Lens::WINDOW_GLASS
-                    })
-                    .with_backdrop_blur(1.0),
-                    RgbaF32::new(1.0, 1.0, 1.0, 0.1),
-                );
-            });
-        });
-
-    Section::new("Reduced transparency")
-        .apis(&[
-            api!(Material::with_fallback as fn(Material, RgbaF32) -> Material),
-            api!(type BackdropFallback),
-            api!(
-                EffectPaint::fallback
-                    as fn(
-                        EffectPaint<(), BackdropEffect>,
-                        RgbaF32,
-                    ) -> EffectPaint<(), BackdropEffect>
-            ),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Pick Less on the rail's Transparency row: no capture, blur or effect runs, and \
-                 each frosted box draws as a plain box of its fallback, its hairline kept. By \
-                 default the theme's surface: its float color, as translucent as it can be and \
-                 still hold the theme's text at 4.5:1 over any page. A box may name its own, a \
-                 gradient or a tint here, as a scrim names its own dim.",
-            );
-            let frosted = Material::frosted(16.0);
-            let fill = RgbaF32::new(1.0, 1.0, 1.0, 0.48);
-            let tint = |color: RgbaF32| color.with_alpha(0.85);
-            let own = Gradient::linear(0.125, [tint(k.t.accent), tint(k.t.raised)]);
-            scaffold::tiles(ui, |ui| {
-                look(
-                    ui,
-                    k,
-                    "the theme's surface, the default",
-                    frosted.clone(),
-                    fill,
-                );
-                look(
-                    ui,
-                    k,
-                    "its own: a gradient",
-                    frosted.clone().with_fallback(own),
-                    fill,
-                );
-                look(
-                    ui,
-                    k,
-                    "its own: a tint",
-                    frosted.with_fallback(k.t.accent.with_alpha(0.4)),
-                    fill,
-                );
-            });
-        });
-
-    Section::new("On floats")
-        .apis(&[
-            api!(type FloatMaterial),
-            api!(PopupTrigger::on as fn(&'static Response) -> PopupTrigger<'static>),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A popup and a context menu whose theme slot wears a frosted material under its \
-                 panel, over the turning page. Click the button for the popup; right-click the \
-                 page for the menu.",
-            );
-            chrome_demo(ui, k);
-        });
-
-    live(ui, k, app);
-}
+const SOURCE: Source = Source {
+    file: "pages/materials.rs",
+    text: include_str!("materials.rs"),
+};
 
 #[derive(Debug)]
-pub(crate) struct LiveBackdrop {
+pub(crate) struct State {
+    kind: Kind,
     blur: f32,
     fill: f32,
-    /// Whether the floor holds the ink; off, the label reads only as well as the page under it.
-    hold: bool,
+    is_held: bool,
 }
 
-impl Default for LiveBackdrop {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    Blur,
+    Frosted,
+    Glass,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    Kind(Kind),
+    Blur(f32),
+    Fill(f32),
+    Held(bool),
+}
+
+impl Default for State {
     fn default() -> Self {
         Self {
+            kind: Kind::Frosted,
             blur: 16.0,
             fill: 0.3,
-            hold: true,
+            is_held: true,
         }
     }
 }
 
-/// One frosted backdrop over the turning page, its text held to 4.5:1 by the floor.
-fn live(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Live material")
-        .apis(&[api!(Material::with_min_luminance_for)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Blur and fill one frosted box. The floor its dark ink and light fill call for \
-                 lifts whatever shows through, so the label keeps 4.5:1 at any setting; switch it \
-                 off to see the label sink into the dark stripes.",
-            );
-            let l = &app.pages.materials;
-            Knob {
-                label: "blur",
-                range: 0.0..=40.0,
-                step: 1.0,
-                unit: " px",
+impl State {
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::Kind(kind) => {
+                self.kind = kind;
+                // Glass bends what it shows, which a blur would hide.
+                self.blur = match kind {
+                    Kind::Blur | Kind::Frosted => 16.0,
+                    Kind::Glass => 1.0,
+                };
             }
-            .show(ui, k, l.blur)
-            .on_change(ui, |v| Action::set(|pages| &mut pages.materials.blur, v));
-            Knob {
-                label: "fill",
-                range: 0.0..=0.9,
-                step: 0.05,
-                unit: "",
-            }
-            .show(ui, k, l.fill)
-            .on_change(ui, |v| Action::set(|pages| &mut pages.materials.fill, v));
-            let ink = RgbaF32::hex(0x14161a);
-            let fill = RgbaF32::WHITE.with_alpha(l.fill);
-            scaffold::row(ui, |ui| {
-                Switch::new(l.hold)
-                    .label("Hold the ink")
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.materials.hold, v));
+            Edit::Blur(blur) => self.blur = blur,
+            Edit::Fill(fill) => self.fill = fill,
+            Edit::Held(on) => self.is_held = on,
+        }
+    }
+}
+
+pub(crate) fn popup_button() -> WidgetId {
+    WidgetId::from_hash("showcase::materials::popup")
+}
+
+/// The word in the picture of `demo`.
+fn letters(demo: Demo) -> WidgetId {
+    WidgetId::from_hash(("showcase::materials::letters", demo.title))
+}
+
+const PANE: Demo = Demo::new("A pane over a picture", SOURCE, "fn pane").whole(340.0);
+const FLOATS: Demo = Demo::new("On a popup and a menu", SOURCE, "fn floats")
+    .about("The theme gives both a material. Press the button, or right-click the picture.")
+    .whole(260.0);
+const PLAIN: Demo = Demo::new("With less transparency", SOURCE, "fn plain")
+    .about("A person can ask the system for less. Then nothing blurs, and a pane paints a plain color you name.")
+    .whole(260.0);
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const KINDS: [(Kind, &str); 3] = [
+        (Kind::Blur, "Blur"),
+        (Kind::Frosted, "Frosted"),
+        (Kind::Glass, "Glass"),
+    ];
+    let state = &app.pages.materials;
+    let width = app::page_width(ui);
+    PANE.show_with(
+        ui,
+        app,
+        |ui| {
+            picture(ui, PANE, width - CONTROLS_WIDTH);
+            pane(ui, state);
+        },
+        |ui| {
+            choice(ui, "Material", state.kind, &KINDS, |v| {
+                Action::Materials(Edit::Kind(v))
             });
-            let frosted = Material::frosted(l.blur);
-            let material = if l.hold {
-                frosted.with_min_luminance_for(ink, fill)
-            } else {
-                frosted
-            };
-            let floor = match material.min_luminance {
-                Some(floor) => fmt!(ui, "the backdrop shows at luminance {floor:.3} or more"),
-                None => ui.intern("no floor: a dark stripe behind the label shows as dark"),
-            };
-            scaffold::readout(ui, k, "floor", floor);
-            DemoCell::new("the knobs' backdrop")
-                .size(CELL, CELL)
-                .show(ui, k, |ui| {
-                    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
-                        let ui = canvas.ui();
-                        page(ui, k, Vec2::splat(INNER));
-                        ui.add_shape(
-                            Shape::rect().at(LIVE_BOX).corners(14.0),
-                            Paint::from(fill).with_material(material),
-                        );
-                        ui.add_shape(
-                            Shape::text("readable", GlyphFont::new(18.0))
-                                .at_origin(Vec2::new(LIVE_BOX.min.x + 16.0, LIVE_BOX.min.y + 36.0)),
-                            ink,
-                        );
-                    });
+            knob(ui, "Blur", state.blur, 0.0..=40.0, " px", |v| {
+                Action::Materials(Edit::Blur(v))
+            });
+            knob(ui, "Fill", state.fill, 0.0..=0.9, "", |v| {
+                Action::Materials(Edit::Fill(v))
+            });
+            Switch::new(state.is_held)
+                .label("Keep the text readable")
+                .show(ui)
+                .on_change(ui, |on| Action::Materials(Edit::Held(on)));
+        },
+    );
+    FLOATS.show(ui, app, |ui| {
+        picture(ui, FLOATS, width);
+        floats(ui);
+    });
+    let less = Preference::Fixed(Reduction::Reduced);
+    let is_less = app.window.preferences.transparency == less;
+    PLAIN.show_with(
+        ui,
+        app,
+        |ui| {
+            picture(ui, PLAIN, width - CONTROLS_WIDTH);
+            plain(ui);
+        },
+        |ui| {
+            Switch::new(is_less)
+                .label("Less transparency")
+                .show(ui)
+                .on_change(ui, move |on| {
+                    let pick = if on {
+                        less
+                    } else {
+                        look::PREFERENCES.transparency
+                    };
+                    Action::Look(look::Edit::Transparency(pick))
                 });
+            note(
+                ui,
+                "This asks it of the whole app, as the settings of the system do.",
+            );
+        },
+    );
+}
+
+/// What the panes lie on, `width` wide: a wheel of color, and letters whose edges show what a pane does
+/// to them.
+fn picture(ui: &mut Ui, demo: Demo, width: f32) {
+    // The word is four times as wide as its font is high, and leaves some room at both ends.
+    let font_size = (width / 4.4).clamp(20.0, 220.0);
+    ui.add_shape(Shape::rect(), wheel());
+    Text::new("palantir")
+        .id(letters(demo))
+        .font_size(font_size)
+        .weight(FontWeight::BLACK)
+        .color(INK_ON_COLOR)
+        .align(Align::CENTER)
+        .show(ui);
+}
+
+/// The demo colors, in the order of their hues.
+pub(crate) fn wheel() -> Gradient {
+    Gradient::conic(
+        Vec2::splat(0.5),
+        0.0,
+        [RED, ORANGE, GREEN, BLUE, VIOLET, RED],
+    )
+}
+
+fn pane(ui: &mut Ui, state: &State) {
+    let fill = INK_ON_COLOR.with_alpha(state.fill);
+    let mut material = match state.kind {
+        Kind::Blur => Material::blur(state.blur),
+        Kind::Frosted => Material::frosted(state.blur),
+        Kind::Glass => Material::glass(Lens {
+            bezel: 32.0,
+            thickness: 28.0,
+            ..Lens::WINDOW_GLASS
+        })
+        .with_backdrop_blur(state.blur),
+    };
+    if state.is_held {
+        // Whatever is under it shows dark enough to read white text over.
+        material = material.with_max_luminance_for(RgbaF32::WHITE, fill);
+    }
+    let paint = Paint::from(fill)
+        .with_border(Border::new(RgbaF32::WHITE.with_alpha(0.25), 1.0))
+        .with_material(material);
+    Panel::vstack()
+        .size((Sizing::FILL, 190.0))
+        .max_size((400.0, 190.0))
+        .margin((72.0, 0.0))
+        .align(Align::CENTER)
+        .padding(28.0)
+        .gap(8.0)
+        .show(ui, |ui| {
+            ui.add_shape(Shape::rect().corners(28.0), paint);
+            words(
+                ui,
+                "A pane",
+                "It shows what lies under it, and its text stays readable over any picture.",
+            );
         });
 }
 
-fn look(ui: &mut Ui, k: Kit, label: &'static str, material: Material, fill: RgbaF32) {
-    DemoCell::new(label).size(CELL, CELL).show(ui, k, |ui| {
-        Canvas::new()
-            .id_salt(label)
-            .size(SizeSpec::FILL)
-            .show(ui, |canvas| {
-                let ui = canvas.ui();
-                page(ui, k, Vec2::splat(INNER));
-                let corners = if material.effect.name() == EffectName::GLASS.name() {
-                    50.0
-                } else {
-                    14.0
-                };
-                ui.add_shape(
-                    Shape::rect().at(LIVE_BOX).corners(corners),
-                    Paint::from(fill)
-                        .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.25), 1.0))
-                        .with_material(material),
-                );
-            });
+fn words(ui: &mut Ui, title: &'static str, text: &'static str) {
+    Text::new(title)
+        .font_size(26.0)
+        .weight(FontWeight::BOLD)
+        .color(RgbaF32::WHITE)
+        .show(ui);
+    Text::new(text)
+        .color(RgbaF32::WHITE)
+        .size(SizeSpec::FILL_W)
+        .text_wrap(TextWrap::WrapWithOverflow)
+        .show(ui);
+}
+
+fn floats(ui: &mut Ui) {
+    let area = Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
+        let button = Button::new()
+            .id(popup_button())
+            .label("Open a popup")
+            .align(Align::CENTER)
+            .show(ui);
+        PopupTrigger::on(&button).padding(16.0).show(ui, |ui| {
+            Text::new("Frosted, by the theme").show(ui);
+        });
+    });
+    Menu::context(&area.response).show(ui, |ui| {
+        for name in ["Copy", "Paste", "Delete"] {
+            MenuItem::new(name).id_salt(name).show(ui);
+        }
     });
 }
 
-/// Colored bars and a turning cross, so a backdrop over it has detail to blur each frame.
-fn page(ui: &mut Ui, k: Kit, size: Vec2) {
-    for (i, color) in (0..12).zip(k.swatch.all().iter().cycle()) {
-        let x = i as f32 * size.x / 12.0;
-        ui.add_shape(
-            Shape::rect().at(Rect::new(x, 0.0, size.x / 24.0, size.y)),
-            *color,
-        );
-    }
-    // Essential: the page turns under reduced motion too, as each backdrop shows it.
-    let spin = PaintAnimation::turn(0.0, 1.0)
-        .with_period(Duration::from_secs(8))
-        .with_motion(MotionRole::Essential);
-    let arm = size.min_element() * 0.8;
-    let bar = size.min_element() * 0.12;
-    for (w, h) in [(arm, bar), (bar, arm)] {
-        let rect = Rect::new((size.x - w) / 2.0, (size.y - h) / 2.0, w, h);
-        if let Some(shape) = ui.add_shape(Shape::rect().at(rect), RgbaF32::WHITE) {
-            shape.animate(spin);
-        }
-    }
-}
-
-fn frosted_panel() -> Chrome {
-    Chrome::rounded(RgbaF32::new(0.08, 0.09, 0.11, 0.45), 10.0)
-        .with_border(Border::new(RgbaF32::new(1.0, 1.0, 1.0, 0.12), 1.0))
-}
-
-const FROST: Material = Material::frosted(18.0);
-
-/// A wide turning page with a button that opens a frosted popup, and a frosted context menu.
-fn chrome_demo(ui: &mut Ui, k: Kit) {
-    let size = Vec2::new(360.0, 220.0);
-    let page = Panel::zstack()
-        .id(WidgetId::from_hash("materials-chrome-page"))
-        .size((size.x, size.y))
-        .child_align(Align::CENTER)
+fn plain(ui: &mut Ui) {
+    let material = Material::frosted(16.0).with_fallback(RgbaF32::hex(0x26282c));
+    let paint = Paint::from(INK_ON_COLOR.with_alpha(0.4))
+        .with_border(Border::new(RgbaF32::WHITE.with_alpha(0.25), 1.0))
+        .with_material(material.with_max_luminance(0.1));
+    Panel::zstack()
+        .size((Sizing::FILL, 150.0))
+        .max_size((400.0, 150.0))
+        .margin((72.0, 0.0))
+        .align(Align::CENTER)
         .show(ui, |ui| {
-            Canvas::new()
-                .size(SizeSpec::FILL)
-                .show(ui, |canvas| page(canvas.ui(), k, size));
-            let trigger = Button::new()
-                .id(popup_button())
-                .label("open popup")
-                .show(ui);
-            let popup = PopupTheme {
-                panel: frosted_panel(),
-                material: Some(FROST),
-                ..ui.theme_part::<WidgetsTheme>().popup.clone()
-            };
-            PopupTrigger::on(&trigger)
-                .padding((14.0, 10.0))
-                .style(&popup)
-                .show(ui, |ui| {
-                    Text::new("a frosted popup").style(&k.t.body()).show(ui);
-                });
-        })
-        .response;
-    let mut menu: MenuTheme = ui.theme_part::<WidgetsTheme>().menu.clone();
-    menu.panel = frosted_panel();
-    menu.material = Some(FROST);
-    Menu::context(&page).style(&menu).show(ui, |ui| {
-        for label in ["Copy", "Paste", "Delete"] {
-            MenuItem::new(label).id_salt(label).show(ui);
+            ui.add_shape(Shape::rect().corners(28.0), paint);
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{AgentWindow, Harness};
+
+    use crate::app::Showcase;
+    use crate::demo::CONTROLS_WIDTH;
+    use crate::pages;
+    use crate::pages::materials::{FLOATS, PANE, PLAIN, letters};
+    use crate::rail;
+
+    /// The word fits its picture in every window, with some room at both ends. A page is the window less
+    /// the rail and 32 px at each side, and 1280 px at most, in the middle of what the rail leaves.
+    #[test]
+    fn the_word_fits_the_picture() {
+        for window in [1000, 1440, 1710, 2560] {
+            let mut h = Harness::builder(UVec2::new(window, 2400)).actions().build();
+            let mut app = Showcase::open(pages::named("Materials"), h.assets());
+            h.session(&mut app).settle().unwrap();
+            let room = window as f32 - rail::WIDTH;
+            let page = (room - 64.0).min(1280.0);
+            let left = rail::WIDTH + (room - page) / 2.0;
+            let stage = page - CONTROLS_WIDTH;
+            for (demo, width) in [(PANE, stage), (FLOATS, page), (PLAIN, stage)] {
+                let word = h.layout_rect(letters(demo)).expect("the word shows");
+                let ends = [word.min.x - left, left + width - word.max().x];
+                for end in ends {
+                    assert!(end >= 0.03 * width, "{window}: {ends:?} of {width}");
+                }
+            }
         }
-    });
+    }
 }

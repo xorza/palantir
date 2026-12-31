@@ -444,13 +444,21 @@ fn backdrop_frames<S: Scene>(bencher: &mut Bencher<'_>, backends: &Backends, loo
     for _ in 0..4 {
         frame();
     }
-    let (paint, blurs) = frame();
-    let (want_paint, want_blurs) = arm.expected(look);
-    assert_eq!(paint, want_paint, "{}", arm.label());
-    if paint != FramePaint::Skip {
-        assert_eq!(blurs, want_blurs, "{}: blurs", arm.label());
-    }
+    assert_settled::<S>(frame(), arm.expected(look), arm.label());
     bencher.iter(&mut frame);
+}
+
+/// Hold a settled frame to the paint and the blurs a case wants, the blurs of the case's own
+/// backdrops: the scene's come on top of them in a whole frame.
+fn assert_settled<S: Scene>(got: (FramePaint, usize), want: (FramePaint, usize), label: &str) {
+    let (paint, blurs) = got;
+    assert_eq!(paint, want.0, "{label}");
+    let of_scene = match paint {
+        FramePaint::Skip => return,
+        FramePaint::Partial => 0,
+        FramePaint::Full => S::BACKDROPS,
+    };
+    assert_eq!(blurs, want.1 + of_scene, "{label}: blurs");
 }
 
 const MODAL_SURFACE: UVec2 = UVec2::new(3840, 2160);
@@ -460,6 +468,7 @@ const MODAL_SURFACE: UVec2 = UVec2::new(3840, 2160);
 struct SceneCase<S: Scene> {
     name: &'static str,
     surface: UVec2,
+    /// The paint, and the blurs of the case's own backdrops.
     want: (FramePaint, usize),
     /// The page under it scrolls each frame.
     scrolls: bool,
@@ -702,11 +711,7 @@ fn scenes<S: Scene>(group: &mut CaseGroup<'_>, backends: &Backends, backend: Bac
             for _ in 0..4 {
                 frame();
             }
-            let (paint, blurs) = frame();
-            assert_eq!(paint, scene.want.0, "{}", scene.name);
-            if paint != FramePaint::Skip {
-                assert_eq!(blurs, scene.want.1, "{}: blurs", scene.name);
-            }
+            assert_settled::<S>(frame(), scene.want, scene.name);
             bencher.iter(&mut frame);
         });
     }

@@ -31,10 +31,10 @@ use crate::widgets::scroll::scrollbars_def::{BarGeometry, ScrollBounds, Scrollba
 use crate::widgets::scroll::viewports::{Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::valid;
-use palantir_core::widget::{ConfigureDefaults, Widget};
+use palantir_core::widget::{ConfigureDefaults, Widget, WidgetLayout};
 use palantir_core::{
     Align, Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect, Sense, Size,
-    Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
+    SizeSpec, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
 };
 
 /// What a scroll authored that its geometry needs, and nothing measured.
@@ -43,6 +43,7 @@ struct ScrollFrame {
     axes: PanAxes,
     reserve: Spacing,
     padding: Spacing,
+    inset: Spacing,
     content_margin: Spacing,
     bar_thickness: f32,
     min_thumb: f32,
@@ -69,6 +70,7 @@ impl ScrollFrame {
                 axes: self.axes,
                 reserve: self.reserve,
                 padding: self.padding,
+                inset: self.inset,
                 bar_thickness: self.bar_thickness,
                 min_thumb: self.min_thumb,
             },
@@ -108,8 +110,8 @@ impl ScrollGeometry {
         (rect.min - self.corner()) * self.bars.zoom
     }
 
-    /// The pan that brings `rect`, in layout space, into the viewport on each panned axis; none
-    /// without a box.
+    /// The pan that brings `rect`, in layout space, into the uncovered part of the viewport on each
+    /// panned axis; none without a box.
     fn reveal_pan(&self, rect: Rect) -> Vec2 {
         let Some(ScrollBounds { viewport, .. }) = self.bounds() else {
             return Vec2::ZERO;
@@ -118,6 +120,8 @@ impl ScrollGeometry {
             offset, zoom, axes, ..
         } = self.bars;
         let pos = self.content_pos(rect);
+        let from = offset + self.bars.clear_origin();
+        let clear = self.bars.clear_of(viewport);
         let along = |axis: Axis| {
             if !axes.pans(axis) {
                 return 0.0;
@@ -125,8 +129,8 @@ impl ScrollGeometry {
             let start = axis.main_v(pos);
             scroll_state::reveal_pan(
                 start..start + axis.main(rect.size) * zoom,
-                axis.main_v(offset),
-                axis.main(viewport),
+                axis.main_v(from),
+                axis.main(clear),
             )
         };
         Vec2::new(along(Axis::X), along(Axis::Y))
@@ -164,10 +168,12 @@ impl ScrollGeometry {
         })
     }
 
-    /// The viewport's center in the outer box, `None` before the scroll's first layout.
+    /// The center of the viewport's uncovered part in the outer box, `None` before the scroll's
+    /// first layout.
     fn viewport_center(&self) -> Option<Vec2> {
-        let viewport = self.bars.viewport(self.outer?.size);
-        Some(self.bars.content_origin() + Vec2::from(viewport) * 0.5)
+        let clear = self.bars.clear_of(self.bars.viewport(self.outer?.size));
+        let origin = self.bars.content_origin() + self.bars.clear_origin();
+        Some(origin + Vec2::from(clear) * 0.5)
     }
 
     fn thumb(&self, axis: Axis, state: &ScrollState) -> Option<BarGeometry> {
@@ -218,6 +224,7 @@ pub struct Scroll<'a> {
     zoom: Option<ZoomConfig>,
     chrome: Option<Chrome>,
     bar_mode: BarMode,
+    inset: Spacing,
     content_margin: Spacing,
     held: Option<HeldView>,
     reveal: Option<WidgetId>,
@@ -255,6 +262,7 @@ impl<'a> Scroll<'a> {
             zoom: None,
             chrome: None,
             bar_mode: BarMode::Reserved,
+            inset: Spacing::ZERO,
             content_margin: Spacing::default(),
             held: None,
             reveal: None,
@@ -346,6 +354,30 @@ impl<'a> Scroll<'a> {
         self
     }
 
+    /// How much of the viewport something floating over it covers, a bar of glass at its top say.
+    /// The content starts past `inset` and scrolls through it, while a reveal, keyboard focus, a
+    /// page and the scrollbars keep to the part left clear. As Compose's
+    /// [`contentPadding`](https://developer.android.com/develop/ui/compose/lists#content-padding)
+    /// and CSS's [`scroll-padding`](https://developer.mozilla.org/en-US/docs/Web/CSS/scroll-padding)
+    /// together. A [`padding`](Configure::padding) instead clips the content at its edge.
+    ///
+    /// The room is a part of the content, so
+    /// [`Window::scroll_content`](palantir_core::Window::scroll_content) counts it, and a zoom
+    /// scales it.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless every edge is a [length lane](palantir_core::widget::domain::is_length_lane).
+    #[track_caller]
+    pub fn inset(mut self, inset: impl Into<Spacing>) -> Self {
+        let inset = inset.into();
+        for edge in inset.to_array() {
+            domain::length(edge);
+        }
+        self.inset = inset;
+        self
+    }
+
     /// Let the viewport zoom under `config`'s range, step, modifier and pivot;
     /// [`ZoomConfig::default`] for the usual ones.
     ///
@@ -374,6 +406,7 @@ impl<'a> Scroll<'a> {
             axes: self.axes,
             reserve: self.bar_mode.gutter(self.axes, theme),
             padding: self.widget.authored().padding().unwrap_or(Spacing::ZERO),
+            inset: self.inset,
             content_margin: self.content_margin,
             bar_thickness: theme.thickness,
             min_thumb: theme.min_thumb,
@@ -511,10 +544,10 @@ impl<'a> Scroll<'a> {
             };
             let inner_value = if let Some(stack) = along {
                 let stack = stack.gap(self.gap).child_align(self.child_align);
-                view.record(ui, chrome, stack, body)
+                record_past(self.inset, view, ui, chrome, stack, body)
             } else {
                 let layers = Layers::new().child_align(self.child_align);
-                view.record(ui, chrome, layers, body)
+                record_past(self.inset, view, ui, chrome, layers, body)
             };
             if let Some(bars) = &bars {
                 bars.record(ui.recorder(), scroll_id, geometry.bars_at(&state));
@@ -529,6 +562,24 @@ impl<'a> Scroll<'a> {
             inner: inner_value,
         }
     }
+}
+
+/// Record `view` with `body` laid out by `layout` in what `inset` leaves of it.
+fn record_past<U: Recording, R>(
+    inset: Spacing,
+    view: Widget,
+    ui: &mut U,
+    chrome: Option<&Chrome>,
+    layout: impl WidgetLayout,
+    body: impl FnOnce(&mut U) -> R,
+) -> R {
+    if inset == Spacing::ZERO {
+        return view.record(ui, chrome, layout, body);
+    }
+    view.record(ui, chrome, Layers::new(), |ui| {
+        let content = Widget::new().id_salt("inset").size(SizeSpec::FILL);
+        content.margin(inset).record(ui, None, layout, body)
+    })
 }
 
 impl Scroll<'_> {
@@ -580,8 +631,8 @@ impl Scroll<'_> {
         commands.change_state::<ScrollState>(id, move |state| state.asked.pan += delta);
     }
 
-    /// Pan the scroll with id `id`, as it next records, to bring `child` into the viewport on each
-    /// panned axis, as the web's `scrollIntoView({block: "nearest"})` and Qt's
+    /// Pan the scroll with id `id`, as it next records, to bring `child` into the viewport, clear of
+    /// its [`inset`](Self::inset), on each panned axis, as the web's `scrollIntoView({block: "nearest"})` and Qt's
     /// `ensureWidgetVisible` do: none while it is in view or covers the viewport, else the edge it
     /// crosses aligns with the viewport's, or its other edge when it is longer than the viewport.
     /// Every scroll between this one and `child` pans as well, innermost first. A `child` that

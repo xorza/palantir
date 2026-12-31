@@ -219,10 +219,11 @@ fn widget_setters_check_their_kinds() {
             drop(Splitter::row(SplitSize::HALF).min_ratio(bad));
         });
     }
-    let length: [fn(); 4] = [
+    let length: [fn(); 5] = [
         || drop(Splitter::row(SplitSize::HALF).min_pane(-1.0)),
         || drop(DockView::new(&DockState::new(0_u32)).min_pane(f32::NAN)),
         || drop(Scroll::both().content_margin(Spacing::new(0.0, -1.0, 0.0, 0.0))),
+        || drop(Scroll::both().inset(Spacing::new(0.0, -1.0, 0.0, 0.0))),
         || {
             let _ = Anchor::below(Rect::ZERO).with_gap(f32::INFINITY);
         },

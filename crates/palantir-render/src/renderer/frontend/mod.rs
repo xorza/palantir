@@ -119,9 +119,8 @@ impl Frontend {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::renderer::frontend::{BuildPlan, FrameScene};
-    use crate::renderer::row_table::RowTable;
-    use palantir_core::parts::{RenderPlan, TextureLimit, WindowParts};
+    use crate::renderer::frontend::FrameScene;
+    use palantir_core::parts::{TextureLimit, WindowParts};
     use palantir_core::widget::Recorder;
     use std::num::NonZeroU32;
 
@@ -139,18 +138,6 @@ pub(crate) mod internals {
                 layout: &window.input.arranged.layout,
                 cascade: &window.input.arranged.cascade,
                 stamp: window.clock.stamp(),
-            }
-        }
-    }
-
-    impl<'a> BuildPlan<'a> {
-        /// A build of a scene that holds no backdrop, its gradients in `rows`, as a test or a
-        /// bench drives one; the encoder asserts a ticket for each backdrop.
-        pub const fn without_backdrops(render: RenderPlan, rows: &'a mut RowTable) -> Self {
-            Self {
-                render,
-                backdrops: &[],
-                rows,
             }
         }
     }
@@ -177,7 +164,11 @@ pub(crate) mod suite_internals {
         pub fn build_alone(&mut self, scene: FrameScene<'_>, render: RenderPlan) {
             self.build(
                 scene,
-                BuildPlan::without_backdrops(render, &mut RowTable::default()),
+                BuildPlan {
+                    render,
+                    backdrops: &[],
+                    rows: &mut RowTable::default(),
+                },
             );
         }
 

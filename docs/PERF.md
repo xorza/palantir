@@ -2,9 +2,9 @@
 
 What the optimization runs learned: how to measure on the hosts, where the time goes, what was
 refused and why, and what is open or waits for a measurement. A kept change's full numbers are in
-its commit. The frame fixture changed on 2026-11-11, and the frame cases ran another page from
-2026-12-25 to 2026-12-28, so a number from before run 11 or from those days reads as a share, not a
-time.
+its commit. The frame fixture changed on 2026-11-11 and again on 2026-12-31, when the showcase was
+drawn anew, and the frame cases ran another page from 2026-12-25 to 2026-12-28. So a frame number from
+before 2026-12-31 reads as a share, not a time.
 
 ## Measuring
 
@@ -161,6 +161,21 @@ time.
   refills land where the L1I refills do, so the L2 serves code as much as data, and cutting the data
   a frame compares moved no frame (Rejected).
 - **Current numbers** (run 12, `perf-frame` at `eebd66bfd`, ABBA medians, µs):
+
+- **The showcase's glass page against its flat one** (2026-12-31, apple, medians of 2 and 3 runs, µs):
+  a whole repaint costs five times the GPU time, and each CPU frame less. Of `gpu/alternating`, 1.72 ms, the three window-size gradients take 0.57, the bar's blur
+  0.17, and 0.96 stays with neither.
+
+  | arm | `frame/cpu`, flat | glass | `frame/gpu`, flat | glass |
+  | --- | --- | --- | --- | --- |
+  | `cached` | 22.2 | 19.2 | 22.3 | 19.3 |
+  | `hovering` | 24.9 | 22.5 | 269 | 278 |
+  | `partial` | 31.7 | 28.2 | 277 | 278 |
+  | `alternating` | 36.0 | 29.7 | 323 | 1,657 |
+  | `scrolling` | 39.8 | 30.6 | 285 | 1,588 |
+  | `resizing` | 73.5 | 43.5 | 322 | 1,766 |
+  | `typing` | 40.4 | 35.3 | 286 | 281 |
+  | `theming` | 86.0 | 66.7 | 374 | 1,888 |
 
 - **The GPU frames on the intel are pixels** (run 11): the GPU runs at 300 of its 1400 MHz, as the
   kernel's frequency control picks for a device busy part of each frame, and a pass writes about 8

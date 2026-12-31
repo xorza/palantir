@@ -23,7 +23,7 @@ use first_light::{FirstLight, View};
 use palantir::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir::{App, Assets, Commands, Frame, Harness, HarnessDepth, Window};
 use palantir::{FramePaint, FrameReport};
-use palantir_showcase::Shell;
+use palantir_showcase::Showcase;
 
 use crate::harness::Audit;
 
@@ -39,13 +39,8 @@ const MEASURE_FRAMES: usize = 256;
 /// Renders each of the showcase's pages through real cosmic shaping; every frame repaints the whole scene through compose on the deviceless frontend. The window holds a page's first expiries, which bring the buffers its first frames shaped into the kept store and the ticket pool.
 #[test]
 fn full_tree_cpu_frame_alloc_free() {
-    for page in 0..Shell::PAGE_COUNT {
-        audit_page(
-            &format!("page {page}"),
-            0,
-            |assets| Shell::open(page, assets),
-            |_| false,
-        );
+    for (page, name) in Showcase::page_names().enumerate() {
+        audit_page(name, 0, |assets| Showcase::open(page, assets), |_| false);
     }
 }
 

@@ -1,499 +1,272 @@
-//! TextEdit: single-line fields and focus-session edges, a multi-line editor, alignment, and IME
-//! composition.
-//!
-//! Buffers live in one [`Page`] of the app's page states, so they survive page switches.
+//! Text input: fields, what an edit reports, and typing through an input method.
 
-use palantir::widget::Recorder;
+use std::collections::VecDeque;
+
 use palantir::{
-    Align, Button, ComboBox, Commands, Configure, DragValue, EditEnd, EditableLabel, HAlign,
-    SizeSpec, Sizing, Switch, Text, TextEdit, UiCommands, VAlign, WidgetId, fmt,
+    Button, Commands, Configure, EditEnd, EditableLabel, FontFamily, HAlign, Panel, SizeSpec,
+    Sizing, Switch, Text, TextEdit, VAlign, WidgetId,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::section::Section;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, choice, knob, readout, row};
+
+const SOURCE: Source = Source {
+    file: "pages/text_input.rs",
+    text: include_str!("text_input.rs"),
+};
 
 #[derive(Debug)]
-pub(crate) struct Page {
-    a: String,
-    live: LiveField,
+pub(crate) struct State {
+    text: String,
+    longest: i32,
+    is_multiline: bool,
+    align: HAlign,
+    selects_all: bool,
+    from: String,
+    to: String,
     layer: String,
-    b: String,
-    events_field: String,
-    events: EventLog,
-    multiline: String,
-    aligned: [String; 3],
-    ime: String,
-    plain: String,
-    plain_edits: u32,
+    logged: String,
+    /// The last few reports, the newest first.
+    log: VecDeque<Report>,
+    composed: String,
 }
 
-impl Default for Page {
-    fn default() -> Self {
-        Self {
-            a: String::new(),
-            live: LiveField::default(),
-            layer: String::from("Layer 1"),
-            b: String::new(),
-            events_field: String::from("edit me"),
-            events: EventLog::default(),
-            multiline: String::new(),
-            aligned: ["left".into(), "center".into(), "right".into()],
-            ime: String::new(),
-            plain: String::new(),
-            plain_edits: 0,
-        }
-    }
-}
-
-/// What a person does at the page, past the fields that only hold what is typed.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum TextInputAction {
-    /// Copy the first field.
-    CopyFirst,
-    /// Paste into the second field.
-    PasteSecond,
-    /// Turn the label under this id into a field.
-    Rename(WidgetId),
-    /// An edge of the logged field.
-    Log(Edge),
-    /// The logged field says this now.
-    Edit(String),
-    /// The field that counts its edits says this now.
-    EditPlain(String),
-}
-
-impl TextInputAction {
-    pub(crate) fn apply(self, page: &mut Page, commands: &mut Commands<Action>) {
-        match self {
-            Self::CopyFirst => commands.copy_text(&*page.a),
-            Self::PasteSecond => {
-                commands.paste_text(|v| Action::set(|pages| &mut pages.text_input.b, v));
-            }
-            Self::Rename(label) => EditableLabel::start_editing(commands, label),
-            Self::Log(edge) => page.events.push(edge),
-            Self::Edit(text) => {
-                page.events_field = text;
-                page.events.push(Edge::Changed);
-            }
-            Self::EditPlain(text) => {
-                page.plain = text;
-                page.plain_edits += 1;
-            }
-        }
-    }
-}
-
+/// What a field reports of an edit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Edge {
+pub enum Report {
     FocusGained,
     Changed,
     Committed,
-    Submitted,
-    Canceled,
-    Blurred,
+    Ended(EditEnd),
     FocusLost,
 }
 
-impl Edge {
-    const fn name(self) -> &'static str {
-        match self {
-            Self::FocusGained => "focus_gained",
-            Self::Changed => "changed",
-            Self::Committed => "committed",
-            Self::Submitted => "ended: submitted",
-            Self::Canceled => "ended: canceled",
-            Self::Blurred => "ended: blurred",
-            Self::FocusLost => "focus_lost",
-        }
-    }
+#[derive(Clone, Debug)]
+pub enum Edit {
+    Text(String),
+    Longest(i32),
+    Multiline(bool),
+    Align(HAlign),
+    SelectsAll(bool),
+    From(String),
+    To(String),
+    Copy,
+    Paste,
+    Layer(String),
+    /// Turn the label into a field.
+    Rename,
+    Logged(String),
+    Report(Report),
+    Composed(String),
 }
 
-#[derive(Debug, Default)]
-struct EventLog {
-    entries: [Option<(u32, Edge)>; Self::LEN],
-    /// Next edge's sequence number; its slot is `next % LEN`.
-    next: u32,
-}
+const LOG_LEN: usize = 6;
 
-impl EventLog {
-    const LEN: usize = 8;
-
-    const fn push(&mut self, edge: Edge) {
-        self.entries[self.next as usize % Self::LEN] = Some((self.next, edge));
-        self.next += 1;
-    }
-
-    /// Newest first.
-    fn iter(&self) -> impl Iterator<Item = (u32, Edge)> + '_ {
-        (0..Self::LEN).filter_map(move |back| {
-            let seq = self.next.checked_sub(1 + back as u32)?;
-            self.entries[seq as usize % Self::LEN]
-        })
-    }
-}
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    page(ui, k, &app.pages.text_input);
-}
-
-fn page(ui: &mut Ui, k: Kit, s: &Page) {
-    Section::new("Single line")
-        .apis(&[
-            api!(TextEdit::new as fn(&'static str) -> TextEdit<'static>),
-            api!(UiCommands::paste_into),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Two fields over two Strings, and the app's clipboard between them: copy the \
-                 first, paste into the second.",
-            );
-            scaffold::well(ui, k, |ui| {
-                scaffold::row(ui, |ui| {
-                    type Field = fn(&mut Page) -> &mut String;
-                    let fields: [(_, _, Field); 2] = [
-                        (&s.a, "first field", |s| &mut s.a),
-                        (&s.b, "second field", |s| &mut s.b),
-                    ];
-                    for (text, hint, field) in fields {
-                        TextEdit::new(text)
-                            .id_salt(hint)
-                            .placeholder(hint)
-                            .size(SizeSpec::FILL_W)
-                            .max_size((320.0, f32::INFINITY))
-                            .show(ui)
-                            .on_change(ui, move |v| {
-                                Action::knob(move |pages| *field(&mut pages.text_input) = v)
-                            });
-                    }
-                });
-                scaffold::row(ui, |ui| {
-                    Button::new()
-                        .label("Copy the first")
-                        .show(ui)
-                        .on_click(ui, |_| Action::TextInput(TextInputAction::CopyFirst));
-                    Button::new()
-                        .label("Paste into the second")
-                        .show(ui)
-                        .on_click(ui, |_| Action::TextInput(TextInputAction::PasteSecond));
-                });
-                let a = fmt!(ui, "{:?} ({} bytes)", s.a, s.a.len());
-                scaffold::readout(ui, k, "first", a);
-                let b = fmt!(ui, "{:?} ({} bytes)", s.b, s.b.len());
-                scaffold::readout(ui, k, "second", b);
-            });
-        });
-
-    Section::new("Rename in place")
-        .apis(&[api!(type EditableLabel), api!(EditableLabel::start_editing)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A label that turns into a field: double-click it, or press Rename. Enter keeps \
-                 the new name, Escape the old one.",
-            );
-            scaffold::well(ui, k, |ui| {
-                scaffold::row(ui, |ui| {
-                    let label = WidgetId::from_hash("showcase::text_input::rename");
-                    EditableLabel::new(s.layer.as_str())
-                        .id(label)
-                        .size((220.0, Sizing::HUG))
-                        .show(ui)
-                        .on_commit(ui, |v| Action::set(|pages| &mut pages.text_input.layer, v));
-                    Button::new()
-                        .label("Rename")
-                        .show(ui)
-                        .on_click(ui, move |_| {
-                            Action::TextInput(TextInputAction::Rename(label))
-                        });
-                });
-            });
-        });
-
-    Section::new("Edit events")
-        .apis(&[api!(TextEdit::show)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "What one focus session gives. Enter commits and submits, Escape puts the text \
-                 back and ends without a commit, and a blur after an edit commits.",
-            );
-            scaffold::row(ui, |ui| {
-                let log = |edge| Action::TextInput(TextInputAction::Log(edge));
-                TextEdit::new(&s.events_field)
-                    .size((240.0, Sizing::HUG))
-                    .show(ui)
-                    .on_focus(ui, move |gained| {
-                        log(if gained {
-                            Edge::FocusGained
-                        } else {
-                            Edge::FocusLost
-                        })
-                    })
-                    .on_change(ui, |v| Action::TextInput(TextInputAction::Edit(v)))
-                    .on_commit(ui, move |_| log(Edge::Committed))
-                    .on_end(ui, move |end| {
-                        log(match end {
-                            EditEnd::Submitted => Edge::Submitted,
-                            EditEnd::Canceled => Edge::Canceled,
-                            EditEnd::Blurred => Edge::Blurred,
-                        })
-                    });
-            });
-            scaffold::well(ui, k, |ui| {
-                let mut any = false;
-                for (seq, edge) in s.events.iter() {
-                    any = true;
-                    let line = fmt!(ui, "#{seq:<4} {}", edge.name());
-                    Text::new(line)
-                        .id_salt(seq)
-                        .style(&k.t.mono(k.t.ink))
-                        .show(ui);
-                }
-                if !any {
-                    Text::new("no edges yet — click the field")
-                        .style(&k.t.caption())
-                        .show(ui);
-                }
-            });
-        });
-
-    Section::new("Multi-line")
-        .apis(&[api!(TextEdit::multiline)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Enter inserts a newline, ↑ and ↓ move by visual line, and a selection spans \
-                 lines. A multi-line clipboard pastes as it is.",
-            );
-            TextEdit::new(&s.multiline)
-                .multiline(true)
-                .placeholder("paste a paragraph here")
-                .size((Sizing::FILL, 110.0))
-                .show(ui)
-                .on_change(ui, |v| {
-                    Action::set(|pages| &mut pages.text_input.multiline, v)
-                });
-        });
-
-    Section::new("Alignment")
-        .apis(&[api!(
-            TextEdit::text_align as fn(TextEdit<'static>, Align) -> TextEdit<'static>
-        )])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "The text, and the caret with it, sit where text_align puts them in an editor \
-                 taller and wider than its line.",
-            );
-            scaffold::well(ui, k, |ui| {
-                scaffold::row(ui, |ui| {
-                    for (i, (text, h)) in s
-                        .aligned
-                        .iter()
-                        .zip([HAlign::Left, HAlign::Center, HAlign::Right])
-                        .enumerate()
-                    {
-                        TextEdit::new(text)
-                            .id_salt(i)
-                            .text_align((h, VAlign::Center))
-                            .size((Sizing::fill(1.0), 56.0))
-                            .show(ui)
-                            .on_change(ui, move |v| {
-                                Action::knob(move |pages| pages.text_input.aligned[i] = v)
-                            });
-                    }
-                });
-            });
-        });
-
-    live(ui, k, &s.live);
-    ime(ui, k, s);
-}
-
-static ALIGNS: [(&str, HAlign); 3] = [
-    ("left", HAlign::Left),
-    ("center", HAlign::Center),
-    ("right", HAlign::Right),
-];
-
-#[derive(Debug)]
-struct LiveField {
-    text: String,
-    max_chars: i64,
-    multiline: bool,
-    align: (&'static str, HAlign),
-    select_all: bool,
-}
-
-impl Default for LiveField {
+impl Default for State {
     fn default() -> Self {
         Self {
             text: String::from("Edit me"),
-            max_chars: 40,
-            multiline: false,
-            align: ALIGNS[0],
-            select_all: false,
+            longest: 40,
+            is_multiline: false,
+            align: HAlign::Left,
+            selects_all: false,
+            from: String::from("Copy me"),
+            to: String::new(),
+            layer: String::from("Layer 1"),
+            logged: String::from("Edit me"),
+            log: VecDeque::with_capacity(LOG_LEN),
+            composed: String::new(),
         }
     }
 }
 
-/// One field whose limits and modes the knobs set.
-fn live(ui: &mut Ui, k: Kit, l: &LiveField) {
-    Section::new("Live field")
-        .apis(&[
-            api!(TextEdit::max_chars),
-            api!(TextEdit::multiline),
-            api!(TextEdit::select_all_on_focus),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Cap the length, let Enter break lines, align the text, and pick what a click into \
-                 the field selects; the field takes each setting on the next frame.",
-            );
-            scaffold::well(ui, k, |ui| {
-                scaffold::row(ui, |ui| {
-                    Text::new("max chars").style(&k.t.caption()).show(ui);
-                    DragValue::new(l.max_chars)
-                        .range(1.0..=80.0)
-                        .size((64.0, Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.text_input.live.max_chars, v)
-                        });
-                    Text::new("align").style(&k.t.caption()).show(ui);
-                    ComboBox::new(&l.align, ALIGNS, |align| align.0)
-                        .size((100.0, Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.text_input.live.align, v)
-                        });
-                });
-                scaffold::row(ui, |ui| {
-                    Switch::new(l.multiline)
-                        .label("Multi-line")
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.text_input.live.multiline, v)
-                        });
-                    Switch::new(l.select_all)
-                        .label("Select all on focus")
-                        .show(ui)
-                        .on_change(ui, |v| {
-                            Action::set(|pages| &mut pages.text_input.live.select_all, v)
-                        });
-                });
-                let max = usize::try_from(l.max_chars).expect("the drag keeps the cap positive");
-                let align = l.align.1;
-                let height = if l.multiline {
-                    Sizing::fixed(96.0)
-                } else {
-                    Sizing::HUG
-                };
-                TextEdit::new(&l.text)
-                    .max_chars(max)
-                    .multiline(l.multiline)
-                    .text_align((align, VAlign::Top))
-                    .select_all_on_focus(l.select_all)
-                    .size((Sizing::FILL, height))
-                    .max_size((420.0, f32::INFINITY))
-                    .show(ui)
-                    .on_change(ui, |v| {
-                        Action::set(|pages| &mut pages.text_input.live.text, v)
-                    });
-                let count = fmt!(ui, "{} of {max}", l.text.chars().count());
-                scaffold::readout(ui, k, "characters", count);
-            });
-        });
+impl State {
+    pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
+        match edit {
+            Edit::Text(text) => self.text = text,
+            Edit::Longest(longest) => self.longest = longest,
+            Edit::Multiline(on) => self.is_multiline = on,
+            Edit::Align(align) => self.align = align,
+            Edit::SelectsAll(on) => self.selects_all = on,
+            Edit::From(text) => self.from = text,
+            Edit::To(text) => self.to = text,
+            Edit::Copy => commands.copy_text(self.from.as_str()),
+            Edit::Paste => commands.paste_text(|text| Action::TextInput(Edit::To(text))),
+            Edit::Layer(name) => self.layer = name,
+            Edit::Rename => EditableLabel::start_editing(commands, layer_id()),
+            Edit::Logged(text) => {
+                self.logged = text;
+                self.log(Report::Changed);
+            }
+            Edit::Report(report) => self.log(report),
+            Edit::Composed(text) => self.composed = text,
+        }
+    }
+
+    fn log(&mut self, report: Report) {
+        self.log.truncate(LOG_LEN - 1);
+        self.log.push_front(report);
+    }
 }
 
-fn ime(ui: &mut Ui, k: Kit, s: &Page) {
-    Section::new("IME composition")
-        .apis(&[
-            api!(Recorder::request_ime_area),
-            api!(Recorder::ime_preedit),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "An input method composes in place: the text so far is drawn underlined at \
-                 the caret, the candidate window opens beside the caret, and the bound \
-                 String changes only when the composition commits. On macOS: add the \
-                 Japanese – Romaji input source, switch to it, type nihon, then Space to \
-                 pick a candidate and Enter to commit.",
-            );
-            TextEdit::new(&s.ime)
-                .placeholder("type with an input method")
-                .size(SizeSpec::FILL_W)
-                .max_size((420.0, f32::INFINITY))
-                .show(ui)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.text_input.ime, v));
-            scaffold::well(ui, k, |ui| {
-                let composing = ui
-                    .focused()
-                    .and_then(|field| ui.ime_preedit(field))
-                    .map(|p| (p.text.to_owned(), p.cursor));
-                let (preedit, cursor) = match composing {
-                    Some((text, cursor)) => (fmt!(ui, "{text:?}"), cursor),
-                    None => (ui.intern("none"), None),
-                };
-                scaffold::readout(ui, k, "preedit", preedit);
-                let cursor = match cursor {
-                    Some(cursor) => fmt!(ui, "bytes {:?}", cursor.range()),
-                    None => ui.intern("none"),
-                };
-                scaffold::readout(ui, k, "cursor", cursor);
-                let bound = fmt!(ui, "{:?}", s.ime);
-                scaffold::readout(ui, k, "bound value", bound);
-            });
-        });
+const FIELD: Demo = Demo::new("A field", SOURCE, "fn field");
+const CLIPBOARD: Demo = Demo::new("The clipboard", SOURCE, "fn clipboard")
+    .about("A field copies and pastes by its own keys. An app can do so too, by a command.");
+const RENAME: Demo = Demo::new("Rename in place", SOURCE, "fn rename")
+    .about("Double-click the name. Enter keeps the new one, and Escape the old one.");
+const REPORTS: Demo = Demo::new("What an edit reports", SOURCE, "fn reports")
+    .about("Click into the field, type, and leave it by Enter, by Escape or by a click elsewhere.");
+const COMPOSED: Demo = Demo::new("An input method", SOURCE, "fn composed").about(
+    "Japanese, Chinese and Korean are composed in place. The app gets the text once it is done.",
+);
 
-    Section::new("Plain keys with an input method on").show(ui, k, |ui| {
-        scaffold::note(
-            ui,
-            k,
-            "On Windows and X11 an input method can pass a plain key through as a \
-                 commit and as a key press both. Each key must type one character.",
-        );
-        scaffold::row(ui, |ui| {
-            TextEdit::new(&s.plain)
-                .placeholder("type abc")
-                .size((240.0, Sizing::HUG))
-                .show(ui)
-                .on_change(ui, |v| Action::TextInput(TextInputAction::EditPlain(v)));
-        });
-        let count = fmt!(
-            ui,
-            "{} chars from {} edits",
-            s.plain.chars().count(),
-            s.plain_edits
-        );
-        scaffold::readout(ui, k, "typed", count);
-    });
-
-    // An input method's composition and its candidate window need a real one, which no harness
-    // drives.
-    scaffold::checklist(
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const ALIGNS: [(HAlign, &str); 3] = [
+        (HAlign::Left, "Left"),
+        (HAlign::Center, "Center"),
+        (HAlign::Right, "Right"),
+    ];
+    let state = &app.pages.text_input;
+    FIELD.show_with(
         ui,
-        &[
-            "While composing, the preedit shows underlined at the caret",
-            "The candidate window opens next to the caret, and follows it",
-            "'bound value' stays the same until the composition commits",
-            "Enter commits the composition only; a second Enter submits the field",
-            "Escape while composing cancels the composition and keeps focus",
-            "With an input method on in its Latin mode, typing abc shows abc, once",
-        ],
+        app,
+        |ui| field(ui, state),
+        |ui| {
+            choice(ui, "Align", state.align, &ALIGNS, |v| {
+                Action::TextInput(Edit::Align(v))
+            });
+            knob(ui, "Longest", state.longest, 1.0..=80.0, "", |v| {
+                Action::TextInput(Edit::Longest(v))
+            });
+            Switch::new(state.is_multiline)
+                .label("Many lines")
+                .show(ui)
+                .on_change(ui, |on| Action::TextInput(Edit::Multiline(on)));
+            Switch::new(state.selects_all)
+                .label("A click selects all")
+                .show(ui)
+                .on_change(ui, |on| Action::TextInput(Edit::SelectsAll(on)));
+        },
     );
+    CLIPBOARD.show(ui, app, |ui| clipboard(ui, state));
+    RENAME.show(ui, app, |ui| rename(ui, state));
+    REPORTS.show_with(ui, app, |ui| reports(ui, state), |ui| log(ui, state));
+    COMPOSED.show_with(
+        ui,
+        app,
+        |ui| composed(ui, state),
+        |ui| {
+            let composing = ui.focused().and_then(|field| ui.ime_preedit(field));
+            let text = match composing.map(|preedit| preedit.text.to_owned()) {
+                Some(text) => ui.intern(&text),
+                None => ui.intern("nothing"),
+            };
+            readout(ui, "Being composed", text);
+            readout(ui, "The app has", state.composed.as_str());
+        },
+    );
+}
+
+fn field(ui: &mut Ui, state: &State) {
+    let height = if state.is_multiline {
+        Sizing::fixed(120.0)
+    } else {
+        Sizing::HUG
+    };
+    TextEdit::new(&state.text)
+        .placeholder("Type here")
+        .max_chars(state.longest.unsigned_abs() as usize)
+        .multiline(state.is_multiline)
+        .text_align((state.align, VAlign::Top))
+        .select_all_on_focus(state.selects_all)
+        .size((Sizing::FILL, height))
+        .show(ui)
+        .on_change(ui, |text| Action::TextInput(Edit::Text(text)));
+}
+
+fn clipboard(ui: &mut Ui, state: &State) {
+    row(ui, |ui| {
+        TextEdit::new(&state.from)
+            .size((220.0, Sizing::HUG))
+            .show(ui)
+            .on_change(ui, |text| Action::TextInput(Edit::From(text)));
+        Button::new()
+            .label("Copy")
+            .show(ui)
+            .on_click(ui, |_| Action::TextInput(Edit::Copy));
+        Button::new()
+            .label("Paste")
+            .show(ui)
+            .on_click(ui, |_| Action::TextInput(Edit::Paste));
+        TextEdit::new(&state.to)
+            .placeholder("Pasted here")
+            .size((220.0, Sizing::HUG))
+            .show(ui)
+            .on_change(ui, |text| Action::TextInput(Edit::To(text)));
+    });
+}
+
+fn layer_id() -> WidgetId {
+    WidgetId::from_hash("showcase::text_input::layer")
+}
+
+fn rename(ui: &mut Ui, state: &State) {
+    row(ui, |ui| {
+        EditableLabel::new(state.layer.as_str())
+            .id(layer_id())
+            .size((220.0, Sizing::HUG))
+            .show(ui)
+            .on_commit(ui, |name| Action::TextInput(Edit::Layer(name)));
+        Button::new()
+            .label("Rename")
+            .show(ui)
+            .on_click(ui, |_| Action::TextInput(Edit::Rename));
+    });
+}
+
+fn reports(ui: &mut Ui, state: &State) {
+    let report = |report| Action::TextInput(Edit::Report(report));
+    TextEdit::new(&state.logged)
+        .size(SizeSpec::FILL_W)
+        .show(ui)
+        .on_focus(ui, move |is_gained| {
+            report(if is_gained {
+                Report::FocusGained
+            } else {
+                Report::FocusLost
+            })
+        })
+        .on_change(ui, |text| Action::TextInput(Edit::Logged(text)))
+        .on_commit(ui, move |_| report(Report::Committed))
+        .on_end(ui, move |end| report(Report::Ended(end)));
+}
+
+fn log(ui: &mut Ui, state: &State) {
+    readout(ui, "Reports", "newest first");
+    Panel::vstack().gap(4.0).show(ui, |ui| {
+        for idx in 0..LOG_LEN {
+            let line = state.log.get(idx).map_or("–", |report| match report {
+                Report::FocusGained => "on_focus: gained",
+                Report::Changed => "on_change",
+                Report::Committed => "on_commit",
+                Report::Ended(EditEnd::Submitted) => "on_end: submitted",
+                Report::Ended(EditEnd::Canceled) => "on_end: canceled",
+                Report::Ended(EditEnd::Blurred) => "on_end: blurred",
+                Report::FocusLost => "on_focus: lost",
+            });
+            Text::new(line)
+                .id_salt(idx)
+                .family(FontFamily::MONO)
+                .font_size(13.0)
+                .show(ui);
+        }
+    });
+}
+
+fn composed(ui: &mut Ui, state: &State) {
+    TextEdit::new(&state.composed)
+        .placeholder("Type with an input method")
+        .size(SizeSpec::FILL_W)
+        .show(ui)
+        .on_change(ui, |text| Action::TextInput(Edit::Composed(text)));
 }

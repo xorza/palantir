@@ -1,499 +1,306 @@
-//! Image drawing: fit modes on a 64×64 checkerboard, tint and alpha on a gradient source, tiled
-//! repeat (`fract` in-shader), linear vs nearest under magnification and minification, the
-//! minification tap modes on a starfield, and a night sky that streams to the GPU.
-
-#![expect(
-    clippy::cast_sign_loss,
-    reason = "the showcase casts non-negative sizes, ids and color channels"
-)]
+//! Images: how one fits its box, how it is made larger and smaller, and one too large for a frame.
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Assets, Button, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle,
-    ImagePaint, RgbaF32, Shape, Sizing, SrgbaU8, Switch, Text,
+    Assets, Button, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, RgbaF32,
+    Shape, SrgbaU8,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, choice, figure, knob, readout};
 use crate::made_image::MadeImage;
-use crate::scaffold;
-use crate::scaffold::api;
-use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::section::Section;
+use crate::style::{ORANGE, VIOLET};
 
-fn checker() -> Image {
-    const N: u32 = 64;
-    const CELL: u32 = 8;
-    let mut pixels = Vec::with_capacity((N * N * 4) as usize);
-    for y in 0..N {
-        for x in 0..N {
-            let on = ((x / CELL) ^ (y / CELL)) & 1 == 0;
-            let rgb = if on { 230 } else { 30 };
-            pixels.extend_from_slice(&[rgb, rgb, rgb, 255]);
-        }
-    }
-    Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
-}
+const SOURCE: Source = Source {
+    file: "pages/images.rs",
+    text: include_str!("images.rs"),
+};
 
-/// 64×64 vertical magenta-to-cyan gradient, for tint.
-fn gradient() -> Image {
-    const W: u32 = 64;
-    const H: u32 = 64;
-    let mut pixels = Vec::with_capacity((W * H * 4) as usize);
-    for y in 0..H {
-        let t = y as f32 / (H - 1) as f32;
-        let r = (255.0 * (1.0 - t)) as u8;
-        let g = (255.0 * t) as u8;
-        for _ in 0..W {
-            pixels.extend_from_slice(&[r, g, 255, 255]);
-        }
-    }
-    Image::from_srgba8(UVec2::new(W, H), pixels).expect("the demo pixels match their size")
-}
-
-/// 4×4 primary-color sprite: any tile-sized draw is a heavy upscale, so linear vs nearest shows.
-fn sprite() -> Image {
-    let px: [[u8; 4]; 16] = [
-        [230, 60, 60, 255],
-        [230, 200, 60, 255],
-        [60, 200, 90, 255],
-        [60, 120, 230, 255],
-        [230, 120, 60, 255],
-        [240, 240, 240, 255],
-        [30, 30, 30, 255],
-        [140, 60, 200, 255],
-        [60, 200, 200, 255],
-        [30, 30, 30, 255],
-        [240, 240, 240, 255],
-        [200, 60, 140, 255],
-        [120, 200, 60, 255],
-        [60, 60, 120, 255],
-        [200, 200, 120, 255],
-        [120, 30, 30, 255],
-    ];
-    Image::from_srgba8(UVec2::new(4, 4), px.into_iter().flatten().collect())
-        .expect("the demo pixels match their size")
-}
-
-/// 512×512 near-black with one-pixel stars (xorshift, fixed seed): the worst case for minification
-/// and what [`ImageDownsample`] is for. In a demo cell it shrinks ~5×, so one bilinear tap reads
-/// ~4 of each pixel's 27 source texels and most stars miss it.
-fn starfield() -> Image {
-    const N: u32 = 512;
-    let mut pixels = vec![0u8; (N * N * 4) as usize];
-    for px in pixels.as_chunks_mut::<4>().0 {
-        *px = [6, 8, 14, 255];
-    }
-    scatter_stars(&mut pixels, N, 900);
-    Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
-}
-
-/// 2048×2048, 16 MiB of texels, which the stream carries over more than one frame: stars over a
-/// glow at the horizon.
-fn night() -> Image {
-    const N: u32 = 2048;
-    let ground = RgbaF32::hex(0x0b1026);
-    let horizon = RgbaF32::hex(0xf0803c);
-    let mut pixels = Vec::with_capacity((N * N * 4) as usize);
-    for y in 0..N {
-        let height = y as f32 / N as f32;
-        let glow = height * height * height;
-        let mix = |from: f32, to: f32| from + (to - from) * glow;
-        let row = RgbaF32::new(
-            mix(ground.r, horizon.r),
-            mix(ground.g, horizon.g),
-            mix(ground.b, horizon.b),
-            1.0,
-        );
-        let SrgbaU8 { r, g, b, a } = row.to_srgba8();
-        for _ in 0..N {
-            pixels.extend_from_slice(&[r, g, b, a]);
-        }
-    }
-    scatter_stars(&mut pixels, N, 6000);
-    Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
-}
-
-/// `count` stars of one pixel over the `n`×`n` RGBA `pixels`, always the same.
-fn scatter_stars(pixels: &mut [u8], n: u32, count: usize) {
-    let mut state = 0x2545_f491_4f6c_dd1d_u64;
-    let mut next = move || {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        state
-    };
-    for _ in 0..count {
-        let r = next();
-        let x = (r % u64::from(n)) as u32;
-        let y = ((r >> 20) % u64::from(n)) as u32;
-        // Varied magnitudes and a warm/cool split, so `Peak` picking a whole tap shows as kept color.
-        let mag = 90 + ((r >> 40) % 166) as u8;
-        let warm = (r >> 48) & 1 == 0;
-        let (red, green, blue) = if warm {
-            (mag, mag.saturating_sub(30), mag.saturating_sub(70))
-        } else {
-            (mag.saturating_sub(60), mag.saturating_sub(20), mag)
-        };
-        let i = ((y * n + x) * 4) as usize;
-        pixels[i..i + 4].copy_from_slice(&[red, green, blue, 255]);
-    }
-}
-
-/// The demo images; dropping one frees its VRAM.
 #[derive(Debug)]
-pub(crate) struct Sources {
-    checker: MadeImage,
-    gradient: MadeImage,
+pub(crate) struct State {
+    dusk: MadeImage,
     sprite: MadeImage,
-    starfield: MadeImage,
-    /// The night sky, once asked for.
+    stars: MadeImage,
+    /// The large image, once asked for.
     night: Option<Night>,
+    fit: Fit,
+    tint: RgbaF32,
+    copies: f32,
 }
 
-/// An image that streams.
+/// An image that goes to the GPU over several frames.
 #[derive(Debug)]
 struct Night {
-    handle: ImageHandle,
-    /// Its last band has been seen on the GPU, so its absence later means a new device.
-    landed: bool,
+    image: ImageHandle,
+    /// All of it has been there, so when it is not, the GPU is another one.
+    has_landed: bool,
 }
 
-impl Night {
-    fn ask(assets: &mut Assets) -> Self {
-        Self {
-            handle: assets
-                .stream_image(night())
-                .expect("a showcase image fits every supported GPU"),
-            landed: false,
-        }
-    }
-}
-
-/// What a person does at the page, past its knobs.
 #[derive(Clone, Copy, Debug)]
-pub enum ImagesAction {
-    /// Stream the night sky, from its first band again when it is there.
+pub enum Edit {
+    Fit(Fit),
+    Tint(RgbaF32),
+    Copies(f32),
+    /// Send the large image, from its start again when it is there.
     Stream,
 }
 
-impl ImagesAction {
-    pub(crate) fn apply(self, app: &mut AppState) {
-        match self {
-            Self::Stream => app.images.night = Some(Night::ask(&mut app.assets)),
-        }
-    }
-}
-
-impl Sources {
+impl State {
     pub(crate) fn load(assets: &mut Assets) -> Self {
         Self {
-            checker: MadeImage::new(assets, checker),
-            gradient: MadeImage::new(assets, gradient),
+            dusk: MadeImage::new(assets, dusk),
             sprite: MadeImage::new(assets, sprite),
-            starfield: MadeImage::new(assets, starfield),
+            stars: MadeImage::new(assets, stars),
             night: None,
+            fit: Fit::Cover,
+            tint: RgbaF32::WHITE,
+            copies: 3.0,
         }
     }
 
-    /// The images made whole.
-    const fn all(&self) -> [&MadeImage; 4] {
-        [&self.checker, &self.gradient, &self.sprite, &self.starfield]
+    pub(crate) fn update(&mut self, edit: Edit, assets: &mut Assets) {
+        match edit {
+            Edit::Fit(fit) => self.fit = fit,
+            Edit::Tint(tint) => self.tint = tint,
+            Edit::Copies(copies) => self.copies = copies,
+            Edit::Stream => self.night = Some(Night::send(assets)),
+        }
     }
 
-    /// Write again what the device attached now does not hold, and see whether the night landed.
-    pub(crate) fn refill(&mut self, assets: &mut Assets) {
-        for image in self.all() {
+    /// Give a new GPU the images again, and see whether the large one is there.
+    pub(crate) fn follow_device(&mut self, assets: &mut Assets) {
+        for image in [&self.dusk, &self.sprite, &self.stars] {
             image.refill(assets);
         }
         if let Some(night) = &mut self.night {
-            if night.handle.is_resident() {
-                night.landed = true;
-            } else if night.landed {
-                *night = Night::ask(assets);
+            if night.image.is_resident() {
+                night.has_landed = true;
+            } else if night.has_landed {
+                *night = Night::send(assets);
             }
         }
     }
 }
 
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    live(ui, k, app);
-    let src = &app.images;
-
-    Section::new("Fit")
-        .apis(&[api!(type Fit)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "How the source maps onto a rect that is not its shape.",
-            );
-            scaffold::tiles(ui, |ui| {
-                for (label, fit) in [
-                    ("Fill — stretch to the rect", Fit::Fill),
-                    ("Contain — whole image, letterboxed", Fit::Contain),
-                    ("Cover — fill the rect, crop", Fit::Cover),
-                    ("Natural — 1:1, centered", Fit::Natural),
-                ] {
-                    DemoCell::new(label).size(232.0, 132.0).show(ui, k, |ui| {
-                        ui.add_shape(Shape::rect(), fitted(src.checker.handle(), fit));
-                    });
-                }
-            });
-        });
-
-    Section::new("Tint")
-        .apis(&[api!(type ImageHandle)])
-        .show(ui, k, |ui| {
-            scaffold::note(ui, k, "The tint multiplies each sampled texel.");
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("no tint").show(ui, k, |ui| {
-                    ui.add_shape(Shape::rect(), fitted(src.gradient.handle(), Fit::Fill));
-                });
-                DemoCell::new("red tint").show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::rect(),
-                        fitted(src.gradient.handle(), Fit::Fill).tint(k.swatch.red),
-                    );
-                });
-                DemoCell::new("half alpha").show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::rect(),
-                        fitted(src.gradient.handle(), Fit::Fill)
-                            .tint(RgbaF32::WHITE.with_alpha(0.5)),
-                    );
-                });
-            });
-        });
-
-    Section::new("Tiling").show(ui, k, |ui| {
-        scaffold::note(ui, k, "The UVs wrap, with a scale and an offset.");
-        scaffold::tiles(ui, |ui| {
-            DemoCell::new("tile 3×3").show(ui, k, |ui| {
-                ui.add_shape(
-                    Shape::rect(),
-                    ImagePaint::new(src.checker.handle().clone())
-                        .tile(Vec2::ZERO, Vec2::splat(3.0)),
-                );
-            });
-            DemoCell::new("tile 2×4, offset 0.25").show(ui, k, |ui| {
-                ui.add_shape(
-                    Shape::rect(),
-                    ImagePaint::new(src.gradient.handle().clone())
-                        .tile(Vec2::new(0.25, 0.0), Vec2::new(2.0, 4.0)),
-                );
-            });
-        });
-    });
-
-    Section::new("Filtering")
-        .apis(&[api!(type ImageFilter)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Magnification on a 4×4 sprite, minification on a 64×64 checker tiled \
-                 32 times.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("magnify — Linear").show(ui, k, |ui| {
-                    magnified(ui, src.sprite.handle(), ImageFilter::Linear);
-                });
-                DemoCell::new("magnify — Nearest").show(ui, k, |ui| {
-                    magnified(ui, src.sprite.handle(), ImageFilter::Nearest);
-                });
-                DemoCell::new("minify — Linear").show(ui, k, |ui| {
-                    minified(ui, src.checker.handle(), ImageFilter::Linear);
-                });
-                DemoCell::new("minify — Nearest").show(ui, k, |ui| {
-                    minified(ui, src.checker.handle(), ImageFilter::Nearest);
-                });
-            });
-        });
-
-    Section::new("Downsampling")
-        .apis(&[api!(type ImageDownsample)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A 512×512 starfield shrunk about 5 times. Single keeps a shifting \
-                 subset of the stars, Mean keeps all of them and dims each by its \
-                 footprint, and Peak keeps them at their own brightness.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("Single (default)").show(ui, k, |ui| {
-                    downsampled(ui, src.starfield.handle(), ImageDownsample::Single);
-                });
-                DemoCell::new("Mean").show(ui, k, |ui| {
-                    downsampled(ui, src.starfield.handle(), ImageDownsample::Mean);
-                });
-                DemoCell::new("Peak").show(ui, k, |ui| {
-                    downsampled(ui, src.starfield.handle(), ImageDownsample::Peak);
-                });
-            });
-        });
-
-    streaming(ui, k, src);
+impl Night {
+    fn send(assets: &mut Assets) -> Self {
+        let image = assets.stream_image(night());
+        Self {
+            image: image.expect("the image fits every GPU"),
+            has_landed: false,
+        }
+    }
 }
 
-fn streaming(ui: &mut Ui, k: Kit, src: &Sources) {
-    Section::new("Streaming")
-        .apis(&[
-            api!(Assets::stream_image),
-            api!(ImageHandle::is_resident),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A 2048×2048 night sky, 16 MiB of texels, goes to the GPU in bands of rows, at most \
-                 8 MiB a frame, so no frame waits for all of it. It paints nothing until its last \
-                 band lands, and the starfield stands in until then.",
-            );
-            let landed = src.night.as_ref().filter(|night| night.landed);
-            scaffold::row(ui, |ui| {
-                Button::new()
-                    .label("Stream the night")
-                    .show(ui)
-                    .on_click(ui, |_| Action::Images(ImagesAction::Stream));
-                let state = match (&src.night, landed) {
-                    (None, _) => "not asked for",
-                    (Some(_), None) => "streaming",
-                    (Some(_), Some(_)) => "landed",
-                };
-                scaffold::readout(ui, k, "night sky", state);
-            });
-            let shown = landed.map_or_else(|| src.starfield.handle(), |night| &night.handle);
-            DemoCell::new("the night, or its stand-in")
-                .size(360.0, 200.0)
-                .show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::rect(),
-                        fitted(shown, Fit::Cover).downsample(ImageDownsample::Peak),
-                    );
-                });
-        });
-}
+const FITTED: Demo = Demo::new("In a box of another shape", SOURCE, "fn fitted")
+    .about("The tint multiplies each color of the image.")
+    .drawing(360.0, 180.0);
+const TILED: Demo = Demo::new("Over and over", SOURCE, "fn tiled").drawing(360.0, 180.0);
+const LARGER: Demo = Demo::new("Made larger", SOURCE, "fn larger")
+    .about("Four pixels by four. Linear blends them, and Nearest keeps each as it is.")
+    .figures();
+const SMALLER: Demo = Demo::new("Made smaller", SOURCE, "fn smaller")
+    .about("Stars of one pixel, a third as large. Single misses most of them, Mean dims them all, and Peak keeps them bright.")
+    .figures();
+const STREAMED: Demo = Demo::new("Too large for one frame", SOURCE, "fn streamed")
+    .about("2048 × 2048 pixels go to the GPU in parts, so no frame waits for all of them. The small image stands in until then.")
+    .drawing(360.0, 200.0);
 
-fn fitted(handle: &ImageHandle, fit: Fit) -> ImagePaint {
-    ImagePaint::new(handle.clone()).fit(fit)
-}
-
-fn magnified(ui: &mut Ui, handle: &ImageHandle, filter: ImageFilter) {
-    ui.add_shape(
-        Shape::rect(),
-        ImagePaint::new(handle.clone())
-            .fit(Fit::Fill)
-            .mag_filter(filter),
-    );
-}
-
-fn downsampled(ui: &mut Ui, handle: &ImageHandle, downsample: ImageDownsample) {
-    ui.add_shape(
-        Shape::rect(),
-        ImagePaint::new(handle.clone())
-            .fit(Fit::Contain)
-            .downsample(downsample),
-    );
-}
-
-fn minified(ui: &mut Ui, handle: &ImageHandle, filter: ImageFilter) {
-    ui.add_shape(
-        Shape::rect(),
-        ImagePaint::new(handle.clone())
-            .tile(Vec2::ZERO, Vec2::splat(32.0))
-            .min_filter(filter),
-    );
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Placement {
-    #[default]
-    Fill,
-    Contain,
-    Cover,
-    Natural,
-    Tile,
-}
-
-impl Placement {
-    const ALL: [Self; 5] = [
-        Self::Fill,
-        Self::Contain,
-        Self::Cover,
-        Self::Natural,
-        Self::Tile,
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const FITS: [(Fit, &str); 4] = [
+        (Fit::Cover, "Cover"),
+        (Fit::Contain, "Contain"),
+        (Fit::Fill, "Fill"),
+        (Fit::Natural, "Natural"),
     ];
-
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Fill => "Fill",
-            Self::Contain => "Contain",
-            Self::Cover => "Cover",
-            Self::Natural => "Natural",
-            Self::Tile => "Tile 3×3",
-        }
-    }
-
-    fn paint(self, handle: &ImageHandle) -> ImagePaint {
-        let paint = ImagePaint::new(handle.clone());
-        match self {
-            Self::Fill => paint.fit(Fit::Fill),
-            Self::Contain => paint.fit(Fit::Contain),
-            Self::Cover => paint.fit(Fit::Cover),
-            Self::Natural => paint.fit(Fit::Natural),
-            Self::Tile => paint.tile(Vec2::ZERO, Vec2::splat(3.0)),
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct LiveImage {
-    placement: Placement,
-    nearest: bool,
-}
-
-fn live(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Live image")
-        .apis(&[api!(type Fit), api!(type ImageFilter)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Fit a 4×4 sprite to a wide rect and pick how a magnified texel samples: Linear \
-                 blends its neighbors, Nearest keeps it a block.",
-            );
-            let l = &app.pages.images;
-            scaffold::row(ui, |ui| {
-                Text::new("fit").style(&k.t.caption()).show(ui);
-                ComboBox::new(&l.placement, Placement::ALL, |placement| placement.label())
-                    .size((120.0, Sizing::HUG))
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.images.placement, v));
-                Switch::new(l.nearest)
-                    .label("Nearest")
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.images.nearest, v));
+    const TINTS: [(RgbaF32, &str); 3] = [
+        (RgbaF32::WHITE, "White"),
+        (ORANGE, "Orange"),
+        (VIOLET, "Violet"),
+    ];
+    let state = &app.pages.images;
+    FITTED.show_with(
+        ui,
+        app,
+        |ui| fitted(ui, state),
+        |ui| {
+            choice(ui, "Fit", state.fit, &FITS, |v| {
+                Action::Images(Edit::Fit(v))
             });
-            let placement = l.placement;
-            let filter = if l.nearest {
-                ImageFilter::Nearest
-            } else {
-                ImageFilter::Linear
+            choice(ui, "Tint", state.tint, &TINTS, |v| {
+                Action::Images(Edit::Tint(v))
+            });
+        },
+    );
+    TILED.show_with(
+        ui,
+        app,
+        |ui| tiled(ui, state),
+        |ui| {
+            knob(ui, "Copies", state.copies, 1.0..=12.0, "", |v| {
+                Action::Images(Edit::Copies(v))
+            });
+        },
+    );
+    LARGER.show(ui, app, |ui| larger(ui, state));
+    SMALLER.show(ui, app, |ui| smaller(ui, state));
+    STREAMED.show_with(
+        ui,
+        app,
+        |ui| streamed(ui, state),
+        |ui| {
+            let now = match &state.night {
+                None => "not asked for",
+                Some(night) if night.has_landed => "all there",
+                Some(_) => "on its way",
             };
-            DemoCell::new("the knobs' image")
-                .size(360.0, 160.0)
-                .show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::rect(),
-                        placement
-                            .paint(app.images.sprite.handle())
-                            .mag_filter(filter),
-                    );
-                });
+            readout(ui, "The large image", now);
+            Button::new()
+                .label("Send it")
+                .show(ui)
+                .on_click(ui, |_| Action::Images(Edit::Stream));
+        },
+    );
+}
+
+fn fitted(ui: &mut Ui, state: &State) {
+    let image = state.dusk.handle().clone();
+    ui.add_shape(
+        Shape::rect().corners(14.0),
+        ImagePaint::new(image).fit(state.fit).tint(state.tint),
+    );
+}
+
+fn tiled(ui: &mut Ui, state: &State) {
+    let image = state.dusk.handle().clone();
+    let copies = Vec2::splat(state.copies);
+    ui.add_shape(
+        Shape::rect(),
+        ImagePaint::new(image).tile(Vec2::ZERO, copies),
+    );
+}
+
+fn larger(ui: &mut Ui, state: &State) {
+    for (filter, name) in [
+        (ImageFilter::Linear, "Linear"),
+        (ImageFilter::Nearest, "Nearest"),
+    ] {
+        let image = ImagePaint::new(state.sprite.handle().clone()).fit(Fit::Fill);
+        figure(ui, name, (180.0, 180.0), |ui| {
+            ui.add_shape(Shape::rect(), image.mag_filter(filter));
         });
+    }
+}
+
+fn smaller(ui: &mut Ui, state: &State) {
+    for (downsample, name) in [
+        (ImageDownsample::Single, "Single"),
+        (ImageDownsample::Mean, "Mean"),
+        (ImageDownsample::Peak, "Peak"),
+    ] {
+        let image = ImagePaint::new(state.stars.handle().clone()).fit(Fit::Fill);
+        figure(ui, name, (170.0, 170.0), |ui| {
+            ui.add_shape(Shape::rect(), image.downsample(downsample));
+        });
+    }
+}
+
+fn streamed(ui: &mut Ui, state: &State) {
+    let night = state.night.as_ref().filter(|night| night.has_landed);
+    let image = match night {
+        Some(night) => &night.image,
+        None => state.dusk.handle(),
+    };
+    ui.add_shape(
+        Shape::rect().corners(14.0),
+        ImagePaint::new(image.clone())
+            .fit(Fit::Cover)
+            .downsample(ImageDownsample::Peak),
+    );
+}
+
+const NIGHT: RgbaF32 = RgbaF32::hex(0x0b1026);
+
+/// A low sun, whose disc shows how the image is stretched.
+fn dusk() -> Image {
+    let size = UVec2::new(480, 360);
+    let mut pixels = evening(size, RgbaF32::hex(0xf0803c));
+    let sun = RgbaF32::hex(0xffe2a8).to_srgba8();
+    for y in 0..size.y {
+        for x in 0..size.x {
+            let from_sun = Vec2::new(x as f32 - 240.0, y as f32 - 230.0);
+            if from_sun.length() < 60.0 {
+                pixels[(y * size.x + x) as usize] = sun;
+            }
+        }
+    }
+    image(size, &pixels)
+}
+
+/// Dark, with stars of one pixel.
+fn stars() -> Image {
+    let size = UVec2::splat(512);
+    let mut pixels = evening(size, NIGHT);
+    scatter(&mut pixels, 1400);
+    image(size, &pixels)
+}
+
+/// 16 MiB, which take more than one frame to send.
+fn night() -> Image {
+    let size = UVec2::splat(2048);
+    let mut pixels = evening(size, RgbaF32::hex(0x6a4fc0));
+    scatter(&mut pixels, 6000);
+    image(size, &pixels)
+}
+
+fn sprite() -> Image {
+    let rows: [[u32; 4]; 4] = [
+        [0xe63c3c, 0xe6c83c, 0x3cc85a, 0x3c78e6],
+        [0xe6783c, 0xf0f0f0, 0x1e1e1e, 0x8c3cc8],
+        [0x3cc8c8, 0x1e1e1e, 0xf0f0f0, 0xc83c8c],
+        [0x78c83c, 0x3c3c78, 0xc8c878, 0x781e1e],
+    ];
+    let pixels: Vec<SrgbaU8> = rows
+        .iter()
+        .flatten()
+        .map(|&color| RgbaF32::hex(color).to_srgba8())
+        .collect();
+    image(UVec2::splat(4), &pixels)
+}
+
+fn image(size: UVec2, pixels: &[SrgbaU8]) -> Image {
+    let bytes = bytemuck::cast_slice(pixels).to_vec();
+    Image::from_srgba8(size, bytes).expect("there is a pixel for each place")
+}
+
+/// A sky from [`NIGHT`] at the top to `low` at the horizon.
+fn evening(size: UVec2, low: RgbaF32) -> Vec<SrgbaU8> {
+    let mut pixels = Vec::with_capacity((size.x * size.y) as usize);
+    for y in 0..size.y {
+        let height = y as f32 / size.y as f32;
+        let color = NIGHT.mix(low, height * height).to_srgba8();
+        pixels.extend((0..size.x).map(|_| color));
+    }
+    pixels
+}
+
+/// `count` stars over `pixels`, always the same.
+fn scatter(pixels: &mut [SrgbaU8], count: usize) {
+    let mut random = 0x2545_f491_4f6c_dd1d_u64;
+    for _ in 0..count {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        let light = 90 + (random >> 40) % 166;
+        let light = u8::try_from(light).expect("90 + 165 fits a byte");
+        let place = random % pixels.len() as u64;
+        pixels[place as usize] = SrgbaU8 {
+            r: light,
+            g: light,
+            b: light.saturating_add(20),
+            a: 255,
+        };
+    }
 }
 
 #[cfg(test)]
@@ -502,62 +309,61 @@ mod tests {
     use palantir::internals::headless_test_gpu;
     use palantir::{AgentWindow, Harness, HarnessDepth};
 
-    use crate::app_state::AppState;
-    use crate::pages::images::ImagesAction;
-    use crate::shell::Shell;
+    use crate::app::{Action, Showcase};
+    use crate::pages;
 
-    /// A new device holds none of the demo images, and a refill writes each one again.
-    #[test]
-    fn a_new_device_gets_every_image_again() {
-        let gpu = headless_test_gpu();
-        let mut h = Harness::builder(UVec2::new(1000, 600))
-            .depth(HarnessDepth::gpu(gpu.handles()))
+    fn open() -> (Harness<Action>, Showcase) {
+        let h = Harness::builder(UVec2::new(1000, 800))
+            .depth(HarnessDepth::gpu(headless_test_gpu().handles()))
             .actions()
             .build();
-        let page = Shell::page_idx("Images").expect("the tour has the page");
-        let mut shell = Shell::open(page, h.assets());
-        h.frame_app(&mut shell);
-        let before = h.read_back();
-
-        let resident = |app: &AppState| app.images.all().map(|image| image.handle().is_resident());
-        h.recover(gpu.handles());
-        assert_eq!(resident(&shell.app), [false; 4]);
-        h.frame_app(&mut shell);
-        assert_eq!(resident(&shell.app), [true; 4]);
-        assert!(
-            h.read_back() == before,
-            "the page paints as before the new device"
-        );
+        let app = Showcase::open(pages::named("Images"), h.assets());
+        (h, app)
     }
 
-    /// The night takes more than the frame that asks for it, and streams again to a new device.
+    /// A new device holds none of the images, and the next frame writes each one again.
+    #[test]
+    fn a_new_device_gets_every_image_again() {
+        let (mut h, mut app) = open();
+        h.frame_app(&mut app);
+        let before = h.read_back();
+        let resident = |app: &Showcase| {
+            let state = &app.pages.images;
+            [&state.dusk, &state.sprite, &state.stars].map(|image| image.handle().is_resident())
+        };
+        h.recover(headless_test_gpu().handles());
+        assert_eq!(resident(&app), [false; 3]);
+        h.frame_app(&mut app);
+        assert_eq!(resident(&app), [true; 3]);
+        assert!(h.read_back() == before, "it paints as on the old device");
+    }
+
+    /// The large image takes more than the frame that asks for it, and goes again to a new device.
     #[test]
     fn the_night_streams_to_each_device() {
-        let gpu = headless_test_gpu();
-        let mut h = Harness::builder(UVec2::new(1000, 600))
-            .depth(HarnessDepth::gpu(gpu.handles()))
-            .actions()
-            .build();
-        let page = Shell::page_idx("Images").expect("the tour has the page");
-        let mut shell = Shell::open(page, h.assets());
-        h.session(&mut shell).settle().unwrap();
-        let landed = |shell: &Shell| shell.app.images.night.as_ref().map(|night| night.landed);
-        assert_eq!(landed(&shell), None);
+        let (mut h, mut app) = open();
+        h.session(&mut app).settle().unwrap();
+        let landed = |app: &Showcase| {
+            app.pages
+                .images
+                .night
+                .as_ref()
+                .map(|night| night.has_landed)
+        };
+        assert_eq!(landed(&app), None);
 
-        ImagesAction::Stream.apply(&mut shell.app);
-        shell.app.refresh();
-        assert_eq!(landed(&shell), Some(false), "the frame that asks for it");
-        h.session(&mut shell).settle().unwrap();
-        assert_eq!(landed(&shell), Some(true));
+        app.pages
+            .images
+            .update(pages::images::Edit::Stream, &mut h.assets());
+        app.pages.images.follow_device(&mut h.assets());
+        assert_eq!(landed(&app), Some(false), "the frame that asks for it");
+        h.session(&mut app).settle().unwrap();
+        assert_eq!(landed(&app), Some(true));
 
-        h.recover(gpu.handles());
-        h.frame_app(&mut shell);
-        assert_eq!(
-            landed(&shell),
-            Some(false),
-            "the new device holds none of it"
-        );
-        h.session(&mut shell).settle().unwrap();
-        assert_eq!(landed(&shell), Some(true));
+        h.recover(headless_test_gpu().handles());
+        h.frame_app(&mut app);
+        assert_eq!(landed(&app), Some(false), "the new device holds none of it");
+        h.session(&mut app).settle().unwrap();
+        assert_eq!(landed(&app), Some(true));
     }
 }

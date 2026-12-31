@@ -15,7 +15,7 @@ which run the same CPU code.
 
 ## Which cases
 
-The first page of `palantir-showcase` is the representative screen: `integration/frame` runs it
+The Controls page of `palantir-showcase` is the representative screen: `integration/frame` runs it
 whole, and one atomic group per stage runs that stage alone over it, so a moved frame points at its
 stage. A case on made inputs covers what the page does not hold. Every case of a group has one id
 depth, so a filter on a level selects alike.

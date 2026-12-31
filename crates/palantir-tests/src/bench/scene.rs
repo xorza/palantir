@@ -1,7 +1,7 @@
 //! The screen the frame-level cases run over, and what they add around it.
 //!
 //! palantir's benches take the screen as a parameter: the one they run is the
-//! showcase's first page, in a crate that depends on this one, as a real application does.
+//! showcase's Controls page, in a crate that depends on this one, as a real application does.
 
 use std::fmt::Debug;
 use std::vec;
@@ -27,6 +27,9 @@ pub trait Scene: Debug {
     /// What a person does on it, as [`App::Action`].
     type Action: 'static;
 
+    /// How many panes of glass it shows, each of which a frame painted whole blurs anew.
+    const BACKDROPS: usize;
+
     /// The screen at its start, which loads what it shows through `assets`.
     fn open(assets: Assets) -> Self;
 
@@ -42,10 +45,11 @@ pub trait Scene: Debug {
     fn record(&self, ui: &mut Ui<Self::Action>);
 
     /// Two widgets on screen the `hovering` case moves the pointer between and the damage sweep
-    /// clicks. A click on one opens nothing over [`Self::field`], which the sweep clicks after.
+    /// clicks. Each changes its look on the first frame of a hover, as a switch, which springs, does
+    /// not. A click on one opens nothing over [`Self::field`], which the sweep clicks after.
     fn hover_targets(&self) -> [WidgetId; 2];
 
-    /// A text field on screen, empty at the start, the `typing` case types into.
+    /// A text field on screen, empty and with no placeholder at the start, the `typing` case types into.
     fn field(&self) -> WidgetId;
 }
 

@@ -1,250 +1,216 @@
-//! Gradient brushes. Each tile paints a `Block` whose `Chrome.fill` carries one gradient variant.
-//! Vivid stops make spread and interpolation differences read at a glance.
-
-use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+//! Gradients: along a line, out from a point, and around one.
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Brush, Chrome, ColorButton, ColorPicker, ComboBox, Configure, Gradient,
-    GradientGeometry, Interpolation, RadialGeometry, RgbaF32, SizeSpec, Sizing, Spread, Stop,
+    Block, Chrome, ColorButton, ColorPicker, Configure, Gradient, GradientGeometry, Interpolation,
+    RadialGeometry, RgbaF32, SizeSpec, Spread, Stop, Text,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::TILE;
-use crate::scaffold::api;
-use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, choice, figure, knob, row};
+use crate::style::{self, BLUE};
+
+const SOURCE: Source = Source {
+    file: "pages/gradients.rs",
+    text: include_str!("gradients.rs"),
+};
 
 const NAVY: RgbaF32 = RgbaF32::hex(0x1a1a2e);
-const BLUE: RgbaF32 = RgbaF32::hex(0x4c5cdb);
-const ORANGE: RgbaF32 = RgbaF32::hex(0xff7e44);
+const SKY: RgbaF32 = RgbaF32::hex(0x4c5cdb);
 const YELLOW: RgbaF32 = RgbaF32::hex(0xfacc15);
 const RED: RgbaF32 = RgbaF32::hex(0xff5e44);
 const GREEN: RgbaF32 = RgbaF32::hex(0x46c46c);
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Linear")
-        .apis(&[
-            api!(type Gradient),
-            api!(Gradient::linear as fn(f32, [RgbaF32; 2]) -> Gradient),
-            api!(Gradient::horizontal as fn([RgbaF32; 2]) -> Gradient),
-            api!(Gradient::vertical as fn([RgbaF32; 2]) -> Gradient),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(ui, k, "The angle is in radians from the +x axis.");
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("horizontal").show(ui, k, horizontal);
-                DemoCell::new("vertical").show(ui, k, vertical);
-                DemoCell::new("45°").show(ui, k, diagonal);
-            });
-        });
-
-    Section::new("Radial")
-        .apis(&[
-            api!(Gradient::radial as fn(Vec2, Vec2, [RgbaF32; 2]) -> Gradient),
-            api!(Gradient::centered_radial as fn([RgbaF32; 2]) -> Gradient),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A center and a radius per axis, in the unit square of the box.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("centered, circular").show(ui, k, radial_centered);
-                DemoCell::new("offset center, three stops").show(ui, k, radial_offset);
-                DemoCell::new("elliptical radius").show(ui, k, radial_ellipse);
-            });
-        });
-
-    Section::new("Conic")
-        .apis(&[
-            api!(Gradient::conic as fn(Vec2, f32, [RgbaF32; 2]) -> Gradient),
-            api!(Gradient::centered_conic as fn([RgbaF32; 2]) -> Gradient),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(ui, k, "A sweep about a center from a start angle.");
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("color wheel").show(ui, k, conic_wheel);
-                DemoCell::new("rotated 90°").show(ui, k, conic_rotated);
-            });
-        });
-
-    Section::new("Spread and interpolation")
-        .apis(&[api!(type Spread), api!(type Interpolation)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "What happens outside the stop range, and the color space the stops \
-                 blend in.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("Spread::Reflect — rings mirror out").show(ui, k, reflect);
-                DemoCell::new("Spread::Repeat — rings").show(ui, k, repeat);
-                DemoCell::new("Interpolation::Oklab — perceptual midpoint").show(ui, k, oklab);
-            });
-        });
-
-    live(ui, k, app);
-}
-
-static SPACES: [(&str, Interpolation); 2] = [
-    ("linear RGB", Interpolation::Linear),
-    ("Oklab", Interpolation::Oklab),
-];
+const PINK: RgbaF32 = RgbaF32::hex(0xd14fdf);
 
 #[derive(Debug)]
-pub(crate) struct LiveGradient {
+pub(crate) struct State {
     from: RgbaF32,
     to: RgbaF32,
     angle: f32,
-    space: (&'static str, Interpolation),
+    blend: Interpolation,
+    reach: f32,
+    beyond: Spread,
+    start: f32,
 }
 
-impl Default for LiveGradient {
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    From(RgbaF32),
+    To(RgbaF32),
+    Angle(f32),
+    Blend(Interpolation),
+    Reach(f32),
+    Beyond(Spread),
+    Start(f32),
+}
+
+impl Default for State {
     fn default() -> Self {
         Self {
             from: RED,
             to: GREEN,
             angle: 0.0,
-            space: SPACES[1],
+            blend: Interpolation::Oklab,
+            reach: 0.5,
+            beyond: Spread::Pad,
+            start: 0.0,
         }
     }
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Live gradient")
-        .apis(&[api!(Gradient::with_interpolation)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Pick two stops, turn the axis and change the space they blend in: red to green \
-                 through linear RGB passes a muddy midpoint Oklab avoids.",
-            );
-            let l = &app.pages.gradients;
-            scaffold::row(ui, |ui| {
-                ColorButton::new(ColorPicker::new(l.from))
+impl State {
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::From(color) => self.from = color,
+            Edit::To(color) => self.to = color,
+            Edit::Angle(angle) => self.angle = angle,
+            Edit::Blend(blend) => self.blend = blend,
+            Edit::Reach(reach) => self.reach = reach,
+            Edit::Beyond(beyond) => self.beyond = beyond,
+            Edit::Start(start) => self.start = start,
+        }
+    }
+}
+
+const LINEAR: Demo = Demo::new("Along a line", SOURCE, "fn linear")
+    .about(
+        "Light passes through a muddy middle between red and green. Oklab blends as the eye sees.",
+    )
+    .drawing(360.0, 170.0);
+const RADIAL: Demo = Demo::new("Out from a point", SOURCE, "fn radial")
+    .about("Past its reach a gradient holds its last color, starts over, or runs back.")
+    .drawing(220.0, 220.0);
+const CONIC: Demo = Demo::new("Around a point", SOURCE, "fn conic").drawing(220.0, 220.0);
+const STOPS: Demo = Demo::new("Stops", SOURCE, "fn stops")
+    .about("As many colors as you want, evenly spaced or each at a place of its own.")
+    .figures();
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const BLENDS: [(Interpolation, &str); 2] = [
+        (Interpolation::Oklab, "Oklab"),
+        (Interpolation::Linear, "Light"),
+    ];
+    const BEYOND: [(Spread, &str); 3] = [
+        (Spread::Pad, "Hold"),
+        (Spread::Repeat, "Repeat"),
+        (Spread::Reflect, "Reflect"),
+    ];
+    let state = &app.pages.gradients;
+    LINEAR.show_with(
+        ui,
+        app,
+        |ui| linear(ui, state),
+        |ui| {
+            row(ui, |ui| {
+                Text::new("From").color(style::colors(ui).dim).show(ui);
+                ColorButton::new(ColorPicker::new(state.from))
                     .id_salt("from")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.from, v));
-                ColorButton::new(ColorPicker::new(l.to))
+                    .on_change(ui, |color| Action::Gradients(Edit::From(color)));
+                Text::new("to").color(style::colors(ui).dim).show(ui);
+                ColorButton::new(ColorPicker::new(state.to))
                     .id_salt("to")
                     .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.to, v));
-                ComboBox::new(&l.space, SPACES, |space| space.0)
-                    .size((120.0, Sizing::HUG))
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.space, v));
+                    .on_change(ui, |color| Action::Gradients(Edit::To(color)));
             });
-            Knob {
-                label: "angle",
-                range: 0.0..=360.0,
-                step: 5.0,
-                unit: "°",
-            }
-            .show(ui, k, l.angle)
-            .on_change(ui, |v| Action::set(|pages| &mut pages.gradients.angle, v));
-            let space = l.space.1;
-            let brush =
-                Gradient::linear((l.angle).to_radians(), [l.from, l.to]).with_interpolation(space);
-            DemoCell::new("the knobs' brush")
-                .size(360.0, TILE)
-                .show(ui, k, |ui| gradient_frame(ui, filled(brush)));
-        });
-}
-
-fn filled(brush: impl Into<Brush>) -> Chrome {
-    Chrome::NONE.with_corners(scaffold::RADIUS).with_fill(brush)
-}
-
-fn gradient_frame(ui: &mut Ui, chrome: Chrome) {
-    Block::new().size(SizeSpec::FILL).chrome(chrome).show(ui);
-}
-
-fn horizontal(ui: &mut Ui) {
-    gradient_frame(ui, filled(Gradient::horizontal([NAVY, BLUE])));
-}
-
-fn vertical(ui: &mut Ui) {
-    gradient_frame(ui, filled(Gradient::vertical([NAVY, BLUE])));
-}
-
-fn diagonal(ui: &mut Ui) {
-    gradient_frame(ui, filled(Gradient::linear(FRAC_PI_4, [ORANGE, YELLOW])));
-}
-
-/// Radial centered at (0.5, 0.5), radius 0.5 (touches the square's mid-edges).
-fn radial_centered(ui: &mut Ui) {
-    gradient_frame(ui, filled(Gradient::centered_radial([YELLOW, NAVY])));
-}
-
-fn radial_offset(ui: &mut Ui) {
-    let g = Gradient::radial(
-        Vec2::new(0.25, 0.3),
-        Vec2::new(0.9, 0.9),
-        [
-            Stop::new(0.0, ORANGE),
-            Stop::new(0.6, RED),
-            Stop::new(1.0, NAVY),
-        ],
+            knob(ui, "Angle", state.angle, 0.0..=360.0, "°", |v| {
+                Action::Gradients(Edit::Angle(v))
+            });
+            choice(ui, "Blend in", state.blend, &BLENDS, |v| {
+                Action::Gradients(Edit::Blend(v))
+            });
+        },
     );
-    gradient_frame(ui, filled(g));
+    RADIAL.show_with(
+        ui,
+        app,
+        |ui| radial(ui, state),
+        |ui| {
+            knob(ui, "Reach", state.reach, 0.05..=1.0, "", |v| {
+                Action::Gradients(Edit::Reach(v))
+            });
+            choice(ui, "Past it", state.beyond, &BEYOND, |v| {
+                Action::Gradients(Edit::Beyond(v))
+            });
+        },
+    );
+    CONIC.show_with(
+        ui,
+        app,
+        |ui| conic(ui, state),
+        |ui| {
+            knob(ui, "Start", state.start, 0.0..=360.0, "°", |v| {
+                Action::Gradients(Edit::Start(v))
+            });
+        },
+    );
+    STOPS.show(ui, app, stops);
 }
 
-fn radial_ellipse(ui: &mut Ui) {
-    let g = Gradient::radial(Vec2::splat(0.5), Vec2::new(0.55, 0.25), [GREEN, NAVY]);
-    gradient_frame(ui, filled(g));
+fn linear(ui: &mut Ui, state: &State) {
+    let gradient = Gradient::linear(state.angle.to_radians(), [state.from, state.to])
+        .with_interpolation(state.blend);
+    Block::new()
+        .size(SizeSpec::FILL)
+        .chrome(Chrome::rounded(gradient, 14.0))
+        .show(ui);
 }
 
-/// Conic color wheel: six saturated stops sweep clockwise from +x, stop 0 == stop 1 so the seam
-/// hides at angle 0.
-fn conic_wheel(ui: &mut Ui) {
-    let g = Gradient::centered_conic([
-        RED,
-        YELLOW,
-        GREEN,
-        RgbaF32::hex(0x22ccdd),
-        BLUE,
-        RgbaF32::hex(0xd14fdf),
-        RED,
-    ]);
-    gradient_frame(ui, filled(g));
-}
-
-/// Conic with non-zero `start_angle`: pins the `(theta - start_angle) / TAU` shader math.
-fn conic_rotated(ui: &mut Ui) {
-    let g = Gradient::conic(Vec2::splat(0.5), FRAC_PI_2, [NAVY, YELLOW, NAVY]);
-    gradient_frame(ui, filled(g));
-}
-
-/// Radial whose stops end at r = 0.25; everything beyond mirrors back in.
-fn reflect(ui: &mut Ui) {
-    let rings = past_radius(0.25, Spread::Reflect);
-    gradient_frame(ui, filled(Gradient::new(rings, [BLUE, ORANGE])));
-}
-
-/// Radial whose stops end at r = 0.125; past it the ramp starts over, giving rings.
-fn repeat(ui: &mut Ui) {
-    let rings = past_radius(0.125, Spread::Repeat);
-    gradient_frame(ui, filled(Gradient::new(rings, [NAVY, BLUE])));
-}
-
-const fn past_radius(radius: f32, spread: Spread) -> GradientGeometry {
-    GradientGeometry::Radial(RadialGeometry {
+fn radial(ui: &mut Ui, state: &State) {
+    // The center and the radius are shares of the box.
+    let geometry = GradientGeometry::Radial(RadialGeometry {
         center: Vec2::splat(0.5),
-        radius: Vec2::splat(radius),
-        spread,
-    })
+        radius: Vec2::splat(state.reach),
+        spread: state.beyond,
+    });
+    Block::new()
+        .size(SizeSpec::FILL)
+        .chrome(Chrome::rounded(
+            Gradient::new(geometry, [YELLOW, RED, NAVY]),
+            14.0,
+        ))
+        .show(ui);
 }
 
-/// Red to green in Oklab: no muddy gray midpoint as in a linear-RGB blend.
-fn oklab(ui: &mut Ui) {
-    let g = Gradient::horizontal([RED, GREEN]).with_interpolation(Interpolation::Oklab);
-    gradient_frame(ui, filled(g));
+fn conic(ui: &mut Ui, state: &State) {
+    // The first color is the last one too, so no seam shows.
+    let wheel = [RED, YELLOW, GREEN, BLUE, SKY, PINK, RED];
+    let gradient = Gradient::conic(Vec2::splat(0.5), state.start.to_radians(), wheel);
+    Block::new()
+        .size(SizeSpec::FILL)
+        .chrome(Chrome::rounded(gradient, 110.0))
+        .show(ui);
+}
+
+fn stops(ui: &mut Ui) {
+    let size = (180.0, 120.0);
+    let even = Gradient::vertical([NAVY, SKY, PINK, YELLOW]);
+    figure(ui, "Evenly spaced", size, |ui| {
+        Block::new()
+            .size(SizeSpec::FILL)
+            .chrome(Chrome::rounded(even, 14.0))
+            .show(ui);
+    });
+    let placed = Gradient::vertical([
+        Stop::new(0.0, NAVY),
+        Stop::new(0.7, SKY),
+        Stop::new(1.0, YELLOW),
+    ]);
+    figure(ui, "Each at its place", size, |ui| {
+        Block::new()
+            .size(SizeSpec::FILL)
+            .chrome(Chrome::rounded(placed, 14.0))
+            .show(ui);
+    });
+    let oval = Gradient::radial(
+        Vec2::new(0.3, 0.3),
+        Vec2::new(0.9, 0.6),
+        [YELLOW, RED, NAVY],
+    );
+    figure(ui, "An oval, off its center", size, |ui| {
+        Block::new()
+            .size(SizeSpec::FILL)
+            .chrome(Chrome::rounded(oval, 14.0))
+            .show(ui);
+    });
 }

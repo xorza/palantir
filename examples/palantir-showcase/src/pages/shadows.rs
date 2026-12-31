@@ -1,303 +1,147 @@
-//! Drop shadows pushed as a rect shape's paint and as widget chrome
-//! (`Chrome { paint: Paint { shadow } }`), side by side. Tiles sit on a bright surface;
-//! black-on-dark shadows don't read.
+//! Shadows: under a widget, inside it, and several at once.
 
 use palantir::glam::Vec2;
-use palantir::{Block, Canvas, Chrome, Configure, Corners, Rect, RgbaF32, Shadow, Shape, SizeSpec};
+use palantir::{Block, Canvas, Chrome, Configure, Rect, RgbaF32, Shadow, Shape, SizeSpec};
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::CELL_PADDING;
-use crate::scaffold::api;
-use crate::scaffold::demo_cell::{DemoCell, Surface};
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, choice, knob};
+use crate::style::{BLUE, GREY, VIOLET};
 
-const CARD: Rect = Rect::new(22.0, 28.0, 124.0, 86.0);
-const CARD_INK: RgbaF32 = RgbaF32::hex(0xf2f2f7);
+const SOURCE: Source = Source {
+    file: "pages/shadows.rs",
+    text: include_str!("shadows.rs"),
+};
 
-fn card_corners() -> Corners {
-    Corners::all(12.0)
-}
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    live(ui, k, app);
-    Section::new("Elevation")
-        .apis(&[api!(Shadow::drop)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A drop shadow pushed as a shape under a rounded card, from a button at rest up \
-             to a floating panel, and the zero-blur case.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("tight — a button at rest")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, tight);
-                DemoCell::new("soft — elevation 2")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, soft);
-                DemoCell::new("elevated — offset 12, blur 20")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, elevated);
-                DemoCell::new("sharp — no blur")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, sharp);
-            });
-        });
-
-    Section::new("Color and stacking")
-        .apis(&[api!(Shadow::with_spread)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "A colored glow with no offset, and three shadows stacked in record order, \
-                 as a CSS box-shadow list stacks them.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("glow — colored, spread 2")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, glow);
-                DemoCell::new("stacked — three layers")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, stacked);
-            });
-        });
-
-    Section::new("Shape or chrome")
-        .apis(&[api!(Chrome::with_shadow), api!(Shadow::inset)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Each pair paints one shadow two ways: pushed as a shape with the card, and \
-                 set on a widget's Chrome, which paints a drop shadow under its fill and \
-                 an inset one over it, as CSS does. The two should match.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("soft — shape")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, soft);
-                DemoCell::new("soft — chrome")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, |ui| {
-                        chrome_card(ui, chrome(soft_shadow()));
-                    });
-                DemoCell::new("inset — shape")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, inset);
-                DemoCell::new("inset — chrome")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, |ui| {
-                        chrome_card(ui, chrome(inset_shadow()));
-                    });
-                DemoCell::new("translucent fill — chrome")
-                    .surface(Surface::LightWell)
-                    .show(ui, k, |ui| {
-                        chrome_card(ui, chrome_translucent());
-                    });
-            });
-        });
-}
-
-fn card_shadow(ui: &mut Ui, s: Shadow) {
-    ui.add_shape(Shape::rect().at(CARD).corners(card_corners()), s);
-}
-
-fn card_fill(ui: &mut Ui) {
-    ui.add_shape(Shape::rect().at(CARD).corners(card_corners()), CARD_INK);
-}
-
-/// Painted more than once, so the shape and chrome routes use identical parameters.
-const fn soft_shadow() -> Shadow {
-    Shadow::drop(
-        RgbaF32::srgba(0.0, 0.0, 0.0, 0.20),
-        Vec2::new(0.0, 4.0),
-        8.0,
-    )
-}
-
-const fn elevated_shadow() -> Shadow {
-    Shadow::drop(
-        RgbaF32::srgba(0.0, 0.0, 0.0, 0.28),
-        Vec2::new(0.0, 12.0),
-        20.0,
-    )
-}
-
-const fn inset_shadow() -> Shadow {
-    Shadow::inset(
-        RgbaF32::srgba(0.0, 0.0, 0.0, 0.45),
-        Vec2::new(0.0, 3.0),
-        8.0,
-    )
-}
-
-/// Standard soft drop shadow — Material Design "elevation 2".
-fn soft(ui: &mut Ui) {
-    card_shadow(ui, soft_shadow());
-    card_fill(ui);
-}
-
-/// Heavier drop, larger blur — "elevation 8" look.
-fn elevated(ui: &mut Ui) {
-    card_shadow(ui, elevated_shadow());
-    card_fill(ui);
-}
-
-/// Tight, dense shadow hugging the shape — UI button rest state.
-fn tight(ui: &mut Ui) {
-    card_shadow(
-        ui,
-        Shadow::drop(
-            RgbaF32::srgba(0.0, 0.0, 0.0, 0.35),
-            Vec2::new(0.0, 1.0),
-            2.0,
-        ),
-    );
-    card_fill(ui);
-}
-
-/// σ = 0 sharp drop; should match the rounded-rect SDF shifted by `offset`.
-fn sharp(ui: &mut Ui) {
-    card_shadow(
-        ui,
-        Shadow::drop(RgbaF32::srgba(0.0, 0.0, 0.0, 1.0), Vec2::new(6.0, 6.0), 0.0),
-    );
-    card_fill(ui);
-}
-
-/// Colored glow, zero offset — bloom feel.
-fn glow(ui: &mut Ui) {
-    card_shadow(
-        ui,
-        Shadow::drop(RgbaF32::srgba(0.4, 0.6, 1.0, 0.6), Vec2::ZERO, 18.0).with_spread(2.0),
-    );
-    card_fill(ui);
-}
-
-/// Inset shadow — interior darkening, pressed-button feel.
-fn inset(ui: &mut Ui) {
-    card_fill(ui);
-    card_shadow(ui, inset_shadow());
-}
-
-/// Multi-shadow stack, pushed deepest first; the composer batches them into one draw.
-fn stacked(ui: &mut Ui) {
-    for (dy, blur, alpha) in [(18.0, 24.0, 0.18), (8.0, 10.0, 0.22), (1.0, 2.0, 0.30)] {
-        card_shadow(
-            ui,
-            Shadow::drop(
-                RgbaF32::srgba(0.0, 0.0, 0.0, alpha),
-                Vec2::new(0.0, dy),
-                blur,
-            ),
-        );
-    }
-    card_fill(ui);
-}
-
-/// The card via `Chrome`: drop shadow emitted before the chrome rect, inset after. Placed on
-/// [`CARD`] exactly, so it lines up with its shape twin.
-fn chrome_card(ui: &mut Ui, chrome: Chrome) {
-    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
-        canvas.at(
-            (CARD.min.x - CELL_PADDING, CARD.min.y - CELL_PADDING),
-            |ui| Block::new().size(CARD.size).chrome(chrome).show(ui),
-        );
-    });
-}
-
-fn chrome(shadow: Shadow) -> Chrome {
-    Chrome::rounded(CARD_INK, card_corners()).with_shadow(shadow)
-}
-
-/// Semi-transparent fill: the drop shadow is clipped inside the casting box (as CSS does).
-fn chrome_translucent() -> Chrome {
-    Chrome::rounded(CARD_INK.with_alpha(0.4), card_corners()).with_shadow(Shadow::drop(
-        RgbaF32::srgba(0.0, 0.0, 0.0, 0.5),
-        Vec2::new(0.0, 6.0),
-        12.0,
-    ))
-}
+const CARD: RgbaF32 = RgbaF32::hex(0xf2f2f7);
 
 #[derive(Debug)]
-pub(crate) struct LiveShadow {
+pub(crate) struct State {
     offset: f32,
     blur: f32,
     spread: f32,
-    alpha: f32,
+    darkness: f32,
+    color: RgbaF32,
+    depth: f32,
 }
 
-impl Default for LiveShadow {
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    Offset(f32),
+    Blur(f32),
+    Spread(f32),
+    Darkness(f32),
+    Color(RgbaF32),
+    Depth(f32),
+}
+
+impl Default for State {
     fn default() -> Self {
         Self {
-            offset: 6.0,
-            blur: 12.0,
+            offset: 14.0,
+            blur: 16.0,
             spread: 0.0,
-            alpha: 0.3,
+            darkness: 0.4,
+            color: RgbaF32::BLACK,
+            depth: 6.0,
         }
     }
 }
 
-fn live(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Live shadow")
-        .apis(&[api!(Shadow::drop), api!(Shadow::with_spread)])
-        .show(ui, k, |ui| {
-            type Field = fn(&mut LiveShadow) -> &mut f32;
-            scaffold::note(
-                ui,
-                k,
-                "Move the light: offset, blur, spread and darkness of one card's shadow.",
-            );
-            let l = &app.pages.shadows;
-            let knobs: [(_, Field, _, _, _, _); 4] = [
-                (
-                    "offset",
-                    |l| &mut l.offset,
-                    l.offset,
-                    0.0..=24.0,
-                    1.0,
-                    " px",
-                ),
-                ("blur", |l| &mut l.blur, l.blur, 0.0..=32.0, 1.0, " px"),
-                (
-                    "spread",
-                    |l| &mut l.spread,
-                    l.spread,
-                    -8.0..=8.0,
-                    1.0,
-                    " px",
-                ),
-                ("darkness", |l| &mut l.alpha, l.alpha, 0.0..=1.0, 0.05, ""),
-            ];
-            for (label, field, value, range, step, unit) in knobs {
-                Knob {
-                    label,
-                    range,
-                    step,
-                    unit,
-                }
-                .show(ui, k, value)
-                .on_change(ui, move |v| {
-                    Action::knob(move |pages| *field(&mut pages.shadows) = v)
-                });
-            }
-            let shadow = Shadow::drop(
-                RgbaF32::BLACK.with_alpha(l.alpha),
-                Vec2::new(0.0, l.offset),
-                l.blur,
-            )
-            .with_spread(l.spread);
-            DemoCell::new("the knobs' shadow")
-                .surface(Surface::LightWell)
-                .show(ui, k, |ui| {
-                    card_shadow(ui, shadow);
-                    card_fill(ui);
-                });
-        });
+impl State {
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::Offset(offset) => self.offset = offset,
+            Edit::Blur(blur) => self.blur = blur,
+            Edit::Spread(spread) => self.spread = spread,
+            Edit::Darkness(darkness) => self.darkness = darkness,
+            Edit::Color(color) => self.color = color,
+            Edit::Depth(depth) => self.depth = depth,
+        }
+    }
+}
+
+const DROP: Demo = Demo::new("Drop shadow", SOURCE, "fn drop")
+    .drawing(220.0, 140.0)
+    .over(GREY);
+const INSET: Demo = Demo::new("Inset shadow", SOURCE, "fn inset")
+    .about("Drawn over the fill, inside the edge, so the box reads as a hollow.")
+    .drawing(220.0, 140.0)
+    .over(GREY);
+const STACKED: Demo = Demo::new("Several at once", SOURCE, "fn stacked")
+    .about("One widget wears one shadow. A drawing can lay down as many as it wants, the deepest first.")
+    .drawing(220.0, 140.0)
+    .over(GREY);
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const COLORS: [(RgbaF32, &str); 3] = [
+        (RgbaF32::BLACK, "Black"),
+        (BLUE, "Blue"),
+        (VIOLET, "Violet"),
+    ];
+    let state = &app.pages.shadows;
+    DROP.show_with(
+        ui,
+        app,
+        |ui| drop(ui, state),
+        |ui| {
+            choice(ui, "Color", state.color, &COLORS, |v| {
+                Action::Shadows(Edit::Color(v))
+            });
+            knob(ui, "Offset", state.offset, 0.0..=40.0, " px", |v| {
+                Action::Shadows(Edit::Offset(v))
+            });
+            knob(ui, "Blur", state.blur, 0.0..=40.0, " px", |v| {
+                Action::Shadows(Edit::Blur(v))
+            });
+            knob(ui, "Spread", state.spread, -16.0..=16.0, " px", |v| {
+                Action::Shadows(Edit::Spread(v))
+            });
+            knob(ui, "Darkness", state.darkness, 0.0..=1.0, "", |v| {
+                Action::Shadows(Edit::Darkness(v))
+            });
+        },
+    );
+    INSET.show_with(
+        ui,
+        app,
+        |ui| inset(ui, state),
+        |ui| {
+            knob(ui, "Depth", state.depth, 0.0..=20.0, " px", |v| {
+                Action::Shadows(Edit::Depth(v))
+            });
+        },
+    );
+    STACKED.show(ui, app, stacked);
+}
+
+fn drop(ui: &mut Ui, state: &State) {
+    let color = state.color.with_alpha(state.darkness);
+    let shadow = Shadow::drop(color, Vec2::new(0.0, state.offset), state.blur);
+    Block::new()
+        .size(SizeSpec::FILL)
+        .chrome(Chrome::rounded(CARD, 18.0).with_shadow(shadow.with_spread(state.spread)))
+        .show(ui);
+}
+
+fn inset(ui: &mut Ui, state: &State) {
+    let color = RgbaF32::BLACK.with_alpha(0.45);
+    let shadow = Shadow::inset(color, Vec2::new(0.0, state.depth / 2.0), state.depth);
+    Block::new()
+        .size(SizeSpec::FILL)
+        .chrome(Chrome::rounded(CARD, 18.0).with_shadow(shadow))
+        .show(ui);
+}
+
+fn stacked(ui: &mut Ui) {
+    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
+        let ui = canvas.ui();
+        let card = Shape::rect()
+            .at(Rect::new(0.0, 0.0, 220.0, 140.0))
+            .corners(18.0);
+        for (offset, blur, darkness) in [(30.0, 24.0, 0.18), (12.0, 10.0, 0.22), (2.0, 2.0, 0.3)] {
+            let color = RgbaF32::BLACK.with_alpha(darkness);
+            ui.add_shape(card, Shadow::drop(color, Vec2::new(0.0, offset), blur));
+        }
+        ui.add_shape(card, CARD);
+    });
 }

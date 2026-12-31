@@ -10,8 +10,7 @@ use palantir::{
     AgentWindow, App, Assets, FramePaint, FrameReport, Harness, InputDelta, InputEvent, Key,
     PointerButton, PointerKind, WheelDelta,
 };
-use palantir_showcase::Shell;
-use palantir_showcase::internals;
+use palantir_showcase::{Showcase, internals};
 use palantir_tests::internals::oracle::Oracle;
 
 /// Small, so a page scrolls and wraps.
@@ -202,12 +201,13 @@ fn walk<S: App>(
 
 /// [`walk`] over each page of the gallery.
 fn walk_gallery(seeds: &[u64], steps: usize) -> usize {
-    (0..Shell::PAGE_COUNT)
-        .map(|page| {
+    Showcase::page_names()
+        .enumerate()
+        .map(|(page, name)| {
             walk(
-                |assets| Shell::open(page, assets),
+                |assets| Showcase::open(page, assets),
                 internals::is_job_busy,
-                &format!("page {page}"),
+                name,
                 seeds,
                 steps,
             )
@@ -262,12 +262,10 @@ fn restless<S: App, O: FnOnce(Assets) -> S>(
 
 #[test]
 fn each_page_comes_to_rest() {
-    let first = (0..Shell::PAGE_COUNT).map(|page| {
-        (format!("page {page}"), move |assets| {
-            Shell::open(page, assets)
-        })
-    });
-    assert_eq!(restless(first), Vec::<String>::new());
+    let gallery = Showcase::page_names()
+        .enumerate()
+        .map(|(page, name)| (name.to_owned(), move |assets| Showcase::open(page, assets)));
+    assert_eq!(restless(gallery), Vec::<String>::new());
     let app = View::ALL.into_iter().map(|view| {
         (format!("{view:?}"), move |assets| {
             FirstLight::open(view, assets)

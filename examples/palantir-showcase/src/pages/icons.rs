@@ -1,25 +1,181 @@
-//! Baked SVG icons, each rasterized at the exact physical pixel size it lands on and cached in
-//! the icon atlas, so the size ladder reruns on every window scale change.
-//!
-//! The set is built at startup from the sources below: `IconTable::from_svgs` derives each icon's
-//! viewBox and tintability from the artwork, so a demo page states only its SVGs.
+//! Icons: SVGs drawn sharp at any size, their color, and the pointer's own shapes.
 
-use palantir::widget::Recorder;
 use palantir::{
     Align, Assets, ColorButton, ColorPicker, Configure, CursorIcon, IconHandle, IconPaint, IconSet,
     IconTable, Panel, RgbaF32, Sense, Shape, Text,
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::api;
-use crate::scaffold::demo_cell::DemoCell;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, figure, knob, row, tray};
+use crate::style::{self, ORANGE};
 
-/// A diskette: flat fills over a vertical gradient, inside a clip path.
+const SOURCE: Source = Source {
+    file: "pages/icons.rs",
+    text: include_str!("icons.rs"),
+};
+
+#[derive(Debug)]
+pub(crate) struct State {
+    /// Held, as its icons go with it.
+    _set: IconSet,
+    save: IconHandle,
+    folder: IconHandle,
+    file: IconHandle,
+    wide: IconHandle,
+    size: f32,
+    color: RgbaF32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    Size(f32),
+    Color(RgbaF32),
+}
+
+impl State {
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        let table = IconTable::from_svgs([
+            ("save", SAVE_SVG),
+            ("folder", FOLDER_SVG),
+            ("file", FILE_SVG),
+            ("wide", WIDE_SVG),
+        ]);
+        let set = assets.load_icons(table.expect("the app's icons are SVGs"));
+        let icon = |name| set.by_name(name).expect("the table has the icon");
+        Self {
+            save: icon("save"),
+            folder: icon("folder"),
+            file: icon("file"),
+            wide: icon("wide"),
+            _set: set,
+            size: 96.0,
+            color: ORANGE,
+        }
+    }
+
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::Size(size) => self.size = size,
+            Edit::Color(color) => self.color = color,
+        }
+    }
+}
+
+const ONE: Demo = Demo::new("Size and color", SOURCE, "fn one")
+    .about("Each size is drawn from the SVG anew, so its edges stay sharp. An icon of one color takes yours.")
+    .drawing(160.0, 160.0);
+const SIZES: Demo = Demo::new("From small to large", SOURCE, "fn sizes").figures();
+const ART: Demo = Demo::new("What an SVG may hold", SOURCE, "fn art").figures();
+const FADED: Demo = Demo::new("Turned off", SOURCE, "fn faded")
+    .about("An icon of many colors keeps them. It can lose their hue, and fade.")
+    .figures();
+const POINTERS: Demo = Demo::new("The pointer", SOURCE, "fn pointers")
+    .about("Move over each: the system shows its own shape for the name.");
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    let state = &app.pages.icons;
+    ONE.show_with(
+        ui,
+        app,
+        |ui| one(ui, state),
+        |ui| {
+            knob(ui, "Size", state.size, 12.0..=160.0, " px", |v| {
+                Action::Icons(Edit::Size(v))
+            });
+            row(ui, |ui| {
+                Text::new("Color").color(style::colors(ui).dim).show(ui);
+                ColorButton::new(ColorPicker::new(state.color))
+                    .show(ui)
+                    .on_change(ui, |color| Action::Icons(Edit::Color(color)));
+            });
+        },
+    );
+    SIZES.show(ui, app, |ui| sizes(ui, state));
+    ART.show(ui, app, |ui| art(ui, state));
+    FADED.show(ui, app, |ui| faded(ui, state));
+    POINTERS.show(ui, app, pointers);
+}
+
+fn one(ui: &mut Ui, state: &State) {
+    Panel::zstack()
+        .size(state.size)
+        .align(Align::CENTER)
+        .show(ui, |ui| {
+            ui.add_shape(Shape::rect(), IconPaint::new(state.file).tint(state.color));
+        });
+}
+
+fn sizes(ui: &mut Ui, state: &State) {
+    for (size, caption) in [
+        (16.0, "16 px"),
+        (24.0, "24 px"),
+        (32.0, "32 px"),
+        (48.0, "48 px"),
+        (96.0, "96 px"),
+    ] {
+        figure(ui, caption, (size, size), |ui| {
+            ui.add_shape(Shape::rect(), IconPaint::new(state.save));
+        });
+    }
+}
+
+fn art(ui: &mut Ui, state: &State) {
+    for (icon, caption) in [
+        (state.save, "Gradients and a clip"),
+        (state.folder, "A soft shadow"),
+        (state.wide, "Twice as wide as high"),
+    ] {
+        figure(ui, caption, (110.0, 110.0), |ui| {
+            ui.add_shape(Shape::rect(), IconPaint::new(icon));
+        });
+    }
+}
+
+fn faded(ui: &mut Ui, state: &State) {
+    let half = RgbaF32::WHITE.with_alpha(0.5);
+    let icon = IconPaint::new(state.save);
+    for (paint, caption) in [
+        (icon, "As it is"),
+        (icon.tint(half), "Faded"),
+        (icon.desaturate(true), "Without hue"),
+        (icon.desaturate(true).tint(half), "Both"),
+    ] {
+        figure(ui, caption, (80.0, 80.0), |ui| {
+            ui.add_shape(Shape::rect(), paint);
+        });
+    }
+}
+
+fn pointers(ui: &mut Ui) {
+    row(ui, |ui| {
+        for (cursor, name) in [
+            (CursorIcon::Pointer, "Pointer"),
+            (CursorIcon::Text, "Text"),
+            (CursorIcon::Grab, "Grab"),
+            (CursorIcon::Grabbing, "Grabbing"),
+            (CursorIcon::Move, "Move"),
+            (CursorIcon::Crosshair, "Crosshair"),
+            (CursorIcon::EwResize, "EwResize"),
+            (CursorIcon::NsResize, "NsResize"),
+            (CursorIcon::NotAllowed, "NotAllowed"),
+        ] {
+            let area = Panel::zstack()
+                .id_salt(name)
+                .size((112.0, 48.0))
+                .child_align(Align::CENTER)
+                .sense(Sense::HOVER)
+                .chrome(tray(ui))
+                .show(ui, |ui| {
+                    Text::new(name).show(ui);
+                });
+            if area.response.is_hovered() {
+                ui.request_cursor(cursor);
+            }
+        }
+    });
+}
+
+/// Flat fills over a gradient, inside a clip path.
 const SAVE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <defs>
 <linearGradient id="b" x1="0" y1="0" x2="0" y2="1">
@@ -36,8 +192,7 @@ const SAVE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 <rect x="8" y="18" width="8" height="1.4" fill="#9fb4d8"/>
 </g></svg>"##;
 
-/// A folder with a radial gradient and a soft drop shadow. The filter case: 10-20x the raster cost
-/// of the others, paid on the frame that first draws each size.
+/// With a soft shadow, a filter: 10 to 20 times as slow to raster as the others, once for each size.
 const FOLDER_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <defs>
 <filter id="s" x="-40%" y="-40%" width="180%" height="180%">
@@ -53,261 +208,16 @@ const FOLDER_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 <path d="M3 18.2 6.2 11H22l-3.2 7.2Z" fill="#ffefcb"/>
 </g></svg>"##;
 
-/// A single-color outline: marked tintable, so it takes a shape's full tint, not only its alpha.
-const NEW_FILE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+/// Of one color, so it takes the whole color it is drawn in, and not its alpha alone.
+const FILE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <path d="M6 2h8l5 5v15H6Z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
 <path d="M14 2v5h5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>
 <path d="M12 11v7M8.5 14.5h7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
 </svg>"##;
 
-/// A 2:1 artwork, so `Contain` has an aspect ratio to preserve.
+/// Twice as wide as high.
 const WIDE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 16">
 <rect width="32" height="16" rx="3" fill="#2b3c5e"/>
 <circle cx="8" cy="8" r="4" fill="#6ee7c8"/><circle cx="20" cy="8" r="4" fill="#f0a5d0"/>
 <rect x="26" y="4" width="3" height="8" rx="1.5" fill="#facc15"/>
 </svg>"##;
-
-/// The set, plus the handles resolved once by name. A handle owns nothing, so the set stays held.
-#[derive(Debug)]
-pub(crate) struct Icons {
-    #[expect(dead_code, reason = "held so its icons stay loaded")]
-    set: IconSet,
-    folder: IconHandle,
-    new_file: IconHandle,
-    save: IconHandle,
-    wide: IconHandle,
-}
-
-impl Icons {
-    pub(crate) fn load(assets: &mut Assets) -> Self {
-        let set = assets.load_icons(
-            IconTable::from_svgs([
-                ("folder", FOLDER_SVG),
-                ("new-file", NEW_FILE_SVG),
-                ("save", SAVE_SVG),
-                ("wide", WIDE_SVG),
-            ])
-            .expect("the bundled icons are readable SVGs with distinct names"),
-        );
-        let handle = |name| set.by_name(name).expect("bundled icon");
-        Self {
-            folder: handle("folder"),
-            new_file: handle("new-file"),
-            save: handle("save"),
-            wide: handle("wide"),
-            set,
-        }
-    }
-
-    fn draw(ui: &mut Ui, icon: IconHandle, tint: RgbaF32) {
-        ui.add_shape(Shape::rect(), IconPaint::new(icon).tint(tint));
-    }
-}
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    live(ui, k, app);
-    let icons = &app.icons;
-    cursors(ui, k);
-
-    Section::new("Sizes")
-        .apis(&[api!(Assets::load_icons), api!(IconSet::by_name)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Each cell rasterizes the icon at its own physical size — not a \
-                 scaled copy. Change the UI scale and every cell rasterizes again, so \
-                 edges stay exact.",
-            );
-            scaffold::tiles(ui, |ui| {
-                for (px, label) in SIZES {
-                    DemoCell::new(label)
-                        .size(px + 24.0, px + 24.0)
-                        .show(ui, k, |ui| {
-                            Icons::draw(ui, icons.save, RgbaF32::WHITE);
-                        });
-                }
-            });
-        });
-
-    Section::new("Artwork")
-        .apis(&[api!(type IconTable)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Gradients, a clip path, a filter, a tintable outline, and a 2:1 \
-                 aspect.",
-            );
-            scaffold::tiles(ui, |ui| {
-                DemoCell::new("save — gradient + clip path")
-                    .size(120.0, 120.0)
-                    .show(ui, k, |ui| {
-                        Icons::draw(ui, icons.save, RgbaF32::WHITE);
-                    });
-                DemoCell::new("folder — radial + drop shadow")
-                    .size(120.0, 120.0)
-                    .show(ui, k, |ui| {
-                        Icons::draw(ui, icons.folder, RgbaF32::WHITE);
-                    });
-                DemoCell::new("new-file — tintable outline")
-                    .size(120.0, 120.0)
-                    .show(ui, k, |ui| {
-                        Icons::draw(ui, icons.new_file, k.t.ink);
-                    });
-                DemoCell::new("wide — 2:1, Contain")
-                    .size(160.0, 120.0)
-                    .show(ui, k, |ui| {
-                        Icons::draw(ui, icons.wide, RgbaF32::WHITE);
-                    });
-            });
-        });
-
-    Section::new("Tint").show(ui, k, |ui| {
-        scaffold::note(
-            ui,
-            k,
-            "A single-color icon takes the whole tint. A color icon takes only \
-                 its alpha, and desaturate is the other half of a disabled look.",
-        );
-        scaffold::tiles(ui, |ui| {
-            for (label, tint) in [
-                ("tintable, ink", k.t.ink),
-                ("tintable, amber", RgbaF32::srgb(0.98, 0.75, 0.15)),
-                ("tintable, teal", RgbaF32::srgb(0.30, 0.85, 0.78)),
-            ] {
-                DemoCell::new(label).size(96.0, 96.0).show(ui, k, |ui| {
-                    Icons::draw(ui, icons.new_file, tint);
-                });
-            }
-            DemoCell::new("color icon at 40% alpha")
-                .size(96.0, 96.0)
-                .show(ui, k, |ui| {
-                    Icons::draw(ui, icons.save, RgbaF32::srgba(1.0, 1.0, 1.0, 0.4));
-                });
-            // …and `desaturate` is the other half of a disabled state: the artwork's own luminance, hue gone.
-            DemoCell::new("color icon desaturated")
-                .size(96.0, 96.0)
-                .show(ui, k, |ui| {
-                    ui.add_shape(Shape::rect(), IconPaint::new(icons.save).desaturate(true));
-                });
-            DemoCell::new("desaturated + 50% alpha")
-                .size(96.0, 96.0)
-                .show(ui, k, |ui| {
-                    ui.add_shape(
-                        Shape::rect(),
-                        IconPaint::new(icons.save)
-                            .desaturate(true)
-                            .tint(RgbaF32::srgba(1.0, 1.0, 1.0, 0.5)),
-                    );
-                });
-        });
-    });
-}
-
-/// Cell captions need a `&'static str`, so the label rides alongside the number.
-const SIZES: [(f32, &str); 5] = [
-    (16.0, "16 px"),
-    (24.0, "24 px"),
-    (32.0, "32 px"),
-    (48.0, "48 px"),
-    (96.0, "96 px"),
-];
-
-/// The live icon's knobs: its size and its tint.
-#[derive(Debug)]
-pub(crate) struct LiveIcon {
-    size: f32,
-    tint: Option<RgbaF32>,
-}
-
-impl Default for LiveIcon {
-    fn default() -> Self {
-        Self {
-            size: 48.0,
-            tint: None,
-        }
-    }
-}
-
-/// The tintable outline at the size and in the tint the knobs set, rasterized anew at each size.
-fn live(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Live icon")
-        .apis(&[api!(type IconSet)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Size the outline and tint it: each size is a raster of its own, never a scaled \
-                 copy, and a single-color icon takes the whole tint.",
-            );
-            let l = &app.pages.icons;
-            let tint = l.tint.unwrap_or(k.t.ink);
-            scaffold::row(ui, |ui| {
-                Knob {
-                    label: "size",
-                    range: 12.0..=128.0,
-                    step: 1.0,
-                    unit: " px",
-                }
-                .show(ui, k, l.size)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.icons.size, v));
-                Text::new("tint").style(&k.t.caption()).show(ui);
-                ColorButton::new(ColorPicker::new(tint))
-                    .show(ui)
-                    .on_change(ui, |tint| {
-                        Action::set(|pages| &mut pages.icons.tint, Some(tint))
-                    });
-            });
-            let px = l.size;
-            DemoCell::new("the knobs' icon")
-                .size(px.max(96.0) + 24.0, px + 24.0)
-                .show(ui, k, |ui| {
-                    Icons::draw(ui, app.icons.new_file, tint);
-                });
-        });
-}
-
-const CURSORS: [(CursorIcon, &str); 10] = [
-    (CursorIcon::Default, "Default"),
-    (CursorIcon::Pointer, "Pointer"),
-    (CursorIcon::Text, "Text"),
-    (CursorIcon::Grab, "Grab"),
-    (CursorIcon::Grabbing, "Grabbing"),
-    (CursorIcon::Move, "Move"),
-    (CursorIcon::Crosshair, "Crosshair"),
-    (CursorIcon::EwResize, "EwResize"),
-    (CursorIcon::NsResize, "NsResize"),
-    (CursorIcon::NotAllowed, "NotAllowed"),
-];
-
-fn cursors(ui: &mut Ui, k: Kit) {
-    Section::new("Cursors")
-        .apis(&[api!(Recorder::request_cursor), api!(type CursorIcon)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Hover a cell: it asks for its pointer shape on each frame the pointer is over \
-                 it, and the platform draws its own.",
-            );
-            scaffold::tiles(ui, |ui| {
-                for (icon, name) in CURSORS {
-                    let hovered = Panel::zstack()
-                        .id_salt(name)
-                        .size((120.0, 48.0))
-                        .child_align(Align::CENTER)
-                        .sense(Sense::HOVER)
-                        .chrome(k.t.card())
-                        .show(ui, |ui| {
-                            Text::new(name).style(&k.t.caption()).show(ui);
-                        })
-                        .response
-                        .is_hovered();
-                    if hovered {
-                        ui.request_cursor(icon);
-                    }
-                }
-            });
-        });
-}

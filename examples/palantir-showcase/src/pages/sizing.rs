@@ -1,398 +1,271 @@
-//! Layout mechanics: Sizing, child alignment with per-child override, Justify, padding/margin,
-//! gap, Visibility. The chips are demo content.
+//! Sizing and spacing: how wide a widget gets, and what is left around it.
 
-#![expect(
-    clippy::cast_sign_loss,
-    reason = "the showcase casts non-negative sizes, ids and color channels"
-)]
+use palantir::{Block, Chrome, Configure, Justify, Panel, SizeSpec, Sizing, VAlign, Visibility};
 
-use palantir::{
-    Align, Block, ComboBox, Configure, HAlign, Justify, Panel, RgbaF32, SizeSpec, Sizing, Spacing,
-    Stack, Text, VAlign, Visibility,
+use crate::app::{Action, Showcase, Ui};
+use crate::demo::{Demo, Source, choice, knob, tile, tray};
+use crate::style::{BLUE, GREEN, ORANGE, VIOLET};
+
+const SOURCE: Source = Source {
+    file: "pages/sizing.rs",
+    text: include_str!("sizing.rs"),
 };
 
-use crate::action::{Action, Ui};
-use crate::app_state::AppState;
-use crate::scaffold;
-use crate::scaffold::Col;
-use crate::scaffold::api;
-use crate::scaffold::kit::Kit;
-use crate::scaffold::knob::Knob;
-use crate::scaffold::section::Section;
-use crate::scaffold::tokens::M;
-
-pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
-    playground(ui, k, app);
-    scaffold::cols(ui, |ui, col| match col {
-        Col::Left => {
-            sizing(ui, k);
-            justify(ui, k);
-            visibility(ui, k);
-        }
-        Col::Right => {
-            alignment(ui, k);
-            spacing(ui, k);
-            gap(ui, k);
-        }
-    });
-}
-
-fn sizing(ui: &mut Ui, k: Kit) {
-    Section::new("Sizing")
-        .apis(&[api!(Sizing::fixed), api!(Sizing::HUG), api!(Sizing::fill)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Fixed takes exact pixels, Hug takes its content's size — here only padding \
-                 of 20 and 40 — and Fill shares the leftover by weight, 1 : 2 : 1.",
-            );
-            scaffold::row(ui, |ui| {
-                for (i, w) in [50.0, 100.0, 200.0].into_iter().enumerate() {
-                    scaffold::swatch(k.swatch.orange)
-                        .id_salt(("fx", i))
-                        .size((w, 32.0))
-                        .show(ui);
-                }
-            });
-            scaffold::row(ui, |ui| {
-                for (i, pad) in [20.0, 40.0].into_iter().enumerate() {
-                    Block::new()
-                        .id_salt(i)
-                        .size((Sizing::HUG, 32.0))
-                        .padding((pad, 0.0, pad, 0.0))
-                        .chrome(scaffold::swatch_chrome(k.swatch.lime))
-                        .show(ui);
-                }
-            });
-            scaffold::row(ui, |ui| {
-                for (i, weight) in [1.0, 2.0, 1.0].into_iter().enumerate() {
-                    scaffold::swatch(k.swatch.teal)
-                        .id_salt(("fill", i))
-                        .size((Sizing::fill(weight), 32.0))
-                        .show(ui);
-                }
-            });
-        });
-}
-
-fn justify(ui: &mut Ui, k: Kit) {
-    Section::new("Justify")
-        .apis(&[api!(Panel::<Stack>::justify)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Where a stack puts its leftover room along its axis: Start, Center, End, \
-                 SpaceBetween and SpaceAround, top to bottom.",
-            );
-            for (id, j) in [
-                ("j-start", Justify::Start),
-                ("j-center", Justify::Center),
-                ("j-end", Justify::End),
-                ("j-between", Justify::SpaceBetween),
-                ("j-around", Justify::SpaceAround),
-            ] {
-                Panel::hstack()
-                    .id_salt(id)
-                    .size((Sizing::FILL, 32.0))
-                    .padding((6.0, 4.0, 6.0, 4.0))
-                    .justify(j)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        for i in 0..3 {
-                            scaffold::swatch(k.swatch.teal)
-                                .id_salt((id, i))
-                                .size((36.0, 22.0))
-                                .show(ui);
-                        }
-                    });
-            }
-        });
-}
-
-fn visibility(ui: &mut Ui, k: Kit) {
-    Section::new("Visibility")
-        .apis(&[api!(Block::visibility)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "The orange chip is Visible, then Hidden — it keeps its slot — then \
-                 Collapsed, which gives the slot up.",
-            );
-            for (id, vis) in [
-                ("v-visible", Visibility::Visible),
-                ("v-hidden", Visibility::Hidden),
-                ("v-collapsed", Visibility::Collapsed),
-            ] {
-                Panel::hstack()
-                    .id_salt(id)
-                    .size((Sizing::FILL, 44.0))
-                    .padding(6.0)
-                    .gap(12.0)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        for (key, c, v) in [
-                            ("a", k.swatch.teal, Visibility::Visible),
-                            ("mid", k.swatch.orange, vis),
-                            ("c", k.swatch.lime, Visibility::Visible),
-                        ] {
-                            Block::new()
-                                .id_salt((id, key))
-                                .size((70.0, 28.0))
-                                .visibility(v)
-                                .chrome(scaffold::swatch_chrome(c))
-                                .show(ui);
-                        }
-                    });
-            }
-        });
-}
-
-fn alignment(ui: &mut Ui, k: Kit) {
-    Section::new("Alignment")
-        .apis(&[
-            api!(Panel::<Stack>::child_align as fn(Panel, Align) -> Panel),
-            api!(Block::align as fn(Block, Align) -> Block),
-        ])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "child_align places a container's children across its axis: centered in the \
-                 row, right in the column. The orange chip overrides it with its own align.",
-            );
-            Panel::hstack()
-                .size((Sizing::FILL, 96.0))
-                .gap(8.0)
-                .padding(8.0)
-                .child_align(VAlign::Center)
-                .chrome(k.t.card())
-                .show(ui, |ui| {
-                    aligned_chip(k.swatch.teal, Align::default())
-                        .id_salt("a")
-                        .show(ui);
-                    aligned_chip(k.swatch.teal, Align::default())
-                        .id_salt("b")
-                        .show(ui);
-                    aligned_chip(k.swatch.orange, Align::from(VAlign::Bottom))
-                        .id_salt("c-self-bot")
-                        .show(ui);
-                    aligned_chip(k.swatch.teal, Align::default())
-                        .id_salt("d")
-                        .show(ui);
-                });
-            Panel::vstack()
-                .size((Sizing::FILL, 110.0))
-                .gap(8.0)
-                .padding(8.0)
-                .child_align(HAlign::Right)
-                .chrome(k.t.card())
-                .show(ui, |ui| {
-                    aligned_chip(k.swatch.teal, Align::default())
-                        .id_salt("a-vs")
-                        .show(ui);
-                    aligned_chip(k.swatch.orange, Align::from(HAlign::Left))
-                        .id_salt("b-self-left")
-                        .show(ui);
-                    aligned_chip(k.swatch.teal, Align::default())
-                        .id_salt("c-vs")
-                        .show(ui);
-                });
-        });
-}
-
-fn spacing(ui: &mut Ui, k: Kit) {
-    Section::new("Padding and margin")
-        .apis(&[api!(type Spacing)])
-        .show(ui, k, |ui| {
-            scaffold::note(
-                ui,
-                k,
-                "Padding reserves room inside the parent, a margin shrinks the child's slot, \
-                 and a negative margin overlaps the neighbor.",
-            );
-            Panel::hstack()
-                .size((Sizing::FILL, 60.0))
-                .padding(20.0)
-                .gap(8.0)
-                .chrome(k.t.card())
-                .show(ui, |ui| {
-                    for i in 0..3 {
-                        scaffold::swatch(k.swatch.teal)
-                            .id_salt(("p", i))
-                            .size((40.0, Sizing::FILL))
-                            .show(ui);
-                    }
-                });
-            Panel::hstack()
-                .size((Sizing::FILL, 60.0))
-                .gap(8.0)
-                .chrome(k.t.card())
-                .show(ui, |ui| {
-                    Block::new()
-                        .size((60.0, 40.0))
-                        .margin(8.0)
-                        .chrome(scaffold::swatch_chrome(k.swatch.teal))
-                        .show(ui);
-                    Block::new()
-                        .size((60.0, 40.0))
-                        .margin((16.0, 16.0, 0.0, 0.0))
-                        .chrome(scaffold::swatch_chrome(k.swatch.teal))
-                        .show(ui);
-                });
-            // The orange box's left margin pulls it back 30 px so the two overlap.
-            Panel::hstack()
-                .size((Sizing::FILL, 60.0))
-                .padding(8.0)
-                .chrome(k.t.card())
-                .show(ui, |ui| {
-                    scaffold::swatch(k.swatch.teal)
-                        .id_salt(("neg", "a"))
-                        .size((80.0, 40.0))
-                        .show(ui);
-                    Block::new()
-                        .size((80.0, 40.0))
-                        .margin((-30.0, 0.0, 0.0, 0.0))
-                        .chrome(scaffold::swatch_chrome(k.swatch.orange))
-                        .show(ui);
-                });
-        });
-}
-
-fn gap(ui: &mut Ui, k: Kit) {
-    Section::new("Gap")
-        .apis(&[api!(Panel::<Stack>::gap)])
-        .show(ui, k, |ui| {
-            scaffold::note(ui, k, "0, 8 and 24 px between siblings.");
-            for g in [0.0, 8.0, 24.0] {
-                Panel::hstack()
-                    .id_salt(("gap", g as u32))
-                    .size((Sizing::FILL, 40.0))
-                    .padding(6.0)
-                    .gap(g)
-                    .chrome(k.t.card())
-                    .show(ui, |ui| {
-                        for i in 0..5 {
-                            scaffold::swatch(k.swatch.teal)
-                                .id_salt(("gap-tile", g as u32, i))
-                                .size((32.0, 24.0))
-                                .show(ui);
-                        }
-                    });
-            }
-        });
-}
-
-fn aligned_chip(c: RgbaF32, align: Align) -> Block {
-    scaffold::swatch(c).size((56.0, 24.0)).align(align)
-}
-
-static SIZINGS: [(&str, Sizing); 3] = [
-    ("Fixed 80", Sizing::fixed(80.0)),
-    ("Hug", Sizing::HUG),
-    ("Fill", Sizing::FILL),
-];
-static JUSTIFIES: [(&str, Justify); 5] = [
-    ("Start", Justify::Start),
-    ("Center", Justify::Center),
-    ("End", Justify::End),
-    ("SpaceBetween", Justify::SpaceBetween),
-    ("SpaceAround", Justify::SpaceAround),
-];
-
 #[derive(Debug)]
-pub(crate) struct Playground {
-    sizing: [(&'static str, Sizing); 3],
+pub(crate) struct State {
+    first: Sizing,
+    second: Sizing,
+    third: Sizing,
+    justify: Justify,
     padding: f32,
     gap: f32,
-    justify: (&'static str, Justify),
+    room: f32,
+    align: VAlign,
+    margin: f32,
+    visibility: Visibility,
 }
 
-impl Default for Playground {
+#[derive(Clone, Copy, Debug)]
+pub enum Edit {
+    First(Sizing),
+    Second(Sizing),
+    Third(Sizing),
+    Justify(Justify),
+    Padding(f32),
+    Gap(f32),
+    Room(f32),
+    Align(VAlign),
+    Margin(f32),
+    Visibility(Visibility),
+}
+
+impl Default for State {
     fn default() -> Self {
         Self {
-            sizing: [SIZINGS[0], SIZINGS[1], SIZINGS[2]],
-            padding: 8.0,
-            gap: 8.0,
-            justify: JUSTIFIES[0],
+            first: FIXED,
+            second: Sizing::HUG,
+            third: Sizing::FILL,
+            justify: Justify::Start,
+            padding: 12.0,
+            gap: 12.0,
+            room: 320.0,
+            align: VAlign::Center,
+            margin: -24.0,
+            visibility: Visibility::Visible,
         }
     }
 }
 
-/// Three children in one row, each with its own sizing, under the row's padding, gap and
-/// justification.
-fn playground(ui: &mut Ui, k: Kit, app: &AppState) {
-    Section::new("Playground")
-        .apis(&[api!(type Sizing), api!(Panel::<Stack>::justify)])
-        .show(ui, k, |ui| {
-            scaffold::note(
+impl State {
+    pub(crate) const fn update(&mut self, edit: Edit) {
+        match edit {
+            Edit::First(sizing) => self.first = sizing,
+            Edit::Second(sizing) => self.second = sizing,
+            Edit::Third(sizing) => self.third = sizing,
+            Edit::Justify(justify) => self.justify = justify,
+            Edit::Padding(padding) => self.padding = padding,
+            Edit::Gap(gap) => self.gap = gap,
+            Edit::Room(room) => self.room = room,
+            Edit::Align(align) => self.align = align,
+            Edit::Margin(margin) => self.margin = margin,
+            Edit::Visibility(visibility) => self.visibility = visibility,
+        }
+    }
+}
+
+const FIXED: Sizing = Sizing::fixed(120.0);
+const SIZINGS: [(Sizing, &str); 3] = [
+    (FIXED, "120 px"),
+    (Sizing::HUG, "Hug"),
+    (Sizing::FILL, "Fill"),
+];
+
+const LINE: Demo = Demo::new("Three in a line", SOURCE, "fn line")
+    .about("Hug is as wide as what it holds. Fill takes what the others leave, and several of them share it.");
+const BOUNDS: Demo = Demo::new("Fill, between bounds", SOURCE, "fn bounds").about(
+    "The blue one never gets narrower than 90 px or wider than 200 px. The other takes the rest.",
+);
+const ALIGN: Demo = Demo::new("Across the line", SOURCE, "fn align").about(
+    "The panel places all of them. The orange one says for itself that it goes to the bottom.",
+);
+const MARGIN: Demo = Demo::new("Margin", SOURCE, "fn margin")
+    .about("Room around one widget. Below zero it pulls the widget over its neighbor.");
+const HIDDEN: Demo = Demo::new("Hidden or gone", SOURCE, "fn hidden")
+    .about("A hidden widget keeps its place, and a collapsed one gives it up.");
+
+pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+    const JUSTIFY: [(Justify, &str); 5] = [
+        (Justify::Start, "Start"),
+        (Justify::Center, "Center"),
+        (Justify::End, "End"),
+        (Justify::SpaceBetween, "Space between"),
+        (Justify::SpaceAround, "Space around"),
+    ];
+    const ALIGNS: [(VAlign, &str); 3] = [
+        (VAlign::Top, "Top"),
+        (VAlign::Center, "Center"),
+        (VAlign::Bottom, "Bottom"),
+    ];
+    const VISIBILITY: [(Visibility, &str); 3] = [
+        (Visibility::Visible, "Visible"),
+        (Visibility::Hidden, "Hidden"),
+        (Visibility::Collapsed, "Collapsed"),
+    ];
+    let state = &app.pages.sizing;
+    LINE.show_with(
+        ui,
+        app,
+        |ui| line(ui, state),
+        |ui| {
+            choice(ui, "First", state.first, &SIZINGS, |v| {
+                Action::Sizing(Edit::First(v))
+            });
+            choice(ui, "Second", state.second, &SIZINGS, |v| {
+                Action::Sizing(Edit::Second(v))
+            });
+            choice(ui, "Third", state.third, &SIZINGS, |v| {
+                Action::Sizing(Edit::Third(v))
+            });
+            choice(ui, "Where the rest goes", state.justify, &JUSTIFY, |v| {
+                Action::Sizing(Edit::Justify(v))
+            });
+            knob(ui, "Padding", state.padding, 0.0..=40.0, " px", |v| {
+                Action::Sizing(Edit::Padding(v))
+            });
+            knob(ui, "Gap", state.gap, 0.0..=40.0, " px", |v| {
+                Action::Sizing(Edit::Gap(v))
+            });
+        },
+    );
+    BOUNDS.show_with(
+        ui,
+        app,
+        |ui| bounds(ui, state),
+        |ui| {
+            knob(
                 ui,
-                k,
-                "Pick each child's sizing and the row's padding, gap and justification. Fill \
-                 children share what is left, so Justify moves only what Fill leaves unclaimed.",
+                "Width of the panel",
+                state.room,
+                160.0..=360.0,
+                " px",
+                |v| Action::Sizing(Edit::Room(v)),
             );
-            let p = &app.pages.sizing;
-            scaffold::row(ui, |ui| {
-                for (i, (sizing, name)) in p.sizing.iter().zip(["A", "B", "C"]).enumerate() {
-                    Text::new(name).style(&k.t.caption()).show(ui);
-                    ComboBox::new(sizing, SIZINGS, |sizing| sizing.0)
-                        .id_salt(("sizing", i))
-                        .size((110.0, Sizing::HUG))
-                        .show(ui)
-                        .on_change(ui, move |sizing| {
-                            Action::knob(move |pages| pages.sizing.sizing[i] = sizing)
-                        });
-                }
-                Text::new("justify").style(&k.t.caption()).show(ui);
-                ComboBox::new(&p.justify, JUSTIFIES, |justify| justify.0)
-                    .id_salt("justify")
-                    .size((140.0, Sizing::HUG))
-                    .show(ui)
-                    .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.justify, v));
+        },
+    );
+    ALIGN.show_with(
+        ui,
+        app,
+        |ui| align(ui, state),
+        |ui| {
+            choice(ui, "The panel's align", state.align, &ALIGNS, |v| {
+                Action::Sizing(Edit::Align(v))
             });
-            scaffold::row(ui, |ui| {
-                Knob {
-                    label: "padding",
-                    range: 0.0..=40.0,
-                    step: 2.0,
-                    unit: " px",
-                }
-                .show(ui, k, p.padding)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.padding, v));
-                Knob {
-                    label: "gap",
-                    range: 0.0..=40.0,
-                    step: 2.0,
-                    unit: " px",
-                }
-                .show(ui, k, p.gap)
-                .on_change(ui, |v| Action::set(|pages| &mut pages.sizing.gap, v));
+        },
+    );
+    MARGIN.show_with(
+        ui,
+        app,
+        |ui| margin(ui, state),
+        |ui| {
+            knob(
+                ui,
+                "Margin at the left",
+                state.margin,
+                -60.0..=60.0,
+                " px",
+                |v| Action::Sizing(Edit::Margin(v)),
+            );
+        },
+    );
+    HIDDEN.show_with(
+        ui,
+        app,
+        |ui| hidden(ui, state),
+        |ui| {
+            choice(ui, "The orange one", state.visibility, &VISIBILITY, |v| {
+                Action::Sizing(Edit::Visibility(v))
             });
-            let justify = p.justify.1;
-            Panel::hstack()
-                .id_salt("playground row")
-                .size(SizeSpec::FILL_W)
-                .padding(p.padding)
-                .gap(p.gap)
-                .justify(justify)
-                .chrome(k.t.card())
-                .show(ui, |ui| {
-                    let colors = [k.swatch.teal, k.swatch.orange, k.swatch.violet];
-                    for ((sizing, name), color) in p.sizing.iter().zip(["A", "B", "C"]).zip(colors)
-                    {
-                        let width = sizing.1;
-                        Panel::hstack()
-                            .id_salt(name)
-                            .size((width, 36.0))
-                            .padding((M.space.md, M.space.sm))
-                            .child_align(VAlign::Center)
-                            .chrome(scaffold::swatch_chrome(color))
-                            .show(ui, |ui| {
-                                Text::new(name).style(&scaffold::on_swatch_style()).show(ui);
-                            });
-                    }
-                });
+        },
+    );
+}
+
+fn line(ui: &mut Ui, state: &State) {
+    Panel::hstack()
+        .size(SizeSpec::FILL_W)
+        .padding(state.padding)
+        .gap(state.gap)
+        .justify(state.justify)
+        .chrome(tray(ui))
+        .show(ui, |ui| {
+            tile(ui, "First", BLUE, (state.first, 40.0));
+            tile(ui, "Second", GREEN, (state.second, 40.0));
+            tile(ui, "Third", VIOLET, (state.third, 40.0));
+        });
+}
+
+fn bounds(ui: &mut Ui, state: &State) {
+    Panel::hstack()
+        .size((state.room, Sizing::HUG))
+        .padding(12.0)
+        .gap(12.0)
+        .chrome(tray(ui))
+        .show(ui, |ui| {
+            Block::new()
+                .size((Sizing::FILL, 40.0))
+                .min_size((90.0, 0.0))
+                .max_size((200.0, f32::INFINITY))
+                .chrome(Chrome::rounded(BLUE, 8.0))
+                .show(ui);
+            tile(ui, "The rest", GREEN, (Sizing::fill(2.0), 40.0));
+        });
+}
+
+fn align(ui: &mut Ui, state: &State) {
+    Panel::hstack()
+        .size((Sizing::FILL, 130.0))
+        .padding(12.0)
+        .gap(12.0)
+        .child_align(state.align)
+        .chrome(tray(ui))
+        .show(ui, |ui| {
+            tile(ui, "One", BLUE, (80.0, 36.0));
+            tile(ui, "Two", GREEN, (80.0, 60.0));
+            Block::new()
+                .size((80.0, 36.0))
+                .align(VAlign::Bottom)
+                .chrome(Chrome::rounded(ORANGE, 8.0))
+                .show(ui);
+        });
+}
+
+fn margin(ui: &mut Ui, state: &State) {
+    Panel::hstack()
+        .size(SizeSpec::FILL_W)
+        .padding(12.0)
+        .chrome(tray(ui))
+        .show(ui, |ui| {
+            tile(ui, "One", BLUE, (100.0, 48.0));
+            Block::new()
+                .size((100.0, 48.0))
+                .margin((state.margin, 8.0, 0.0, 0.0))
+                .chrome(Chrome::rounded(ORANGE.with_alpha(0.85), 8.0))
+                .show(ui);
+        });
+}
+
+fn hidden(ui: &mut Ui, state: &State) {
+    Panel::hstack()
+        .size(SizeSpec::FILL_W)
+        .padding(12.0)
+        .gap(12.0)
+        .chrome(tray(ui))
+        .show(ui, |ui| {
+            tile(ui, "One", BLUE, (80.0, 36.0));
+            Block::new()
+                .size((80.0, 36.0))
+                .visibility(state.visibility)
+                .chrome(Chrome::rounded(ORANGE, 8.0))
+                .show(ui);
+            tile(ui, "Three", BLUE, (80.0, 36.0));
         });
 }

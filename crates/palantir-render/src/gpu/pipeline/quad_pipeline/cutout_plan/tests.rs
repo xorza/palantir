@@ -37,11 +37,15 @@ fn inset_shadow(size: Size, radius: f32, sigma: f32) -> ShadowInstance {
 }
 
 fn stream(shadows: &[ShadowInstance]) -> QuadDrawRows {
+    clipped(shadows, None)
+}
+
+fn clipped(shadows: &[ShadowInstance], scissor: Option<URect>) -> QuadDrawRows {
     shadows
         .iter()
         .map(|&shadow| QuadDrawRow {
             key: QuadKey::Shadow,
-            scissor: None,
+            scissor,
             instance: QuadInstance::from(shadow),
         })
         .collect()
@@ -769,6 +773,32 @@ fn a_partial_repaint_that_moves_a_kept_table_is_stale() {
             "{what}"
         );
     }
+}
+
+/// A shadow counts where its clip shows it. Of 14 that pay for a table together the clip hides the
+/// first, and 13 pay for none.
+///
+/// A repaint beside a clip draws nothing of the shadows it cuts, and they stay as they are: 13 whole
+/// ones and two cut through the middle, which show half their corners each, make the 14 that pay. The
+/// repaint of x 0 to 40 lies in the reach of those two, past the clip at x 50, and is current.
+#[test]
+fn a_shadow_counts_where_its_clip_shows_it() {
+    let viewport = UVec2::new(4000, 400);
+    let hides_first = Some(URect::new(120, 0, 3880, 400));
+    let plan = plan_rows(&clipped(&row(14, 0.0), hides_first), viewport);
+    assert!(plan.tables().is_empty());
+
+    let mut shadows = row(14, 0.0);
+    let mut below = shadows[0];
+    below.header.rect.min.y = 200.0;
+    shadows.push(below);
+    let cuts_two = Some(URect::new(50, 0, 3950, 400));
+    let mut plan = plan_rows(&clipped(&shadows, cuts_two), viewport);
+    assert_eq!(plan.tables().len(), 1);
+    let beside = RepaintScissors::partial(&[URect::new(0, 0, 40, 400)]);
+    assert_eq!(plan.build(&[], &beside, viewport), Census::Cur);
+    let across = RepaintScissors::partial(&[URect::new(0, 0, 60, 400)]);
+    assert_eq!(plan.build(&[], &across, viewport), Census::Stale);
 }
 
 /// The same quads in another order pack every key into the same cell. At σ = 16 the radii 8,
