@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use palantir::{Assets, Commands, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings};
+use palantir::{
+    Assets, Commands, FontFamily, Preference, Reduction, RgbaF32, UiPreferences, WindowSettings,
+};
 
 use crate::action::Action;
 use crate::appearance::Appearance;
@@ -14,6 +16,7 @@ use crate::pages::gpu_view;
 use crate::pages::icons::Icons;
 use crate::pages::images::Sources;
 use crate::pages::motion::TurnSources;
+use crate::pages::text;
 use crate::pages::windows::Exit;
 use crate::route::Route;
 use crate::scaffold;
@@ -41,6 +44,8 @@ pub(crate) struct AppState {
     pub(crate) scheme_icons: SchemeIcons,
     pub(crate) icons: Icons,
     pub(crate) images: Sources,
+    /// The font the text page loads.
+    pub(crate) hebrew: FontFamily,
     pub(crate) turn: TurnSources,
 }
 
@@ -61,6 +66,7 @@ impl AppState {
             scheme_icons: SchemeIcons::load(&mut assets),
             icons: Icons::load(&mut assets),
             images: Sources::load(&mut assets),
+            hebrew: text::load_hebrew(&mut assets),
             turn: TurnSources::load(&mut assets),
             assets,
             route: Route::new(page),
@@ -89,6 +95,7 @@ impl AppState {
             Action::Dock(action) => action.apply(&mut self.pages.dock),
             Action::Focus(action) => action.apply(self, commands),
             Action::GpuView(action) => action.apply(&self.pages.gpu_view, self.now),
+            Action::Images(action) => action.apply(self),
             Action::Motion(action) => action.apply(self),
             Action::Scroll(action) => action.apply(commands),
             Action::Tabs(action) => action.apply(&mut self.pages.tabs),

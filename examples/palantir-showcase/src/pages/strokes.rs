@@ -1,11 +1,11 @@
-//! Stroked geometry: sub-pixel hairlines to wide widths, joins, caps, per-point and per-segment
-//! polyline colors, béziers and circular arcs in solid and ramped colors. Every tile pushes raw
+//! Stroked geometry: sub-pixel hairlines to wide widths, joins, caps, dashes, per-point and
+//! per-segment polyline colors, béziers and circular arcs in solid and ramped colors. Every tile pushes raw
 //! `Shape`s through `ui.add_shape` onto the GPU curve pipeline, with no CPU tessellation.
 
 use palantir::glam::Vec2;
 use palantir::{
-    ColorRamp, ComboBox, Configure, CubicBezier, LineCap, LineJoin, QuadraticBezier, Rect, RgbaF32,
-    Shape, Size, Sizing, Stroke, Text,
+    ColorRamp, ComboBox, Configure, CubicBezier, Dash, LineCap, LineJoin, QuadraticBezier, Rect,
+    RgbaF32, Shape, Size, Sizing, Stroke, Text,
 };
 
 use crate::action::{Action, Ui};
@@ -48,6 +48,23 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 DemoCell::new("line caps — Butt / Square / Round").show(ui, k, |ui| caps(ui, k));
                 DemoCell::new("curve caps — Butt / Square / Round")
                     .show(ui, k, |ui| curve_caps(ui, k));
+            });
+        });
+
+    Section::new("Dashes")
+        .apis(&[api!(Stroke::with_dash), api!(Dash::new)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "A length of line, then a length of gap, from the start of the path. Each dash \
+                 ends in the stroke's cap, so dashes of no length with round caps are dots. A \
+                 polyline draws none.",
+            );
+            scaffold::tiles(ui, |ui| {
+                DemoCell::new("dashes and dots").show(ui, k, |ui| dashed_lines(ui, k));
+                DemoCell::new("along a circle and a bézier").show(ui, k, |ui| dashed_curves(ui, k));
+                DemoCell::new("dashed gradient").show(ui, k, |ui| dashed_ramp(ui, k));
             });
         });
 
@@ -157,6 +174,53 @@ fn curve_caps(ui: &mut Ui, k: Kit) {
             Stroke::new(k.swatch.orange, 8.0).with_cap(*cap),
         );
     }
+}
+
+fn dashed_lines(ui: &mut Ui, k: Kit) {
+    for (y, dash, cap) in [
+        (28.0, Dash::new(12.0, 6.0), LineCap::Butt),
+        (64.0, Dash::new(24.0, 4.0), LineCap::Butt),
+        (100.0, Dash::new(8.0, 12.0), LineCap::Round),
+        (136.0, Dash::new(0.0, 12.0), LineCap::Round),
+    ] {
+        ui.add_shape(
+            Shape::line(Vec2::new(16.0, y), Vec2::new(150.0, y)),
+            Stroke::new(k.swatch.teal, 5.0)
+                .with_cap(cap)
+                .with_dash(dash),
+        );
+    }
+}
+
+fn dashed_curves(ui: &mut Ui, k: Kit) {
+    ui.add_shape(
+        Shape::circle().at(Rect::new(50.0, 12.0, 64.0, 64.0)),
+        Stroke::new(k.swatch.orange, 3.0).with_dash(Dash::new(8.0, 6.0)),
+    );
+    ui.add_shape(
+        Shape::cubic_bezier(CubicBezier {
+            p0: Vec2::new(16.0, 136.0),
+            p1: Vec2::new(50.0, 80.0),
+            p2: Vec2::new(114.0, 176.0),
+            p3: Vec2::new(150.0, 116.0),
+        }),
+        Stroke::new(k.swatch.lime, 4.0).with_dash(Dash::new(10.0, 6.0)),
+    );
+}
+
+/// The ramp runs along the whole curve, so each dash takes the colors of its own stretch.
+fn dashed_ramp(ui: &mut Ui, k: Kit) {
+    ui.add_shape(
+        Shape::quadratic_bezier(QuadraticBezier {
+            p0: Q0,
+            p1: Q1,
+            p2: Q2,
+        }),
+        Stroke::new(RgbaF32::WHITE, 8.0)
+            .with_ramp(ColorRamp::from([k.swatch.red, k.swatch.teal]))
+            .with_cap(LineCap::Round)
+            .with_dash(Dash::new(10.0, 16.0)),
+    );
 }
 
 fn per_point(ui: &mut Ui, k: Kit) {

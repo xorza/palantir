@@ -270,7 +270,7 @@ pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Layout,
         label: "Text",
-        blurb: "Wrapping, and text inside Hug and Fill layouts.",
+        blurb: "Wrapping, text inside Hug and Fill layouts, a loaded font and a probed run.",
         keys: &["drag"],
         flow: Flow::Scroll,
         source: source!(text),
@@ -313,7 +313,7 @@ pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Paint,
         label: "Strokes",
-        blurb: "Lines, polylines, béziers and arcs: widths, joins, caps and color.",
+        blurb: "Lines, polylines, béziers and arcs: widths, joins, caps, dashes and color.",
         keys: &[],
         flow: Flow::Scroll,
         source: source!(strokes),
@@ -367,7 +367,7 @@ pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Paint,
         label: "Images",
-        blurb: "Fit modes, tint, tiling, and sampling under magnification and minification.",
+        blurb: "Fit modes, tint, tiling, sampling at other sizes, and an image that streams.",
         keys: &[],
         flow: Flow::Scroll,
         source: source!(images),
@@ -376,7 +376,7 @@ pub(crate) const PAGES: &[Page] = &[
     Page {
         group: Group::Runtime,
         label: "Motion",
-        blurb: "Easing curves, and drag handling with no tracking code.",
+        blurb: "Easing curves, drag handling with no tracking code, and paint-only animation.",
         keys: &["click", "drag"],
         flow: Flow::Scroll,
         source: source!(motion),
@@ -395,7 +395,7 @@ pub(crate) const PAGES: &[Page] = &[
         group: Group::Runtime,
         label: "App & windows",
         blurb: "App state passed through the record closure, a second OS window that shares it, \
-                and a window close the app can veto.",
+                what the GPU took, and a window close the app can veto.",
         keys: &["F8", "close window"],
         flow: Flow::Scroll,
         source: source!(windows),

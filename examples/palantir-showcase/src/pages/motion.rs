@@ -1,5 +1,5 @@
 //! Motion over time: `Recorder::animate` value interpolation (easing bars), the drag lifecycle driving
-//! position (cards), and a paint animation's turn on every shape kind.
+//! position (cards), and a paint animation's turn on every shape kind and how often it runs.
 
 use std::array;
 use std::time::Duration;
@@ -10,8 +10,8 @@ use palantir::{
     AddedShape, Animated, AnimationRequest, AnimationSpec, Assets, Block, Border, Button, Canvas,
     CanvasScope, Chrome, ClipMode, Configure, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle,
     IconPaint, IconSet, IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint,
-    PaintAnimation, Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec,
-    Sizing, Spinner, Stroke, Text, TextWrap, TranslateScale, VAlign, WidgetId,
+    PaintAnimation, PaintRepeat, Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size,
+    SizeSpec, Sizing, Spinner, Stroke, Text, TextWrap, TranslateScale, VAlign, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -32,6 +32,8 @@ pub enum MotionAction {
     Toggle,
     /// A step of the drag of the card at this place of [`CARDS`].
     Carry(usize, Drag),
+    /// Start the paint animations of the repeats over.
+    Replay,
 }
 
 impl MotionAction {
@@ -39,6 +41,7 @@ impl MotionAction {
         match self {
             Self::Toggle => app.pages.motion_bars.toggle(app.now),
             Self::Carry(card, drag) => app.pages.motion_cards.carry(card, drag),
+            Self::Replay => app.pages.motion_repeats.started_at = app.now,
         }
     }
 }
@@ -125,6 +128,59 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     easing(ui, k, app);
     drag(ui, k, &app.pages.motion_cards);
     turn(ui, k, &app.turn);
+    repeats(ui, k, &app.pages.motion_repeats);
+}
+
+/// When the paint animations of the repeats last began.
+#[derive(Debug, Default)]
+pub(crate) struct Repeats {
+    started_at: Duration,
+}
+
+fn repeats(ui: &mut Ui, k: Kit, repeats: &Repeats) {
+    Section::new("Repeats")
+        .apis(&[
+            api!(PaintAnimation::with_repeat),
+            api!(type PaintRepeat),
+        ])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "Each square turns an eighth in a second. Once stops there and stays turned; Settle \
+                 repeats for three seconds, then paints as if it never moved. The painter ends both \
+                 on its own, with no record.",
+            );
+            Button::new()
+                .label("Play again")
+                .show(ui)
+                .on_click(ui, |_| Action::Motion(MotionAction::Replay));
+            let started_at = repeats.started_at;
+            scaffold::tiles(ui, |ui| {
+                for (label, repeat) in [
+                    ("Once", PaintRepeat::Once { started_at }),
+                    ("Forever", PaintRepeat::Forever { started_at }),
+                    (
+                        "Settle after 3 s",
+                        PaintRepeat::Settle {
+                            started_at,
+                            after: Duration::from_secs(3),
+                        },
+                    ),
+                ] {
+                    DemoCell::new(label).size(120.0, 120.0).show(ui, k, |ui| {
+                        // Essential, as the page shows motion.
+                        let turn = PaintAnimation::turn(0.0, 0.125)
+                            .with_repeat(repeat)
+                            .with_motion(MotionRole::Essential);
+                        let square = Shape::rect().at(Rect::new(26.0, 26.0, 52.0, 52.0));
+                        if let Some(shape) = ui.add_shape(square.corners(6.0), k.swatch.orange) {
+                            shape.animate(turn);
+                        }
+                    });
+                }
+            });
+        });
 }
 
 const TURN_ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">

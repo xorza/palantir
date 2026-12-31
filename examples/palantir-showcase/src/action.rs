@@ -9,6 +9,7 @@ use crate::pages::controls::ControlsAction;
 use crate::pages::dock::DockAction;
 use crate::pages::focus::FocusAction;
 use crate::pages::gpu_view::GpuViewAction;
+use crate::pages::images::ImagesAction;
 use crate::pages::motion::MotionAction;
 use crate::pages::scroll::ScrollAction;
 use crate::pages::tabs::TabsAction;
@@ -27,6 +28,7 @@ pub enum Action {
     Dock(DockAction),
     Focus(FocusAction),
     GpuView(GpuViewAction),
+    Images(ImagesAction),
     Motion(MotionAction),
     Scroll(ScrollAction),
     Tabs(TabsAction),

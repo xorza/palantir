@@ -1,6 +1,6 @@
 //! Image drawing: fit modes on a 64×64 checkerboard, tint and alpha on a gradient source, tiled
-//! repeat (`fract` in-shader), linear vs nearest under magnification and minification, and the
-//! minification tap modes on a starfield.
+//! repeat (`fract` in-shader), linear vs nearest under magnification and minification, the
+//! minification tap modes on a starfield, and a night sky that streams to the GPU.
 
 #![expect(
     clippy::cast_sign_loss,
@@ -9,8 +9,8 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Assets, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
-    RgbaF32, Shape, Sizing, Switch, Text,
+    Assets, Button, ComboBox, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle,
+    ImagePaint, RgbaF32, Shape, Sizing, SrgbaU8, Switch, Text,
 };
 
 use crate::action::{Action, Ui};
@@ -81,11 +81,42 @@ fn sprite() -> Image {
 /// ~4 of each pixel's 27 source texels and most stars miss it.
 fn starfield() -> Image {
     const N: u32 = 512;
-    const STARS: usize = 900;
     let mut pixels = vec![0u8; (N * N * 4) as usize];
     for px in pixels.as_chunks_mut::<4>().0 {
         *px = [6, 8, 14, 255];
     }
+    scatter_stars(&mut pixels, N, 900);
+    Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
+}
+
+/// 2048×2048, 16 MiB of texels, which the stream carries over more than one frame: stars over a
+/// glow at the horizon.
+fn night() -> Image {
+    const N: u32 = 2048;
+    let ground = RgbaF32::hex(0x0b1026);
+    let horizon = RgbaF32::hex(0xf0803c);
+    let mut pixels = Vec::with_capacity((N * N * 4) as usize);
+    for y in 0..N {
+        let height = y as f32 / N as f32;
+        let glow = height * height * height;
+        let mix = |from: f32, to: f32| from + (to - from) * glow;
+        let row = RgbaF32::new(
+            mix(ground.r, horizon.r),
+            mix(ground.g, horizon.g),
+            mix(ground.b, horizon.b),
+            1.0,
+        );
+        let SrgbaU8 { r, g, b, a } = row.to_srgba8();
+        for _ in 0..N {
+            pixels.extend_from_slice(&[r, g, b, a]);
+        }
+    }
+    scatter_stars(&mut pixels, N, 6000);
+    Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
+}
+
+/// `count` stars of one pixel over the `n`×`n` RGBA `pixels`, always the same.
+fn scatter_stars(pixels: &mut [u8], n: u32, count: usize) {
     let mut state = 0x2545_f491_4f6c_dd1d_u64;
     let mut next = move || {
         state ^= state << 13;
@@ -93,10 +124,10 @@ fn starfield() -> Image {
         state ^= state << 17;
         state
     };
-    for _ in 0..STARS {
+    for _ in 0..count {
         let r = next();
-        let x = (r % u64::from(N)) as u32;
-        let y = ((r >> 20) % u64::from(N)) as u32;
+        let x = (r % u64::from(n)) as u32;
+        let y = ((r >> 20) % u64::from(n)) as u32;
         // Varied magnitudes and a warm/cool split, so `Peak` picking a whole tap shows as kept color.
         let mag = 90 + ((r >> 40) % 166) as u8;
         let warm = (r >> 48) & 1 == 0;
@@ -105,19 +136,54 @@ fn starfield() -> Image {
         } else {
             (mag.saturating_sub(60), mag.saturating_sub(20), mag)
         };
-        let i = ((y * N + x) * 4) as usize;
+        let i = ((y * n + x) * 4) as usize;
         pixels[i..i + 4].copy_from_slice(&[red, green, blue, 255]);
     }
-    Image::from_srgba8(UVec2::new(N, N), pixels).expect("the demo pixels match their size")
 }
 
-/// The four demo images; dropping one frees its VRAM.
+/// The demo images; dropping one frees its VRAM.
 #[derive(Debug)]
 pub(crate) struct Sources {
     checker: MadeImage,
     gradient: MadeImage,
     sprite: MadeImage,
     starfield: MadeImage,
+    /// The night sky, once asked for.
+    night: Option<Night>,
+}
+
+/// An image that streams.
+#[derive(Debug)]
+struct Night {
+    handle: ImageHandle,
+    /// Its last band has been seen on the GPU, so its absence later means a new device.
+    landed: bool,
+}
+
+impl Night {
+    fn ask(assets: &mut Assets) -> Self {
+        Self {
+            handle: assets
+                .stream_image(night())
+                .expect("a showcase image fits every supported GPU"),
+            landed: false,
+        }
+    }
+}
+
+/// What a person does at the page, past its knobs.
+#[derive(Clone, Copy, Debug)]
+pub enum ImagesAction {
+    /// Stream the night sky, from its first band again when it is there.
+    Stream,
+}
+
+impl ImagesAction {
+    pub(crate) fn apply(self, app: &mut AppState) {
+        match self {
+            Self::Stream => app.images.night = Some(Night::ask(&mut app.assets)),
+        }
+    }
 }
 
 impl Sources {
@@ -127,16 +193,26 @@ impl Sources {
             gradient: MadeImage::new(assets, gradient),
             sprite: MadeImage::new(assets, sprite),
             starfield: MadeImage::new(assets, starfield),
+            night: None,
         }
     }
 
+    /// The images made whole.
     const fn all(&self) -> [&MadeImage; 4] {
         [&self.checker, &self.gradient, &self.sprite, &self.starfield]
     }
 
-    pub(crate) fn refill(&self, assets: &mut Assets) {
+    /// Write again what the device attached now does not hold, and see whether the night landed.
+    pub(crate) fn refill(&mut self, assets: &mut Assets) {
         for image in self.all() {
             image.refill(assets);
+        }
+        if let Some(night) = &mut self.night {
+            if night.handle.is_resident() {
+                night.landed = true;
+            } else if night.landed {
+                *night = Night::ask(assets);
+            }
         }
     }
 }
@@ -257,6 +333,47 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                     downsampled(ui, src.starfield.handle(), ImageDownsample::Peak);
                 });
             });
+        });
+
+    streaming(ui, k, src);
+}
+
+fn streaming(ui: &mut Ui, k: Kit, src: &Sources) {
+    Section::new("Streaming")
+        .apis(&[
+            api!(Assets::stream_image),
+            api!(ImageHandle::is_resident),
+        ])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "A 2048×2048 night sky, 16 MiB of texels, goes to the GPU in bands of rows, at most \
+                 8 MiB a frame, so no frame waits for all of it. It paints nothing until its last \
+                 band lands, and the starfield stands in until then.",
+            );
+            let landed = src.night.as_ref().filter(|night| night.landed);
+            scaffold::row(ui, |ui| {
+                Button::new()
+                    .label("Stream the night")
+                    .show(ui)
+                    .on_click(ui, |_| Action::Images(ImagesAction::Stream));
+                let state = match (&src.night, landed) {
+                    (None, _) => "not asked for",
+                    (Some(_), None) => "streaming",
+                    (Some(_), Some(_)) => "landed",
+                };
+                scaffold::readout(ui, k, "night sky", state);
+            });
+            let shown = landed.map_or_else(|| src.starfield.handle(), |night| &night.handle);
+            DemoCell::new("the night, or its stand-in")
+                .size(360.0, 200.0)
+                .show(ui, k, |ui| {
+                    ui.add_shape(
+                        Shape::rect(),
+                        fitted(shown, Fit::Cover).downsample(ImageDownsample::Peak),
+                    );
+                });
         });
 }
 
@@ -383,9 +500,10 @@ fn live(ui: &mut Ui, k: Kit, app: &AppState) {
 mod tests {
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{Harness, HarnessDepth};
+    use palantir::{AgentWindow, Harness, HarnessDepth};
 
     use crate::app_state::AppState;
+    use crate::pages::images::ImagesAction;
     use crate::shell::Shell;
 
     /// A new device holds none of the demo images, and a refill writes each one again.
@@ -410,5 +528,36 @@ mod tests {
             h.read_back() == before,
             "the page paints as before the new device"
         );
+    }
+
+    /// The night takes more than the frame that asks for it, and streams again to a new device.
+    #[test]
+    fn the_night_streams_to_each_device() {
+        let gpu = headless_test_gpu();
+        let mut h = Harness::builder(UVec2::new(1000, 600))
+            .depth(HarnessDepth::gpu(gpu.handles()))
+            .actions()
+            .build();
+        let page = Shell::page_idx("Images").expect("the tour has the page");
+        let mut shell = Shell::open(page, h.assets());
+        h.session(&mut shell).settle().unwrap();
+        let landed = |shell: &Shell| shell.app.images.night.as_ref().map(|night| night.landed);
+        assert_eq!(landed(&shell), None);
+
+        ImagesAction::Stream.apply(&mut shell.app);
+        shell.app.refresh();
+        assert_eq!(landed(&shell), Some(false), "the frame that asks for it");
+        h.session(&mut shell).settle().unwrap();
+        assert_eq!(landed(&shell), Some(true));
+
+        h.recover(gpu.handles());
+        h.frame_app(&mut shell);
+        assert_eq!(
+            landed(&shell),
+            Some(false),
+            "the new device holds none of it"
+        );
+        h.session(&mut shell).settle().unwrap();
+        assert_eq!(landed(&shell), Some(true));
     }
 }

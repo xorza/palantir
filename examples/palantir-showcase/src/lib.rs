@@ -39,7 +39,10 @@ pub fn run() -> ExitCode {
         name: env!("CARGO_PKG_NAME"),
         pages: Shell::page_labels().collect(),
         open: Shell::open,
-        host: WinitHost::builder(MAIN_WINDOW).window(window),
+        // The windows page shows what a pass costs.
+        host: WinitHost::builder(MAIN_WINDOW)
+            .window(window)
+            .collect_gpu_stats(true),
     }
     .run()
 }

@@ -1,10 +1,13 @@
 //! Text measurement and wrapping. The left column is single-text wrapping in a box the knobs size
-//! (`TextWrap::WrapWithOverflow` and the intrinsic-min overflow rule); the right is composition:
+//! (`TextWrap::WrapWithOverflow` and the intrinsic-min overflow rule), a font the app loads and a
+//! run probed under the pointer; the right is composition:
 //! Grid Auto under constraint, a property grid, and a chat row whose Fill message column reflows
 //! live.
 
+use palantir::widget::Recorder;
 use palantir::{
-    Block, Button, Chrome, Configure, Grid, Panel, RgbaF32, SizeSpec, Sizing, Text, TextWrap, Track,
+    Assets, Block, Button, Chrome, Configure, FontFamily, FontLoadError, Grid, Panel, Rect,
+    RgbaF32, Shape, SizeSpec, Sizing, Text, TextRun, TextWrap, Track,
 };
 
 use crate::action::{Action, Ui};
@@ -20,6 +23,21 @@ use crate::scaffold::tokens::M;
 const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
     Pack my box with five dozen liquor jugs. \
     How vexingly quick daft zebras jump!";
+
+/// Under the SIL Open Font License 1.1, beside it.
+const HEBREW_FONT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../crates/palantir-core/assets/fonts/test/NotoSansHebrew-Regular.ttf"
+));
+
+/// [`Assets::load_font`] for bytes the binary holds.
+type LoadFont = fn(&mut Assets, &'static [u8]) -> Result<FontFamily, FontLoadError>;
+
+pub(crate) fn load_hebrew(assets: &mut Assets) -> FontFamily {
+    assets
+        .load_font(HEBREW_FONT)
+        .expect("the bundled font is one")
+}
 
 #[derive(Debug)]
 pub(crate) struct State {
@@ -39,7 +57,11 @@ impl Default for State {
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     let s = &app.pages.text;
     scaffold::cols(ui, |ui, col| match col {
-        Col::Left => wrapping(ui, k, s),
+        Col::Left => {
+            wrapping(ui, k, s);
+            loaded_font(ui, k, app.hebrew);
+            probe(ui, k);
+        }
         Col::Right => compositions(ui, k),
     });
 }
@@ -156,6 +178,72 @@ impl WrapPanel {
                     .show(ui);
             });
     }
+}
+
+fn loaded_font(ui: &mut Ui, k: Kit, hebrew: FontFamily) {
+    Section::new("Loaded font")
+        .apis(&[api!(Assets::load_font as LoadFont), api!(type FontFamily)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "The app loads a Hebrew font from bytes. A letter the style's own font lacks \
+                 falls back to one that has it: the first line wears the loaded font and borrows \
+                 its digits, the second wears the stock one and borrows its Hebrew.",
+            );
+            let body = k.t.body().with_font_size(18.0);
+            for (key, text, style) in [
+                (
+                    "loaded",
+                    "לילה בהיר, בלי רוח, 57 תמונות",
+                    body.with_family(hebrew),
+                ),
+                ("fallback", "M57, ערפילית הטבעת", body),
+            ] {
+                Text::new(text).id_salt(key).style(&style).show(ui);
+            }
+        });
+}
+
+fn probe(ui: &mut Ui, k: Kit) {
+    Section::new("Probe")
+        .apis(&[api!(Recorder::probe_text), api!(type TextRun)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "Point at the paragraph: a probe shapes the run as the widget does, and gives the \
+                 caret nearest the pointer.",
+            );
+            Panel::zstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+                let style = k.t.body();
+                let shown = Text::new(PARAGRAPH)
+                    .style(&style)
+                    .text_wrap(TextWrap::Wrap)
+                    .size(SizeSpec::FILL_W)
+                    .show(ui);
+                // Read for its watch: a move over a text that senses nothing asks for no frame, and
+                // the caret would stay behind.
+                if ui.pointer_pos().is_none() {
+                    return;
+                }
+                let Some((pos, rect)) = shown.pointer_local.zip(shown.layout_rect) else {
+                    return;
+                };
+                if !Rect::new(0.0, 0.0, rect.size.w, rect.size.h).contains(pos) {
+                    return;
+                }
+                let run = TextRun::new(PARAGRAPH, style.font())
+                    .with_wrap(TextWrap::Wrap)
+                    .with_max_width(rect.size.w);
+                let caret = {
+                    let probe = ui.probe_text(run);
+                    probe.caret(probe.hit(pos))
+                };
+                let line = Rect::new(caret.x - 1.0, caret.y_top, 2.0, caret.line_height);
+                ui.add_shape(Shape::rect().at(line), k.t.accent);
+            });
+        });
 }
 
 fn compositions(ui: &mut Ui, k: Kit) {

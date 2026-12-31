@@ -52,5 +52,6 @@ pub(crate) struct PageStates {
     pub(crate) images: images::LiveImage,
     pub(crate) motion_bars: motion::Bars,
     pub(crate) motion_cards: motion::Cards,
+    pub(crate) motion_repeats: motion::Repeats,
     pub(crate) gpu_view: Rc<RefCell<gpu_view::Cube>>,
 }

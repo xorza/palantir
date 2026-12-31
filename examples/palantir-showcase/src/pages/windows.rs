@@ -1,10 +1,14 @@
 //! The app and its windows. The app owns its `AppState` and records it by reference, and the second
 //! window records a separate tree from the same one, so both counters are one value. A close the
-//! app answers itself (`Ui::on_close_request`) sits behind an unsaved-changes toggle.
+//! app answers itself (`Ui::on_close_request`) sits behind an unsaved-changes toggle. What the GPU
+//! took for the window's last pass stands beside them.
+
+use std::fmt::{self, Display, Formatter};
+use std::time::Duration;
 
 use palantir::{
-    Align, App, Button, Checkbox, ColorButton, ColorPicker, Configure, ProgressBar, RgbaF32,
-    SizeSpec, Text, TextEdit, UiCommands, Waker, Window, WindowConfig, fmt,
+    Align, App, BatchKind, Button, Checkbox, ColorButton, ColorPicker, Configure, Panel,
+    ProgressBar, RgbaF32, SizeSpec, Text, TextEdit, UiCommands, Waker, Window, WindowConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -96,6 +100,8 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
             });
         });
 
+    gpu_cost(ui, k);
+
     Section::new("Close interception")
         .apis(&[api!(type Ui), api!(UiCommands::close_window)])
         .show(ui, k, |ui| {
@@ -121,6 +127,57 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
                 );
             });
         });
+}
+
+fn gpu_cost(ui: &mut Ui, k: Kit) {
+    Section::new("GPU cost")
+        .apis(&[api!(Window::gpu_pass_stats), api!(type BatchKind)])
+        .show(ui, k, |ui| {
+            scaffold::note(
+                ui,
+                k,
+                "What the GPU took for the last pass it reported when this page was recorded, and, \
+                 where it can tell them apart, for each kind of work in it. The host measures \
+                 because the tour asks it to. An idle window records nothing, so the numbers stand \
+                 until something moves.",
+            );
+            let stats = *ui.gpu_pass_stats();
+            scaffold::well(ui, k, |ui| {
+                let Some(pass) = stats.last_pass() else {
+                    scaffold::readout(ui, k, "whole pass", "not measured");
+                    return;
+                };
+                cost(ui, k, "whole pass", pass);
+                for kind in BatchKind::ALL {
+                    if let Some(took) = stats.last_kind(kind) {
+                        cost(ui, k, kind.label(), took);
+                    }
+                }
+            });
+        });
+}
+
+fn cost(ui: &mut Ui, k: Kit, label: &'static str, took: Duration) {
+    let text = fmt!(ui, "{}", Micros(took));
+    Panel::zstack()
+        .id_salt(label)
+        .size(SizeSpec::FILL_W)
+        .show(ui, |ui| scaffold::readout(ui, k, label, text));
+}
+
+/// A time to a tenth of a microsecond, one that would round to none shown as less than a tenth.
+#[derive(Clone, Copy, Debug)]
+struct Micros(Duration);
+
+impl Display for Micros {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let nanos = self.0.as_nanos();
+        if (1..50).contains(&nanos) {
+            f.write_str("<0.1 µs")
+        } else {
+            write!(f, "{:.1} µs", 1e6 * self.0.as_secs_f64())
+        }
+    }
 }
 
 /// What a person does at the windows, of which each page has the main one.
@@ -260,9 +317,11 @@ mod tests {
         AgentWindow, App, Commands, Frame, Harness, PlayStep, Shortcut, Window, WindowCommand,
         WindowSettings,
     };
+    use std::time::Duration;
     use std::vec;
 
     use crate::action::Action;
+    use crate::pages::windows::Micros;
     use crate::shell::{INSPECTOR_WINDOW, MAIN_WINDOW, Shell};
 
     /// The tour's second window, in the harness's one.
@@ -283,6 +342,20 @@ mod tests {
         fn record(&self, frame: Frame<'_, Action>) {
             let ui = frame.begin(WindowSettings::default());
             self.0.show(INSPECTOR_WINDOW, ui);
+        }
+    }
+
+    /// 1,234 ns is 1.2 µs, 60 ns rounds to a tenth, and 40 ns, which would round to none, reads as
+    /// less than one.
+    #[test]
+    fn a_cost_never_reads_as_none() {
+        for (nanos, want) in [
+            (1234, "1.2 µs"),
+            (60, "0.1 µs"),
+            (40, "<0.1 µs"),
+            (0, "0.0 µs"),
+        ] {
+            assert_eq!(Micros(Duration::from_nanos(nanos)).to_string(), want);
         }
     }
 

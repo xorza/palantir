@@ -208,17 +208,19 @@ impl<A: App + 'static> Program<A> {
 ## What goes, and what has to move first
 
 Home, `demos`, `stage`, `checks`, `catalog` and the parts of samples go. The first showcase already
-has a page for nearly all they show. These it has nowhere, so they move there first, or no page,
+has a page for nearly all they show. These it had nowhere, so they moved there first, or no page,
 random session or allocation gate would reach them:
 
 | Feature | Goes to the page |
 | --- | --- |
 | dashed strokes | Strokes |
-| a loaded font, its fallback, and a run probed for its size | Text |
+| a loaded font, its fallback, and a run probed under the pointer | Text |
 | an image streamed in bands | Images |
-| a color effect as a glow, and a paint animation with a rest | Effects |
-| a material on a shape | Materials |
+| a paint animation that ends on its own | Motion |
 | what a pass costs on the GPU | App & windows |
+
+Two smaller ones stay with the tests of the crates that hold them, and no page shows them: italic
+text, and a dock that limits where a tab may split it.
 
 Three things are lost, on purpose:
 
@@ -248,7 +250,7 @@ the other what they make together.
 Each step leaves the gate green.
 
 1. `examples/shot`, and both showcases on it.
-2. The six features move into the first showcase.
+2. The five features move into the first showcase.
 3. The crate becomes `first-light`: the bar, the four views as they are today, the gallery gone.
 4. The settings, the plan and the clock join into one night.
 5. The galaxy, the plates, the processor, and the graph over them.
