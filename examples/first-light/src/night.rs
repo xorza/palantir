@@ -5,7 +5,8 @@ use std::iter;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
-use crate::settings::config::{Config, Filter};
+use crate::plan::Filter;
+use crate::settings::Settings;
 
 /// The night's length in hours, from [`START_H`] in the evening.
 pub(crate) const HOURS: f32 = 8.0;
@@ -128,10 +129,10 @@ pub(crate) fn altitude_deg(latitude_deg: f64, at: f32) -> f32 {
 /// The hours of the night M 31 stands no lower than the mount's limit, `None` where it never does.
 /// The altitude's formula solved for the hour angle `H`; the target rises and sets once a night, as
 /// one is a third of a day.
-pub(crate) fn clear(config: &Config) -> Option<RangeInclusive<f32>> {
-    let latitude = config.latitude_deg.to_radians();
+pub(crate) fn clear(settings: &Settings) -> Option<RangeInclusive<f32>> {
+    let latitude = settings.latitude_deg.to_radians();
     let declination = DECLINATION_DEG.to_radians();
-    let limit = f64::from(config.horizon_deg).to_radians();
+    let limit = f64::from(settings.horizon_deg).to_radians();
     let cosine =
         (limit.sin() - latitude.sin() * declination.sin()) / (latitude.cos() * declination.cos());
     // Past 1 it never comes up to the limit; under −1 it never goes down to it, and half a day
@@ -143,16 +144,6 @@ pub(crate) fn clear(config: &Config) -> Option<RangeInclusive<f32>> {
     let half = (cosine.max(-1.0).acos().to_degrees() / SKY_DEG_PER_H) as f32;
     let (rise, set) = ((TRANSIT_H - half).max(0.0), (TRANSIT_H + half).min(HOURS));
     (rise <= set).then_some(rise..=set)
-}
-
-/// The hours the guider follows its star: all of them, but for a mount that parks while the target
-/// is too low.
-fn guided(config: &Config) -> Option<RangeInclusive<f32>> {
-    if config.parks {
-        clear(config)
-    } else {
-        Some(0.0..=HOURS)
-    }
 }
 
 /// How wide the air smears a star, in arcseconds.
@@ -180,15 +171,15 @@ pub(crate) fn stray(idx: u32) -> Stray {
     }
 }
 
-/// Whether the guider follows its star at `at`.
-pub(crate) fn is_guided(config: &Config, at: f32) -> bool {
-    guided(config).is_some_and(|hours| hours.contains(&at))
+/// Whether the guider follows its star at `at`: it parks while the target is too low.
+pub(crate) fn is_guided(settings: &Settings, at: f32) -> bool {
+    clear(settings).is_some_and(|hours| hours.contains(&at))
 }
 
 /// The points of the guider's record from `back` before the last one by `at` up to it, those made
 /// while the mount guided.
 pub(crate) fn guide_points(
-    config: &Config,
+    settings: &Settings,
     at: f32,
     back: u32,
 ) -> impl Iterator<Item = u32> + Clone {
@@ -198,7 +189,7 @@ pub(crate) fn guide_points(
         reason = "a point's index, whole and positive"
     )]
     let last = (at * 3600.0 / GUIDE_STEP_S).floor() as u32;
-    let guided = guided(config);
+    let guided = clear(settings);
     (last.saturating_sub(back)..=last).filter(move |&idx| {
         #[expect(clippy::cast_precision_loss, reason = "a night holds 1440 points")]
         let hour = idx as f32 * GUIDE_STEP_S / 3600.0;
@@ -248,17 +239,17 @@ impl Taken {
 const FIRST_S: f32 = 600.0;
 const READOUT_S: f32 = 10.0;
 
-/// The frames of `config`'s plan and the hour each ends, while the target is clear. The filters take
+/// The frames of `settings`'s plan and the hour each ends, while the target is clear. The filters take
 /// turns, the one that has the least of its run first, so there is color early in the night, and
 /// some of each if clouds come.
-pub(crate) fn frames(config: &Config) -> impl Iterator<Item = (Filter, f32)> {
-    let clear = clear(config);
+pub(crate) fn frames(settings: &Settings) -> impl Iterator<Item = (Filter, f32)> {
+    let clear = clear(settings);
     let mut taken = Taken::default();
     let mut end_s = clear
         .as_ref()
         .map_or(0.0, |clear| (clear.start() * 3600.0).max(FIRST_S));
     iter::from_fn(move || {
-        let run = |filter| config.plan.run(filter);
+        let run = |filter| settings.plan.run(filter);
         let share = |filter| f32::from(taken.of(filter)) / f32::from(run(filter).frames);
         let filter = Filter::ALL
             .into_iter()
@@ -272,9 +263,9 @@ pub(crate) fn frames(config: &Config) -> impl Iterator<Item = (Filter, f32)> {
 }
 
 /// The frames taken `at` hours into the night.
-pub(crate) fn taken(config: &Config, at: f32) -> Taken {
+pub(crate) fn taken(settings: &Settings, at: f32) -> Taken {
     let mut taken = Taken::default();
-    for (filter, _) in frames(config).take_while(|&(_, end)| end <= at) {
+    for (filter, _) in frames(settings).take_while(|&(_, end)| end <= at) {
         taken.0[filter as usize] += 1;
     }
     taken
@@ -295,45 +286,17 @@ impl Gathered {
 }
 
 /// The light in the frames [`taken`] by `at`.
-pub(crate) fn gathered(config: &Config, at: f32) -> Gathered {
-    let taken = taken(config, at);
-    Gathered(
-        Filter::ALL.map(|filter| {
-            u32::from(taken.of(filter)) * u32::from(config.plan.run(filter).exposure_s)
-        }),
-    )
-}
-
-/// How much of a plan the night has room for.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Fit {
-    /// The plan asks for no frame.
-    Unplanned,
-    /// No frame is taken before the target sinks, or it never clears the limit.
-    Nothing,
-    Some {
-        fitting: u16,
-        planned: u16,
-    },
-    All(u16),
-}
-
-impl Fit {
-    pub(crate) fn of(config: &Config) -> Self {
-        let planned = config.plan.frames();
-        match taken(config, HOURS).all() {
-            _ if planned == 0 => Self::Unplanned,
-            0 => Self::Nothing,
-            fitting if fitting < planned => Self::Some { fitting, planned },
-            _ => Self::All(planned),
-        }
-    }
+pub(crate) fn gathered(settings: &Settings, at: f32) -> Gathered {
+    let taken = taken(settings, at);
+    Gathered(Filter::ALL.map(|filter| {
+        u32::from(taken.of(filter)) * u32::from(settings.plan.run(filter).exposure_s)
+    }))
 }
 
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::night::Gathered;
-    use crate::settings::config::Filter;
+    use crate::plan::Filter;
 
     impl Gathered {
         pub(crate) const fn of(seconds: [u32; Filter::ALL.len()]) -> Self {
@@ -347,16 +310,16 @@ mod tests {
     use std::time::Duration;
 
     use crate::night::{
-        Clock, Fit, Gathered, HOURS, Night, TRANSIT_H, Taken, altitude_deg, clear, gathered,
-        guide_points, guided, jitter, rms, seeing, stray, taken,
+        Clock, Gathered, HOURS, Night, TRANSIT_H, Taken, altitude_deg, clear, gathered,
+        guide_points, is_guided, jitter, rms, seeing, stray, taken,
     };
-    use crate::settings::config::{Config, ConfigChange, Filter};
+    use crate::settings::Settings;
 
-    fn at_latitude(latitude_deg: f64, horizon_deg: f32) -> Config {
-        Config {
+    fn at_latitude(latitude_deg: f64, horizon_deg: f32) -> Settings {
+        Settings {
             latitude_deg,
             horizon_deg,
-            ..Config::default()
+            ..Settings::default()
         }
     }
 
@@ -393,8 +356,8 @@ mod tests {
     /// it.
     #[test]
     fn the_target_is_clear_between_its_two_passes_of_the_limit() {
-        let config = at_latitude(48.2, 60.0);
-        let hours = clear(&config).unwrap();
+        let settings = at_latitude(48.2, 60.0);
+        let hours = clear(&settings).unwrap();
         for end in [*hours.start(), *hours.end()] {
             if end > 0.0 {
                 assert!((altitude_deg(48.2, end) - 60.0).abs() < 1e-3, "{end}");
@@ -418,17 +381,13 @@ mod tests {
         assert_eq!(clear(&at_latitude(-60.0, 0.0)), None);
     }
 
-    /// A mount that parks guides while its target is clear, one that does not all night.
+    /// The target sinks under 60° at 5.10333 h, and the mount parks.
     #[test]
-    fn a_mount_that_parks_rests_its_guider() {
-        let parks = at_latitude(48.2, 60.0);
-        assert_eq!(guided(&parks), clear(&parks));
-        let stays = Config {
-            parks: false,
-            ..parks
-        };
-        assert_eq!(guided(&stays), Some(0.0..=HOURS));
-        assert_eq!(guided(&at_latitude(-60.0, 15.0)), None);
+    fn the_guider_rests_under_the_limit() {
+        let low = at_latitude(48.2, 60.0);
+        assert!(is_guided(&low, 5.10));
+        assert!(!is_guided(&low, 5.11));
+        assert!(is_guided(&at_latitude(48.2, 15.0), 5.11));
     }
 
     /// The record holds the points made while the mount guided: the last ones by the hour, those
@@ -436,7 +395,8 @@ mod tests {
     /// next point none, which has no mean.
     #[test]
     fn a_parked_mount_makes_no_guide_points() {
-        let points = |config: &Config, at, back| guide_points(config, at, back).collect::<Vec<_>>();
+        let points =
+            |settings: &Settings, at, back| guide_points(settings, at, back).collect::<Vec<_>>();
         let low = at_latitude(48.2, 60.0);
         assert_eq!(points(&low, 0.0, 3), [0]);
         assert_eq!(points(&low, 1.0, 3), [177, 178, 179, 180]);
@@ -460,8 +420,8 @@ mod tests {
     /// the first turn at 1790, and the twentieth at 24,400, before dawn.
     #[test]
     fn the_filters_take_turns() {
-        let config = Config::default();
-        let at = |seconds: f32| taken(&config, seconds / 3600.0);
+        let settings = Settings::default();
+        let at = |seconds: f32| taken(&settings, seconds / 3600.0);
         assert_eq!(at(0.0), Taken([0; 4]));
         assert_eq!(at(909.0), Taken([0; 4]));
         assert_eq!(at(911.0), Taken([1, 0, 0, 0]));
@@ -470,13 +430,13 @@ mod tests {
         // Ten turns by 12,500 s, then L by 12,810 and R by 13,000.
         assert_eq!(at(13_001.0), Taken([21, 11, 10, 10]));
         assert_eq!(
-            gathered(&config, 13_001.0 / 3600.0),
+            gathered(&settings, 13_001.0 / 3600.0),
             Gathered([6300, 1980, 1800, 1800])
         );
         assert_eq!(at(24_399.0), Taken([39, 20, 20, 20]));
-        let end = taken(&config, HOURS);
+        let end = taken(&settings, HOURS);
         assert_eq!(end, Taken([40, 20, 20, 20]));
-        assert_eq!(end.all(), config.plan.frames());
+        assert_eq!(end.all(), settings.plan.frames());
     }
 
     /// Under a limit of 60° the target sets 5.10333 h in, 18,372 s: 14 turns by 17,260 s, then L, R, G
@@ -489,25 +449,6 @@ mod tests {
         assert_eq!(taken(&low, 5.0), Taken([29, 15, 15, 14]));
         assert_eq!(taken(&low, HOURS), Taken([29, 15, 15, 15]));
         assert_eq!(taken(&at_latitude(-60.0, 15.0), HOURS), Taken::default());
-    }
-
-    /// The stock plan fits; under a limit of 60° 74 of it, as above; none from the far south.
-    #[test]
-    fn a_plan_fits_as_far_as_the_night_goes() {
-        assert_eq!(Fit::of(&Config::default()), Fit::All(100));
-        assert_eq!(
-            Fit::of(&at_latitude(48.2, 60.0)),
-            Fit::Some {
-                fitting: 74,
-                planned: 100
-            }
-        );
-        assert_eq!(Fit::of(&at_latitude(-60.0, 15.0)), Fit::Nothing);
-        let mut idle = Config::default();
-        for filter in Filter::ALL {
-            idle.set(ConfigChange::Frames(filter, 0));
-        }
-        assert_eq!(Fit::of(&idle), Fit::Unplanned);
     }
 
     /// The charts' fixed scales hold every value of the night.

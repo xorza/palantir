@@ -5,8 +5,8 @@ code behind it is hard to read for someone new. This proposal lets the picture f
 every control on frosted glass above it, and cuts the app to about half its code. The screens are
 drawn on the design page that goes with it.
 
-Steps 1 and 2 are done: the picture is a real photograph of Andromeda behind every view, under the
-glass and the timeline. `examples/first-light/AGENTS.md` holds their decisions.
+Steps 1 to 3 are done: the picture is a real photograph of Andromeda behind every view, under the
+glass and the timeline, and the settings are a sheet over it. `examples/first-light/AGENTS.md` holds their decisions.
 
 ## What is wrong
 
@@ -18,8 +18,6 @@ glass and the timeline. `examples/first-light/AGENTS.md` holds their decisions.
   shows at half size.
 - **Develop hides its best parts.** Three docks hold one tab each, a slider at zero looks half full,
   presets are bare words, and "Hold for before" has to be guessed.
-- **Settings is an empty page** with a draft, Save, Discard, a reset dialog and a question on close,
-  for a dozen values.
 - **A first reader meets the hard parts first:** a theme part with two derives, an accent solved per
   scheme, a trait for the docks, and more than 30 files.
 
@@ -42,9 +40,6 @@ step right there.
 **Develop** splits the picture into before and after with a handle that is dragged. The handle is a
 lens, the one place where palantir's bent glass helps: it shows what lies under it. One panel holds
 the curve over the histogram, the sliders, and the presets as small pictures.
-
-**Settings** is a sheet over the picture. A value takes hold as it changes, so the timeline moves with
-it. Reset becomes Undo until the next change, which needs no dialog.
 
 ## Decisions
 
@@ -125,8 +120,7 @@ FirstLight::record   picture ─► view (tonight | process | develop) ─► ti
 thread               sky ─► steps of the graph ─► before, after, tones ─► wake the window
 ```
 
-The mount's name and the park switch go, as neither changes the picture or the timeline. The tests
-that play the app from `palantir-showcase` stay, and so do its checks of an idle frame.
+The tests that play the app from `palantir-showcase` stay, and so do its checks of an idle frame.
 
 ## Decided
 
@@ -146,7 +140,7 @@ Each step leaves the gate green and the app whole.
 
 1. The picture. Done.
 2. The look. Done.
-3. Settings as a sheet; the draft, the dialogs and the close question go.
+3. Settings as a sheet. Done.
 4. Process: glass cards, the plus on a wire.
 5. `Slider::fill_from`, then Develop: the split, the lens, one panel; the docks go.
 6. What is left of the theme part goes, files settle into the layout above, and the lasting decisions

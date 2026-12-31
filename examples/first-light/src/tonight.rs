@@ -4,33 +4,19 @@ use std::array;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Chrome, Configure, Panel, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Text, VAlign,
-    WidgetId, fmt,
+    Configure, Panel, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Text, WidgetId, fmt,
 };
 
 use crate::action::Ui;
 use crate::chart;
 use crate::look::{self, DIM, GOLD, INK};
 use crate::night::{self, HOURS};
-use crate::settings::config::{Config, Filter};
+use crate::plan::Filter;
+use crate::settings::Settings;
 
-pub(crate) fn show(ui: &mut Ui, at: f32, config: &Config) {
-    Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
-        title(ui, at, config);
-        Panel::vstack()
-            .id_salt("cards")
-            .size((300.0, Sizing::HUG))
-            .gap(14.0)
-            .show(ui, |ui| {
-                seeing(ui, at);
-                guiding(ui, at, config);
-            });
-    });
-}
-
-fn title(ui: &mut Ui, at: f32, config: &Config) {
-    let taken = night::taken(config, at);
-    let minutes = night::gathered(config, at).seconds_all() / 60;
+pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
+    let taken = night::taken(settings, at);
+    let minutes = night::gathered(settings, at).seconds_all() / 60;
     Panel::vstack()
         .id_salt("title")
         .size(SizeSpec::FILL)
@@ -42,7 +28,7 @@ fn title(ui: &mut Ui, at: f32, config: &Config) {
                 ui,
                 "{} of {} frames, {minutes} minutes of light",
                 taken.all(),
-                config.plan.frames()
+                settings.plan.frames()
             );
             Text::new(light).style(&look::BODY).show(ui);
             Panel::wrap_hstack()
@@ -56,19 +42,23 @@ fn title(ui: &mut Ui, at: f32, config: &Config) {
                             "{} {} of {}",
                             filter.label(),
                             taken.of(filter),
-                            config.plan.run(filter).frames
+                            settings.plan.run(filter).frames
                         );
-                        Panel::hstack()
-                            .id_salt(filter)
-                            .gap(8.0)
-                            .child_align(VAlign::Center)
-                            .show(ui, |ui| {
-                                let dot = Chrome::rounded(look::filter(filter), 5.0);
-                                Block::new().size(10.0).chrome(dot).show(ui);
-                                Text::new(count).style(&look::SMALL).show(ui);
-                            });
+                        look::filter_name(ui, filter, count, Sizing::HUG);
                     }
                 });
+        });
+}
+
+/// How well the telescope does: the air over it, and its own hold on the target.
+pub(crate) fn cards(ui: &mut Ui, at: f32, settings: &Settings) {
+    Panel::vstack()
+        .id_salt("cards")
+        .size((300.0, Sizing::HUG))
+        .gap(14.0)
+        .show(ui, |ui| {
+            seeing(ui, at);
+            guiding(ui, at, settings);
         });
 }
 
@@ -108,11 +98,11 @@ const RIGHT_ASCENSION: RgbaF32 = look::filter(Filter::Blue);
 const DECLINATION: RgbaF32 = GOLD;
 
 /// How far the mount strayed from its star in the last 20 minutes, about each of its two axes.
-fn guiding(ui: &mut Ui, at: f32, config: &Config) {
+fn guiding(ui: &mut Ui, at: f32, settings: &Settings) {
     look::glass(ui, "guiding", CARD, |ui| {
-        let shown = night::guide_points(config, at, GUIDE_POINTS);
+        let shown = night::guide_points(settings, at, GUIDE_POINTS);
         let now = match night::rms(shown.clone()) {
-            Some(rms) if night::is_guided(config, at) => fmt!(ui, "{rms:.2}″ rms"),
+            Some(rms) if night::is_guided(settings, at) => fmt!(ui, "{rms:.2}″ rms"),
             _ => ui.intern("parked"),
         };
         look::heading(ui, "Guiding", now);

@@ -197,8 +197,8 @@ mod tests {
     use crate::pictures::Subject;
     use crate::pictures::lab::{GLANCE, Lab, Made, Order, Results};
     use crate::pictures::plate::SIZE;
+    use crate::plan::Filter;
     use crate::process::graph::{Graph, Input, Kind, NodeId};
-    use crate::settings::config::Filter;
 
     fn order(graph: &Graph, gathered: [u32; 4]) -> Order {
         Order {

@@ -2,7 +2,7 @@
 
 use palantir::glam::Vec2;
 
-use crate::settings::config::Filter;
+use crate::plan::Filter;
 
 /// A node, for as long as its graph lives: an id is never given twice.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

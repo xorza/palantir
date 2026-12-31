@@ -8,7 +8,7 @@ use crate::action::{Action, Ui};
 use crate::look;
 use crate::view::View;
 
-pub(crate) fn show(ui: &mut Ui, shown: View) {
+pub(crate) fn show(ui: &mut Ui, shown: View, sheet_open: bool) {
     Panel::hstack()
         .id_salt("bar")
         .size(SizeSpec::FILL_W)
@@ -24,7 +24,7 @@ pub(crate) fn show(ui: &mut Ui, shown: View) {
                 .axis(Axis::X)
                 .size((300.0, 40.0))
                 .show(ui, |ui, options| {
-                    for view in View::TABS {
+                    for view in View::ALL {
                         options.option(view).label(view.label()).show(ui);
                     }
                 })
@@ -35,12 +35,12 @@ pub(crate) fn show(ui: &mut Ui, shown: View) {
                 .size(SizeSpec::FILL_W)
                 .show(ui, |ui| {
                     Button::new()
-                        .label(View::Settings.label())
+                        .label("Settings")
                         .size((Sizing::HUG, 40.0))
-                        .selected(shown == View::Settings)
+                        .selected(sheet_open)
                         .align(HAlign::Right)
                         .show(ui)
-                        .on_click(ui, |_| Action::Show(View::Settings));
+                        .on_click(ui, |_| Action::ToggleSheet);
                 });
         });
 }

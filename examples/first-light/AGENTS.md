@@ -24,13 +24,15 @@ its pictures.
   target is high enough, the plan which frames are taken. Refused: settings that stand for a real
   mount's, as its Wi-Fi, which nothing here reads.
 - **A bar over the picture, and no rail**: a rail of pages is what a gallery looks like.
-- **The mount's settings wait for Save**, as a telescope should not turn while a number is typed.
+- **Settings hold as they change**, on a sheet over the view, so what a change does shows at once.
+  Reset asks no question, as Undo stands in its place. Refused: a draft with Save and Discard, and
+  a question at the close, state that a person has to leave again.
 
 ## The code
 
 - **`FirstLight` alone knows every part.** It hands a view what the view shows, never itself, so a
   view can change inside with no edit in another.
-- **What is worked out flows one way**: the saved settings and the clock make the night, the night's
+- **What is worked out flows one way**: the settings and the clock make the night, the night's
   light and the graph make the picture, and Develop's recipe prints it. Each part reads the ones
   before it and names none after it, so an edit late in the chain works nothing out again before it.
 - **An action is a case of an enum**: `Action` holds one for each part of the app, and a part with
@@ -42,7 +44,7 @@ its pictures.
   and a slider, each with an axis of its own.
 - **A slider with no colors lies over the timeline** and takes the drag and the arrow keys, so the
   strip only draws.
-- **The night is a function of the hour and the saved settings.** `night` works out where the target
+- **The night is a function of the hour and the settings.** `night` works out where the target
   stands, when the mount may shoot it and which frames are taken, and keeps nothing but the hour, so
   a seek costs what a frame costs and no two views can disagree.
 - **The picture is what the frames give.** The noise of a stack falls with the square root of the
@@ -72,7 +74,7 @@ its pictures.
   theme built at the start.
 - **Who waits for the pictures asks `FirstLight::is_busy`**: the shot tool before each picture, and
   the tests that measure or compare a frame, as palantir knows of no work off the frame.
-- **Settings holds still while the clock stands**, so nothing on it moves unasked: the allocator's gates of a still
-  frame run over it.
+- **A view holds still while the clock stands**, so nothing on it moves unasked: the allocator's
+  gates of a still frame run over it.
 - **Every view is played by tests** in `palantir-showcase`: palantir's oracles over random sessions,
   and the allocator's budget of zero a frame.

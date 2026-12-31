@@ -11,9 +11,9 @@ use crate::action::{Action, Ui};
 use crate::look::{Look, M};
 use crate::night::Gathered;
 use crate::pictures::{Picture, Pictures, Subject};
+use crate::plan::Filter;
 use crate::process::dial::Dial;
 use crate::process::graph::{Graph, Input, Kind, Knob, Node, NodeId, Step};
-use crate::settings::config::Filter;
 
 /// Between two lines of the board's grid.
 const GRID: f32 = 100.0;

@@ -74,7 +74,7 @@ fn still_tree_frame_costs_the_empty_floor() {
         RENDER_SURFACE,
     );
     let floor = empty_floor(&gpu, &mut target);
-    let app = FirstLight::open(View::Settings, target.assets());
+    let app = FirstLight::open(View::Tonight, target.assets());
     let tree = device_frames(&gpu, &mut target, |ui| {
         app.show(ui);
     });
@@ -126,7 +126,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
     );
 
     let mut icons = ParkedIcons::new();
-    let app = FirstLight::open(View::Settings, target.assets());
+    let app = FirstLight::open(View::Tonight, target.assets());
     let mut zoom = 1.0f32;
 
     let floor = empty_floor(&gpu, &mut target);

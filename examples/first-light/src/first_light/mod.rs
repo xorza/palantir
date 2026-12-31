@@ -4,22 +4,19 @@ use std::time::Duration;
 use std::vec;
 
 use palantir::{
-    App, Assets, Button, ColorScheme, Commands, Configure, Fit, Frame, Gradient, ImageHandle,
-    ImagePaint, Panel, Preference, Shape, Shortcut, SizeSpec, Window, WindowSettings, WindowToken,
+    App, Assets, ColorScheme, Commands, Configure, Fit, Frame, Gradient, ImageHandle, ImagePaint,
+    Justify, Panel, Preference, Shape, Shortcut, SizeSpec, Window, WindowSettings, WindowToken,
 };
 
 use crate::action::{Action, Ui};
 use crate::bar;
 use crate::develop::{self, Develop};
-use crate::dialog::Dialog;
-use crate::look::rescale::Rescale;
-use crate::look::{self, Look, M, NIGHT};
+use crate::look::{self, M, NIGHT};
 use crate::night::{self, Gathered, Night};
 use crate::pictures::{Picture, Pictures, Subject};
 use crate::process;
 use crate::process::board::Board;
-use crate::settings::look_card::LookCard;
-use crate::settings::{self, Settings};
+use crate::settings::{self, Settings, Sheet};
 use crate::timeline::{self, Strip};
 use crate::tonight;
 use crate::view::View;
@@ -34,12 +31,12 @@ pub struct FirstLight {
     window: WindowSettings,
     view: View,
     settings: Settings,
+    /// `None` while it is closed.
+    sheet: Option<Sheet>,
     night: Night,
     board: Board,
     develop: Develop,
     pictures: Pictures,
-    /// The question before a close over unsaved settings is up.
-    asks_to_close: bool,
 }
 
 impl FirstLight {
@@ -54,47 +51,61 @@ impl FirstLight {
             window,
             view,
             settings: Settings::default(),
+            sheet: None,
             night: Night::default(),
             board: Board::default(),
             develop: Develop::default(),
             pictures: Pictures::default(),
-            asks_to_close: false,
         }
     }
 
     fn act(&mut self, action: Action, now: Duration, commands: &mut Commands<Action>) {
         match action {
             Action::Show(view) => self.view = view,
-            Action::Close if self.settings.is_unsaved() => self.asks_to_close = true,
-            Action::Close | Action::CloseAnyway => commands.close_window(WINDOW),
-            Action::CloseQuestion => self.asks_to_close = false,
-            Action::Rescale(rescale) => {
-                self.window.user_scale = rescale.of(self.window.user_scale);
+            Action::Close => commands.close_window(WINDOW),
+            Action::ToggleSheet => {
+                self.sheet = match self.sheet {
+                    Some(_) => None,
+                    None => Some(Sheet::default()),
+                };
+            }
+            Action::Settings(settings) => self.set(settings, None),
+            Action::ResetSettings => self.set(Settings::default(), Some(self.settings)),
+            Action::UndoReset => {
+                if let Some(before) = self.sheet.and_then(|sheet| sheet.undo) {
+                    self.set(before, None);
+                }
             }
             Action::Night(action) => self.night.update(action, now),
             Action::Process(action) => self.board.update(action, commands),
             Action::Develop(action) => self.develop.update(action, commands),
-            Action::Settings(action) => self.settings.update(action),
+        }
+    }
+
+    /// Take `settings`, and on an open sheet offer `undo` for them.
+    const fn set(&mut self, settings: Settings, undo: Option<Settings>) {
+        self.settings = settings;
+        self.window.user_scale = settings.scale;
+        if let Some(sheet) = &mut self.sheet {
+            sheet.undo = undo;
         }
     }
 
     /// Bring each part up to the ones it follows, in the order they stand: the clock runs whatever
-    /// shows, and a view that shows a picture asks for the night's.
+    /// shows, and every view shows the night's picture.
     fn follow(&mut self, window: &Window) {
         self.night.advance(window.now());
         let graph = &self.board.graph;
         self.pictures.follow(&mut self.assets, graph);
-        if self.view != View::Settings {
-            let gathered = self.gathered();
-            let recipe = self.develop.recipe();
-            self.pictures
-                .ask(graph, gathered, recipe, || window.waker());
-        }
+        let gathered = self.gathered();
+        let recipe = self.develop.recipe();
+        self.pictures
+            .ask(graph, gathered, recipe, || window.waker());
     }
 
     /// The light of the night so far.
     fn gathered(&self) -> Gathered {
-        night::gathered(self.settings.saved(), self.night.at())
+        night::gathered(&self.settings, self.night.at())
     }
 
     /// The picture as the graph makes it, once there is one.
@@ -129,7 +140,7 @@ impl FirstLight {
         // palantir drops winit's default macOS menu, and with it the native ⌘Q.
         ui.on_shortcut(Shortcut::ctrl('Q'), |_| Action::Close);
         ui.on_close_request(|()| Action::Close);
-        Rescale::on_keys(ui);
+        settings::scale_keys(ui, self.settings);
         Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
             self.backdrop(ui);
             Panel::vstack()
@@ -137,54 +148,56 @@ impl FirstLight {
                 .padding(20.0)
                 .gap(16.0)
                 .show(ui, |ui| {
-                    bar::show(ui, self.view);
-                    // Keyed by the view, so what one keeps does not carry over to another.
-                    Panel::vstack()
-                        .id_salt(self.view)
+                    bar::show(ui, self.view, self.sheet.is_some());
+                    Panel::zstack()
+                        .id_salt("body")
                         .size(SizeSpec::FILL)
-                        .gap(M.space.lg)
-                        .show(ui, |ui| match self.view {
-                            View::Tonight => {
-                                tonight::show(ui, self.night.at(), self.settings.saved());
-                            }
-                            View::Process => {
-                                process::show(ui, &self.board, &self.pictures, self.gathered());
-                            }
-                            View::Develop => {
-                                let out = self.board.graph.out().step.id;
-                                develop::show(ui, &self.develop, &self.pictures, out);
-                            }
-                            View::Settings => {
-                                let look = LookCard {
-                                    scale: self.window.user_scale,
-                                };
-                                settings::show(ui, &self.settings, look);
-                            }
-                        });
-                    let strip = match self.view {
-                        View::Tonight | View::Settings => Strip::Tall,
-                        View::Process | View::Develop => Strip::Low,
+                        .show(ui, |ui| self.body(ui));
+                    let strip = if self.view == View::Tonight || self.sheet.is_some() {
+                        Strip::Tall
+                    } else {
+                        Strip::Low
                     };
-                    timeline::show(ui, &self.night, self.settings.saved(), strip);
+                    timeline::show(ui, &self.night, &self.settings, strip);
                 });
         });
-        if self.asks_to_close {
-            let look = ui.theme_part::<Look>();
-            let dialog = Dialog {
-                title: "Close with settings unsaved?",
-                body: "What you changed since the last save is lost.",
-            };
-            let shown = dialog.show(ui, |ui| {
-                Button::new().label("Cancel").show(ui).closes_overlay(ui);
-                Button::new()
-                    .label("Close")
-                    .style(&look.accent_button)
-                    .show(ui)
-                    .on_click(ui, |_| Action::CloseAnyway)
-                    .closes_overlay(ui);
+    }
+
+    /// The view, and the sheet over its right end while that is open.
+    fn body(&self, ui: &mut Ui) {
+        // Keyed by the view, so what one keeps does not carry over to another.
+        Panel::vstack()
+            .id_salt(self.view)
+            .size(SizeSpec::FILL)
+            .gap(M.space.lg)
+            .show(ui, |ui| match self.view {
+                View::Tonight => self.tonight(ui),
+                View::Process => {
+                    process::show(ui, &self.board, &self.pictures, self.gathered());
+                }
+                View::Develop => {
+                    let out = self.board.graph.out().step.id;
+                    develop::show(ui, &self.develop, &self.pictures, out);
+                }
             });
-            shown.response.on_close(ui, |_| Action::CloseQuestion);
+        if let Some(sheet) = self.sheet {
+            Panel::hstack()
+                .id_salt("sheet")
+                .size(SizeSpec::FILL)
+                .justify(Justify::End)
+                .show(ui, |ui| settings::show(ui, self.settings, sheet));
         }
+    }
+
+    fn tonight(&self, ui: &mut Ui) {
+        let at = self.night.at();
+        Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
+            tonight::title(ui, at, &self.settings);
+            // The sheet takes their place.
+            if self.sheet.is_none() {
+                tonight::cards(ui, at, &self.settings);
+            }
+        });
     }
 }
 
@@ -240,6 +253,10 @@ pub(crate) mod test_internals {
 
         pub(crate) const fn settings(&self) -> &Settings {
             &self.settings
+        }
+
+        pub(crate) const fn is_sheet_open(&self) -> bool {
+            self.sheet.is_some()
         }
 
         pub(crate) const fn night(&self) -> &Night {

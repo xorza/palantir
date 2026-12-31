@@ -53,8 +53,8 @@ mod tests {
     use crate::first_light::FirstLight;
     use crate::night::NightAction;
     use crate::pictures::{Picture, Subject};
+    use crate::plan::Filter;
     use crate::process::graph::{Graph, Input, Kind, NodeId};
-    use crate::settings::config::Filter;
     use crate::view::View;
 
     /// Whether the node of `kind` shows a picture, once it is known.
@@ -69,18 +69,16 @@ mod tests {
     }
 
     /// The pictures follow the night: at 01:30 each filter has frames, a quarter past nine only the
-    /// luminance, by its first at 910 s, and at nightfall there is no picture at all. The thread starts with the first view that shows one, and
-    /// a node that moves gives it no work.
+    /// luminance, by its first at 910 s, and at nightfall there is no picture at all. The thread starts
+    /// with the first frame, and a node that moves gives it no work.
     #[test]
     fn the_pictures_follow_the_night() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
             .mono()
             .actions()
             .build();
-        let mut app = FirstLight::open(View::Settings, h.assets());
-        app.rest(&mut h);
+        let mut app = FirstLight::open(View::Process, h.assets());
         assert!(!app.pictures().has_worker());
-        h.click(View::Process.label());
         h.frame_app(&mut app);
         assert!(app.is_busy());
         app.rest(&mut h);

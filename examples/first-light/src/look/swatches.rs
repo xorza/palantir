@@ -5,10 +5,6 @@ use palantir::{ColorCoords, ColorModel, ColorScheme, RgbaF32};
 
 use crate::look::bisect;
 
-/// The ink on a swatch, in either scheme: [`Swatches::solve`] holds every
-/// swatch to it.
-pub(super) const SWATCH_INK: RgbaF32 = RgbaF32::hex(0x14161a);
-
 /// The colors of one scheme that tell things apart: five hues at one saturation and one relative luminance.
 #[derive(Clone, Copy, Debug, Lerp, PartialEq, ThemeSlots)]
 pub(crate) struct Swatches {
@@ -30,9 +26,7 @@ struct Target {
 
 impl Target {
     /// Dark: the highest luminance every hue reaches at the saturation, as violet tops out at
-    /// 0.368 there. Light: between the floor [`SWATCH_INK`] sets and
-    /// the ceiling the light ground sets. The tests hold each swatch to 3:1 against its ground
-    /// and 4.5:1 under [`SWATCH_INK`] (WCAG 1.4.11 and 1.4.3).
+    /// 0.368 there. Light: what leaves each swatch 3:1 against the light ground (WCAG 1.4.11).
     const fn of(scheme: ColorScheme) -> Self {
         match scheme {
             ColorScheme::Dark => Self {
@@ -62,8 +56,7 @@ impl Swatches {
     const HUES: [f32; 5] = [0.62, 0.18, 0.34, 0.87, 0.09];
 
     /// Each hue at the scheme's saturation, its value solved by bisection to the scheme's
-    /// luminance, so every swatch has one contrast against the ground and under
-    /// [`SWATCH_INK`], as WCAG measures it. Refused: one Oklab
+    /// luminance, so every swatch has one contrast against the ground, as WCAG measures it. Refused: one Oklab
     /// lightness, which leaves the contrast per hue; hand-picked hex, which a palette change
     /// leaves behind.
     pub(super) fn solve(scheme: ColorScheme) -> Self {
@@ -83,24 +76,22 @@ impl Swatches {
 mod tests {
     use palantir::{ColorCoords, ColorModel, ColorScheme, Palette, SrgbaU8};
 
-    use crate::look::swatches::{SWATCH_INK, Swatches};
+    use crate::look::swatches::Swatches;
 
     /// Each scheme's swatches land on its luminance (dark 0.35, light 0.25), keep their hue (teal
     /// 0.62, orange 0.18, lime 0.34, violet 0.87, red 0.09 turns) and their scheme's saturation (dark
     /// 0.6, light 0.75), and so read at one contrast: 7.02:1 on the dark ground `#141414`
     /// (`(0.35 + 0.05) / (0.006995 + 0.05)`) and 3.41:1 on the light `#fcfcfc`
-    /// (`(0.973445 + 0.05) / (0.25 + 0.05)`), over the 3:1 WCAG 1.4.11 asks; and 6.90:1 and 5.17:1
-    /// under the swatch ink `#14161a`, over the 4.5:1 of WCAG 1.4.3. The bytes pin the solve.
+    /// (`(0.973445 + 0.05) / (0.25 + 0.05)`), over the 3:1 WCAG 1.4.11 asks. The bytes pin the solve.
     #[test]
     fn the_swatches_hold_their_luminance_hue_and_floors() {
         let rgb = |r, g, b| SrgbaU8::rgb(r, g, b);
-        for (scheme, luminance, saturation, ground_ratio, ink_ratio, bytes) in [
+        for (scheme, luminance, saturation, ground_ratio, bytes) in [
             (
                 ColorScheme::Dark,
                 0.35,
                 0.6,
                 7.0181,
-                6.9000,
                 [
                     rgb(87, 170, 199),
                     rgb(208, 147, 86),
@@ -114,7 +105,6 @@ mod tests {
                 0.25,
                 0.75,
                 3.4115,
-                5.1750,
                 [
                     rgb(56, 147, 177),
                     rgb(187, 123, 55),
@@ -125,7 +115,6 @@ mod tests {
             ),
         ] {
             let ground = Palette::stock(scheme).window_bg;
-            let ink = SWATCH_INK;
             let solved = Swatches::solve(scheme);
             let swatches = [
                 solved.teal,
@@ -158,7 +147,6 @@ mod tests {
                 );
                 // The ratios to four places.
                 assert!((swatch.contrast_ratio(ground) - ground_ratio).abs() < 1e-4);
-                assert!((ink.contrast_ratio(swatch) - ink_ratio).abs() < 1e-4);
             }
         }
         assert_ne!(

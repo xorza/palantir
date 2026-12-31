@@ -1,4 +1,4 @@
-//! Backdrops over the settings of the sample app add no allocation to a steady frame.
+//! Backdrops over the sample app add no allocation to a steady frame.
 
 use first_light::{Action, FirstLight, View};
 use palantir::{
@@ -65,7 +65,7 @@ fn backdrop_cpu_frames_alloc_free() {
                     RgbaF32::srgb(0.1, 0.3, 1.0)
                 };
                 let app =
-                    app.get_or_insert_with(|| FirstLight::open(View::Settings, frontend.assets()));
+                    app.get_or_insert_with(|| FirstLight::open(View::Tonight, frontend.assets()));
                 frontend.frame(|ui| backdrops(ui, app, look, under))
             });
         }

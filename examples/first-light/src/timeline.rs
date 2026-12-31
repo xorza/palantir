@@ -12,7 +12,7 @@ use crate::action::{Action, Ui};
 use crate::chart;
 use crate::look::{self, DIM, GOLD, INK};
 use crate::night::{self, Clock, HOURS, Night, NightAction};
-use crate::settings::config::Config;
+use crate::settings::Settings;
 
 /// What the strip shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -31,7 +31,7 @@ pub(crate) fn seek_id() -> WidgetId {
     WidgetId::from_hash("first_light::timeline::seek")
 }
 
-pub(crate) fn show(ui: &mut Ui, night: &Night, config: &Config, strip: Strip) {
+pub(crate) fn show(ui: &mut Ui, night: &Night, settings: &Settings, strip: Strip) {
     if night.is_playing() {
         ui.request_repaint();
     }
@@ -50,11 +50,11 @@ pub(crate) fn show(ui: &mut Ui, night: &Night, config: &Config, strip: Strip) {
                 .child_align(VAlign::Center)
                 .show(ui, |ui| {
                     play(ui, night.is_playing());
-                    hour(ui, night.at(), config);
+                    hour(ui, night.at(), settings);
                     Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
                         let id = WidgetId::from_hash("first_light::timeline::chart");
                         chart::show(ui, id, Sense::NONE, |ui, size| {
-                            the_night(ui, size, night.at(), config, strip);
+                            the_night(ui, size, night.at(), settings, strip);
                         });
                         Slider::new(night.at(), 0.0..=f64::from(HOURS))
                             .id(seek_id())
@@ -104,7 +104,7 @@ fn play(ui: &mut Ui, is_playing: bool) {
     });
 }
 
-fn hour(ui: &mut Ui, at: f32, config: &Config) {
+fn hour(ui: &mut Ui, at: f32, settings: &Settings) {
     Panel::vstack()
         .id_salt("hour")
         .size((86.0, Sizing::HUG))
@@ -113,7 +113,7 @@ fn hour(ui: &mut Ui, at: f32, config: &Config) {
             let hour = fmt!(ui, "{hour:02}:{minute:02}");
             Text::new(hour).style(&look::LARGE).show(ui);
             // Adding zero drops the sign of a height that rounds to none.
-            let up = night::altitude_deg(config.latitude_deg, at).round() + 0.0;
+            let up = night::altitude_deg(settings.latitude_deg, at).round() + 0.0;
             let up = fmt!(ui, "{up:.0}° up");
             Text::new(up).style(&look::SMALL).show(ui);
         });
@@ -124,7 +124,7 @@ const STEPS: usize = 96;
 
 /// The target's path over the horizon, a tick for each frame of the plan where it ends, and the hours.
 /// What is still to come is faint.
-fn the_night(ui: &mut Ui, size: Size, at: f32, config: &Config, strip: Strip) {
+fn the_night(ui: &mut Ui, size: Size, at: f32, settings: &Settings, strip: Strip) {
     let x = |hour: f32| hour / HOURS * size.w;
     let names = size.h - 16.0;
     let ticks = names - 18.0;
@@ -132,7 +132,7 @@ fn the_night(ui: &mut Ui, size: Size, at: f32, config: &Config, strip: Strip) {
     if strip == Strip::Tall {
         let foot = ticks - 6.0;
         let path = |hour: f32| {
-            let up = night::altitude_deg(config.latitude_deg, hour).max(0.0) / 90.0;
+            let up = night::altitude_deg(settings.latitude_deg, hour).max(0.0) / 90.0;
             Vec2::new(x(hour), foot - up * (foot - 4.0))
         };
         now = path(at);
@@ -145,7 +145,7 @@ fn the_night(ui: &mut Ui, size: Size, at: f32, config: &Config, strip: Strip) {
         points[passed] = now;
         chart::line(ui, &points[..=passed], GOLD, 2.5);
     }
-    for (filter, end) in night::frames(config) {
+    for (filter, end) in night::frames(settings) {
         let tick = Rect::new(x(end) - 4.0, ticks, 4.0, 12.0);
         let strength = if end <= at { 1.0 } else { 0.3 };
         let color = look::filter(filter).with_alpha(strength);

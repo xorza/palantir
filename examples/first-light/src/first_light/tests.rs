@@ -8,7 +8,6 @@ use crate::action::Action;
 use crate::first_light::{FirstLight, WINDOW};
 use crate::look::NIGHT;
 use crate::night::NightAction;
-use crate::settings;
 use crate::timeline;
 use crate::view::View;
 
@@ -22,14 +21,19 @@ fn opened(view: View) -> (Harness<Action>, FirstLight) {
     (h, app)
 }
 
-/// Each tab, and the button of the settings, shows its own view.
+/// Each name in the bar shows its own view, and the settings open and close over any.
 #[test]
 fn the_bar_shows_each_view() {
-    let (mut h, mut app) = opened(View::Settings);
+    let (mut h, mut app) = opened(View::Develop);
     for view in View::ALL {
         h.click(view.label());
         h.session(&mut app).settle().unwrap();
         assert_eq!(app.view, view);
+        for open in [true, false] {
+            h.click("Settings");
+            h.session(&mut app).settle().unwrap();
+            assert_eq!(app.is_sheet_open(), open);
+        }
     }
 }
 
@@ -54,57 +58,27 @@ fn a_playing_night_runs_in_every_view() {
     }
 }
 
-/// A close over unsaved settings, by the title bar or by Ctrl+Q, brings a question up, from which
-/// Cancel stays and Close closes; with all saved it closes at once.
+/// The title bar and Ctrl+Q close the window.
 #[test]
-fn a_close_over_unsaved_settings_asks_first() {
-    let close = WindowCommand::Close(WINDOW);
+fn the_window_closes() {
     for by_key in [false, true] {
-        let ask = |h: &mut Harness<Action>| {
-            if by_key {
-                h.key(Shortcut::ctrl('Q'));
-            } else {
-                h.request_close();
-            }
-        };
-        let (mut h, mut app) = opened(View::Settings);
-        ask(&mut h);
-        h.frame_app(&mut app);
-        assert!(h.window_commands().contains(&close), "all is saved");
-
-        for (answer, closes) in [("Cancel", false), ("Close", true)] {
-            let (mut h, mut app) = opened(View::Settings);
-            h.click(settings::parks_id());
-            h.session(&mut app).settle().unwrap();
-            // It asks over any view.
-            h.click("Tonight");
-            h.session(&mut app).settle().unwrap();
-            ask(&mut h);
-            h.session(&mut app).settle().unwrap();
-            assert!(!h.window_commands().contains(&close), "it asks first");
-            h.click(answer);
-            h.frame_app(&mut app);
-            let closed = h.window_commands().contains(&close);
-            assert_eq!(closed, closes, "{answer}, by a key: {by_key}");
-            h.session(&mut app).settle().unwrap();
-            assert!(!app.asks_to_close, "the question is gone");
+        let (mut h, mut app) = opened(View::Tonight);
+        if by_key {
+            h.key(Shortcut::ctrl('Q'));
+        } else {
+            h.request_close();
         }
+        h.frame_app(&mut app);
+        let close = WindowCommand::Close(WINDOW);
+        assert!(h.window_commands().contains(&close), "by a key: {by_key}");
     }
 }
 
-/// The scale moves by the card's steps and by the keys of every view, and Ctrl+0 brings it back.
+/// The scale moves by the keys of every view, and Ctrl+0 brings it back.
 #[test]
 fn the_scale_steps_and_resets() {
-    let (mut h, mut app) = opened(View::Settings);
+    let (mut h, mut app) = opened(View::Tonight);
     let up = UserScale::ONE.stepped_up();
-    h.click("+");
-    h.session(&mut app).settle().unwrap();
-    assert_eq!(app.window.user_scale, up);
-    h.click("−");
-    h.session(&mut app).settle().unwrap();
-    assert_eq!(app.window.user_scale, UserScale::ONE);
-    h.click("Tonight");
-    h.session(&mut app).settle().unwrap();
     for (key, scale) in [
         ('=', up),
         ('+', up.stepped_up()),
@@ -114,6 +88,7 @@ fn the_scale_steps_and_resets() {
     ] {
         h.key(Shortcut::ctrl(key));
         h.session(&mut app).settle().unwrap();
+        assert_eq!(app.settings.scale, scale, "Ctrl+{key}");
         assert_eq!(app.window.user_scale, scale, "Ctrl+{key}");
     }
 }
@@ -135,21 +110,18 @@ fn every_view_draws_over_the_picture() {
             shot.image().texels()[0]
         };
         assert_eq!(corner(0.0), NIGHT.to_srgba8(), "{view:?}");
-        if view != View::Settings {
-            assert_ne!(corner(4.5), NIGHT.to_srgba8(), "{view:?}");
-        }
+        assert_ne!(corner(4.5), NIGHT.to_srgba8(), "{view:?}");
     }
 }
 
 /// Each view's census: draws, pipelines, bind groups, scissors, viewport pushes, vertex buffers and
 /// index buffers.
 #[rustfmt::skip]
-const CENSUS: [(View, [u32; 7]); 4] = [
+const CENSUS: [(View, [u32; 7]); 3] = [
     //                draws  pipes  groups  scissors  viewports  vertex  index
     (View::Tonight,  [   18,    17,     12,        3,         8,     16,     9]),
     (View::Process,  [   22,    14,     17,        4,         6,     12,     7]),
     (View::Develop,  [   19,    15,      9,        7,         6,     14,     8]),
-    (View::Settings, [    9,     9,      6,        2,         3,      9,     5]),
 ];
 
 /// The census: the calls each view's main pass records, at the bench window's logical size,

@@ -9,8 +9,8 @@ use palantir::{RgbaF32, SrgbaU8};
 
 use crate::noise;
 use crate::pictures::plate::{LUMA, Lift, Plate, SIZE, TEXELS};
+use crate::plan::Filter;
 use crate::process::graph::LIFT;
-use crate::settings::config::Filter;
 
 /// [Andromeda (M31)](https://www.flickr.com/photos/133259498@N05/55042239452/) by Giuseppe
 /// Donatiello, CC0, cropped to 3 by 2 and scaled to [`SIZE`].
@@ -108,8 +108,8 @@ fn gaussian(idx: usize, filter: usize) -> f32 {
 mod tests {
     use crate::pictures::plate::{Plate, TEXELS};
     use crate::pictures::sky::{PHOTO, Sky, galaxy, gaussian};
+    use crate::plan::Filter;
     use crate::process::graph::LIFT;
-    use crate::settings::config::Filter;
 
     /// The graph's opening lift gives the photograph back, to the last bit of a byte.
     #[test]

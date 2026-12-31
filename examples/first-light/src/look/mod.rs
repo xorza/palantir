@@ -1,18 +1,17 @@
 //! The look: the colors, the text and the frosted glass every control lies on.
 
-pub(crate) mod rescale;
 mod swatches;
 
 use palantir::widget::{Lerp, ThemePart, ThemeSlots};
 use palantir::{
-    Border, ButtonTheme, Chrome, ColorScheme, Configure, FontFamily, FontWeight, InternedStr,
-    Material, Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, StatefulLook, Text,
-    TextStyle, TextStyleOverrides, Theme, ThemeSet, WidgetLook,
+    Align, Block, Border, Chrome, ColorScheme, Configure, FontFamily, FontWeight, InternedStr,
+    Material, Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, Sizing, Text, TextStyle,
+    Theme, ThemeSet, VAlign,
 };
 
 use crate::action::Ui;
-use crate::look::swatches::{SWATCH_INK, Swatches};
-use crate::settings::config::Filter;
+use crate::look::swatches::Swatches;
+use crate::plan::Filter;
 
 /// What is read, and what is read second.
 pub(crate) const INK: RgbaF32 = RgbaF32::hex(0xf4f1ea);
@@ -104,6 +103,46 @@ pub(crate) fn heading(ui: &mut Ui, title: &'static str, value: InternedStr) {
         });
 }
 
+/// `text` after a dot of the filter's color.
+pub(crate) fn filter_name(ui: &mut Ui, of: Filter, text: InternedStr, width: Sizing) {
+    Panel::hstack()
+        .id_salt((of, "name"))
+        .size((width, Sizing::HUG))
+        .gap(8.0)
+        .child_align(VAlign::Center)
+        .show(ui, |ui| {
+            let dot = Chrome::rounded(filter(of), 5.0);
+            Block::new().size(10.0).chrome(dot).show(ui);
+            Text::new(text).style(&SMALL).show(ui);
+        });
+}
+
+/// A control between its name and its value, so those of a column line up.
+pub(crate) fn row(
+    ui: &mut Ui,
+    name: &'static str,
+    value: InternedStr,
+    control: impl FnOnce(&mut Ui),
+) {
+    Panel::hstack()
+        .id_salt(name)
+        .size(SizeSpec::FILL_W)
+        .gap(12.0)
+        .child_align(VAlign::Center)
+        .show(ui, |ui| {
+            Text::new(name)
+                .style(&SMALL)
+                .size((84.0, Sizing::HUG))
+                .show(ui);
+            control(ui);
+            Text::new(value)
+                .style(&SMALL.with_color(INK))
+                .size((44.0, Sizing::HUG))
+                .text_align(Align::RIGHT)
+                .show(ui);
+        });
+}
+
 /// The stock metrics, under the one short name the app reads them by.
 pub(crate) const M: Metrics = Metrics::DEFAULT;
 
@@ -128,10 +167,6 @@ pub(crate) struct Look {
     pub(crate) text: TextRamp,
     /// A card's frame: the ground, the default edge, the card radius.
     pub(crate) card: Chrome,
-    /// The button a dialog or a page is there for.
-    pub(crate) accent_button: ButtonTheme,
-    /// A button for what cannot be undone.
-    pub(crate) danger_button: ButtonTheme,
 }
 
 #[derive(Clone, Debug, Lerp, PartialEq, ThemeSlots)]
@@ -169,8 +204,6 @@ impl Look {
             text: TextRamp::new(p),
             card: Chrome::rounded(p.window_bg, M.radius.card)
                 .with_border(Border::new(border, M.stroke.hairline)),
-            accent_button: ButtonTheme::accent(p, &M),
-            danger_button: danger_button(swatch.red, p),
             swatch,
         }
     }
@@ -190,30 +223,6 @@ impl TextRamp {
             caption: caption.with_color(p.text_muted),
             mono: caption.with_family(FontFamily::MONO),
         }
-    }
-}
-
-/// `red` under the swatch ink, which it holds 4.5:1 against; hovered and pressed it moves toward
-/// white, which only raises that contrast.
-fn danger_button(red: RgbaF32, p: &Palette) -> ButtonTheme {
-    let look = |toward_white: f32| {
-        let lift = |channel: f32| channel + (1.0 - channel) * toward_white;
-        let fill = RgbaF32::new(lift(red.r), lift(red.g), lift(red.b), 1.0);
-        WidgetLook {
-            chrome: Chrome::rounded(fill, M.radius.control)
-                .with_border(Border::new(fill, M.stroke.hairline)),
-            text: TextStyleOverrides::NONE.with_color(SWATCH_INK),
-        }
-    };
-    let base = ButtonTheme::from_parts(p, &M);
-    ButtonTheme {
-        unselected: StatefulLook {
-            normal: look(0.0),
-            hovered: look(0.12),
-            active: look(0.24),
-            disabled: base.unselected.disabled.clone(),
-        },
-        ..base
     }
 }
 
