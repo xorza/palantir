@@ -63,7 +63,12 @@ pub fn derive_animatable(input: TokenStream) -> TokenStream {
 /// and material slots of every field in field order, each through the field type's own
 /// `ThemeSlots`, so a field whose type has none fails to compile, as serde's derives ask of each
 /// field.
-#[proc_macro_derive(ThemeSlots)]
+///
+/// Field attributes:
+/// - `#[slots(skip)]` leaves the field out, for one that holds no slot and whose type, of another
+///   crate, has no `ThemeSlots`: a `u32`, a `String`. A slot in it is not checked, scaled or blended
+///   from the ambient text.
+#[proc_macro_derive(ThemeSlots, attributes(slots))]
 pub fn derive_theme_slots(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     theme_slots::expand(&input)

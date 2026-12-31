@@ -8,6 +8,12 @@
 - **A window learns a part with the theme that holds it, or as a widget first reads it**, and then
   every theme it holds has that part, its stock look where the app gave none; so a blend walks two
   lists in step. Refused: parts registered before the first frame, a call an app forgets.
+- **A field that holds no slot may say so, `#[slots(skip)]`.** The derive asks each field's type what
+  it holds, so a new type is never left out by oversight; but an app cannot answer for a type of
+  another crate, so it marks the field, as with Bevy's
+  [`#[reflect(ignore)]`](https://docs.rs/bevy_reflect/latest/bevy_reflect/derive.Reflect.html).
+  Refused: an impl in core for each type an app may hold, a list with no end; one for every
+  `Option<T>`, as a blend walks two values side by side and `None` would have fewer text slots.
 - **A blend belongs to the set, not to a part**: a part's overrides blend from the ambient text,
   which the base holds.
 - **A theme file names only fields palantir knows**: every type a file reaches derives

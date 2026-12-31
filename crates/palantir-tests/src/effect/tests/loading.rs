@@ -2,8 +2,8 @@
 //! with other types.
 
 use crate::effect::tests::*;
-use palantir_core::ColorScheme;
 use palantir_core::widget::ThemePart;
+use palantir_core::{ColorScheme, ThemeSet};
 use palantir_widgets::WidgetsTheme;
 
 /// The derive lists each field in order with its `offset_of!` and its WGSL type: the vec4 at 0,
@@ -729,6 +729,66 @@ fn a_stock_part_that_names_no_loaded_effect_panics_as_it_is_read() {
     panic_probe::assert_panics_with("no effect is loaded under `missing`", || {
         h.frame(|ui| _ = ui.theme_part::<Unloaded>());
     });
+}
+
+/// An app's part whose slots are never left out, beside fields palantir cannot ask what they hold.
+#[derive(Clone, Debug, PartialEq, palantir_derive::Lerp, palantir_derive::ThemeSlots)]
+struct Worn {
+    material: Material,
+    #[animate(snap)]
+    press: PressEffect,
+    #[slots(skip)]
+    #[animate(snap)]
+    cols: u32,
+    #[slots(skip)]
+    #[animate(snap)]
+    ink: Option<RgbaF32>,
+}
+
+impl ThemePart for Worn {
+    fn stock(_: ColorScheme) -> Self {
+        Self {
+            material: Material::glass(Lens::WINDOW_GLASS),
+            press: PressEffect {
+                effect: EffectName::named("palantir.sparkle").unwrap(),
+                color: RgbaF32::WHITE,
+                highlight: RgbaF32::WHITE,
+                enter: Duration::ZERO,
+                exit: Duration::ZERO,
+            },
+            cols: 3,
+            ink: None,
+        }
+    }
+}
+
+/// A load checks a slot with no `Option` around it as it does one that may be empty.
+#[test]
+fn a_load_checks_the_bare_slots_of_a_part() {
+    let h = Harness::mono(UVec2::new(16, 16));
+    let scheme = ColorScheme::Dark;
+    let stock = Worn::stock(scheme);
+    let load = |worn: Worn| {
+        let set = ThemeSet::from(Theme::stock(scheme)).with(worn);
+        h.assets().load_theme(set).map(|_| ())
+    };
+    assert_eq!(load(stock.clone()), Ok(()));
+
+    let press = EffectName::named("missing").unwrap();
+    let mut pressed = stock.clone();
+    pressed.press.effect = press;
+    assert_eq!(load(pressed), Err(ThemeError::UnloadedPress(press)));
+
+    let missing = EffectName::<(), BackdropEffect>::named("missing").unwrap();
+    let mut dressed = stock;
+    dressed.material = Material::new(missing, ());
+    assert_eq!(
+        load(dressed),
+        Err(ThemeError::UnloadedMaterial(MaterialEffect::new(
+            missing,
+            ()
+        )))
+    );
 }
 
 /// A name keeps the parameter type and kind it loaded with: naming it with others, to load or to

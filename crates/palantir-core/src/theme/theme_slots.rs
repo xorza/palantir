@@ -52,7 +52,7 @@ pub enum ThemeText<'a> {
 ///
 /// `#[derive(ThemeSlots)]` visits every field in field order, so each field's type implements it,
 /// one that holds none of the slots with an empty body, and a field of a new type fails to compile
-/// until its type says what it holds.
+/// until its type says what it holds or the field is marked `#[slots(skip)]`.
 pub trait ThemeSlots {
     /// Visits each slot that holds something.
     #[inline]
@@ -117,20 +117,30 @@ impl ThemeSlots for TextStyleOverrides {
     }
 }
 
-/// A material a slot may leave out.
+impl ThemeSlots for Material {
+    fn each_slot(&self, visit: &mut dyn FnMut(ThemeSlot<'_>)) {
+        visit(ThemeSlot::Material(self));
+    }
+}
+
 impl ThemeSlots for Option<Material> {
     fn each_slot(&self, visit: &mut dyn FnMut(ThemeSlot<'_>)) {
         if let Some(material) = self {
-            visit(ThemeSlot::Material(material));
+            material.each_slot(visit);
         }
     }
 }
 
-/// A press slot.
+impl ThemeSlots for PressEffect {
+    fn each_slot(&self, visit: &mut dyn FnMut(ThemeSlot<'_>)) {
+        visit(ThemeSlot::Press(self));
+    }
+}
+
 impl ThemeSlots for Option<PressEffect> {
     fn each_slot(&self, visit: &mut dyn FnMut(ThemeSlot<'_>)) {
         if let Some(press) = self {
-            visit(ThemeSlot::Press(press));
+            press.each_slot(visit);
         }
     }
 }

@@ -1653,7 +1653,7 @@ LoopPolicy
         Log
 
 Material
-    struct Material: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct Material: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub effect: MaterialEffect
         pub backdrop_blur: f32
         pub max_luminance: Option<f32>
@@ -2225,7 +2225,7 @@ Preference
         impl<T> Serialize where T: Serialize
 
 PressEffect
-    struct PressEffect: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
+    struct PressEffect: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize, ThemeSlots
         pub effect: EffectName<PressParams>
         pub color: RgbaF32
         pub highlight: RgbaF32
