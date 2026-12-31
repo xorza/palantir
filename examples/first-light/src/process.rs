@@ -591,7 +591,7 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{AgentWindow, Harness, Key, PointerButton, WidgetId};
+    use palantir::{AgentWindow, Harness, Key, PointerButton, Shortcut, WidgetId};
 
     use crate::app::{Action, FirstLight, View};
     use crate::graph::{Graph, Input, Kind, Node, NodeId};
@@ -706,7 +706,9 @@ mod tests {
             h.press(title(&h, goes), PointerButton::Right);
             h.release(PointerButton::Right);
             h.session(&mut app).settle().unwrap();
-            h.click("Remove ⌦");
+            // Each system writes the key its own way.
+            let row = format!("Remove {}", Shortcut::key(Key::Delete));
+            h.click(row.as_str());
             h.session(&mut app).settle().unwrap();
             assert!(app.board().graph.node(goes).is_none());
             assert_eq!(app.board().selected, left);
