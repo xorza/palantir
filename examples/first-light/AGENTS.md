@@ -1,7 +1,7 @@
 # First Light
 
 A sample app: a night at a telescope, and the picture that comes of it. `cargo shot-app SCRIPT` takes
-its pictures. `docs/review-first-light.md` holds what it is still to become.
+its pictures.
 
 ## What it is
 
@@ -10,11 +10,14 @@ its pictures. `docs/review-first-light.md` holds what it is still to become.
   APIs. Flutter calls its Gallery
   [deprecated](https://raw.githubusercontent.com/flutter/gallery/main/README.md) and sends people to
   Wonderous first, "[a fully functional app](https://flutter.dev/blog/wonderous-explore-the-world-with-flutter)".
-  Refused: a gallery with sample apps in it, which this crate was, and which held most features
-  twice.
+  Refused: a gallery with sample apps in it, which holds most features twice.
 - **It reaches palantir's public API alone**, so all it does another app can do.
 - **It opens in the stock theme and accent**, what an app gets without a setting, and follows the
   system in motion, transparency and power.
+- **It opens on a night half done**, so the first screen holds a picture and half-filled charts.
+- **Every setting does something in another view**: the latitude and the horizon limit decide when the
+  target is high enough, the plan which frames are taken. Refused: settings that stand for a real
+  mount's, as its Wi-Fi, which nothing here reads.
 - **A bar with tabs, and no rail**: a rail of pages is what a gallery looks like. Settings stands
   apart from the tabs, as it is no step of the work.
 - **The look holds as it is picked; the mount's settings wait for Save.** A person has to see a theme
@@ -24,6 +27,9 @@ its pictures. `docs/review-first-light.md` holds what it is still to become.
 
 - **`FirstLight` alone knows every part.** It hands a view what the view shows, never itself, so a
   view can change inside with no edit in another.
+- **What is worked out flows one way**: the saved settings and the clock make the night, the night's
+  light and the graph make the picture, and Develop prints it. Each part reads the ones before it and
+  names none after it, so an edit late in the chain works nothing out again before it.
 - **An action is a case of an enum**: `Action` holds one for each part of the app, and a part with
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget

@@ -496,6 +496,9 @@ each crate's unit tests after its library.
   `first-light` is one sample app, which shows the parts at work together. Refused: a second gallery,
   as a change palantir forces on a page then lands in both; an app alone, which hides what each part
   can do.
+- **The example apps share one command line**, `examples/shot`: the page to open, a script to play with
+  no desktop, the log and the report of an error. A sample holds only what an app's author would
+  write.
 - **The frame benches run over the showcase's first page**, so a number comes from a screen a person
   opens; the page holds no bench code. Refused: a view of `first-light`, whose numbers compare with
   none of the machines measured before.
