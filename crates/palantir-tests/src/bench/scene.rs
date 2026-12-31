@@ -1,7 +1,7 @@
 //! The screen the frame-level cases run over, and what they add around it.
 //!
 //! palantir's benches take the screen as a parameter: the one they run is the
-//! first showcase's first page, in a crate that depends on this one, as a real application does.
+//! showcase's first page, in a crate that depends on this one, as a real application does.
 
 use std::fmt::Debug;
 use std::vec;

@@ -40,7 +40,7 @@ how a page is found by name.
 | Tonight | watches the night, and drags to any hour of it | Telemetry, with the picture beside it |
 | Process | wires how frames become one picture | Patchbay's board, over pictures |
 | Develop | sets tones, curves and tint | Develop, on the graph's result |
-| Settings | names the mount, sets its limits, plans the night, picks the look | Settings and the Appearance popover |
+| Settings | names the mount, sets its limits, plans the night, picks the look | Settings |
 
 **The clock runs in every view.** It sits in the bar, so a person can play the night in Process and
 watch the grain leave the picture.
@@ -228,30 +228,20 @@ Three things are lost, on purpose:
 - **A stage with knobs for every feature.** Pages with a live section keep theirs.
 - **The way from an app to the feature it uses.**
 
-This reverses a decision in the crate's `AGENTS.md`, which refused "samples alone, which hide what
-each part can do". The gallery answers that, and the two then differ in kind: one shows each part,
-the other what they make together.
-
 ## What else changes
 
-- **The gates over the second showcase** run over the four views. The two that open its Settings, as a
-  tree that rests, open the app's.
-- **Its two goldens go**, Gradients and Materials; the first showcase has one of each.
 - **Waiting for the thread** goes through `is_busy`, as the tests wait for the gallery's job.
 - **New tests** hold the flow by exact values: a latitude where the target never clears the limit
   takes no frame; four times the frames halve the grain; a knob turned leaves the plates before it
   alone; the newest order wins.
-- **The README** points to `first-light` for an app, and to the gallery's Custom widget page for a
-  widget and a panel. A comment in core's `lib.rs` cites that page too.
-- **`AGENTS.md`**: "Two showcases stay side by side" becomes "a gallery and an app".
 
 ## Order of work
 
 Each step leaves the gate green.
 
-1. `examples/shot`, and both showcases on it.
-2. The five features move into the first showcase.
-3. The crate becomes `first-light`: the bar, the four views as they are today, the gallery gone.
+1. Done: `examples/shot`, and both showcases on it.
+2. Done: the five features move into the first showcase.
+3. Done: the crate becomes `first-light`: the bar, the four views as they were, the gallery gone.
 4. The settings, the plan and the clock join into one night.
 5. The galaxy, the plates, the processor, and the graph over them.
 6. Develop and Tonight show the graph's result; `Look` takes the place of `Kit`.

@@ -1,0 +1,33 @@
+[package]
+name = "first-light"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+edition = "2024"
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
+publish = false
+repository = "https://github.com/xorza/palantir"
+description = """
+First Light, a sample app made with palantir: a night at a telescope, and the picture that comes of it
+"""
+
+[lib]
+bench = false
+
+[[bin]]
+bench = false
+name = "first-light"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+palantir = { workspace = true, features = ["winit"] }
+shot = { workspace = true }
+
+[dev-dependencies]
+palantir = { workspace = true, features = ["internals"] }
+
+[features]
+profile-with-tracy = ["palantir/profile-with-tracy"]
+
+[lints]
+workspace = true

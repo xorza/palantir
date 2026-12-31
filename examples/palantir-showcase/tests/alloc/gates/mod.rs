@@ -3,7 +3,7 @@
 //! | gate | covers | budget |
 //! |---|---|---|
 //! | [`full_tree_cpu_frame_alloc_free`] | record through compose over each of the showcase's pages, real cosmic shaping, deviceless | strict zero |
-//! | [`second_showcase_cpu_frame_alloc_free`] | the same over each page of `palantir-showcase2` | strict zero |
+//! | [`first_light_cpu_frame_alloc_free`] | the same over each view of `first-light` | strict zero |
 //! | [`backdrop::backdrop_cpu_frames_alloc_free`] | the same with three materials over it, plain, frosted and glass, still and with a material going stale every frame | strict zero |
 //! | [`on_gpu::still_tree_frame_costs_the_empty_floor`] | a whole frame through `OffscreenHost::frame` over a still tree | an empty scene's cost through the same target |
 //! | [`on_gpu::scale_ramp_rasterizes_at_a_flat_cost_per_frame`] | a frame under continuous zoom: full damage, glyph and icon rasterization | the measured miss cost |
@@ -19,11 +19,11 @@ use std::cell::Cell;
 use std::time::Duration;
 use std::vec;
 
+use first_light::{FirstLight, View};
 use palantir::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir::{App, Assets, Commands, Frame, Harness, HarnessDepth, Window};
 use palantir::{FramePaint, FrameReport};
 use palantir_showcase::Shell;
-use palantir_showcase2::Page;
 
 use crate::harness::Audit;
 
@@ -44,15 +44,12 @@ fn full_tree_cpu_frame_alloc_free() {
     }
 }
 
-/// The same over the second showcase's pages, a stage's inspector and code beside it.
+/// The same over the views of the sample app.
 #[test]
-fn second_showcase_cpu_frame_alloc_free() {
-    for page in Page::ALL {
-        // Frames counts the frames, two new texts a record, and shaping new text allocates, as
-        // `fixtures::churn` holds.
-        let budget = if page == Page::Frames { 28 } else { 0 };
-        audit_page(&format!("{page:?}"), budget, |assets| {
-            palantir_showcase2::Shell::open(page, assets)
+fn first_light_cpu_frame_alloc_free() {
+    for view in View::ALL {
+        audit_page(&format!("{view:?}"), 0, |assets| {
+            FirstLight::open(view, assets)
         });
     }
 }

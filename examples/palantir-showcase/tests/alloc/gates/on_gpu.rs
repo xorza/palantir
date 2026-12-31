@@ -8,11 +8,11 @@
 //! empty-scene floor through the same target, so CI runs it everywhere. The ramp's ceiling is
 //! adapter-specific, so it is `#[ignore]`d and run by hand on the measured adapter.
 
+use first_light::{FirstLight, View};
 use palantir::glam::UVec2;
 use palantir::internals::BENCH_DPR;
 use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
 use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui};
-use palantir_showcase2::{MAIN_WINDOW, Page, Shell};
 
 use crate::fixtures::parked_icons::ParkedIcons;
 use crate::gates::{MEASURE_FRAMES, WARMUP_FRAMES};
@@ -74,9 +74,9 @@ fn still_tree_frame_costs_the_empty_floor() {
         RENDER_SURFACE,
     );
     let floor = empty_floor(&gpu, &mut target);
-    let shell = Shell::open(Page::Settings, target.assets());
+    let app = FirstLight::open(View::Settings, target.assets());
     let tree = device_frames(&gpu, &mut target, |ui| {
-        shell.show(MAIN_WINDOW, ui);
+        app.show(ui);
     });
     assert_eq!(
         tree.mode, floor,
@@ -126,7 +126,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
     );
 
     let mut icons = ParkedIcons::new();
-    let shell = Shell::open(Page::Settings, target.assets());
+    let app = FirstLight::open(View::Settings, target.assets());
     let mut zoom = 1.0f32;
 
     let floor = empty_floor(&gpu, &mut target);
@@ -157,7 +157,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
                                         });
                                     }
                                 });
-                            shell.show(MAIN_WINDOW, ui);
+                            app.show(ui);
                         });
                 });
             },

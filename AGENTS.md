@@ -181,7 +181,7 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `crates/palantir-core/src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
 | `crates/palantir-host/src/host/AGENTS.md` | hosts and the harness |
 | `examples/palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |
-| `examples/palantir-showcase2/AGENTS.md` | the new showcase's pages, stages and samples |
+| `examples/first-light/AGENTS.md` | the sample app |
 
 ## Platforms
 
@@ -423,8 +423,8 @@ another copy of the crates.
 - **The gate runs the visual tests that need no golden**, on every system: those that probe pixels
   or hold one render to another, the only check that a partial repaint equals a full one pixel for
   pixel. A test that draws a golden is `#[ignore]`d.
-- **A change a user can see** ends with `cargo shot2 SCRIPT` over the new showcase, or `cargo shot
-  SCRIPT` over the old, `--against DIR` marking what moved; goldens are a test, never a viewer.
+- **A change a user can see** ends with `cargo shot SCRIPT` over the showcase, or `cargo shot-app
+  SCRIPT` over the sample app, `--against DIR` marking what moved; goldens are a test, never a viewer.
 - **A change in how keys, chords or the input method reach a window** runs `cargo gate-window` on
   macOS and on Windows, which play Option chords and a Korean composition into a real window. It
   takes the focus and turns a keyboard layout or an input method on while it runs, so the gate
@@ -491,13 +491,13 @@ each crate's unit tests after its library.
   [`egui_demo_lib`](https://docs.rs/crate/egui_demo_lib/0.34.0/source/README.md): it reaches the
   public API alone, and the nowinit lanes leave it out. Refused: the tour in `src` behind a feature,
   which reaches crate privates.
-- **Two showcases stay side by side.** `palantir-showcase2` is the tour a person is sent to: sample
-  apps, and a stage for each feature. `palantir-showcase` keeps its pages, each a wall of variants,
-  and holds the benches and the integration tests, which run both crates' pages. Refused: the new one
-  in the old one's place, which gives up its pages as test scenes. Cost: a change palantir forces on
-  a tour lands in both.
-- **The frame benches run over the first showcase's first page**, so a number comes from a screen a
-  person opens; the page holds no bench code. Refused: the new showcase's Settings sample, whose
-  numbers compare with none of the machines measured before.
+- **A gallery and an app stand side by side.** `palantir-showcase` has a page for each feature, a wall
+  of its variants, and holds the benches and the integration tests, which run over both crates.
+  `first-light` is one sample app, which shows the parts at work together. Refused: a second gallery,
+  as a change palantir forces on a page then lands in both; an app alone, which hides what each part
+  can do.
+- **The frame benches run over the showcase's first page**, so a number comes from a screen a person
+  opens; the page holds no bench code. Refused: a view of `first-light`, whose numbers compare with
+  none of the machines measured before.
 - **One oracle per property**, over every column it covers, and **one fixture per costly
   resource**, built once per test. No real sleep where the code takes a clock or a waker.

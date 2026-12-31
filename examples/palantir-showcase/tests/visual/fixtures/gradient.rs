@@ -7,8 +7,6 @@ use palantir::{
     ColorScheme, Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop,
 };
 use palantir_showcase::internals::PageScene;
-use palantir_showcase2::Page;
-use palantir_showcase2::internals::PageScene as TourScene;
 
 use crate::fixtures;
 use crate::fixtures::SRGB_ROUND_TRIP;
@@ -113,22 +111,6 @@ fn showcase_gradients_page_matches_golden() {
         |_| {},
         |assets| {
             let page = PageScene::new("Gradients", ColorScheme::Dark, FIXTURE_PALETTE, assets);
-            move |ui| page.record(ui)
-        },
-    );
-}
-
-/// The second tour's page, its stage beside its knobs and its code.
-#[test]
-#[ignore = "its golden is local to an adapter: cargo visual"]
-fn showcase2_gradients_page_matches_golden() {
-    let size = UVec2::new(900, 720);
-    GoldenName::Showcase2GradientsPage.assert_page(
-        size,
-        2,
-        |_| {},
-        |assets| {
-            let page = TourScene::new(Page::Gradients, ColorScheme::Dark, FIXTURE_PALETTE, assets);
             move |ui| page.record(ui)
         },
     );

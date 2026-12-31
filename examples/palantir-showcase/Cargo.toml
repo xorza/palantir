@@ -7,8 +7,8 @@ license = "(MIT OR Apache-2.0) AND OFL-1.1"
 publish = false
 repository = "https://github.com/xorza/palantir"
 description = """
-The first tour of palantir, a page of variants for each feature, and the home of its benches and
-integration tests, which run both tours
+The gallery of palantir, a page of variants for each feature, and the home of its benches and
+integration tests, which run over `first-light` too
 """
 
 [lib]
@@ -41,9 +41,9 @@ shot = { workspace = true }
 
 [dev-dependencies]
 backtrace = { workspace = true }
+first-light = { path = "../first-light" }
 half = { workspace = true }
 palantir = { workspace = true, features = ["internals"] }
-palantir-showcase2 = { path = "../palantir-showcase2", features = ["internals"] }
 palantir-tests = { workspace = true }
 
 [features]

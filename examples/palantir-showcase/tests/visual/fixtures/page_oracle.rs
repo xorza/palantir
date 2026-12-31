@@ -1,8 +1,9 @@
-//! Random sessions over both tours' pages: after every frame each retained result equals one
+//! Random sessions over the gallery's pages and the views of `first-light`: after every frame each retained result equals one
 //! computed from scratch, and an event that asked for no frame changes nothing when it gets one.
 
 use std::time::Duration;
 
+use first_light::{FirstLight, View};
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::SeededRng;
 use palantir::{
@@ -10,9 +11,7 @@ use palantir::{
     PointerButton, PointerKind, WheelDelta,
 };
 use palantir_showcase::Shell;
-use palantir_showcase::internals as first;
-use palantir_showcase2::Page;
-use palantir_showcase2::internals as second;
+use palantir_showcase::internals;
 use palantir_tests::internals::oracle::Oracle;
 
 /// Small, so a page scrolls and wraps.
@@ -69,7 +68,7 @@ impl Step {
     }
 }
 
-/// The tour open on one page, every frame of it checked. An inert event gets its frame too, which a
+/// An app open on one page, every frame of it checked. An inert event gets its frame too, which a
 /// window on screen would not run.
 #[derive(Debug)]
 struct Session<S: App> {
@@ -193,13 +192,13 @@ fn walk<S: App>(
         .sum()
 }
 
-/// [`walk`] over each page of the first tour.
-fn walk_first(seeds: &[u64], steps: usize) -> usize {
+/// [`walk`] over each page of the gallery.
+fn walk_gallery(seeds: &[u64], steps: usize) -> usize {
     (0..Shell::PAGE_COUNT)
         .map(|page| {
             walk(
                 |assets| Shell::open(page, assets),
-                first::is_job_busy,
+                internals::is_job_busy,
                 &format!("page {page}"),
                 seeds,
                 steps,
@@ -208,32 +207,26 @@ fn walk_first(seeds: &[u64], steps: usize) -> usize {
         .sum()
 }
 
-/// [`walk`] over each page of the second tour.
-fn walk_second(seeds: &[u64], steps: usize) -> usize {
-    Page::ALL
+/// [`walk`] over each view of the sample app, which runs no job.
+fn walk_app(seeds: &[u64], steps: usize) -> usize {
+    View::ALL
         .into_iter()
-        .map(|page| {
-            let open = |assets| palantir_showcase2::Shell::open(page, assets);
-            walk(
-                open,
-                second::is_job_busy,
-                &format!("{page:?}"),
-                seeds,
-                steps,
-            )
+        .map(|view| {
+            let open = |assets| FirstLight::open(view, assets);
+            walk(open, |_| false, &format!("{view:?}"), seeds, steps)
         })
         .sum()
 }
 
 #[test]
 fn each_page_holds_through_a_session() {
-    let inert = walk_first(&[1], 20);
+    let inert = walk_gallery(&[1], 20);
     assert!(inert >= 100, "premise: {inert} inert events checked");
 }
 
 #[test]
-fn each_page_of_the_second_tour_holds_through_a_session() {
-    let inert = walk_second(&[1], 20);
+fn each_view_of_first_light_holds_through_a_session() {
+    let inert = walk_app(&[1, 2, 3, 4, 5, 6, 7, 8], 20);
     assert!(inert >= 100, "premise: {inert} inert events checked");
 }
 
@@ -261,22 +254,22 @@ fn each_page_comes_to_rest() {
         })
     });
     assert_eq!(restless(first), Vec::<String>::new());
-    let second = Page::ALL.into_iter().map(|page| {
-        (format!("{page:?}"), move |assets| {
-            palantir_showcase2::Shell::open(page, assets)
+    let app = View::ALL.into_iter().map(|view| {
+        (format!("{view:?}"), move |assets| {
+            FirstLight::open(view, assets)
         })
     });
-    assert_eq!(restless(second), Vec::<String>::new());
+    assert_eq!(restless(app), Vec::<String>::new());
 }
 
 #[test]
 #[ignore = "takes ten seconds"]
 fn each_page_holds_through_long_sessions() {
-    walk_first(&[2, 3, 4, 5], 400);
+    walk_gallery(&[2, 3, 4, 5], 400);
 }
 
 #[test]
 #[ignore = "takes ten seconds"]
-fn each_page_of_the_second_tour_holds_through_long_sessions() {
-    walk_second(&[2, 3, 4, 5], 400);
+fn each_view_of_first_light_holds_through_long_sessions() {
+    walk_app(&[2, 3, 4, 5], 400);
 }

@@ -724,6 +724,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
+name = "first-light"
+version = "1.0.0"
+dependencies = [
+ "palantir",
+ "shot",
+]
+
+[[package]]
 name = "fixedbitset"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1894,19 +1902,10 @@ version = "1.0.0"
 dependencies = [
  "backtrace",
  "bytemuck",
+ "first-light",
  "half",
  "palantir",
- "palantir-showcase2",
  "palantir-tests",
- "shot",
-]
-
-[[package]]
-name = "palantir-showcase2"
-version = "1.0.0"
-dependencies = [
- "bytemuck",
- "palantir",
  "shot",
 ]
 

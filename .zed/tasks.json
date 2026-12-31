@@ -1,8 +1,8 @@
 [
     {
-        "label": "Run showcase",
+        "label": "Run First Light",
         "command": "cargo",
-        "args": ["run", "--profile", "release-dev", "-p", "palantir-showcase2"],
+        "args": ["run", "--profile", "release-dev", "-p", "first-light"],
         "env": { "RUST_BACKTRACE": "1" },
         "cwd": "$ZED_WORKTREE_ROOT",
         "use_new_terminal": false,
@@ -10,7 +10,7 @@
         "reveal": "always"
     },
     {
-        "label": "Run first showcase",
+        "label": "Run showcase",
         "command": "cargo",
         "args": ["run", "--profile", "release-dev", "-p", "palantir-showcase"],
         "env": { "RUST_BACKTRACE": "1" },
