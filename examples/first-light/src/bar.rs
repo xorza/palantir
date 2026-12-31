@@ -1,17 +1,18 @@
-//! The bar over every view: the app's name, a tab for each view of the work, and the way to the
-//! settings.
+//! The bar over every view: the app's name, a tab for each view of the work, the night's clock, and
+//! the way to the settings.
 
 use palantir::{
-    Button, Chrome, Configure, Panel, SizeSpec, TabItem, TabKey, TabStrip, Text, VAlign,
-    WidgetsTheme,
+    Button, Chrome, Configure, Panel, SizeSpec, Sizing, Slider, TabItem, TabKey, TabStrip, Text,
+    VAlign, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::night::{Clock, HOURS, Night, NightAction};
 use crate::view::View;
 
-pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View) {
+pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View, night: &Night) {
     let quiet = ui.theme_part::<WidgetsTheme>().menu_bar.title.clone();
     Panel::hstack()
         .id_salt("bar")
@@ -21,11 +22,9 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View) {
         .chrome(Chrome::new(k.t.surround))
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            // The strip keeps this over its chips, so the labels beside them stand on one line.
-            let over = (0.0, M.space.xs, 0.0, 0.0);
             Text::new("First Light")
                 .style(&k.t.strong())
-                .margin(over)
+                .margin(OVER)
                 .show(ui);
             let tabs =
                 View::TABS.map(|view| TabItem::new(TabKey::of(view), ui.intern(view.label())));
@@ -34,12 +33,47 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View) {
                 .align(VAlign::Bottom)
                 .show(ui, |ui, chip| chip.show_label(ui))
                 .on_change(ui, |tab| Action::Show(View::TABS[tab]));
+            clock(ui, k, night);
             Button::new()
                 .label(View::Settings.label())
                 .style(&quiet)
-                .margin(over)
+                .margin(OVER)
                 .selected(shown == View::Settings)
                 .show(ui)
                 .on_click(ui, |_| Action::Show(View::Settings));
         });
 }
+
+/// Play the night or stop it, drag to any hour of it, and read the hour.
+fn clock(ui: &mut Ui, k: Kit, night: &Night) {
+    if night.is_playing() {
+        ui.request_repaint();
+    }
+    Panel::hstack()
+        .id_salt("clock")
+        .margin(OVER)
+        .gap(M.space.md)
+        .child_align(VAlign::Center)
+        .show(ui, |ui| {
+            let label = if night.is_playing() { "Pause" } else { "Play" };
+            Button::new()
+                .label(label)
+                .min_size((PLAY_W, 0.0))
+                .show(ui)
+                .on_click(ui, |_| Action::Night(NightAction::Toggle));
+            Slider::new(night.at(), 0.0..=f64::from(HOURS))
+                .size((SLIDER_W, Sizing::HUG))
+                .show(ui)
+                .on_change(ui, |at| Action::Night(NightAction::Seek(at)));
+            let Clock { hour, minute } = Clock::at(night.at());
+            let hour = fmt!(ui, "{hour:02}:{minute:02}");
+            Text::new(hour).style(&k.t.mono(k.t.ink)).show(ui);
+        });
+}
+
+/// The play button's width, as wide for either label.
+const PLAY_W: f32 = 64.0;
+const SLIDER_W: f32 = 260.0;
+
+/// What the strip keeps over its chips, so all beside them stands on one line with their labels.
+const OVER: (f32, f32, f32, f32) = (0.0, M.space.xs, 0.0, 0.0);

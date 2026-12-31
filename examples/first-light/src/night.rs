@@ -1,16 +1,19 @@
-//! [`Night`]: how far into the night it is, and the sky and the mount as functions of that.
+//! [`Night`]: how far into the night it is, and what the sky and the mount do by then under the
+//! settings the mount keeps.
 
+use std::ops::RangeInclusive;
 use std::time::Duration;
+
+use crate::settings::config::{Config, Filter};
 
 /// The night's length in hours, from [`START_H`] in the evening.
 pub(crate) const HOURS: f32 = 8.0;
 const START_H: f32 = 21.0;
 
 /// Degrees the sky turns in an hour, a sidereal day being 23.9345 h.
-const SKY_DEG_PER_H: f32 = 360.0 / 23.9345;
-/// M 31's declination, and the telescope's latitude.
-const DECLINATION_DEG: f32 = 41.27;
-const LATITUDE_DEG: f32 = 48.2;
+const SKY_DEG_PER_H: f64 = 360.0 / 23.9345;
+/// M 31's.
+const DECLINATION_DEG: f64 = 41.27;
 /// When M 31 stands highest.
 pub(crate) const TRANSIT_H: f32 = 7.0 / 3.0;
 
@@ -110,13 +113,45 @@ impl Clock {
     }
 }
 
-/// M 31's height over the horizon in degrees: `sin a = sin φ sin δ + cos φ cos δ cos H`.
-pub(crate) fn altitude_deg(at: f32) -> f32 {
-    let hour_angle = ((at - TRANSIT_H) * SKY_DEG_PER_H).to_radians();
-    let (latitude, declination) = (LATITUDE_DEG.to_radians(), DECLINATION_DEG.to_radians());
+/// M 31's height over the horizon of a latitude: `sin a = sin φ sin δ + cos φ cos δ cos H`.
+pub(crate) fn altitude_deg(latitude_deg: f64, at: f32) -> f32 {
+    let hour_angle = (f64::from(at - TRANSIT_H) * SKY_DEG_PER_H).to_radians();
+    let (latitude, declination) = (latitude_deg.to_radians(), DECLINATION_DEG.to_radians());
     let sine =
         latitude.sin() * declination.sin() + latitude.cos() * declination.cos() * hour_angle.cos();
-    sine.asin().to_degrees()
+    #[expect(clippy::cast_possible_truncation, reason = "a chart's precision")]
+    let degrees = sine.clamp(-1.0, 1.0).asin().to_degrees() as f32;
+    degrees
+}
+
+/// The hours of the night M 31 stands no lower than the mount's limit, `None` where it never does.
+/// The altitude's formula solved for the hour angle `H`; the target rises and sets once a night, as
+/// one is a third of a day.
+pub(crate) fn clear(config: &Config) -> Option<RangeInclusive<f32>> {
+    let latitude = config.latitude_deg.to_radians();
+    let declination = DECLINATION_DEG.to_radians();
+    let limit = f64::from(config.horizon_deg).to_radians();
+    let cosine =
+        (limit.sin() - latitude.sin() * declination.sin()) / (latitude.cos() * declination.cos());
+    // Past 1 it never comes up to the limit; under −1 it never goes down to it, and half a day
+    // each way covers the night.
+    if cosine > 1.0 {
+        return None;
+    }
+    #[expect(clippy::cast_possible_truncation, reason = "an hour of the night")]
+    let half = (cosine.max(-1.0).acos().to_degrees() / SKY_DEG_PER_H) as f32;
+    let (rise, set) = ((TRANSIT_H - half).max(0.0), (TRANSIT_H + half).min(HOURS));
+    (rise <= set).then_some(rise..=set)
+}
+
+/// The hours the guider follows its star: all of them, but for a mount that parks while the target
+/// is too low.
+fn guided(config: &Config) -> Option<RangeInclusive<f32>> {
+    if config.parks {
+        clear(config)
+    } else {
+        Some(0.0..=HOURS)
+    }
 }
 
 /// How wide the air smears a star, in arcseconds.
@@ -144,6 +179,44 @@ pub(crate) fn stray(idx: u32) -> Stray {
     }
 }
 
+/// Whether the guider follows its star at `at`.
+pub(crate) fn is_guided(config: &Config, at: f32) -> bool {
+    guided(config).is_some_and(|hours| hours.contains(&at))
+}
+
+/// The points of the guider's record from `back` before the last one by `at` up to it, those made
+/// while the mount guided.
+pub(crate) fn guide_points(
+    config: &Config,
+    at: f32,
+    back: u32,
+) -> impl Iterator<Item = u32> + Clone {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a point's index, whole and positive"
+    )]
+    let last = (at * 3600.0 / GUIDE_STEP_S).floor() as u32;
+    let guided = guided(config);
+    (last.saturating_sub(back)..=last).filter(move |&idx| {
+        #[expect(clippy::cast_precision_loss, reason = "a night holds 1440 points")]
+        let hour = idx as f32 * GUIDE_STEP_S / 3600.0;
+        guided.as_ref().is_some_and(|hours| hours.contains(&hour))
+    })
+}
+
+/// The root of the mean square of the strays at `points`, `None` for no point.
+pub(crate) fn rms(points: impl Iterator<Item = u32>) -> Option<f32> {
+    let mut squares = 0.0;
+    let mut count = 0.0;
+    for idx in points {
+        let stray = stray(idx);
+        squares += stray.ra * stray.ra + stray.dec * stray.dec;
+        count += 1.0;
+    }
+    (count > 0.0).then(|| (squares / count).sqrt())
+}
+
 /// A value of −1 to 1 that looks random and is the same each time: the finalizer of MurmurHash3.
 fn jitter(seed: u32) -> f32 {
     let mut bits = seed.wrapping_add(1);
@@ -155,49 +228,71 @@ fn jitter(seed: u32) -> f32 {
     2.0 * unit - 1.0
 }
 
-/// A run of exposures through one filter.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Run {
-    pub(crate) filter: &'static str,
-    pub(crate) exposure_s: u16,
-    pub(crate) frames: u16,
-}
+/// The frames of each filter taken by some hour.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Taken([u16; Filter::ALL.len()]);
 
-/// The night's plan, one run after another.
-pub(crate) const PLAN: [Run; 4] = [
-    run("Luminance", 300, 40),
-    run("Red", 180, 20),
-    run("Green", 180, 20),
-    run("Blue", 180, 20),
-];
-pub(crate) const FRAMES: u16 = PLAN[0].frames + PLAN[1].frames + PLAN[2].frames + PLAN[3].frames;
+impl Taken {
+    pub(crate) const fn of(self, filter: Filter) -> u16 {
+        self.0[filter as usize]
+    }
 
-/// The first exposure's start, and what each takes to read out.
-const FIRST_S: f32 = 600.0;
-const READOUT_S: f32 = 10.0;
-
-const fn run(filter: &'static str, exposure_s: u16, frames: u16) -> Run {
-    Run {
-        filter,
-        exposure_s,
-        frames,
+    pub(crate) fn all(self) -> u16 {
+        self.0.iter().sum()
     }
 }
 
-/// How many frames of each run are taken `at` hours into the night.
+/// How long the mount takes to find its target at nightfall, and what each exposure takes to read
+/// out.
+const FIRST_S: f32 = 600.0;
+const READOUT_S: f32 = 10.0;
+
+/// The frames of `config`'s plan that are taken `at` hours into the night: one run after another,
+/// while the target is clear.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "a count held to the run's own"
 )]
-pub(crate) fn taken(at: f32) -> [u16; PLAN.len()] {
-    let mut left = at * 3600.0 - FIRST_S;
-    PLAN.map(|run| {
+pub(crate) fn taken(config: &Config, at: f32) -> Taken {
+    let Some(clear) = clear(config) else {
+        return Taken::default();
+    };
+    let from = (clear.start() * 3600.0).max(FIRST_S);
+    let mut left = at.min(*clear.end()) * 3600.0 - from;
+    Taken(Filter::ALL.map(|filter| {
+        let run = config.plan.run(filter);
         let each = f32::from(run.exposure_s) + READOUT_S;
         let done = (left / each).floor().clamp(0.0, f32::from(run.frames)) as u16;
         left -= f32::from(run.frames) * each;
         done
-    })
+    }))
+}
+
+/// How much of a plan the night has room for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Fit {
+    /// The plan asks for no frame.
+    Unplanned,
+    /// No frame is taken before the target sinks, or it never clears the limit.
+    Nothing,
+    Some {
+        fitting: u16,
+        planned: u16,
+    },
+    All(u16),
+}
+
+impl Fit {
+    pub(crate) fn of(config: &Config) -> Self {
+        let planned = config.plan.frames();
+        match taken(config, HOURS).all() {
+            _ if planned == 0 => Self::Unplanned,
+            0 => Self::Nothing,
+            fitting if fitting < planned => Self::Some { fitting, planned },
+            _ => Self::All(planned),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -205,8 +300,18 @@ mod tests {
     use std::time::Duration;
 
     use crate::night::{
-        Clock, FRAMES, HOURS, Night, TRANSIT_H, altitude_deg, jitter, seeing, taken,
+        Clock, Fit, HOURS, Night, TRANSIT_H, Taken, altitude_deg, clear, guide_points, guided,
+        jitter, rms, seeing, stray, taken,
     };
+    use crate::settings::config::{Config, ConfigChange, Filter};
+
+    fn at_latitude(latitude_deg: f64, horizon_deg: f32) -> Config {
+        Config {
+            latitude_deg,
+            horizon_deg,
+            ..Config::default()
+        }
+    }
 
     /// 21:00 at the start, 23:20 at 7/3 h, midnight at 3 h, 05:00 at the end.
     #[test]
@@ -222,28 +327,131 @@ mod tests {
     /// long before that as after.
     #[test]
     fn m_31_is_highest_at_its_transit() {
-        // An arcsine near 1 loses half of f32's digits, about 0.02 degrees here.
-        assert!((altitude_deg(TRANSIT_H) - 83.07).abs() < 0.02);
+        let high = |at| altitude_deg(48.2, at);
+        assert!((high(TRANSIT_H) - 83.07).abs() < 1e-4);
         for off in [0.5, 1.0, 2.0] {
-            let (before, after) = (altitude_deg(TRANSIT_H - off), altitude_deg(TRANSIT_H + off));
+            let (before, after) = (high(TRANSIT_H - off), high(TRANSIT_H + off));
             assert!((before - after).abs() < 1e-3, "{before} {after}");
             assert!(after < 83.0);
         }
+        // From the pole it circles at its declination.
+        for at in [0.0, TRANSIT_H, HOURS] {
+            assert!((altitude_deg(90.0, at) - 41.27).abs() < 1e-4);
+        }
+    }
+
+    /// The target stands at the limit at both ends of the clear hours that lie inside the night, and
+    /// they stand as far from its transit; it is clear all night where it never comes down to the
+    /// limit, and never where its highest, `90 − 41.27 − 10 = 38.73` degrees at 10° south, is under
+    /// it.
+    #[test]
+    fn the_target_is_clear_between_its_two_passes_of_the_limit() {
+        let config = at_latitude(48.2, 60.0);
+        let hours = clear(&config).unwrap();
+        for end in [*hours.start(), *hours.end()] {
+            if end > 0.0 {
+                assert!((altitude_deg(48.2, end) - 60.0).abs() < 1e-3, "{end}");
+            }
+        }
+        // cos H = (sin 60° − sin 48.2° sin 41.27°) / (cos 48.2° cos 41.27°) = 0.747047, H = 41.6642°,
+        // 2.77000 h: up before nightfall, down at 7/3 + 2.77 h.
+        assert_eq!(*hours.start(), 0.0);
+        assert!((hours.end() - 5.10333).abs() < 1e-3, "{}", hours.end());
+
+        // From the far south it rises after nightfall and sets before dawn, as long each way.
+        let hours = clear(&at_latitude(-10.0, 30.0)).unwrap();
+        assert!(*hours.start() > 0.0);
+        assert!((hours.start() + hours.end() - 2.0 * TRANSIT_H).abs() < 1e-5);
+
+        assert_eq!(clear(&at_latitude(48.2, 15.0)), Some(0.0..=HOURS));
+        assert_eq!(clear(&at_latitude(90.0, 41.0)), Some(0.0..=HOURS));
+        assert_eq!(clear(&at_latitude(90.0, 42.0)), None);
+        assert!(clear(&at_latitude(-10.0, 38.7)).is_some());
+        assert_eq!(clear(&at_latitude(-10.0, 38.8)), None);
+        assert_eq!(clear(&at_latitude(-60.0, 0.0)), None);
+    }
+
+    /// A mount that parks guides while its target is clear, one that does not all night.
+    #[test]
+    fn a_mount_that_parks_rests_its_guider() {
+        let parks = at_latitude(48.2, 60.0);
+        assert_eq!(guided(&parks), clear(&parks));
+        let stays = Config {
+            parks: false,
+            ..parks
+        };
+        assert_eq!(guided(&stays), Some(0.0..=HOURS));
+        assert_eq!(guided(&at_latitude(-60.0, 15.0)), None);
+    }
+
+    /// The record holds the points made while the mount guided: the last ones by the hour, those
+    /// before the target sank at 5.10333 h, point 918.6, and in the seconds between its rise and the
+    /// next point none, which has no mean.
+    #[test]
+    fn a_parked_mount_makes_no_guide_points() {
+        let points = |config: &Config, at, back| guide_points(config, at, back).collect::<Vec<_>>();
+        let low = at_latitude(48.2, 60.0);
+        assert_eq!(points(&low, 0.0, 3), [0]);
+        assert_eq!(points(&low, 1.0, 3), [177, 178, 179, 180]);
+        // The last is 919, made after the target sank.
+        assert_eq!(points(&low, 5.111, 3), [916, 917, 918]);
+        assert_eq!(points(&low, 6.0, 3), [0_u32; 0]);
+
+        let south = at_latitude(-10.0, 30.0);
+        let rise = *clear(&south).unwrap().start();
+        assert_eq!(points(&south, rise, 3), [0_u32; 0]);
+        assert_eq!(rms(guide_points(&south, rise, 3)), None);
+        assert_eq!(points(&south, rise + 20.0 / 3600.0, 3).len(), 1);
+
+        let one = stray(7);
+        let mean = rms([7].into_iter()).unwrap();
+        assert!((mean - one.ra.hypot(one.dec)).abs() < 1e-6, "{mean}");
     }
 
     /// The first run starts at 600 s and takes 310 s a frame: none by 909 s, one by 911 s, its 40 by
     /// 13,000 s; red, at 190 s a frame, has one by 13,191 s. The plan ends by 24,400 s, before dawn.
     #[test]
     fn the_plan_runs_in_order() {
-        let at = |seconds: f32| taken(seconds / 3600.0);
-        assert_eq!(at(0.0), [0; 4]);
-        assert_eq!(at(909.0), [0; 4]);
-        assert_eq!(at(911.0), [1, 0, 0, 0]);
-        assert_eq!(at(13_001.0), [40, 0, 0, 0]);
-        assert_eq!(at(13_191.0), [40, 1, 0, 0]);
-        let end = taken(HOURS);
-        assert_eq!(end, [40, 20, 20, 20]);
-        assert_eq!(end.iter().sum::<u16>(), FRAMES);
+        let config = Config::default();
+        let at = |seconds: f32| taken(&config, seconds / 3600.0);
+        assert_eq!(at(0.0), Taken([0; 4]));
+        assert_eq!(at(909.0), Taken([0; 4]));
+        assert_eq!(at(911.0), Taken([1, 0, 0, 0]));
+        assert_eq!(at(13_001.0), Taken([40, 0, 0, 0]));
+        assert_eq!(at(13_191.0), Taken([40, 1, 0, 0]));
+        let end = taken(&config, HOURS);
+        assert_eq!(end, Taken([40, 20, 20, 20]));
+        assert_eq!(end.all(), config.plan.frames());
+    }
+
+    /// Under a limit of 60° the target sets 5.10333 h in, 18,372 s: 40 of luminance by 13,000 s, then
+    /// `5372 / 190 = 28.3` more, 20 of them red and 8 green. From a latitude where it never clears the
+    /// limit no frame is taken.
+    #[test]
+    fn no_frame_is_taken_under_the_limit() {
+        let low = at_latitude(48.2, 60.0);
+        assert_eq!(taken(&low, 5.0), Taken([40, 20, 6, 0]));
+        assert_eq!(taken(&low, HOURS), Taken([40, 20, 8, 0]));
+        assert_eq!(taken(&at_latitude(-60.0, 15.0), HOURS), Taken::default());
+    }
+
+    /// The stock plan fits; under a limit of 60° 68 of it, as above; none from the far south.
+    #[test]
+    fn a_plan_fits_as_far_as_the_night_goes() {
+        assert_eq!(Fit::of(&Config::default()), Fit::All(100));
+        assert_eq!(
+            Fit::of(&at_latitude(48.2, 60.0)),
+            Fit::Some {
+                fitting: 68,
+                planned: 100
+            }
+        );
+        assert_eq!(Fit::of(&at_latitude(-60.0, 15.0)), Fit::Nothing);
+        let mut idle = Config::default();
+        for filter in Filter::ALL {
+            idle.set(ConfigChange::Frames(filter, 0));
+        }
+        assert_eq!(Fit::of(&idle), Fit::Unplanned);
     }
 
     /// The charts' fixed scales hold every value of the night.

@@ -1,13 +1,14 @@
-//! Settings: the telescope mount's, checked as they are typed, saved or put back together, and reset
-//! after a question; and the app's look, which holds at once. At rest the view asks for no frame, so
-//! palantir's allocation gates of a still frame run on it.
+//! Settings: the telescope mount's and its plan, checked as they are typed, saved or put back
+//! together, and reset after a question; and the app's look, which holds at once. The view asks for
+//! no frame of its own, so palantir's allocation gates of a still frame run on it.
 
+pub(crate) mod config;
 pub(crate) mod look_card;
 
 use palantir::{
-    Axis, BarMode, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Panel,
-    RadioGroup, RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text,
-    TextEdit, Tooltip, VAlign, WidgetId, WidgetsTheme, fmt,
+    BarMode, Button, Configure, DragValue, Grid, InternedStr, Panel, Scroll, Separator, Shortcut,
+    SizeSpec, Sizing, Slider, Switch, Text, TextEdit, TextWrap, Tooltip, Track, VAlign, WidgetId,
+    WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -15,104 +16,13 @@ use crate::dialog::Dialog;
 use crate::look::appearance::Appearance;
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::night::Fit;
+use crate::settings::config::{Config, ConfigChange, Filter};
 use crate::settings::look_card::LookCard;
 
 const SAVE: Shortcut = Shortcut::ctrl('S');
 
-static BANDS: [&str; 3] = ["Automatic", "2.4 GHz", "5 GHz"];
-
 const NAME_CHARS_MAX: usize = 24;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Updates {
-    Automatic,
-    Ask,
-    Never,
-}
-
-/// What the mount keeps.
-#[derive(Clone, Debug, PartialEq)]
-struct Config {
-    name: String,
-    owner: String,
-    latitude: f64,
-    radios_off: bool,
-    wifi: bool,
-    bluetooth: bool,
-    remote: bool,
-    band: &'static str,
-    slew: f32,
-    horizon: f32,
-    backlash: i64,
-    updates: Updates,
-    parks: bool,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            name: String::from("West pier"),
-            owner: String::new(),
-            latitude: 48.2,
-            radios_off: false,
-            wifi: true,
-            bluetooth: false,
-            remote: false,
-            band: BANDS[0],
-            slew: 4.0,
-            horizon: 15.0,
-            backlash: 12,
-            updates: Updates::Ask,
-            parks: true,
-        }
-    }
-}
-
-impl Config {
-    fn is_named(&self) -> bool {
-        !self.name.trim().is_empty()
-    }
-
-    fn set(&mut self, change: ConfigChange) {
-        match change {
-            ConfigChange::Name(name) => self.name = name,
-            ConfigChange::Owner(owner) => self.owner = owner,
-            ConfigChange::Latitude(latitude) => self.latitude = latitude,
-            ConfigChange::RadiosOff(off) => self.radios_off = off,
-            ConfigChange::Wifi(on) => self.wifi = on,
-            ConfigChange::Bluetooth(on) => self.bluetooth = on,
-            ConfigChange::Remote(on) => self.remote = on,
-            ConfigChange::Band(band) => self.band = band,
-            ConfigChange::Slew(slew) => self.slew = slew,
-            ConfigChange::Horizon(horizon) => self.horizon = horizon,
-            ConfigChange::Backlash(backlash) => self.backlash = backlash,
-            ConfigChange::Updates(updates) => self.updates = updates,
-            ConfigChange::Parks(parks) => self.parks = parks,
-        }
-    }
-
-    /// How many settings differ from `other`'s.
-    fn changes(&self, other: &Self) -> usize {
-        [
-            self.name != other.name,
-            self.owner != other.owner,
-            self.latitude != other.latitude,
-            self.radios_off != other.radios_off,
-            self.wifi != other.wifi,
-            self.bluetooth != other.bluetooth,
-            self.remote != other.remote,
-            self.band != other.band,
-            self.slew != other.slew,
-            self.horizon != other.horizon,
-            self.backlash != other.backlash,
-            self.updates != other.updates,
-            self.parks != other.parks,
-        ]
-        .into_iter()
-        .filter(|&differs| differs)
-        .count()
-    }
-}
 
 /// What a person does at the settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,24 +41,6 @@ pub enum SettingsAction {
     CloseQuestion,
 }
 
-/// A setting and the value it takes.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ConfigChange {
-    Name(String),
-    Owner(String),
-    Latitude(f64),
-    RadiosOff(bool),
-    Wifi(bool),
-    Bluetooth(bool),
-    Remote(bool),
-    Band(&'static str),
-    Slew(f32),
-    Horizon(f32),
-    Backlash(i64),
-    Updates(Updates),
-    Parks(bool),
-}
-
 #[derive(Debug, Default)]
 pub(crate) struct Settings {
     saved: Config,
@@ -158,6 +50,11 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    /// What the mount does.
+    pub(crate) const fn saved(&self) -> &Config {
+        &self.saved
+    }
+
     pub(crate) fn is_unsaved(&self) -> bool {
         self.draft != self.saved
     }
@@ -186,8 +83,8 @@ pub(crate) fn name_id() -> WidgetId {
     WidgetId::from_hash("first_light::settings::name")
 }
 
-pub(crate) fn remote_id() -> WidgetId {
-    WidgetId::from_hash("first_light::settings::remote")
+pub(crate) fn parks_id() -> WidgetId {
+    WidgetId::from_hash("first_light::settings::parks")
 }
 
 pub(crate) fn reset_id() -> WidgetId {
@@ -227,22 +124,18 @@ fn cards(ui: &mut Ui, k: Kit, draft: &Config, look: LookCard<'_>) {
         .max_size((CARDS_W, f32::INFINITY))
         .gap(M.space.xl)
         .show(ui, |ui| {
-            column("who").show(ui, |ui| {
+            column("mount").show(ui, |ui| {
                 mount(ui, k, draft);
-                motion(ui, k, draft);
-            });
-            column("how").show(ui, |ui| {
                 look.show(ui, k);
-                connection(ui, k, draft);
-                upkeep(ui, k, draft);
             });
+            column("plan").show(ui, |ui| plan(ui, k, draft));
         });
 }
 
 fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
     card(ui, k, "Mount", |ui| {
         let (hint, ink) = if draft.is_named() {
-            ("Others on the network see this name.", k.t.ink_dim)
+            ("Tonight shows this name.", k.t.ink_dim)
         } else {
             ("A mount needs a name.", k.swatch.red)
         };
@@ -262,15 +155,8 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                         .show(ui);
                 });
         });
-        labeled(ui, k, "Owner", |ui| {
-            TextEdit::new(&draft.owner)
-                .placeholder("optional")
-                .size(SizeSpec::FILL_W)
-                .show(ui)
-                .on_change(ui, |v| set(ConfigChange::Owner(v)));
-        });
         labeled(ui, k, "Latitude", |ui| {
-            DragValue::new(draft.latitude)
+            DragValue::new(draft.latitude_deg)
                 .range(-90.0..=90.0)
                 .speed(0.1)
                 .decimals(1)
@@ -279,102 +165,102 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .show(ui)
                 .on_change(ui, |v| set(ConfigChange::Latitude(v)));
         });
-    });
-}
-
-fn motion(ui: &mut Ui, k: Kit, draft: &Config) {
-    let slider =
-        |ui: &mut Ui, value: f32, change: fn(f32) -> ConfigChange, range, unit: &'static str| {
-            Slider::new(value, range)
+        labeled(ui, k, "Horizon limit", |ui| {
+            Slider::new(draft.horizon_deg, 0.0..=60.0)
                 .step(0.5)
                 .size(SizeSpec::FILL_W)
                 .show(ui)
-                .on_change(ui, move |value| set(change(value)));
-            let shown = fmt!(ui, "{value:.1}{unit}");
+                .on_change(ui, |v| set(ConfigChange::Horizon(v)));
+            let shown = fmt!(ui, "{:.1}°", draft.horizon_deg);
             Text::new(shown)
                 .style(&k.t.mono(k.t.ink))
-                .min_size((56.0, 0.0))
+                .min_size((44.0, 0.0))
                 .show(ui);
-        };
-    card(ui, k, "Motion", |ui| {
-        labeled(ui, k, "Slew rate", |ui| {
-            slider(ui, draft.slew, ConfigChange::Slew, 0.5..=9.0, " °/s");
-        });
-        labeled(ui, k, "Horizon limit", |ui| {
-            slider(ui, draft.horizon, ConfigChange::Horizon, 0.0..=45.0, "°");
-        });
-        labeled(ui, k, "Backlash", |ui| {
-            DragValue::new(draft.backlash)
-                .range(0.0..=120.0)
-                .speed(0.25)
-                .decimals(0)
-                .suffix("″")
-                .size((96.0, Sizing::HUG))
-                .show(ui)
-                .on_change(ui, |v| set(ConfigChange::Backlash(v)));
-        });
-    });
-}
-
-fn connection(ui: &mut Ui, k: Kit, draft: &Config) {
-    card(ui, k, "Connection", |ui| {
-        Switch::new(draft.radios_off)
-            .label("All radios off")
-            .show(ui)
-            .on_change(ui, |v| set(ConfigChange::RadiosOff(v)));
-        Separator::horizontal().show(ui);
-        Panel::vstack()
-            .id_salt("radios")
-            .size(SizeSpec::FILL_W)
-            .gap(M.space.md)
-            .disabled(draft.radios_off)
-            .show(ui, |ui| {
-                Switch::new(draft.wifi)
-                    .label("Wi-Fi")
-                    .show(ui)
-                    .on_change(ui, |v| set(ConfigChange::Wifi(v)));
-                Switch::new(draft.bluetooth)
-                    .label("Bluetooth")
-                    .show(ui)
-                    .on_change(ui, |v| set(ConfigChange::Bluetooth(v)));
-                Checkbox::new(draft.remote)
-                    .id(remote_id())
-                    .label("Others may move the mount")
-                    .show(ui)
-                    .on_change(ui, |v| set(ConfigChange::Remote(v)));
-                labeled(ui, k, "Band", |ui| {
-                    ComboBox::new(&draft.band, BANDS, |text| *text)
-                        .size(SizeSpec::FILL_W)
-                        .show(ui)
-                        .on_change(ui, |v| set(ConfigChange::Band(v)));
-                });
-            });
-    });
-}
-
-fn upkeep(ui: &mut Ui, k: Kit, draft: &Config) {
-    card(ui, k, "Upkeep", |ui| {
-        labeled(ui, k, "Updates", |ui| {
-            RadioGroup::new(&draft.updates)
-                .look(RadioLook::Segment(None))
-                .axis(Axis::X)
-                .size(SizeSpec::FILL_W)
-                .show(ui, |ui, options| {
-                    for (value, label) in [
-                        (Updates::Automatic, "Auto"),
-                        (Updates::Ask, "Ask"),
-                        (Updates::Never, "Never"),
-                    ] {
-                        options.option(value).label(label).show(ui);
-                    }
-                })
-                .on_change(ui, |v| set(ConfigChange::Updates(v)));
         });
         Switch::new(draft.parks)
-            .label("Park the mount at dawn")
+            .id(parks_id())
+            .label("Park while the target is under the limit")
             .show(ui)
             .on_change(ui, |v| set(ConfigChange::Parks(v)));
     });
+}
+
+/// The runs in the order they are shot, and whether the night has room for them.
+fn plan(ui: &mut Ui, k: Kit, draft: &Config) {
+    card(ui, k, "Plan", |ui| {
+        Grid::new()
+            .id_salt("runs")
+            .cols(&[Track::HUG, Track::FILL, Track::FILL])
+            .rows(&[Track::HUG; Filter::ALL.len() + 1])
+            .gap(M.space.lg)
+            .line_gap(M.space.md)
+            .size(SizeSpec::FILL_W)
+            .show(ui, |grid| {
+                for (col, title) in [(1, "Exposure"), (2, "Frames")] {
+                    grid.cell((0, col), |ui| {
+                        Text::new(title)
+                            .id_salt(title)
+                            .style(&k.t.caption())
+                            .show(ui)
+                    });
+                }
+                for (row, filter) in (1..).zip(Filter::ALL) {
+                    let run = draft.plan.run(filter);
+                    grid.cell((row, 0), |ui| {
+                        Text::new(filter.label())
+                            .id_salt(filter)
+                            .style(&k.t.dim())
+                            .align(VAlign::Center)
+                            .show(ui)
+                    });
+                    grid.cell((row, 1), |ui| {
+                        DragValue::new(i32::from(run.exposure_s))
+                            .id_salt((filter, "exposure"))
+                            .range(10.0..=900.0)
+                            .suffix(" s")
+                            .size(SizeSpec::FILL_W)
+                            .show(ui)
+                            .on_change(ui, move |v| {
+                                set(ConfigChange::Exposure(filter, in_range(v)))
+                            })
+                    });
+                    grid.cell((row, 2), |ui| {
+                        DragValue::new(i32::from(run.frames))
+                            .id_salt((filter, "frames"))
+                            .range(0.0..=200.0)
+                            .speed(0.25)
+                            .size(SizeSpec::FILL_W)
+                            .show(ui)
+                            .on_change(ui, move |v| set(ConfigChange::Frames(filter, in_range(v))))
+                    });
+                }
+            });
+        let (hint, ink) = match Fit::of(draft) {
+            Fit::Unplanned => (ui.intern("Nothing is planned."), k.t.ink_dim),
+            Fit::Nothing => (
+                ui.intern("No frame fits: the target is under the limit all night."),
+                k.swatch.red,
+            ),
+            Fit::Some { fitting, planned } => (
+                fmt!(
+                    ui,
+                    "{fitting} of {planned} frames fit before the target sinks or dawn comes."
+                ),
+                k.swatch.red,
+            ),
+            Fit::All(planned) => (fmt!(ui, "All {planned} frames fit the night."), k.t.ink_dim),
+        };
+        Text::new(hint)
+            .style(&k.t.caption().with_color(ink))
+            .size(SizeSpec::FILL_W)
+            .text_wrap(TextWrap::WrapWithOverflow)
+            .show(ui);
+    });
+}
+
+/// A number a drag value held to its range, which `u16` covers.
+fn in_range(value: i32) -> u16 {
+    u16::try_from(value).expect("a drag value holds its range")
 }
 
 fn footer(ui: &mut Ui, k: Kit, settings: &Settings, appearance: &Appearance) {
@@ -484,80 +370,9 @@ mod tests {
     use palantir::{AgentWindow, Harness, Key, Shortcut};
 
     use crate::first_light::FirstLight;
-    use crate::settings::{BANDS, Config, ConfigChange, Updates, name_id, remote_id, reset_id};
+    use crate::settings::config::Config;
+    use crate::settings::{name_id, parks_id, reset_id};
     use crate::view::View;
-
-    #[test]
-    fn each_setting_counts_as_one_change() {
-        let stock = Config::default();
-        assert_eq!(stock.changes(&stock), 0);
-        let named = Config {
-            name: String::from("x"),
-            ..stock.clone()
-        };
-        assert_eq!(named.changes(&stock), 1);
-        let both = Config {
-            parks: false,
-            ..named
-        };
-        assert_eq!(both.changes(&stock), 2);
-    }
-
-    /// Whether a change took in a config.
-    type Took = fn(&Config) -> bool;
-
-    /// Each change sets its own setting and no other: alone it is one change of the stock ones, and
-    /// all of them make the whole of `set`.
-    #[test]
-    fn each_change_sets_its_own_setting() {
-        let stock = Config::default();
-        let set = Config {
-            name: String::from("Dome"),
-            owner: String::from("Ada"),
-            latitude: -12.5,
-            radios_off: true,
-            wifi: false,
-            bluetooth: true,
-            remote: true,
-            band: BANDS[2],
-            slew: 6.5,
-            horizon: 20.0,
-            backlash: 7,
-            updates: Updates::Never,
-            parks: false,
-        };
-        assert_eq!(set.changes(&stock), 13, "each differs from the stock one");
-        let mut all = stock.clone();
-        let each: [(ConfigChange, Took); 13] = [
-            (ConfigChange::Name(String::from("Dome")), |c| {
-                c.name == "Dome"
-            }),
-            (ConfigChange::Owner(String::from("Ada")), |c| {
-                c.owner == "Ada"
-            }),
-            (ConfigChange::Latitude(-12.5), |c| c.latitude == -12.5),
-            (ConfigChange::RadiosOff(true), |c| c.radios_off),
-            (ConfigChange::Wifi(false), |c| !c.wifi),
-            (ConfigChange::Bluetooth(true), |c| c.bluetooth),
-            (ConfigChange::Remote(true), |c| c.remote),
-            (ConfigChange::Band(BANDS[2]), |c| c.band == BANDS[2]),
-            (ConfigChange::Slew(6.5), |c| c.slew == 6.5),
-            (ConfigChange::Horizon(20.0), |c| c.horizon == 20.0),
-            (ConfigChange::Backlash(7), |c| c.backlash == 7),
-            (ConfigChange::Updates(Updates::Never), |c| {
-                c.updates == Updates::Never
-            }),
-            (ConfigChange::Parks(false), |c| !c.parks),
-        ];
-        for (change, took) in each {
-            let mut one = stock.clone();
-            one.set(change.clone());
-            assert!(took(&one), "{change:?}");
-            assert_eq!(one.changes(&stock), 1, "{change:?}");
-            all.set(change);
-        }
-        assert_eq!(all, set);
-    }
 
     /// A change waits for Save, a mount without a name cannot be saved, and a reset asks first and
     /// changes the draft alone.
@@ -576,9 +391,9 @@ mod tests {
         let stock = Config::default();
         settle(&mut h, &mut app);
 
-        h.click(remote_id());
+        h.click(parks_id());
         let (draft, saved) = settle(&mut h, &mut app);
-        assert!(draft.remote);
+        assert!(!draft.parks);
         assert_eq!(saved, stock);
 
         h.click(name_id());

@@ -102,7 +102,7 @@ impl FirstLight {
         let scheme = ui.color_scheme();
         let k = self.kits.kit(scheme, self.appearance.palette(scheme));
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            bar::show(ui, k, self.view);
+            bar::show(ui, k, self.view, &self.night);
             // Keyed by the view, so what one keeps does not carry over to another.
             Panel::vstack()
                 .id_salt(self.view)
@@ -110,7 +110,9 @@ impl FirstLight {
                 .padding(M.space.xl)
                 .gap(M.space.lg)
                 .show(ui, |ui| match self.view {
-                    View::Tonight => tonight::show(ui, k, &self.night),
+                    View::Tonight => {
+                        tonight::show(ui, k, &self.night, self.settings.saved());
+                    }
                     View::Process => process::show(ui, k, &self.process),
                     View::Develop => develop::show(ui, k, &self.develop),
                     View::Settings => {

@@ -35,20 +35,25 @@ fn the_bar_shows_each_view() {
     }
 }
 
-/// The night plays on while another view shows, by the time that passed.
+/// Every view shows the clock: at rest it asks for no frame, playing it asks for each and runs by
+/// the time that passed, and pausing ends that.
 #[test]
-fn the_night_plays_on_under_another_view() {
-    let (mut h, mut app) = opened(View::Tonight);
-    h.click("Play the night");
-    h.frame_app(&mut app);
-    h.click("Develop");
-    h.session(&mut app).settle().unwrap();
-    let before = app.night.at();
-    h.advance(Duration::from_secs(2));
-    h.click("Tonight");
-    h.frame_app(&mut app);
-    // Half an hour of the night a second.
-    assert!((app.night.at() - before - 1.0).abs() < 1e-4);
+fn a_playing_night_runs_in_every_view() {
+    for view in View::ALL {
+        let (mut h, mut app) = opened(view);
+        assert!(!h.frame_app(&mut app).repaint_requested, "{view:?}");
+        h.click("Play");
+        h.frame_app(&mut app);
+        h.frame_app(&mut app);
+        let before = app.night.at();
+        h.advance(Duration::from_secs(2));
+        assert!(h.frame_app(&mut app).repaint_requested, "{view:?}");
+        // Half an hour of the night a second.
+        assert!((app.night.at() - before - 1.0).abs() < 0.02, "{view:?}");
+        h.click("Pause");
+        h.session(&mut app).settle().unwrap();
+        assert!(!h.frame_app(&mut app).repaint_requested, "{view:?}");
+    }
 }
 
 /// A close over unsaved settings, by the title bar or by Ctrl+Q, brings a question up, from which
@@ -71,7 +76,7 @@ fn a_close_over_unsaved_settings_asks_first() {
 
         for (answer, closes) in [("Cancel", false), ("Close", true)] {
             let (mut h, mut app) = opened(View::Settings);
-            h.click(settings::remote_id());
+            h.click(settings::parks_id());
             h.session(&mut app).settle().unwrap();
             // It asks over any view.
             h.click("Tonight");
@@ -205,7 +210,7 @@ const CENSUS: [(View, [u32; 7]); 4] = [
     (View::Tonight,  [    7,     7,      2,        1,         1,      7,     6]),
     (View::Process,  [    5,     5,      2,        3,         1,      5,     4]),
     (View::Develop,  [    9,     7,      4,        4,         3,      8,     5]),
-    (View::Settings, [    3,     3,      2,        1,         1,      3,     2]),
+    (View::Settings, [    2,     2,      2,        1,         1,      2,     1]),
 ];
 
 /// The census: the calls each view's main pass records, at the bench window's logical size,

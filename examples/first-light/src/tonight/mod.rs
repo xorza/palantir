@@ -1,5 +1,5 @@
-//! Tonight: the night at the telescope, in charts that follow one clock. Playing it asks for each
-//! frame; stopped, it asks for none.
+//! Tonight: the night at the telescope, in charts that follow the bar's clock under the settings the
+//! mount keeps.
 
 mod chart;
 
@@ -8,15 +8,16 @@ use std::f32::consts::PI;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Align, BarMode, Button, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin,
-    Panel, PointerButton, ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing,
-    Slider, Stroke, Text, Track, VAlign, WidgetId, fmt,
+    Align, BarMode, Configure, Grid, GridCell, InternedStr, Justify, LineCap, LineJoin, Panel,
+    PointerButton, ProgressBar, Rect, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing,
+    Stroke, Text, TextWrap, Track, VAlign, WidgetId, fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
-use crate::night::{self, Clock, HOURS, Night, NightAction, PLAN};
+use crate::night::{self, Clock, HOURS, Night, NightAction};
+use crate::settings::config::{Config, Filter};
 use crate::tonight::chart::{Chart, GUTTER};
 
 fn seeing_id() -> WidgetId {
@@ -28,12 +29,8 @@ const PAIRED_W: f32 = 900.0;
 /// A card's height when they stand one under another.
 const STACKED_H: f32 = 280.0;
 
-pub(crate) fn show(ui: &mut Ui, k: Kit, night: &Night) {
-    if night.is_playing() {
-        ui.request_repaint();
-    }
+pub(crate) fn show(ui: &mut Ui, k: Kit, night: &Night, config: &Config) {
     let at = night.at();
-    transport(ui, k, night);
 
     let body = WidgetId::from_hash("first_light::tonight::body");
     let paired = ui.tracked_size(body).is_none_or(|size| size.w >= PAIRED_W);
@@ -49,11 +46,11 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, night: &Night) {
                     .show(ui, |ui| {
                         row(ui, "sky", |ui| {
                             seeing(ui, k, at, (Sizing::fill(2.0), Sizing::FILL));
-                            altitude(ui, k, at, (Sizing::FILL, Sizing::FILL));
+                            altitude(ui, k, config, at, (Sizing::FILL, Sizing::FILL));
                         });
                         row(ui, "mount", |ui| {
-                            guiding(ui, k, at, (Sizing::FILL, Sizing::FILL));
-                            frames(ui, k, at, (Sizing::FILL, Sizing::FILL));
+                            guiding(ui, k, config, at, (Sizing::FILL, Sizing::FILL));
+                            frames(ui, k, config, at, (Sizing::FILL, Sizing::FILL));
                         });
                     });
             } else {
@@ -66,9 +63,9 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, night: &Night) {
                     .show(ui, |ui| {
                         let size = (Sizing::FILL, Sizing::fixed(STACKED_H));
                         seeing(ui, k, at, size);
-                        altitude(ui, k, at, size);
-                        guiding(ui, k, at, size);
-                        frames(ui, k, at, size);
+                        altitude(ui, k, config, at, size);
+                        guiding(ui, k, config, at, size);
+                        frames(ui, k, config, at, size);
                     });
             }
         });
@@ -82,38 +79,9 @@ fn row(ui: &mut Ui, salt: &'static str, body: impl FnOnce(&mut Ui)) {
         .show(ui, body);
 }
 
-fn transport(ui: &mut Ui, k: Kit, night: &Night) {
-    Panel::hstack()
-        .size(SizeSpec::FILL_W)
-        .gap(M.space.lg)
-        .child_align(VAlign::Center)
-        .show(ui, |ui| {
-            let label = if night.is_playing() {
-                "Pause"
-            } else {
-                "Play the night"
-            };
-            let play = Button::new().label(label).min_size((PLAY_W, 0.0));
-            play.show(ui)
-                .on_click(ui, |_| Action::Night(NightAction::Toggle));
-            Slider::new(night.at(), 0.0..=f64::from(HOURS))
-                .size(SizeSpec::FILL_W)
-                .show(ui)
-                .on_change(ui, seek);
-            let Clock { hour, minute } = Clock::at(night.at());
-            let clock = fmt!(ui, "{hour:02}:{minute:02}");
-            Text::new(clock)
-                .style(&k.t.mono(k.t.ink).with_font_size(M.text.title))
-                .show(ui);
-        });
-}
-
 const fn seek(at: f32) -> Action {
     Action::Night(NightAction::Seek(at))
 }
-
-/// The transport's button, as wide for either label.
-const PLAY_W: f32 = 120.0;
 
 /// What stands over a card's body: its title, with a word at the right.
 #[derive(Debug)]
@@ -213,8 +181,10 @@ fn dot(ui: &mut Ui, k: Kit, at: Vec2) {
     ui.add_shape(Shape::circle().at(ring), Stroke::new(k.t.ink, 2.0));
 }
 
-fn altitude(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
-    let aside = if at < night::TRANSIT_H {
+fn altitude(ui: &mut Ui, k: Kit, config: &Config, at: f32, size: (Sizing, Sizing)) {
+    let aside = if !night::clear(config).is_some_and(|hours| hours.contains(&at)) {
+        ui.intern("too low to shoot")
+    } else if at < night::TRANSIT_H {
         ui.intern("rising")
     } else {
         ui.intern("past its peak")
@@ -223,7 +193,7 @@ fn altitude(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
         title: "Altitude",
         aside,
     };
-    let degrees = night::altitude_deg(at);
+    let degrees = night::altitude_deg(config.latitude_deg, at);
     head.show(ui, k, size, |ui| {
         Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
             let id = WidgetId::from_hash("first_light::tonight::altitude");
@@ -233,15 +203,24 @@ fn altitude(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
                 let center = Vec2::new(0.5 * size.w, size.h.midpoint(radius));
                 let round = Rect::from_center_size(center, Size::new(2.0 * radius, 2.0 * radius));
                 // Half a turn over the horizon, 0 at the left end and 90 degrees at the right.
-                let reach = degrees / 90.0 * PI;
+                let turned = |degrees: f32| degrees.max(0.0) / 90.0 * PI;
+                let out = |turn: f32| Vec2::new(-turn.cos(), -turn.sin());
+                let reach = turned(degrees);
                 for (sweep, color) in [(PI, k.t.border), (reach, k.t.ink)] {
                     let stroke = Stroke::new(color, 10.0).with_cap(LineCap::Round);
                     ui.add_shape(Shape::arc(PI, sweep).at(round), stroke);
                 }
-                let tip = center + radius * Vec2::new(-reach.cos(), -reach.sin());
-                dot(ui, k, tip);
+                // The mount's limit, a notch across the arc.
+                let limit = out(turned(config.horizon_deg));
+                let notch = [-10.0, 10.0].map(|off| center + (radius + off) * limit);
+                ui.add_shape(
+                    Shape::line(notch[0], notch[1]),
+                    Stroke::new(k.t.ink_dim, 2.0),
+                );
+                dot(ui, k, center + radius * out(reach));
             });
-            let degrees = fmt!(ui, "{degrees:.0}°");
+            // Adding zero drops the sign of a height that rounds to none.
+            let degrees = fmt!(ui, "{:.0}°", degrees.round() + 0.0);
             Text::new(degrees)
                 .style(&k.t.title().with_font_size(36.0))
                 .align(Align::CENTER)
@@ -251,9 +230,14 @@ fn altitude(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
         let Clock { hour, minute } = Clock::at(night::TRANSIT_H);
         let peak = fmt!(
             ui,
-            "M 31, the Andromeda Galaxy, highest at {hour:02}:{minute:02}"
+            "The Andromeda Galaxy from {}, highest at {hour:02}:{minute:02}",
+            config.name
         );
-        Text::new(peak).style(&k.t.caption()).show(ui);
+        Text::new(peak)
+            .style(&k.t.caption())
+            .size(SizeSpec::FILL_W)
+            .text_wrap(TextWrap::WrapWithOverflow)
+            .show(ui);
     });
 }
 
@@ -290,23 +274,13 @@ impl GuideAxis {
     }
 }
 
-fn guiding(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
+fn guiding(ui: &mut Ui, k: Kit, config: &Config, at: f32, size: (Sizing, Sizing)) {
     let steps = at * 3600.0 / night::GUIDE_STEP_S;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a point's index, whole and positive"
-    )]
-    let last = steps.floor() as u32;
-    let shown = last.saturating_sub(GUIDE_POINTS)..=last;
-    let mut squares = 0.0;
-    let mut count = 0.0;
-    for idx in shown.clone() {
-        let stray = night::stray(idx);
-        squares += stray.ra * stray.ra + stray.dec * stray.dec;
-        count += 1.0;
-    }
-    let aside = fmt!(ui, "{:.2}″ rms", (squares / count).sqrt());
+    let shown = night::guide_points(config, at, GUIDE_POINTS);
+    let aside = match night::rms(shown.clone()) {
+        Some(rms) if night::is_guided(config, at) => fmt!(ui, "{rms:.2}″ rms"),
+        _ => ui.intern("parked"),
+    };
     let head = Head {
         title: "Guiding, the last 20 minutes",
         aside,
@@ -341,10 +315,9 @@ fn guiding(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
     });
 }
 
-fn frames(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
-    let taken = night::taken(at);
-    let all: u16 = taken.iter().sum();
-    let aside = fmt!(ui, "{all} of {}", night::FRAMES);
+fn frames(ui: &mut Ui, k: Kit, config: &Config, at: f32, size: (Sizing, Sizing)) {
+    let taken = night::taken(config, at);
+    let aside = fmt!(ui, "{} of {}", taken.all(), config.plan.frames());
     let head = Head {
         title: "Frames",
         aside,
@@ -352,15 +325,16 @@ fn frames(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
     head.show(ui, k, size, |ui| {
         Grid::new()
             .cols(&[Track::HUG, Track::HUG, Track::FILL, Track::HUG])
-            .rows(&[Track::FILL; PLAN.len()])
+            .rows(&[Track::FILL; Filter::ALL.len()])
             .gap(M.space.lg)
             .size(SizeSpec::FILL)
             .show(ui, |grid| {
-                for (row, (run, taken)) in (0..).zip(PLAN.iter().zip(taken)) {
+                for (row, filter) in (0..).zip(Filter::ALL) {
+                    let (run, taken) = (config.plan.run(filter), taken.of(filter));
                     let cell = |col| GridCell::at(row, col);
                     grid.cell(cell(0), |ui| {
-                        Text::new(run.filter)
-                            .id_salt((run.filter, "filter"))
+                        Text::new(filter.label())
+                            .id_salt((filter, "filter"))
                             .style(&k.t.body())
                             .align(VAlign::Center)
                             .show(ui)
@@ -368,21 +342,23 @@ fn frames(ui: &mut Ui, k: Kit, at: f32, size: (Sizing, Sizing)) {
                     let exposure = fmt!(grid.ui(), "{} s", run.exposure_s);
                     grid.cell(cell(1), |ui| {
                         Text::new(exposure)
-                            .id_salt((run.filter, "exposure"))
+                            .id_salt((filter, "exposure"))
                             .style(&k.t.dim())
                             .align(VAlign::Center)
                             .show(ui)
                     });
                     grid.cell(cell(2), |ui| {
-                        ProgressBar::new(f32::from(taken) / f32::from(run.frames))
-                            .id_salt((run.filter, "bar"))
+                        // A run of no frames is done, its bar empty.
+                        let share = f32::from(taken) / f32::from(run.frames.max(1));
+                        ProgressBar::new(share)
+                            .id_salt((filter, "bar"))
                             .align(VAlign::Center)
                             .show(ui)
                     });
                     let count = fmt!(grid.ui(), "{taken} of {}", run.frames);
                     grid.cell(cell(3), |ui| {
                         Text::new(count)
-                            .id_salt((run.filter, "count"))
+                            .id_salt((filter, "count"))
                             .style(&k.t.mono(k.t.ink))
                             .align(Align::RIGHT)
                             .show(ui)
@@ -412,7 +388,7 @@ mod tests {
             .build();
         let mut app = FirstLight::open(View::Tonight, h.assets());
         h.session(&mut app).settle().unwrap();
-        h.click("Play the night");
+        h.click("Play");
         h.frame_app(&mut app);
         let chart = h.layout_rect(seeing_id()).unwrap();
         let along = |share: f32| {
@@ -431,24 +407,5 @@ mod tests {
         h.hover(along(0.5));
         h.frame_app(&mut app);
         stands_at(&app, 4.0);
-    }
-
-    /// At rest no frame follows; playing, each asks for the next, and pausing ends that.
-    #[test]
-    fn only_a_playing_night_asks_for_frames() {
-        for size in [UVec2::new(1440, 900), UVec2::new(1000, 680)] {
-            let mut h = Harness::builder(size).mono().actions().build();
-            let mut app = FirstLight::open(View::Tonight, h.assets());
-            h.session(&mut app).settle().unwrap();
-            assert!(!h.frame_app(&mut app).repaint_requested, "{size}");
-            h.click("Play the night");
-            for _ in 0..3 {
-                h.frame_app(&mut app);
-            }
-            assert!(h.frame_app(&mut app).repaint_requested, "{size}");
-            h.click("Pause");
-            h.session(&mut app).settle().unwrap();
-            assert!(!h.frame_app(&mut app).repaint_requested, "{size}");
-        }
     }
 }

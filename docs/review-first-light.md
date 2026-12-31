@@ -8,20 +8,8 @@ frames come in, a graph of steps stacks them, and a person develops the result.
 
 ## What is wrong today
 
-**The samples are parts of one app that never meet.** Settings holds a telescope mount's latitude,
-Telemetry a night at a telescope, Develop a raw picture. None reads another:
-
-- Settings keeps `latitude: 48.2` and `horizon: 15.0`. Telemetry has a `LATITUDE_DEG` of its own and
-  no horizon, so moving either setting changes nothing.
-- Telemetry counts 100 frames of the Andromeda Galaxy. Develop opens a lake at dusk.
-- Patchbay wires sound waves.
-
-**The rest is a second gallery.** Home, 34 feature pages, their stages and code listings are about
-12,000 of the crate's 23,200 lines, and nearly all of it shows what the first showcase shows too.
-Each change to palantir's API lands in both.
-
-**The screenshot tool is there twice.** `src/shot` is 2,100 lines in each showcase, the same but for
-how a page is found by name.
+**Two views are still samples of their own.** Tonight counts frames of the Andromeda Galaxy, but no
+picture comes of them: Process wires sound waves, and Develop opens a lake at dusk.
 
 ## The app
 
@@ -242,7 +230,7 @@ Each step leaves the gate green.
 1. Done: `examples/shot`, and both showcases on it.
 2. Done: the five features move into the first showcase.
 3. Done: the crate becomes `first-light`: the bar, the four views as they were, the gallery gone.
-4. The settings, the plan and the clock join into one night.
+4. Done: the settings, the plan and the clock join into one night.
 5. The galaxy, the plates, the processor, and the graph over them.
 6. Develop and Tonight show the graph's result; `Look` takes the place of `Kit`.
 7. The documents, and this proposal goes.

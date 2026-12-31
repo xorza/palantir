@@ -28,9 +28,12 @@ its pictures. `docs/review-first-light.md` holds what it is still to become.
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget
   gave. Refused: a boxed closure over the app's state, which no log, test or `match` can read.
-- **The clock runs by the time passed, whatever view shows.** Only the view that shows the night asks
-  for its frames.
-- **Settings holds still at rest**, so nothing on it moves unasked: the allocator's gates of a still
+- **One clock, in the bar.** It runs by the time passed, so it plays on whatever view shows, and while
+  it plays every view follows it.
+- **The night is a function of the hour and the saved settings.** `night` works out where the target
+  stands, when the mount may shoot it and which frames are taken, and keeps nothing but the hour, so
+  a seek costs what a frame costs and no two views can disagree.
+- **Settings holds still while the clock stands**, so nothing on it moves unasked: the allocator's gates of a still
   frame run over it.
 - **Every view is played by tests** in `palantir-showcase`: palantir's oracles over random sessions,
   and the allocator's budget of zero a frame.
