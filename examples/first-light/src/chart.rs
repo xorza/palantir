@@ -7,7 +7,7 @@ use palantir::{
     WidgetId,
 };
 
-use crate::action::Ui;
+use crate::app::Ui;
 
 /// Record a box under `id` that fills what its parent has left, and draw in it. The size is the one
 /// it is shown at: a resize records once more, so no frame draws for another size.

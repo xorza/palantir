@@ -5,7 +5,7 @@ use palantir::{
     Shortcut, ShortcutMods, SizeSpec, Sizing, Slider, Text, TextWrap, UserScale, VAlign, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::app::{Action, Ui};
 use crate::look;
 use crate::night::{self, Clock, HOURS};
 use crate::plan::{Filter, Plan, Run};
@@ -247,11 +247,9 @@ mod tests {
     use palantir::glam::UVec2;
     use palantir::{AgentWindow, Harness, Key};
 
-    use crate::action::Ui;
-    use crate::first_light::FirstLight;
+    use crate::app::{FirstLight, Ui, View};
     use crate::plan::{Filter, Plan, Run};
     use crate::settings::{Settings, room};
-    use crate::view::View;
 
     /// A change holds at once; Reset puts all back and Undo the change again, until another change
     /// takes Undo away. Escape closes the sheet, and the settings stay.

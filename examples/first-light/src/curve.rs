@@ -5,7 +5,7 @@ use std::array;
 use palantir::glam::Vec2;
 use palantir::{Click, CursorIcon, PointerButton, Rect, Sense, Shape, Size, Stroke, WidgetId};
 
-use crate::action::{Action, Ui};
+use crate::app::{Action, Ui};
 use crate::chart;
 use crate::develop::DevelopAction;
 use crate::look::{self, DIM, INK, NIGHT};

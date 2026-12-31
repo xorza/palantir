@@ -8,7 +8,7 @@ use palantir::{
     Slider, Stroke, Text, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::app::{Action, Ui};
 use crate::graph::{BOARD, Graph, Input, Kind, Knob, Node, NodeId, Step};
 use crate::look::{self, DIM, GLASS, GLASS_EDGE, GOLD, INK, NIGHT};
 use crate::night::Gathered;
@@ -601,14 +601,12 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key, PointerButton, WidgetId};
 
-    use crate::action::Action;
-    use crate::first_light::FirstLight;
+    use crate::app::{Action, FirstLight, View};
     use crate::graph::{Graph, Input, Kind, Node, NodeId};
     use crate::night::NightAction;
     use crate::pictures::{Picture, Subject};
     use crate::plan::Filter;
     use crate::process::{input_id, node_id, output_id, plus_id};
-    use crate::view::View;
 
     fn opened() -> (Harness<Action>, FirstLight) {
         let mut h = Harness::builder(UVec2::new(1440, 900))

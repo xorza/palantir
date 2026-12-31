@@ -8,7 +8,7 @@ use palantir::{
     Stroke, Text, VAlign, WidgetId, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::app::{Action, Ui};
 use crate::chart;
 use crate::look::{self, DIM, GOLD, INK};
 use crate::night::{self, Clock, HOURS, Night, NightAction};
@@ -166,9 +166,8 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, Key, PointerButton};
 
-    use crate::first_light::FirstLight;
+    use crate::app::{FirstLight, View};
     use crate::timeline::{play_id, seek_id};
-    use crate::view::View;
 
     /// A press on the strip goes to its hour and stops the night: a quarter along it is 2 h, and a drag
     /// from there to the middle 4 h. An arrow key then goes a hundredth of the night on.

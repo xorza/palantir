@@ -38,6 +38,9 @@ its pictures.
 
 ## The code
 
+- **It is the first palantir code a newcomer reads**, so it is one flat folder with a file for each
+  thing on the screen, read from `app` down. Refused: docks, dialogs and a theme part, which
+  `palantir-showcase` shows each alone.
 - **`FirstLight` alone knows every part.** It hands a view what the view shows, never itself, so a
   view can change inside with no edit in another.
 - **What is worked out flows one way**: the settings and the clock make the night, the night's

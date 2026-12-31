@@ -4,9 +4,8 @@ use palantir::{
     Axis, Button, Configure, HAlign, Panel, RadioGroup, RadioLook, SizeSpec, Sizing, Text, VAlign,
 };
 
-use crate::action::{Action, Ui};
+use crate::app::{Action, Ui, View};
 use crate::look;
-use crate::view::View;
 
 pub(crate) fn show(ui: &mut Ui, shown: View, sheet_open: bool) {
     Panel::hstack()

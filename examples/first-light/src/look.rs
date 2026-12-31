@@ -6,7 +6,7 @@ use palantir::{
     Text, TextStyle, Theme, ThemeSet, VAlign,
 };
 
-use crate::action::Ui;
+use crate::app::Ui;
 use crate::plan::Filter;
 
 /// What is read, and what is read second.

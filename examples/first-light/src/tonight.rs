@@ -7,7 +7,7 @@ use palantir::{
     Configure, Panel, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Text, WidgetId, fmt,
 };
 
-use crate::action::Ui;
+use crate::app::Ui;
 use crate::chart;
 use crate::look::{self, DIM, GOLD, INK};
 use crate::night::{self, HOURS};

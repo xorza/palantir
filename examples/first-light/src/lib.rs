@@ -1,20 +1,22 @@
 //! First Light: a night at a telescope, and the picture that comes of it. An app made with
 //! palantir's public API alone; the command line is the `shot` crate's.
 //!
-//! [`FirstLight`] holds each part and hands it on: `night` is the sky and the clock, `settings` the
-//! mount, and `tonight`, `process` and `develop` are the views of the bar. The colors are in `look`.
+//! Start at `app`, which holds every part and hands it on. Then the parts, in the order the picture
+//! goes through them: `night` is the sky and the clock, `process` wires the steps of `graph`,
+//! `develop` makes a print by a `recipe`, and `pictures` works them all out on a thread of its own.
+//! `timeline`, `tonight` and `settings` show the night and what it is planned by; the colors and the
+//! glass are in `look`.
 
 #![expect(
     unnameable_types,
     reason = "a test names `Action` for the app's type, and no one outside reads its cases"
 )]
 
-mod action;
+mod app;
 mod bar;
 mod chart;
 mod curve;
 mod develop;
-mod first_light;
 mod graph;
 mod look;
 mod night;
@@ -26,16 +28,13 @@ mod recipe;
 mod settings;
 mod timeline;
 mod tonight;
-mod view;
 
 use std::process::ExitCode;
 
 use palantir::{Size, WindowConfig, WinitHost};
 use shot::Program;
 
-pub use crate::action::Action;
-pub use crate::first_light::FirstLight;
-pub use crate::view::View;
+pub use crate::app::{Action, FirstLight, View};
 
 pub fn run() -> ExitCode {
     let window = WindowConfig::new("First Light")
@@ -46,7 +45,7 @@ pub fn run() -> ExitCode {
         pages: View::ALL.map(View::label).to_vec(),
         open: |view, assets| FirstLight::open(View::ALL[view], assets),
         is_busy: FirstLight::is_busy,
-        host: WinitHost::builder(first_light::WINDOW).window(window),
+        host: WinitHost::builder(app::WINDOW).window(window),
     }
     .run()
 }

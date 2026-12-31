@@ -10,7 +10,7 @@ use palantir::{
     SizeSpec, Sizing, Slider, SliderTheme, Text, WidgetId, fmt,
 };
 
-use crate::action::{Action, Ui};
+use crate::app::{Action, Ui};
 use crate::chart;
 use crate::curve::{self, Plane};
 use crate::look::{self, GOLD, INK};
@@ -306,13 +306,12 @@ mod tests {
     use palantir::internals::headless_test_gpu;
     use palantir::{AgentWindow, Harness, HarnessDepth, Key, PointerButton, SrgbaU8};
 
+    use crate::app::{FirstLight, View};
     use crate::curve;
     use crate::develop::split_id;
-    use crate::first_light::FirstLight;
     use crate::night::NightAction;
     use crate::pictures::Subject;
     use crate::recipe::Recipe;
-    use crate::view::View;
 
     fn recipe(app: &FirstLight) -> Recipe {
         app.develop().recipe
