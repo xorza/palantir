@@ -1,18 +1,19 @@
 //! The shared scaffold behind the color picker's value areas: the field and the strips.
 
 use crate::layouts::stack::Stack;
-use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::axis_keys::AxisKeys;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::texel_grid;
 use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, TexelSurface, Widget};
 use palantir_core::{
-    ColorPickerTheme, Configure, Fit, Image, ImagePaint, Layers, Recording, Response, Sense, Shape,
-    Size, SizeSpec, Sizing, Spacing, WidgetId,
+    Configure, Fit, Image, ImagePaint, Layers, Recording, Response, Sense, Shape, Size, SizeSpec,
+    Sizing, Spacing, WidgetId,
 };
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
@@ -119,7 +120,7 @@ impl ValueArea<'_> {
             style,
         } = self;
         // An `Rc` bump, so the theme outlives the `&mut Recorder` the record takes.
-        let ui_theme = Rc::clone(ui.theme());
+        let ui_theme = ui.theme_part::<WidgetsTheme>();
         let theme = style.unwrap_or(&ui_theme.color_picker);
         let themed = V::themed(theme);
         // The value space spans the whole box, so a padding insets no handle.

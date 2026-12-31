@@ -164,7 +164,7 @@ impl TextStyle {
 }
 
 /// [`TextStyle`] as it arrives off the wire, read by serde's remote derive before the metrics
-/// check, as [`Theme`](crate::Theme) reads its own. A theme file is untrusted: a non-finite or
+/// check. A theme file is untrusted: a non-finite or
 /// non-positive size would reach the shaper as a face it cannot resolve.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -7,8 +7,8 @@ use std::mem;
 
 use palantir_core::internals::{OwnedPaint, widget_id};
 use palantir_core::parts::{
-    Cascade, CascadeEngine, CascadeSource, Damage, FrameLayout, LayoutEngine, PlaneBackdrop,
-    PlaneLayout, RecordedFrame, ShapedText,
+    Cascade, CascadeEngine, CascadeSource, Damage, FrameLayout, LayoutEngine, NodeId,
+    PlaneBackdrop, PlaneLayout, RecordedFrame, ShapedText,
 };
 use palantir_core::{App, ContentHash, FrameReport, Rect};
 use palantir_host::Harness;
@@ -244,7 +244,7 @@ pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str
             warm.nowhere, cold.nowhere,
             "{label}: {plane:?}: what was put nowhere"
         );
-        for (node, id) in tree.records.widget_id().iter().enumerate() {
+        for (node, id) in tree.cur.nodes.widget_id().iter().enumerate() {
             let at = || format!("{label}: {plane:?} node {node} ({id:?})");
             assert_eq!(warm.rect[node], cold.rect[node], "rect of {}", at());
             assert_eq!(
@@ -260,7 +260,8 @@ pub(crate) fn assert_layout_matches_cold<A: 'static>(h: &Harness<A>, label: &str
                 at(),
             );
             let runs = |layout: &PlaneLayout| {
-                layout.text_shapes[layout.text_spans[node].range()]
+                layout
+                    .node_texts(tree, NodeId(node as u32))
                     .iter()
                     .map(|shaped: &ShapedText| (shaped.extent, shaped.key))
                     .collect::<Vec<_>>()

@@ -100,7 +100,7 @@ fn per_node_columns_track_tree_size() {
                 });
         });
         let plane = Plane::MAIN;
-        let nodes = h.ui().tree(plane).records.len();
+        let nodes = h.ui().tree(plane).cur.nodes.len();
         let cascade = &h.ui().cascade().planes[plane];
         assert_eq!(cascade.cascade_inputs.len(), nodes);
         assert_eq!(cascade.subtree_paint_rects.len(), nodes);

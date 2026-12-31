@@ -1,7 +1,10 @@
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::Button;
 use crate::widgets::canvas::Canvas;
+use crate::widgets::combo_box::combo_box_theme::ComboBoxTheme;
 use crate::widgets::combo_box::{ComboBox, option_id};
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
@@ -9,8 +12,8 @@ use crate::widgets::panel::Panel;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{FrameProcessing, LoweredBrush, RgbaF16};
 use palantir_core::{
-    ClipMode, ColorScheme, ComboBoxTheme, Configure, Layer, RgbaF32, Size, SizeSpec, Spacing,
-    Theme, TranslateScale, WheelDelta, WidgetId,
+    ClipMode, ColorScheme, Configure, Layer, RgbaF32, Size, SizeSpec, Spacing, TranslateScale,
+    WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -194,7 +197,7 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
         let selected = "A";
         let mut h = Harness::mono(SURFACE);
         // No floor of the theme's own, which is over 150.
-        h.ui_mut().theme_mut().menu.min_width = 0.0;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.min_width = 0.0;
         let mut build = |ui: &mut Ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("clip"))
@@ -220,9 +223,8 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
     }
 }
 
-/// The trigger's shape comes from `Theme::combo_box`: the chevron from `arrow_size`, the gutter
-/// from `gap`. Hug-sized so `Justify::SpaceBetween` leaves no
-/// slack hiding `gap`.
+/// The trigger's shape comes from `WidgetsTheme::combo_box`: the chevron from `arrow_size`, the
+/// gutter from `gap`. Hug-sized so `Justify::SpaceBetween` leaves no slack hiding `gap`.
 #[test]
 fn trigger_geometry_follows_the_combo_box_theme() {
     #[derive(Debug, PartialEq)]
@@ -236,8 +238,11 @@ fn trigger_geometry_follows_the_combo_box_theme() {
 
     let measure = |arrow: Size, gap: f32, instance: Option<&ComboBoxTheme>| {
         let mut h = Harness::mono(SURFACE);
-        h.ui_mut().theme_mut().combo_box.arrow_size = arrow;
-        h.ui_mut().theme_mut().combo_box.gap = gap;
+        h.ui_mut()
+            .theme_part_mut::<WidgetsTheme>()
+            .combo_box
+            .arrow_size = arrow;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().combo_box.gap = gap;
         let selected = options[0];
         h.frame(|ui| {
             Panel::hstack()
@@ -272,23 +277,24 @@ fn trigger_geometry_follows_the_combo_box_theme() {
     let instance = ComboBoxTheme {
         arrow_size: Size::new(20.0, 14.0),
         gap: 30.0,
-        ..Theme::stock(ColorScheme::Dark).combo_box
+        ..Theme::stock(ColorScheme::Dark).widgets.combo_box
     };
     let c = measure(Size::new(10.0, 6.0), 12.0, Some(&instance));
     assert_eq!(c, b, "`style` overrides the slot's arrow_size and gap");
 }
 
-/// The trigger paints in `button_style`'s button theme, else `Theme::button`, read off its chrome
-/// on the first-record frame (rest state).
+/// The trigger paints in `button_style`'s button theme, else `WidgetsTheme::button`, read off its
+/// chrome on the first-record frame (rest state).
 #[test]
 fn trigger_chrome_follows_button_style() {
     let options = ["One"];
     let id = WidgetId::from_hash("styled-combo");
     let custom = RgbaF32::srgb(0.9, 0.2, 0.1);
-    let mut restyled = Theme::stock(ColorScheme::Dark).button;
+    let mut restyled = Theme::stock(ColorScheme::Dark).widgets.button;
     restyled.unselected.normal.chrome.paint.fill = custom.into();
     assert_ne!(
         Theme::stock(ColorScheme::Dark)
+            .widgets
             .button
             .unselected
             .normal
@@ -301,8 +307,8 @@ fn trigger_chrome_follows_button_style() {
     for style in [None, Some(&restyled)] {
         let mut h = Harness::mono(SURFACE);
         let themed = h
-            .ui()
-            .theme()
+            .ui_mut()
+            .theme_part::<WidgetsTheme>()
             .button
             .unselected
             .normal
@@ -347,17 +353,15 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
     let list_height = |padding: f32, gap: f32, row: f32, styled: bool| {
         let options = ["One", "Two"];
         let id = WidgetId::from_hash("combo");
-        let mut menu = Theme::stock(ColorScheme::Dark).menu;
+        let mut menu = Theme::stock(ColorScheme::Dark).widgets.menu;
         menu.padding = Spacing::all(padding);
         menu.gap = gap;
         menu.item.defaults.padding = menu.item.defaults.padding + Spacing::all(row);
 
         let mut h = Harness::mono(SURFACE);
         if !styled {
-            let theme = Theme {
-                menu: menu.clone(),
-                ..Theme::stock(ColorScheme::Dark)
-            };
+            let mut theme = Theme::stock(ColorScheme::Dark);
+            theme.widgets.menu = menu.clone();
             h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
         }
         let selected = options[0];

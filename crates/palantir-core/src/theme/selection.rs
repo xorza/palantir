@@ -2,9 +2,8 @@
 
 use crate::theme::look::stateful_look::StatefulLook;
 
-/// Whether a widget shows its selected state: a strip's current tab chip
-/// ([`TabsTheme::selected`](crate::TabsTheme::selected)), or a button that shows an on state
-/// ([`ButtonTheme::selected`](crate::ButtonTheme::selected)).
+/// Whether a widget shows its selected state, as a strip's current tab chip or a button that is
+/// on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Selection {
     /// The resting pack.
@@ -17,7 +16,7 @@ pub enum Selection {
 impl Selection {
     /// The pack of `unselected` and `selected` this selection picks, for a theme slot that holds
     /// the two.
-    pub(crate) const fn pack<'a>(
+    pub const fn pack<'a>(
         self,
         unselected: &'a StatefulLook,
         selected: &'a StatefulLook,

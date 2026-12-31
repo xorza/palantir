@@ -1,13 +1,13 @@
 //! The rule a context menu draws between groups of rows.
 
-use std::rc::Rc;
-
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::separator::Separator;
+use crate::widgets::separator::separator_theme::SeparatorTheme;
 use palantir_core::widget::{Recorder, Widget};
-use palantir_core::{Configure, Response, SeparatorTheme};
+use palantir_core::{Configure, Response};
 
-/// The rule between menu groups: a [`crate::Separator`] wearing [`palantir_core::Theme::menu`]'s
-/// `separator` slot.
+/// The rule between menu groups: a [`crate::Separator`] wearing
+/// [`crate::WidgetsTheme::menu`]'s `separator` slot.
 ///
 /// ```
 /// # use palantir_core::Ui;
@@ -24,7 +24,7 @@ pub struct MenuSeparator<'a> {
 }
 
 impl<'a> MenuSeparator<'a> {
-    /// A rule in the look of [`Theme::menu`](palantir_core::Theme::menu)'s `separator`, unless
+    /// A rule in the look of [`WidgetsTheme::menu`]'s `separator`, unless
     /// [`Self::style`] names another.
     #[track_caller]
     pub fn new() -> Self {
@@ -34,7 +34,7 @@ impl<'a> MenuSeparator<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu)'s `separator`.
+    /// Per-instance override of [`WidgetsTheme::menu`]'s `separator`.
     pub fn style(mut self, s: impl Into<Option<&'a SeparatorTheme>>) -> Self {
         self.style = s.into();
         self
@@ -45,7 +45,7 @@ impl<'a> MenuSeparator<'a> {
     pub fn show(self, ui: &mut Recorder) -> Response {
         // A handle, not a borrow: `Separator::style` holds the reference across `show`'s `&mut
         // Ui`, and this may point into the `Ui`'s theme.
-        let ui_theme = Rc::clone(ui.theme());
+        let ui_theme = ui.theme_part::<WidgetsTheme>();
         let style = self.style.unwrap_or(&ui_theme.menu.separator);
         self.separator.style(style).show(ui)
     }

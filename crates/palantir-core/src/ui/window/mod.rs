@@ -10,7 +10,6 @@ pub(crate) mod window_parts;
 pub(super) mod window_theme;
 
 use std::any::TypeId;
-use std::rc::Rc;
 use std::time::Duration;
 
 use crate::animation::pass_stamp::PassStamp;
@@ -25,7 +24,7 @@ use crate::primitives::reduction::Reductions;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperParts;
-use crate::theme::Theme;
+use crate::theme::base_theme::BaseTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::ui::window::window_parts::WindowParts;
 use crate::window::cursor_icon::CursorIcon;
@@ -73,21 +72,13 @@ impl Window {
         self.parts.waker.clone()
     }
 
-    /// The theme this frame shows: the one of the scheme it shows ([`Self::color_scheme`]), or a
-    /// blend on its way there under [`Theme::transition`]. `.clone()` is a refcount bump, so a
-    /// style can outlive the `show(ui)` reborrow; a handle kept past the frame makes the next blend
-    /// copy the theme:
-    ///
-    /// ```
-    /// # use palantir_core::{ButtonTheme, Ui};
-    /// # fn file_button<A>(ui: &mut Ui<A>, show: impl Fn(&mut Ui<A>, &ButtonTheme)) {
-    /// let theme = ui.theme().clone();
-    /// show(ui, &theme.button);
-    /// # }
-    /// ```
+    /// The base of the theme this frame shows: the one of the scheme it shows
+    /// ([`Self::color_scheme`]), or a blend on its way there under [`BaseTheme::transition`]. Its
+    /// other looks are parts, each read by
+    /// [`Recorder::theme_part`](crate::widget::Recorder::theme_part).
     #[inline]
-    pub const fn theme(&self) -> &Rc<Theme> {
-        self.parts.look.theme.shown()
+    pub fn theme(&self) -> &BaseTheme {
+        self.parts.look.theme.shown().base()
     }
 
     /// The scheme this frame shows: [`UiPreferences::scheme`](crate::UiPreferences::scheme) resolved against
@@ -377,15 +368,20 @@ pub(super) fn singleton_id<S: 'static>() -> WidgetId {
 pub(crate) mod internals {
     use crate::cascade::Cascade;
     use crate::input::Input;
-    use crate::theme::Theme;
     use crate::theme::color_scheme::ColorScheme;
+    use crate::theme::theme_set::ThemeSet;
     use crate::ui::window::Window;
-    use std::rc::Rc;
 
     impl Window {
-        /// This window's theme for `scheme`, shown or not.
-        pub const fn scheme_theme(&self, scheme: ColorScheme) -> &Rc<Theme> {
+        /// What this window shows of its theme for `scheme`, shown now or not: the parts its
+        /// widgets have read.
+        pub const fn scheme_theme(&self, scheme: ColorScheme) -> &ThemeSet {
             self.parts.look.theme.get(scheme)
+        }
+
+        /// The whole theme this frame shows.
+        pub fn shown_theme(&self) -> &ThemeSet {
+            self.parts.look.theme.shown()
         }
 
         pub const fn cascade(&self) -> &Cascade {

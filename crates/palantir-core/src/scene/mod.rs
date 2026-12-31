@@ -9,5 +9,6 @@ pub(crate) mod layer;
 pub(crate) mod node;
 pub(crate) mod per_plane;
 pub(crate) mod plane;
+pub(crate) mod record_stack;
 pub(crate) mod seen_ids;
 pub(crate) mod tree;

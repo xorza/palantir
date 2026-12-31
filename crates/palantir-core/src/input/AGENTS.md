@@ -30,9 +30,12 @@ command key its only substitution.
   turns, as that zooms. Refused: a wheel alone, as AppKit and Flutter do, as Windows and X11 hand a
   touchpad's scroll over as a wheel's. Cost: it overrides what a Mac does with a touchpad, and there
   Cmd+Shift with a wheel does not zoom.
-- **A field takes the chords it binds and no others**, six of them, so an app's Ctrl+Shift+A
-  reaches it past a focused field. Refused: every chord on an edit letter, which the field swallows
-  and does nothing with.
+- **A widget names the chords it takes, and takes no others**, so an app's Ctrl+Shift+A reaches it
+  past a focused field. A field lists its own in its `KeyScope`, as Flutter's
+  [`Shortcuts`](https://api.flutter.dev/flutter/widgets/Shortcuts-class.html) "owns the map of
+  shortcuts", so an app's editor binds Ctrl+D the same way. Refused: every chord on an edit letter,
+  which the field swallows and does nothing with; a class of edit chords in core, which is one
+  widget's key map.
 - **Home and End move an arrow group's focus to its first and last stop**, as the APG's listbox
   does: "Moves visual focus to the first option"
   ([select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)).
@@ -97,3 +100,13 @@ command key its only substitution.
 - **Tab enters the overlay that takes the keys**, from what lies under it or from no focus, and
   Escape gives the focus back. Refused: Tab walking on under it, out of sight; Tab as the one way
   in, which leaves a popup a key opened with no focus.
+- **What an overlay claims decides the focus, not its layer.** One that takes the keys holds Tab, and
+  one whose own root is the barrier takes the focus too, as it becomes the topmost: two dialogs
+  opened in one frame need that, as the lower one gets the focus once the upper closes. From a popup
+  that claims nothing Tab goes to what is behind it, as a popover is
+  ["always non-modal"](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API). The APG lets a
+  non-modal dialog hold its Tab sequence
+  ([pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)), but then a key must lead out,
+  and Escape is not such an overlay's: a focus that keys cannot move breaks
+  [WCAG 2.1.2](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html). Refused: the name
+  of the layer, which is an overlay's place in the paint order.

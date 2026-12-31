@@ -1,10 +1,11 @@
 //! [`PlacedChildren`]: what a layout that places the children of a widget reads and answers.
 
-use crate::panels::child_settings::{ChildAt, ChildSettings, SettingsTables};
+use crate::panels::settings_tables::{ChildAt, SettingsTables};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::layout_child::LayoutChild;
 use crate::primitives::layout::measured::Measured;
+use crate::primitives::layout::node_settings::NodeSettings;
 use crate::primitives::layout::placed_child::PlacedChild;
 use bytemuck::{CheckedBitPattern, NoUninit};
 use glam::BVec2;
@@ -85,10 +86,8 @@ impl PlacedChildren<'_> {
     #[inline]
     #[track_caller]
     pub fn fit(&self, idx: usize, slot: Rect, child_align: Align) -> Rect {
-        let ChildSettings { core, bounds } = self.settings(idx);
         PlacedChild {
-            layout: core,
-            bounds,
+            settings: self.settings(idx),
             measured: self.measured(idx),
             rigid: self.rigid,
         }
@@ -112,7 +111,7 @@ impl PlacedChildren<'_> {
 
     #[inline]
     #[track_caller]
-    fn settings(&self, idx: usize) -> ChildSettings<'_> {
+    fn settings(&self, idx: usize) -> NodeSettings<'_> {
         self.tables.settings(self.child_rows[idx].child_at)
     }
 }

@@ -113,12 +113,8 @@ fn small_damage_with_surface_change_forces_full_repaint() {
         .prev_mut()
         .get_mut(&target_widget_id)
         .expect("small in prev");
-    snap.cascade_input = CascadeInputHash::finish(
-        &Hasher::new(),
-        Rect::ZERO,
-        None,
-        snap.cascade_input.invisible(),
-    );
+    snap.cascade_input =
+        CascadeInputHash::finish(&Hasher::new(), Rect::ZERO, snap.cascade_input.invisible());
 
     rig.h.resize(UVec2::new(1999, 2000));
     let resize_plan = rig.frame_without_baseline(&mut scene);

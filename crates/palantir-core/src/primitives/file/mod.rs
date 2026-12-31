@@ -5,6 +5,8 @@
 //! is also held to `domain::MAX_FILE_LENGTH`, which the packed stores and their sums need; a gap
 //! is a length here.
 
+pub mod seconds;
+
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
@@ -80,14 +82,14 @@ fn check_lanes<E: de::Error>(lanes: [f32; 4], rule: Rule<f32>) -> Result<(), E> 
     Ok(())
 }
 
-/// A [length](domain::length) of at most `domain::MAX_FILE_LENGTH`, which also serves a
-/// [length lane](domain::is_length_lane).
-pub(crate) fn length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+/// A length: finite, not negative, and at most 8192.
+pub fn length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[FILE_LENGTH])
 }
 
-/// A font size: one the shaper accepts, above the UI epsilon, and a length a file may hold.
-pub(crate) fn font_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+/// A font size: finite, above [`EPS`](crate::widget::domain::EPS) and at most 8192, so the shaper
+/// takes it.
+pub fn font_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[FONT_LENGTH, FILE_LENGTH])
 }
 
@@ -98,8 +100,8 @@ pub(crate) fn optional_font_size<'de, D: Deserializer<'de>>(
     read_optional(deserializer, &[FONT_LENGTH, FILE_LENGTH])
 }
 
-/// A [positive](domain::positive) rate or divisor.
-pub(crate) fn positive<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+/// A rate or a divisor: finite and above 0.
+pub fn positive<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[POSITIVE])
 }
 
@@ -111,8 +113,8 @@ pub(crate) fn optional_lane_factor<'de, D: Deserializer<'de>>(
     read_optional(deserializer, &[FACTOR, LANE])
 }
 
-/// A [fraction](domain::fraction). A file's value outside `0..=1` is refused, not clamped.
-pub(crate) fn fraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+/// A value in `0..=1`. One outside is refused, not clamped.
+pub fn fraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(
         deserializer,
         &[Rule {
@@ -122,13 +124,13 @@ pub(crate) fn fraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32
     )
 }
 
-/// A signed [offset](domain::offset) within ±`domain::MAX_FILE_LENGTH`.
-pub(crate) fn offset<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+/// A signed offset: finite and within ±8192.
+pub fn offset<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(deserializer, &[FILE_OFFSET])
 }
 
-/// An [angle](domain::angle).
-pub(crate) fn angle<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+/// An angle: any finite value.
+pub fn angle<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
     read(
         deserializer,
         &[Rule {
@@ -138,9 +140,9 @@ pub(crate) fn angle<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D
     )
 }
 
-/// A 2-D extent: both axes are [file lengths](domain::is_file_length), so a file names both, an
-/// axis left out reading as unbounded.
-pub(crate) fn size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
+/// A 2-D extent, each axis a [`length`], so a file names both: an axis left out reads as
+/// unbounded.
+pub fn size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error> {
     let size = Size::deserialize(deserializer)?;
     check::<f32, D::Error>(size.w, &[FILE_LENGTH])?;
     check::<f32, D::Error>(size.h, &[FILE_LENGTH])?;
@@ -156,7 +158,7 @@ pub(crate) fn window_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<
     Ok(size)
 }
 
-/// An ellipse's two radii: both axes are [file lengths](vec2::is_file_length).
+/// An ellipse's two radii, each a [`length`].
 pub(crate) fn length2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2, D::Error> {
     read(
         deserializer,
@@ -167,8 +169,8 @@ pub(crate) fn length2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2
     )
 }
 
-/// A 2-D offset: both axes are [file offsets](vec2::is_file_offset).
-pub(crate) fn offset2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2, D::Error> {
+/// A 2-D offset, each axis an [`offset`].
+pub fn offset2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2, D::Error> {
     read(
         deserializer,
         &[Rule {
@@ -178,32 +180,30 @@ pub(crate) fn offset2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2
     )
 }
 
-/// A padding: every edge a [file length](domain::is_file_length).
-pub(crate) fn padding<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error> {
+/// A padding, each edge a [`length`].
+pub fn padding<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error> {
     let padding = Spacing::deserialize(deserializer)?;
     check_lanes(padding.to_array(), FILE_LENGTH)?;
     Ok(padding)
 }
 
-/// A margin: every edge a [file offset](domain::is_file_offset).
-pub(crate) fn margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error> {
+/// A margin, each edge an [`offset`].
+pub fn margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error> {
     let margin = Spacing::deserialize(deserializer)?;
     check_lanes(margin.to_array(), FILE_OFFSET)?;
     Ok(margin)
 }
 
-/// Corner radii: every one a [file length](domain::is_file_length).
-pub(crate) fn corners<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Corners, D::Error> {
+/// Corner radii, each a [`length`].
+pub fn corners<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Corners, D::Error> {
     let corners = Corners::deserialize(deserializer)?;
     check_lanes(corners.to_array(), FILE_LENGTH)?;
     Ok(corners)
 }
 
-/// Three points (a polyline like a checkmark), each a [file offset](vec2::is_file_offset). Three
-/// because serde implements arrays per length.
-pub(crate) fn offset_points3<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<[Vec2; 3], D::Error> {
+/// Three points, as of a check mark, each an [`offset2`]. Three because serde implements arrays per
+/// length.
+pub fn offset_points3<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Vec2; 3], D::Error> {
     let points = <[Vec2; 3]>::deserialize(deserializer)?;
     let rule = Rule {
         valid: vec2::is_file_offset,

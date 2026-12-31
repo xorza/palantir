@@ -35,10 +35,10 @@ pub struct PressEffect {
     /// reads on a dark ground; a light theme takes a dark one. An effect may read none of it.
     pub highlight: RgbaF32,
     /// How long a press takes to grow in.
-    #[serde(with = "crate::theme::duration_codec::seconds")]
+    #[serde(with = "crate::primitives::file::seconds")]
     pub enter: Duration,
     /// How long it takes to fade out after the release.
-    #[serde(with = "crate::theme::duration_codec::seconds")]
+    #[serde(with = "crate::primitives::file::seconds")]
     pub exit: Duration,
 }
 

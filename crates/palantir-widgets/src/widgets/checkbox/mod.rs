@@ -1,13 +1,15 @@
 //! The box-and-label boolean toggle and its pair of click responses.
 
-use std::rc::Rc;
+pub(crate) mod checkbox_theme;
 
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::checkbox::checkbox_theme::CheckboxTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::tick;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 use palantir_core::widget::{Recorder, Widget};
-use palantir_core::{CheckboxTheme, Configure, Response, TextInput};
+use palantir_core::{Configure, Response, TextInput};
 
 /// Boolean toggle of a bool the app keeps. A click on the row or Space flips it, which
 /// [`on_change`](palantir_core::Response::on_change) hands over:
@@ -24,7 +26,7 @@ use palantir_core::{CheckboxTheme, Configure, Response, TextInput};
 ///
 /// An HStack of [box, label], one `Sense::CLICK` target; the parts are `id.with("box")` and
 /// `id.with("label")`, stable across sibling insertions. Visuals come from `theme.checkbox`
-/// ([`palantir_core::CheckboxTheme`]).
+/// ([`crate::CheckboxTheme`]).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Checkbox<'a> {
@@ -50,7 +52,7 @@ impl<'a> Checkbox<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::checkbox`](palantir_core::Theme::checkbox).
+    /// Per-instance override of [`WidgetsTheme::checkbox`].
     pub fn style(mut self, s: impl Into<Option<&'a CheckboxTheme>>) -> Self {
         self.style = s.into();
         self
@@ -60,7 +62,7 @@ impl<'a> Checkbox<'a> {
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>> {
         // An `Rc` bump, so the slot outlives the `&mut Recorder`.
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.checkbox);
         let face = ToggleFace::square(&slot.toggle);
         let on = self.on;

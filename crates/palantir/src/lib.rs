@@ -33,7 +33,8 @@
 //!   [`Canvas`]; an arrangement of your own is a [`widget::Layout`].
 //! - [`Configure`] carries the settings every node shares (identity, size, padding, margin,
 //!   alignment, visibility). It is a trait, so it must be in scope.
-//! - [`Theme`] is the one serializable style tree.
+//! - [`Theme`] is the serializable style tree: the window's [`BaseTheme`] and every widget's look,
+//!   [`WidgetsTheme`].
 //! - [`GpuView`] hands a widget-sized `wgpu` render target to your [`GpuPaint`].
 //! - [`widget`] is the other half of the surface: what a widget of your own is
 //!   built from.
@@ -58,8 +59,9 @@
 //!
 //! - **[`Theme`]** is the whole style tree, one per [`ColorScheme`]
 //!   ([`Assets::load_theme`] makes one for [`WindowSettings`]; [`UiPreferences::scheme`]
-//!   picks which shows; [`Theme::transition`] blends a change), with per-widget bundles
-//!   ([`Theme::button`], [`Theme::slider`]).
+//!   picks which shows; [`BaseTheme::transition`] blends a change), with per-widget bundles
+//!   ([`WidgetsTheme::button`], [`WidgetsTheme::slider`]). Your own widgets' looks join it as a
+//!   [`widget::ThemePart`] of a [`ThemeSet`].
 //! - **`style(&…Theme)`** overrides the bundle for one call site; it takes an
 //!   `Option`, so `.style(overrides.as_ref())` works.
 //! - **A per-axis setter** ([`Text::color`], [`Separator::color`],
@@ -95,39 +97,35 @@ pub use palantir_core::golden;
 pub use palantir_core::{
     AddedShape, Align, Anchor, AnchorAlign, Animated, AnimatedLook, AnimationKey, AnimationRequest,
     AnimationSlot, AnimationSpec, App, ArcShape, Assets, Axis, BackdropEffect, BackdropFallback,
-    BackdropReach, BatchKind, Border, Brush, ButtonTheme, Caret, CheckboxTheme, Chrome,
-    CircleShape, Click, ClickOutside, ClipMode, CloseShown, ColorCoords, ColorEffect, ColorModel,
-    ColorPickerTheme, ColorRamp, ColorScheme, ComboBoxTheme, Commands, Configure, ConicGeometry,
-    ContentHash, ContentType, Corners, CubicBezier, CursorIcon, CurveShape, Dash,
-    DebugOverlayConfig, Display, DockTheme, Drag, DragPhase, DragValueTheme, Easing, EditEnd,
-    EffectError, EffectKind, EffectName, EffectPaint, EffectParam, EffectParams, EffectSource,
-    Engagement, EntryMismatch, ErrorChain, ExpanderTheme, Fit, FloatMaterial, FocusPolicy,
-    FocusRingTheme, FontFamily, FontLoadError, FontScope, FontSlant, FontWeight, Frame, FramePaint,
-    FrameReport, FrostedParams, GlassParams, GlyphFont, GlyphLine, GlyphRasterKey, GpuFrameCtx,
-    GpuInitCtx, GpuPaint, GpuPassStats, Gradient, GradientGeometry, GradientStops, HAlign,
-    IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
-    ImageDownsample, ImageFilter, ImageHandle, ImagePaint, ImageSizeError, ImePreedit,
-    InnerResponse, InputDelta, InputEvent, InspectedWidget, InternedStr, Interpolation, Key,
-    KeyClass, KeyFilter, KeyPress, KeyText, Layer, LayerScope, Layers, Lens, LineCap, LineJoin,
-    LinearGeometry, LoadedTheme, LoopPolicy, Material, MaterialEffect, MaterialPaint, MenuBarTheme,
-    MenuItemTheme, MenuTheme, Mesh, MeshShape, Metrics, ModalTheme, Modifiers, MotionRole, Number,
-    OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation, PaintCurve, PaintError, PaintRepeat,
-    PaintedBy, Palette, ParamMismatch, ParamType, ParamValue, ParseColorError, ParseShortcutError,
-    PipelineStats, PlacedGlyph, Platform, PointerButton, PointerEvent, PointerKind, PointerWake,
-    PolylineShape, PopupTheme, Preference, PressEffect, PressParams, PressState, ProgressBarTheme,
-    QuadraticBezier, RadialGeometry, RadioTheme, RadiusSteps, RasterImage, Recording, Rect,
+    BackdropReach, BaseTheme, BatchKind, Border, Brush, Caret, Chrome, CircleShape, Click,
+    ClickOutside, ClipMode, ColorCoords, ColorEffect, ColorModel, ColorRamp, ColorScheme, Commands,
+    Configure, ConicGeometry, ContentHash, ContentType, Corners, CubicBezier, CursorIcon,
+    CurveShape, Dash, DebugOverlayConfig, Display, Drag, DragPhase, Easing, EditEnd, EffectError,
+    EffectKind, EffectName, EffectPaint, EffectParam, EffectParams, EffectSource, Engagement,
+    EntryMismatch, ErrorChain, Fit, FloatMaterial, FocusPolicy, FocusRingTheme, FontFamily,
+    FontLoadError, FontScope, FontSlant, FontWeight, Frame, FramePaint, FrameReport, FrostedParams,
+    GlassParams, GlyphFont, GlyphLine, GlyphRasterKey, GpuFrameCtx, GpuInitCtx, GpuPaint,
+    GpuPassStats, Gradient, GradientGeometry, GradientStops, HAlign, IconHandle, IconPaint,
+    IconSet, IconTable, IconTableError, Image, ImageDataError, ImageDownsample, ImageFilter,
+    ImageHandle, ImagePaint, ImageSizeError, ImePreedit, InkError, InnerResponse, InputDelta,
+    InputEvent, InspectedWidget, InternedStr, Interpolation, Key, KeyClass, KeyFilter, KeyPress,
+    KeyScope, KeyText, Layer, LayerScope, Layers, Lens, LineCap, LineJoin, LinearGeometry,
+    LoadedTheme, LoopPolicy, Material, MaterialEffect, MaterialPaint, Mesh, MeshShape, Metrics,
+    Modifiers, MotionRole, Number, OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation,
+    PaintCurve, PaintError, PaintRepeat, PaintedBy, Palette, ParamMismatch, ParamType, ParamValue,
+    ParseColorError, ParseShortcutError, PipelineStats, PlacedGlyph, Platform, PointerButton,
+    PointerEvent, PointerKind, PointerWake, PolylineShape, Preference, PressEffect, PressParams,
+    PressState, QuadraticBezier, RadialGeometry, RadiusSteps, RasterImage, Recording, Rect,
     RectShape, ReducedEffect, Reduction, Reductions, Response, RgbaF32, Screenshot,
-    ScreenshotError, ScrollDelta, ScrollInput, ScrollbarTheme, SegmentedTheme, Sense,
-    SeparatorTheme, Shadow, ShadowGeometry, ShadowKind, Shape, Shortcut, ShortcutMods, ShownFrame,
-    Size, SizeSpec, Sizing, SliderColors, SliderTheme, SlotDefaults, SpaceSteps, Spacing, Span,
-    SpanRangeError, SpinnerTheme, SplitterTheme, Spread, SrgbaU8, StatefulLook, Stop, Stroke,
-    StrokeSteps, SvgParseError, SwitchTheme, SystemScale, TabEnd, TabsTheme, TextAffinity,
-    TextEditTheme, TextGlyphs, TextInput, TextPos, TextProbe, TextRun, TextShape, TextShaper,
-    TextSteps, TextStyle, TextStyleOverrides, TextWrap, Theme, ThemeEffectError, ToAction,
-    ToggleTheme, TooltipTheme, TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences,
-    UserScale, VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId, WidgetLook,
-    Window, WindowCommand, WindowConfig, WindowGeometry, WindowPlacement, WindowSettings,
-    WindowToken, ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
+    ScreenshotError, ScrollDelta, ScrollInput, Sense, Shadow, ShadowGeometry, ShadowKind, Shape,
+    Shortcut, ShortcutMods, ShownFrame, Size, SizeSpec, Sizing, SlotDefaults, SpaceSteps, Spacing,
+    Span, SpanRangeError, Spread, SrgbaU8, StatefulLook, Stop, Stroke, StrokeSteps, SvgParseError,
+    SystemScale, TabEnd, TextAffinity, TextGlyphs, TextInput, TextPos, TextProbe, TextRun,
+    TextShape, TextShaper, TextSteps, TextStyle, TextStyleOverrides, TextWrap, ThemeError,
+    ThemeSet, ToAction, TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences, UserScale,
+    VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId, WidgetLook, Window,
+    WindowCommand, WindowConfig, WindowGeometry, WindowPlacement, WindowSettings, WindowToken,
+    ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
 };
 pub use palantir_host::{
     AgentWindow, AppQuery, AppRead, Found, Harness, HarnessBuilder, HarnessDepth, HarnessSession,
@@ -155,6 +153,13 @@ pub use palantir_widgets::{
     Stack, SwatchRow, Switch, TabAddress, TabChip, TabGroup, TabGroupId, TabItem, TabKey, TabMove,
     TabOperation, TabOverflow, TabStrip, TabbedView, Text, TextEdit, TextEvent, Tooltip,
     TooltipResponse, Track, WrapStack, ZoomConfig, ZoomModifier, ZoomPivot,
+};
+pub use palantir_widgets::{
+    ButtonTheme, CheckboxTheme, CloseShown, ColorPickerTheme, ComboBoxTheme, DockTheme,
+    DragValueTheme, ExpanderTheme, MenuBarTheme, MenuItemTheme, MenuTheme, ModalTheme, PopupTheme,
+    ProgressBarTheme, RadioTheme, ScrollbarTheme, SegmentedTheme, SeparatorTheme, SliderColors,
+    SliderTheme, SpinnerTheme, SplitterTheme, SwitchTheme, TabsTheme, TextEditTheme, Theme,
+    ToggleTheme, TooltipTheme, WidgetsTheme,
 };
 
 /// Everything that does not ship. **Not a supported API.**

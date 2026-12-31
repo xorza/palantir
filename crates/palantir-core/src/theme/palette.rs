@@ -1,7 +1,7 @@
-//! The color roster every theme recipe draws from. [`Palette`] is the color input to
-//! [`crate::Theme::from_parts`]; [`Palette::DARK`] and [`Palette::LIGHT`] are the built-in looks.
+//! The color roster every theme recipe draws from. [`Palette::DARK`] and [`Palette::LIGHT`] are the
+//! built-in ones.
 
-use crate::primitives::color::{RgbaF32, TEXT_CONTRAST};
+use crate::primitives::color::RgbaF32;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::shadow::Shadow;
@@ -20,7 +20,7 @@ pub struct Palette {
     pub text_muted: RgbaF32,
     /// Disabled-state foreground.
     pub text_disabled: RgbaF32,
-    /// Window background (`Theme::window_bg`); also the active tab chip's fill.
+    /// Window background (`BaseTheme::window_bg`); also the active tab chip's fill.
     pub window_bg: RgbaF32,
     /// The band the window's controls sit on, a step off `window_bg`: a menu bar, a tab strip, the
     /// ghost a dragged tab leaves.
@@ -118,21 +118,6 @@ impl Palette {
     /// The loudest edge, for chrome that has to separate two lit surfaces.
     pub const fn border_strong(&self) -> RgbaF32 {
         self.text_muted.with_alpha8(89)
-    }
-
-    /// The accent washed over each of `grounds` under [`Self::text`]: at the most, in 255ths and
-    /// at most `most`, that keeps the text at WCAG 4.5:1 on every one, blended in linear light as
-    /// the composite blends. A light accent under light ink takes less, as more of it would lift
-    /// the wash toward the ink; it is clear where no share of it holds the text.
-    pub(crate) fn accent_wash(&self, grounds: &[RgbaF32], most: u8) -> RgbaF32 {
-        let reads = |a8: u8| {
-            let a = self.accent.with_alpha8(a8).a;
-            grounds
-                .iter()
-                .all(|ground| self.text.contrast_ratio(ground.mix(self.accent, a)) >= TEXT_CONTRAST)
-        };
-        let a8 = (0..=most).rev().find(|&a8| reads(a8)).unwrap_or(0);
-        self.accent.with_alpha8(a8)
     }
 
     /// The shadow a surface over the others casts: this palette's [`Self::shadow`] at the

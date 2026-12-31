@@ -7,9 +7,8 @@ use crate::theme::look::engagement::Engagement;
 
 /// The four-state look pack of state-styled widget themes. `active` is the widget's *engaged*
 /// state (pressed for Button / Toggle / MenuItem, focused for TextEdit), named to [`Self::pick`] as
-/// an [`Engagement`]. A theme with one look per state holds one, as [`crate::TextEditTheme`] does;
-/// one with a look per selection or check state holds one for each, as [`crate::ButtonTheme`] and
-/// [`crate::ToggleTheme`] do.
+/// an [`Engagement`]. A theme with one look per state holds one, as a text edit's; one with a look
+/// per selection or check state holds one for each, as a button's or a checkbox's.
 #[derive(
     Clone,
     Debug,
@@ -18,7 +17,7 @@ use crate::theme::look::engagement::Engagement;
     serde::Serialize,
     serde::Deserialize,
     palantir_derive::Lerp,
-    palantir_derive::ThemeWalk,
+    palantir_derive::ThemeSlots,
 )]
 #[serde(deny_unknown_fields)]
 pub struct StatefulLook {

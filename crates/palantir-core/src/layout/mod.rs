@@ -1,22 +1,21 @@
 //! Layout: the measure and arrange passes over a recorded forest, and the per-plane rect tables they
 //! produce. [`LayoutEngine`](engine::LayoutEngine) owns the scratch, text system and measure cache; the
 //! finalized [`FrameLayout`](frame_layout::FrameLayout) is threaded out to cascade, encoder, hit
-//! testing and scroll refresh. A container is laid out by one of the [`drivers`], reached by a
-//! match over its mode.
+//! testing and scroll refresh. [`PanelRun`](panel_run::PanelRun)
+//! runs the layout of a container over its children, core's own or an app's.
 //!
 //! # Decisions
 //!
 //! - **A subtree's rects follow from its node.** Every rect and shaped run in a node's subtree is a
-//!   function of the subtree's authoring (its `subtree_hash`), the node's own arranged rect, the
-//!   class of the offer it was measured at
-//!   ([`OfferClass`](crate::primitives::layout::offer::OfferClass)), and what its driver read from
-//!   outside the subtree ([`drivers::outside_input`]).
-//!   [`CascadeInputHash`](crate::cascade::cascade_input_hash::CascadeInputHash) folds in the rect
-//!   and the last, and the class stands beside it, so the incremental cascade and the damage walk
-//!   both skip a subtree whose hash, class and cascade input held, and read no rect inside it. The
+//!   function of the subtree's authoring (its `subtree_hash`), the node's own arranged rect, and
+//!   the node's [`InsideStamp`](inside_stamp::InsideStamp): the offers it measures alike under, and
+//!   what its layout read outside the subtree. Layout writes the stamp once, and
+//!   [`CascadeInputHash`](crate::cascade::cascade_input_hash::CascadeInputHash) folds in the rect,
+//!   so the incremental cascade and the damage walk both skip a subtree whose hash, stamp and
+//!   cascade input held, and read no rect inside it. The
 //!   oracle (`ui::tests::oracle`) checks the retained cascade against a full rebuild after every
 //!   frame. Refused: a skip only while every rect of the plane held, which a move anywhere in the
-//!   plane turned off; the raw offer in the place of its class, which walks every subtree on each
+//!   plane turned off; the raw offer in the stamp, which walks every subtree on each
 //!   step of a resize; a hash of each subtree's rects, a second pass over all nodes.
 //! - **A container offers each child the width it knows**, a wrap row its own and a grid's Fill
 //!   column its share of a finite offer, so text in them wraps or takes its ellipsis, as WPF's
@@ -42,9 +41,9 @@
 mod axis_slot;
 pub(crate) mod cache;
 pub(crate) mod counters;
-pub(crate) mod drivers;
 pub(crate) mod engine;
 pub(crate) mod frame_layout;
+pub(crate) mod inside_stamp;
 pub(crate) mod intrinsic;
 pub(crate) mod kept_pool;
 mod layout_scratch;
@@ -52,7 +51,7 @@ pub(crate) mod measure_cols;
 mod node_measure;
 mod node_runs;
 pub(crate) mod nowhere;
+pub(crate) mod panel_run;
 mod pass;
-mod plane_input;
 pub(crate) mod plane_layout;
-pub(crate) mod text;
+mod viewport;

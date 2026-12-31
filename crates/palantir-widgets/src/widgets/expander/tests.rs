@@ -6,9 +6,12 @@ use std::time;
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::arrow::{self, points};
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
+use crate::widgets::expander::expander_theme::ExpanderTheme;
 use crate::widgets::expander::{Expander, ExpanderState, SLOT_OPEN};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text::Text;
@@ -17,8 +20,8 @@ use palantir_core::internals::Ui;
 use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::ConfigureDefaults;
 use palantir_core::{
-    AnimationSpec, ColorScheme, Configure, Corners, ExpanderTheme, Key, Layer, Rect, Size, Sizing,
-    SlotDefaults, Theme, WidgetId,
+    AnimationSpec, ColorScheme, Configure, Corners, Key, Layer, Rect, Size, Sizing, SlotDefaults,
+    WidgetId,
 };
 use palantir_host::Harness;
 
@@ -122,7 +125,7 @@ fn a_closed_body_is_not_recorded_and_an_open_one_is() {
     });
     let body_rect = h.rect(body()).expect("an open section records its body");
     let header_rect = h.rect(header()).expect("the header");
-    let indent = h.ui().theme().expander.indent;
+    let indent = h.ui_mut().theme_part::<WidgetsTheme>().expander.indent;
     assert_eq!(indent, 19.0, "the 11 px arrow plus the 8 px gap");
     assert_eq!(
         body_rect,
@@ -281,7 +284,7 @@ fn open_close_and_is_open_drive_it_from_outside() {
 /// The first reveal snaps (no measured height to tween against); later ones animate.
 #[test]
 fn the_first_reveal_snaps_and_the_next_one_animates() {
-    let base = Theme::stock(ColorScheme::Dark).expander;
+    let base = Theme::stock(ColorScheme::Dark).widgets.expander;
     let theme = ExpanderTheme {
         defaults: SlotDefaults {
             transition: AnimationSpec::MEDIUM,
@@ -326,7 +329,7 @@ fn the_first_reveal_snaps_and_the_next_one_animates() {
 /// goes only on the frame the spring rests at 0.
 #[test]
 fn a_spring_close_keeps_the_body_until_it_rests() {
-    let base = Theme::stock(ColorScheme::Dark).expander;
+    let base = Theme::stock(ColorScheme::Dark).widgets.expander;
     // Decay h = 3/s at ωd = sqrt(200 − 9) = 13.82 rad/s, from 1 at rest: x(t) = e^(−ht)(cos ωd·t +
     // (h/ωd) sin ωd·t) is −0.5051 at frame 14 (224 ms) and +0.2545 at frame 28 (448 ms). It
     // rests once x² + v²/k < EPS² = 1e-8: 1.063e-8 at frame 192, 0.878e-8 at frame 193.
@@ -416,7 +419,7 @@ fn a_quarter_turn_points_the_arrow_at_the_label() {
 /// which gives way to any clip it is offered.
 #[test]
 fn a_settling_reveal_stores_the_whole_height() {
-    let base = Theme::stock(ColorScheme::Dark).expander;
+    let base = Theme::stock(ColorScheme::Dark).widgets.expander;
     let theme = ExpanderTheme {
         defaults: SlotDefaults {
             transition: AnimationSpec::MEDIUM,

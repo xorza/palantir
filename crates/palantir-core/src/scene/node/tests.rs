@@ -1,4 +1,5 @@
 use crate::internals::panic_probe;
+use crate::primitives::input::claim::Claim;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::node_layout::LayoutId;
@@ -19,7 +20,8 @@ fn flag_setters_round_trip_each_field_independently() {
         focusable: bool,
         arrow_focus: Option<Axis>,
         key_filter: KeyFilter,
-        blocks_below: bool,
+        chords: bool,
+        claim: Claim,
     }
     let unset = Fields {
         sense: Sense::NONE,
@@ -28,7 +30,8 @@ fn flag_setters_round_trip_each_field_independently() {
         focusable: false,
         arrow_focus: None,
         key_filter: KeyFilter::NONE,
-        blocks_below: false,
+        chords: false,
+        claim: Claim::None,
     };
     let cases = [
         unset,
@@ -51,7 +54,15 @@ fn flag_setters_round_trip_each_field_independently() {
             ..unset
         },
         Fields {
-            blocks_below: true,
+            chords: true,
+            ..unset
+        },
+        Fields {
+            claim: Claim::Keys,
+            ..unset
+        },
+        Fields {
+            claim: Claim::KeysAndFocus,
             ..unset
         },
         Fields {
@@ -61,7 +72,8 @@ fn flag_setters_round_trip_each_field_independently() {
             focusable: true,
             arrow_focus: Some(Axis::Y),
             key_filter: KeyFilter::ALL,
-            blocks_below: true,
+            chords: true,
+            claim: Claim::KeysAndFocus,
         },
     ];
     for want in cases {
@@ -75,7 +87,8 @@ fn flag_setters_round_trip_each_field_independently() {
         f.set_tab_stop(!want.focusable);
         f.set_arrow_focus(want.arrow_focus);
         f.set_key_filter(want.key_filter);
-        f.set_blocks_below(want.blocks_below);
+        f.set_has_chords(want.chords);
+        f.set_claim(want.claim);
         let got = Fields {
             sense: f.sense(),
             disabled: f.is_disabled(),
@@ -83,7 +96,8 @@ fn flag_setters_round_trip_each_field_independently() {
             focusable: f.is_focusable(),
             arrow_focus: f.arrow_focus(),
             key_filter: f.key_filter(),
-            blocks_below: f.blocks_below(),
+            chords: f.has_chords(),
+            claim: f.claim(),
         };
         assert_eq!(got, want);
         assert_eq!(f.is_tab_stop(), !want.focusable, "{want:?}: tab stop");

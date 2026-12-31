@@ -1,13 +1,15 @@
 //! Which chrome a popup body paints.
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::popup::Popup;
+use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::popup::tests::support::{ANCHOR, SURFACE};
 use glam::Vec2;
 use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
-    Anchor, Border, Chrome, ClipMode, Configure, Corners, Layer, Material, PopupTheme, RgbaF32,
-    Spacing, WidgetId,
+    Anchor, Border, Chrome, ClipMode, Configure, Corners, Layer, Material, RgbaF32, Spacing,
+    WidgetId,
 };
 use palantir_host::Harness;
 
@@ -45,7 +47,7 @@ fn the_theme_popup_slot_is_the_last_resort() {
     ];
     for (label, build, want, padding) in cases {
         let mut h = Harness::mono(SURFACE);
-        let theme = h.ui_mut().theme_mut();
+        let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
         theme.popup.panel = Chrome::new(theme_fill);
         theme.popup.material = None;
         theme.popup.padding = theme_padding;
@@ -57,7 +59,7 @@ fn the_theme_popup_slot_is_the_last_resort() {
         assert_eq!(body.plane.layer, Layer::Popup);
         let tree = h.ui().tree(Layer::Popup);
         assert_eq!(
-            tree.records.layout()[body.node.idx()].padding,
+            tree.cur.nodes.layout()[body.node.idx()].padding,
             padding,
             "{label}"
         );
@@ -95,7 +97,7 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
             material,
             padding: Spacing::all(5.0),
         };
-        h.ui_mut().theme_mut().panel_clip = ClipMode::Rounded;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_clip = ClipMode::Rounded;
         h.frame(|ui| {
             let popup = Popup::new()
                 .anchor(Anchor::at_point(ANCHOR))
@@ -119,12 +121,12 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
         let popup = h.node_of(id).expect("the popup recorded").node;
         let tree = h.ui().tree(Layer::Popup);
         assert_eq!(
-            tree.records.layout()[popup.idx()].padding,
+            tree.cur.nodes.layout()[popup.idx()].padding,
             Spacing::all(7.0),
             "the padding and the border"
         );
         assert_eq!(
-            tree.records.attrs()[popup.idx()].clip_mode(),
+            tree.cur.nodes.attrs()[popup.idx()].clip_mode(),
             ClipMode::Rounded
         );
         if let Some(frame) = h.node_of(id.with("frame")) {
@@ -143,11 +145,11 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
                 tree.chrome(frame.node).is_none(),
                 "the panel paints as a shape"
             );
-            let first = tree.records.shape_span()[frame.node.idx()].start;
+            let first = tree.cur.nodes.shape_span()[frame.node.idx()].start;
             let ShapeRecord::Closed {
                 paint: ClosedPaint::Fill(paint),
                 ..
-            } = &tree.shapes.records[first as usize]
+            } = &tree.shapes[first as usize]
             else {
                 panic!("the frame's first shape is the panel");
             };

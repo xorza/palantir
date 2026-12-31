@@ -1,15 +1,14 @@
 //! Palantir's derive macros. `Lerp` blends a struct fieldwise; `Animatable` adds the spring
 //! arithmetic, where animated fields forward to their own impls and `#[animate(snap)]` and
 //! `#[animate(lerp_only)]` fields take the target at once in motion. A snap field switches halfway
-//! through a `lerp`; a `lerp_only` field blends there. A hidden `ThemeWalk` derive is palantir's
-//! own, for its theme parts' walks over text, press and material slots.
+//! through a `lerp`; a `lerp_only` field blends there.
 
 mod animatable;
 mod effect_params;
 mod lerp;
 mod options;
 mod soa;
-mod theme_walk;
+mod theme_slots;
 
 use proc_macro::TokenStream;
 use syn::{DeriveInput, parse_macro_input};
@@ -24,11 +23,6 @@ use syn::{DeriveInput, parse_macro_input};
 /// - `#[animate(lerp_only)]` blends as an unmarked field does; it matters to `Animatable`.
 ///
 /// Struct attributes:
-/// - `#[animate(before_lerp = PATH)]` names a `fn(&mut Self, &mut Self)` that `lerp` runs on its
-///   two ends before blending, past the exact ends: for a value whose fields blend against
-///   context another field holds, as a theme's text overrides fold onto its ambient style.
-///   `lerp_into` runs it on copies of the ends, and an inherent `lerp_ends_into` blends ends it
-///   already ran on, for a caller that blends one pair at many phases.
 /// - `#[animate(coerce = PATH)]` names a `fn(&mut Self)` that `lerp` and `lerp_into` run on the
 ///   blend, past the exact ends: for a value with a floor, as a width a curve overshooting below
 ///   zero would leave negative. `Animatable` runs it on `from_motion` too.
@@ -65,18 +59,14 @@ pub fn derive_animatable(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// `#[derive(ThemeWalk)]`, palantir's own, on a theme part: its walks over text, press and
-/// material slots visit every field in field order, each through the field type's own
-/// `ThemeWalk`, so a field whose type has none fails to compile, as serde's and `gc`'s derives ask
-/// of each field.
-///
-/// Hidden: its expansion names palantir's crate-private `crate::theme::theme_walk::ThemeWalk`, so
-/// it compiles inside palantir alone, and a proc-macro crate can export nothing but its macros.
-/// Refused: a second derive crate for one private derive.
-#[proc_macro_derive(ThemeWalk)]
-pub fn derive_theme_walk(input: TokenStream) -> TokenStream {
+/// `#[derive(ThemeSlots)]` on a theme part, a struct with named fields: it visits the text, press
+/// and material slots of every field in field order, each through the field type's own
+/// `ThemeSlots`, so a field whose type has none fails to compile, as serde's derives ask of each
+/// field.
+#[proc_macro_derive(ThemeSlots)]
+pub fn derive_theme_slots(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    theme_walk::expand(&input)
+    theme_slots::expand(&input)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

@@ -3,7 +3,7 @@
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, InnerResponse, Key, Panel, Rect,
     RgbaF32, Shape, Shortcut, Sizing, StatefulLook, Text, TextStyle, TextStyleOverrides,
-    WidgetLook, fmt,
+    WidgetLook, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -164,11 +164,11 @@ impl Demo for Buttons {
     fn stage(&self, ui: &mut Ui, app: &AppState, k: Kit) {
         let palette = app.appearance.palette(ui.color_scheme());
         let theme = match self.look {
-            Look::Stock => ui.theme().button.clone(),
+            Look::Stock => ui.theme_part::<WidgetsTheme>().button.clone(),
             Look::Accent => ButtonTheme::accent(palette, &M),
             Look::Subtle => ButtonTheme::subtle(palette, &M),
-            Look::Outlined => outlined(k, &ui.theme().button),
-            Look::Danger => danger(k, &ui.theme().button),
+            Look::Outlined => outlined(k, &ui.theme_part::<WidgetsTheme>().button),
+            Look::Danger => danger(k, &ui.theme_part::<WidgetsTheme>().button),
         };
         recorder(ui, k, self.presses, |ui| {
             let button = Button::new()

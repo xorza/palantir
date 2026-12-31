@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
 use crate::widgets::canvas::Canvas;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::panel::Panel;
@@ -12,7 +13,7 @@ use palantir_core::parts::{
 };
 use palantir_core::{
     AnimationSpec, Border, ColorScheme, Configure, Corners, EffectName, Key, KeyFilter, Layer,
-    PointerButton, PressEffect, Rect, RgbaF32, Sense, Theme, WidgetId,
+    PointerButton, PressEffect, Rect, RgbaF32, Sense, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
@@ -56,7 +57,7 @@ fn painted(h: &Harness, id: WidgetId) -> Vec<(Corners, Option<(RgbaF16, LoweredB
 #[test]
 fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
     let id = WidgetId::from_hash("chip");
-    let stock = Theme::stock(ColorScheme::Dark).color_picker;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.color_picker;
     assert_eq!(stock.swatch_size, 18.0, "premise: the styles move the side");
     let styled = |swatch_size| {
         let mut style = stock.clone();
@@ -99,7 +100,7 @@ fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
 #[test]
 fn a_focused_chip_rounds_its_ring() {
     let id = WidgetId::from_hash("chip-ring");
-    let mut style = Theme::stock(ColorScheme::Dark).color_picker;
+    let mut style = Theme::stock(ColorScheme::Dark).widgets.color_picker;
     style.chip.unselected.normal.chrome.corners = Corners::all(6.0);
     let mut h = Harness::mono(UVec2::new(100, 100));
     let frame = |h: &mut Harness| {
@@ -177,7 +178,7 @@ fn a_press_effect_lies_over_the_color() {
         exit: Duration::from_millis(150),
     };
     for (press, kinds) in [(Some(ripple), &["Fill", "Effect"][..]), (None, &["Fill"])] {
-        let mut style = Theme::stock(ColorScheme::Dark).color_picker;
+        let mut style = Theme::stock(ColorScheme::Dark).widgets.color_picker;
         style.chip.defaults.press = press;
         style.chip.defaults.transition = AnimationSpec::SNAP;
         for look in style.chip.unselected.each_mut() {
@@ -253,7 +254,7 @@ fn a_chip_is_a_tab_stop_while_the_caller_keeps_it_one() {
 #[test]
 fn a_chip_wears_its_state_and_a_disabled_one_the_veil() {
     let id = WidgetId::from_hash("chip-states");
-    let mut style = Theme::stock(ColorScheme::Dark).color_picker;
+    let mut style = Theme::stock(ColorScheme::Dark).widgets.color_picker;
     style.chip.defaults.transition = AnimationSpec::SNAP;
     let looks = style.chip.unselected.clone();
     let rings = [

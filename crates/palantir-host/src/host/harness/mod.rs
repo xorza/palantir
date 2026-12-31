@@ -1079,9 +1079,8 @@ pub(crate) mod internals {
     use crate::host::window_frames::WindowFrames;
     use palantir_core::internals::MergePolicy;
     use palantir_core::parts::{CollapsedDamage, Damage, DamageRegion, RecordedFrame, RenderPlan};
-    use palantir_core::{App, ColorScheme, Image, Theme, ThemeEffectError, Ui};
+    use palantir_core::{App, ColorScheme, Image, ThemeError, ThemeSet, Ui};
     use palantir_render::parts::{BuildPlan, FrameScene, RenderBuffer, RowTable};
-    use std::rc::Rc;
 
     impl HarnessPaint {
         /// The row table a build outside a painted frame registers its gradients in: the device
@@ -1105,12 +1104,12 @@ pub(crate) mod internals {
         ///
         /// # Errors
         ///
-        /// [`ThemeEffectError`] where the theme names an effect it cannot paint.
+        /// [`ThemeError`] where the theme names an effect it cannot paint.
         pub fn set_scheme_theme(
             &mut self,
             scheme: ColorScheme,
-            theme: impl Into<Rc<Theme>>,
-        ) -> Result<(), ThemeEffectError> {
+            theme: impl Into<ThemeSet>,
+        ) -> Result<(), ThemeError> {
             self.window.frames.set_scheme_theme(scheme, theme)
         }
 

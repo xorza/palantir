@@ -1,6 +1,7 @@
 use crate::layouts::track::Track;
 use glam::{UVec2, Vec2};
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::{
     block::Block,
     button::Button,
@@ -20,7 +21,7 @@ use palantir_core::{
 };
 use palantir_host::Harness;
 
-/// `Panel::show` writes the clip bit and records chrome in `Tree::chrome_table`. One fixture
+/// `Panel::show` writes the clip bit and records chrome in `Recorded::chrome`. One fixture
 /// sweeps: no surface, paint-only `From<Chrome>`, `scissor`, `clipped`, `rounded` with radius,
 /// `rounded` with zero-radius downgrade.
 #[test]
@@ -94,7 +95,7 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
         });
     });
     for (name, id, expected_clip, expects_chrome) in &cases {
-        let clip = h.ui().tree(Layer::Main).records.attrs()[id.idx()].clip_mode();
+        let clip = h.ui().tree(Layer::Main).cur.nodes.attrs()[id.idx()].clip_mode();
         assert_eq!(clip, *expected_clip, "[{name}] clip mode");
         let chrome = h.ui().tree(Layer::Main).chrome(*id);
         assert_eq!(
@@ -108,8 +109,8 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
 #[test]
 fn explicit_no_chrome_and_no_clip_override_panel_theme() {
     let mut h = Harness::mono(UVec2::new(200, 120));
-    h.ui_mut().theme_mut().panel_chrome = Some(Chrome::new(RgbaF32::WHITE));
-    h.ui_mut().theme_mut().panel_clip = ClipMode::Rect;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_chrome = Some(Chrome::new(RgbaF32::WHITE));
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_clip = ClipMode::Rect;
     let [explicit, inherited] = h.frame_value(|ui| {
         [
             Panel::vstack()
@@ -124,12 +125,12 @@ fn explicit_no_chrome_and_no_clip_override_panel_theme() {
 
     let tree = h.ui().tree(Layer::Main);
     assert_eq!(
-        tree.records.attrs()[explicit.idx()].clip_mode(),
+        tree.cur.nodes.attrs()[explicit.idx()].clip_mode(),
         ClipMode::None,
     );
     assert!(tree.chrome(explicit).is_none());
     assert_eq!(
-        tree.records.attrs()[inherited.idx()].clip_mode(),
+        tree.cur.nodes.attrs()[inherited.idx()].clip_mode(),
         ClipMode::Rect,
     );
     assert!(tree.chrome(inherited).is_some());

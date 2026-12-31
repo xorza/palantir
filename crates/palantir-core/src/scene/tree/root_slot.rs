@@ -3,7 +3,6 @@
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::placement::Placement;
-use crate::scene::layer::Layer;
 use crate::scene::tree::node_id::NodeId;
 use glam::Vec2;
 
@@ -13,9 +12,6 @@ pub struct RootSlot {
     pub first_node: NodeId,
     /// Where an overlay's root sits on the surface; `None` for ordinary content, which fills it.
     pub placement: Option<Placement>,
-    /// The layer the root asked for, which can sit below its plane's (see `Forest::push_layer`);
-    /// `Main` for ordinary content.
-    pub(crate) layer: Layer,
 }
 
 impl RootSlot {

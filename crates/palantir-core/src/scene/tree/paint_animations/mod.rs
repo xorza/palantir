@@ -16,7 +16,7 @@ const CURSOR_END: u64 = u64::MAX;
 #[derive(Clone, Copy, Debug)]
 pub struct PaintAnimationEntry {
     pub animation: PaintAnimation,
-    /// Index into `Tree::shapes.records`. Strictly increasing across
+    /// Index into `Tree::shapes`. Strictly increasing across
     /// [`PaintAnimations::entries`], which enables `PaintAnimations::rotates`'s binary search and
     /// [`PaintAnimationCursor`].
     pub shape_idx: u32,

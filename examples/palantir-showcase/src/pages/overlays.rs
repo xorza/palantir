@@ -7,7 +7,7 @@ use palantir::widget::Recorder;
 use palantir::{
     Align, Anchor, AnchorAlign, Block, Button, Checkbox, Configure, FloatMaterial, Justify, Key,
     Menu, MenuBar, MenuItem, MenuSeparator, MenuTheme, Modal, OverlayClose, Panel, Popup, Rect,
-    Response, Sense, Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Tooltip, fmt,
+    Response, Sense, Shortcut, SizeSpec, Sizing, Slider, Spacing, Text, Tooltip, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -399,8 +399,8 @@ fn menu_bar_section(ui: &mut Ui, k: Kit, s: &State) {
         });
 }
 
-fn roomy_menu_theme(ui: &Ui) -> MenuTheme {
-    let mut t = ui.theme().menu.clone();
+fn roomy_menu_theme(ui: &mut Ui) -> MenuTheme {
+    let mut t = ui.theme_part::<WidgetsTheme>().menu.clone();
     t.padding = Spacing::all(10.0);
     t.gap = 4.0;
     t.item.defaults.padding = Spacing::xy(12.0, 8.0);

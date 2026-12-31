@@ -6,10 +6,11 @@ use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
 use crate::widgets::radio_group::Headed;
+use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Lerp, Recorder, Widget};
 use palantir_core::{
     AnimationRequest, AnimationSlot, Axis, Chrome, Configure, Layers, MotionRole, Paint, Recording,
-    SegmentedTheme, SizeSpec, Sizing, WidgetId,
+    SizeSpec, Sizing, WidgetId,
 };
 
 const SLOT: AnimationSlot = AnimationSlot::new("pill");

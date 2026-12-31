@@ -8,9 +8,18 @@
   `palantir-host`'s `window_frames/schedule/wakes.rs` (`src/ui/`), `palantir-core`'s
   `primitives/input/interaction/response.rs` (`src/widgets/`), and `palantir-render`'s
   `gpu/backdrop/mod.rs` and `draw_closed_payload/closed_effect.rs` (`src/shape/`).
-- **A popup that claims nothing traps Tab.** With `Popup::click_outside(None)` and the focus on a
-  control in the popup, Tab goes round the popup's own stops and never reaches what is behind it,
-  and Escape does nothing.
-- **A widget laid out as a `Leaf` cannot hold a child, though its docs allow one.** A child that
-  draws text panics in a debug build ("`TextShapeInput::on_leaf` called on non-leaf node"). A
-  release build has no such check, and the leaf takes the size of the child's text.
+
+## Decide
+
+- **How does a theme part hold a field of a type palantir gives no `ThemeSlots`?** The derive asks
+  it of each field, and an app cannot implement it for a type of another crate, by the orphan rule
+  (E0117): a `u32`, a `String`, an `Option<RgbaF32>` or a `Material` with no `Option` does not
+  compile in a part, where `Lerp` takes one under `#[animate(snap)]`. Each option but the first
+  changes the public API.
+  - Leave it: the app wraps the field in a type of its own. The stock parts and Darkroom's need none
+    today.
+  - `#[slots(none)]` on a field, which the derive then skips, as `#[animate(snap)]` does for `Lerp`
+    and `#[serde(skip)]` for serde. Costs an attribute, and a field marked so by mistake goes
+    unchecked. **My pick**, once a part needs it: it covers every type at once.
+  - An impl for each std scalar and `Option<T: ThemeSlots>`. Costs a list that never ends, and still
+    leaves out a type of a third crate.

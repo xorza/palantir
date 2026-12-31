@@ -3,14 +3,14 @@
 //! ramp.
 
 use crate::animation::animation_spec::AnimationSpec;
-use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::paint::material::Material;
 use crate::theme::float_material::FloatMaterial;
+use crate::theme::theme_slots::{ThemeSlot, ThemeSlots, ThemeText};
 use glam::Vec2;
 
-/// The type, spacing, rounding, line, shadow, float material and transition steps of a theme, as
-/// [`Theme::from_parts`](crate::Theme::from_parts) reads them. A widget's intrinsic sizes (a
-/// toggle's box, a scrollbar's thickness, a tab's width bounds) stay in its recipe.
+/// The type, spacing, rounding, line, shadow, float material and transition steps the recipes of a
+/// theme read. A widget's intrinsic sizes (a toggle's box, a scrollbar's thickness, a tab's width
+/// bounds) stay in its recipe.
 ///
 /// Kept beside the palette rather than in it, as egui keeps `Style::spacing` beside
 /// `Style::visuals`.
@@ -42,7 +42,9 @@ pub struct Metrics {
 }
 
 /// The font sizes, by prominence rather than by the surface that uses one.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, palantir_derive::Lerp,
+)]
 #[serde(deny_unknown_fields)]
 pub struct TextSteps {
     /// Secondary text and dense surfaces: a tooltip, a caption over a group, a field's help.
@@ -56,8 +58,32 @@ pub struct TextSteps {
     pub title: f32,
 }
 
+/// Each step, smallest first.
+impl ThemeSlots for TextSteps {
+    fn each_slot(&self, visit: &mut dyn FnMut(ThemeSlot<'_>)) {
+        for step in [self.caption, self.body, self.title] {
+            visit(ThemeSlot::Size(step));
+        }
+    }
+
+    fn each_text_mut(&mut self, visit: &mut dyn FnMut(ThemeText<'_>)) {
+        for step in [&mut self.caption, &mut self.body, &mut self.title] {
+            visit(ThemeText::Size(step));
+        }
+    }
+}
+
 /// The spacing steps, smallest first.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    palantir_derive::Lerp,
+    palantir_derive::ThemeSlots,
+)]
 #[serde(deny_unknown_fields)]
 pub struct SpaceSteps {
     /// The densest rows: a subtitle under its title, a chip's vertical inset.
@@ -81,7 +107,16 @@ pub struct SpaceSteps {
 }
 
 /// The corner radii, by the kind of surface.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    palantir_derive::Lerp,
+    palantir_derive::ThemeSlots,
+)]
 #[serde(deny_unknown_fields)]
 pub struct RadiusSteps {
     /// A glyph-sized shape: a dock's drop preview.
@@ -99,7 +134,16 @@ pub struct RadiusSteps {
 }
 
 /// The line widths, by the kind of line.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    palantir_derive::Lerp,
+    palantir_derive::ThemeSlots,
+)]
 #[serde(deny_unknown_fields)]
 pub struct StrokeSteps {
     /// A rule or a border, a field's included.
@@ -127,23 +171,6 @@ pub struct ShadowGeometry {
 }
 
 impl Metrics {
-    /// [`Self::float_material`], checked where a recipe takes it, as the recipe leaves a float
-    /// opaque when the material cannot hold its ink and would leave it so for a malformed one.
-    #[track_caller]
-    pub(crate) const fn checked_float(&self) -> Option<&FloatMaterial> {
-        let float = self.float_material.as_ref();
-        if let Some(float) = float {
-            float.assert_valid();
-        }
-        float
-    }
-
-    /// The inset of a row a pointer picks from: a menu item, a menu-bar title, a tab and the
-    /// ghost a dragged tab leaves.
-    pub(crate) fn row_padding(&self) -> Spacing {
-        Spacing::xy(self.space.md, self.space.sm)
-    }
-
     /// A 4 px grid with a 2 px step under it, and the Fluent 2 type ramp (Caption 12, Body 14,
     /// Subtitle 16, <https://fluent2.microsoft.design/typography>).
     pub const DEFAULT: Self = Self {

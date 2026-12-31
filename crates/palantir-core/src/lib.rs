@@ -111,6 +111,8 @@ pub mod widget {
     pub use crate::text::hard_lines::is_hard_break;
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::selection::Selection;
+    pub use crate::theme::theme_part::ThemePart;
+    pub use crate::theme::theme_slots::{ThemeSlot, ThemeSlots, ThemeText};
     pub use crate::ui::end_event::EndEvent;
     pub use crate::ui::recorder::Recorder;
     pub use crate::ui::routing::handler::{EventHandler, Handler, HandlerCtx};
@@ -131,7 +133,7 @@ pub mod widget {
         reason = "what a widget records by, a `Layout` of an app's among it"
     )]
     pub use crate::widget_core::widget_layout::{Leaf, WidgetLayout};
-    pub use palantir_derive::{Animatable, Lerp};
+    pub use palantir_derive::{Animatable, Lerp, ThemeSlots};
 
     /// The kinds a numeric input meets, each a predicate a `# Panics` doc links. A setter given a
     /// value outside its kind panics, in release too, so check a run-time value first.
@@ -160,6 +162,17 @@ pub mod widget {
             EPS, band_fraction, is_angle, is_extent, is_factor, is_font_length, is_fraction,
             is_invisible, is_lane, is_length, is_length_lane, is_offset, is_positive,
             is_refractive_index,
+        };
+    }
+
+    /// Readers of the numbers a file holds, for `#[serde(deserialize_with = ...)]` on a field of a
+    /// theme part, as the stock theme checks its own: a file is untrusted, and a value outside its
+    /// kind fails the load where a setter would panic. [`seconds`](file::seconds) is for
+    /// `#[serde(with = ...)]`.
+    pub mod file {
+        pub use crate::primitives::file::{
+            angle, corners, font_size, fraction, length, margin, offset, offset_points3, offset2,
+            padding, positive, seconds, size,
         };
     }
 }
@@ -239,6 +252,7 @@ pub use primitives::input::interaction::scroll_delta::ScrollDelta;
 pub use primitives::input::interaction::scroll_input::ScrollInput;
 pub use primitives::input::interaction::wheel_delta::WheelDelta;
 pub use primitives::input::key_class::{KeyClass, KeyFilter};
+pub use primitives::input::key_scope::KeyScope;
 pub use primitives::input::keyboard::key::Key;
 pub use primitives::input::keyboard::key_press::KeyPress;
 pub use primitives::input::keyboard::key_text::KeyText;
@@ -260,7 +274,7 @@ pub use primitives::math::num::Number;
 pub use primitives::paint::border::Border;
 pub use primitives::paint::chrome::Chrome;
 pub use primitives::paint::content_type::ContentType;
-pub use primitives::paint::error::PaintError;
+pub use primitives::paint::error::{InkError, PaintError};
 pub use primitives::paint::image::Image;
 pub use primitives::paint::image::error::ImageDataError;
 pub use primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
@@ -306,17 +320,9 @@ pub use text::run::TextRun;
 pub use text::shaper::TextShaper;
 pub use text::text_pos::{TextAffinity, TextPos};
 pub use text::wrap::TextWrap;
-pub use theme::Theme;
-pub use theme::button::ButtonTheme;
-pub use theme::checkbox::CheckboxTheme;
-pub use theme::close_shown::CloseShown;
-pub use theme::color_picker::ColorPickerTheme;
+pub use theme::base_theme::BaseTheme;
 pub use theme::color_scheme::ColorScheme;
-pub use theme::combo_box::ComboBoxTheme;
-pub use theme::dock::DockTheme;
-pub use theme::drag_value::DragValueTheme;
-pub use theme::error::ThemeEffectError;
-pub use theme::expander::ExpanderTheme;
+pub use theme::error::ThemeError;
 pub use theme::float_material::FloatMaterial;
 pub use theme::focus_ring::FocusRingTheme;
 pub use theme::loaded_theme::LoadedTheme;
@@ -326,33 +332,16 @@ pub use theme::look::engagement::Engagement;
 pub use theme::look::press_effect::PressEffect;
 pub use theme::look::slot_defaults::SlotDefaults;
 pub use theme::look::stateful_look::StatefulLook;
-pub use theme::menu::MenuTheme;
-pub use theme::menu::menu_item::MenuItemTheme;
-pub use theme::menu_bar::MenuBarTheme;
 pub use theme::metrics::Metrics;
 pub use theme::metrics::RadiusSteps;
 pub use theme::metrics::ShadowGeometry;
 pub use theme::metrics::SpaceSteps;
 pub use theme::metrics::StrokeSteps;
 pub use theme::metrics::TextSteps;
-pub use theme::modal::ModalTheme;
 pub use theme::palette::Palette;
-pub use theme::popup::PopupTheme;
-pub use theme::progress_bar::ProgressBarTheme;
-pub use theme::radio::RadioTheme;
-pub use theme::scrollbar::ScrollbarTheme;
-pub use theme::segmented::SegmentedTheme;
-pub use theme::separator::SeparatorTheme;
-pub use theme::slider::{SliderColors, SliderTheme};
-pub use theme::spinner::SpinnerTheme;
-pub use theme::splitter::SplitterTheme;
-pub use theme::switch::SwitchTheme;
-pub use theme::tabs::TabsTheme;
-pub use theme::text_edit::TextEditTheme;
 pub use theme::text_style::TextStyle;
 pub use theme::text_style_overrides::TextStyleOverrides;
-pub use theme::toggle::ToggleTheme;
-pub use theme::tooltip::TooltipTheme;
+pub use theme::theme_set::ThemeSet;
 pub use ui::Ui;
 pub use ui::added_shape::AddedShape;
 pub use ui::app::App;

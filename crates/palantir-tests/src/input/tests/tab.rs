@@ -5,13 +5,14 @@ use std::cell::Cell;
 use glam::{UVec2, Vec2};
 
 use palantir_core::internals::Ui;
+use palantir_core::widget::{Barrier, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    Commands, Configure, Key, KeyFilter, Layer, Modifiers, Recording, Sense, Shortcut,
-    ShortcutMods, WidgetId, Window,
+    ClickOutside, Commands, Configure, Key, KeyFilter, Layer, Modifiers, Recording, Sense,
+    Shortcut, ShortcutMods, WidgetId, Window,
 };
 use palantir_host::Harness;
 use palantir_host::suite_internals::Taking;
-use palantir_widgets::{Block, Button, Panel};
+use palantir_widgets::{Block, Button, Panel, Stack};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
 
@@ -23,22 +24,84 @@ fn stop<A>(ui: &mut palantir_core::Ui<A>, name: &str) {
     Block::new().id(id(name)).focusable(true).show(ui);
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Overlays {
-    popup: bool,
-    modal: bool,
-    menu: bool,
+/// Two stops of its own in an overlay on `layer`, whose root is `name` and claims what `barrier` says,
+/// and `inner` after them.
+fn overlay(
+    ui: &mut Ui,
+    name: &str,
+    layer: Layer,
+    barrier: Barrier,
+    stops: [&str; 2],
+    inner: impl FnOnce(&mut Ui),
+) {
+    let mut root = Widget::new().id(id(name));
+    let spec = OverlaySpec {
+        layer,
+        anchor: None,
+        barrier,
+    };
+    let scope = OverlayScope::claim(ui, spec, &mut root);
+    scope.record(ui, |ui| {
+        root.record(ui, None, Stack::col(), |ui| {
+            for name in stops {
+                stop(ui, name);
+            }
+            inner(ui);
+        });
+    });
 }
 
-const NONE: Overlays = Overlays {
-    popup: false,
-    modal: false,
-    menu: false,
-};
+/// The barrier of a dialog, its own root.
+const DIALOG: Barrier = Barrier::Root(ClickOutside::Block);
+
+/// The barrier a popup lays down for itself, by the id `name`.
+fn shade(name: &str) -> Barrier {
+    Barrier::Surface(id(name), ClickOutside::Block)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Overlay {
+    /// On the popups' layer, claiming nothing, with `f1` and `f2`.
+    Free,
+    /// A popup that takes the keys, with `p1` and `p2`.
+    Popup,
+    /// Another beside it, recorded after it, with `q1` and `q2`.
+    LaterPopup,
+    /// A dialog, with `m1` and `m2`.
+    Dialog,
+    /// The dialog, with a [`Self::Free`] opened inside it.
+    DialogWithFree,
+    /// A menu, which takes the keys, with `u1` and `u2`.
+    Menu,
+}
+
+impl Overlay {
+    fn show(self, ui: &mut Ui) {
+        let free = |ui: &mut Ui| {
+            overlay(
+                ui,
+                "free",
+                Layer::Popup,
+                Barrier::None,
+                ["f1", "f2"],
+                |_| {},
+            );
+        };
+        let dialog = ["m1", "m2"];
+        match self {
+            Self::Free => free(ui),
+            Self::Popup => overlay(ui, "p", Layer::Popup, shade("ps"), ["p1", "p2"], |_| {}),
+            Self::LaterPopup => overlay(ui, "q", Layer::Popup, shade("qs"), ["q1", "q2"], |_| {}),
+            Self::Dialog => overlay(ui, "m", Layer::Modal, DIALOG, dialog, |_| {}),
+            Self::DialogWithFree => overlay(ui, "m", Layer::Modal, DIALOG, dialog, free),
+            Self::Menu => overlay(ui, "u", Layer::Menu, shade("us"), ["u1", "u2"], |_| {}),
+        }
+    }
+}
 
 /// `Main` holds, in record order: `a`; `b` at index −1; `c`; a disabled stop; a focusable non-stop; `d`: Tab order
-/// `b, a, c, d`. Each overlay holds two stops of its own.
-fn scene(overlays: Overlays) -> impl FnMut(&mut Ui) {
+/// `b, a, c, d`.
+fn scene(overlays: &'static [Overlay]) -> impl FnMut(&mut Ui) {
     move |ui: &mut Ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             stop(ui, "a");
@@ -60,20 +123,8 @@ fn scene(overlays: Overlays) -> impl FnMut(&mut Ui) {
                 .show(ui);
             stop(ui, "d");
         });
-        for (open, layer, names) in [
-            (overlays.popup, Layer::Popup, ["p1", "p2"]),
-            (overlays.modal, Layer::Modal, ["m1", "m2"]),
-            (overlays.menu, Layer::Menu, ["u1", "u2"]),
-        ] {
-            if open {
-                ui.layer(layer).show(|ui| {
-                    Panel::vstack().auto_id().show(ui, |ui| {
-                        for name in names {
-                            stop(ui, name);
-                        }
-                    });
-                });
-            }
+        for overlay in overlays {
+            overlay.show(ui);
         }
     }
 }
@@ -102,7 +153,7 @@ fn tab<A: 'static>(h: &mut Harness<A>, back: bool) {
 #[derive(Debug)]
 struct Walk {
     label: &'static str,
-    overlays: Overlays,
+    overlays: &'static [Overlay],
     from: Option<&'static str>,
     presses: &'static [Press],
 }
@@ -113,78 +164,85 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
     let walks = [
         Walk {
             label: "Main in index order, then record order, wrapping",
-            overlays: NONE,
+            overlays: &[],
             from: None,
             presses: &[Tab("b"), Tab("a"), Tab("c"), Tab("d"), Tab("b")],
         },
         Walk {
             label: "Shift+Tab walks back and wraps",
-            overlays: NONE,
+            overlays: &[],
             from: Some("a"),
             presses: &[Back("b"), Back("d"), Back("c")],
         },
         Walk {
             label: "Shift+Tab from nothing enters at the last",
-            overlays: NONE,
+            overlays: &[],
             from: None,
             presses: &[Back("d")],
         },
         Walk {
             label: "Tab from a control that is no stop goes on from where it stands",
-            overlays: NONE,
+            overlays: &[],
             from: Some("no-stop"),
             presses: &[Tab("d")],
         },
         Walk {
             label: "Shift+Tab from it goes back from there",
-            overlays: NONE,
+            overlays: &[],
             from: Some("no-stop"),
             presses: &[Back("c")],
         },
         Walk {
-            label: "a popup without focus takes no Tab",
-            overlays: Overlays {
-                popup: true,
-                ..NONE
-            },
+            label: "a popup that claims nothing takes no Tab from Main",
+            overlays: &[Overlay::Free],
             from: Some("c"),
             presses: &[Tab("d"), Tab("b")],
         },
         Walk {
-            label: "a popup holding focus traps it",
-            overlays: Overlays {
-                popup: true,
-                ..NONE
-            },
+            label: "nor holds the focus: Tab goes to Main, as from no focus",
+            overlays: &[Overlay::Free],
+            from: Some("f1"),
+            presses: &[Tab("b"), Tab("a")],
+        },
+        Walk {
+            label: "and Shift+Tab to its last stop",
+            overlays: &[Overlay::Free],
+            from: Some("f2"),
+            presses: &[Back("d")],
+        },
+        Walk {
+            label: "a popup that takes the keys holds Tab",
+            overlays: &[Overlay::Popup],
             from: Some("p1"),
             presses: &[Tab("p2"), Tab("p1"), Back("p2")],
         },
         Walk {
-            label: "a modal pulls focus in from behind it",
-            overlays: Overlays {
-                modal: true,
-                ..NONE
-            },
+            label: "the later of two such popups has Tab, as it covers the other",
+            overlays: &[Overlay::Popup, Overlay::LaterPopup],
+            from: Some("p1"),
+            presses: &[Tab("q1"), Tab("q2"), Tab("q1")],
+        },
+        Walk {
+            label: "a dialog pulls focus in from behind it",
+            overlays: &[Overlay::Dialog],
             from: Some("a"),
             presses: &[Tab("m1"), Tab("m2"), Tab("m1")],
         },
         Walk {
-            label: "a modal outranks a popup holding focus",
-            overlays: Overlays {
-                popup: true,
-                modal: true,
-                ..NONE
-            },
-            from: Some("p1"),
+            label: "from a popup that claims nothing beside it too",
+            overlays: &[Overlay::Free, Overlay::Dialog],
+            from: Some("f1"),
             presses: &[Back("m2")],
         },
         Walk {
-            label: "a menu holding focus traps it above a modal",
-            overlays: Overlays {
-                popup: false,
-                modal: true,
-                menu: true,
-            },
+            label: "and from one opened inside it",
+            overlays: &[Overlay::DialogWithFree],
+            from: Some("f1"),
+            presses: &[Tab("m1"), Tab("m2")],
+        },
+        Walk {
+            label: "a menu holds Tab above a dialog",
+            overlays: &[Overlay::Dialog, Overlay::Menu],
             from: Some("u1"),
             presses: &[Tab("u2"), Tab("u1")],
         },
@@ -218,7 +276,6 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
 /// what is behind it.
 #[test]
 fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
-    use palantir_core::ClickOutside;
     use palantir_widgets::Popup;
 
     for (blocks, from, presses, after) in [
@@ -231,6 +288,7 @@ fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
         (true, None, &[(false, "p1")], None),
         (true, None, &[(true, "p2")], None),
         (false, Some("c"), &[(false, "d"), (false, "a")], Some("a")),
+        (false, Some("p1"), &[(false, "a"), (false, "c")], Some("c")),
     ] {
         let label = format!("blocks {blocks}, from {from:?}");
         let mut app = Taking::replacing(true, move |ui, &open| {
@@ -305,7 +363,6 @@ fn a_click_focuses_a_control_out_of_the_tab_order() {
 /// dialog gives the focus its scrim took back to the holder from before the press.
 #[test]
 fn a_press_focuses_its_target_or_an_ancestor_alone() {
-    use palantir_core::ClickOutside;
     use palantir_widgets::Modal;
 
     let record = |cover: bool, dialog: bool| {
@@ -484,7 +541,7 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     };
     let padding = |h: &Harness| {
         let node = h.node_of(id("a")).expect("recorded").node;
-        h.ui().tree(Layer::Main).records.layout()[node.idx()].padding
+        h.ui().tree(Layer::Main).cur.nodes.layout()[node.idx()].padding
     };
 
     let mut h = Harness::mono(SURFACE);
@@ -610,11 +667,15 @@ fn a_hidden_dialog_is_not_open() {
                     stop(ui, "a");
                     stop(ui, "b");
                 });
-                ui.layer(Layer::Modal).show(|ui| {
-                    Panel::vstack()
-                        .id(id("dialog"))
-                        .visibility(visibility)
-                        .show(ui, |ui| stop(ui, "m1"));
+                let mut root = Widget::new().id(id("dialog")).visibility(visibility);
+                let spec = OverlaySpec {
+                    layer: Layer::Modal,
+                    anchor: None,
+                    barrier: DIALOG,
+                };
+                let scope = OverlayScope::claim(ui, spec, &mut root);
+                scope.record(ui, |ui| {
+                    root.record(ui, None, Stack::col(), |ui| stop(ui, "m1"));
                 });
             }
         };
@@ -630,7 +691,7 @@ fn a_hidden_dialog_is_not_open() {
         );
         h.frame(record(hidden));
         assert_eq!(h.ui().focused(), Some(id("a")), "{hidden:?}: given back");
-        assert_eq!(h.ui().cascade().modal_root(), None, "{hidden:?}");
+        assert_eq!(h.ui().cascade().focus_root(), None, "{hidden:?}");
         press(&mut h, false, &mut record(hidden));
         assert_eq!(
             h.ui().focused(),
@@ -799,22 +860,13 @@ fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
     }
 }
 
-/// A popup opened inside a dialog records above it and traps Tab as a popup does; the dialog's
-/// own stops are out of reach until it closes.
+/// A popup opened inside a dialog records above it and holds Tab as one over `Main` does; the
+/// dialog's own stops are out of reach until it closes.
 #[test]
-fn a_popup_nested_in_a_dialog_traps_tab() {
+fn a_popup_nested_in_a_dialog_holds_tab() {
     let record = |ui: &mut Ui| {
-        ui.layer(Layer::Modal).show(|ui| {
-            Panel::vstack().auto_id().show(ui, |ui| {
-                stop(ui, "m1");
-                stop(ui, "m2");
-                ui.layer(Layer::Popup).show(|ui| {
-                    Panel::vstack().auto_id().show(ui, |ui| {
-                        stop(ui, "p1");
-                        stop(ui, "p2");
-                    });
-                });
-            });
+        overlay(ui, "m", Layer::Modal, DIALOG, ["m1", "m2"], |ui| {
+            overlay(ui, "p", Layer::Popup, shade("ps"), ["p1", "p2"], |_| {});
         });
     };
     let mut h = Harness::mono(SURFACE);
@@ -827,26 +879,17 @@ fn a_popup_nested_in_a_dialog_traps_tab() {
     }
 }
 
-/// A dialog opened from inside a dialog takes focus as it appears, traps Tab on its own stops, and
+/// A dialog opened from inside a dialog takes focus as it appears, holds Tab on its own stops, and
 /// gives focus back to the outer dialog's stop as it closes: the topmost dialog is the one on the
 /// highest plane.
 #[test]
 fn a_dialog_in_a_dialog_takes_focus_and_gives_it_back() {
     let record = |inner: bool| {
         move |ui: &mut Ui| {
-            ui.layer(Layer::Modal).show(|ui| {
-                Panel::vstack().auto_id().show(ui, |ui| {
-                    stop(ui, "m1");
-                    stop(ui, "m2");
-                    if inner {
-                        ui.layer(Layer::Modal).show(|ui| {
-                            Panel::vstack().auto_id().show(ui, |ui| {
-                                stop(ui, "i1");
-                                stop(ui, "i2");
-                            });
-                        });
-                    }
-                });
+            overlay(ui, "m", Layer::Modal, DIALOG, ["m1", "m2"], |ui| {
+                if inner {
+                    overlay(ui, "i", Layer::Modal, DIALOG, ["i1", "i2"], |_| {});
+                }
             });
         }
     };
@@ -881,6 +924,52 @@ fn a_dialog_in_a_dialog_takes_focus_and_gives_it_back() {
         Some(id("m2")),
         "closing gives focus back to its opener"
     );
+}
+
+/// Of two dialogs opened in one frame the later has the focus, and as it closes the other gets it,
+/// not the page both cover.
+#[test]
+fn two_dialogs_opened_at_once_hand_the_focus_down() {
+    let record = |dialogs: u8| {
+        move |ui: &mut Ui| {
+            stop(ui, "a");
+            if dialogs >= 1 {
+                overlay(ui, "m", Layer::Modal, DIALOG, ["m1", "m2"], |_| {});
+            }
+            if dialogs >= 2 {
+                overlay(ui, "i", Layer::Modal, DIALOG, ["i1", "i2"], |_| {});
+            }
+        }
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.frame(record(0));
+    h.ui_mut().set_focus(id("a"));
+    for (dialogs, want) in [(0, "a"), (2, "i1"), (1, "m1"), (0, "a")] {
+        h.frame(record(dialogs));
+        assert_eq!(h.ui().focused(), Some(id(want)), "{dialogs} open");
+    }
+}
+
+/// A layer of its own is a paint order: with no claim it takes neither the focus nor Tab.
+#[test]
+fn a_bare_layer_takes_no_focus() {
+    let record = |ui: &mut Ui| {
+        stop(ui, "a");
+        stop(ui, "b");
+        ui.layer(Layer::Modal).show(|ui| {
+            Panel::vstack().auto_id().show(ui, |ui| stop(ui, "m1"));
+        });
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.frame(|ui: &mut Ui| {
+        stop(ui, "a");
+        stop(ui, "b");
+    });
+    h.ui_mut().set_focus(id("a"));
+    h.frame(record);
+    assert_eq!(h.ui().focused(), Some(id("a")));
+    press(&mut h, false, &mut { record });
+    assert_eq!(h.ui().focused(), Some(id("b")));
 }
 
 /// `set_focus_within` enters a subtree at either end of its Tab order, as a list opened by Home or End

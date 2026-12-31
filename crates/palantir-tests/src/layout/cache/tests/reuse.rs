@@ -7,7 +7,7 @@ use palantir_core::internals::{ReplayCounts, SubtreeDesc, Ui, widget_id};
 use palantir_core::parts::NodeId;
 use palantir_core::suite_internals::layer;
 use palantir_core::{
-    Chrome, Configure, Layer, Recording, Rect, RgbaF32, Size, SizeSpec, Span, TextWrap, WidgetId,
+    Chrome, Configure, Layer, Recording, Rect, RgbaF32, Size, SizeSpec, TextWrap, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel, Text};
@@ -49,12 +49,11 @@ pub(super) fn assert_snapshot_is_linear(h: &Harness) {
     let snapshot = &h.frames().layout().cache.prev;
     let len = snapshot.nodes.measure.desired.len();
     assert_eq!(snapshot.nodes.scroll_content.len(), len);
-    assert_eq!(snapshot.nodes.text_spans.len(), len);
     assert_eq!(snapshot.nodes.measure.intrinsics.len(), len);
     assert_eq!(snapshot.nodes.measure.available.len(), len);
     let recorded = layer::PAINT_ORDER
         .iter()
-        .map(|layer| h.ui().tree(*layer).records.len())
+        .map(|layer| h.ui().tree(*layer).cur.nodes.len())
         .sum::<usize>();
     assert_eq!(
         len, recorded,
@@ -375,30 +374,21 @@ fn solver_order_text_runs_form_contiguous_subtree_snapshots() {
     let mut nodes = Vec::new();
     run_frame_at(&mut h, UVec2::new(400, 200), |ui| build(ui, &mut nodes));
 
-    let cold_fill = h.ui().plane_layout(Layer::Main).text_spans[nodes[0].idx()];
-    let cold_hug = h.ui().plane_layout(Layer::Main).text_spans[nodes[1].idx()];
-    assert_eq!(cold_hug, Span::new(0, 1));
-    assert_eq!(cold_fill, Span::new(1, 1));
+    let keys = |h: &Harness| {
+        let runs = &h.ui().plane_layout(Layer::Main).runs;
+        let [Some(fill), Some(hug)] = runs[..] else {
+            panic!("two runs in record order: {runs:?}");
+        };
+        [fill.key, hug.key]
+    };
     let inner = snap_for(&h, WidgetId::from_hash("solver-order")).unwrap();
-    assert_eq!(inner.snap.text_shapes, Span::new(0, 2));
-    let cold_fill_key = h.ui().plane_layout(Layer::Main).text_shapes[cold_fill.start as usize].key;
-    let cold_hug_key = h.ui().plane_layout(Layer::Main).text_shapes[cold_hug.start as usize].key;
+    assert_eq!(inner.snap.first_run, 0);
+    let [cold_fill_key, cold_hug_key] = keys(&h);
     assert_ne!(cold_fill_key, cold_hug_key);
 
     run_frame_at(&mut h, UVec2::new(400, 200), |ui| build(ui, &mut nodes));
 
-    let warm_fill = h.ui().plane_layout(Layer::Main).text_spans[nodes[0].idx()];
-    let warm_hug = h.ui().plane_layout(Layer::Main).text_spans[nodes[1].idx()];
-    assert_eq!(warm_fill, cold_fill);
-    assert_eq!(warm_hug, cold_hug);
-    assert_eq!(
-        h.ui().plane_layout(Layer::Main).text_shapes[warm_fill.start as usize].key,
-        cold_fill_key
-    );
-    assert_eq!(
-        h.ui().plane_layout(Layer::Main).text_shapes[warm_hug.start as usize].key,
-        cold_hug_key
-    );
+    assert_eq!(keys(&h), [cold_fill_key, cold_hug_key]);
     assert!(
         h.frames()
             .layout()
@@ -439,7 +429,7 @@ fn widget_reappearance_matches_cold_snapshot() {
     run_frame(&mut h, with_widget);
     let warm = snap_for(&h, blip).unwrap().desired.to_vec();
 
-    h.frames_mut().layout_mut().cache.forget_all();
+    h.frames_mut().layout_mut().forget();
     run_frame(&mut h, with_widget);
     let cold = snap_for(&h, blip).unwrap().desired.to_vec();
 
@@ -544,8 +534,8 @@ fn oscillating_tree_size_reuses_both_snapshot_buffers() {
     );
 
     // The other leg: re-key the container so the descriptor ids change and the gate must bust; a
-    // retained map answering for the old id would hand `try_lookup` a stale index. Without this, the
-    // assertion above would pass on a cache that had stopped rebuilding altogether.
+    // retained map answering for the old id would hand `MeasureSnapshot::subtree` a stale index.
+    // Without this, the assertion above would pass on a cache that had stopped rebuilding altogether.
     run_frame(&mut h, |ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("re-keyed"))
@@ -588,16 +578,17 @@ fn offers_match_bit_for_bit() {
 }
 
 /// A frame whose layout inputs all match the last run keeps that run's output whole: a recolor
-/// keeps it, as does the frame after a change once it has run. A resize or a moved overlay runs
-/// again, and the kept output is the one a run would have written. The popup's margin of 5 puts
-/// its rect at `(20, 30) + 5 = (25, 35)`, so a move to `(25, 35)` lands the new origin where the
-/// old rect sat and must still run, to `(25, 35) + 5 = (30, 40)`.
+/// and a leaf gone disabled keep it, as does the frame after a change once it has run. A resize or
+/// a moved overlay runs again, and the kept output is the one a run would have written. The popup's
+/// margin of 5 puts its rect at `(20, 30) + 5 = (25, 35)`, so a move to `(25, 35)` lands the new
+/// origin where the old rect sat and must still run, to `(25, 35) + 5 = (30, 40)`.
 #[test]
 fn a_run_keeps_the_last_output_only_while_its_inputs_hold() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     let mut color = RgbaF32::srgb(0.2, 0.4, 0.8);
     let mut popup_at = Vec2::new(20.0, 30.0);
-    let kept = |h: &mut Harness, color: RgbaF32, popup_at: Vec2| {
+    let mut disabled = false;
+    let kept = |h: &mut Harness, color: RgbaF32, popup_at: Vec2, disabled: bool| {
         let before = h.frames().layout().scratch.counters.kept_runs();
         h.frame(|ui| {
             WrappedLeaf {
@@ -611,31 +602,61 @@ fn a_run_keeps_the_last_output_only_while_its_inputs_hold() {
                     .id(WidgetId::from_hash("popup"))
                     .size((30.0, 10.0))
                     .margin(5.0)
+                    .disabled(disabled)
                     .show(ui);
             });
         });
         h.frames().layout().scratch.counters.kept_runs() - before
     };
-    assert_eq!(kept(&mut h, color, popup_at), 0, "the first frame runs");
+    assert_eq!(
+        kept(&mut h, color, popup_at, disabled),
+        0,
+        "the first frame runs"
+    );
     let rects = h.ui().plane_layout(Layer::Main).rect.clone();
     let popup = h.ui().plane_layout(Layer::Popup).rect.clone();
-    assert_eq!(kept(&mut h, color, popup_at), 1, "an unchanged frame keeps");
+    assert_eq!(
+        kept(&mut h, color, popup_at, disabled),
+        1,
+        "an unchanged frame keeps"
+    );
     color = RgbaF32::srgb(0.9, 0.4, 0.8);
-    assert_eq!(kept(&mut h, color, popup_at), 1, "a recolor keeps");
+    assert_eq!(
+        kept(&mut h, color, popup_at, disabled),
+        1,
+        "a recolor keeps"
+    );
+    disabled = true;
+    assert_eq!(
+        kept(&mut h, color, popup_at, disabled),
+        1,
+        "a leaf gone disabled keeps"
+    );
+    let cascade = h.ui().cascade();
+    let at = cascade.endpoint(WidgetId::from_hash("popup")).unwrap();
+    assert!(cascade.entry(at).disabled, "and the cascade sees it");
     assert!(h.frames().layout().scratch.counters.cache_hits().is_empty());
     assert_eq!(h.ui().plane_layout(Layer::Main).rect, rects);
     assert_eq!(h.ui().plane_layout(Layer::Popup).rect, popup);
 
     h.resize(UVec2::new(240, 200));
-    assert_eq!(kept(&mut h, color, popup_at), 0, "a resize runs");
-    assert_eq!(kept(&mut h, color, popup_at), 1, "and is kept after");
+    assert_eq!(kept(&mut h, color, popup_at, disabled), 0, "a resize runs");
+    assert_eq!(
+        kept(&mut h, color, popup_at, disabled),
+        1,
+        "and is kept after"
+    );
 
     assert_eq!(popup[0], Rect::new(25.0, 35.0, 30.0, 10.0));
     popup_at = Vec2::new(25.0, 35.0);
-    assert_eq!(kept(&mut h, color, popup_at), 0, "a moved overlay runs");
+    assert_eq!(
+        kept(&mut h, color, popup_at, disabled),
+        0,
+        "a moved overlay runs"
+    );
     assert_eq!(
         h.ui().plane_layout(Layer::Popup).rect[0],
         Rect::new(30.0, 40.0, 30.0, 10.0),
     );
-    assert_eq!(kept(&mut h, color, popup_at), 1);
+    assert_eq!(kept(&mut h, color, popup_at, disabled), 1);
 }

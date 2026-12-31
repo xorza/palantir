@@ -14,9 +14,10 @@
 //!
 //! ```no_run
 //! # use std::vec::Drain;
-//! # use palantir_core::{Assets, Commands, Frame, LoadedTheme, Metrics, Palette, Theme};
+//! # use palantir_core::{Assets, Commands, Frame, LoadedTheme, Metrics, Palette};
 //! # use palantir_core::{Window, WindowSettings, WindowToken};
 //! # use palantir_host::{WinitHost, WinitHostError};
+//! # use palantir_widgets::Theme;
 //! # fn demo() -> Result<(), WinitHostError> {
 //! struct MyApp {
 //!     // Loads fonts, images and effects for as long as the app runs.

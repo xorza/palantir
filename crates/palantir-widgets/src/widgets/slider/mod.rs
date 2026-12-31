@@ -1,20 +1,21 @@
 //! The horizontal value slider and what a frame of it reports.
 
+pub(crate) mod slider_theme;
+
 use crate::layouts::stack::Stack;
 use std::ops::RangeInclusive;
-use std::rc::Rc;
 
 use glam::Vec2;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::axis_keys::{AxisKeys, Travel};
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
+use crate::widgets::slider::slider_theme::SliderTheme;
 use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, Widget};
-use palantir_core::{
-    Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, SliderTheme, VAlign,
-};
+use palantir_core::{Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, VAlign};
 
 /// Horizontal slider of a number the app keeps, over a range. Where a press or a drag points, and
 /// where an arrow takes it, is what [`on_change`](palantir_core::Response::on_change) hands over;
@@ -34,7 +35,7 @@ use palantir_core::{
 /// and `1 − fraction`, so it tracks the resolved width without knowing it at record time; a
 /// press reads the width on the screen. The parts are `id.with("fill")`, `id.with("knob")` and
 /// `id.with("rest")`, the unfilled remainder, which wears the track's color. Visuals come from
-/// [`palantir_core::SliderTheme`] (slot `slider`).
+/// [`crate::SliderTheme`] (slot `slider`).
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Slider<'a, T> {
@@ -93,7 +94,7 @@ impl<'a, T: Numeric> Slider<'a, T> {
         self
     }
 
-    /// Per-instance override of [`Theme::slider`](palantir_core::Theme::slider).
+    /// Per-instance override of [`WidgetsTheme::slider`].
     pub fn style(mut self, s: impl Into<Option<&'a SliderTheme>>) -> Self {
         self.style = s.into();
         self
@@ -102,7 +103,7 @@ impl<'a, T: Numeric> Slider<'a, T> {
     /// Record the slider.
     pub fn show(mut self, ui: &mut Recorder) -> Response<Edit<T>> {
         let response = self.widget.response(ui);
-        let ui_theme = Rc::clone(ui.theme());
+        let ui_theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&ui_theme.slider);
         let knob = domain::length_at_least(theme.knob_diameter, 1.0);
         let mut moves = SliderValue {

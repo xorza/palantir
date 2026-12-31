@@ -27,8 +27,8 @@ use crate::window::vsync::Vsync;
 #[derive(Clone, Debug, Default)]
 pub struct WindowSettings {
     /// The theme of the light scheme. A change of the shown scheme's moves there under
-    /// [`Theme::transition`](crate::Theme::transition), as Flutter's `AnimatedTheme` shows each
-    /// frame's lerp, and a turn of the scheme under the transition of the theme it turns to; a
+    /// [`BaseTheme::transition`](crate::BaseTheme::transition), as Flutter's `AnimatedTheme` shows
+    /// each frame's lerp, and a turn of the scheme under the transition of the theme it turns to; a
     /// change mid-way starts from the blend shown. It snaps ([`AnimationSpec::SNAP`]) before the
     /// window's second frame, in the first frame after the window was hidden, and with motion or
     /// power reduced. An equal theme starts nothing, but is compared whole unless it is a clone of

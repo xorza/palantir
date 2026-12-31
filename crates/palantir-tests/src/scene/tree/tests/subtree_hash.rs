@@ -336,8 +336,8 @@ fn subtree_end_rolls_up_during_recording() {
             .node(ui)
     });
     // Pre-order: 0=viewport 1=root 2=a 3=inner 4=b 5=c 6=d
-    assert_eq!(h.ui().tree(Layer::Main).records.len(), 7);
-    let ends = h.ui().tree(Layer::Main).records.subtree_end();
+    assert_eq!(h.ui().tree(Layer::Main).cur.nodes.len(), 7);
+    let ends = h.ui().tree(Layer::Main).cur.nodes.subtree_end();
     assert_eq!(ends[0].end(), 7, "synthetic viewport spans everything");
     assert_eq!(ends[root.idx()].end(), 7, "root");
     assert_eq!(ends[2].end(), 3, "leaf a");
@@ -363,18 +363,18 @@ fn subtree_end_handles_deep_nesting() {
     }
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| nest(ui, 16));
-    let n = h.ui().tree(Layer::Main).records.len() as u32;
+    let n = h.ui().tree(Layer::Main).cur.nodes.len() as u32;
     // Synthetic viewport + 16 nested vstacks + 1 leaf frame.
     assert_eq!(n, 18);
     for i in 0..(n - 1) {
         assert_eq!(
-            h.ui().tree(Layer::Main).records.subtree_end()[i as usize].end(),
+            h.ui().tree(Layer::Main).cur.nodes.subtree_end()[i as usize].end(),
             n,
             "every ancestor on the chain points past the leaf",
         );
     }
     assert_eq!(
-        h.ui().tree(Layer::Main).records.subtree_end()[(n - 1) as usize].end(),
+        h.ui().tree(Layer::Main).cur.nodes.subtree_end()[(n - 1) as usize].end(),
         n,
     );
 }
@@ -393,7 +393,7 @@ fn subtree_hash_rollup_root_local_across_two_roots() {
                     .chrome(Chrome::new(root_a_color))
                     .show(ui);
             });
-        let b_first = ui.tree(Layer::Main).records.len() as u32;
+        let b_first = ui.tree(Layer::Main).cur.nodes.len() as u32;
         Panel::vstack()
             .id(WidgetId::from_hash("root-b"))
             .show(ui, |ui| {

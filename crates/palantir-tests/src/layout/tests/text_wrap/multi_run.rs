@@ -14,18 +14,15 @@ use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
 use palantir_widgets::{Block, Panel, Text};
 
-/// Pin: two `ShapeRecord::Text` on one node are both shaped (`text_spans[node].len == 2`) at distinct `TextShapeKey`s.
+/// Pin: two `ShapeRecord::Text` on one node are both shaped at distinct `TextShapeKey`s.
 #[test]
 fn multi_shape_text_per_leaf_shapes_each_run_independently() {
     let mut h = Harness::new(UVec2::new(400, 400));
     let leaf = h.frame_value(build_multi_text_leaf);
-    let span = h.ui().plane_layout(Layer::Main).text_spans[leaf.idx()];
-    assert_eq!(
-        span.len, 2,
-        "leaf with two ShapeRecord::Text should record two text-shape entries"
-    );
-    let first = h.ui().plane_layout(Layer::Main).text_shapes[span.start as usize];
-    let second = h.ui().plane_layout(Layer::Main).text_shapes[(span.start + 1) as usize];
+    let texts = h.ui().node_texts(Layer::Main, leaf);
+    let [first, second] = texts[..] else {
+        panic!("a leaf with two texts shapes two runs: {texts:?}");
+    };
     assert_eq!(first.extent.size, Size::new(26.0, 16.0), "`first` at 14 px");
     assert_eq!(
         second.extent.size,
@@ -74,19 +71,25 @@ fn multi_shape_text_per_leaf_emits_one_drawtext_per_run_at_local_rect() {
     );
 }
 
-/// Pin: the cross-frame measure cache replays multi-text leaves: frame 2 hits and must rebase the snapshot's subtree-local spans and text-shapes into the per-frame buffer.
+/// The measure cache replays multi-text leaves: frame 2 hits and copies the runs of the subtree back.
 #[test]
 fn multi_shape_text_per_leaf_round_trips_through_measure_cache() {
     let mut h = Harness::new(UVec2::new(400, 400));
     let f1_leaf = h.frame_value(build_multi_text_leaf);
-    let f1_span = h.ui().plane_layout(Layer::Main).text_spans[f1_leaf.idx()];
-    let f1_first = h.ui().plane_layout(Layer::Main).text_shapes[f1_span.start as usize];
-    let f1_second = h.ui().plane_layout(Layer::Main).text_shapes[(f1_span.start + 1) as usize];
+    let f1 = h.ui().node_texts(Layer::Main, f1_leaf);
+    let [f1_first, f1_second] = f1[..] else {
+        panic!("frame 1 shapes two runs: {f1:?}");
+    };
+    h.frames_mut().layout_mut().forget_last_run();
     let f2_leaf = h.frame_value(build_multi_text_leaf);
-    let f2_span = h.ui().plane_layout(Layer::Main).text_spans[f2_leaf.idx()];
-    assert_eq!(f2_span.len, 2, "frame 2 must restore both text-shape slots");
-    let f2_first = h.ui().plane_layout(Layer::Main).text_shapes[f2_span.start as usize];
-    let f2_second = h.ui().plane_layout(Layer::Main).text_shapes[(f2_span.start + 1) as usize];
+    assert!(
+        !h.frames().layout().cache_hits().is_empty(),
+        "frame 2 restores its measures from the cache",
+    );
+    let f2 = h.ui().node_texts(Layer::Main, f2_leaf);
+    let [f2_first, f2_second] = f2[..] else {
+        panic!("frame 2 restores two runs: {f2:?}");
+    };
 
     assert_eq!(
         (f1_first.key, f1_second.key),

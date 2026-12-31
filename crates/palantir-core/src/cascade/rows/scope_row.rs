@@ -1,7 +1,8 @@
 //! One declared input scope.
 
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::claim::Claim;
+use crate::primitives::input::key_scope::KeyScope;
 use crate::scene::plane::Plane;
 
 /// One declared input scope, in paint order across every plane; the table
@@ -15,10 +16,6 @@ use crate::scene::plane::Plane;
 pub(crate) struct ScopeRow {
     pub(crate) plane: Plane,
     pub(crate) id: WidgetId,
-    pub(crate) filter: KeyFilter,
-    /// An overlay's claim on its layer
-    /// ([`OverlayScope::claim`](crate::widget::OverlayScope::claim)): it cuts every plane below
-    /// its own off. A widget's own scope, as a button's Space and Enter, says only which keys it
-    /// takes.
-    pub(crate) blocks_below: bool,
+    pub(crate) keys: KeyScope,
+    pub(crate) claim: Claim,
 }

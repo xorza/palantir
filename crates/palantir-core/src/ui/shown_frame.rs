@@ -51,7 +51,7 @@ pub(crate) mod internals {
     impl ShownFrame<'_> {
         /// How many explicit-id collisions the frame outlined in magenta, for a scene's own test.
         pub const fn explicit_id_collision_count(self) -> usize {
-            self.0.parts.forest.collisions.len()
+            self.0.parts.forest.ids.collisions.len()
         }
     }
 }

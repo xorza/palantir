@@ -7,6 +7,7 @@ use crate::input::Input;
 use crate::input::key_reader::KeyReader;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::{KeyClass, KeyFilter};
+use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
@@ -152,11 +153,11 @@ impl Route {
             },
             Awaited::Escape(overlay) => {
                 Shortcut::key(Key::Escape).matches(press)
-                    && input.is_granted_to(press.class(), overlay)
+                    && input.is_granted_to(Keystroke::Press(press), overlay)
             }
             Awaited::Input(id) => {
                 readers == KeyReaders::All
-                    && input.is_granted_to(press.class(), id)
+                    && input.is_granted_to(Keystroke::Press(press), id)
                     && !input.is_disabled(id)
             }
             _ => false,

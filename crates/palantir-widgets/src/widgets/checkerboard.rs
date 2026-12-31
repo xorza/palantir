@@ -3,10 +3,9 @@
 use glam::{UVec2, Vec2};
 
 use crate::domain;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use palantir_core::widget::{Recorder, TexelSurface};
-use palantir_core::{
-    ColorPickerTheme, ImageFilter, ImagePaint, Recording, RectShape, RgbaF32, SrgbaU8,
-};
+use palantir_core::{ImageFilter, ImagePaint, Recording, RectShape, RgbaF32, SrgbaU8};
 
 /// The light ground with dark squares drawn over it, behind translucent color.
 ///

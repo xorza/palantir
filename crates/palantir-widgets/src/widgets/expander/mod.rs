@@ -1,18 +1,21 @@
 //! The disclosure control: a header that reveals or hides a body.
 
-use crate::layouts::stack::Stack;
-use std::rc::Rc;
+pub(crate) mod expander_theme;
 
+use crate::layouts::stack::Stack;
+
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::arrow;
 use crate::widgets::edit::Edit;
+use crate::widgets::expander::expander_theme::ExpanderTheme;
 use crate::widgets::text::Text;
 use palantir_core::widget::{
     Activation, ConfigureDefaults, HandlerCtx, Leaf, Lerp, On, Widget, WidgetInput,
 };
 use palantir_core::{
-    AnimationRequest, AnimationSlot, AnimationSpec, ClipMode, Configure, ExpanderTheme,
-    InnerResponse, PointerButton, Recording, Response, Sense, Shape, Size, SizeSpec, Spacing,
-    TextInput, UiCommands, VAlign, Visibility, WidgetId, Window,
+    AnimationRequest, AnimationSlot, AnimationSpec, ClipMode, Configure, InnerResponse,
+    PointerButton, Recording, Response, Sense, Shape, Size, SizeSpec, Spacing, TextInput,
+    UiCommands, VAlign, Visibility, WidgetId, Window,
 };
 
 /// A header that reveals or hides a body, like HTML `<details>`.
@@ -81,7 +84,7 @@ impl<'a> Expander<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::expander`](palantir_core::Theme::expander).
+    /// Per-instance override of [`WidgetsTheme::expander`].
     pub fn style(mut self, s: impl Into<Option<&'a ExpanderTheme>>) -> Self {
         self.style = s.into();
         self
@@ -94,9 +97,9 @@ impl<'a> Expander<'a> {
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> InnerResponse<Option<R>, Edit<bool>> {
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let t = self.style.unwrap_or(&theme.expander);
-        let ambient = theme.text;
+        let ambient = ui.recorder().theme().text;
         let Self {
             mut widget,
             label,

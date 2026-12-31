@@ -2,15 +2,17 @@
 
 use glam::UVec2;
 
+use crate::theme::Theme;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
+use crate::widgets::scroll::scrollbar_theme::ScrollbarTheme;
 use crate::widgets::scroll::tests::support::fixed_block;
 use palantir_core::internals::Ui;
-use palantir_core::{ColorScheme, Configure, Layer, Rect, ScrollbarTheme, Size, Theme, WidgetId};
+use palantir_core::{ColorScheme, Configure, Layer, Rect, Size, WidgetId};
 use palantir_host::Harness;
 
 pub(super) fn theme() -> ScrollbarTheme {
-    Theme::stock(ColorScheme::Dark).scrollbar
+    Theme::stock(ColorScheme::Dark).widgets.scrollbar
 }
 
 /// `scroll` under the id `"scroll"`, 200 × 200 and alone in a column, around one leaf of `content`.

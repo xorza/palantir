@@ -65,12 +65,12 @@ fn ui_layer_records_popup_into_separate_tree() {
         "main content fills the surface"
     );
     assert_eq!(
-        main_tree.records.subtree_end()[0].end() as usize,
-        main_tree.records.len(),
+        main_tree.cur.nodes.subtree_end()[0].end() as usize,
+        main_tree.cur.nodes.len(),
     );
     assert_eq!(
-        popup_tree.records.subtree_end()[0].end() as usize,
-        popup_tree.records.len(),
+        popup_tree.cur.nodes.subtree_end()[0].end() as usize,
+        popup_tree.cur.nodes.len(),
     );
 }
 
@@ -130,7 +130,7 @@ fn empty_popup_body_leaves_popup_tree_empty() {
     });
     assert_eq!(h.ui().tree(Layer::Main).roots.len(), 1);
     assert!(h.ui().tree(Layer::Popup).roots.is_empty());
-    assert!(h.ui().tree(Layer::Popup).records.is_empty());
+    assert!(h.ui().tree(Layer::Popup).cur.nodes.is_empty());
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn forest_independence_across_recording_orders() {
     });
     for layer in [Layer::Main, Layer::Popup] {
         let arranged = |h: &Harness| -> Vec<(WidgetId, Rect)> {
-            let ids = h.ui().tree(layer).records.widget_id();
+            let ids = h.ui().tree(layer).cur.nodes.widget_id();
             ids.iter().map(|&id| (id, h.rect(id).unwrap())).collect()
         };
         let popup_first = arranged(&ui_p_first);
@@ -218,8 +218,8 @@ fn mid_recording_popup_with_text_renders_through_encoder() {
     let main_tree = h.ui().tree(Layer::Main);
     let popup_tree = h.ui().tree(Layer::Popup);
 
-    let outer_span = main_tree.records.shape_span()[0];
-    let main_texts: Vec<&str> = main_tree.shapes.records
+    let outer_span = main_tree.cur.nodes.shape_span()[0];
+    let main_texts: Vec<&str> = main_tree.shapes
         [outer_span.start as usize..(outer_span.start + outer_span.len) as usize]
         .iter()
         .filter_map(|s| match s {
@@ -229,8 +229,8 @@ fn mid_recording_popup_with_text_renders_through_encoder() {
         .collect();
     assert_eq!(main_texts, vec!["menu"]);
 
-    let popup_root_span = popup_tree.records.shape_span()[0];
-    let popup_texts: Vec<&str> = popup_tree.shapes.records
+    let popup_root_span = popup_tree.cur.nodes.shape_span()[0];
+    let popup_texts: Vec<&str> = popup_tree.shapes
         [popup_root_span.start as usize..(popup_root_span.start + popup_root_span.len) as usize]
         .iter()
         .filter_map(|s| match s {
@@ -312,35 +312,35 @@ fn mid_recording_popup_keeps_trees_independent() {
     let main_tree = h.ui().tree(Layer::Main);
     let popup_tree = h.ui().tree(Layer::Popup);
 
-    assert_eq!(main_tree.records.len(), 6);
+    assert_eq!(main_tree.cur.nodes.len(), 6);
     assert_eq!(main_tree.roots.len(), 1);
     assert_eq!(main_tree.roots[0].first_node.idx(), 0);
-    assert_eq!(main_tree.records.subtree_end()[parent.idx()].end(), 6);
+    assert_eq!(main_tree.cur.nodes.subtree_end()[parent.idx()].end(), 6);
 
     let kids: Vec<u32> = main_tree.children(parent).map(|c| c.id.0).collect();
     assert_eq!(kids, vec![2, 3, 4, 5]);
 
-    let widths: Vec<u32> = main_tree.shapes.records.iter().map(marker_w).collect();
+    let widths: Vec<u32> = main_tree.shapes.iter().map(marker_w).collect();
     assert_eq!(widths, vec![1, 2, 3, 4, 5]);
-    let parent_span = main_tree.records.shape_span()[parent.idx()];
+    let parent_span = main_tree.cur.nodes.shape_span()[parent.idx()];
     assert_eq!(parent_span.start, 0);
     assert_eq!(parent_span.len, 5);
     for leaf_idx in [2, 3, 4, 5] {
-        assert_eq!(main_tree.records.shape_span()[leaf_idx as usize].len, 0);
+        assert_eq!(main_tree.cur.nodes.shape_span()[leaf_idx as usize].len, 0);
     }
 
-    assert_eq!(popup_tree.records.len(), 3);
+    assert_eq!(popup_tree.cur.nodes.len(), 3);
     assert_eq!(popup_tree.roots.len(), 1);
     assert_eq!(popup_tree.roots[0].first_node.idx(), 0);
-    assert_eq!(popup_tree.records.subtree_end()[0].end(), 3);
+    assert_eq!(popup_tree.cur.nodes.subtree_end()[0].end(), 3);
 
-    let popup_widths: Vec<u32> = popup_tree.shapes.records.iter().map(marker_w).collect();
+    let popup_widths: Vec<u32> = popup_tree.shapes.iter().map(marker_w).collect();
     assert_eq!(popup_widths, vec![11, 12]);
-    let popup_root_span = popup_tree.records.shape_span()[0];
+    let popup_root_span = popup_tree.cur.nodes.shape_span()[0];
     assert_eq!(popup_root_span.start, 0);
     assert_eq!(popup_root_span.len, 2);
     for leaf_idx in [1, 2] {
-        assert_eq!(popup_tree.records.shape_span()[leaf_idx as usize].len, 0);
+        assert_eq!(popup_tree.cur.nodes.shape_span()[leaf_idx as usize].len, 0);
     }
 }
 
@@ -401,18 +401,18 @@ fn a_nested_overlay_records_one_plane_above_its_opener() {
         let mut h = Harness::mono(SURFACE);
         h.frame(|ui| nest(ui, kinds, 0));
         let cascade = h.ui().cascade();
-        for (depth, (&kind, &want)) in kinds.iter().zip(planes).enumerate() {
+        for (depth, &want) in planes.iter().enumerate() {
             let id = WidgetId::from_hash(("nested", depth));
             let at = cascade.endpoint(id).expect("recorded");
             assert_eq!(at.plane, want, "{label}: overlay {depth}");
-            let root = cascade
-                .roots
-                .iter()
-                .find(|row| row.plane == want)
-                .expect("the plane has a root");
             assert_eq!(
-                root.layer, kind,
-                "{label}: overlay {depth} keeps the layer it asked for"
+                cascade
+                    .roots
+                    .iter()
+                    .find(|row| row.plane == want)
+                    .map(|row| row.id),
+                Some(id),
+                "{label}: overlay {depth} is the root of its plane"
             );
         }
         let deepest = WidgetId::from_hash(("nested", kinds.len() - 1));
@@ -463,5 +463,5 @@ fn a_new_plane_with_no_root_reaches_every_table() {
         layer: Layer::Popup,
         depth: 1,
     };
-    assert!(h.ui().tree(nested).records.is_empty());
+    assert!(h.ui().tree(nested).cur.nodes.is_empty());
 }

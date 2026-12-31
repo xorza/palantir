@@ -4,7 +4,7 @@
 use palantir::{
     Axis, BarMode, Button, Checkbox, ComboBox, Configure, DragValue, InternedStr, Key, Panel,
     RadioGroup, RadioLook, Scroll, Separator, Shortcut, SizeSpec, Sizing, Slider, Switch, Text,
-    TextEdit, Tooltip, VAlign, WidgetId, fmt,
+    TextEdit, Tooltip, VAlign, WidgetId, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -450,7 +450,7 @@ fn ask(ui: &mut Ui, k: Kit, settings: &Settings) {
     if !settings.asks {
         return;
     }
-    let danger = k.danger_button(&ui.theme().button);
+    let danger = k.danger_button(&ui.theme_part::<WidgetsTheme>().button);
     let dialog = Dialog {
         title: "Reset every setting?",
         body: "They go back to how the mount left the factory. Nothing is kept until you save.",

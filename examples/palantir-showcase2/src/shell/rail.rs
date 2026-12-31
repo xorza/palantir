@@ -6,7 +6,7 @@
 use palantir::{
     Align, Axis, BarMode, Button, ButtonTheme, Chrome, Configure, FontWeight, Panel, Response,
     RgbaF32, Scroll, Separator, SizeSpec, Sizing, SlotDefaults, Spacing, StatefulLook, Text,
-    TextEdit, TextStyleOverrides, Theme, UiCommands, WidgetId, WidgetLook, fmt,
+    TextEdit, TextStyleOverrides, UiCommands, WidgetId, WidgetLook, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -34,7 +34,7 @@ pub(super) const SEARCH: &str = "showcase::rail::search";
 pub(super) const LIST: &str = "showcase::rail::list";
 
 pub(super) fn show(ui: &mut Ui, app: &AppState, k: Kit) {
-    let look = RowLook::new(ui.theme(), k.t);
+    let look = RowLook::new(&ui.theme_part(), k.t);
     let list = Scroll::vertical()
         .id(WidgetId::from_hash(LIST))
         .size(SizeSpec::FILL)
@@ -230,7 +230,7 @@ struct RowLook {
 }
 
 impl RowLook {
-    fn new(theme: &Theme, t: Tokens) -> Self {
+    fn new(theme: &WidgetsTheme, t: Tokens) -> Self {
         let pill = |fill: RgbaF32| WidgetLook {
             chrome: Chrome::rounded(fill, M.radius.control),
             text: TextStyleOverrides::NONE

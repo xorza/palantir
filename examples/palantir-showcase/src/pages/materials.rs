@@ -8,7 +8,7 @@ use palantir::{
     Align, BackdropEffect, BackdropFallback, Border, Button, Canvas, Chrome, Configure, EffectName,
     EffectPaint, FloatMaterial, GlyphFont, Gradient, Lens, Material, Menu, MenuItem, MenuTheme,
     MotionRole, Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, Response, RgbaF32,
-    Shape, SizeSpec, Switch, Text, WidgetId, fmt,
+    Shape, SizeSpec, Switch, Text, WidgetId, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -306,7 +306,7 @@ fn chrome_demo(ui: &mut Ui, k: Kit) {
             let popup = PopupTheme {
                 panel: frosted_panel(),
                 material: Some(FROST),
-                ..ui.theme().popup.clone()
+                ..ui.theme_part::<WidgetsTheme>().popup.clone()
             };
             PopupTrigger::on(&trigger)
                 .padding((14.0, 10.0))
@@ -316,7 +316,7 @@ fn chrome_demo(ui: &mut Ui, k: Kit) {
                 });
         })
         .response;
-    let mut menu: MenuTheme = ui.theme().menu.clone();
+    let mut menu: MenuTheme = ui.theme_part::<WidgetsTheme>().menu.clone();
     menu.panel = frosted_panel();
     menu.material = Some(FROST);
     Menu::context(&page).style(&menu).show(ui, |ui| {

@@ -5,6 +5,8 @@ use std::iter;
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
@@ -20,14 +22,15 @@ use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::test_internals::insertion_slot;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::tabs::tabbed_view::TabbedView;
+use crate::widgets::tabs::tabs_theme::CloseShown;
 use palantir_core::internals::{BezierGeometry, BoxGeometry, ClosedGeometry, Ui};
 use palantir_core::parts::{
     ClosedPaint, LoweredBrush, LoweredPaint, RgbaF16, ShapeRecord, StrokeGeometry,
 };
 use palantir_core::suite_internals::Moves;
 use palantir_core::{
-    CloseShown, ColorScheme, Configure, InnerResponse, InputEvent, Key, Layer, LineCap, Modifiers,
-    OverlayClose, Palette, PointerButton, Recording, Rect, Sense, SizeSpec, Sizing, Spacing, Theme,
+    ColorScheme, Configure, InnerResponse, InputEvent, Key, Layer, LineCap, Modifiers,
+    OverlayClose, Palette, PointerButton, Recording, Rect, Sense, SizeSpec, Sizing, Spacing,
     Visibility, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
@@ -165,7 +168,7 @@ fn the_content_records_inside_the_chip_before_its_close_button() {
         .rect(TabStrip::close_id(strip_id(), TabKey::of(10_u64)))
         .expect("the close button recorded");
     let chip = h.rect(alpha).expect("arranged");
-    let gap = h.ui().theme().tabs.label_gap;
+    let gap = h.ui_mut().theme_part::<WidgetsTheme>().tabs.label_gap;
     assert_eq!(
         (dot.min.x - label.max().x, close.min.x - dot.max().x),
         (gap, gap),
@@ -183,14 +186,14 @@ fn the_content_records_inside_the_chip_before_its_close_button() {
 #[test]
 fn the_close_cross_is_two_drawn_lines_in_the_close_ink() {
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
     strip_frame(&mut h, 0);
     strip_frame(&mut h, 0);
-    let theme = h.ui().theme();
+    let theme = h.ui_mut().theme_part::<WidgetsTheme>();
     let t = &theme.tabs;
     assert_eq!((t.close_size, t.close_glyph_span), (16.0, 8.0), "premise");
     let stroke = t.close_glyph_width;
-    let ink = RgbaF16::of(t.close.normal.text.apply(&theme.text).color);
+    let ink = RgbaF16::of(t.close.normal.text.apply(&h.ui().theme().text).color);
     let node = h.node_for_widget_id(TabStrip::close_id(strip_id(), TabKey::of(20_u64)));
     let tree = h.ui().tree(Layer::Main);
     let mut lines = Vec::new();
@@ -228,7 +231,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
     let close = TabStrip::close_id(strip_id(), TabKey::of(20_u64));
     let slot = close.with("slot");
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
     strip_frame(&mut h, 0);
     strip_frame(&mut h, 0);
     let always = h.rect(beta).expect("arranged");
@@ -237,7 +240,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
         "premise: `Always` shows every button"
     );
 
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::SelectedOrHovered;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::SelectedOrHovered;
     strip_frame(&mut h, 0);
     strip_frame(&mut h, 0);
     let rest = h.rect(beta).expect("arranged");
@@ -246,7 +249,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
         None,
         "no button on an unselected chip at rest"
     );
-    let close_size = h.ui().theme().tabs.close_size;
+    let close_size = h.ui_mut().theme_part::<WidgetsTheme>().tabs.close_size;
     let kept = h.rect(slot).expect("the button's box is kept");
     assert_eq!((kept.size.w, kept.size.h), (close_size, close_size));
     assert_eq!(
@@ -320,7 +323,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
 #[test]
 fn the_selection_cap_is_a_band_across_the_chip_top() {
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().tabs.min_width = 160.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.min_width = 160.0;
     strip_frame(&mut h, 0);
     strip_frame(&mut h, 0);
     let chip = TabStrip::chip_id(strip_id(), TabKey::of(10_u64));
@@ -333,7 +336,7 @@ fn the_selection_cap_is_a_band_across_the_chip_top() {
         "the cap grew the selected chip: {selected:?} against {plain:?}",
     );
 
-    let t = h.ui().theme().tabs.clone();
+    let t = h.ui_mut().theme_part::<WidgetsTheme>().tabs.clone();
     assert_eq!(selected.size.w, 160.0, "premise: the floor holds the chip");
     let fill = |h: &Harness, id: WidgetId| {
         let chrome = h
@@ -374,7 +377,7 @@ fn the_selection_cap_is_a_band_across_the_chip_top() {
 #[test]
 fn a_pinned_chip_is_as_tall_as_a_closable_one() {
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_size = 30.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_size = 30.0;
     for _ in 0..2 {
         h.frame(|ui| {
             let mut items = items(ui);
@@ -391,7 +394,7 @@ fn a_pinned_chip_is_as_tall_as_a_closable_one() {
     let closable = h
         .rect(TabStrip::chip_id(strip_id(), TabKey::of(20_u64)))
         .expect("arranged");
-    let t = &h.ui().theme().tabs;
+    let t = &h.ui_mut().theme_part::<WidgetsTheme>().tabs;
     let [_, pad_t, _, pad_b] = t.chip_padding.to_array();
     // The close box sets the height: its 30 px between the chip's top and bottom insets.
     assert_eq!(closable.size.h, 30.0 + pad_t + pad_b);
@@ -413,7 +416,7 @@ fn a_click_gives_the_chip_or_its_close() {
         (TabStrip::close_id(strip_id(), key), TabOperation::Close(1)),
     ] {
         let mut h = Harness::acting(SURFACE);
-        h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
         let frame = |h: &mut Strips| strip_gives(h, |strip| strip.selected_idx(0));
         assert_eq!(frame(&mut h), []);
         h.click(part);
@@ -491,13 +494,19 @@ fn a_keyboard_move_pans_the_band_to_the_chip() {
     };
     let mut h = Harness::acting(SURFACE);
     record(&mut h, 0);
-    assert!(!in_sight(&h, 30), "premise: the last chip is out of sight");
+    assert!(
+        !in_sight(&mut h, 30),
+        "premise: the last chip is out of sight"
+    );
     h.command(|commands| commands.focus(strip_id()));
     record(&mut h, 0);
     h.key(Key::End);
     assert_eq!(record(&mut h, 0), [TabOperation::Activate(2)]);
     record(&mut h, 2);
-    assert!(in_sight(&h, 30), "the band panned to the chip End selected");
+    assert!(
+        in_sight(&mut h, 30),
+        "the band panned to the chip End selected"
+    );
 }
 
 /// A chip selected by anything at all is panned into sight in the frame that shows it selected,
@@ -530,10 +539,10 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
     let mut h = Harness::mono(SURFACE);
     assert_eq!(passes(&mut h, &[0, 1, 2], 0), 1, "mounted at slot 0");
     assert_eq!(passes(&mut h, &[0, 1, 2], 0), 1);
-    assert!(!in_sight(&h, 2), "premise: gamma is out of sight");
+    assert!(!in_sight(&mut h, 2), "premise: gamma is out of sight");
 
     assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1, "every rect is known");
-    assert!(in_sight(&h, 2), "selected from outside");
+    assert!(in_sight(&mut h, 2), "selected from outside");
 
     h.hover(h.center_of(TabStrip::chip_id(strip_id(), TabKey::of(2_u64))));
     h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
@@ -542,7 +551,7 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
     passes(&mut h, &[0, 1, 2], 2);
     passes(&mut h, &[0, 1, 2], 2);
     assert!(
-        in_sight(&h, 0) && !in_sight(&h, 2),
+        in_sight(&mut h, 0) && !in_sight(&mut h, 2),
         "a wheel away from it stays"
     );
 
@@ -551,26 +560,26 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
         2,
         "a new chip has no rect"
     );
-    assert!(in_sight(&h, 3), "appended and selected");
+    assert!(in_sight(&mut h, 3), "appended and selected");
 
     assert_eq!(
         passes(&mut h, &[0, 1, 2, 3, 4, 5], 1),
         1,
         "two more chips past it move it nowhere"
     );
-    assert!(in_sight(&h, 1), "premise: back near the start");
+    assert!(in_sight(&mut h, 1), "premise: back near the start");
     assert_eq!(passes(&mut h, &[2, 3, 4, 5], 1), 2, "the strip got shorter");
-    assert!(in_sight(&h, 3), "selected as two tabs before it closed");
+    assert!(in_sight(&mut h, 3), "selected as two tabs before it closed");
 
     let mut h = Harness::mono(SURFACE);
     passes(&mut h, &[0, 1, 2, 3], 1);
     passes(&mut h, &[0, 1, 2, 3], 1);
     assert_eq!(passes(&mut h, &[1, 2, 3, 0], 3), 2, "the order changed");
-    assert!(in_sight(&h, 0), "selected as it moved to the end");
+    assert!(in_sight(&mut h, 0), "selected as it moved to the end");
 
     let mut h = Harness::mono(SURFACE);
     assert_eq!(passes(&mut h, &[0, 1, 2], 2), 2, "mounted past slot 0");
-    assert!(in_sight(&h, 2));
+    assert!(in_sight(&mut h, 2));
 
     // Selected while collapsed, it is panned to once the strip has its size back, with no second
     // pass on any frame.
@@ -584,14 +593,14 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
     }
     assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1);
     assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1);
-    assert!(in_sight(&h, 2), "selected while collapsed");
+    assert!(in_sight(&mut h, 2), "selected while collapsed");
 }
 
 /// Whether the chip keyed `key` lies whole inside the strip's clip.
-fn in_sight<A: 'static>(h: &Harness<A>, key: u64) -> bool {
+fn in_sight<A: 'static>(h: &mut Harness<A>, key: u64) -> bool {
     use palantir_core::widget::domain::EPS;
 
-    let padding = h.ui().theme().tabs.strip_padding;
+    let padding = h.ui_mut().theme_part::<WidgetsTheme>().tabs.strip_padding;
     let clip = h
         .rect(strip_id().with("band"))
         .unwrap()
@@ -772,7 +781,7 @@ fn the_insertion_slot_counts_the_centers_passed() {
 /// the gutter before its slot's chip, and inside the band where that gutter is out of sight.
 #[test]
 fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
-    let theme = Theme::stock(ColorScheme::Dark).tabs;
+    let theme = Theme::stock(ColorScheme::Dark).widgets.tabs;
     let (width, half_gap) = (theme.drop_mark_width, theme.gap * 0.5);
     let caret = strip_id().with("caret");
     let build = |slot: usize| {
@@ -926,7 +935,7 @@ fn a_tabbed_view_shows_the_page_a_click_picks_in_its_frame() {
 #[test]
 fn a_pick_is_the_change_and_the_commit() {
     let mut h = Harness::acting(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
     let frame = |h: &mut Harness<Edit<usize>>| {
         h.frame(|ui| {
             let items = items(ui);
@@ -1250,7 +1259,7 @@ fn a_close_shows_the_pages_left_in_its_frame() {
     let view = WidgetId::from_hash("test.close");
     let strip = TabbedView::strip_id(view);
     let mut h = Harness::acting(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
     let mut pages = Pages::showing(2);
     let mut frame = |h: &mut Strips| {
         view_gives(h, &mut pages, |ui, pages| {
@@ -1467,7 +1476,13 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
     };
     let mut h = Harness::mono(SURFACE);
     assert!(!frame(&mut h, 600.0), "premise: 600 holds every chip");
-    let padding = h.ui().theme().tabs.strip_padding.sums().w;
+    let padding = h
+        .ui_mut()
+        .theme_part::<WidgetsTheme>()
+        .tabs
+        .strip_padding
+        .sums()
+        .w;
     let exact = chip(&h, 30).max().x - chip(&h, 10).min.x + padding;
     for from in [exact * 0.5, exact * 2.0] {
         assert_eq!(frame(&mut h, from), from < exact, "from {from}");
@@ -1505,7 +1520,13 @@ fn the_chip_that_brings_the_chevron_is_shown_whole() {
     for _ in 0..3 {
         frame(&mut h, SURFACE.x as f32, 3);
     }
-    let padding = h.ui().theme().tabs.strip_padding.sums().w;
+    let padding = h
+        .ui_mut()
+        .theme_part::<WidgetsTheme>()
+        .tabs
+        .strip_padding
+        .sums()
+        .w;
     let edge = |h: &Harness, key: u64| h.layout_rect(chip(key)).unwrap();
     let exact = edge(&h, 30).max().x - edge(&h, 10).min.x + padding;
     for _ in 0..3 {
@@ -1541,7 +1562,7 @@ fn a_new_strip_and_view_have_no_authored_size() {
 fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
     let chevron = strip_id().with("overflow");
     let open = |styled: bool| {
-        let mut menu = Theme::stock(ColorScheme::Dark).menu;
+        let mut menu = Theme::stock(ColorScheme::Dark).widgets.menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         menu.item.defaults.padding = menu.item.defaults.padding + Spacing::all(5.0);
         let mut build = |ui: &mut Ui| {
@@ -1586,7 +1607,7 @@ fn a_tabbed_view_restyles_its_overflow_menu() {
     let view = WidgetId::from_hash("view");
     let chevron = view.with("strip").with("overflow");
     let height = |styled: bool| {
-        let mut menu = Theme::stock(ColorScheme::Dark).menu;
+        let mut menu = Theme::stock(ColorScheme::Dark).widgets.menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         let mut build = |ui: &mut Ui| {
             TabbedView::new(0, &PAGES, |name| name)
@@ -1617,7 +1638,7 @@ fn a_chip_wears_its_looks_corners() {
 
     let mut h = Harness::mono(SURFACE);
     let corners = Corners::all(5.0);
-    let tabs = &mut h.ui_mut().theme_mut().tabs;
+    let tabs = &mut h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs;
     for look in tabs
         .selected
         .each_mut()

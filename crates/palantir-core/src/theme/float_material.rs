@@ -3,9 +3,9 @@
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain;
 use crate::primitives::paint::chrome::Chrome;
-use crate::primitives::paint::error::assert_paint;
+use crate::primitives::paint::error::{InkError, assert_paint};
 use crate::primitives::paint::material::Material;
-use crate::primitives::paint::material::ink_bound::{InkBound, fallback_alpha};
+use crate::primitives::paint::material::ink_bound::fallback_alpha;
 
 /// A float's [`Material`] without what each float gives it: [`Self::material`] under the
 /// surface's own fill at [`Self::fill_alpha`], with its luminance bound and fallback derived from
@@ -35,23 +35,26 @@ impl FloatMaterial {
     /// as [`Material::with_max_luminance_for`] and its floor twin require.
     #[track_caller]
     pub fn dress(&self, panel: &mut Chrome, material: &mut Option<Material>, ink: RgbaF32) {
-        if let Err(refusal) = self.try_dress(panel, material, ink) {
-            refusal.refuse();
+        if let Err(error) = self.try_dress(panel, material, ink) {
+            panic!("{error}");
         }
     }
 
-    /// [`Self::dress`], or why it cannot, leaving `panel` and `material` as they were.
-    pub(super) fn try_dress(
+    /// [`Self::dress`], or why no bound holds `ink`, `panel` and `material` left as they were: a
+    /// recipe over an app's palette keeps such a surface opaque.
+    ///
+    /// # Panics
+    ///
+    /// When [`Self::material`] does not hold its kinds or [`Self::fill_alpha`] is no fraction.
+    #[track_caller]
+    pub fn try_dress(
         &self,
         panel: &mut Chrome,
         material: &mut Option<Material>,
         ink: RgbaF32,
-    ) -> Result<(), MaterialRefusal> {
-        let solid = panel
-            .paint
-            .fill
-            .as_solid()
-            .ok_or(MaterialRefusal::FillNotSolid)?;
+    ) -> Result<(), InkError> {
+        self.assert_valid();
+        let solid = panel.paint.fill.as_solid().ok_or(InkError::FillNotSolid)?;
         let fill = solid.with_alpha(self.fill_alpha);
         let fallback = solid.with_alpha(fallback_alpha(ink, solid));
         let dressed = Material {
@@ -60,8 +63,7 @@ impl FloatMaterial {
             ..self.material.clone()
         }
         .with_fallback(fallback)
-        .holding(ink, fill)
-        .map_err(MaterialRefusal::Ink)?;
+        .holding(ink, fill)?;
         panel.paint.fill = fill.into();
         *material = Some(dressed);
         Ok(())
@@ -70,32 +72,12 @@ impl FloatMaterial {
     /// Panics unless the material holds its kinds, as a [`Material`] checks them where it
     /// enters, and [`Self::fill_alpha`] is a fraction.
     #[track_caller]
-    pub(crate) const fn assert_valid(&self) {
+    const fn assert_valid(&self) {
         assert_paint(self.material.validate());
         assert!(
             domain::is_fraction(self.fill_alpha),
             "{}",
             domain::FRACTION_RULE
         );
-    }
-}
-
-/// Why [`FloatMaterial::try_dress`] left a surface as it was.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum MaterialRefusal {
-    /// The surface's fill is a gradient, with no one color to fill by.
-    FillNotSolid,
-    /// No luminance bound holds the ink through the frost.
-    Ink(InkBound),
-}
-
-impl MaterialRefusal {
-    /// Panic with the reason, as a caller that promised the surface takes the material.
-    #[track_caller]
-    fn refuse(self) -> ! {
-        match self {
-            Self::FillNotSolid => panic!("a floating surface to dress has a solid fill"),
-            Self::Ink(bound) => bound.refuse(),
-        }
     }
 }

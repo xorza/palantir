@@ -1,6 +1,6 @@
 //! The explicit-`WidgetId` collision overlay, in every build: a duplicate id shares a widget's
 //! state between two call sites, and a bug that shows beats one that only logs
-//! (`Forest::report_explicit_collision`).
+//! (`SeenIds::record_endpoint`).
 
 use crate::renderer::frontend::FrameScene;
 use crate::renderer::frontend::paint_sink::{DrawAnimation, PaintSink};
@@ -17,7 +17,7 @@ const BORDER: Border = Border::new(RgbaF32::srgb(1.0, 0.0, 1.0), 3.0);
 /// with no scissor or transform, so each outline is the node's unclipped screen rect. `NodeId`s are
 /// precomputed at recording time (`SeenIds.cur`).
 pub(super) fn emit(scene: &FrameScene<'_>, out: &mut impl PaintSink) {
-    for record in &scene.forest.collisions {
+    for record in &scene.forest.ids.collisions {
         for endpoint in [record.first, record.second] {
             let rect = scene.layout[endpoint.plane].rect[endpoint.node.idx()];
             let entry = scene.cascade.entry(endpoint);

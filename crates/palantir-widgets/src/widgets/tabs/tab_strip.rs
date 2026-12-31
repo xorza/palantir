@@ -2,13 +2,14 @@
 //! drag sensing.
 
 use crate::layouts::stack::Stack;
-use std::rc::Rc;
 
 use glam::Vec2;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
@@ -18,15 +19,16 @@ use crate::widgets::tabs::tab_item::TabItem;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_move::TabMove;
 use crate::widgets::tabs::tab_operation::TabOperation;
+use crate::widgets::tabs::tabs_theme::CloseShown;
+use crate::widgets::tabs::tabs_theme::TabsTheme;
 use palantir_core::widget::domain::EPS;
 use palantir_core::widget::{
     ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    Align, Chrome, ClipMode, CloseShown, Configure, Engagement, Key, KeyFilter, KeyPress, Layer,
-    Layers, LineCap, MenuTheme, PointerButton, Recording, Rect, Response, RgbaF32, Sense, Shape,
-    Shortcut, ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TabsTheme, TextStyle, VAlign,
-    WidgetId, Window,
+    Align, Chrome, ClipMode, Configure, Engagement, Key, KeyFilter, KeyPress, Layer, Layers,
+    LineCap, PointerButton, Recording, Rect, Response, RgbaF32, Sense, Shape, Shortcut,
+    ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TextStyle, VAlign, WidgetId, Window,
 };
 
 /// What a strip does with more chips than fit.
@@ -130,13 +132,13 @@ impl<'a> TabStrip<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::tabs`](palantir_core::Theme::tabs).
+    /// Per-instance override of [`WidgetsTheme::tabs`].
     pub fn style(mut self, s: impl Into<Option<&'a TabsTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu) for the overflow menu.
+    /// Per-instance override of [`WidgetsTheme::menu`] for the overflow menu.
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.menu_style = s.into();
         self
@@ -202,9 +204,9 @@ impl<'a> TabStrip<'a> {
         ui: &mut U,
         mut content: impl FnMut(&mut U, &TabChip),
     ) -> Response<TabOperation> {
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let t = self.style.unwrap_or(&theme.tabs);
-        let ambient = theme.text;
+        let ambient = ui.recorder().theme().text;
         let Self {
             mut widget,
             items,
@@ -237,7 +239,7 @@ impl<'a> TabStrip<'a> {
         };
         // Escape gives the drag up, and is not left to a dialog around the strip.
         if carrying {
-            let takes = widget.authored().input_scope() | KeyFilter::ESCAPE;
+            let takes = widget.authored().input_scope().union(KeyFilter::ESCAPE);
             widget.configure().input_scope(takes);
         }
         // Beside chips that do not fit without it, or while its menu is open. The room is the whole

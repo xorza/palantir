@@ -5,6 +5,7 @@ use crate::display::frame_stamp::FrameStamp;
 use crate::input::Input;
 use crate::input::listens::PressRules;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::theme::theme_slots::ThemeSlot;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::host_facts::HostFacts;
 use crate::ui::resources::UiResources;
@@ -94,15 +95,19 @@ impl WindowParts {
         self.clock.close(processing);
     }
 
-    /// Ask for the effects and materials that the themes set since the last call name.
+    /// Ask for the effects and materials that the themes set, and the parts learned, since the last
+    /// call name.
     pub fn want_effects(&mut self) {
         let Some(themes) = self.look.theme.take_replaced() else {
             return;
         };
         let effects = self.resources.effects();
         for theme in themes {
-            theme.press_effects(|name| effects.want(name));
-            theme.materials(|material| effects.want_material(material.effect));
+            theme.each_slot(&mut |slot| match slot {
+                ThemeSlot::Press(press) => effects.want(press.effect),
+                ThemeSlot::Material(material) => effects.want_material(material.effect),
+                ThemeSlot::Style(_) | ThemeSlot::Overrides(_) | ThemeSlot::Size(_) => {}
+            });
         }
     }
 

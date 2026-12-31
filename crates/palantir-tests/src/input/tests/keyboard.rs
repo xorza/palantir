@@ -3,8 +3,8 @@ use std::convert::Infallible;
 use crate::input::tests::{BUTTON_SURFACE, claiming, fixed_button, in_each_layer};
 use palantir_core::parts::WindowParts;
 use palantir_core::{
-    Configure, FocusPolicy, InputEvent, Key, KeyFilter, KeyPress, KeyText, Layer, Modifiers,
-    PointerButton, Recording, Ui, Visibility, WidgetId,
+    Configure, FocusPolicy, InputEvent, Key, KeyFilter, KeyPress, KeyScope, KeyText, Layer,
+    Modifiers, PointerButton, Recording, Shortcut, Ui, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel};
@@ -114,6 +114,50 @@ fn the_layer_fallback_grant_is_the_outermost_scope() {
     h.frame(nested);
     h.key(Key::Escape);
     assert_eq!(h.acts(nested), ["root chord", "root key"]);
+}
+
+/// A widget's scope takes the chords it names, with no class of keys beside them, and leaves every
+/// other to the scope around it. A pass that names others routes by those, with the focus and the
+/// nodes the same.
+#[test]
+fn a_scope_takes_the_chords_it_names() {
+    const DUPLICATE: Shortcut = Shortcut::ctrl('D');
+    const SAVE: Shortcut = Shortcut::ctrl('S');
+    let editor = WidgetId::from_hash("editor");
+    let scene = |ui: &mut Ui<&'static str>, chords: &'static [Shortcut]| {
+        Panel::vstack()
+            .id(WidgetId::from_hash("root"))
+            .input_scope(KeyFilter::ACCELERATOR)
+            .show(ui, |ui| {
+                ui.on_shortcut(DUPLICATE, |_| "app duplicate");
+                ui.on_shortcut(SAVE, |_| "app save");
+                Panel::vstack()
+                    .id(editor)
+                    .focusable(true)
+                    .input_scope(KeyScope::default().chords(chords))
+                    .size(20.0)
+                    .show(ui, |ui| {
+                        ui.on_shortcut(DUPLICATE, |_| "editor duplicate");
+                        ui.on_shortcut(SAVE, |_| "editor save");
+                    });
+            });
+    };
+    let mut h = Harness::acting(glam::UVec2::new(200, 200));
+    h.frame(|ui| scene(ui, &[SAVE]));
+    h.ui_mut().set_focus(editor);
+    for (chords, wants) in [
+        (&[DUPLICATE][..], ["editor duplicate", "app save"]),
+        (&[SAVE][..], ["app duplicate", "editor save"]),
+        (&[SAVE, DUPLICATE][..], ["editor duplicate", "editor save"]),
+        (&[DUPLICATE][..], ["editor duplicate", "app save"]),
+    ] {
+        h.frame(|ui| scene(ui, chords));
+        for (key, want) in ['d', 's'].into_iter().zip(wants) {
+            h.hold_modifiers(Modifiers::CTRL);
+            h.key(Key::Char(key));
+            assert_eq!(h.acts(|ui| scene(ui, chords)), [want], "{chords:?}");
+        }
+    }
 }
 
 /// One overlay closing must not unblock a layer another still holds, and the survivor must keep

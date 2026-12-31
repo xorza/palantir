@@ -117,7 +117,7 @@ impl Appearance {
         }
         for scheme in ColorScheme::ALL {
             let mut theme = Theme::from_parts(self.palette(scheme), &M);
-            theme.focus_ring = self.ring(scheme);
+            theme.base.focus_ring = self.ring(scheme);
             *settings.theme_mut(scheme) = assets
                 .load_theme(theme)
                 .expect("a theme built from parts names no press effect");
@@ -171,11 +171,10 @@ pub(crate) fn accent_for(seed: RgbaF32, scheme: ColorScheme) -> RgbaF32 {
 
 #[cfg(test)]
 mod tests {
-    use std::rc::Rc;
-
     use palantir::glam::UVec2;
     use palantir::{
         ColorCoords, ColorModel, ColorScheme, Harness, Metrics, Palette, RgbaF32, Theme,
+        WidgetsTheme,
     };
 
     use crate::look::appearance::{Appearance, SEEDS, accent_for, holds_floors};
@@ -242,33 +241,34 @@ mod tests {
             h.edit_settings(|settings| look.apply(&mut assets, settings));
             assert!(!look.is_edited);
             h.frame(|_| {});
-            Rc::clone(h.window().scheme_theme(scheme))
+            h.window().scheme_theme(scheme).clone()
         };
         let theme = apply(&mut look);
-        assert_eq!(theme.focus_ring, look.ring(scheme));
-        assert_eq!(theme.focus_ring.color, Palette::stock(scheme).accent);
+        assert_eq!(theme.base().focus_ring, look.ring(scheme));
+        assert_eq!(theme.base().focus_ring.color, Palette::stock(scheme).accent);
 
         look.set_seed(Some(SEEDS[0]));
         let theme = apply(&mut look);
         let accent = accent_for(SEEDS[0], scheme);
         assert_eq!(look.palette(scheme).accent, accent);
         assert_eq!(look.palette(scheme).border_focused, accent);
-        assert_eq!(theme.focus_ring.color, accent);
+        assert_eq!(theme.base().focus_ring.color, accent);
 
         look.set_ring_width(3.0);
         let theme = apply(&mut look);
-        assert_eq!(theme.focus_ring.color, accent);
-        assert_eq!(theme.focus_ring.width, 3.0);
+        assert_eq!(theme.base().focus_ring.color, accent);
+        assert_eq!(theme.base().focus_ring.width, 3.0);
 
         look.set_ring_width(M.stroke.line);
         look.set_seed(None);
         let theme = apply(&mut look);
-        assert_eq!(theme.focus_ring, look.ring(scheme));
+        assert_eq!(theme.base().focus_ring, look.ring(scheme));
         assert_eq!(*look.palette(scheme), *Palette::stock(scheme));
 
         let stock = Theme::from_parts(Palette::stock(scheme), &Metrics::DEFAULT);
-        assert!(stock.menu.material.is_some());
-        assert_eq!(theme.menu.panel, stock.menu.panel);
-        assert_eq!(theme.menu.material, stock.menu.material);
+        assert!(stock.widgets.menu.material.is_some());
+        let menu = &theme.part::<WidgetsTheme>().unwrap().menu;
+        assert_eq!(menu.panel, stock.widgets.menu.panel);
+        assert_eq!(menu.material, stock.widgets.menu.material);
     }
 }

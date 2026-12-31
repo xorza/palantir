@@ -21,6 +21,7 @@ use crate::text::glyph_font::GlyphFont;
 use crate::text::key::{LineAlign, TextShapeKey, WrapBound};
 use crate::text::mono;
 use crate::text::probe::test_internals as probe;
+use crate::text::recorded_run::{RecordedRun, TextRunSlot};
 use crate::text::request::TextShapeRequest;
 use crate::text::request::suite_internals::TestShape;
 use crate::text::root::TextRoot;
@@ -28,7 +29,7 @@ use crate::text::run::TextRun;
 use crate::text::shaped_ref::ShapedTextRef;
 use crate::text::shaper::TextShaper;
 use crate::text::shaping_font::ShapingFont;
-use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
+use crate::text::system::TextSystem;
 use crate::text::text_cut::{CutEnd, TextCut};
 use crate::text::text_pos::TextPos;
 use crate::text::wrap::{LineFit, TextWrap, WrapFloor};
@@ -80,6 +81,16 @@ fn slot(widget_id: WidgetId) -> TextRunSlot {
 
 fn slot_at(widget_id: WidgetId, ordinal: u16) -> TextRunSlot {
     TextRunSlot { widget_id, ordinal }
+}
+
+fn run(slot: TextRunSlot, request: TextShapeRequest<'_>, wrap: TextWrap) -> RecordedRun<'_> {
+    RecordedRun {
+        idx: 0,
+        slot,
+        request,
+        wrap,
+        halign: HAlign::Auto,
+    }
 }
 
 /// The mono metric's extent for `text`: unbounded where `shape` commits no width, else its bounded

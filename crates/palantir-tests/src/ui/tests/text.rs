@@ -218,9 +218,13 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     let text_id = WidgetId::from_hash("shared-text");
 
     a.frame(|ui| text_window(ui, "window A", 120.0));
-    let a_key = a.ui().plane_layout(Plane::MAIN).text_shapes[0].buffer_key();
+    let a_key = a.ui().plane_layout(Plane::MAIN).runs[0]
+        .unwrap()
+        .buffer_key();
     b.frame(|ui| text_window(ui, "window B", 120.0));
-    let b_key = b.ui().plane_layout(Plane::MAIN).text_shapes[0].buffer_key();
+    let b_key = b.ui().plane_layout(Plane::MAIN).runs[0]
+        .unwrap()
+        .buffer_key();
 
     assert_ne!(a_key, b_key, "different window text needs distinct keys");
     for (label, shaper) in [("A", a.ui().shaper()), ("B", b.ui().shaper())] {
@@ -362,7 +366,9 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
 
     let idle_first = idle.frame(|ui| blinking_text(ui, "idle interned window text"));
     assert_eq!(idle_first.repaint_at, Some(HALF));
-    let idle_key = idle.ui().plane_layout(Plane::MAIN).text_shapes[0].buffer_key();
+    let idle_key = idle.ui().plane_layout(Plane::MAIN).runs[0]
+        .unwrap()
+        .buffer_key();
 
     active.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
@@ -468,7 +474,6 @@ fn text_face_hatches_compose_on_the_lowered_record() {
 
     let faces: Vec<(FontWeight, FontSlant)> = h.ui().forest().trees[Plane::MAIN]
         .shapes
-        .records
         .iter()
         .map(|record| match record {
             ShapeRecord::Text { font, .. } => (font.weight, font.slant),
@@ -518,7 +523,7 @@ fn widget_text_inputs_lower_exact_bytes() {
         interned_text.all(),
         "borrowedownedowned internedinternedformatted 7"
     );
-    let records = &h.ui().forest().trees[Plane::MAIN].shapes.records;
+    let records = &h.ui().forest().trees[Plane::MAIN].shapes;
     assert_eq!(records.len(), 5);
     for (record, expected) in records.iter().zip([
         "borrowed",
@@ -611,7 +616,7 @@ fn interning_per_pass_records_the_expected_bytes() {
 
     let store = &h.ui().forest().record_store;
     let interned_text = store.text.interned();
-    let records = &h.ui().forest().trees[Plane::MAIN].shapes.records;
+    let records = &h.ui().forest().trees[Plane::MAIN].shapes;
     let [ShapeRecord::Text { text, .. }] = records.as_slice() else {
         panic!("expected one text shape, got {records:?}");
     };

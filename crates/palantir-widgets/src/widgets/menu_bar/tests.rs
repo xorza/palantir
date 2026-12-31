@@ -1,6 +1,7 @@
 use super::*;
 use glam::UVec2;
 
+use crate::theme::Theme;
 use crate::widgets::menu::menu_item::MenuItem;
 use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::{
@@ -65,7 +66,8 @@ fn open(h: &Rig) -> Option<u16> {
 fn recorded(h: &Rig, idx: u16) -> bool {
     h.ui()
         .tree(Layer::Menu)
-        .records
+        .cur
+        .nodes
         .widget_id()
         .contains(&Menu::menu_id(title(idx)))
 }
@@ -399,7 +401,7 @@ fn a_menu_dropped_before_the_open_one_leaves_it_open() {
 /// title picks from its unselected pack by state.
 #[test]
 fn the_open_title_wears_the_open_look() {
-    let theme = Theme::stock(ColorScheme::Dark).menu_bar.title;
+    let theme = Theme::stock(ColorScheme::Dark).widgets.menu_bar.title;
     let hovered = &theme.unselected.hovered;
     let mut pressed = Response::idle(WidgetId::from_hash("probe"));
     pressed.pointer_over = true;
@@ -432,7 +434,7 @@ fn the_open_title_wears_the_open_look() {
 fn the_bar_spans_its_parent_on_the_band() {
     let mut h = Harness::acting(SURFACE);
     frame(&mut h);
-    let theme = h.ui().theme().menu_bar.clone();
+    let theme = h.ui_mut().theme_part::<WidgetsTheme>().menu_bar.clone();
     let band = h.rect(bar()).expect("the bar arranged");
     assert_eq!((band.min.x, band.size.w), (0.0, 600.0));
     let first = h.rect(title(0)).expect("the first title arranged");
@@ -454,7 +456,7 @@ fn the_bar_spans_its_parent_on_the_band() {
 #[test]
 fn menu_style_restyles_the_menus() {
     let height = |styled: bool| {
-        let mut menu = Theme::stock(ColorScheme::Dark).menu;
+        let mut menu = Theme::stock(ColorScheme::Dark).widgets.menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         let mut scene = |ui: &mut palantir_core::Ui<!>| {
             MenuBar::new()

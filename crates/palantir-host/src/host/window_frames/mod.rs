@@ -596,7 +596,7 @@ impl<A: 'static> WindowFrames<A> {
             clear,
             font_epoch: ShaperParts::of(window.resources.text()).font_epoch(),
             effect_epoch: window.resources.effects().epoch(),
-            collision_overlay: !forest.collisions.is_empty(),
+            collision_overlay: !forest.ids.collisions.is_empty(),
         };
         let cascade = &window.input.arranged.cascade;
         let input = DamageInput {
@@ -681,17 +681,16 @@ pub(crate) mod internals {
         Damage, DamageEngine, FrameAsks, FrameLayout, LayoutEngine, RecordPass, RecordedFrame,
         RecorderParts, RenderPlan, UiParts,
     };
-    use palantir_core::{App, ColorScheme, Rect, Theme, ThemeEffectError, Ui};
+    use palantir_core::{App, ColorScheme, Rect, ThemeError, ThemeSet, Ui};
     use palantir_render::parts::FrameScene;
-    use std::rc::Rc;
 
     impl<A: 'static> WindowFrames<A> {
         /// Load `theme` and hold it for `scheme`.
         pub fn set_scheme_theme(
             &mut self,
             scheme: ColorScheme,
-            theme: impl Into<Rc<Theme>>,
-        ) -> Result<(), ThemeEffectError> {
+            theme: impl Into<ThemeSet>,
+        ) -> Result<(), ThemeError> {
             let theme = self.ui.assets().load_theme(theme)?;
             self.edit_settings(|settings| *settings.theme_mut(scheme) = theme);
             Ok(())

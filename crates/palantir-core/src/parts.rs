@@ -51,7 +51,6 @@ pub use crate::input::listens::Arrival;
 pub use crate::layout::engine::LayoutEngine;
 pub use crate::layout::frame_layout::FrameLayout;
 pub use crate::layout::plane_layout::PlaneLayout;
-pub use crate::layout::text::text_runs::TextRuns;
 pub use crate::primitives::brush::fill_axis::FillAxis;
 pub use crate::primitives::brush::fill_kind::FillKind;
 pub use crate::primitives::brush::gradient::color_ramp::RampColors;

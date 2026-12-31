@@ -30,7 +30,7 @@ use palantir_host::{Harness, HarnessDepth};
 use palantir_render::bench::backends::Backends;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
-use palantir_widgets::Canvas;
+use palantir_widgets::{Canvas, WidgetsTheme};
 
 const COLS: usize = 7;
 const ROWS: usize = 4;
@@ -239,7 +239,10 @@ impl WholeFrames {
             .collect_gpu_stats(true)
             .depth(HarnessDepth::gpu(gpu.handles()))
             .build();
-        window.ui_mut().theme_mut().panel_chrome = None;
+        window
+            .ui_mut()
+            .theme_part_mut::<WidgetsTheme>()
+            .panel_chrome = None;
         window
             .assets()
             .load_effect(GLOW, EffectSource::new(GLOW_WGSL))

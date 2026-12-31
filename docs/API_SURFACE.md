@@ -108,7 +108,7 @@ AnimationSlot
         pub const fn new(name: &'static str) -> Self
 
 AnimationSpec
-    struct AnimationSpec: Clone, Copy, Debug, Default, Deserialize<'de>, PartialEq, Serialize
+    struct AnimationSpec: Clone, Copy, Debug, Default, Deserialize<'de>, PartialEq, Serialize, ThemeSlots
         pub const FAST: Self
         pub const MEDIUM: Self
         pub const THEME: Self
@@ -148,7 +148,7 @@ Assets
         pub fn font_families(&self) -> Vec<FontFamily>
         pub fn load_effect<U: EffectParams, K: EffectKind>(&mut self, name: EffectName<U, K>, source: EffectSource<U, K>) -> Result<(), EffectError>
         pub fn has_effect<U: EffectParams, K: EffectKind>(&self, name: EffectName<U, K>) -> bool
-        pub fn load_theme(&mut self, theme: impl Into<Rc<Theme>>) -> Result<LoadedTheme, ThemeEffectError>
+        pub fn load_theme(&mut self, theme: impl Into<ThemeSet>) -> Result<LoadedTheme, ThemeError>
 
 Axis
     enum Axis: Clone, Copy, Debug, Deserialize<'de>, Eq, Hash, NoUninit, PartialEq, Serialize
@@ -183,6 +183,16 @@ BarMode
         Overlay
         Hidden
 
+BaseTheme
+    struct BaseTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
+        pub text: TextStyle
+        pub focus_ring: FocusRingTheme
+        pub window_bg: RgbaF32
+        pub material_fallback: RgbaF32
+        pub transition: AnimationSpec
+        pub fn from_parts(p: &Palette, m: &Metrics) -> Self
+        pub fn stock(scheme: ColorScheme) -> Self
+
 BatchKind
     enum BatchKind: Clone, Copy, Debug, Eq, PartialEq
         Setup = 0
@@ -205,7 +215,7 @@ Block
         pub fn chrome(self, chrome: Chrome) -> Self
 
 Border
-    struct Border: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct Border: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub color: RgbaF32
         pub width: f32
         pub const NONE: Self
@@ -215,7 +225,7 @@ Border
         impl From<Border> for Paint
 
 Brush
-    enum Brush: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Gradient>, From<RgbaF32>, From<SrgbaU8>, Lerp, PartialEq, Serialize
+    enum Brush: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Gradient>, From<RgbaF32>, From<SrgbaU8>, Lerp, PartialEq, Serialize, ThemeSlots
         Solid(RgbaF32)
         Gradient(Gradient)
         pub const TRANSPARENT: Self
@@ -236,7 +246,7 @@ Button
         pub fn show_with<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U, &TextStyle) -> R) -> InnerResponse<R>
 
 ButtonTheme
-    struct ButtonTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ButtonTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub unselected: StatefulLook
         pub selected: StatefulLook
         pub defaults: SlotDefaults
@@ -275,14 +285,14 @@ Checkbox
         pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>>
 
 CheckboxTheme
-    struct CheckboxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct CheckboxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub toggle: ToggleTheme
         pub check_width: f32
         pub check_points: [Vec2; 3]
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 Chrome
-    struct Chrome: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Border>, From<Brush>, From<Gradient>, From<Paint>, From<RgbaF32>, From<Shadow>, From<SrgbaU8>, Lerp, PartialEq, Serialize
+    struct Chrome: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Border>, From<Brush>, From<Gradient>, From<Paint>, From<RgbaF32>, From<Shadow>, From<SrgbaU8>, Lerp, PartialEq, Serialize, ThemeSlots
         pub corners: Corners
         pub paint: Paint
         pub const fn validate(&self) -> Result<(), PaintError>
@@ -315,14 +325,14 @@ ClickOutside
         Dismiss
 
 ClipMode
-    enum ClipMode: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize
+    enum ClipMode: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ThemeSlots
         None = 0
         Rect = 1
         Rounded = 2
         pub const fn is_clip(self) -> bool
 
 CloseShown
-    enum CloseShown: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, PartialEq, Serialize
+    enum CloseShown: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, PartialEq, Serialize, ThemeSlots
         Always
         SelectedOrHovered
 
@@ -376,7 +386,7 @@ ColorPicker
         pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>>
 
 ColorPickerTheme
-    struct ColorPickerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ColorPickerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub field_width: f32
         pub field_height: f32
         pub bar_thickness: f32
@@ -451,7 +461,7 @@ ComboBox
         impl<'a, T: Debug, I: Debug, L: Debug> Debug for ComboBox<'a, T, I, L>
 
 ComboBoxTheme
-    struct ComboBoxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ComboBoxTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub gap: f32
         pub arrow_size: Size
         pub arrow_width: f32
@@ -486,7 +496,7 @@ Configure
         fn tab_stop(self, tab_stop: bool) -> Self { .. }
         fn arrow_focus(self, axis: Axis) -> Self { .. }
         fn tab_idx(self, idx: i16) -> Self { .. }
-        fn input_scope(self, takes: KeyFilter) -> Self { .. }
+        fn input_scope(self, takes: impl Into<KeyScope>) -> Self { .. }
         fn visibility(self, v: Visibility) -> Self { .. }
         fn clip(self, mode: ClipMode) -> Self { .. }
 
@@ -504,7 +514,7 @@ ContentType
         Color = 1
 
 Corners
-    struct Corners: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
+    struct Corners: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Lerp, PartialEq, Pod, Serialize, ThemeSlots, Zeroable
         pub const ZERO: Self
         pub fn to_array(self) -> [f32; 4]
         pub fn top_left(self) -> f32
@@ -549,7 +559,7 @@ CurveShape
         pub const fn fit(self, fit: Fit) -> Self
 
 Dash
-    struct Dash: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
+    struct Dash: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub on: f32
         pub off: f32
         pub const fn new(on: f32, off: f32) -> Self
@@ -693,7 +703,7 @@ DockTabs
         fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<Self::Tab>) { .. }
 
 DockTheme
-    struct DockTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct DockTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub preview: Chrome
         pub ghost: WidgetLook
         pub ghost_padding: Spacing
@@ -752,7 +762,7 @@ DragValue
         impl<'a, T: Debug> Debug for DragValue<'a, T>
 
 DragValueTheme
-    struct DragValueTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct DragValueTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub looks: StatefulLook
         pub defaults: SlotDefaults
         pub caret: RgbaF32
@@ -918,7 +928,7 @@ Expander
         pub fn is_open(window: &Window, id: WidgetId) -> bool
 
 ExpanderTheme
-    struct ExpanderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ExpanderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub looks: StatefulLook
         pub arrow_size: Size
         pub arrow_radius: f32
@@ -943,6 +953,7 @@ FloatMaterial
         pub material: Material
         pub fill_alpha: f32
         pub fn dress(&self, panel: &mut Chrome, material: &mut Option<Material>, ink: RgbaF32)
+        pub fn try_dress(&self, panel: &mut Chrome, material: &mut Option<Material>, ink: RgbaF32) -> Result<(), InkError>
 
 FocusPolicy
     enum FocusPolicy: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -950,7 +961,7 @@ FocusPolicy
         ClearOnMiss
 
 FocusRingTheme
-    struct FocusRingTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct FocusRingTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub color: RgbaF32
         pub width: f32
         pub inner: Border
@@ -1386,6 +1397,13 @@ ImePreedit
         pub text: &'a str
         pub cursor: Option<Span>
 
+InkError
+    enum InkError: Clone, Copy, Debug, Display, Error, PartialEq
+        FillNotSolid
+        FillNotTranslucent { alpha: f32 }
+        InkTooDark { ground: f32 }
+        InkFailsOnFill
+
 InnerResponse
     struct InnerResponse<R, E = Infallible>
         pub response: Response<E>
@@ -1477,7 +1495,6 @@ KeyClass
         Text
         Space
         Enter
-        Edit
         Caret
         Page
         Focus
@@ -1488,7 +1505,6 @@ KeyClass
 KeyFilter
     struct KeyFilter: BitOr, Clone, Copy, Debug, Default, Eq, Hash, PartialEq
         pub const TEXT: Self
-        pub const EDIT: Self
         pub const CARET: Self
         pub const PAGE: Self
         pub const FOCUS: Self
@@ -1509,6 +1525,7 @@ KeyFilter
         pub const fn set(&mut self, other: Self, on: bool)
         pub const TEXT_FIELD: Self
         pub const fn takes(self, class: KeyClass) -> bool
+        impl From<KeyFilter> for KeyScope
 
 KeyPress
     struct KeyPress: Clone, Copy, Debug, PartialEq
@@ -1519,6 +1536,13 @@ KeyPress
         pub text: KeyText
         pub pointer: Option<Vec2>
         pub fn class(self) -> KeyClass
+
+KeyScope
+    struct KeyScope: Clone, Copy, Debug, Default, Eq, From<KeyFilter>, PartialEq
+        pub const fn new(filter: KeyFilter) -> Self
+        pub const fn chords(self, chords: &'static [Shortcut]) -> Self
+        pub const fn union(self, filter: KeyFilter) -> Self
+        pub fn takes(self, press: KeyPress) -> bool
 
 KeyText
     struct KeyText: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -1700,7 +1724,7 @@ MenuBarMenus
         impl<'u, U: Debug> Debug for MenuBarMenus<'u, U>
 
 MenuBarTheme
-    struct MenuBarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct MenuBarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub title: ButtonTheme
         pub bar: Chrome
         pub bar_padding: Spacing
@@ -1718,7 +1742,7 @@ MenuItem
         pub fn show(self, ui: &mut Recorder) -> Response
 
 MenuItemTheme
-    struct MenuItemTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct MenuItemTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub unselected: StatefulLook
         pub selected: StatefulLook
         pub shortcut: TextStyleOverrides
@@ -1744,7 +1768,7 @@ MenuSeparator
         pub fn show(self, ui: &mut Recorder) -> Response
 
 MenuTheme
-    struct MenuTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct MenuTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub panel: Chrome
         pub material: Option<Material>
         pub padding: Spacing
@@ -1795,7 +1819,7 @@ Modal
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 
 ModalTheme
-    struct ModalTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ModalTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub panel: Chrome
         pub panel_material: Option<Material>
         pub scrim: Chrome
@@ -1898,7 +1922,7 @@ PLATFORM
     const PLATFORM: Platform
 
 Paint
-    struct Paint: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Border>, From<Brush>, From<Gradient>, From<RgbaF32>, From<Shadow>, From<SrgbaU8>, Lerp, PartialEq, Serialize
+    struct Paint: Animatable, Clone, Debug, Default, Deserialize<'de>, From<Border>, From<Brush>, From<Gradient>, From<RgbaF32>, From<Shadow>, From<SrgbaU8>, Lerp, PartialEq, Serialize, ThemeSlots
         pub fill: Brush
         pub border: Border
         pub shadow: Shadow
@@ -2163,7 +2187,7 @@ Popup
         pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> InnerResponse<R, OverlayClose>
 
 PopupTheme
-    struct PopupTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct PopupTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub panel: Chrome
         pub material: Option<Material>
         pub padding: Spacing
@@ -2236,7 +2260,7 @@ ProgressBar
         pub fn show(self, ui: &mut Recorder) -> Response
 
 ProgressBarTheme
-    struct ProgressBarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ProgressBarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub track: RgbaF32
         pub fill: RgbaF32
         pub thickness: f32
@@ -2286,13 +2310,13 @@ RadioOptions
         impl<'g, T: Debug> Debug for RadioOptions<'g, T>
 
 RadioTheme
-    struct RadioTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct RadioTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub toggle: ToggleTheme
         pub dot_inset: f32
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 RadiusSteps
-    struct RadiusSteps: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
+    struct RadiusSteps: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub mark: f32
         pub control: f32
         pub card: f32
@@ -2429,7 +2453,7 @@ Response
         impl<E> PartialEq for Response<E>
 
 RgbaF32
-    struct RgbaF32: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Display, From<SrgbaU8>, FromStr, Hash, Lerp, ParamValue, PartialEq, Pod, Serialize, Zeroable
+    struct RgbaF32: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Display, From<SrgbaU8>, FromStr, Hash, Lerp, ParamValue, PartialEq, Pod, Serialize, ThemeSlots, Zeroable
         pub r: f32
         pub g: f32
         pub b: f32
@@ -2441,7 +2465,9 @@ RgbaF32
         pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self
         pub const fn srgb(r: f32, g: f32, b: f32) -> Self
         pub const fn srgba(r: f32, g: f32, b: f32, a: f32) -> Self
+        pub const fn mix(self, other: Self, t: f32) -> Self
         pub const fn over(self, under: Self) -> Self
+        pub const fn with_alpha8(self, a: u8) -> Self
         pub const fn luminance(self) -> f32
         pub const fn contrast_ratio(self, other: Self) -> f32
         pub const fn with_alpha(self, a: f32) -> Self
@@ -2505,7 +2531,7 @@ ScrollInput
         pub mods: Modifiers
 
 ScrollbarTheme
-    struct ScrollbarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ScrollbarTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub thickness: f32
         pub gap: f32
         pub min_thumb: f32
@@ -2516,7 +2542,7 @@ ScrollbarTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
 SegmentedTheme
-    struct SegmentedTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SegmentedTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub track: Chrome
         pub track_padding: Spacing
         pub pill: Chrome
@@ -2556,7 +2582,7 @@ Separator
         pub fn show(self, ui: &mut Recorder) -> Response
 
 SeparatorTheme
-    struct SeparatorTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SeparatorTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub color: RgbaF32
         pub thickness: f32
         pub margin: Spacing
@@ -2564,7 +2590,7 @@ SeparatorTheme
         pub fn menu(p: &Palette, m: &Metrics) -> Self
 
 Shadow
-    struct Shadow: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct Shadow: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub color: RgbaF32
         pub offset: Vec2
         pub blur: f32
@@ -2636,7 +2662,7 @@ ShownFrame
         pub fn response_for(self, id: WidgetId) -> Response
 
 Size
-    struct Size: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
+    struct Size: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Hash, Lerp, PartialEq, Pod, Serialize, ThemeSlots, Zeroable
         pub w: f32
         pub h: f32
         pub const ZERO: Self
@@ -2689,13 +2715,13 @@ Slider
         impl<'a, T: Debug> Debug for Slider<'a, T>
 
 SliderColors
-    struct SliderColors: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SliderColors: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub track: RgbaF32
         pub fill: RgbaF32
         pub knob: RgbaF32
 
 SliderTheme
-    struct SliderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SliderTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub enabled: SliderColors
         pub disabled: SliderColors
         pub knob_diameter: f32
@@ -2703,14 +2729,14 @@ SliderTheme
         pub const fn from_parts(p: &Palette, _m: &Metrics) -> Self
 
 SlotDefaults
-    struct SlotDefaults: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SlotDefaults: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub padding: Spacing
         pub margin: Spacing
         pub transition: AnimationSpec
         pub press: Option<PressEffect>
 
 SpaceSteps
-    struct SpaceSteps: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
+    struct SpaceSteps: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub xxs: f32
         pub xs: f32
         pub sm: f32
@@ -2719,7 +2745,7 @@ SpaceSteps
         pub xl: f32
 
 Spacing
-    struct Spacing: Add, Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Lerp, PartialEq, Pod, Serialize, Zeroable
+    struct Spacing: Add, Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Eq, Hash, Lerp, PartialEq, Pod, Serialize, ThemeSlots, Zeroable
         pub const ZERO: Self
         pub fn to_array(self) -> [f32; 4]
         pub fn left(self) -> f32
@@ -2755,7 +2781,7 @@ Spinner
         pub fn show(self, ui: &mut Recorder) -> Response
 
 SpinnerTheme
-    struct SpinnerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SpinnerTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub color: RgbaF32
         pub diameter: f32
         pub sweep: f32
@@ -2795,7 +2821,7 @@ Splitter
         pub fn show<U: Recording>(self, ui: &mut U, body: impl FnMut(&mut U, SplitHalf)) -> Response<Edit<SplitSize>>
 
 SplitterTheme
-    struct SplitterTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SplitterTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub grab_thickness: f32
         pub rule: RgbaF32
         pub rule_thickness: f32
@@ -2834,7 +2860,7 @@ Stack
         pub fn child_align(self, align: impl Into<Align>) -> Self
 
 StatefulLook
-    struct StatefulLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct StatefulLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub normal: WidgetLook
         pub hovered: WidgetLook
         pub active: WidgetLook
@@ -2873,7 +2899,7 @@ Stroke
         impl PaintedBy<Stroke> for PolylineShape<'_>
 
 StrokeSteps
-    struct StrokeSteps: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
+    struct StrokeSteps: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub hairline: f32
         pub fine: f32
         pub line: f32
@@ -2904,7 +2930,7 @@ Switch
         pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>>
 
 SwitchTheme
-    struct SwitchTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct SwitchTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub toggle: ToggleTheme
         pub knob_unchecked: RgbaF32
         pub knob_unchecked_disabled: RgbaF32
@@ -3021,7 +3047,7 @@ TabbedView
         impl<S, L, K> Configure for TabbedView<'_, S, L, K>
 
 TabsTheme
-    struct TabsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct TabsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub unselected: StatefulLook
         pub selected: StatefulLook
         pub cap_focused: RgbaF32
@@ -3097,7 +3123,7 @@ TextEdit
         pub fn show(self, ui: &mut Recorder) -> Response<TextEvent>
 
 TextEditTheme
-    struct TextEditTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct TextEditTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub looks: StatefulLook
         pub placeholder: RgbaF32
         pub caret: RgbaF32
@@ -3173,13 +3199,13 @@ TextShaper
         pub fn glyphs(&self) -> TextGlyphs<'_>
 
 TextSteps
-    struct TextSteps: Clone, Copy, Debug, Deserialize<'de>, PartialEq, Serialize
+    struct TextSteps: Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub caption: f32
         pub body: f32
         pub title: f32
 
 TextStyle
-    struct TextStyle: Animatable, Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct TextStyle: Animatable, Clone, Copy, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub font_size: f32
         pub color: RgbaF32
         pub line_height_factor: f32
@@ -3201,7 +3227,7 @@ TextStyle
         pub const fn italic(self) -> Self
 
 TextStyleOverrides
-    struct TextStyleOverrides: Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct TextStyleOverrides: Clone, Copy, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub color: Option<RgbaF32>
         pub font_size: Option<f32>
         pub line_height_factor: Option<f32>
@@ -3218,6 +3244,7 @@ TextStyleOverrides
         pub const fn with_slant(self, slant: FontSlant) -> Self
         pub const fn bold(self) -> Self
         pub const fn italic(self) -> Self
+        pub const fn is_empty(&self) -> bool
 
 TextWrap
     enum TextWrap: Clone, Copy, Debug, Default, Eq, Hash, PartialEq
@@ -3230,55 +3257,36 @@ TextWrap
         WrapWithOverflow
 
 Theme
-    struct Theme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
-        pub button: ButtonTheme
-        pub checkbox: CheckboxTheme
-        pub radio: RadioTheme
-        pub segmented: SegmentedTheme
-        pub switch: SwitchTheme
-        pub scrollbar: ScrollbarTheme
-        pub text_edit: TextEditTheme
-        pub drag_value: DragValueTheme
-        pub menu: MenuTheme
-        pub menu_bar: MenuBarTheme
-        pub combo_box: ComboBoxTheme
-        pub modal: ModalTheme
-        pub popup: PopupTheme
-        pub color_picker: ColorPickerTheme
-        pub tooltip: TooltipTheme
-        pub progress_bar: ProgressBarTheme
-        pub separator: SeparatorTheme
-        pub slider: SliderTheme
-        pub spinner: SpinnerTheme
-        pub splitter: SplitterTheme
-        pub tabs: TabsTheme
-        pub dock: DockTheme
-        pub expander: ExpanderTheme
-        pub focus_ring: FocusRingTheme
-        pub text: TextStyle
-        pub window_bg: RgbaF32
-        pub material_fallback: RgbaF32
-        pub transition: AnimationSpec
-        pub panel_chrome: Option<Chrome>
-        pub panel_clip: ClipMode
-        pub fn scale_text(&mut self, factor: f32)
+    struct Theme: Clone, Debug, Deserialize<'de>, PartialEq, Serialize
+        pub base: BaseTheme
+        pub widgets: WidgetsTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn stock(scheme: ColorScheme) -> Self
+        impl From<Theme> for ThemeSet
 
-ThemeEffectError
-    enum ThemeEffectError: Clone, Copy, Debug, Display, Error, PartialEq
+ThemeError
+    enum ThemeError: Clone, Copy, Debug, Display, Error, PartialEq
+        Face { font_size: f32, line_height_factor: f32 }
         UnloadedPress(EffectName<PressParams>)
         NotPress(EffectName<PressParams>)
         UnloadedMaterial(MaterialEffect)
         NotMaterial(MaterialEffect)
         MaterialParams { effect: MaterialEffect, want: u8, got: u8 }
 
+ThemeSet
+    struct ThemeSet: Clone, Debug, From<Theme>, PartialEq
+        pub const fn new(base: BaseTheme) -> Self
+        pub fn with<T: ThemePart>(self, part: T) -> Self
+        pub fn scale_text(&mut self, factor: f32)
+        pub const fn base(&self) -> &BaseTheme
+        pub fn part<T: ThemePart>(&self) -> Option<Rc<T>>
+
 ToAction
     trait ToAction<T, A>: Fn(T) -> A + 'static
         impl<T, A, F> ToAction for F where F: Fn(T) -> A + 'static
 
 ToggleTheme
-    struct ToggleTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct ToggleTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub unchecked: StatefulLook
         pub checked: StatefulLook
         pub indicator: RgbaF32
@@ -3302,7 +3310,7 @@ TooltipResponse
         pub visible: bool
 
 TooltipTheme
-    struct TooltipTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct TooltipTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub panel: Chrome
         pub material: Option<Material>
         pub text: TextStyleOverrides
@@ -3447,18 +3455,47 @@ WidgetId
         pub fn auto() -> Self
 
 WidgetLook
-    struct WidgetLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize
+    struct WidgetLook: Clone, Debug, Default, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub chrome: Chrome
         pub text: TextStyleOverrides
         pub const fn new(chrome: Chrome) -> Self
         pub const fn with_text(self, text: TextStyleOverrides) -> Self
         pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook
 
+WidgetsTheme
+    struct WidgetsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemePart, ThemeSlots
+        pub button: ButtonTheme
+        pub checkbox: CheckboxTheme
+        pub radio: RadioTheme
+        pub segmented: SegmentedTheme
+        pub switch: SwitchTheme
+        pub scrollbar: ScrollbarTheme
+        pub text_edit: TextEditTheme
+        pub drag_value: DragValueTheme
+        pub menu: MenuTheme
+        pub menu_bar: MenuBarTheme
+        pub combo_box: ComboBoxTheme
+        pub modal: ModalTheme
+        pub popup: PopupTheme
+        pub color_picker: ColorPickerTheme
+        pub tooltip: TooltipTheme
+        pub progress_bar: ProgressBarTheme
+        pub separator: SeparatorTheme
+        pub slider: SliderTheme
+        pub spinner: SpinnerTheme
+        pub splitter: SplitterTheme
+        pub tabs: TabsTheme
+        pub dock: DockTheme
+        pub expander: ExpanderTheme
+        pub panel_chrome: Option<Chrome>
+        pub panel_clip: ClipMode
+        pub fn from_parts(p: &Palette, m: &Metrics) -> Self
+
 Window
     struct Window: Debug
         pub const fn token(&self) -> WindowToken
         pub fn waker(&self) -> Waker
-        pub const fn theme(&self) -> &Rc<Theme>
+        pub fn theme(&self) -> &BaseTheme
         pub const fn color_scheme(&self) -> ColorScheme
         pub fn system_color_scheme(&self) -> Option<ColorScheme>
         pub const fn reductions(&self) -> Reductions
@@ -3683,7 +3720,7 @@ widget::Authored
         pub const fn tab_stop(self) -> bool
         pub const fn arrow_focus(self) -> Option<Axis>
         pub const fn tab_idx(self) -> i16
-        pub const fn input_scope(self) -> KeyFilter
+        pub const fn input_scope(self) -> KeyScope
         pub const fn visibility(self) -> Visibility
         pub const fn clip(self) -> Option<ClipMode>
 
@@ -3853,6 +3890,7 @@ widget::PlacedChildren
 widget::Recorder
     struct Recorder: Debug, Deref, Recording
         pub fn is_key_held(&mut self, key: Key) -> bool
+        pub fn theme_part<T: ThemePart>(&mut self) -> Rc<T>
         pub const fn request_cursor(&mut self, cursor: CursorIcon)
         pub const fn request_repaint(&mut self)
         pub fn request_repaint_after(&mut self, after: Duration)
@@ -3886,12 +3924,36 @@ widget::Selection
     enum Selection: Clone, Copy, Debug, Default, Eq, From<bool>, Hash, PartialEq
         Unselected
         Selected
+        pub const fn pack<'a>(self, unselected: &'a StatefulLook, selected: &'a StatefulLook) -> &'a StatefulLook
 
 widget::TexelSurface
     struct TexelSurface<K>: Default
         impl<K: PartialEq> TexelSurface<K>
             pub fn fill(&mut self, ui: &Recorder, size: UVec2, key: K, fill: fn(&K, &mut Image)) -> &ImageHandle
         impl<K: Debug> Debug for TexelSurface<K>
+
+widget::ThemePart
+    trait ThemePart: Clone + Debug + PartialEq + Lerp + ThemeSlots + 'static
+        fn stock(scheme: ColorScheme) -> Self
+
+widget::ThemeSlot
+    enum ThemeSlot<'a>: Clone, Copy, Debug
+        Style(&'a TextStyle)
+        Overrides(&'a TextStyleOverrides)
+        Size(f32)
+        Press(&'a PressEffect)
+        Material(&'a Material)
+
+widget::ThemeSlots
+    trait ThemeSlots
+        fn each_slot(&self, _: &mut dyn FnMut(ThemeSlot<'_>)) { .. }
+        fn each_text_mut(&mut self, _: &mut dyn FnMut(ThemeText<'_>)) { .. }
+
+widget::ThemeText
+    enum ThemeText<'a>: Debug
+        Style(&'a mut TextStyle)
+        Overrides(&'a mut TextStyleOverrides)
+        Size(&'a mut f32)
 
 widget::ValueEvent
     trait ValueEvent: 'static
@@ -3989,6 +4051,54 @@ widget::domain::is_positive
 
 widget::domain::is_refractive_index
     const fn is_refractive_index(n: f32) -> bool
+
+widget::file
+    mod
+
+widget::file::angle
+    fn angle<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::corners
+    fn corners<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Corners, D::Error>
+
+widget::file::font_size
+    fn font_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::fraction
+    fn fraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::length
+    fn length<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::margin
+    fn margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error>
+
+widget::file::offset
+    fn offset<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::offset2
+    fn offset2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec2, D::Error>
+
+widget::file::offset_points3
+    fn offset_points3<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[Vec2; 3], D::Error>
+
+widget::file::padding
+    fn padding<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Spacing, D::Error>
+
+widget::file::positive
+    fn positive<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::seconds
+    mod
+
+widget::file::seconds::deserialize
+    fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error>
+
+widget::file::seconds::serialize
+    fn serialize<S: Serializer>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error>
+
+widget::file::size
+    fn size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error>
 
 widget::is_hard_break
     const fn is_hard_break(c: char) -> bool

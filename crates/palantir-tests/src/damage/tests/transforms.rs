@@ -82,7 +82,7 @@ fn animated_parent_transform_damages_old_and_new_positions() {
     assert_eq!(rects, [prev.union(Rect::new(50.0, 0.0, 40.0, 40.0))]);
     // The child is dirty: its screen rect moved. The parent's changed-paints arm emits nothing, so
     // all damage comes from the child.
-    let ids = near.h.ui().tree(Layer::Main).records.widget_id();
+    let ids = near.h.ui().tree(Layer::Main).cur.nodes.widget_id();
     let dirty: Vec<WidgetId> = near
         .h
         .frames()

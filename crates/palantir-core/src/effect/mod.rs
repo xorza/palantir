@@ -12,7 +12,7 @@
 //!   [`GpuPaint`](crate::GpuPaint) serves.
 //! - **A name nothing loaded is a logic error.** A shape that names one panics with the name
 //!   (`EffectRegistry::resolve`); a theme that names one is refused at its set
-//!   ([`ThemeEffectError`](crate::ThemeEffectError)), as a theme file is untrusted data. Refused:
+//!   ([`ThemeError`](crate::ThemeError)), as a theme file is untrusted data. Refused:
 //!   painting nothing, which is quietly wrong; a fallback as a [`FontFamily`](crate::FontFamily)
 //!   has, which no effect has an equal of.
 

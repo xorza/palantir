@@ -437,12 +437,12 @@ mod tests {
             h.frame_app(shell);
             assert_eq!(h.window().color_scheme(), target);
             assert_ne!(
-                **h.window().theme(),
-                **h.window().scheme_theme(target),
+                h.window().shown_theme(),
+                h.window().scheme_theme(target),
                 "{label} blends in",
             );
             h.session(shell).settle().expect("the frames settle");
-            assert_eq!(**h.window().theme(), **h.window().scheme_theme(target));
+            assert_eq!(h.window().shown_theme(), h.window().scheme_theme(target));
         };
         pick_the_other_scheme(&mut h, &mut shell);
 

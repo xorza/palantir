@@ -3,6 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::internals::given::Given;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::edit::Edit;
@@ -201,7 +202,7 @@ fn a_disabled_chip_wears_the_disabled_fill() {
                 .id(id)
                 .show(ui);
         });
-        let theme = h.ui().theme().drag_value.clone();
+        let theme = h.ui_mut().theme_part::<WidgetsTheme>().drag_value.clone();
         assert_ne!(theme.range_fill, theme.range_fill_disabled, "premise");
         let want = RgbaF16::of(if disabled {
             theme.range_fill_disabled

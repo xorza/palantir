@@ -5,6 +5,8 @@
 //! over a content area, a peer of [`DockView`](crate::DockView), not a step
 //! toward it.
 
+pub(crate) mod tabs_theme;
+
 pub(crate) mod reindex;
 pub(crate) mod tab_carry;
 pub(crate) mod tab_chip;

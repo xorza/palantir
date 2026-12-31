@@ -15,8 +15,8 @@ use serde::de::Error as _;
 /// What a text widget collects from its one-axis setters
 /// (`Text::color`, `TextEdit::font_size`).
 /// A `None` field leaves the resolved value standing and is omitted from theme files. Every text
-/// slot in a theme past [`Theme::text`](crate::Theme) is one, so a disabled look that dims the
-/// ink keeps following its size and face.
+/// slot in a theme past [`BaseTheme::text`](crate::BaseTheme::text) is one, so a disabled look that
+/// dims the ink keeps following its size and face.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
 #[must_use]
 pub struct TextStyleOverrides {
@@ -165,7 +165,7 @@ impl TextStyleOverrides {
     }
 
     /// Whether this set names no axis.
-    pub(crate) const fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.color.is_none()
             && self.font_size.is_none()
             && self.line_height_factor.is_none()

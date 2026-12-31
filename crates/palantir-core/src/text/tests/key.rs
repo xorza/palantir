@@ -406,6 +406,16 @@ fn shaped_text_ref_resolves_the_recorded_pair() {
     assert_eq!(request.key, key);
 }
 
+/// A kept hash that no longer matches its bytes would replay another run's shaped buffer.
+/// Debug-only: the check re-hashes the run.
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "text paired with a key minted from different bytes")]
+fn a_stale_kept_hash_is_rejected() {
+    let key = shape(16.0).unbounded_request("hello").key;
+    let _ = TextShapeRequest::for_key("other", key);
+}
+
 /// Pairing a key with another run's bytes would replay the wrong buffer. Debug-only: the encoder
 /// mints one per text run per frame.
 #[cfg(debug_assertions)]
@@ -432,14 +442,14 @@ fn a_reuse_row_is_verified_against_the_bytes() {
     let keys = ShaperParts::of(text.shaper()).family_keys();
     let first = face.unbounded_request_in(&keys, "short");
     text.begin_run();
-    let short = text.natural(s, first, TextWrap::Wrap);
+    let short = text.natural(&run(s, first, TextWrap::Wrap));
     let other = "a much longer text";
     let forged = TextShapeRequest {
         text: other,
         key: first.key,
     };
     text.begin_run();
-    let long = text.natural(s, forged, TextWrap::Wrap);
+    let long = text.natural(&run(s, forged, TextWrap::Wrap));
     let fresh = CosmicMeasure::default().measure(other, face);
     assert_ne!(short.extent.size, long.extent.size, "fixture: two widths");
     assert_eq!(
@@ -460,12 +470,12 @@ fn a_reuse_row_answers_one_text_a_run() {
     let keys = ShaperParts::of(text.shaper()).family_keys();
     let first = face.unbounded_request_in(&keys, "short");
     text.begin_run();
-    let _ = text.natural(s, first, TextWrap::Wrap);
+    let _ = text.natural(&run(s, first, TextWrap::Wrap));
     let forged = TextShapeRequest {
         text: "a much longer text",
         key: first.key,
     };
-    let _ = text.natural(s, forged, TextWrap::Wrap);
+    let _ = text.natural(&run(s, forged, TextWrap::Wrap));
 }
 
 /// A key carries a hash of its text, so two texts can share one. A hit compares the bytes, and a

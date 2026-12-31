@@ -1,14 +1,12 @@
 //! A color chip over a checker for translucent colors.
 
-use std::rc::Rc;
-
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::checkerboard::Checkerboard;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{Activation, ConfigureDefaults, Leaf, Recorder, Selection, Widget};
-use palantir_core::{
-    Chrome, ColorPickerTheme, Configure, Layers, Response, RgbaF32, Sense, Shape, WidgetId,
-};
+use palantir_core::{Chrome, Configure, Layers, Response, RgbaF32, Sense, Shape, WidgetId};
 
 /// A chip painting one color, over a checkerboard when it is translucent.
 ///
@@ -43,7 +41,7 @@ impl<'a> ColorSwatch<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::color_picker`](palantir_core::Theme::color_picker).
+    /// Per-instance override of [`WidgetsTheme::color_picker`].
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
         self.style = s.into();
         self
@@ -67,7 +65,7 @@ impl<'a> ColorSwatch<'a> {
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
         // `Rc` bump so the theme outlives the `&mut Recorder` the look's animation takes.
-        let ui_theme = Rc::clone(ui.theme());
+        let ui_theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&ui_theme.color_picker);
         let side = domain::length_at_least(theme.swatch_size, 1.0);
         let mut widget = self.widget.default_size(side);
@@ -79,7 +77,7 @@ impl<'a> ColorSwatch<'a> {
         };
         let plan = theme
             .chip
-            .plan(&response, Selection::Unselected, ui_theme.text);
+            .plan(&response, Selection::Unselected, ui.theme().text);
         let look = widget.wear(ui, plan);
         // The body paints the chrome in a closure, where a panic loses the caller's line.
         valid::chrome(&look.chrome);

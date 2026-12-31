@@ -2,7 +2,9 @@ use glam::{UVec2, Vec2};
 
 use crate::domain;
 use crate::internals::given::Given;
+use crate::theme::Theme;
 use crate::widgets::color_picker::ColorPicker;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::color_picker::picker_state::PickerState;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_swatch;
@@ -14,8 +16,8 @@ use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::{assert_close, panic_probe};
 use palantir_core::widget::TexelSurface;
 use palantir_core::{
-    ColorCoords, ColorModel, ColorPickerTheme, ColorScheme, Configure, Key, PointerButton,
-    Recording, RgbaF32, SrgbaU8, Theme, Ui, WidgetId,
+    ColorCoords, ColorModel, ColorScheme, Configure, Key, PointerButton, Recording, RgbaF32,
+    SrgbaU8, Ui, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -213,7 +215,7 @@ struct Measured {
 /// `.style(..)` reaches the arranged field, swatches and panel gap.
 #[test]
 fn the_style_reaches_the_panel() {
-    let stock = Theme::stock(ColorScheme::Dark).color_picker;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.color_picker;
     let custom = ColorPickerTheme {
         field_height: stock.field_height + 30.0,
         swatch_size: stock.swatch_size + 7.0,

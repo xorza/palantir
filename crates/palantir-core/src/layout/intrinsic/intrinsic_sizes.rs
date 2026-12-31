@@ -3,7 +3,6 @@
 use std::iter;
 
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::len_req::{LenReq, SLOT_COUNT};
 
@@ -23,14 +22,6 @@ impl IntrinsicSizes {
     #[inline]
     pub(crate) const fn set(&mut self, axis: Axis, req: LenReq, value: f32) {
         self.0[req.slot(axis)] = value;
-    }
-
-    #[inline]
-    pub(crate) const fn range(&self, axis: Axis) -> IntrinsicRange {
-        IntrinsicRange {
-            min: self.get(axis, LenReq::MinContent),
-            max: self.get(axis, LenReq::MaxContent),
-        }
     }
 
     /// A bit for each [`LenReq::slot`] no query asked for.

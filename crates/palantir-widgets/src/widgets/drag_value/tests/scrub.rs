@@ -290,7 +290,7 @@ fn the_widgets_own_sense_survives_every_builder_order() {
             Sense::SCROLL | Sense::CLICK | Sense::DRAG,
         ),
     ];
-    let attrs = h.ui().tree(Layer::Main).records.attrs();
+    let attrs = h.ui().tree(Layer::Main).cur.nodes.attrs();
     for (node, (case, sense)) in nodes.into_iter().zip(want) {
         assert_eq!(attrs[node.idx()].sense(), sense, "case: {case}");
     }

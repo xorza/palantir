@@ -5,14 +5,16 @@ use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::menu::menu_item_theme::MenuItemTheme;
 use crate::widgets::text::Text;
 use crate::widgets::tick;
 use palantir_core::widget::{
     Activation, ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    Configure, HAlign, MenuItemTheme, OpenEdit, Response, Sense, Shortcut, TextInput,
-    TextStyleOverrides, VAlign, WidgetId,
+    Configure, HAlign, OpenEdit, Response, Sense, Shortcut, TextInput, TextStyleOverrides, VAlign,
+    WidgetId,
 };
 
 /// One row inside a [`Menu`](crate::Menu): a check-mark gutter and the label left, an optional
@@ -51,7 +53,7 @@ impl<'a> MenuItem<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu)'s `item`.
+    /// Per-instance override of [`WidgetsTheme::menu`]'s `item`.
     pub fn style(mut self, s: impl Into<Option<&'a MenuItemTheme>>) -> Self {
         self.style = s.into();
         self
@@ -103,8 +105,7 @@ impl<'a> MenuItem<'a> {
         // clear, so its hint takes the label's ink.
         let lit = response.is_hovered() || response.is_pressed();
 
-        // The look plan comes off one borrow of the theme that ends before `wear` reborrows `ui`.
-        let theme = ui.theme();
+        let theme = ui.theme_part::<WidgetsTheme>();
         let item = self.style.unwrap_or(&theme.menu.item);
         let shortcut_text = item.shortcut;
         let gap = item.gap;
@@ -113,7 +114,7 @@ impl<'a> MenuItem<'a> {
         let ticked = self.checked || self.selection == Selection::Selected;
         let check = ticked.then_some(item.check_points);
         let check_width = item.check_width;
-        let plan = item.plan(&response, self.selection, theme.text);
+        let plan = item.plan(&response, self.selection, ui.theme().text);
         let look = self.widget.wear(ui, plan);
         let text_style = look.text;
 

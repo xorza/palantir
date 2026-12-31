@@ -1,9 +1,10 @@
-//! The recorded half of the scene: one arena per plane, plus the per-frame identity tracker and
-//! plane stack that recording needs.
+//! The recorded half of the scene: one arena per plane, plus the per-frame identity tracker and the
+//! stack of what is open, which recording needs.
 
 use crate::common::non_max::NonMaxU32;
 use crate::common::tracy;
 use crate::panels::layout::Layout;
+use crate::panels::layout_store::EntryOf;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::node_layout::{LayoutId, NodeLayout};
@@ -15,11 +16,10 @@ use crate::scene::node::Node;
 use crate::scene::node::inherited::Inherited;
 use crate::scene::per_plane::PerPlane;
 use crate::scene::plane::Plane;
-use crate::scene::seen_ids::{CollisionRecord, ResolvedId, SeenIds};
-use crate::scene::tree::node_id::NodeId;
+use crate::scene::record_stack::{PendingRoot, RecordStack};
+use crate::scene::seen_ids::{ResolvedId, SeenIds};
+use crate::scene::tree::layout_def::ViewportAt;
 use crate::scene::tree::paint_animations::PaintAnimationEntry;
-use crate::scene::tree::recording_scratch::{PendingRoot, RecordingScratch};
-use crate::scene::tree::stored_layouts::{EntryOf, ViewportAt};
 use crate::scene::tree::{NodeChrome, Tree};
 use crate::shape::draw::Draw;
 use crate::shape::paint_animation::PaintAnimation;
@@ -36,15 +36,10 @@ pub struct Forest {
     pub trees: PerPlane<Tree>,
     /// Variable-sized payloads referenced by shape records; retained across `PaintOnly` frames.
     pub record_store: RecordStore,
-    /// Per-plane recording-only state, kept off `Tree` so downstream passes can't reach it.
-    scratch: PerPlane<RecordingScratch>,
+    /// What is open while a pass records.
+    stack: RecordStack,
     /// Per-frame `WidgetId` tracker, here so every path to `open_node` gets the check.
     pub ids: SeenIds,
-    /// Explicit-id collisions this frame, read by `collision_overlay::emit`.
-    pub collisions: Vec<CollisionRecord>,
-    /// Planes of the active side-layer scopes; empty for the `Main` baseline. Each ranks strictly
-    /// above the one below it (see [`Self::push_layer`]), so a `pending` root is single-occupancy.
-    plane_stack: Vec<Plane>,
 }
 
 impl Forest {
@@ -59,16 +54,21 @@ impl Forest {
 
     /// Active plane for the next `open_node`; `Main` outside `Recorder::layer` scopes.
     #[inline]
-    pub(crate) fn cur_plane(&self) -> Plane {
-        self.plane_stack.last().copied().unwrap_or(Plane::MAIN)
+    pub(crate) const fn cur_plane(&self) -> Plane {
+        self.stack.plane()
     }
 
     pub fn total_nodes(&self) -> usize {
-        self.trees.iter().map(|tree| tree.records.len()).sum()
+        self.trees.iter().map(|tree| tree.cur.nodes.len()).sum()
     }
 
     /// Stores the layout of the widget about to open into the current plane's tree, with the
     /// viewport beside it resolved to the node recorded this pass.
+    ///
+    /// The widget records into a parent that holds the viewport: layout and the cascade skip a
+    /// subtree whose own inputs held, which its parent's do not while the viewport's content
+    /// changes. Refused: such a layout anywhere after its viewport, with which each subtree around
+    /// it would carry what it reads, to be skipped no more.
     #[track_caller]
     pub(crate) fn push_layout<L: Layout>(
         &mut self,
@@ -89,10 +89,16 @@ impl Forest {
                 "a layout and the viewport {id:?} beside it record on one layer",
             );
             let node = viewport.node;
-            let meta = self.trees[plane].records.layout()[node.idx()].meta;
+            let meta = self.trees[plane].cur.nodes.layout()[node.idx()].meta;
             assert!(
                 meta.pans().is_any(),
                 "a layout stands beside {id:?}, which pans no axis and is no viewport",
+            );
+            // The viewport came after the open parent did, so it is inside.
+            let parent = self.stack.parent();
+            assert!(
+                parent.is_some_and(|parent| parent.node.idx() < node.idx()),
+                "a layout beside a viewport is recorded in no parent of it",
             );
             ViewportAt { id, node }
         });
@@ -115,31 +121,17 @@ impl Forest {
 
     pub(crate) fn pre_record(&mut self) {
         self.record_store.clear();
-        self.plane_stack.clear();
+        self.stack.clear();
         self.ids.pre_record();
-        self.collisions.clear();
         for tree in &mut self.trees {
             tree.pre_record();
-        }
-        for scratch in &mut self.scratch {
-            scratch.clear();
         }
     }
 
     pub(crate) fn post_record(&mut self) {
         tracy::zone!();
-        let active = self.cur_plane();
-        debug_assert_eq!(
-            active,
-            Plane::MAIN,
-            "post_record called with active plane {active:?} — Recorder::layer body forgot to return",
-        );
-        for (tree, scratch) in self.trees.iter_mut().zip(&self.scratch) {
-            debug_assert!(
-                scratch.open_frames.is_empty(),
-                "post_record: a plane has {} node(s) still open — a widget builder forgot close_node",
-                scratch.open_frames.len(),
-            );
+        self.stack.assert_closed();
+        for tree in &mut self.trees {
             tree.post_record();
         }
     }
@@ -147,6 +139,7 @@ impl Forest {
     /// Opens a node whose id was resolved by [`crate::widget::Widget::resolve`], and records its
     /// endpoint (also emitting any pending explicit collision pair).
     #[inline]
+    #[track_caller]
     pub(crate) fn open_node(
         &mut self,
         resolved: ResolvedId,
@@ -155,24 +148,17 @@ impl Forest {
         node_chrome: NodeChrome<'_>,
     ) {
         let plane = self.cur_plane();
-        let store = &mut self.record_store;
-        let tree = &mut self.trees[plane];
-        let scratch = &mut self.scratch[plane];
-        let node_id = tree.open_node(
-            scratch,
+        let node_id = self.trees[plane].open_node(
+            &mut self.stack,
             node.cols(resolved.id(), layout),
             node_chrome,
-            store,
+            &mut self.record_store,
         );
         let endpoint = Endpoint {
             plane,
             node: node_id,
         };
-        let collisions = &mut self.collisions;
-        self.ids.record_endpoint(resolved, endpoint, |collision| {
-            report_explicit_collision(collision);
-            collisions.push(collision);
-        });
+        self.ids.record_endpoint(resolved, endpoint);
     }
 
     /// Has the children the open node records from now on carry `value`, and answers the row they
@@ -184,17 +170,16 @@ impl Forest {
     #[track_caller]
     pub(crate) fn push_child_data<T: NoUninit>(&mut self, value: T) -> Option<NonMaxU32> {
         let plane = self.cur_plane();
-        let row = self.trees[plane].child_data.push(value);
+        let row = self.trees[plane].cur.child_data.push(value);
         self.set_child_data(Some(row))
     }
 
     /// Has the children the open node records from now on carry `row`, and answers the one before.
     #[track_caller]
     pub(crate) fn set_child_data(&mut self, row: Option<NonMaxU32>) -> Option<NonMaxU32> {
-        let plane = self.cur_plane();
-        let open = self.scratch[plane]
-            .open_frames
-            .last_mut()
+        let open = self
+            .stack
+            .parent_mut()
             .expect("child data is given inside an open node");
         mem::replace(&mut open.child_data, row)
     }
@@ -202,18 +187,19 @@ impl Forest {
     #[inline]
     pub(crate) fn close_node(&mut self) {
         let plane = self.cur_plane();
-        let tree = &mut self.trees[plane];
-        let scratch = &mut self.scratch[plane];
-        tree.close_node(scratch);
+        self.trees[plane].close_node(&mut self.stack);
     }
 
-    /// Record `draw` into the active node, its names resolved in `resolve`. `None`, and nothing
-    /// pushed, where it paints nothing.
+    /// Record `draw` into the active node, its names resolved in `resolve`. Answers whether it
+    /// paints; one that does not is not pushed.
     #[track_caller]
-    pub(crate) fn add_draw(&mut self, draw: Draw<'_>, resolve: Resolve<'_>) -> Option<AddedSlot> {
+    pub(crate) fn add_draw(&mut self, draw: Draw<'_>, resolve: Resolve<'_>) -> bool {
         let plane = self.open_plane();
-        let record = self.record_store.record(draw, resolve)?;
-        Some(self.push_record(plane, record))
+        let Some(record) = self.record_store.record(draw, resolve) else {
+            return false;
+        };
+        self.push_record(plane, record);
+        true
     }
 
     /// The plane whose open node a shape goes into, checked before the shape records, so a shape
@@ -224,59 +210,43 @@ impl Forest {
     /// With no node open.
     #[track_caller]
     fn open_plane(&self) -> Plane {
-        let plane = self.cur_plane();
-        assert!(
-            !self.scratch[plane].open_frames.is_empty(),
-            "{}",
-            Self::NO_OPEN_NODE,
-        );
-        plane
+        assert!(self.stack.parent().is_some(), "{}", Self::NO_OPEN_NODE);
+        self.cur_plane()
     }
 
-    fn push_record(&mut self, plane: Plane, record: ShapeRecord) -> AddedSlot {
+    fn push_record(&mut self, plane: Plane, record: ShapeRecord) {
         let tree = &mut self.trees[plane];
-        let frame = self.scratch[plane]
-            .open_frames
-            .last_mut()
+        let frame = self
+            .stack
+            .parent_mut()
             .expect("`open_plane` found an open node");
-        let reads_time = record.reads_time();
-        let shape_idx = tree.push_shape(record, frame);
-        let slot = AddedSlot {
-            plane,
-            shape_idx,
-            row: frame.paint_rows,
-            node: frame.node,
-            invisible: frame.inherited.invisible,
-            reads_time,
-        };
+        tree.push_shape(record, frame);
         frame.paint_rows += 1;
-        slot
     }
 
-    /// Animate the shape in `slot` at paint time: its hash takes `animation`, and the tree lists
-    /// it unless its node is effectively invisible. An animation that moves nothing the shape
-    /// recorded, as a clock over an effect's still fallback, leaves it still: listed, it would run
-    /// a frame at every refresh.
-    pub(crate) fn animate(&mut self, slot: AddedSlot, animation: PaintAnimation) {
-        let AddedSlot {
-            plane,
-            shape_idx,
-            row,
-            node,
-            invisible,
-            reads_time,
-        } = slot;
-        if !reads_time && !animation.drives_channel() {
+    /// Animate at paint time the shape recorded last, which the open node holds: its hash takes
+    /// `animation`, and the tree lists it unless the node is effectively invisible. An animation
+    /// that moves nothing the shape recorded, as a clock over an effect's still fallback, leaves it
+    /// still: listed, it would run a frame at every refresh.
+    pub(crate) fn animate_last(&mut self, animation: PaintAnimation) {
+        let plane = self.cur_plane();
+        let frame = self
+            .stack
+            .parent()
+            .expect("a shape was recorded into the open node");
+        let tree = &mut self.trees[plane];
+        let shape_idx = tree.shapes.len() - 1;
+        if !tree.shapes[shape_idx].reads_time() && !animation.drives_channel() {
             return;
         }
-        let tree = &mut self.trees[plane];
-        tree.shapes.fold_paint_animation(shape_idx, &animation);
-        if !invisible {
+        let shape_idx = shape_idx as u32;
+        tree.cur.fold_paint_animation(shape_idx, &animation);
+        if !frame.inherited.invisible {
             tree.paint_animations.push_entry(PaintAnimationEntry {
                 animation,
                 shape_idx,
-                row,
-                node,
+                row: frame.paint_rows - 1,
+                node: frame.node,
             });
         }
     }
@@ -296,19 +266,11 @@ impl Forest {
         let active = self.cur_plane();
         let plane = Self::plane_above(active, layer);
         self.trees.ensure(plane);
-        self.scratch.ensure(plane);
-        let inherited = self.scratch[active].inherited();
-        let scratch = &mut self.scratch[plane];
-        debug_assert!(
-            scratch.open_frames.is_empty(),
-            "Recorder::layer({layer:?}) chose {plane:?}, which has a node open",
-        );
-        scratch.pending = Some(PendingRoot {
+        let root = PendingRoot {
             placement,
-            layer,
-            inherited,
-        });
-        self.plane_stack.push(plane);
+            inherited: self.stack.inherited(),
+        };
+        self.stack.push_layer(plane, root);
     }
 
     /// The plane an overlay asking for `layer` opened from `active` records into.
@@ -326,72 +288,21 @@ impl Forest {
     }
 
     pub(crate) fn pop_layer(&mut self) {
-        let plane = self
-            .plane_stack
-            .pop()
-            .expect("pop_layer without matching push_layer");
-        let scratch = &mut self.scratch[plane];
-        debug_assert!(
-            scratch.open_frames.is_empty(),
-            "Recorder::layer body left {} node(s) open in {:?}",
-            scratch.open_frames.len(),
-            plane,
-        );
-        scratch.pending = None;
-    }
-
-    #[inline]
-    fn cur_tree(&self) -> &Tree {
-        &self.trees[self.cur_plane()]
-    }
-
-    #[inline]
-    fn cur_scratch(&self) -> &RecordingScratch {
-        &self.scratch[self.cur_plane()]
+        self.stack.pop_layer();
     }
 
     /// What the next node recorded inherits; the cascade reports it a frame late.
     #[inline]
     pub(crate) fn inherited(&self) -> Inherited {
-        self.cur_scratch().inherited()
+        self.stack.inherited()
     }
 
     /// `WidgetId` of the innermost open node in the active plane, or `None` before any.
     #[inline]
     pub(crate) fn cur_parent_id(&self) -> Option<WidgetId> {
-        let tree = self.cur_tree();
-        self.cur_scratch()
-            .open_frames
-            .last()
-            .map(|f| tree.records.widget_id()[f.node.idx()])
+        let parent = self.stack.parent()?;
+        Some(self.trees[self.cur_plane()].cur.nodes.widget_id()[parent.node.idx()])
     }
-}
-
-/// Outlined from [`Forest::open_node`]: the `log::error!` expansion would enlarge its frame.
-#[cold]
-#[inline(never)]
-fn report_explicit_collision(collision: CollisionRecord) {
-    let CollisionRecord { first, second } = collision;
-    log::error!(
-        "explicit WidgetId collision between {:?} node {:?} and {:?} node {:?} — \
-         disambiguated; per-widget state will not survive between the colliding call sites",
-        first.plane,
-        first.node,
-        second.plane,
-        second.node,
-    );
-}
-
-/// Where [`Forest::add_draw`] put a shape, which [`Forest::animate`] needs.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct AddedSlot {
-    plane: Plane,
-    shape_idx: u32,
-    row: u32,
-    node: NodeId,
-    /// Whether the owner is effectively invisible, which lists no animation.
-    invisible: bool,
-    reads_time: bool,
 }
 
 #[cfg(feature = "internals")]
@@ -407,14 +318,15 @@ pub(crate) mod internals {
         pub fn text_len_of(&self, plane: impl Into<Plane>, id: WidgetId) -> usize {
             let tree = &self.trees[plane.into()];
             let Some(node) = tree
-                .records
+                .cur
+                .nodes
                 .widget_id()
                 .iter()
                 .position(|node_id| *node_id == id)
             else {
                 return 0;
             };
-            tree.shapes.records[tree.records.shape_span()[node].range()]
+            tree.shapes[tree.cur.nodes.shape_span()[node].range()]
                 .iter()
                 .map(|record| match record {
                     ShapeRecord::Text { text, .. } => text.span.len as usize,
@@ -427,39 +339,27 @@ pub(crate) mod internals {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
-    use crate::internals::heap;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::scene::forest::Forest;
     use crate::scene::plane::Plane;
     use crate::scene::tree::node_id::NodeId;
-    use crate::scene::tree::recording_scratch::RecordingScratch;
 
     impl Forest {
-        /// Record's ancestor stacks and plane stack; the rest is what record hands later phases.
-        pub fn scratch_bytes(&self) -> usize {
+        /// The stack of what is open; the rest is what record hands later phases.
+        pub const fn scratch_bytes(&self) -> usize {
             let Self {
                 trees: _,
                 record_store: _,
-                scratch,
+                stack,
                 ids: _,
-                collisions: _,
-                plane_stack,
             } = self;
-            let open_frames: usize = scratch
-                .iter()
-                .map(
-                    |RecordingScratch {
-                         open_frames,
-                         pending: _,
-                     }| heap::vec_bytes(open_frames),
-                )
-                .sum();
-            open_frames + heap::vec_bytes(plane_stack)
+            stack.scratch_bytes()
         }
 
         pub fn node_for_widget_id(&self, plane: impl Into<Plane>, id: WidgetId) -> NodeId {
             let idx = self.trees[plane.into()]
-                .records
+                .cur
+                .nodes
                 .widget_id()
                 .iter()
                 .position(|widget_id| *widget_id == id)

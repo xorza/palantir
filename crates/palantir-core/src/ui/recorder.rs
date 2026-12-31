@@ -46,6 +46,7 @@ use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
+use crate::theme::theme_part::ThemePart;
 use crate::ui::Ui;
 use crate::ui::added_shape::AddedShape;
 use crate::ui::frame_asks::RecordWake;
@@ -93,6 +94,23 @@ impl Recorder {
     #[inline]
     pub fn is_key_held(&mut self, key: Key) -> bool {
         self.parts.window.parts.input.is_key_held(key)
+    }
+
+    /// The `T` of the theme this frame shows, its [`stock`](ThemePart::stock) look where the theme
+    /// holds none. A handle, so a widget holds it across the `ui` it records with; one kept past
+    /// the frame makes the next blend copy the part:
+    ///
+    /// ```
+    /// # use palantir_core::Ui;
+    /// # use palantir_core::widget::ThemePart;
+    /// # fn wear<T: ThemePart, A>(ui: &mut Ui<A>, show: impl Fn(&mut Ui<A>, &T)) {
+    /// let theme = ui.theme_part::<T>();
+    /// show(ui, &theme);
+    /// # }
+    /// ```
+    #[inline]
+    pub fn theme_part<T: ThemePart>(&mut self) -> Rc<T> {
+        self.parts.window.parts.look.theme.part()
     }
 
     /// Close the overlay `overlay` on Escape and on a press on its barrier.
@@ -214,8 +232,10 @@ impl Recorder {
             reductions: self.parts.window.parts.look.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
-        let slot = self.parts.forest.add_draw(draw, resolve)?;
-        Some(AddedShape::new(self, slot, reads_time))
+        if !self.parts.forest.add_draw(draw, resolve) {
+            return None;
+        }
+        Some(AddedShape::new(self, reads_time))
     }
 
     /// Fill the node being recorded with raw `wgpu` content: `paint` draws into a texture of the
@@ -278,10 +298,7 @@ impl Recorder {
         self.parts.forest.record_store.text.text(text)
     }
 
-    /// Resolve a widget's identity recipe against the open parent into its record
-    /// id. [`Widget::resolve`] is the one caller.
-    ///
-    /// [`Widget::resolve`]: crate::widget::Widget::resolve
+    /// Resolve a widget's identity recipe against the open parent into its record id.
     #[inline]
     pub(crate) fn resolve_ident(&mut self, recipe: IdRecipe) -> ResolvedId {
         self.parts.forest.widget_id(recipe)
@@ -656,8 +673,8 @@ pub trait Recording: sealed::Sealed + Sized {
     ///
     /// Called inside another layer's body, the new one paints and hit-tests above the one it
     /// opened from, whatever their ranks: a [`Layer::Popup`] opened in a [`Layer::Modal`] dialog
-    /// sits over the dialog. Focus rules read the layer it asked for, so a dropdown in a dialog
-    /// still traps Tab as a popup does.
+    /// sits over the dialog. A layer is a paint order alone: it takes neither the keys nor the focus
+    /// from what is under it, as an [`OverlayScope`](crate::widget::OverlayScope) can.
     ///
     /// # Panics
     ///
@@ -807,7 +824,8 @@ pub(crate) mod internals {
     use crate::layout::frame_layout::FrameLayout;
     use crate::scene::forest::Forest;
     use crate::text::shaper::{ShaperParts, TextShaper};
-    use crate::theme::Theme;
+    use crate::theme::base_theme::BaseTheme;
+    use crate::theme::theme_part::ThemePart;
     use crate::ui::assets::{self, Assets};
     use crate::ui::recorder::Recorder;
 
@@ -840,11 +858,16 @@ pub(crate) mod internals {
             self.parts.window.parts.resources.text()
         }
 
-        /// The shown theme, for in-place edits. Gated: apps build a [`Theme`] and
-        /// [load](crate::Assets::load_theme) it. Copy-on-write, so a handle from [`Window::theme`](crate::Window::theme)
-        /// keeps its values.
-        pub fn theme_mut(&mut self) -> &mut Theme {
-            self.parts.window.parts.look.theme.edit()
+        /// The shown theme's base, for in-place edits. Gated: apps build a
+        /// [`ThemeSet`](crate::ThemeSet) and [load](crate::Assets::load_theme) it.
+        pub fn theme_mut(&mut self) -> &mut BaseTheme {
+            self.parts.window.parts.look.theme.edit().base_mut()
+        }
+
+        /// The shown theme's `T`, as [`Self::theme_mut`]. Copy-on-write, so a part from
+        /// [`Self::theme_part`] keeps its values.
+        pub fn theme_part_mut<T: ThemePart>(&mut self) -> &mut T {
+            self.parts.window.parts.look.theme.edit_part()
         }
     }
 }
@@ -861,6 +884,7 @@ pub(crate) mod suite_internals {
     use crate::scene::tree::Tree;
     use crate::scene::tree::node_id::NodeId;
     use crate::shape::record_store::RecordStore;
+    use crate::text::shaped_text::ShapedText;
     use crate::ui::record_pass::RecordPass;
     use crate::ui::recorder::Recorder;
 
@@ -893,6 +917,12 @@ pub(crate) mod suite_internals {
         /// [`Self::layout`].
         pub fn plane_layout(&self, plane: impl Into<Plane>) -> &PlaneLayout {
             &self.parts.window.parts.input.arranged.layout[plane.into()]
+        }
+
+        /// The texts `node` holds itself, as they were shaped, in record order.
+        pub fn node_texts(&self, plane: impl Into<Plane>, node: NodeId) -> Vec<ShapedText> {
+            let plane = plane.into();
+            self.plane_layout(plane).node_texts(self.tree(plane), node)
         }
 
         pub fn arranged_rect(&self, plane: impl Into<Plane>, node: NodeId) -> Rect {

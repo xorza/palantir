@@ -11,7 +11,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
 
     let fields = named_fields(input, "Animatable")?;
-    let ContainerOptions { coerce, .. } = ContainerOptions::of(input)?;
+    let ContainerOptions { coerce } = ContainerOptions::of(input)?;
 
     let mut animation: Vec<(&Ident, &Type)> = Vec::new();
     let mut lerp_only: Vec<(&Ident, &Type)> = Vec::new();
@@ -195,9 +195,8 @@ mod tests {
     fn refused_inputs_name_the_reason() {
         let shape = "Animatable can only be derived on structs with named fields";
         let option = "unknown #[animate(...)] option; expected `snap`, `lerp_only` or `settle_eps`";
-        let container =
-            "unknown #[animate(...)] option on a struct; expected `before_lerp` or `coerce`";
-        let cases: [(&str, DeriveInput, &str); 13] = [
+        let container = "unknown #[animate(...)] option on a struct; expected `coerce`";
+        let cases: [(&str, DeriveInput, &str); 12] = [
             ("enum", parse_quote! { enum E { A } }, shape),
             ("tuple struct", parse_quote! { struct T(f32); }, shape),
             ("unit struct", parse_quote! { struct U; }, shape),
@@ -220,11 +219,6 @@ mod tests {
                 "two tolerances",
                 parse_quote! { struct S { #[animate(settle_eps = 0.5, settle_eps = 0.25)] a: f32 } },
                 "`settle_eps` given twice",
-            ),
-            (
-                "two hooks",
-                parse_quote! { #[animate(before_lerp = f, before_lerp = g)] struct S { a: f32 } },
-                "`before_lerp` given twice",
             ),
             (
                 "a settle tolerance on a snap field",

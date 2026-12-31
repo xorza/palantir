@@ -9,6 +9,7 @@ use palantir_core::widget::Recorder;
 use palantir_core::{BatchKind, RgbaF32};
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::BenchGpu;
+use palantir_widgets::WidgetsTheme;
 
 /// A window of `size` at scale 1 on `gpu` whose panels paint no theme chrome, so a GPU case's own
 /// draws are all a frame holds.
@@ -18,7 +19,10 @@ pub(crate) fn plain_window(gpu: &BenchGpu, size: UVec2, collect_gpu_stats: bool)
         .collect_gpu_stats(collect_gpu_stats)
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
-    window.ui_mut().theme_mut().panel_chrome = None;
+    window
+        .ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .panel_chrome = None;
     window
 }
 

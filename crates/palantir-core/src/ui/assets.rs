@@ -2,7 +2,6 @@
 
 use std::borrow::Cow;
 use std::num::NonZeroU32;
-use std::rc::Rc;
 
 use crate::effect::effect_source::EffectSource;
 use crate::effect::error::EffectError;
@@ -16,9 +15,9 @@ use crate::primitives::effect::effect_params::EffectParams;
 use crate::primitives::paint::image::Image;
 use crate::text::error::FontLoadError;
 use crate::text::font_family::FontFamily;
-use crate::theme::Theme;
-use crate::theme::error::ThemeEffectError;
+use crate::theme::error::ThemeError;
 use crate::theme::loaded_theme::LoadedTheme;
+use crate::theme::theme_set::ThemeSet;
 use crate::ui::resources::UiResources;
 
 /// Fonts, icons, images, effects and themes, shared by every window of a host. The host hands it to
@@ -182,22 +181,20 @@ impl Assets {
         self.0.effects().contains(name)
     }
 
-    /// Check that every effect `theme` names is loaded, for a [`WindowSettings`] to hold it. Takes
-    /// an `Rc`, so an app that keeps the theme copies nothing.
+    /// Check that every face of `theme` shapes and every effect it names is loaded, for a
+    /// [`WindowSettings`] to hold it.
     ///
     /// # Errors
     ///
-    /// A [`ThemeEffectError`] when a press slot names an effect not loaded, or not one over
+    /// A [`ThemeError`] when a text slot over the theme's ambient text makes a face the shaper
+    /// refuses, a press slot names an effect not loaded, or not one over
     /// [`PressParams`](crate::PressParams), or a slot's material is not loaded, is not a
     /// material's, or takes another count of parameter lanes than the material holds.
     ///
     /// [`WindowSettings`]: crate::WindowSettings
-    pub fn load_theme(
-        &mut self,
-        theme: impl Into<Rc<Theme>>,
-    ) -> Result<LoadedTheme, ThemeEffectError> {
+    pub fn load_theme(&mut self, theme: impl Into<ThemeSet>) -> Result<LoadedTheme, ThemeError> {
         let theme = theme.into();
-        theme.check_effects(self.0.effects())?;
+        theme.check(self.0.effects())?;
         Ok(LoadedTheme::new(theme))
     }
 }

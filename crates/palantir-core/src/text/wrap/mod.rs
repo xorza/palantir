@@ -173,7 +173,7 @@ impl TextWrap {
     }
 
     /// Min-content demand from the `unbounded` root measurement, not a bounded resolve.
-    pub(crate) const fn min_content(self, unbounded: &TextRoot) -> Size {
+    pub(super) const fn min_content(self, unbounded: &TextRoot) -> Size {
         match self {
             Self::SingleLine => unbounded.extent.size,
             // Scroll owns clipping; truncating and wrapping runs can shrink to nothing.
@@ -185,7 +185,7 @@ impl TextWrap {
     }
 
     /// Max-content demand, from the `unbounded` root measurement.
-    pub(crate) const fn max_content(self, unbounded: &TextRoot) -> Size {
+    pub(super) const fn max_content(self, unbounded: &TextRoot) -> Size {
         match self {
             Self::Scroll => Size::new(0.0, unbounded.extent.size.h),
             Self::SingleLine
@@ -212,7 +212,7 @@ impl TextWrap {
     }
 
     /// Layout content contribution of a width-`resolved` extent.
-    pub(crate) const fn content_size(self, resolved: Size) -> Size {
+    pub(super) const fn content_size(self, resolved: Size) -> Size {
         match self {
             Self::Scroll => Size::new(0.0, resolved.h),
             Self::SingleLine

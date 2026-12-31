@@ -229,7 +229,7 @@ fn direct_shape_on_clipped_node_clips_to_own_mask() {
     let cascade = rig.h.ui().cascade();
     let host_endpoint = cascade.endpoint(host_id).expect("host node recorded");
     let tree = rig.h.ui().tree(Layer::Main);
-    let shape_span = tree.records.shape_span()[host_endpoint.node.idx()];
+    let shape_span = tree.cur.nodes.shape_span()[host_endpoint.node.idx()];
     assert_eq!(shape_span.len, 1, "the fixture adds one shape to the host");
     // Row 0 is the host's chrome `Paint` (the BLUE fill), whose screen is always the 80x40
     // arranged rect and would pass even with the clip regressed. The shape under test is row 1.

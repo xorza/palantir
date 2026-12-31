@@ -1,7 +1,6 @@
 //! `Ui::animate` end to end: the repaint it requests and the rows it drops.
 
 use std::cell;
-use std::rc::Rc;
 use std::time::Duration;
 
 use glam::UVec2;
@@ -13,11 +12,11 @@ use palantir_core::suite_internals::look_plan;
 use palantir_core::widget::{Leaf, Selection, Widget};
 use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,
-    MotionRole, Preference, Reduction, Reductions, Sense, Theme, UiPreferences, WidgetId,
+    MotionRole, Preference, Reduction, Reductions, Sense, UiPreferences, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_host::internals::recorded_app;
-use palantir_widgets::Block;
+use palantir_widgets::{Block, Theme, WidgetsTheme};
 
 /// First-touch settled: no repaint; in-flight retarget: repaint; repeated frames settle and stop requesting.
 #[test]
@@ -243,10 +242,10 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
         h.frame_value(|ui| {
             let mut leaf = Widget::new().id(id).sense(Sense::CLICK).size(40.0);
             let response = leaf.response(ui);
-            let theme = Rc::clone(ui.theme());
+            let theme = ui.theme_part::<WidgetsTheme>();
             let plan = theme
                 .button
-                .plan(&response, Selection::Unselected, theme.text);
+                .plan(&response, Selection::Unselected, ui.theme().text);
             let want = look_plan::target(&plan).clone();
             let look = leaf.wear(ui, plan);
             leaf.record(ui, Some(&look.chrome), Leaf, |_| {});

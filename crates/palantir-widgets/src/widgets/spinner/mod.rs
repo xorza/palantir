@@ -1,13 +1,17 @@
 //! The indeterminate activity spinner, rotating on the paint clock.
 
+pub(crate) mod spinner_theme;
+
 use glam::Vec2;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::spinner::spinner_theme::SpinnerTheme;
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{
     ColorRamp, Configure, LineCap, MotionRole, PaintAnimation, Rect, Response, RgbaF32, Shape,
-    Size, SpinnerTheme, Stroke,
+    Size, Stroke,
 };
 
 /// Indeterminate activity spinner: a rounded arc rotating with the frame clock, its tail fading
@@ -39,7 +43,7 @@ impl<'a> Spinner<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::spinner`](palantir_core::Theme::spinner); [`Self::color`],
+    /// Per-instance override of [`WidgetsTheme::spinner`]; [`Self::color`],
     /// [`Self::stroke_width`] and a fixed size still win.
     pub fn style(mut self, s: impl Into<Option<&'a SpinnerTheme>>) -> Self {
         self.style = s.into();
@@ -71,7 +75,8 @@ impl<'a> Spinner<'a> {
     /// Records the spinner.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
-        let theme = self.style.unwrap_or_else(|| &ui.theme().spinner);
+        let theme = ui.theme_part::<WidgetsTheme>();
+        let theme = self.style.unwrap_or(&theme.spinner);
         let fixed = self
             .widget
             .authored()

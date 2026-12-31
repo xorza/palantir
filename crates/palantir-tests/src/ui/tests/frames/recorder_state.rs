@@ -1,12 +1,15 @@
 //! Theme sharing, and a subtree disabled between frames.
 
+use std::rc::Rc;
+use std::time::Duration;
+
 use glam::Vec2;
 
 use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::parts::RgbaF16;
-use palantir_core::{Chrome, ColorScheme, Configure, RgbaF32, WidgetId};
+use palantir_core::{Chrome, ColorScheme, Configure, RgbaF32, ThemeSet, WidgetId};
 use palantir_host::Harness;
-use palantir_widgets::{Button, Panel};
+use palantir_widgets::{Button, Panel, WidgetsTheme};
 
 /// `response_for`'s interaction half routes against the one-frame-stale cascade, so on the frame a
 /// subtree becomes disabled a widget could see `hovered`/`clicked` with `disabled == true`, which
@@ -45,7 +48,7 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
 
     let self_id = WidgetId::from_hash("self-disabled");
     let disabled_fill = RgbaF32::srgb(0.8, 0.1, 0.2);
-    let mut style = h.ui().theme().button.clone();
+    let mut style = h.ui_mut().theme_part::<WidgetsTheme>().button.clone();
     style.unselected.disabled.chrome = Chrome::new(disabled_fill);
     let response = h.frame_value(|ui| {
         Button::new()
@@ -74,51 +77,30 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
     );
 }
 
-/// The theme accessors' `Rc` sharing: reads hand back a handle (a refcount bump, not a copy) and
-/// writes are copy-on-write, so a live handle keeps its values. The `ptr_eq` assertion matters: if
-/// `Window::theme` returned `&Theme`, every `ui.theme().clone()` would still compile and silently
-/// deep-copy the theme per widget per frame.
+/// A theme part's `Rc` sharing: reads hand back a handle (a refcount bump, not a copy) and writes
+/// are copy-on-write, so a live handle keeps its values. A copy per read would be a deep one per
+/// widget per frame.
 #[test]
-fn theme_reads_share_and_writes_copy_on_write() {
-    use palantir_core::Theme;
-    use std::rc::Rc;
-
+fn part_reads_share_and_writes_copy_on_write() {
     let mut h = Harness::mono(SURFACE);
-    let clear = RgbaF32::srgb(0.25, 0.5, 0.75);
-    h.ui_mut().theme_mut().window_bg = clear;
+    let read = |h: &mut Harness| h.ui_mut().theme_part::<WidgetsTheme>();
+    let write = |h: &mut Harness, period: Duration| {
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().spinner.period = period;
+    };
+    let [old, new] = [Duration::from_secs(7), Duration::from_secs(9)];
+    write(&mut h, old);
+    let handle = read(&mut h);
+    assert!(Rc::ptr_eq(&handle, &read(&mut h)), "a read copies nothing");
 
-    let handle = Rc::clone(h.ui().theme());
-    assert!(
-        Rc::ptr_eq(&handle, h.ui().theme()),
-        "a theme read must hand back the same allocation, not a copy",
-    );
+    // Write with the handle alive: the window moves, the handle doesn't.
+    write(&mut h, new);
+    assert_eq!(read(&mut h).spinner.period, new);
+    assert_eq!(handle.spinner.period, old);
+    assert!(!Rc::ptr_eq(&handle, &read(&mut h)));
 
-    // Write with the handle alive: the `Ui` moves, the handle doesn't.
-    let recolored = RgbaF32::srgb(0.1, 0.2, 0.3);
-    h.ui_mut().theme_mut().window_bg = recolored;
-    assert_eq!(h.ui().theme().window_bg, recolored);
-    assert_eq!(
-        handle.window_bg, clear,
-        "an outstanding handle must keep the values it was taken with",
-    );
-    assert!(
-        !Rc::ptr_eq(&handle, h.ui().theme()),
-        "the copy-on-write split must give the `Ui` a fresh allocation",
-    );
-
-    // With the handle dropped, the next write mutates in place.
-    drop(handle);
-    let before = Rc::as_ptr(h.ui().theme());
-    h.ui_mut().theme_mut().window_bg = clear;
-    assert_eq!(
-        Rc::as_ptr(h.ui().theme()),
-        before,
-        "an unshared theme must be written in place, with no copy",
-    );
-
-    // `set_scheme_theme` takes the handle, so swapping themes is a move.
-    let swapped: Rc<Theme> = Rc::new(support::still_theme(ColorScheme::Dark));
-    let swapped_ptr = Rc::as_ptr(&swapped);
-    h.set_scheme_theme(ColorScheme::Dark, swapped).unwrap();
-    assert_eq!(Rc::as_ptr(h.ui().theme()), swapped_ptr);
+    // A theme an app loads is shown by its own part, not by a copy.
+    let swapped = ThemeSet::from(support::still_theme(ColorScheme::Dark));
+    h.set_scheme_theme(ColorScheme::Dark, swapped.clone())
+        .unwrap();
+    assert!(Rc::ptr_eq(&read(&mut h), &swapped.part().unwrap()));
 }

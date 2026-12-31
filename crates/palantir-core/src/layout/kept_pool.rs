@@ -31,7 +31,7 @@ impl KeptPool {
     }
 
     /// Adds what the nodes of `subtree` kept in the last frame.
-    pub(super) fn restore(&mut self, subtree: Range<usize>, runs: &NodeRuns<'_, u32>) {
+    pub(super) fn restore(&mut self, subtree: Range<usize>, runs: &NodeRuns<'_>) {
         if !runs.entries.is_empty() {
             self.cover(subtree.end);
             runs.append_to(&mut self.words, &mut self.of_node[subtree]);
@@ -45,7 +45,7 @@ impl KeptPool {
             .map_or(&[], |span| &self.words[span.range()])
     }
 
-    pub(super) const fn runs(&self) -> NodeRuns<'_, u32> {
+    pub(super) const fn runs(&self) -> NodeRuns<'_> {
         NodeRuns {
             spans: self.of_node.as_slice(),
             entries: self.words.as_slice(),

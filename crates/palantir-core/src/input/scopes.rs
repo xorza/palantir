@@ -2,12 +2,13 @@
 //! [`Scopes::resolve`], so grants don't depend on record position and [`Scopes::grant`] and
 //! [`Scopes::reader`] are cheap ([`ReaderMemo`] spares repeat scans).
 
-use crate::cascade::Cascade;
 use crate::cascade::cascade_key::CascadeKey;
 use crate::cascade::rows::scope_row::ScopeRow;
+use crate::cascade::{Cascade, TabDomain};
 use crate::common::counters::TestOnly;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::key_class::KeyClass;
+use crate::primitives::input::key_scope::Keystroke;
+use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::scene::plane::Plane;
 
 /// This pass's resolved scope routing.
@@ -28,7 +29,7 @@ pub struct Scopes {
     /// ([`Self::blocking_plane`]); with nothing focused, the claim's, else the lowest plane
     /// declaring a scope. A widget's own scope on a higher plane raises nothing.
     active_plane: Option<Plane>,
-    /// The topmost plane an overlay claims ([`ScopeRow::blocks_below`]); it cuts off every plane
+    /// The topmost plane an overlay claims ([`ScopeRow::claim`]); it cuts off every plane
     /// beneath, on keyboard and pointer.
     blocking_plane: Option<Plane>,
     outermost: Option<WidgetId>,
@@ -71,7 +72,7 @@ impl Scopes {
         let blocking = self
             .live
             .iter()
-            .filter(|row| row.blocks_below)
+            .filter(|row| row.claim.blocks_below())
             .map(|row| row.plane)
             .max();
         let focus_plane = focused
@@ -125,65 +126,67 @@ impl Scopes {
             .is_some_and(|blocking| blocking > reader)
     }
 
-    /// Whether a scope on the focused widget's path takes `class`: a claim, not the outermost
+    /// Whether a scope on the focused widget's path takes `press`: a claim, not the outermost
     /// fallback of [`Self::grant`].
-    pub(super) fn path_takes(&self, class: KeyClass) -> bool {
-        self.path.iter().any(|row| row.filter.takes(class))
+    pub(super) fn path_takes(&self, press: KeyPress) -> bool {
+        self.path.iter().any(|row| row.keys.takes(press))
     }
 
-    /// Whether a press of `class` that has text types it where the focus is, as in a field, or
-    /// acts, as a Space on a button: whether the innermost scope of the path that takes `class` takes
-    /// text. `None` where none takes `class`. For a press between two passes, which the next one
-    /// routes, so [`Self::resolve`] comes first.
-    pub(super) fn types(&self, class: KeyClass) -> Option<bool> {
+    /// Whether `press`, where it has text, types it where the focus is, as in a field, or acts, as a
+    /// Space on a button: whether the innermost scope of the path that takes it takes text. `None`
+    /// where none takes it. For a press between two passes, which the next one routes, so
+    /// [`Self::resolve`] comes first.
+    pub(super) fn types(&self, press: KeyPress) -> Option<bool> {
         self.path
             .iter()
-            .rfind(|row| row.filter.takes(class))
-            .map(|row| row.filter.takes(KeyClass::Text))
+            .rfind(|row| row.keys.takes(press))
+            .map(|row| row.keys.takes_text())
     }
 
     /// [`Self::path_takes`] over only the scopes strictly inside `ancestor`.
     pub(super) fn path_takes_within(
         &self,
-        class: KeyClass,
+        press: KeyPress,
         ancestor: WidgetId,
         cascade: &Cascade,
     ) -> bool {
         self.path.iter().any(|row| {
-            row.id != ancestor && cascade.is_within(row.id, ancestor) && row.filter.takes(class)
+            row.id != ancestor && cascade.is_within(row.id, ancestor) && row.keys.takes(press)
         })
     }
 
-    /// The scope a press of `class` is granted to: the innermost on the path whose filter takes
-    /// it, else the plane's outermost.
-    fn grant(&self, class: KeyClass) -> Option<WidgetId> {
-        self.taker(class).or(self.outermost)
+    /// The scope `stroke` is granted to: the innermost on the path that takes it, else the plane's
+    /// outermost.
+    fn grant(&self, stroke: Keystroke) -> Option<WidgetId> {
+        self.taker(stroke).or(self.outermost)
     }
 
-    /// The innermost scope on the path whose filter takes `class`.
-    fn taker(&self, class: KeyClass) -> Option<WidgetId> {
+    /// The innermost scope on the path that takes `stroke`.
+    fn taker(&self, stroke: Keystroke) -> Option<WidgetId> {
         self.path
             .iter()
-            .rfind(|row| row.filter.takes(class))
+            .rfind(|row| row.keys.takes_stroke(stroke))
             .map(|row| row.id)
     }
 
-    /// Whether a press of `class` is for `owner` itself: an overlay's own, which takes what no
-    /// scope in it does, or one its filter takes, with the focus in it as `focused` says. False for
-    /// a scope the cascade does not hold yet, which [`Self::reader`] would answer as what is around
+    /// Whether `stroke` is for `owner` itself: an overlay's own, which takes what no scope in it
+    /// does, or one its scope takes, with the focus in it as `focused` says. False for a scope the
+    /// cascade does not hold yet, which [`Self::reader`] would answer as what is around
     /// it. Refused: the outermost fallback for every owner, which hands a field each accelerator it
     /// leaves alone, and types into one no one entered.
-    pub(super) fn grants(&self, class: KeyClass, owner: WidgetId, focused: bool) -> bool {
+    pub(super) fn grants(&self, stroke: Keystroke, owner: WidgetId, focused: bool) -> bool {
         if self.is_overlay(owner) {
-            self.grant(class) == Some(owner)
+            self.grant(stroke) == Some(owner)
         } else {
-            focused && self.taker(class) == Some(owner)
+            focused && self.taker(stroke) == Some(owner)
         }
     }
 
     /// Whether `id` is a live scope that claims its plane from those below, as an overlay does.
     pub(super) fn is_overlay(&self, id: WidgetId) -> bool {
-        self.live.iter().any(|row| row.id == id && row.blocks_below)
+        self.live
+            .iter()
+            .any(|row| row.id == id && row.claim.blocks_below())
     }
 
     /// The overlay that blocks: the root the last claim on the blocking plane sits in.
@@ -192,18 +195,28 @@ impl Scopes {
         let claim = self
             .live
             .iter()
-            .rfind(|row| row.blocks_below && row.plane == blocking)?;
+            .rfind(|row| row.claim.blocks_below() && row.plane == blocking)?;
         cascade.root_of(claim.id).map(|root| root.id)
     }
 
-    /// Whether a press of `class` reaches a read that speaks for `reader` ([`Self::reader`]): the
+    /// The stops a Tab press may reach: those of the overlay that holds the keys, whether a key or a
+    /// press opened it, else those of `Main`. A dialog so pulls the focus in, and a popup that
+    /// claims nothing holds none back.
+    pub(super) fn tab_domain(&self, cascade: &Cascade) -> TabDomain {
+        match self.blocking_root(cascade) {
+            Some(root) => TabDomain::Root(root),
+            None => TabDomain::Main,
+        }
+    }
+
+    /// Whether `press` reaches a read that speaks for `reader` ([`Self::reader`]): the
     /// scope it is granted to, or, outside every scope, a press no scope on the path claims. A
     /// read outside the outermost scope is not inside it, so an app with no scope of its own does
     /// not read the Enter its focused button takes.
-    pub(super) fn reaches(&self, class: KeyClass, reader: Option<WidgetId>) -> bool {
+    pub(super) fn reaches(&self, press: KeyPress, reader: Option<WidgetId>) -> bool {
         match reader {
-            Some(_) => self.grant(class) == reader,
-            None => !self.path_takes(class),
+            Some(_) => self.grant(Keystroke::Press(press)) == reader,
+            None => !self.path_takes(press),
         }
     }
 

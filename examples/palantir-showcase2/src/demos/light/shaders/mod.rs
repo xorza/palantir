@@ -7,6 +7,7 @@ use palantir::{
     Align, Assets, BackdropEffect, BackdropReach, Button, Canvas, Chrome, ColorEffect, Configure,
     EffectKind, EffectName, EffectPaint, EffectParams, EffectSource, Justify, PaintAnimation,
     Panel, PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
+    WidgetsTheme,
 };
 
 use crate::action::Ui;
@@ -296,7 +297,7 @@ fn stones(ui: &mut Ui) {
 
 /// A button whose theme draws `effect` at each press, from where it was pressed.
 fn press(ui: &mut Ui, k: Kit, effect: EffectName<PressParams>) {
-    let mut theme = ui.theme().button.clone();
+    let mut theme = ui.theme_part::<WidgetsTheme>().button.clone();
     theme.defaults.press = Some(PressEffect {
         effect,
         color: k.t.ink.with_alpha(0.2),

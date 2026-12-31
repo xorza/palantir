@@ -1,11 +1,14 @@
 use crate::internals::size_trio::SizeTrio;
-use palantir_core::{ColorScheme, Size, Theme};
+use crate::theme::Theme;
+use palantir_core::{ColorScheme, Size};
 use palantir_host::Harness;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::panel::Panel;
 use crate::widgets::separator::Separator;
+use crate::widgets::separator::separator_theme::SeparatorTheme;
 use glam::UVec2;
-use palantir_core::{Configure, HAlign, Layer, SeparatorTheme, SizeSpec, Sizing, Spacing, VAlign};
+use palantir_core::{Configure, HAlign, Layer, SizeSpec, Sizing, Spacing, VAlign};
 
 /// `Separator` takes a per-instance `.style(&SeparatorTheme)` so `MenuSeparator` can hand its slot
 /// down whole. `margin` fills in where the builder is silent and loses where it isn't: the menu
@@ -15,12 +18,15 @@ fn instance_style_beats_the_global_slot_and_explicit_margin_beats_both() {
     let styled = SeparatorTheme {
         thickness: 3.0,
         margin: Spacing::xy(0.0, 5.0),
-        ..Theme::stock(ColorScheme::Dark).separator
+        ..Theme::stock(ColorScheme::Dark).widgets.separator
     };
     let mut h = Harness::mono(UVec2::new(400, 300));
     // Loudly different global slot; a styled rule must not reach it.
-    h.ui_mut().theme_mut().separator.thickness = 11.0;
-    h.ui_mut().theme_mut().separator.margin = Spacing::all(9.0);
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .separator
+        .thickness = 11.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().separator.margin = Spacing::all(9.0);
 
     let [inherited, explicit, global, thick] = h.frame_value(|ui| {
         let col = Panel::vstack().auto_id().size(SizeSpec::FILL);
@@ -43,7 +49,7 @@ fn instance_style_beats_the_global_slot_and_explicit_margin_beats_both() {
         .inner
     });
 
-    let layouts = h.ui().tree(Layer::Main).records.layout();
+    let layouts = h.ui().tree(Layer::Main).cur.nodes.layout();
     let rects = &h.ui().plane_layout(Layer::Main).rect;
     assert_eq!(
         layouts[inherited.idx()].margin,

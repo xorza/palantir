@@ -23,7 +23,7 @@ use crate::theme::text_style_overrides::TextStyleOverrides;
 
 /// Paint settings for one widget state, four to a [`StatefulLook`](stateful_look::StatefulLook);
 /// the engaged state is `active` on all (pressed for Button, focused for TextEdit). `text`
-/// overrides [`crate::Theme::text`] axis by axis.
+/// overrides [`crate::BaseTheme::text`] axis by axis.
 #[derive(
     Clone,
     Debug,
@@ -32,20 +32,20 @@ use crate::theme::text_style_overrides::TextStyleOverrides;
     serde::Serialize,
     serde::Deserialize,
     palantir_derive::Lerp,
-    palantir_derive::ThemeWalk,
+    palantir_derive::ThemeSlots,
 )]
 #[serde(deny_unknown_fields)]
 pub struct WidgetLook {
     /// Fill, stroke, corners and shadow.
     pub chrome: Chrome,
-    /// Text axes this look sets over [`Theme::text`](crate::Theme); [`TextStyleOverrides::NONE`]
-    /// inherits all.
+    /// Text axes this look sets over [`BaseTheme::text`](crate::BaseTheme::text);
+    /// [`TextStyleOverrides::NONE`] inherits all.
     #[serde(default, skip_serializing_if = "TextStyleOverrides::is_empty")]
     pub text: TextStyleOverrides,
 }
 
 impl WidgetLook {
-    /// A look of `chrome` that inherits every text axis from [`Theme::text`](crate::Theme).
+    /// A look of `chrome` that inherits every text axis from [`BaseTheme::text`](crate::BaseTheme::text).
     pub const fn new(chrome: Chrome) -> Self {
         Self {
             chrome,
@@ -53,7 +53,8 @@ impl WidgetLook {
         }
     }
 
-    /// This look with `text` over [`Theme::text`](crate::Theme) in place of its own overrides.
+    /// This look with `text` over [`BaseTheme::text`](crate::BaseTheme::text) in place of its own
+    /// overrides.
     #[must_use]
     pub const fn with_text(mut self, text: TextStyleOverrides) -> Self {
         self.text = text;

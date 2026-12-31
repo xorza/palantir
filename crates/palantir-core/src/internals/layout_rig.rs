@@ -106,7 +106,7 @@ impl LayoutRig {
 
     /// Forget what the last run kept, so the next measures every node.
     pub fn forget(&mut self) {
-        self.engine.forget_measures();
+        self.engine.forget();
     }
 
     /// Where the node recorded under `id` was arranged.
@@ -194,9 +194,11 @@ impl LayoutRig {
     pub fn shaped_text(&self, id: &str) -> ShapedText {
         let endpoint = self.endpoint(id);
         let plane = &self.layout[endpoint.plane];
-        let span = plane.text_spans[endpoint.node.idx()];
-        assert_eq!(span.len, 1, "{id:?} holds one text shape");
-        plane.text_shapes[span.start as usize]
+        let texts = plane.node_texts(&self.forest.trees[endpoint.plane], endpoint.node);
+        let [text] = texts[..] else {
+            panic!("{id:?} holds one text shape, not {texts:?}");
+        };
+        text
     }
 
     fn endpoint(&self, id: &str) -> Endpoint {

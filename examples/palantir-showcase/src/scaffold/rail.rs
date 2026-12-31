@@ -7,8 +7,8 @@ use palantir::{
     Align, Assets, Axis, BarMode, Button, ButtonTheme, Chrome, ColorScheme, Configure, Edit,
     FontWeight, Grid, GridCell, GridScope, IconHandle, IconSet, IconTable, Panel, Preference,
     RadioGroup, RadioLook, Reduction, Response, Scroll, SegmentedTheme, SizeSpec, Sizing,
-    SlotDefaults, Spacing, StatefulLook, Text, TextStyleOverrides, Theme, Tooltip, Track,
-    UiPreferences, VAlign, WidgetId, WidgetLook,
+    SlotDefaults, Spacing, StatefulLook, Text, TextStyleOverrides, Tooltip, Track, UiPreferences,
+    VAlign, WidgetId, WidgetLook, WidgetsTheme,
 };
 
 use crate::action::{Action, Ui};
@@ -101,7 +101,7 @@ pub(crate) struct Navigation {
 }
 
 impl Navigation {
-    pub(crate) fn new(theme: &Theme, t: Tokens) -> Self {
+    pub(crate) fn new(theme: &WidgetsTheme, t: Tokens) -> Self {
         let pill = |tint: f32| WidgetLook {
             chrome: Chrome::rounded(t.accent.with_alpha(tint), M.radius.control),
             text: TextStyleOverrides::NONE.with_color(t.ink),
@@ -157,7 +157,7 @@ pub(crate) fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &S
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
         .show(ui, |grid| {
-            let track = Segmented::new(grid.ui().theme(), t);
+            let track = Segmented::new(&grid.ui().theme_part(), t);
             preference_rows(grid, &track, held, icons);
         });
 }
@@ -305,7 +305,7 @@ struct Segmented {
 }
 
 impl Segmented {
-    fn new(theme: &Theme, t: Tokens) -> Self {
+    fn new(theme: &WidgetsTheme, t: Tokens) -> Self {
         let mut style = theme.segmented.clone();
         let segment = &mut style.segment;
         for pack in [&mut segment.selected, &mut segment.unselected] {

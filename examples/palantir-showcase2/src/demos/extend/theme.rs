@@ -6,7 +6,7 @@ use palantir::Recording;
 use palantir::{
     AnimationSpec, Assets, Axis, Button, ButtonTheme, Checkbox, ColorScheme, Configure, Easing,
     LoadedTheme, Metrics, Palette, Panel, ProgressBar, RadioGroup, RadioLook, RgbaF32, SizeSpec,
-    Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeEffectError, VAlign, WidgetId, Window,
+    Sizing, Slider, Switch, Text, TextEdit, Theme, ThemeError, VAlign, WidgetId, Window,
 };
 
 use crate::action::{Action, Ui};
@@ -53,8 +53,7 @@ impl Demo for Themes {
                 api!(ButtonTheme::accent),
                 api!(Window::theme),
                 api!(
-                    Assets::load_theme
-                        as fn(&mut Assets, Theme) -> Result<LoadedTheme, ThemeEffectError>
+                    Assets::load_theme as fn(&mut Assets, Theme) -> Result<LoadedTheme, ThemeError>
                 ),
             ],
         }),
@@ -235,12 +234,12 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &Planet) {
         .show(ui, |ui| {
             Text::new("Planet session").style(&k.t.strong()).show(ui);
             TextEdit::new(&planet.name)
-                .style(&theme.text_edit)
+                .style(&theme.widgets.text_edit)
                 .size(SizeSpec::FILL_W)
                 .show(ui)
                 .on_change(ui, |v| planet_set(|p| &mut p.name, v));
             RadioGroup::new(&planet.filter)
-                .look(RadioLook::Segment(Some(&theme.segmented)))
+                .look(RadioLook::Segment(Some(&theme.widgets.segmented)))
                 .axis(Axis::X)
                 .size(SizeSpec::FILL_W)
                 .show(ui, |ui, options| {
@@ -254,28 +253,31 @@ fn controls(ui: &mut Ui, k: Kit, kept: &Kept, planet: &Planet) {
                 })
                 .on_change(ui, |v| planet_set(|p| &mut p.filter, v));
             Slider::new(planet.gain, 0.0..=1.0)
-                .style(&theme.slider)
+                .style(&theme.widgets.slider)
                 .size(SizeSpec::FILL_W)
                 .show(ui)
                 .on_change(ui, |v| planet_set(|p| &mut p.gain, v));
             ProgressBar::new(planet.gain)
-                .style(&theme.progress_bar)
+                .style(&theme.widgets.progress_bar)
                 .show(ui);
             row(ui, "marks", |ui| {
                 Switch::new(planet.tracks)
-                    .style(&theme.switch)
+                    .style(&theme.widgets.switch)
                     .label("Track it")
                     .show(ui)
                     .on_change(ui, |v| planet_set(|p| &mut p.tracks, v));
                 Checkbox::new(planet.darks)
-                    .style(&theme.checkbox)
+                    .style(&theme.widgets.checkbox)
                     .label("Take darks")
                     .show(ui)
                     .on_change(ui, |v| planet_set(|p| &mut p.darks, v));
             });
             row(ui, "answers", |ui| {
                 Button::new().label("Start").style(accent).show(ui);
-                Button::new().label("Preview").style(&theme.button).show(ui);
+                Button::new()
+                    .label("Preview")
+                    .style(&theme.widgets.button)
+                    .show(ui);
             });
         });
 }

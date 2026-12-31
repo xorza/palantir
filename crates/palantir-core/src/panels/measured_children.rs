@@ -4,7 +4,7 @@ use std::fmt::Debug;
 
 use bytemuck::{CheckedBitPattern, NoUninit};
 
-use crate::panels::child_settings::{ChildAt, SettingsTables};
+use crate::panels::settings_tables::{ChildAt, SettingsTables};
 use crate::panels::work_pool::WorkPool;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::layout_child::LayoutChild;

@@ -1,11 +1,9 @@
 //! [`WindowLook`]: what the last record said of its window, and what follows from it.
 
 use std::mem;
-use std::rc::Rc;
 
 use crate::animation::motion_role::MotionRole;
 use crate::theme::color_scheme::ColorScheme;
-use crate::theme::loaded_theme::LoadedTheme;
 use crate::ui::host_facts::HostFacts;
 use crate::ui::resolved_preferences::ResolvedPreferences;
 use crate::ui::window::window_clock::WindowClock;
@@ -18,7 +16,7 @@ use crate::ui::window_settings::WindowSettings;
 #[derive(Debug)]
 pub struct WindowLook {
     /// What the last record said of its window. Its themes are read from [`Self::theme`], which
-    /// knows the one a `LoadedTheme` of none stands for.
+    /// knows what the window shows of each.
     pub(crate) settings: WindowSettings,
     /// The preferences the frame runs under, resolved as it opens and as its record says its
     /// settings.
@@ -76,8 +74,8 @@ impl WindowLook {
     /// The settings the window holds.
     pub fn held_settings(&self) -> WindowSettings {
         WindowSettings {
-            light: LoadedTheme::new(Rc::clone(self.theme.get(ColorScheme::Light))),
-            dark: LoadedTheme::new(Rc::clone(self.theme.get(ColorScheme::Dark))),
+            light: self.theme.given(ColorScheme::Light).clone(),
+            dark: self.theme.given(ColorScheme::Dark).clone(),
             ..self.settings.clone()
         }
     }

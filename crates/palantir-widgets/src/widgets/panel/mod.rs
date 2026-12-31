@@ -3,8 +3,8 @@
 use crate::layouts::justify::Justify;
 use crate::layouts::stack::Stack;
 use crate::layouts::wrap_stack::WrapStack;
-use std::rc::Rc;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget, WidgetLayout};
 use palantir_core::{Align, Axis, Chrome, Configure, InnerResponse, Layers, Recording};
@@ -155,7 +155,7 @@ impl<L: WidgetLayout> Panel<L> {
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> InnerResponse<R> {
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         widget.show(ui, chrome, self.layout, body)

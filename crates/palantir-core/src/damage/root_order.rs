@@ -40,7 +40,7 @@ impl RootOrder {
             tree,
             cascade,
         } = frame;
-        let ids = tree.records.widget_id();
+        let ids = tree.cur.nodes.widget_id();
         self.prev.ensure(plane);
         let prev = &self.prev[plane];
         if prev.iter().copied().eq(roots(tree)) {
@@ -87,7 +87,7 @@ impl RootOrder {
 
 /// `tree`'s roots in paint order.
 fn roots(tree: &Tree) -> impl Iterator<Item = WidgetId> + '_ {
-    let ids = tree.records.widget_id();
+    let ids = tree.cur.nodes.widget_id();
     tree.roots
         .iter()
         .map(move |slot| ids[slot.first_node.idx()])

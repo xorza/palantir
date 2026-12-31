@@ -7,7 +7,7 @@ use palantir::glam::Vec2;
 use palantir::{
     Assets, BackdropEffect, BackdropReach, Button, ButtonTheme, Canvas, Configure, Corners,
     EffectError, EffectName, EffectPaint, EffectParams, EffectSource, GlyphFont, PaintAnimation,
-    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec,
+    PressEffect, PressParams, Rect, ReducedEffect, RgbaF32, Shape, SizeSpec, WidgetsTheme,
 };
 
 use crate::action::Ui;
@@ -236,8 +236,8 @@ const fn sky(k: Kit) -> Sky {
     }
 }
 
-fn pressing(ui: &Ui, press: PressEffect) -> ButtonTheme {
-    let mut theme = ui.theme().button.clone();
+fn pressing(ui: &mut Ui, press: PressEffect) -> ButtonTheme {
+    let mut theme = ui.theme_part::<WidgetsTheme>().button.clone();
     theme.defaults.press = Some(press);
     theme
 }

@@ -8,7 +8,7 @@ use crate::scene::tree::node_id::NodeId;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BackdropEntry {
     pub node: NodeId,
-    /// The backdrop's shape in `Tree::shapes.records`.
+    /// The backdrop's shape in `Tree::shapes`.
     pub shape_idx: u32,
     pub row: u32,
 }

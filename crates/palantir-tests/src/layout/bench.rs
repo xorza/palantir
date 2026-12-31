@@ -34,7 +34,7 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
             let mut out = FrameLayout::default();
             let run = |h: &mut Harness<S::Action>, out: &mut FrameLayout| {
                 if miss {
-                    h.frames_mut().layout_mut().cache.forget_all();
+                    h.frames_mut().layout_mut().forget();
                 } else {
                     h.frames_mut().layout_mut().forget_last_run();
                 }
@@ -75,7 +75,7 @@ fn panel_forced_miss(group: &mut CaseGroup<'_>, label: &str, panel: fn(&mut Ui))
         let surface = h.ui().display().logical_rect();
         let mut out = FrameLayout::default();
         let run = |h: &mut Harness, out: &mut FrameLayout| {
-            h.frames_mut().layout_mut().cache.forget_all();
+            h.frames_mut().layout_mut().forget();
             h.frames_mut().run_layout(surface, out);
         };
         run(&mut h, &mut out);

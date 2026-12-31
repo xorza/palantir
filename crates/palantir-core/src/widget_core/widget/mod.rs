@@ -2,6 +2,7 @@
 //! configures, reads its last-frame state through, and records. Identity resolves
 //! on first contact with [`Ui`](crate::Ui) and stays put unless an identity setter replaces it.
 
+use std::mem;
 use std::panic::Location;
 
 use crate::animation::animation_request::AnimationRequest;
@@ -17,6 +18,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::key_scope::KeyScope;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
@@ -131,7 +133,7 @@ impl Widget {
             Ident::Recipe(recipe) => {
                 let resolved = ui.resolve_ident(recipe);
                 self.ident = Ident::Resolved(resolved);
-                if self.node.flags.take_autofocus() {
+                if mem::take(&mut self.node.autofocus) {
                     ui.focus_if_new(resolved.id());
                 }
                 resolved
@@ -291,8 +293,8 @@ impl Widget {
     /// # Panics
     ///
     /// Panics unless `chrome` is valid, as [`Chrome`]'s setters check it; this is the door every
-    /// chrome passes. And as [`Layout::beside`](crate::widget::Layout::beside) for a layout beside a
-    /// viewport.
+    /// chrome passes. When it records into a [`Leaf`](crate::widget::Leaf), which takes no child. And
+    /// as [`Layout::beside`](crate::widget::Layout::beside) for a layout beside a viewport.
     #[track_caller]
     pub fn record<U: Recording, R>(
         mut self,
@@ -523,8 +525,8 @@ impl Authored<'_> {
 
     /// The input scope the caller declared; empty if none.
     #[inline]
-    pub const fn input_scope(self) -> KeyFilter {
-        self.node.flags.key_filter()
+    pub const fn input_scope(self) -> KeyScope {
+        self.node.key_scope()
     }
 
     /// The visibility the caller set; [`Visibility::Visible`] if silent.
@@ -591,6 +593,7 @@ impl WornPresses {
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
+    use crate::primitives::input::claim::Claim;
     use crate::primitives::input::key_class::KeyFilter;
     use crate::scene::id_recipe::IdRecipe;
     use crate::widget_core::configure::Configure;
@@ -614,7 +617,7 @@ pub(crate) mod suite_internals {
             .input_scope(KeyFilter::ALL)
             .node
             .flags
-            .set_blocks_below(true);
+            .set_claim(Claim::Keys);
     }
 }
 

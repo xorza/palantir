@@ -2,12 +2,14 @@ use palantir_core::internals::domain;
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::{AnimationSpec, Recording};
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::field_edit::Face;
 use crate::widgets::text_edit::tests::*;
 use palantir_core::internals::{BoxGeometry, ClosedGeometry, LINE_HEIGHT_FACTOR};
 use palantir_core::parts::{ClosedPaint, LoweredPaint};
-use palantir_core::{ColorScheme, GlyphFont, TextStyle, TextStyleOverrides, Theme};
+use palantir_core::{ColorScheme, GlyphFont, TextStyle, TextStyleOverrides};
 
 /// A label and a text read `theme.text`, 22 px leading 2 × 22 = 44, and a field its own look's
 /// override of both, 24 px leading 3 × 24 = 72.
@@ -21,6 +23,7 @@ fn each_text_widget_reads_its_own_theme_path() {
     let theme = h.ui_mut().theme_mut();
     theme.text.font_size = 22.0;
     theme.text.line_height_factor = 2.0;
+    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
     theme.text_edit.looks.normal.text = TextStyleOverrides::NONE
         .with_font_size(24.0)
         .with_line_height_factor(3.0);
@@ -190,7 +193,12 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
                 state.edit.selection = Some(1);
             });
 
-        h.ui_mut().theme_mut().text_edit.looks.normal.text = TextStyleOverrides::NONE
+        h.ui_mut()
+            .theme_part_mut::<WidgetsTheme>()
+            .text_edit
+            .looks
+            .normal
+            .text = TextStyleOverrides::NONE
             .with_font_size(font_size)
             .with_line_height_factor(line_height_factor);
         let calls = h.ui().shaper().measure_calls();
@@ -237,7 +245,13 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
         );
 
         // It records no menu, so an open one is no session of its.
-        for look in h.ui_mut().theme_mut().text_edit.looks.each_mut() {
+        for look in h
+            .ui_mut()
+            .theme_part_mut::<WidgetsTheme>()
+            .text_edit
+            .looks
+            .each_mut()
+        {
             look.text = TextStyleOverrides::NONE
                 .with_font_size(font_size)
                 .with_line_height_factor(line_height_factor);
@@ -251,8 +265,9 @@ fn a_face_too_small_to_draw_records_no_text_or_shaping_state() {
 
 #[test]
 fn textedit_style_override_replaces_default_theme() {
+    use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
     use palantir_core::parts::ShapeRecord;
-    use palantir_core::{StatefulLook, TextEditTheme, WidgetLook};
+    use palantir_core::{StatefulLook, WidgetLook};
 
     for (label, factor, expected_line_height) in [
         ("mult_3x_override", 3.0_f32, 48.0_f32),
@@ -264,11 +279,15 @@ fn textedit_style_override_replaces_default_theme() {
             looks: StatefulLook {
                 normal: WidgetLook {
                     text: TextStyleOverrides::NONE.with_line_height_factor(factor),
-                    ..Theme::stock(ColorScheme::Dark).text_edit.looks.normal
+                    ..Theme::stock(ColorScheme::Dark)
+                        .widgets
+                        .text_edit
+                        .looks
+                        .normal
                 },
-                ..Theme::stock(ColorScheme::Dark).text_edit.looks
+                ..Theme::stock(ColorScheme::Dark).widgets.text_edit.looks
             },
-            ..Theme::stock(ColorScheme::Dark).text_edit
+            ..Theme::stock(ColorScheme::Dark).widgets.text_edit
         };
         let leaf = h.frame_value(|ui| {
             Panel::hstack()
@@ -412,8 +431,9 @@ fn shift_end_paints_selection_highlight() {
 #[test]
 fn line_height_override_changes_caret_rect_height() {
     // Caret height tracks the theme `text` style's leading.
+    use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
     use palantir_core::parts::ShapeRecord;
-    use palantir_core::{StatefulLook, TextEditTheme, WidgetLook};
+    use palantir_core::{StatefulLook, WidgetLook};
 
     fn caret_height(style: Option<&TextEditTheme>) -> f32 {
         let mut h = Harness::mono(NARROW);
@@ -456,11 +476,15 @@ fn line_height_override_changes_caret_rect_height() {
         looks: StatefulLook {
             active: WidgetLook {
                 text: TextStyleOverrides::NONE.with_line_height_factor(2.0),
-                ..Theme::stock(ColorScheme::Dark).text_edit.looks.active
+                ..Theme::stock(ColorScheme::Dark)
+                    .widgets
+                    .text_edit
+                    .looks
+                    .active
             },
-            ..Theme::stock(ColorScheme::Dark).text_edit.looks
+            ..Theme::stock(ColorScheme::Dark).widgets.text_edit.looks
         },
-        ..Theme::stock(ColorScheme::Dark).text_edit
+        ..Theme::stock(ColorScheme::Dark).widgets.text_edit
     }));
     let canonical_default: f32 = (16.0 * LINE_HEIGHT_FACTOR * 64.0).round() / 64.0;
     assert_eq!(
@@ -479,7 +503,7 @@ fn line_height_override_changes_caret_rect_height() {
 #[test]
 fn a_field_focused_as_it_appears_wears_the_focused_look() {
     let mut h = Harness::cold(NARROW);
-    let theme = &mut h.ui_mut().theme_mut().text_edit;
+    let theme = &mut h.ui_mut().theme_part_mut::<WidgetsTheme>().text_edit;
     theme.looks.normal.text = TextStyleOverrides::NONE.with_font_size(24.0);
     theme.looks.active.text = TextStyleOverrides::NONE.with_font_size(30.0);
     theme.defaults.transition = AnimationSpec::FAST;

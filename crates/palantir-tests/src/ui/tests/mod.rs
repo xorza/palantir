@@ -9,6 +9,7 @@ mod overlay_placement;
 mod paint_animation;
 mod pointer_layer;
 mod power;
+mod random_edits;
 mod repainting;
 mod starting;
 mod state;

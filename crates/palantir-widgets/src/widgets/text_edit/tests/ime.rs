@@ -2,6 +2,7 @@
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::tests::{SMALL, block_of};
 use crate::widgets::text_edit::{TextEdit, TextEditState};
@@ -9,7 +10,7 @@ use palantir_core::internals::{BoxGeometry, ClosedGeometry, Ui};
 use palantir_core::parts::{ClosedPaint, LoweredPaint, ShapeRecord};
 use palantir_core::{
     Align, ColorScheme, Configure, ImePreedit, InputEvent, Key, Layer, Modifiers, PointerButton,
-    Rect, Sizing, Span, Theme, TranslateScale, WidgetId,
+    Rect, Sizing, Span, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -65,7 +66,10 @@ fn focused_in(mut h: Harness, text: &str, back: usize) -> (Harness, String) {
 /// A composition shows spliced in and underlined; the buffer changes only on commit.
 #[test]
 fn a_composition_shows_in_place_and_types_on_commit() {
-    let caret_width = Theme::stock(ColorScheme::Dark).text_edit.caret_width;
+    let caret_width = Theme::stock(ColorScheme::Dark)
+        .widgets
+        .text_edit
+        .caret_width;
     let (mut h, mut buf) = focused_at("abcd", 2);
     h.on_input(InputEvent::ImePreedit(ImePreedit {
         text: "かな",
@@ -87,7 +91,10 @@ fn a_composition_shows_in_place_and_types_on_commit() {
 /// composition shows before the cursor.
 #[test]
 fn a_composition_shows_what_its_commit_types() {
-    let caret_width = Theme::stock(ColorScheme::Dark).text_edit.caret_width;
+    let caret_width = Theme::stock(ColorScheme::Dark)
+        .widgets
+        .text_edit
+        .caret_width;
     // (preedit, its cursor's byte, single line: shown and characters the caret moves past,
     // multiline: shown)
     for (text, cursor, single, caret_chars, multi) in [
@@ -213,7 +220,10 @@ fn a_composition_starting_over_a_selection_deletes_it() {
 /// leaves.
 #[test]
 fn a_focused_field_asks_for_ime_at_its_caret() {
-    let caret_width = Theme::stock(ColorScheme::Dark).text_edit.caret_width;
+    let caret_width = Theme::stock(ColorScheme::Dark)
+        .widgets
+        .text_edit
+        .caret_width;
     let (mut h, mut buf) = focused_at("abcd", 0);
     h.frame(|ui| record(ui, &mut buf));
     let area = h.ui().ime_area().expect("a focused field asks");

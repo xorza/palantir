@@ -3,11 +3,10 @@
 use std::fmt::Write;
 use std::iter;
 use std::ops::Range;
-use std::rc::Rc;
 
 use palantir::{
     BarMode, Button, Chrome, ClipMode, Configure, Panel, Scroll, SizeSpec, Sizing, Text, VAlign,
-    fmt,
+    WidgetsTheme, fmt,
 };
 
 use crate::action::Ui;
@@ -235,7 +234,7 @@ impl Listing {
 }
 
 fn copy_button(ui: &mut Ui, code: fn(&mut AppState) -> String) {
-    let theme = Rc::clone(ui.theme());
+    let theme = ui.theme_part::<WidgetsTheme>();
     Button::new()
         .id_salt("copy")
         .label("Copy")

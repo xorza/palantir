@@ -412,7 +412,7 @@ fn a_row_holds_while_its_children_fit() {
                 );
             });
         }
-        let row = rig.tree(Layer::Main).records.widget_id()[rig.node("row").idx()];
+        let row = rig.tree(Layer::Main).cur.nodes.widget_id()[rig.node("row").idx()];
         let hits = rig.engine().scratch.counters.cache_hits();
         assert_eq!(hits.contains(&row), kept, "to {to}");
     }

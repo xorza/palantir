@@ -1,4 +1,4 @@
-//! A change of the shown theme, blended frame by frame under `Theme::transition`.
+//! A change of the shown theme, blended frame by frame under `BaseTheme::transition`.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -9,13 +9,12 @@ use palantir_core::ColorScheme::{Dark, Light};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{WindowParts, reduction};
 use palantir_core::suite_internals::Under;
-use palantir_core::widget::Lerp;
 use palantir_core::{
-    AnimationSpec, ColorScheme, Configure, Easing, Preference, Reduction, Reductions, Theme,
-    WindowSettings,
+    AnimationSpec, BaseTheme, ColorScheme, Configure, Easing, Preference, Reduction, Reductions,
+    ThemeSet, WindowSettings,
 };
 use palantir_host::Harness;
-use palantir_widgets::Button;
+use palantir_widgets::{Button, Theme, WidgetsTheme};
 
 const SURFACE: UVec2 = UVec2::new(200, 100);
 
@@ -28,11 +27,22 @@ fn record(ui: &mut Ui) {
     Button::new().id_salt("apply").label("Apply").show(ui);
 }
 
-fn under(scheme: ColorScheme, transition: AnimationSpec) -> Rc<Theme> {
-    Rc::new(Theme {
-        transition,
-        ..Theme::stock(scheme)
-    })
+fn under(scheme: ColorScheme, transition: AnimationSpec) -> ThemeSet {
+    edited(scheme, |base| base.transition = transition)
+}
+
+/// The stock theme of `scheme` under [`SPEC`], its base edited by `edit`.
+fn edited(scheme: ColorScheme, edit: impl FnOnce(&mut BaseTheme)) -> ThemeSet {
+    let mut theme = Theme::stock(scheme);
+    theme.base.transition = SPEC;
+    edit(&mut theme.base);
+    theme.into()
+}
+
+/// The whole theme the window shows, the stock widgets' part known.
+fn shown(h: &mut Harness) -> ThemeSet {
+    h.ui_mut().theme_part::<WidgetsTheme>();
+    h.ui().shown_theme().clone()
 }
 
 /// A harness that ran no frame, its themes under [`SPEC`].
@@ -44,22 +54,27 @@ fn fresh() -> Harness {
 }
 
 /// A [`fresh`] harness past its second frame, with the dark theme it shows.
-fn running() -> (Harness, Rc<Theme>) {
+fn running() -> (Harness, ThemeSet) {
     let mut h = fresh();
     h.prime(2, record);
-    let dark = Rc::clone(h.ui().theme());
+    let dark = shown(&mut h);
     (h, dark)
 }
 
-fn shows(h: &Harness, theme: &Rc<Theme>) -> bool {
-    Rc::ptr_eq(h.ui().theme(), theme)
+/// Where the shown stock widgets' part lies.
+fn part_at(h: &mut Harness) -> *const WidgetsTheme {
+    Rc::as_ptr(&h.ui_mut().theme_part())
+}
+
+fn shows(h: &mut Harness, theme: &ThemeSet) -> bool {
+    shown(h) == *theme
 }
 
 /// A stock theme runs [`AnimationSpec::THEME`], 300 ms `OutCubic`.
 #[test]
 fn the_default_is_300_ms_out_cubic() {
-    assert_eq!(Theme::stock(Dark).transition, AnimationSpec::THEME);
-    assert_eq!(Theme::stock(Light).transition, AnimationSpec::THEME);
+    assert_eq!(BaseTheme::stock(Dark).transition, AnimationSpec::THEME);
+    assert_eq!(BaseTheme::stock(Light).transition, AnimationSpec::THEME);
     assert_eq!(
         AnimationSpec::THEME,
         AnimationSpec::duration(Duration::from_millis(300), Easing::OutCubic)
@@ -72,10 +87,10 @@ fn the_default_is_300_ms_out_cubic() {
 fn each_frame_shows_the_lerp_at_its_phase() {
     let (mut h, dark) = running();
     let light = under(Light, SPEC);
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     assert_eq!(
-        **h.ui().theme(),
-        *dark,
+        shown(&mut h),
+        dark,
         "the change's own frame keeps its theme"
     );
 
@@ -83,18 +98,14 @@ fn each_frame_shows_the_lerp_at_its_phase() {
     for quarters in 1..4 {
         h.advance(QUARTER);
         let report = h.frame(record);
-        blend.get_or_insert_with(|| Rc::as_ptr(h.ui().theme()));
+        blend.get_or_insert_with(|| part_at(&mut h));
         let t = quarters as f32 / 4.0;
-        assert_eq!(
-            **h.ui().theme(),
-            Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), t),
-            "{t}"
-        );
+        assert_eq!(shown(&mut h), ThemeSet::blend_of(&dark, &light, t), "{t}");
         assert!(report.repaint_requested, "{t}: a blend owes the next frame");
     }
     h.advance(QUARTER);
     h.frame(record);
-    assert!(shows(&h, &light));
+    assert!(shows(&mut h, &light));
     let report = h.frame(record);
     assert!(
         !report.repaint_requested,
@@ -102,9 +113,9 @@ fn each_frame_shows_the_lerp_at_its_phase() {
     );
 
     // The next run blends into the first run's buffer, so a window allocates for its first alone.
-    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, dark).unwrap();
     h.advance(QUARTER).frame(record);
-    assert_eq!(Some(Rc::as_ptr(h.ui().theme())), blend);
+    assert_eq!(Some(part_at(&mut h)), blend);
 }
 
 /// Turned back at ¼, a duration runs only the way it came, ¼ of its length: half that later it
@@ -113,16 +124,13 @@ fn each_frame_shows_the_lerp_at_its_phase() {
 fn a_change_back_mid_way_runs_only_the_way_it_came() {
     let (mut h, dark) = running();
     let light = under(Light, SPEC);
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     h.advance(QUARTER).frame(record);
-    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, dark.clone()).unwrap();
     h.advance(QUARTER / 2).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.125)
-    );
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&dark, &light, 0.125));
     h.advance(QUARTER / 2).frame(record);
-    assert!(shows(&h, &dark));
+    assert!(shows(&mut h, &dark));
 }
 
 /// A run keeps its spec, and a turn takes the spec of the theme it heads for. Two quarters into
@@ -136,22 +144,16 @@ fn a_turn_takes_the_spec_of_the_theme_it_heads_for() {
         Dark,
         AnimationSpec::duration(Duration::from_millis(250), Easing::Linear),
     );
-    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, dark.clone()).unwrap();
     h.prime(2, record);
     let light = under(Light, SPEC);
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     h.advance(QUARTER).frame(record);
     h.advance(QUARTER).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.5)
-    );
-    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&dark, &light, 0.5));
+    h.set_scheme_theme(Dark, dark.clone()).unwrap();
     h.advance(QUARTER).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.375)
-    );
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&dark, &light, 0.375));
 }
 
 /// A theme set every frame trails its edit by a steady lag, in frames `(1 − e) / e` for the share
@@ -166,8 +168,10 @@ fn a_theme_set_every_frame_trails_by_a_steady_lag() {
     let mut lag_frames = 0.0;
     for n in 1..=240u16 {
         let target = 1.0 + f32::from(n) * STEP;
-        let mut theme = Theme::stock(Dark);
-        theme.focus_ring.width = target;
+        let theme = edited(Dark, |base| {
+            base.focus_ring.width = target;
+            base.transition = AnimationSpec::THEME;
+        });
         h.set_scheme_theme(Dark, theme).unwrap();
         h.advance(Duration::from_nanos(16_666_667)).frame(record);
         lag_frames = (target - h.ui().theme().focus_ring.width) / STEP;
@@ -181,19 +185,16 @@ fn a_theme_set_every_frame_trails_by_a_steady_lag() {
 fn a_scheme_change_takes_the_spec_of_the_theme_it_turns_to() {
     let (mut h, dark) = running();
     let light = under(Light, AnimationSpec::SNAP);
-    h.set_scheme_theme(Light, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Light, light.clone()).unwrap();
     h.set_system_color_scheme(Some(Light));
     h.advance(QUARTER).frame(record);
-    assert!(shows(&h, &light));
+    assert!(shows(&mut h, &light));
 
     h.set_system_color_scheme(Some(Dark));
     h.advance(QUARTER).frame(record);
-    assert!(shows(&h, &light), "no step yet");
+    assert!(shows(&mut h, &light), "no step yet");
     h.advance(QUARTER).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&Theme::clone(&light), &Theme::clone(&dark), 0.25)
-    );
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&light, &dark, 0.25));
 }
 
 /// A theme that differs in its transition alone is a change: one under a moving spec runs, and one
@@ -201,7 +202,7 @@ fn a_scheme_change_takes_the_spec_of_the_theme_it_turns_to() {
 #[test]
 fn a_change_of_the_transition_alone_is_a_change() {
     let (mut h, dark) = running();
-    h.set_scheme_theme(Dark, Theme::clone(&dark)).unwrap();
+    h.set_scheme_theme(Dark, dark).unwrap();
     assert!(
         !WindowParts::of(h.ui()).look.theme.is_moving(),
         "an equal theme"
@@ -211,19 +212,19 @@ fn a_change_of_the_transition_alone_is_a_change() {
         Dark,
         AnimationSpec::duration(Duration::from_millis(250), Easing::Linear),
     );
-    h.set_scheme_theme(Dark, Rc::clone(&slower)).unwrap();
+    h.set_scheme_theme(Dark, slower).unwrap();
     assert!(
         WindowParts::of(h.ui()).look.theme.is_moving(),
         "a moving spec"
     );
 
     let still = under(Dark, AnimationSpec::SNAP);
-    h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
+    h.set_scheme_theme(Dark, still.clone()).unwrap();
     assert!(
         !WindowParts::of(h.ui()).look.theme.is_moving(),
         "no transition"
     );
-    assert!(shows(&h, &still));
+    assert!(shows(&mut h, &still));
 }
 
 /// A third theme mid-way starts from the blend shown: a quarter on, the lerp from that blend.
@@ -231,73 +232,59 @@ fn a_change_of_the_transition_alone_is_a_change() {
 fn a_third_theme_mid_way_starts_from_the_blend_shown() {
     let (mut h, dark) = running();
     let light = under(Light, SPEC);
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light).unwrap();
     h.advance(QUARTER).frame(record);
-    let blend = Theme::clone(h.ui().theme());
-    let mut third = Theme::clone(&dark);
-    third.focus_ring.width = 9.0;
-    let third = Rc::new(third);
-    h.set_scheme_theme(Dark, Rc::clone(&third)).unwrap();
-    assert_eq!(**h.ui().theme(), blend, "the change keeps the blend");
+    let blend = shown(&mut h);
+    let third = edited(Dark, |base| base.focus_ring.width = 9.0);
+    h.set_scheme_theme(Dark, third.clone()).unwrap();
+    assert_eq!(shown(&mut h), blend, "the change keeps the blend");
     h.advance(QUARTER).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&blend, &Theme::clone(&third), 0.25)
-    );
-    assert_ne!(**h.ui().theme(), *dark);
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&blend, &third, 0.25));
+    assert_ne!(shown(&mut h), dark);
 }
 
-/// An app may hold the theme a run shows (`ui.theme().clone()`): a step, a third theme and the
-/// run's end each write a buffer of the run's own, so every held handle keeps the theme it was
-/// taken as, and none becomes a later run's buffer.
+/// An app may hold the part a run shows: a step, a third theme and the run's end each write a
+/// buffer of the run's own, so every held handle keeps the look it was taken as, and none becomes a
+/// later run's buffer.
 #[test]
-fn a_held_blend_keeps_its_theme_through_the_run() {
+fn a_held_blend_keeps_its_look_through_the_run() {
     let (mut h, dark) = running();
-    let dark_at_rest = Theme::clone(&dark);
+    let part = |h: &mut Harness| h.ui_mut().theme_part::<WidgetsTheme>();
+    let dark_part = dark.part::<WidgetsTheme>().unwrap();
     let light = under(Light, SPEC);
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     h.advance(QUARTER).frame(record);
-    let quarter = Rc::clone(h.ui().theme());
-    let quarter_at = Theme::clone(&quarter);
+    let quarter = part(&mut h);
+    let quarter_at = WidgetsTheme::clone(&quarter);
 
     // A step writes past the held blend.
     h.advance(QUARTER).frame(record);
-    assert!(!shows(&h, &quarter), "a step writes a buffer of its own");
-    assert_eq!(*quarter, quarter_at, "the held blend keeps its theme");
-    let half = Rc::clone(h.ui().theme());
-    let half_at = Theme::clone(&half);
-    assert_eq!(
-        half_at,
-        Theme::lerp(&dark_at_rest, &Theme::clone(&light), 0.5)
-    );
+    let half = part(&mut h);
+    assert!(!Rc::ptr_eq(&half, &quarter), "a buffer of its own");
+    assert_eq!(*quarter, quarter_at, "the held blend keeps its look");
+    let half_at = WidgetsTheme::clone(&half);
+    let blend = ThemeSet::blend_of(&dark, &light, 0.5);
+    assert_eq!(half_at, *blend.part().unwrap());
 
     // A third theme starts from the held blend without writing it, or the start it left.
-    let mut third = Theme::clone(&dark);
-    third.focus_ring.width = 9.0;
-    let third = Rc::new(third);
-    h.set_scheme_theme(Dark, Rc::clone(&third)).unwrap();
-    assert_eq!(**h.ui().theme(), half_at, "the change keeps the blend");
-    assert!(
-        !shows(&h, &half),
-        "shown from a copy, as the app holds the blend"
-    );
+    let third = edited(Dark, |base| base.focus_ring.width = 9.0);
+    h.set_scheme_theme(Dark, third.clone()).unwrap();
+    assert_eq!(shown(&mut h), blend, "the change keeps the blend");
     h.advance(QUARTER).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&half_at, &Theme::clone(&third), 0.25)
-    );
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&blend, &third, 0.25));
 
-    // The run's end shows the third theme and keeps no held handle for a later run.
+    // The run's end shows the third theme, and a later run writes no held handle.
     h.advance(QUARTER * 4).frame(record);
-    assert!(shows(&h, &third));
-    h.set_scheme_theme(Dark, Rc::clone(&dark)).unwrap();
+    assert!(shows(&mut h, &third));
+    h.set_scheme_theme(Dark, light).unwrap();
     h.advance(QUARTER).frame(record);
-    for held in [&quarter, &half, &dark] {
-        assert!(!shows(&h, held), "a held theme is no run's buffer");
+    let later = part(&mut h);
+    for held in [&quarter, &half, &dark_part] {
+        assert!(!Rc::ptr_eq(&later, held), "a held part is no run's buffer");
     }
     assert_eq!(*quarter, quarter_at);
     assert_eq!(*half, half_at);
-    assert_eq!(*dark, dark_at_rest);
+    assert_eq!(*dark_part, Theme::stock(Dark).widgets);
 }
 
 /// A scheme change starts at the theme shown: the frame that adopts the scheme shows the old
@@ -308,13 +295,10 @@ fn a_scheme_change_blends_from_the_next_frame() {
     h.set_system_color_scheme(Some(Light));
     h.advance(QUARTER).frame(record);
     assert_eq!(h.ui().color_scheme(), Light);
-    assert!(shows(&h, &dark), "no step yet");
+    assert!(shows(&mut h, &dark), "no step yet");
     h.advance(QUARTER).frame(record);
-    let light = Rc::clone(h.ui().scheme_theme(Light));
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.25)
-    );
+    let light = h.ui().scheme_theme(Light).clone();
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&dark, &light, 0.25));
 
     // Two schemes that hold one theme change nothing: no run, so no frame is owed, and the theme
     // epoch stays, so nothing records again, whether the change would run or snap.
@@ -324,12 +308,12 @@ fn a_scheme_change_blends_from_the_next_frame() {
             motion: reduction::of(reduced),
             ..Reductions::NONE
         });
-        h.set_scheme_theme(Light, Rc::clone(&dark)).unwrap();
+        h.set_scheme_theme(Light, dark.clone()).unwrap();
         let epoch = WindowParts::of(h.ui()).look.theme.epoch();
         h.set_system_color_scheme(Some(Light));
         let report = h.advance(QUARTER).frame(record);
         assert_eq!(h.ui().color_scheme(), Light);
-        assert!(shows(&h, &dark));
+        assert!(shows(&mut h, &dark));
         assert_eq!(
             WindowParts::of(h.ui()).look.theme.epoch(),
             epoch,
@@ -359,26 +343,23 @@ fn a_scheme_picked_in_the_first_frame_lands() {
             h.set_system_color_scheme(Some(Light));
         }
         let report = h.advance(QUARTER).frame(record);
-        let light = Rc::clone(h.ui().scheme_theme(Light));
-        assert!(shows(&h, &light), "by the system {by_system}");
+        let light = h.ui().scheme_theme(Light).clone();
+        assert!(shows(&mut h, &light), "by the system {by_system}");
         assert!(!report.repaint_requested, "by the system {by_system}");
     }
 
     let mut h = fresh();
     h.frame(record);
-    let [dark, light] = [Dark, Light].map(|scheme| Rc::clone(h.ui().scheme_theme(scheme)));
+    let [dark, light] = [Dark, Light].map(|scheme| h.ui().scheme_theme(scheme).clone());
     let mut settings = WindowParts::of(h.ui()).look.held_settings();
     pick(&mut settings);
     let report = h
         .advance(QUARTER)
         .frame_app(&mut Under { settings, record });
-    assert!(shows(&h, &dark), "no step yet");
+    assert!(shows(&mut h, &dark), "no step yet");
     assert!(report.repaint_requested);
     h.advance(QUARTER).frame(record);
-    assert_eq!(
-        **h.ui().theme(),
-        Theme::lerp(&Theme::clone(&dark), &Theme::clone(&light), 0.25)
-    );
+    assert_eq!(shown(&mut h), ThemeSet::blend_of(&dark, &light, 0.25));
 }
 
 /// A change snaps before the window's second frame, to a theme under no transition, with motion
@@ -390,13 +371,13 @@ fn a_change_snaps_where_nothing_should_move() {
     let light = under(Light, SPEC);
 
     let mut fresh = Harness::mono(SURFACE);
-    fresh.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
-    assert!(shows(&fresh, &light), "before the first frame");
+    fresh.set_scheme_theme(Dark, light.clone()).unwrap();
+    assert!(shows(&mut fresh, &light), "before the first frame");
 
     let still = under(Light, AnimationSpec::SNAP);
     let (mut h, _) = running();
-    h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
-    assert!(shows(&h, &still), "no transition");
+    h.set_scheme_theme(Dark, still.clone()).unwrap();
+    assert!(shows(&mut h, &still), "no transition");
 
     let (mut h, _) = running();
     h.set_system_reductions(Reductions {
@@ -404,29 +385,29 @@ fn a_change_snaps_where_nothing_should_move() {
         ..Reductions::NONE
     });
     h.frame(record);
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
-    assert!(shows(&h, &light), "motion reduced");
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
+    assert!(shows(&mut h, &light), "motion reduced");
 
     let (mut h, _) = running();
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     h.advance(QUARTER).frame(record);
-    h.set_scheme_theme(Dark, Rc::clone(&still)).unwrap();
-    assert!(shows(&h, &still), "no transition ends a running one");
+    h.set_scheme_theme(Dark, still.clone()).unwrap();
+    assert!(shows(&mut h, &still), "no transition ends a running one");
 
     let (mut h, _) = running();
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     h.advance(QUARTER).frame(record);
     h.set_system_reductions(Reductions {
         motion: Reduction::Reduced,
         ..Reductions::NONE
     });
     h.advance(QUARTER).frame(record);
-    assert!(shows(&h, &light), "reduced mid-way");
+    assert!(shows(&mut h, &light), "reduced mid-way");
 
     let (mut h, _) = running();
-    h.set_scheme_theme(Dark, Rc::clone(&light)).unwrap();
+    h.set_scheme_theme(Dark, light.clone()).unwrap();
     h.advance(QUARTER).frame_shown_again(record);
-    assert!(shows(&h, &light), "a frame after a hidden span");
+    assert!(shows(&mut h, &light), "a frame after a hidden span");
 }
 
 /// An underdamped spring swings past its end, and the blend shows the end there, never past it:
@@ -434,18 +415,19 @@ fn a_change_snaps_where_nothing_should_move() {
 #[test]
 fn a_spring_swing_past_the_end_shows_the_end() {
     let (mut h, dark) = running();
-    let mut wide = Theme::clone(&dark);
-    wide.transition = AnimationSpec::spring(300.0, 10.0);
-    wide.focus_ring.width = dark.focus_ring.width + 4.0;
-    let wide = Rc::new(wide);
-    h.set_scheme_theme(Dark, Rc::clone(&wide)).unwrap();
+    let wide_width = dark.base().focus_ring.width + 4.0;
+    let wide = edited(Dark, |base| {
+        base.transition = AnimationSpec::spring(300.0, 10.0);
+        base.focus_ring.width = wide_width;
+    });
+    h.set_scheme_theme(Dark, wide.clone()).unwrap();
     let mut held_at_end = false;
     for _ in 0..240 {
         let report = h.advance(Duration::from_millis(16)).frame(record);
         let width = h.ui().theme().focus_ring.width;
-        assert!(width <= wide.focus_ring.width, "{width}");
-        held_at_end |= report.repaint_requested && width == wide.focus_ring.width;
+        assert!(width <= wide_width, "{width}");
+        held_at_end |= report.repaint_requested && width == wide_width;
     }
     assert!(held_at_end, "the swing passed the end while the spring ran");
-    assert!(shows(&h, &wide));
+    assert!(shows(&mut h, &wide));
 }

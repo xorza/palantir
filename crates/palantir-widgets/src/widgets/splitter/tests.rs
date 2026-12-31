@@ -3,16 +3,18 @@
 use glam::{UVec2, Vec2};
 
 use crate::internals::given::Given;
+use crate::theme::Theme;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::edit::Edit::{Changed, Committed};
 use crate::widgets::panel::Panel;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
+use crate::widgets::splitter::splitter_theme::SplitterTheme;
 use crate::widgets::splitter::{Seam, SeamFloors, Splitter};
 use palantir_core::{
     Axis, ColorScheme, Configure, CursorIcon, InputEvent, Key, Layer, Modifiers, PointerButton,
-    Sizing, SplitterTheme, Theme, TranslateScale, WidgetId,
+    Sizing, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -264,7 +266,7 @@ fn divider_requests_the_resize_cursor() {
         let style = SplitterTheme {
             grab_thickness,
             rule_thickness,
-            ..Theme::stock(ColorScheme::Dark).splitter
+            ..Theme::stock(ColorScheme::Dark).widgets.splitter
         };
         let mut h = Harness::mono(SURFACE);
         h.frame(|ui| {

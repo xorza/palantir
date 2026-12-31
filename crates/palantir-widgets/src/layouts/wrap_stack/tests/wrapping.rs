@@ -350,7 +350,7 @@ fn a_wrap_holds_while_its_one_line_fits() {
                     });
                 });
             }
-            let wrap = rig.tree(Layer::Main).records.widget_id()[rig.node("wrap").idx()];
+            let wrap = rig.tree(Layer::Main).cur.nodes.widget_id()[rig.node("wrap").idx()];
             let hits = rig.engine().scratch.counters.cache_hits();
             assert_eq!(hits.contains(&wrap), kept, "{extents:?} {from} to {to}");
         }

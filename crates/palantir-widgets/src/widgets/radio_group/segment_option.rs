@@ -4,15 +4,15 @@
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::justify::Justify;
 use crate::layouts::stack::Stack;
-use std::rc::Rc;
 
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::text::Text;
 use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
 use palantir_core::{
-    AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response,
-    SegmentedTheme, Sense, SizeSpec, TextInput, TextWrap, VAlign, WidgetLook,
+    AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response, Sense,
+    SizeSpec, TextInput, TextWrap, VAlign, WidgetLook,
 };
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -66,12 +66,11 @@ impl<'o> SegmentOption<'o> {
         } = self;
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
-        // An `Rc` bump, so the slot's ambient text outlives the `&mut Recorder` the record takes.
-        let theme = Rc::clone(ui.theme());
         let selection = Selection::from(checked);
-        let plan = slot.segment.plan(&response, selection, theme.text);
+        let ambient = ui.theme().text;
+        let plan = slot.segment.plan(&response, selection, ambient);
         let mut look = widget.wear(ui, plan);
-        let ink = |look: &WidgetLook| look.text.color.unwrap_or(theme.text.color);
+        let ink = |look: &WidgetLook| look.text.color.unwrap_or(ambient.color);
         let rest = ink(slot.segment.unselected.pick(&response, Engagement::Pressed));
         let rest = ui
             .animate(

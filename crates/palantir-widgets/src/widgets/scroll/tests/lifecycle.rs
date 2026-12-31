@@ -55,7 +55,7 @@ fn explicit_no_clip_overrides_scroll_default() {
         let viewport = h
             .node_of(id.with("viewport"))
             .expect("scroll viewport node");
-        h.ui().tree(viewport.plane.layer).records.attrs()[viewport.node.idx()].clip_mode()
+        h.ui().tree(viewport.plane.layer).cur.nodes.attrs()[viewport.node.idx()].clip_mode()
     };
     assert_eq!(clip_for(unclipped_id), ClipMode::None);
     assert_eq!(clip_for(clipped_id), ClipMode::Rect);

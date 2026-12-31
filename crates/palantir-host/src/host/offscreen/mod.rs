@@ -254,13 +254,10 @@ pub(crate) mod internals {
     use crate::host::offscreen::OffscreenHost;
     use crate::host::window_frames::WindowFrames;
     use palantir_core::parts::Damage;
-    use palantir_core::{
-        ColorScheme, Image, Rect, RgbaF32, Theme, ThemeEffectError, WindowSettings,
-    };
+    use palantir_core::{ColorScheme, Image, Rect, RgbaF32, ThemeError, ThemeSet, WindowSettings};
     use palantir_render::TargetFormat;
     use palantir_render::internals::{AtlasMemory, HiddenFragments};
     use palantir_render::parts::RenderBuffer;
-    use std::rc::Rc;
 
     impl<A: 'static> OffscreenHost<A> {
         /// Edit the settings the window holds, which a [`recorded_app`](crate::internals::recorded_app)
@@ -274,12 +271,12 @@ pub(crate) mod internals {
         ///
         /// # Errors
         ///
-        /// [`ThemeEffectError`] where the theme names an effect it cannot paint.
+        /// [`ThemeError`] where the theme names an effect it cannot paint.
         pub fn set_scheme_theme(
             &mut self,
             scheme: ColorScheme,
-            theme: impl Into<Rc<Theme>>,
-        ) -> Result<(), ThemeEffectError> {
+            theme: impl Into<ThemeSet>,
+        ) -> Result<(), ThemeError> {
             self.window.frames.set_scheme_theme(scheme, theme)
         }
 

@@ -151,7 +151,7 @@ fn a_bounded_canvas_holds_while_its_largest_child_fits() {
                     );
                 });
             }
-            let canvas = rig.tree(Layer::Main).records.widget_id()[rig.node("canvas").idx()];
+            let canvas = rig.tree(Layer::Main).cur.nodes.widget_id()[rig.node("canvas").idx()];
             let hits = rig.engine().scratch.counters.cache_hits();
             assert_eq!(hits.contains(&canvas), kept, "to {to} along {axis:?}");
         }

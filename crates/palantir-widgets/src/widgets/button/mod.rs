@@ -1,9 +1,13 @@
 //! The push button: a labeled, themed leaf reporting pointer-button clicks.
 
+pub(crate) mod button_theme;
+
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::button::button_theme::ButtonTheme;
 use palantir_core::widget::{Activation, Leaf, Recorder, Selection, Widget};
 use palantir_core::{
-    Align, ButtonTheme, Configure, InnerResponse, Recording, Response, Sense, Shape, TextInput,
-    TextStyle, TextWrap,
+    Align, Configure, InnerResponse, Recording, Response, Sense, Shape, TextInput, TextStyle,
+    TextWrap,
 };
 
 /// A clickable, themed rectangle carrying an optional label.
@@ -41,7 +45,7 @@ impl<'a> Button<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::button`](palantir_core::Theme::button).
+    /// Per-instance override of [`WidgetsTheme::button`].
     pub fn style(mut self, s: impl Into<Option<&'a ButtonTheme>>) -> Self {
         self.style = s.into();
         self
@@ -87,8 +91,11 @@ impl<'a> Button<'a> {
     }
 
     /// [`Self::show`], then `body` after the label: it adds shapes in the button's own space,
-    /// with the text style the button's state resolved, so an icon takes the label's ink. The
-    /// button is a leaf, so a widget recorded in `body` is not laid out.
+    /// with the text style the button's state resolved, so an icon takes the label's ink.
+    ///
+    /// # Panics
+    ///
+    /// When `body` records a widget, as the button is a [`Leaf`].
     #[track_caller]
     pub fn show_with<U: Recording, R>(
         mut self,
@@ -98,9 +105,10 @@ impl<'a> Button<'a> {
         let response = self
             .widget
             .activation_response(ui.recorder(), Activation::Button);
-        let theme = ui.recorder().theme();
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.button);
-        let plan = slot.plan(&response, self.selection, theme.text);
+        let ambient = ui.recorder().theme().text;
+        let plan = slot.plan(&response, self.selection, ambient);
         let look = self.widget.wear(ui.recorder(), plan);
         let label = self.label;
         let label_align = self.label_align;

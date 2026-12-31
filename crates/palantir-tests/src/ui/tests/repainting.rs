@@ -24,7 +24,7 @@ use palantir_host::Harness;
 use palantir_host::internals::WindowFrames;
 use palantir_render::internals::{Encoder, LutRow, PaintCall, SOFT_ROWS};
 use palantir_render::parts::{FrameScene, RowTable};
-use palantir_widgets::{Block, Panel, Text};
+use palantir_widgets::{Block, Panel, Text, WidgetsTheme};
 
 /// Pin: enabling `frame_stats` records a Debug-layer readout, keeps damage `Partial` on a static
 /// scene, and updates `fps_ema` after two frames. The readout is a row, its chip and the text leaf,
@@ -33,7 +33,7 @@ use palantir_widgets::{Block, Panel, Text};
 #[test]
 fn frame_stats_overlay_records_partial_damage() {
     let mut h = Harness::mono(SURFACE);
-    let theme = h.ui_mut().theme_mut();
+    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
     theme.panel_chrome = Some(Chrome::new(RgbaF32::srgb(0.0, 0.0, 1.0)));
     theme.panel_clip = ClipMode::Rounded;
     h.edit_settings(|settings| {
@@ -52,8 +52,8 @@ fn frame_stats_overlay_records_partial_damage() {
     h.frame(&mut body);
     assert_eq!(WindowParts::of(h.ui()).clock.fps_ema(), 0.0);
     let debug = &h.ui().forest().trees[Plane::base(Layer::Debug)];
-    assert_eq!(debug.records.len(), 3, "row, chip and text leaf");
-    assert_eq!(debug.chrome_table.len(), 1, "the chip's fill alone");
+    assert_eq!(debug.cur.nodes.len(), 3, "row, chip and text leaf");
+    assert_eq!(debug.cur.chrome.len(), 1, "the chip's fill alone");
 
     let report = h
         .set_time(Duration::from_millis(16))
@@ -84,7 +84,8 @@ fn frame_stats_overlay_records_partial_damage() {
     h.set_time(Duration::from_millis(32)).frame(&mut body);
     assert!(
         h.ui().forest().trees[Plane::base(Layer::Debug)]
-            .records
+            .cur
+            .nodes
             .is_empty(),
         "Debug layer must clear once frame_stats is turned off",
     );

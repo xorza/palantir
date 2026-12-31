@@ -56,11 +56,10 @@ impl CascadeKey {
             for &RootSlot {
                 first_node,
                 placement: _,
-                layer,
             } in &tree.roots
             {
-                // The placement reaches the walk only as rects, which `rects` names.
-                structure.write_u8(layer.idx() as u8);
+                // The placement reaches the walk only as rects, which `rects` names; where the roots
+                // stand among the nodes is in `cascade_static`.
                 tree.rollups.subtree[first_node.idx()].hash(&mut paint);
             }
             // A root moving between planes is a paint change too.
@@ -81,8 +80,8 @@ impl CascadeKey {
     }
 
     /// Whether a cascade built under `self` keeps its structural tables under `live`: the same
-    /// planes, each with the same static fingerprint, the same nodes put nowhere and its roots in
-    /// the same layers, whatever the scale, the fonts and the rows.
+    /// planes, each with the same static fingerprint and the same nodes put nowhere, whatever the
+    /// scale, the fonts and the rows.
     pub(crate) fn same_structure(&self, live: &Self) -> bool {
         self.structure == live.structure
     }

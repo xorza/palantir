@@ -1,4 +1,4 @@
-//! Container drivers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
+//! Containers: stacks, Canvas, wrap stacks and Grid with fixed, fill, hug and clamped
 //! tracks plus spanning.
 
 use std::hash::Hash;

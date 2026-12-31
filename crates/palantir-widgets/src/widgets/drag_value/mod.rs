@@ -1,13 +1,17 @@
 //! The scrubbable number field: drag to change, click to type.
 
+pub(crate) mod drag_value_theme;
+
 mod number_edit;
 
 use crate::layouts::stack::Stack;
 use std::ops::RangeInclusive;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::bound_num::{self, MAX_DECIMALS, Numeric};
+use crate::widgets::drag_value::drag_value_theme::DragValueTheme;
 use crate::widgets::drag_value::number_edit::{
     DragValueState, NumberDrag, NumberRule, TypesNumber,
 };
@@ -18,9 +22,9 @@ use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use palantir_core::widget::{Leaf, On, Recorder, Widget};
 use palantir_core::{
-    Align, Border, Chrome, ClipMode, Configure, DragValueTheme, EditEnd, KeyFilter, Layers,
-    Recording, Response, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, TextInput, TextWrap,
-    UiCommands, WidgetId, Window,
+    Align, Border, Chrome, ClipMode, Configure, EditEnd, KeyFilter, Layers, Recording, Response,
+    RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, TextInput, TextWrap, UiCommands, WidgetId,
+    Window,
 };
 
 /// A numeric field over a number the app keeps, which you scrub by dragging horizontally: each pixel of
@@ -177,7 +181,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         }
     }
 
-    /// Per-instance override of [`Theme::drag_value`](palantir_core::Theme::drag_value), covering
+    /// Per-instance override of [`WidgetsTheme::drag_value`], covering
     /// the chip and the editor.
     pub fn style(mut self, s: impl Into<Option<&'a DragValueTheme>>) -> Self {
         self.style = s.into();
@@ -234,9 +238,9 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             }
         };
 
-        let theme = ui.theme();
+        let theme = ui.theme_part::<WidgetsTheme>();
         let style = self.style.unwrap_or(&theme.drag_value);
-        let plan = style.plan(&response.making(), theme.text);
+        let plan = style.plan(&response.making(), ui.theme().text);
         let caret_width = style.caret_width;
         let fill_color = if response.disabled {
             style.range_fill_disabled
@@ -314,10 +318,8 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         self.handle_typing(ui, field);
         // The editor wears the chip's looks and box, or the field resizes on click; an unstyled
         // `TextEdit` would wear `theme.text_edit`.
-        let editor = self
-            .style
-            .unwrap_or_else(|| &ui.theme().drag_value)
-            .editor();
+        let theme = ui.theme_part::<WidgetsTheme>();
+        let editor = self.style.unwrap_or(&theme.drag_value).editor();
         // Hold the editor at the chip's last width, so the field keeps its box on the click that
         // opens it rather than hugging the draft. `Fixed` (floored at `min_size.w`) makes long
         // values scroll. Before the first chip frame, use the field's own sizing.

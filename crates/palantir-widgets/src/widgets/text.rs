@@ -15,8 +15,8 @@ use palantir_core::{
 ///
 /// # Styling
 ///
-/// [`Self::style`] replaces every text axis at once (default: [`palantir_core::Theme::text`]); each
-/// axis also has its own setter ([`Self::color`], [`Self::font_size`], [`Self::family`],
+/// [`Self::style`] replaces every text axis at once (default: [`palantir_core::BaseTheme::text`]);
+/// each axis also has its own setter ([`Self::color`], [`Self::font_size`], [`Self::family`],
 /// [`Self::weight`], [`Self::slant`], [`Self::line_height_factor`]) overriding just that axis:
 ///
 /// ```
@@ -59,7 +59,7 @@ impl<'a> Text<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::text`](palantir_core::Theme::text);
+    /// Per-instance override of [`BaseTheme::text`](palantir_core::BaseTheme::text);
     /// `.style(&heading).color(red)` is that bundle in red.
     pub fn style(mut self, s: impl Into<Option<&'a TextStyle>>) -> Self {
         self.style = s.into();

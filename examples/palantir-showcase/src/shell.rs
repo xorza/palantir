@@ -7,7 +7,7 @@ use palantir::{
     Align, App, Assets, BarMode, Block, Border, Button, ButtonTheme, Checkbox, Chrome, Commands,
     Configure, FontFamily, Frame, Justify, Key, OpenEdit, Palette, Panel, PopupTrigger, Scroll,
     Sense, Separator, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextEdit, TextWrap, Tooltip,
-    UserScale, VAlign, Vsync, WidgetId, Window, WindowSettings, WindowToken, fmt,
+    UserScale, VAlign, Vsync, WidgetId, WidgetsTheme, Window, WindowSettings, WindowToken, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -452,7 +452,7 @@ impl Shell {
 
     /// The navigation rail: brand, search, the grouped pages it finds, and the appearance footer.
     fn rail(&self, ui: &mut Ui, k: Kit) {
-        let navigation = Navigation::new(ui.theme(), k.t);
+        let navigation = Navigation::new(&ui.theme_part(), k.t);
         let list = rail::list(WidgetId::from_hash(LIST));
         rail::show(ui, k.t, |ui| {
             rail::brand(ui, k.t, "palantir", "widget tour");
@@ -659,7 +659,8 @@ fn accent_id(idx: usize) -> WidgetId {
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
 fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
-    let title = &ui.theme().menu_bar.title;
+    let theme = ui.theme_part::<WidgetsTheme>();
+    let title = &theme.menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
         ..title.clone()
@@ -989,12 +990,12 @@ mod tests {
             h.frame_app(shell);
             assert_eq!(h.window().color_scheme(), target);
             assert_ne!(
-                **h.window().theme(),
-                **h.window().scheme_theme(target),
+                h.window().shown_theme(),
+                h.window().scheme_theme(target),
                 "{label} blends in",
             );
             h.session(shell).settle().expect("the frames settle");
-            assert_eq!(**h.window().theme(), **h.window().scheme_theme(target));
+            assert_eq!(h.window().shown_theme(), h.window().scheme_theme(target));
         };
         pick_the_other_scheme(&mut h, &mut shell);
 

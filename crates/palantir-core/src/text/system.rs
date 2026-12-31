@@ -1,10 +1,9 @@
 //! Per-window text coordinator: `(WidgetId, ordinal)` reuse slots and width-bounded fit
 //! resolution over the shared [`TextShaper`].
 //!
-//! [`TextSystem::natural`] answers "what does this run want" ([`TextRoot`], from which `TextWrap`'s
-//! min/max-content demands follow); [`TextSystem::measure`] answers "how big is it here"
-//! ([`RunMeasure`] holding a [`ShapedText`]). Neither carries the other's fields, so a bounded
-//! resolve can't pass for a wrapping floor it never scanned for.
+//! [`TextSystem::content`] answers "what does this run want" ([`RunContent`]);
+//! [`TextSystem::measure`] answers "how big is it here" ([`RunMeasure`]). Neither carries the
+//! other's fields, so a bounded resolve can't pass for a wrapping floor it never scanned for.
 //!
 //! The slots are a measurement cache in front of the shaper's content-keyed one. A row answers
 //! its run's root and last bounded extent without the shaper, even once the shaped buffer is
@@ -23,21 +22,19 @@
 
 use rustc_hash::FxHashMap;
 
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
 use crate::primitives::layout::align::HAlign;
 use crate::primitives::layout::offer;
 use crate::text::extent::TextExtent;
 use crate::text::key::{TextShapeKey, WrapBound};
+use crate::text::recorded_run::{RecordedRun, TextRunSlot};
 use crate::text::request::TextShapeRequest;
 use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::{ShaperParts, TextShaper};
-use crate::text::wrap::{TextWrap, WrapCommit, WrapFloor};
-
-/// Both entry points take the run's unbounded request and derive every bounded key from it; a
-/// pre-bounded one would key a row off the wrong identity, so it is asserted.
-const UNBOUND_REQUEST: &str = "TextSystem entry points take an unbounded request";
+use crate::text::wrap::{WrapCommit, WrapFloor};
 
 /// Per-window text coordinator; shaped buffers and the font system are shared through
 /// [`TextShaper`].
@@ -53,22 +50,6 @@ pub struct TextSystem {
     /// ([`TextReuseEntry::verified_in`]). Counts from 1, so a row stamped 0 is verified in none;
     /// a `u64` takes half a million years to wrap at a run a microsecond.
     run: u64,
-}
-
-/// How a run binds to the width layout offers it, read by [`TextSystem::measure`].
-#[derive(Clone, Copy, Debug)]
-pub struct RunBinding {
-    pub wrap: TextWrap,
-    pub halign: HAlign,
-    pub available_width: Option<f32>,
-}
-
-/// Per-window reuse-slot address of one text run. A hint, not an identity:
-/// [`TextSystem::measure`] validates the stored key, so a stale slot costs one refresh.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct TextRunSlot {
-    pub widget_id: WidgetId,
-    pub ordinal: u16,
 }
 
 impl TextSystem {
@@ -144,50 +125,47 @@ impl TextSystem {
         }
     }
 
-    /// The run as an intrinsic query sees it: its root, or the one line a truncating run of
-    /// several shows of it where no width binds.
+    /// The least and the most `run` takes, as an intrinsic query asks.
     #[inline]
-    pub(crate) fn natural(
-        &mut self,
-        slot: TextRunSlot,
-        request: TextShapeRequest<'_>,
-        wrap_policy: TextWrap,
-    ) -> TextRoot {
-        debug_assert!(request.key.is_unbounded(), "{UNBOUND_REQUEST}");
-        let row = ReuseRow {
-            slot,
-            request,
-            floor: wrap_policy.floor_scan(),
-        };
-        let entry = Self::refresh(&mut self.entries, &self.shaper, row, self.run);
-        if !wrap_policy.truncates() {
+    pub(crate) fn content(&mut self, run: &RecordedRun<'_>) -> RunContent {
+        let root = self.natural(run);
+        RunContent {
+            min: run.wrap.min_content(&root),
+            max: run.wrap.max_content(&root),
+        }
+    }
+
+    /// `run`'s root, or the one line a truncating run of several shows of it where no width binds.
+    #[inline]
+    pub(super) fn natural(&mut self, run: &RecordedRun<'_>) -> TextRoot {
+        let entry = Self::refresh(&mut self.entries, &self.shaper, run, self.run);
+        if !run.wrap.truncates() {
             return entry.root;
         }
-        match wrap_policy.commit(None, HAlign::Auto, || entry.root) {
+        match run.wrap.commit(None, HAlign::Auto, || entry.root) {
             WrapCommit::Root { .. } => entry.root,
             WrapCommit::Bound(bound) => TextRoot {
-                extent: entry.natural.resolve(&self.shaper, request, bound).extent,
+                extent: entry
+                    .natural
+                    .resolve(&self.shaper, run.request, bound)
+                    .extent,
                 intrinsic_min: None,
                 single_line: true,
             },
         }
     }
 
-    /// The run's extent at a committed width plus the key of the shaped buffer the renderer
+    /// `run`'s extent in the width it is offered plus the key of the shaped buffer the renderer
     /// replays, as `TextWrap::commit` decides it from the reuse root.
     #[inline]
-    pub fn measure(
-        &mut self,
-        slot: TextRunSlot,
-        request: TextShapeRequest<'_>,
-        binding: RunBinding,
-    ) -> RunMeasure {
-        debug_assert!(request.key.is_unbounded(), "{UNBOUND_REQUEST}");
-        let RunBinding {
+    pub fn measure(&mut self, run: &RecordedRun<'_>, available_width: Option<f32>) -> RunMeasure {
+        let RecordedRun {
+            idx: _,
+            slot: _,
+            request,
             wrap: wrap_policy,
             halign,
-            available_width,
-        } = binding;
+        } = *run;
         if let Some(width) = available_width {
             debug_assert!(width.is_finite());
         }
@@ -196,18 +174,18 @@ impl TextSystem {
             entries,
             shapes_buffers,
             font_epoch: _,
-            run,
+            run: layout_run,
         } = self;
         let shapes_buffers = *shapes_buffers;
-        let row = ReuseRow {
-            slot,
-            request,
-            floor: wrap_policy.floor_scan(),
-        };
-        let entry = Self::refresh(entries, shaper, row, *run);
+        let entry = Self::refresh(entries, shaper, run, *layout_run);
         if !wrap_policy.truncates() {
             entry.natural.supersede(shaper);
         }
+        let measured = |key, extent: TextExtent, stable_from_w| RunMeasure {
+            shaped: shaped(shapes_buffers, key, extent),
+            size: wrap_policy.content_size(extent.size),
+            stable_from_w,
+        };
 
         let stable_from_w = if wrap_policy.line_fit().is_some() {
             offer::AT_OFFER_ONLY
@@ -223,10 +201,7 @@ impl TextSystem {
                 } else {
                     stable_from_w
                 };
-                return RunMeasure {
-                    shaped: shaped(shapes_buffers, request.key, extent),
-                    stable_from_w,
-                };
+                return measured(request.key, extent, stable_from_w);
             }
             WrapCommit::Bound(bound) => bound,
         };
@@ -237,25 +212,34 @@ impl TextSystem {
             &mut entry.wrap
         };
         let ResolvedShape { key, extent } = slot.resolve(shaper, request, bound);
-        RunMeasure {
-            shaped: shaped(shapes_buffers, key, extent),
-            stable_from_w,
-        }
+        measured(key, extent, stable_from_w)
     }
 
-    /// The reuse row `row` names, reshaped if it answers a different run, as of layout run
-    /// `run`. Takes the fields, not `&mut self`, so the row borrows only the map.
+    /// The reuse row of `run`, reshaped if it answers a different one, as of `layout_run`. Takes
+    /// the fields, not `&mut self`, so the row borrows only the map.
+    ///
+    /// The floor is a freshness axis beyond the key: a row filled by a policy that skipped the floor
+    /// scan would return a `None` floor, so the shaper is asked again (backfilling from the resident
+    /// buffer, no reshape).
     fn refresh<'a>(
         entries: &'a mut FxHashMap<TextRunSlot, TextReuseEntry>,
         shaper: &TextShaper,
-        row: ReuseRow<'_>,
-        run: u64,
+        run: &RecordedRun<'_>,
+        layout_run: u64,
     ) -> &'a mut TextReuseEntry {
-        let ReuseRow {
+        let RecordedRun {
+            idx: _,
             slot,
             request,
-            floor,
-        } = row;
+            wrap,
+            halign: _,
+        } = *run;
+        // A pre-bounded request would key a row off the wrong identity.
+        debug_assert!(
+            request.key.is_unbounded(),
+            "TextSystem entry points take an unbounded request"
+        );
+        let floor = wrap.floor_scan();
         let entry = entries.entry(slot).or_insert_with(|| {
             let root = ShaperParts::of(shaper).root(request, floor);
             shaper.hold(request.key);
@@ -265,15 +249,15 @@ impl TextSystem {
                 root,
                 natural: BoundSlot::default(),
                 wrap: BoundSlot::default(),
-                verified_in: run,
+                verified_in: layout_run,
             }
         });
-        let verified = entry.verified_in == run && entry.key == request.key;
+        let verified = entry.verified_in == layout_run && entry.key == request.key;
         debug_assert!(
             !verified || entry.text == request.text,
             "a layout run asks a slot for one text"
         );
-        entry.verified_in = run;
+        entry.verified_in = layout_run;
         if !verified && !entry.answers(request) {
             entry.retire(shaper);
             shaper.hold(request.key);
@@ -298,20 +282,19 @@ fn shaped(shapes_buffers: bool, key: TextShapeKey, extent: TextExtent) -> Shaped
     }
 }
 
-/// The reuse row [`TextSystem::refresh`] brings up to date. `floor` is a freshness axis beyond
-/// the key: a row filled by a policy that skipped the floor scan would return a `None` floor, so
-/// the shaper is asked again (backfilling from the resident buffer, no reshape).
+/// What [`TextSystem::content`] answers, what its wrap policy leaves of a size taken off.
 #[derive(Clone, Copy, Debug)]
-struct ReuseRow<'a> {
-    slot: TextRunSlot,
-    request: TextShapeRequest<'a>,
-    floor: WrapFloor,
+pub(crate) struct RunContent {
+    pub(crate) min: Size,
+    pub(crate) max: Size,
 }
 
 /// What [`TextSystem::measure`] answers: the run and the widths it answers the same under.
 #[derive(Clone, Copy, Debug)]
 pub struct RunMeasure {
     pub shaped: ShapedText,
+    /// What it adds to the content of its node: none of a width its owner scrolls over.
+    pub(crate) size: Size,
     /// The least finite width from which `shaped` is the answer: zero for a policy that reads no
     /// offer, the root's width (or the offer, if less) for a truncating fit its text fits,
     /// [`offer::AT_OFFER_ONLY`] for a run cut or wrapped, or that a finite width would.
@@ -406,10 +389,11 @@ impl Drop for TextSystem {
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::identity::widget_id::WidgetId;
+    use crate::text::recorded_run::{RecordedRun, TextRunSlot};
     use crate::text::request::suite_internals::TestShape;
     use crate::text::root::suite_internals::TestMeasure;
     use crate::text::shaper::{ShaperParts, TextShaper};
-    use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
+    use crate::text::system::TextSystem;
     use crate::text::wrap::TextWrap;
 
     impl TextSystem {
@@ -433,16 +417,15 @@ pub(crate) mod suite_internals {
         ) -> TestMeasure {
             let request =
                 shape.unbounded_request_in(&ShaperParts::of(self.shaper()).family_keys(), text);
-            let root = self.natural(slot, request, wrap_policy);
-            let shaped = self.measure(
+            let run = RecordedRun {
+                idx: 0,
                 slot,
                 request,
-                RunBinding {
-                    wrap: wrap_policy,
-                    halign: shape.halign,
-                    available_width: shape.max_width,
-                },
-            );
+                wrap: wrap_policy,
+                halign: shape.halign,
+            };
+            let root = self.natural(&run);
+            let shaped = self.measure(&run, shape.max_width);
             TestMeasure {
                 size: shaped.shaped.extent.size,
                 key: shaped.shaped.key,

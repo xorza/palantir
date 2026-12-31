@@ -10,7 +10,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::key_scope::KeyScope;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
@@ -222,7 +222,7 @@ pub trait Configure: Sized {
             matches!(self.configure().ident, Ident::Recipe(_)),
             "`autofocus` is set before the widget's id is resolved",
         );
-        self.configure().node.flags.set_autofocus(autofocus);
+        self.configure().node.autofocus = autofocus;
         self
     }
 
@@ -253,15 +253,15 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Make this node an input scope taking `takes` while active. A key press walks the active
-    /// path deepest-first to the first scope whose filter contains its
-    /// [`KeyClass`](crate::KeyClass), so a focused text field owns `Ctrl+Z` while `Ctrl+S`
-    /// passes on ([`KeyFilter::TEXT_FIELD`] omits `ACCELERATOR`). A scope cuts no layer off; an
-    /// overlay does, through [`OverlayScope::claim`](crate::widget::OverlayScope::claim). Not
-    /// focus. [`KeyFilter::NONE`] clears it.
+    /// Make this node an input scope taking `takes` while active: the classes of a
+    /// [`KeyFilter`](crate::KeyFilter), or a [`KeyScope`] of classes and chords. A key press walks
+    /// the active path deepest-first to the first scope that takes it, so a focused text field owns
+    /// the `Ctrl+Z` it names while `Ctrl+S` passes on. A scope cuts no layer off; an overlay does,
+    /// through [`OverlayScope::claim`](crate::widget::OverlayScope::claim). Not focus.
+    /// [`KeyFilter::NONE`](crate::KeyFilter::NONE) clears it.
     #[inline]
-    fn input_scope(mut self, takes: KeyFilter) -> Self {
-        self.configure().node.flags.set_key_filter(takes);
+    fn input_scope(mut self, takes: impl Into<KeyScope>) -> Self {
+        self.configure().node.set_key_scope(takes.into());
         self
     }
 

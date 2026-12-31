@@ -334,6 +334,10 @@ time.
 
 ## Decisions
 
+- **A widget finds its look by type** (2026-12-31, apple): the lookup of a `ThemePart` in each
+  themed widget costs an idle frame 0.7 µs, `cached` 21.2 to 21.9 µs. On a frame that repaints it
+  does not show. It buys a look of an app's own that blends with the stock one. The path that learns
+  a part stays out of line: inlined in each widget it cost 1 % more.
 - **Core runs every layout through one indirect call, and frames pay about 1 %** (2026-12-30, apple,
   against `6f07f57d4`, whose core held the stock panels as kinds of its own): `record/cpu/frame`
   +0.4 %, `frame/cpu/cached` +1.6 %, `resizing` −1.2 %. With nothing kept, the layout cases rise 2.5
@@ -356,6 +360,10 @@ time.
   - One stack frame a level, not one of each driver: the drivers' measure and arrange, and the
     restore of a kept subtree, are never inlined, and a layout's work is boxed.
   - One walk down the tree finds every content size a query asks for, where one walk an axis did.
+- **A leaf pays for no panel** (2026-12-31, apple). With the layer between the passes and a panel
+  gone, a call that tells a leaf from a panel ran for each leaf, and cost a grid 6.6 % and a wrap
+  panel 4.5 %; inlined, `atomic/layout` is 0.8 to 3.9 % faster than with the layer. The measure of
+  a leaf is out of line, as in it a level of nesting held 192 bytes more of the stack.
 - **What is written in parts is not read whole right after** (2026-12-30, intel): the load waits
   for the stores to leave the store buffer, `ld_blocks.store_forward`. A node's four content sizes
   returned by value cost `wrap_forced_miss` 11 %, with fewer instructions; lent from the memo row

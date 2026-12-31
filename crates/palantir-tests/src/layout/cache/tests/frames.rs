@@ -338,7 +338,9 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
     h.frame(|ui| record(ui));
     let cold = h.encode_paint();
 
+    h.frames_mut().layout_mut().forget_last_run();
     h.frame(|ui| record(ui));
+    assert!(!h.frames().layout().cache_hits().is_empty());
     let warm = h.encode_paint();
 
     cold.assert_same(&warm);

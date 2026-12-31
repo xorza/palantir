@@ -10,10 +10,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
     let fields = named_fields(input, "Lerp")?;
-    let ContainerOptions {
-        before_lerp,
-        coerce,
-    } = ContainerOptions::of(input)?;
+    let ContainerOptions { coerce } = ContainerOptions::of(input)?;
 
     let mut blend = Vec::new();
     let mut blend_into = Vec::new();
@@ -38,52 +35,6 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         });
     }
     let coerce_out = coerce.as_ref().map(|path| quote! { #path(out); });
-    let exact_ends_into = quote! {
-        if t == 0.0 {
-            ::core::clone::Clone::clone_from(out, a);
-            return;
-        }
-        if t == 1.0 {
-            ::core::clone::Clone::clone_from(out, b);
-            return;
-        }
-    };
-    let (before_lerp_call, lerp_into_body, ends_into) = match before_lerp {
-        Some(path) => (
-            Some(quote! {
-                let (mut a, mut b) = (::core::clone::Clone::clone(a), ::core::clone::Clone::clone(b));
-                #path(&mut a, &mut b);
-                let (a, b) = (&a, &b);
-            }),
-            quote! {
-                #exact_ends_into
-                let (mut a, mut b) = (::core::clone::Clone::clone(a), ::core::clone::Clone::clone(b));
-                #path(&mut a, &mut b);
-                Self::lerp_ends_into(&a, &b, t, out);
-            },
-            Some(quote! {
-                impl #impl_generics #name #ty_generics #where_clause {
-                    /// [`Lerp::lerp_into`](::palantir::widget::Lerp::lerp_into) of ends the
-                    /// `before_lerp` hook already ran on, for a caller that blends one pair at many
-                    /// phases; the exact ends are the caller's.
-                    #[inline]
-                    pub(crate) fn lerp_ends_into(a: &Self, b: &Self, t: f32, out: &mut Self) {
-                        #(#blend_into)*
-                        #coerce_out
-                    }
-                }
-            }),
-        ),
-        None => (
-            None,
-            quote! {
-                #exact_ends_into
-                #(#blend_into)*
-                #coerce_out
-            },
-            None,
-        ),
-    };
     let blended = coerced(
         coerce.as_ref(),
         quote! {
@@ -102,16 +53,23 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 if t == 1.0 {
                     return ::core::clone::Clone::clone(b);
                 }
-                #before_lerp_call
                 #blended
             }
 
             #[inline]
             fn lerp_into(a: &Self, b: &Self, t: f32, out: &mut Self) {
-                #lerp_into_body
+                if t == 0.0 {
+                    ::core::clone::Clone::clone_from(out, a);
+                    return;
+                }
+                if t == 1.0 {
+                    ::core::clone::Clone::clone_from(out, b);
+                    return;
+                }
+                #(#blend_into)*
+                #coerce_out
             }
         }
-        #ends_into
     })
 }
 

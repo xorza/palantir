@@ -1,21 +1,21 @@
-//! [`NodeRuns`]: what the nodes of a tree have in one arena.
+//! [`NodeRuns`]: the words the nodes of a tree keep in one arena.
 
 use crate::common::span::Span;
 use crate::scene::tree::Tree;
 
-/// What the nodes of a tree or a subtree have in one arena, a run each.
+/// The words the nodes of a tree or a subtree keep in one arena, a run each.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct NodeRuns<'a, T> {
+pub(crate) struct NodeRuns<'a> {
     /// By node, its run in the arena; the nodes past the end have none.
-    pub(super) spans: &'a [Span],
+    pub(crate) spans: &'a [Span],
     /// All of theirs, `base` entries into the arena.
-    pub(super) entries: &'a [T],
-    pub(super) base: u32,
+    pub(crate) entries: &'a [u32],
+    pub(crate) base: u32,
 }
 
-impl<T: Copy> NodeRuns<'_, T> {
+impl NodeRuns<'_> {
     /// Adds the entries to `entries`, and points `spans`, by node, at them there.
-    pub(super) fn append_to(&self, entries: &mut Vec<T>, spans: &mut [Span]) {
+    pub(super) fn append_to(&self, entries: &mut Vec<u32>, spans: &mut [Span]) {
         let to = entries.len() as u32;
         entries.extend_from_slice(self.entries);
         for (span, own) in spans.iter_mut().zip(self.spans) {
@@ -28,11 +28,11 @@ impl<T: Copy> NodeRuns<'_, T> {
     pub(super) fn capture(
         &self,
         tree: &Tree,
-        entries: &mut Vec<T>,
+        entries: &mut Vec<u32>,
         spans: &mut Vec<Span>,
         bounds: &mut Vec<Span>,
     ) {
-        let node_count = tree.records.len();
+        let node_count = tree.cur.nodes.len();
         let first = spans.len();
         spans.resize(first + node_count, Span::default());
         bounds.clear();

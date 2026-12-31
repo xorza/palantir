@@ -193,10 +193,10 @@ fn a_page_put_nowhere_is_gone_with_all_in_it() {
             }
             for part in ["page", "empty"] {
                 let node = h.node_for_widget_id(id(page, part));
-                let runs = h.ui().plane_layout(Layer::Main).text_spans[node.idx()].len;
+                let runs = h.ui().node_texts(Layer::Main, node).len();
                 assert_eq!(
                     runs,
-                    u32::from(is_shown),
+                    usize::from(is_shown),
                     "{label}: own text of {part} of {page}"
                 );
             }
@@ -354,7 +354,9 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
             });
         });
         let rect = h.rect(label).unwrap();
-        let key = h.ui().plane_layout(Layer::Main).text_shapes[0].buffer_key();
+        let key = h.ui().plane_layout(Layer::Main).runs[0]
+            .unwrap()
+            .buffer_key();
         if let Some((prev_rect, prev_key)) = prev
             && prev_key != key
         {

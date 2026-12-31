@@ -3,12 +3,11 @@
 use crate::layout::node_measure::{ContentMeasure, NodeMeasure};
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::bounds_extras::BoundsExtras;
-use crate::primitives::layout::layout_core::LayoutCore;
+use crate::primitives::layout::node_settings::NodeSettings;
 use crate::primitives::layout::offer;
 use crate::primitives::layout::sizing::Sizing;
 
-/// What a parent grants one axis of one node. [`Self::inner_avail`] gives what the driver measures
+/// What a parent grants one axis of one node. [`Self::inner_avail`] gives what the inside measures
 /// against and [`Self::resolve`] folds its answer back. `available` and `resolve`'s result are
 /// margin-inclusive; everything between is margin-exclusive.
 #[derive(Clone, Copy, Debug)]
@@ -23,16 +22,17 @@ pub(super) struct AxisSlot {
 }
 
 impl AxisSlot {
-    /// `axis` of `layout`'s box under an unbounded offer, the one an intrinsic query asks about.
+    /// `axis` of the box of a node under an unbounded offer, the one an intrinsic query asks about.
     /// No `intrinsic_min` floors it, which zero would: a negative margin takes an outer extent under
     /// zero.
-    pub(super) fn unbounded(layout: &LayoutCore, bounds: &BoundsExtras, axis: Axis) -> Self {
+    pub(super) fn unbounded(settings: NodeSettings<'_>, axis: Axis) -> Self {
+        let NodeSettings { core, bounds } = settings;
         Self {
-            sizing: axis.main_sizing(layout.size),
+            sizing: axis.main_sizing(core.size),
             available: f32::INFINITY,
             intrinsic_min: f32::NEG_INFINITY,
-            margin: axis.spacing(layout.margin),
-            padding: axis.spacing(layout.padding),
+            margin: axis.spacing(core.margin),
+            padding: axis.spacing(core.padding),
             min: axis.main(bounds.min_size),
             max: axis.main(bounds.max_size),
         }
@@ -78,7 +78,7 @@ impl AxisSlot {
         .clamp(self.min, self.max)
     }
 
-    /// What the driver measures its children against: the outer extent less padding. `available`
+    /// What the inside measures against: the outer extent less padding. `available`
     /// is floored by `intrinsic_min` first, or a Hug grid in a FILL panel pinned by a long sibling
     /// would shape against the smaller surface width. INFINITY on a Hug axis survives.
     #[inline]
@@ -132,13 +132,13 @@ impl AxisSlot {
     }
 
     /// The least finite `available` from which this axis' measure holds unchanged (see
-    /// [`NodeMeasure`]), given the driver's `inner_stable_from` and the padding-inclusive content
+    /// [`NodeMeasure`]), given the inside's `inner_stable_from` and the padding-inclusive content
     /// and floor it answered.
     ///
     /// A Fixed axis reads no offer, so it holds from none, and from the offer itself where a
     /// negative margin past the node's own size left the offer under zero. Otherwise the fold must
     /// hold (Fill does not read `available`; Hug reads it only through its cap, free once the offer
-    /// is past the content) and so must the driver's: what the node hands its children must not fall
+    /// is past the content) and so must the inside's: what the node hands its children must not fall
     /// below `inner_stable_from`.
     ///
     /// Finite offers only: an unbounded Hug axis skips its floors, so an `INFINITY` offer is
@@ -182,11 +182,11 @@ impl AxisSlot {
 }
 
 /// What a parent grants one node on both axes: its box, the offer, and the
-/// floor its rigid descendants set. A driver measures against [`Self::inner_avail`], and
+/// floor its rigid descendants set. The inside measures against [`Self::inner_avail`], and
 /// [`Self::resolve`] folds its answer back.
 ///
 /// Single dispatch: when the outcome exceeds the offer on a non-Fixed axis a rigid descendant
-/// pinned the floor, and a re-dispatch converges to the same value since every driver's
+/// pinned the floor, and a re-dispatch converges to the same value since every layout's
 /// content size is monotone in `available`. Pinned by `layout::tests::convergence` of
 /// `palantir-tests`.
 #[derive(Clone, Copy, Debug)]
@@ -197,25 +197,20 @@ pub(super) struct NodeSlot {
 
 impl NodeSlot {
     #[inline]
-    pub(super) fn new(
-        layout: &LayoutCore,
-        bounds: &BoundsExtras,
-        available: Size,
-        intrinsic_min: Size,
-    ) -> Self {
+    pub(super) fn new(settings: NodeSettings<'_>, available: Size, intrinsic_min: Size) -> Self {
         Self {
-            w: AxisSlot::unbounded(layout, bounds, Axis::X).offered(available.w, intrinsic_min.w),
-            h: AxisSlot::unbounded(layout, bounds, Axis::Y).offered(available.h, intrinsic_min.h),
+            w: AxisSlot::unbounded(settings, Axis::X).offered(available.w, intrinsic_min.w),
+            h: AxisSlot::unbounded(settings, Axis::Y).offered(available.h, intrinsic_min.h),
         }
     }
 
-    /// What the node's driver measures against.
+    /// What the inside measures against.
     #[inline]
     pub(super) const fn inner_avail(&self) -> Size {
         Size::new(self.w.inner_avail(), self.h.inner_avail())
     }
 
-    /// The raw content, floor and range of the driver as a margin-inclusive `desired`, floor and
+    /// The raw content, floor and range of the inside as a margin-inclusive `desired`, floor and
     /// range.
     #[inline]
     pub(super) fn resolve(&self, content: ContentMeasure) -> NodeMeasure {
@@ -228,12 +223,12 @@ impl NodeSlot {
         } = content;
         debug_assert!(
             floor.w <= size.w && floor.h <= size.h,
-            "a driver's floor {floor:?} exceeds its content {size:?}",
+            "the floor {floor:?} of the inside exceeds its content {size:?}",
         );
         debug_assert!(
             (stable_from.w <= inner_avail.w || stable_from.w == offer::AT_OFFER_ONLY)
                 && (stable_from.h <= inner_avail.h || stable_from.h == offer::AT_OFFER_ONLY),
-            "a driver holds from {stable_from:?}, past the {inner_avail:?} it measured at",
+            "the inside holds from {stable_from:?}, past the {inner_avail:?} it measured at",
         );
 
         let size = Size::new(w.padded(size.w), h.padded(size.h));
@@ -288,7 +283,7 @@ mod tests {
         };
         // (label, slot, content, floor, inner_stable_from, expected)
         let cases = [
-            // Fixed reads no offer, whatever its driver read.
+            // Fixed reads no offer, whatever its inside read.
             (
                 "fixed",
                 slot(Sizing::fixed(50.0), 100.0, 0.0),
@@ -310,7 +305,7 @@ mod tests {
                 -4.0,
             ),
             (
-                "fill, driver holds anywhere",
+                "fill, the inside holds anywhere",
                 slot(Sizing::FILL, 100.0, 0.0),
                 60.0,
                 20.0,
@@ -319,7 +314,7 @@ mod tests {
             ),
             // The children need 30 inside, so the node needs 30 + 4 + 2.
             (
-                "fill, driver holds from 30",
+                "fill, the inside holds from 30",
                 slot(Sizing::FILL, 100.0, 0.0),
                 60.0,
                 20.0,
@@ -337,7 +332,7 @@ mod tests {
             ),
             ("fill, min_size covers it", min_40, 60.0, 20.0, 30.0, 0.0),
             (
-                "fill, driver holds at its offer",
+                "fill, the inside holds at its offer",
                 slot(Sizing::FILL, 100.0, 0.0),
                 60.0,
                 20.0,
@@ -397,7 +392,7 @@ mod tests {
             ),
             // Its own 62, and its children's 70 + 4 + 2.
             (
-                "hug and its driver",
+                "hug and its inside",
                 slot(Sizing::HUG, 100.0, 0.0),
                 60.0,
                 20.0,

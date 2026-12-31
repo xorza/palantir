@@ -7,6 +7,8 @@ use std::mem;
 use glam::{UVec2, Vec2};
 use ron::ser;
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
 use crate::widgets::dock::dock_layout::DockLayout;
@@ -32,11 +34,12 @@ use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
+use crate::widgets::tabs::tabs_theme::CloseShown;
 use palantir_core::suite_internals::Moves;
 use palantir_core::widget::Recorder;
 use palantir_core::{
-    Anchor, Axis, CloseShown, ColorScheme, Configure, InternedStr, OverlayClose, PointerButton,
-    Recording, Rect, Sense, Size, SizeSpec, Sizing, Spacing, Theme, Ui, UiCommands, WidgetId,
+    Anchor, Axis, ColorScheme, Configure, InternedStr, OverlayClose, PointerButton, Recording,
+    Rect, Sense, Size, SizeSpec, Sizing, Spacing, Ui, UiCommands, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -1413,7 +1416,7 @@ fn a_chip_drag_gives_the_drop_it_showed() {
 fn a_click_shows_or_closes_a_tab_in_its_frame() {
     let mut d = seeded();
     let mut h = Harness::acting(SURFACE);
-    h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
     frames(&mut h, &mut d, &mut Labels, 1);
     assert_eq!(d.primary().active_tab(), Tab::Main, "premise");
     let strip = d.primary().id.strip_id(dock());
@@ -1787,9 +1790,9 @@ fn the_dock_restyles_its_strips_and_tab_menus() {
     let measure = |styled: bool| {
         let d = seeded();
         let mut tabs = MenuOn(Tab::Preferences);
-        let mut strips = Theme::stock(ColorScheme::Dark).tabs;
+        let mut strips = Theme::stock(ColorScheme::Dark).widgets.tabs;
         strips.chip_padding = strips.chip_padding + Spacing::new(0.0, 5.0, 0.0, 5.0);
-        let mut menu = Theme::stock(ColorScheme::Dark).menu;
+        let mut menu = Theme::stock(ColorScheme::Dark).widgets.menu;
         menu.padding = menu.padding + Spacing::all(9.0);
         let strip = d.primary().id.strip_id(dock());
         let chip = TabStrip::chip_id(strip, TabKey::of(Tab::Preferences));
@@ -2195,7 +2198,7 @@ fn a_closed_pane_hands_its_keyboard_focus_to_the_focused_one() {
         split_off(&mut d, viewer(1), left, SplitSide::Right);
         let right = d.focused();
         let mut h = Harness::acting(SURFACE);
-        h.ui_mut().theme_mut().tabs.close_shown = CloseShown::Always;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
         let content = |ui: &mut Ui<DockOperation<Tab>>, d: &DockState<Tab>| {
             Panel::vstack()
                 .auto_id()

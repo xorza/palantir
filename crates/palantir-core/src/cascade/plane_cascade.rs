@@ -6,10 +6,10 @@ use crate::cascade::paint::PaintArena;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
 use crate::common::content_hash::ContentHash;
 use crate::common::non_max::NonMaxU32;
+use crate::layout::inside_stamp::InsideStamp;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_key::BackdropKey;
-use crate::primitives::layout::offer::OfferClass;
 use crate::scene::tree::Tree;
 use crate::scene::tree::backdrop_entry::BackdropEntry;
 use crate::scene::tree::iter::{TreeItem, TreeItems};
@@ -28,7 +28,7 @@ use crate::shape::record::ShapeRecord;
 ///
 /// - [`Self::cascade_inputs`] is the only per-node datum both the encoder and damage walks read,
 ///   at 8 B/node cache-dense.
-/// - `Self::offer_classes` is read beside it where a walk decides whether to skip a subtree.
+/// - `Self::inside` is read beside it where a walk decides whether to skip a subtree.
 /// - [`Self::subtree_paint_rects`] answers "what does this subtree paint" for the encoder's cull
 ///   and damage's moved-subtree pushes, in one column so the answer cannot depend on the asker.
 /// - [`Self::subtree_ends`] serves
@@ -44,11 +44,10 @@ pub struct PlaneCascade {
     /// arranged rect hash, with the cascade-resolved `invisible` bit high (see
     /// [`CascadeInputHash`]).
     pub cascade_inputs: Vec<CascadeInputHash>,
-    /// Per-node class of the offer the node was measured at, from
-    /// [`PlaneLayout::offer_classes`]: what is inside the node follows from it, the node's own
-    /// rows do not. Refused: folding it into [`Self::cascade_inputs`], as a Hug box's class moves
+    /// [`PlaneLayout::inside`] of each node: what is inside the node follows from it, the node's own
+    /// rows do not. Refused: folding it into [`Self::cascade_inputs`], as a Hug box's stamp moves
     /// with its content, and a new label would repaint each box around it.
-    pub(crate) offer_classes: Vec<OfferClass>,
+    pub(crate) inside: Vec<InsideStamp>,
     /// Per-node subtree paint rect: the node's own paint extent rolled up with every
     /// descendant's.
     ///
@@ -105,7 +104,7 @@ impl PlaneCascade {
     pub(super) fn reset_for(&mut self, node_count: usize, entries_base: u32) {
         self.cascade_inputs
             .resize(node_count, CascadeInputHash::default());
-        self.offer_classes.resize(node_count, OfferClass::default());
+        self.inside.resize(node_count, InsideStamp::default());
         self.subtree_paint_rects.resize(node_count, Rect::ZERO);
         self.subtree_ends.resize(node_count, 0);
         self.paint_arena.reset_for(node_count);
@@ -119,7 +118,7 @@ impl PlaneCascade {
     /// at its paint row and that row's screen at `display_scale`, and [`Self::backdrop_rows`].
     pub(super) fn list_backdrops(&mut self, tree: &Tree, layout: &PlaneLayout, display_scale: f32) {
         self.backdrops.clear();
-        let widget_ids = tree.records.widget_id();
+        let widget_ids = tree.cur.nodes.widget_id();
         for entry in &tree.backdrops {
             let node = entry.node.idx();
             let span = self.paint_arena.node_spans[node];
@@ -136,7 +135,7 @@ impl PlaneCascade {
                 continue;
             }
             let paint_row = after_children(tree, self, entry).max(row);
-            let capture = tree.shapes.records[entry.shape_idx as usize]
+            let capture = tree.shapes[entry.shape_idx as usize]
                 .backdrop_capture()
                 .expect("a listed backdrop reads under it");
             let shape_scale = self.shape_scales[node];
@@ -185,7 +184,7 @@ fn narrowest_side(
     let ShapeRecord::Closed {
         geometry: geometry @ ClosedGeometry::Box(_),
         paint: ClosedPaint::Fill(paint),
-    } = &tree.shapes.records[entry.shape_idx as usize]
+    } = &tree.shapes[entry.shape_idx as usize]
     else {
         return None;
     };
@@ -208,7 +207,7 @@ fn narrowest_side(
 /// so the run ends where the next node's span starts.
 fn after_children(tree: &Tree, cascade: &PlaneCascade, entry: &BackdropEntry) -> u32 {
     let mut child = None;
-    for item in TreeItems::new(&tree.records, &tree.shapes.records, entry.node) {
+    for item in TreeItems::new(&tree.cur.nodes, &tree.shapes, entry.node) {
         match item {
             TreeItem::ShapeRecord(idx, _) if idx == entry.shape_idx => break,
             TreeItem::ShapeRecord(..) => {}
@@ -240,12 +239,12 @@ pub(crate) mod internals {
     use crate::common::content_hash::ContentHash;
     use crate::common::hash::Hasher;
     use crate::layout::plane_layout::PlaneLayout;
-    use crate::layout::text::text_runs::TextRuns;
     use crate::primitives::geometry::translate_scale::TranslateScale;
     use crate::primitives::math::float_hash::FloatHash;
     use crate::scene::tree::Tree;
     use crate::scene::tree::iter::TreeItem;
     use crate::scene::tree::node_id::NodeId;
+    use crate::shape::record::ShapeRecord;
     use std::hash::Hash;
 
     /// The walk that lists a plane's painting rows with their widgets, in encoder draw order.
@@ -295,8 +294,7 @@ pub(crate) mod internals {
                 "a clip takes no row away"
             );
 
-            let owner = tree.records.widget_id()[node.idx()];
-            let mut runs = TextRuns::new(layout.text_spans[node.idx()]);
+            let owner = tree.cur.nodes.widget_id()[node.idx()];
             let rows = &arena.rows[span.range()];
             let owned = |row: usize, key, rank| {
                 let mut truth = Hasher::new();
@@ -318,8 +316,9 @@ pub(crate) mod internals {
             }
             for item in tree.tree_items(node) {
                 match item {
-                    TreeItem::ShapeRecord(_, record) => {
-                        let key = runs.shaped(record, layout).map(|shaped| shaped.key);
+                    TreeItem::ShapeRecord(idx, record) => {
+                        let is_text = matches!(record, ShapeRecord::Text { .. });
+                        let key = is_text.then(|| layout.shaped(tree, idx).key);
                         self.out.push(owned(row, key, self.out.len() as u32));
                     }
                     TreeItem::Child(child) => self.subtree(child.id, inner),

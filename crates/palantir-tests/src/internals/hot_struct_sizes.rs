@@ -53,12 +53,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3208;
+const UI_SIZE: usize = 3688;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7136;
+const WINDOW_FRAMES_SIZE: usize = 7584;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -71,15 +71,15 @@ const PINS: &[Pin] = &[
     pin::<Ui>("ui::Ui", UI_SIZE, 8),
     // Beside `Ui`, so growth here alone is cache growth and not recorder growth.
     pin::<WindowFrames<Infallible>>("ui::WindowFrames", WINDOW_FRAMES_SIZE, 8),
-    pin::<Node>("scene::Node", 80, 4),
+    pin::<Node>("scene::Node", 96, 8),
     pin::<NodeRecord>("scene::NodeRecord", 72, 8),
     pin::<IdEntry>("scene::IdEntry", 56, 8),
     pin::<Option<WidgetId>>("primitives::Option<WidgetId>", 8, 8),
     pin::<LayoutCore>("scene::LayoutCore", 28, 4),
     pin::<NodeFlags>("scene::NodeFlags", 4, 4),
     pin::<PackedLayoutMeta>("scene::PackedLayoutMeta", 4, 4),
-    pin::<ExtrasIdx>("scene::ExtrasIdx", 12, 4),
-    pin::<BoundsExtras>("scene::BoundsExtras", 24, 4),
+    pin::<ExtrasIdx>("scene::ExtrasIdx", 16, 4),
+    pin::<BoundsExtras>("scene::BoundsExtras", 20, 4),
     // A rect's shadow and material, 18 and 40 of them, set the row's size.
     pin::<ShapeRecord>("shape::ShapeRecord", 144, 8),
     pin::<RecordedText>("shapes::RecordedText", 16, 8),
@@ -130,9 +130,9 @@ const PINS: &[Pin] = &[
     pin::<Gradient>("brush::Gradient", 64, 4),
     pin::<Brush>("primitives::Brush", 64, 4),
     pin::<Span>("common::Span", 8, 4),
-    pin::<Button<'static>>("widgets::Button", 144, 8),
-    pin::<Checkbox<'static>>("widgets::Checkbox", 144, 8),
-    pin::<Switch<'static>>("widgets::Switch", 144, 8),
+    pin::<Button<'static>>("widgets::Button", 160, 8),
+    pin::<Checkbox<'static>>("widgets::Checkbox", 160, 8),
+    pin::<Switch<'static>>("widgets::Switch", 160, 8),
     pin::<
         ComboBox<
             'static,
@@ -140,36 +140,36 @@ const PINS: &[Pin] = &[
             std::iter::Copied<std::slice::Iter<'static, &'static str>>,
             for<'a> fn(&'a &'static str) -> &'a str,
         >,
-    >("widgets::ComboBox", 160, 8),
-    pin::<DragValue<'static, f64>>("widgets::DragValue", 200, 8),
-    pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 136, 8),
-    pin::<TextEdit<'static>>("widgets::TextEdit", 296, 8),
-    pin::<Text<'static>>("widgets::Text", 248, 8),
-    pin::<Slider<'static, f64>>("widgets::Slider", 160, 8),
-    pin::<ProgressBar<'static>>("widgets::ProgressBar", 120, 8),
-    pin::<Splitter<'static>>("widgets::Splitter", 144, 8),
-    pin::<Panel>("widgets::Panel", 240, 8),
-    pin::<Block>("widgets::Block", 232, 8),
-    pin::<Grid<'_>>("widgets::Grid", 280, 8),
-    pin::<Scroll<'static>>("widgets::Scroll", 312, 8),
-    pin::<Separator<'static>>("widgets::Separator", 136, 8),
-    pin::<Spinner<'static>>("widgets::Spinner", 144, 8),
-    pin::<Popup<'static>>("widgets::Popup", 328, 8),
-    pin::<Modal<'static>>("widgets::Modal", 376, 8),
-    pin::<Tooltip<'static>>("widgets::Tooltip", 416, 8),
-    pin::<GpuView>("widgets::GpuView", 128, 8),
-    pin::<Menu<'static>>("widgets::Menu", 488, 8),
-    pin::<MenuItem<'static>>("widgets::MenuItem", 152, 8),
+    >("widgets::ComboBox", 176, 8),
+    pin::<DragValue<'static, f64>>("widgets::DragValue", 216, 8),
+    pin::<RadioGroup<'static, u8>>("widgets::RadioGroup<u8>", 152, 8),
+    pin::<TextEdit<'static>>("widgets::TextEdit", 312, 8),
+    pin::<Text<'static>>("widgets::Text", 264, 8),
+    pin::<Slider<'static, f64>>("widgets::Slider", 176, 8),
+    pin::<ProgressBar<'static>>("widgets::ProgressBar", 136, 8),
+    pin::<Splitter<'static>>("widgets::Splitter", 160, 8),
+    pin::<Panel>("widgets::Panel", 256, 8),
+    pin::<Block>("widgets::Block", 248, 8),
+    pin::<Grid<'_>>("widgets::Grid", 296, 8),
+    pin::<Scroll<'static>>("widgets::Scroll", 328, 8),
+    pin::<Separator<'static>>("widgets::Separator", 152, 8),
+    pin::<Spinner<'static>>("widgets::Spinner", 160, 8),
+    pin::<Popup<'static>>("widgets::Popup", 344, 8),
+    pin::<Modal<'static>>("widgets::Modal", 392, 8),
+    pin::<Tooltip<'static>>("widgets::Tooltip", 432, 8),
+    pin::<GpuView>("widgets::GpuView", 144, 8),
+    pin::<Menu<'static>>("widgets::Menu", 504, 8),
+    pin::<MenuItem<'static>>("widgets::MenuItem", 168, 8),
     pin::<ShapedText>("layout::ShapedText", 48, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 32, 8),
-    pin::<MeasureSnapshot>("layout::MeasureSnapshot", 440, 8),
+    pin::<MeasureSnapshot>("layout::MeasureSnapshot", 448, 8),
     pin::<AnimationRow<AnimatedLook>>("animation::AnimationRow<AnimatedLook>", 256, 8),
     pin::<ContentHash>("common::ContentHash", 8, 8),
     pin::<CascadeInputHash>("cascade::CascadeInputHash", 8, 8),
     pin::<EntryRow>("cascade::EntryRow", 32, 4),
     pin::<HitRow>("cascade::HitRow", 32, 8),
     pin::<PaintRow>("cascade::PaintRow", 24, 8),
-    pin::<Widget>("widget_core::Widget", 104, 8),
+    pin::<Widget>("widget_core::Widget", 120, 8),
     pin::<DamageRegion>("damage::DamageRegion", 132, 4),
     pin::<CollapsedDamage>("damage::CollapsedDamage", 136, 4),
     pin::<NodeSnapshot>("damage::node_snapshot::NodeSnapshot", 48, 8),

@@ -2,21 +2,23 @@
 //! snapshot check deciding whether last frame's measurements still apply.
 
 use crate::common::tracy;
+use crate::layout::cache::MeasureCache;
 use crate::layout::cache::measure_snapshot::SubtreeKey;
-use crate::layout::cache::{CaptureTreeInput, MeasureCache};
 use crate::layout::frame_layout::FrameLayout;
+use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::layout_scratch::LayoutScratch;
-use crate::layout::measure_cols::MeasureCols;
+use crate::layout::measure_cols::{self, MeasureCols};
 use crate::layout::pass::LayoutPass;
-use crate::layout::plane_input::PlaneInput;
-use crate::layout::text::text_shape_input::TextShapeInput;
 use crate::primitives::geometry::rect::Rect;
+use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetIdSet;
+use crate::primitives::text::interned_text::InternedText;
 use crate::scene::forest::Forest;
 use crate::scene::plane::Plane;
-use crate::scene::tree::node_id::NodeId;
+use crate::scene::tree::Tree;
 use crate::text::shaper::TextShaper;
 use crate::text::system::TextSystem;
+use std::mem;
 
 /// Persistent layout engine with per-frame scratch and a cross-frame measure cache.
 #[derive(Debug)]
@@ -27,12 +29,12 @@ pub struct LayoutEngine {
     last_roots: Vec<RootRun>,
 }
 
-/// One root as a run laid it out: its subtree and the exact extent it was measured
-/// against, its plane, and the slot it was arranged into (outside its margin). Kept in
-/// paint order.
+/// One root as a run laid it out: its subtree, the exact extent it was measured against, its plane,
+/// and the slot it was arranged into (outside its margin). Kept in paint order.
 #[derive(Clone, Copy, Debug)]
 struct RootRun {
     key: SubtreeKey,
+    available: Size,
     plane: Plane,
     slot: Rect,
 }
@@ -58,6 +60,27 @@ impl LayoutEngine {
         }
     }
 
+    /// Drop the measures kept and the last run's roots, so the next run starts cold.
+    pub fn forget(&mut self) {
+        self.cache.forget_all();
+        self.last_roots.clear();
+    }
+
+    /// A pass over `tree` for its content sizes, whose texts resolve against `interned_text`.
+    pub(super) const fn intrinsic_pass<'a>(
+        &'a mut self,
+        tree: &'a Tree,
+        interned_text: InternedText<'a>,
+    ) -> IntrinsicPass<'a> {
+        IntrinsicPass {
+            tree,
+            interned_text,
+            last: &self.cache.prev,
+            scratch: &mut self.scratch,
+            text: &mut self.text,
+        }
+    }
+
     /// How `forest`'s roots at `surface` compare with the last run's. Equal subtree and offer
     /// arrange to the same slot size, so the slot holds iff the origin placement resolves to is
     /// where the last run put it.
@@ -69,7 +92,9 @@ impl LayoutEngine {
                 let Some(run) = last.next() else {
                     return LastRun::Differs;
                 };
-                if !run.key.matches(SubtreeKey::of_root(tree, slot, surface)) {
+                if run.key != SubtreeKey::of(tree, slot.first_node)
+                    || !measure_cols::same_offer(run.available, slot.available(surface))
+                {
                     return LastRun::Differs;
                 }
                 if run.plane != plane || run.slot.min != slot.origin(run.slot.size, surface) {
@@ -84,7 +109,7 @@ impl LayoutEngine {
     }
 
     /// Run measure and arrange for every root of every plane's tree against `surface`, in paint
-    /// order, each through a `LayoutPass` bound to that plane's output slot.
+    /// order.
     pub fn run(&mut self, forest: &Forest, surface: Rect, out: &mut FrameLayout) {
         tracy::zone!();
         // First, so a run kept whole still leaves a slot for a plane that grew empty: the
@@ -98,90 +123,48 @@ impl LayoutEngine {
         // `TextSystem::sync_fonts` drops the reuse rows and reports the frame
         // the snapshot must go on.
         if self.text.sync_fonts() {
-            self.cache.forget_all();
+            self.forget();
         }
         let last_run = self.compare_last_run(forest, surface);
-        let cache_rebuild =
-            last_run == LastRun::Differs || !self.cache.holds_nodes(forest.total_nodes());
-        if !cache_rebuild && last_run == LastRun::Same {
+        let cache_rebuild = last_run == LastRun::Differs;
+        if last_run == LastRun::Same {
             self.scratch.counters.kept_last_run();
             return;
         }
         if cache_rebuild {
             self.cache.begin_frame();
         }
-        self.last_roots.clear();
+        // Put back at the end, so after a run that panicked the next compares with none.
+        let mut roots = mem::take(&mut self.last_roots);
+        roots.clear();
         for (plane, tree) in forest.trees.iter_paint_order() {
-            let input = PlaneInput {
-                tree,
-                interned_text: &interned_text,
-            };
             let plane_out = &mut out[plane];
             plane_out.resize_for(tree);
-            if tree.records.is_empty() {
-                plane_out.finish(&MeasureCols::default());
+            if tree.cur.nodes.is_empty() {
+                plane_out.finish(tree, &MeasureCols::default());
                 continue;
             }
             self.scratch.resize_for(tree);
-            for slot in &tree.roots {
-                let mut pass = LayoutPass::new(&mut *self, input, &mut *plane_out);
-                let root = slot.first_node;
-                let available = slot.available(surface);
-                // Per root, so the zone budget stays flat.
-                {
-                    tracy::zone!("Layout::measure");
-                    pass.measure(root, available);
-                }
-                let size = pass.placed(root).arrange_size(available);
-                // Overlay policies need the current measured body, not a retained response rect.
-                let arranged = Rect {
-                    min: slot.origin(size, surface),
-                    size,
-                };
-                {
-                    tracy::zone!("Layout::arrange");
-                    pass.arrange(root, arranged);
-                }
-                self.last_roots.push(RootRun {
-                    key: SubtreeKey::of_root(tree, slot, surface),
+            let mut pass = LayoutPass::new(self.intrinsic_pass(tree, interned_text), plane_out);
+            for root in &tree.roots {
+                let slot = pass.lay_out_root(root, surface);
+                roots.push(RootRun {
+                    key: SubtreeKey::of(tree, root.first_node),
+                    available: root.available(surface),
                     plane,
-                    slot: arranged,
+                    slot,
                 });
             }
+            pass.shape_container_text();
             if cache_rebuild {
-                self.cache.capture_tree(
-                    tree,
-                    CaptureTreeInput {
-                        measure: &self.scratch.measure,
-                        layout: plane_out,
-                        local: &self.scratch.local,
-                        kept: &self.scratch.placing.kept,
-                    },
-                );
+                self.cache.cur.capture_tree(tree, &self.scratch, plane_out);
             }
-            // Container text is paint-only and its wrap width exists only after
-            // arrange, so it gets its own pass over the identified owners.
-            let layouts = tree.records.layout();
-            let mut pass = LayoutPass::new(&mut *self, input, &mut *plane_out);
-            for idx in tree.container_text.ones() {
-                let layout = layouts[idx];
-                let node = NodeId(idx as u32);
-                if pass.is_nowhere(node) || pass.replay_container_text(node) {
-                    continue;
-                }
-                // The inner box `arrange` places children in.
-                let available_w = layout.inner_rect(pass.rect(node)).size.w;
-                let runs = TextShapeInput::on_container(tree, &interned_text, node);
-                pass.shape_text_runs(node, available_w, runs);
-            }
-            if cache_rebuild {
-                self.cache.capture_container_text(tree, plane_out);
-            }
-            out[plane].finish(&self.scratch.measure);
+            plane_out.finish(tree, &self.scratch.measure);
         }
         if cache_rebuild {
             self.cache.end_frame();
         }
+        self.last_roots = roots;
     }
 
     /// Close the frame for the text runs: drop the rows of the widgets `removed` names.
@@ -209,10 +192,8 @@ pub(crate) mod internals {
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::layout::engine::LayoutEngine;
-    use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
     use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
     use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
-    use crate::layout::plane_input::PlaneInput;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::scene::forest::Forest;
@@ -228,11 +209,8 @@ pub(crate) mod suite_internals {
             query: IntrinsicQuery,
         ) -> IntrinsicSizes {
             let interned_text = forest.record_store.text.interned();
-            let input = PlaneInput {
-                tree: &forest.trees[Plane::MAIN],
-                interned_text: &interned_text,
-            };
-            *IntrinsicPass::new(self, input).query(node, query)
+            let mut pass = self.intrinsic_pass(&forest.trees[Plane::MAIN], interned_text);
+            *pass.query(node, query)
         }
 
         pub fn scratch_bytes(&self) -> usize {
@@ -256,11 +234,6 @@ pub(crate) mod suite_internals {
 
         pub fn has_text_entry(&self, widget_id: WidgetId, ordinal: u16) -> bool {
             self.text.has_entry(widget_id, ordinal)
-        }
-
-        /// Forget every kept measure, so the next run starts cold.
-        pub fn forget_measures(&mut self) {
-            self.cache.forget_all();
         }
 
         /// Drop every cached intrinsic and zero the compute counter.

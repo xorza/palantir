@@ -78,7 +78,9 @@ fn layout_output_survives_across_runs() {
         (rig.rect("scroll"), rig.scroll_content("scroll"))
     };
     let first = run(&mut rig);
+    rig.parts().engine.forget_last_run();
     assert_eq!(run(&mut rig), first);
+    assert!(!rig.engine().cache_hits().is_empty());
     assert_eq!(first.1.h, 160.0);
 }
 

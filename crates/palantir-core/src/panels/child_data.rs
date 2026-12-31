@@ -27,8 +27,8 @@ pub(crate) struct ChildData {
 }
 
 impl ChildData {
-    /// Clears the values; the rows are the caller's, who keeps the last pass's.
-    pub(crate) fn clear_values(&mut self) {
+    pub(crate) fn clear(&mut self) {
+        self.rows.clear();
         self.bytes.clear();
     }
 

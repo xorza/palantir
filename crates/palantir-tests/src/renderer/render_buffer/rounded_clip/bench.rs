@@ -31,7 +31,7 @@ use palantir_render::bench::backends::{Backend, Backends};
 use palantir_render::bench::case_group::CaseGroup;
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
-use palantir_widgets::{Canvas, CanvasScope, Panel, Text};
+use palantir_widgets::{Canvas, CanvasScope, Panel, Text, WidgetsTheme};
 
 const COLS: usize = 8;
 const ROWS: usize = 6;
@@ -295,7 +295,10 @@ fn window(depth: HarnessDepth, stats: bool) -> Harness {
         .collect_gpu_stats(stats)
         .depth(depth)
         .build();
-    window.ui_mut().theme_mut().panel_chrome = None;
+    window
+        .ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .panel_chrome = None;
     window
 }
 

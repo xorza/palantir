@@ -44,6 +44,7 @@ mod mono;
 pub(crate) mod placed_glyph;
 pub(crate) mod probe;
 pub(crate) mod raster_edge_max;
+pub(crate) mod recorded_run;
 pub(crate) mod request;
 pub(crate) mod resolved_shape;
 mod root;

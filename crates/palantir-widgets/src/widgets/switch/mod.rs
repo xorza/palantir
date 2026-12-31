@@ -1,20 +1,20 @@
 //! The pill-and-knob boolean toggle, with the checkbox's contract.
 
-use std::rc::Rc;
+pub(crate) mod switch_theme;
 
 use glam::Vec2;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::edit::Edit;
+use crate::widgets::switch::switch_theme::SwitchTheme;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
 use palantir_core::widget::{Leaf, Lerp, Recorder, Widget};
-use palantir_core::{
-    AnimationRequest, Chrome, Configure, Recording, Response, Spacing, SwitchTheme, TextInput,
-};
+use palantir_core::{AnimationRequest, Chrome, Configure, Recording, Response, Spacing, TextInput};
 
 /// Boolean toggle of a bool the app keeps, drawn as a pill track with a sliding knob, which a click
-/// or Space flips. Visuals come from `theme.switch` ([`palantir_core::SwitchTheme`]). Layout and
+/// or Space flips. Visuals come from `theme.switch` ([`crate::SwitchTheme`]). Layout and
 /// parts mirror [`crate::Checkbox`] (`HStack [track, label]`, one `Sense::CLICK` target), and the
 /// knob is `id.with("knob")`; the track is a `Canvas`, and one [`Recorder::animate`] row from off
 /// to on places the knob and blends its ink.
@@ -43,7 +43,7 @@ impl<'a> Switch<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::switch`](palantir_core::Theme::switch).
+    /// Per-instance override of [`WidgetsTheme::switch`].
     pub fn style(mut self, s: impl Into<Option<&'a SwitchTheme>>) -> Self {
         self.style = s.into();
         self
@@ -53,7 +53,7 @@ impl<'a> Switch<'a> {
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response<Edit<bool>> {
         // An `Rc` bump, so the slot outlives the `&mut Recorder`.
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.switch);
         let track = SwitchTrack::from_theme(slot);
         let face = ToggleFace {

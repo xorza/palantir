@@ -15,7 +15,7 @@ use palantir::{
     AddedShape, Align, Axis, Chrome, Configure, Corners, DragValue, Engagement, Grid, Key,
     KeyFilter, LineCap, LineJoin, Panel, PointerButton, PolylineShape, Rect, Response, RgbaF32,
     Sense, Shape, Size, SizeSpec, Sizing, Stack, Stroke, Text, TextWrap, Track, VAlign, WidgetId,
-    Window, fmt,
+    WidgetsTheme, Window, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -586,11 +586,8 @@ impl StepButton {
         let response = ui.response_for(id);
         // The theme's button looks, so the stepper follows a scheme switch as palantir's own
         // widgets do; only the corners are the stepper's.
-        let look = ui
-            .theme()
-            .button
-            .unselected
-            .pick(&response, Engagement::Pressed);
+        let theme = ui.theme_part::<WidgetsTheme>();
+        let look = theme.button.unselected.pick(&response, Engagement::Pressed);
         let chrome = Chrome {
             corners: Corners::all(RADIUS),
             ..look.chrome.clone()

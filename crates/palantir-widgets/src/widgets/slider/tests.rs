@@ -1,6 +1,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::internals::size_trio::SizeTrio;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::bound_num::Numeric;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
@@ -414,7 +415,7 @@ fn a_disabled_slider_wears_the_disabled_colors() {
                 .disabled(disabled)
                 .show(ui);
         });
-        let theme = h.ui().theme().slider.clone();
+        let theme = h.ui_mut().theme_part::<WidgetsTheme>().slider.clone();
         assert_ne!(theme.enabled, theme.disabled, "premise: the states differ");
         let want = if disabled {
             theme.disabled

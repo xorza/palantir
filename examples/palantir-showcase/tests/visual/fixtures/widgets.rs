@@ -223,7 +223,7 @@ fn progress_bar_half_matches_golden() {
 #[test]
 #[ignore = "its golden is local to an adapter: cargo visual"]
 fn toggle_switch_states_matches_golden() {
-    let mut style = theme::fixture(ColorScheme::Dark).switch;
+    let mut style = theme::fixture(ColorScheme::Dark).widgets.switch;
     // At the rest position, with no first-frame transient.
     style.toggle.defaults.transition = AnimationSpec::SNAP;
     GoldenName::ToggleSwitchStates.assert_scene(UVec2::new(220, 110), |ui| {
@@ -251,7 +251,7 @@ fn toggle_switch_states_matches_golden() {
 fn light_theme_widgets_match_golden() {
     let image = VisualRig::new(UVec2::new(320, 260))
         .color_scheme(ColorScheme::Light)
-        .clear(theme::fixture(ColorScheme::Light).window_bg)
+        .clear(theme::fixture(ColorScheme::Light).base.window_bg)
         .frame(|ui| {
             Panel::vstack()
                 .auto_id()

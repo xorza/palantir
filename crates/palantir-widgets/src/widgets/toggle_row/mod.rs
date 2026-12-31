@@ -1,5 +1,7 @@
 //! The shared `HStack [box, label]` behind the toggle widgets.
 
+pub(crate) mod toggle_theme;
+
 use crate::domain;
 use crate::layouts::canvas_layout::CanvasLayout;
 use crate::layouts::stack::Stack;
@@ -7,11 +9,12 @@ use crate::widgets::edit::Edit;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
+use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{Activation, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput};
 use palantir_core::{
     Chrome, Configure, Corners, PointerButton, Response, Sense, Sizing, TextInput, TextStyle,
-    ToggleTheme, VAlign, WidgetId,
+    VAlign, WidgetId,
 };
 
 /// What [`Checkbox`](crate::Checkbox), the options of a [`RadioGroup`](crate::RadioGroup) and

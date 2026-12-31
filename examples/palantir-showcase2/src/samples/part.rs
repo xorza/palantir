@@ -2,7 +2,7 @@
 
 use palantir::{
     Align, Border, Button, ButtonTheme, Chrome, Configure, Panel, RgbaF32, SizeSpec, StatefulLook,
-    TextStyleOverrides, WidgetId, WidgetLook,
+    TextStyleOverrides, WidgetId, WidgetLook, WidgetsTheme,
 };
 
 use crate::action::{Action, Ui};
@@ -86,7 +86,7 @@ impl Part {
     }
 
     fn label(&self, ui: &mut Ui, k: Kit) {
-        let theme = label_theme(k, &ui.theme().button);
+        let theme = label_theme(k, &ui.theme_part::<WidgetsTheme>().button);
         let inset = M.space.sm;
         let (align, right, top, bottom) = match self.place {
             Place::Edge => (Align::TOP_RIGHT, 0.0, -RISE, 0.0),

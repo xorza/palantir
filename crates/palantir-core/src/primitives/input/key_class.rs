@@ -1,12 +1,11 @@
 //! Key classification: the axis input scopes arbitrate on.
 //!
-//! A scope declares which [`KeyClass`]es it takes via [`KeyFilter`], so a focused editor can own
-//! `Ctrl+Z` while `Ctrl+S` reaches the app.
+//! A scope declares which [`KeyClass`]es it takes via [`KeyFilter`], and beside them the chords it
+//! takes alone, in a [`KeyScope`](crate::KeyScope).
 
 use crate::common::flag_set::flag_set;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
-use crate::primitives::input::shortcut::{Shortcut, ShortcutMods};
 
 /// What kind of key press this is. Exactly one class per press.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -19,8 +18,6 @@ pub enum KeyClass {
     Space,
     /// Enter under no command modifier: what a focused button, a field's commit or a form acts on.
     Enter,
-    /// Ctrl+Z/X/C/V/A, Ctrl+Shift+Z.
-    Edit,
     /// Arrows, Home and End, under any modifiers.
     Caret,
     /// PageUp and PageDown.
@@ -32,23 +29,10 @@ pub enum KeyClass {
     /// Escape, under any modifiers. A field that yields it
     /// (`TextEdit::escape_falls_through`) drops the class.
     Escape,
-    /// Command chords outside the edit family, and function keys.
+    /// Command chords and function keys. A scope takes one of them alone by naming it
+    /// ([`KeyScope::chords`](crate::KeyScope::chords)).
     Accelerator,
 }
-
-/// The chords of [`KeyClass::Edit`], which a text field acts on; any other chord on their letters
-/// is the app's. Kept in step with `EditAction::shortcut` by a test in `widgets::text_edit`.
-const EDIT_CHORDS: [Shortcut; 6] = [
-    Shortcut::ctrl('Z'),
-    Shortcut::new(
-        ShortcutMods::CTRL.union(ShortcutMods::SHIFT),
-        Key::Char('Z'),
-    ),
-    Shortcut::ctrl('X'),
-    Shortcut::ctrl('C'),
-    Shortcut::ctrl('V'),
-    Shortcut::ctrl('A'),
-];
 
 impl KeyClass {
     /// Classify one press; [`KeyPress::class`] is the door to it.
@@ -80,7 +64,6 @@ impl KeyClass {
             Key::Backspace | Key::Delete => Self::Text,
             // A command modifier turns a typed key into a chord; Shift does not.
             Key::Char(_) if !press.mods.has_command() => Self::Text,
-            Key::Char(_) if EDIT_CHORDS.iter().any(|chord| chord.matches(press)) => Self::Edit,
             Key::Char(_) | Key::Enter => Self::Accelerator,
             Key::F1
             | Key::F2
@@ -101,39 +84,36 @@ impl KeyClass {
 
 flag_set! {
     /// The key classes a scope takes while it is on the active path.
-    ///
-    /// A press goes to the deepest scope whose filter contains its class.
     pub struct KeyFilter: u16, packed {
         /// Takes [`KeyClass::Text`].
         const TEXT   = 1 << 0;
-        /// Takes [`KeyClass::Edit`].
-        const EDIT   = 1 << 1;
         /// Takes [`KeyClass::Caret`].
-        const CARET  = 1 << 2;
+        const CARET  = 1 << 1;
         /// Takes [`KeyClass::Page`].
-        const PAGE   = 1 << 3;
+        const PAGE   = 1 << 2;
         /// Takes [`KeyClass::Focus`].
-        const FOCUS  = 1 << 4;
+        const FOCUS  = 1 << 3;
         /// Takes [`KeyClass::Cycle`].
-        const CYCLE  = 1 << 5;
+        const CYCLE  = 1 << 4;
         /// Takes [`KeyClass::Escape`].
-        const ESCAPE = 1 << 6;
+        const ESCAPE = 1 << 5;
         /// Takes [`KeyClass::Accelerator`].
-        const ACCELERATOR = 1 << 7;
+        const ACCELERATOR = 1 << 6;
         /// Takes [`KeyClass::Space`].
-        const SPACE  = 1 << 8;
+        const SPACE  = 1 << 7;
         /// Takes [`KeyClass::Enter`].
-        const ENTER  = 1 << 9;
+        const ENTER  = 1 << 8;
     }
 }
 
 impl KeyFilter {
-    /// A focused text field. `ACCELERATOR` is absent so application chords fall through while
-    /// typing; `PAGE`, `FOCUS` and `CYCLE` because a field acts on none of them.
+    /// What a focused text field types, moves by and ends on. `ACCELERATOR` is absent so application
+    /// chords fall through while typing, and a field names those it binds
+    /// ([`KeyScope::chords`](crate::KeyScope::chords)); `PAGE`, `FOCUS` and `CYCLE` because a field
+    /// acts on none of them.
     pub const TEXT_FIELD: Self = Self::TEXT
         .union(Self::SPACE)
         .union(Self::ENTER)
-        .union(Self::EDIT)
         .union(Self::CARET)
         .union(Self::ESCAPE);
 
@@ -144,7 +124,6 @@ impl KeyFilter {
             KeyClass::Text => Self::TEXT,
             KeyClass::Space => Self::SPACE,
             KeyClass::Enter => Self::ENTER,
-            KeyClass::Edit => Self::EDIT,
             KeyClass::Caret => Self::CARET,
             KeyClass::Page => Self::PAGE,
             KeyClass::Focus => Self::FOCUS,
@@ -153,18 +132,10 @@ impl KeyFilter {
             KeyClass::Accelerator => Self::ACCELERATOR,
         })
     }
-
-    /// [`Self::NONE`] stores "not a scope", fitting the filter in spare
-    /// [`crate::scene::node::node_flags::NodeFlags`] bits.
-    #[inline]
-    pub(crate) const fn is_scope(self) -> bool {
-        !self.is_empty()
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::common::platform::{self, PLATFORM};
     use crate::primitives::input::key_class::{KeyClass, KeyFilter};
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -226,62 +197,6 @@ mod tests {
             assert_eq!(
                 KeyFilter::TEXT.takes(press.class()),
                 class == KeyClass::Text
-            );
-        }
-    }
-
-    /// Only the chords a field acts on are edits: another chord on one of their letters reaches the
-    /// app past a focused field, and a letter of a non-Latin layout is read by its physical key.
-    #[test]
-    fn a_chord_is_an_edit_by_its_modifiers_too() {
-        let ctrl = Modifiers::CTRL;
-        let ctrl_shift = ctrl | Modifiers::SHIFT;
-        let ctrl_alt = ctrl | Modifiers::ALT;
-        // AltGr off macOS, which types the key.
-        let with_alt = if platform::option_composes(PLATFORM) {
-            KeyClass::Accelerator
-        } else {
-            KeyClass::Text
-        };
-        let cases = [
-            (Key::Char('z'), Key::Char('z'), ctrl, KeyClass::Edit),
-            (Key::Char('Z'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
-            (Key::Char('я'), Key::Char('z'), ctrl, KeyClass::Edit),
-            (Key::Char('я'), Key::Char('z'), ctrl_shift, KeyClass::Edit),
-            (
-                Key::Char('A'),
-                Key::Char('a'),
-                ctrl_shift,
-                KeyClass::Accelerator,
-            ),
-            (
-                Key::Char('C'),
-                Key::Char('c'),
-                ctrl_shift,
-                KeyClass::Accelerator,
-            ),
-            (
-                Key::Char('с'),
-                Key::Char('c'),
-                ctrl_shift,
-                KeyClass::Accelerator,
-            ),
-            (Key::Char('v'), Key::Char('v'), ctrl_alt, with_alt),
-            (Key::Char('b'), Key::Char('b'), ctrl, KeyClass::Accelerator),
-        ];
-        for (key, physical, mods, class) in cases {
-            let press = KeyPress {
-                physical,
-                ..KeyPress::with(key, mods)
-            };
-            assert_eq!(
-                press.class(),
-                class,
-                "{key:?} on {physical:?} under {mods:?}"
-            );
-            assert_eq!(
-                KeyFilter::TEXT_FIELD.takes(press.class()),
-                class != KeyClass::Accelerator
             );
         }
     }

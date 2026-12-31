@@ -1,5 +1,6 @@
 use glam::{UVec2, Vec2};
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::{self, RadioGroup};
@@ -24,7 +25,7 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
         )
     };
     let mut h = Harness::mono(UVec2::new(400, 300));
-    let theme = h.ui_mut().theme_mut();
+    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
     let kinds = [
         (Toggle::Checkbox, &mut theme.checkbox.toggle, spacing(7.0)),
         (Toggle::Radio, &mut theme.radio.toggle, spacing(23.0)),
@@ -50,7 +51,7 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
             };
             let id = row_id(kind, id);
             let node = h.ui().forest().node_for_widget_id(Layer::Main, id);
-            let layout = h.ui().tree(Layer::Main).records.layout()[node.idx()];
+            let layout = h.ui().tree(Layer::Main).cur.nodes.layout()[node.idx()];
             let label = format!("{kind:?} explicit {explicit}");
             assert_eq!(layout.padding, padding, "{label}: padding");
             assert_eq!(layout.margin, margin, "{label}: margin");

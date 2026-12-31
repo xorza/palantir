@@ -1,0 +1,79 @@
+//! Menu theming: [`MenuTheme`] here, its rows in [`MenuItemTheme`]. Menu rules wear a
+//! [`crate::SeparatorTheme`].
+
+use crate::widgets::menu::menu_item_theme::MenuItemTheme;
+use crate::widgets::separator::separator_theme::SeparatorTheme;
+use palantir_core::{Chrome, Material, Metrics, Palette, Spacing};
+
+/// A menu's width floor, so the menus of one bar open one width and a short menu does not read as
+/// a pill. "Save As…" (66 px) and "Ctrl+Shift+S" (81 px) in Inter at the 14 px body, the row's `xl`
+/// gutter (24), its two `md` insets (24), the panel's two `xs` insets (8) and its hairline border
+/// (2) take 205 px; 208 is the 4 px grid's next step.
+const MIN_WIDTH: f32 = 208.0;
+
+/// Visuals for every `Menu`: a context menu, a menu below its trigger, a combo list, a
+/// menu bar's menus and a tab strip's overflow. `panel` is the container chrome, `item` drives
+/// `MenuItem` rows.
+///
+/// Read globally through [`crate::WidgetsTheme::menu`] or per instance through the `style` of
+/// `Menu`, `MenuItem` and `MenuSeparator`.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    palantir_derive::Lerp,
+    palantir_derive::ThemeSlots,
+)]
+#[serde(deny_unknown_fields)]
+#[must_use]
+pub struct MenuTheme {
+    /// Panel chrome behind the items; [`Self::padding`] carves the gutter to the rows.
+    pub panel: Chrome,
+    /// The material the panel wears under its fill, drawn as a shape under it
+    /// ([`MaterialPaint`](palantir_core::MaterialPaint)); `None` keeps the panel opaque.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<Material>,
+    /// Padding inside the container, around the items.
+    #[serde(deserialize_with = "palantir_core::widget::file::padding")]
+    pub padding: Spacing,
+    /// Floor for the container width.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    pub min_width: f32,
+    /// Vertical gutter between rows. `0.0` stacks them flush, like native menus.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    pub gap: f32,
+    /// Per-row visuals. See [`MenuItemTheme`].
+    pub item: MenuItemTheme,
+    /// Thin divider between groups (`MenuSeparator`).
+    pub separator: SeparatorTheme,
+}
+
+impl MenuTheme {
+    /// The popup panel in [`Metrics::float_material`], held for the rows' shortcut ink.
+    ///
+    /// # Panics
+    ///
+    /// When [`Metrics::float_material`] does not hold its kinds or its fill alpha is no fraction.
+    #[track_caller]
+    pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
+        let item = MenuItemTheme::from_parts(p, m);
+        let mut theme = Self {
+            panel: p.popup_panel(m),
+            material: None,
+            padding: Spacing::all(m.space.xs),
+            min_width: MIN_WIDTH,
+            gap: 0.0,
+            item,
+            separator: SeparatorTheme::menu(p, m),
+        };
+        if let Some(float) = &m.float_material {
+            // The shortcuts' ink, the dimmest a menu paints.
+            float
+                .try_dress(&mut theme.panel, &mut theme.material, p.text_muted)
+                .ok();
+        }
+        theme
+    }
+}

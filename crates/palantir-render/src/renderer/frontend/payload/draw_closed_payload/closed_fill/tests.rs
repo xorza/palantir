@@ -27,7 +27,7 @@ fn triangle() -> PlacedClosed {
 /// [`ClosedFill::new`], the one constructor of a fill whatever its shape, normalizes the border
 /// ([`LoweredBorder::normalized`]): a transparent, zero-width or NaN-width border becomes
 /// [`LoweredBorder::NONE`]; a live one passes verbatim. NaN fails safe here; the `has_nan` screen
-/// catches it loudly at `Shapes::push`.
+/// catches it loudly at `Tree::push_shape`.
 #[test]
 fn a_fill_normalizes_its_border() {
     let fill = BrushSource::Solid(RgbaF16::of(RgbaF32::srgb(1.0, 0.0, 0.0)));

@@ -12,7 +12,7 @@ use palantir_core::{
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{QuadPipeline, RoundedClip, headless_test_gpu};
-use palantir_widgets::{Canvas, CanvasScope};
+use palantir_widgets::{Canvas, CanvasScope, WidgetsTheme};
 
 const SURFACE: UVec2 = UVec2::new(48, 32);
 
@@ -103,7 +103,7 @@ fn harness() -> Harness {
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.set_pixel_snap(false);
-    h.ui_mut().theme_mut().panel_chrome = None;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_chrome = None;
     h.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;
     h
 }

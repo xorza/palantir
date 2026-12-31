@@ -31,8 +31,8 @@ use palantir_core::parts::{
     BackdropKey, ClosedPaint, CurveRamp, FitRect, GradientId, IconRef, ImageSource, LoweredBorder,
     LoweredBrush, LoweredMaterial, LoweredPaint, LoweredRing, LoweredShadow, LoweredStroke, NodeId,
     PaintAnimationCursor, PlacedBox, PlacedClosed, PlacedStroke, PlaneCascade, PlaneLayout,
-    PolylineGeometry, RecordedRead, RgbaF16, ShapeRecord, ShapedText, ShapedTextRef,
-    StrokeGeometry, TextAnchor, TextRuns, Tree, TreeItem, color, fit, spacing,
+    PolylineGeometry, RecordedRead, RgbaF16, ShapeRecord, ShapedTextRef, StrokeGeometry,
+    TextAnchor, Tree, TreeItem, color, fit, spacing,
 };
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::{Corners, ImageDownsample, ImageFilter, Rect};
@@ -45,7 +45,6 @@ struct ShapeItem<'s> {
     owner: NodeId,
     idx: u32,
     record: &'s ShapeRecord,
-    shaped: Option<ShapedText>,
 }
 
 /// What one plane's encode walk reads and where it stands: the plane's tree, layout and cascade,
@@ -282,7 +281,7 @@ impl PlaneCtx<'_, '_> {
             .binary_search_by_key(&shape_idx, |entry| entry.shape_idx)
             .expect("a painted backdrop is listed");
         let key = BackdropKey {
-            owner: self.tree.records.widget_id()[owner.idx()],
+            owner: self.tree.cur.nodes.widget_id()[owner.idx()],
             shape: entries[at].row,
         };
         let Some(ahead) = self.cascade.backdrops[self.next_backdrop..]
@@ -330,7 +329,6 @@ impl PlaneCtx<'_, '_> {
             owner: id,
             idx: shape_idx,
             record: shape,
-            shaped,
         } = item;
         // Shape setters check every input, so nothing non-finite reaches here. No "not a no-op"
         // assert: that needs resolved geometry, which first exists in `Draw*Payload::is_noop`.
@@ -393,7 +391,7 @@ impl PlaneCtx<'_, '_> {
                         let (handle, view) = match source {
                             ImageSource::Texture { id, .. } => (*id, None),
                             ImageSource::GpuView { id: target, epoch } => {
-                                let owner = self.tree.records.widget_id()[id.idx()];
+                                let owner = self.tree.cur.nodes.widget_id()[id.idx()];
                                 (
                                     *target,
                                     Some(GpuViewDraw {
@@ -500,7 +498,7 @@ impl PlaneCtx<'_, '_> {
                 align,
                 ..
             } => {
-                let shaped = shaped.expect("a text record always draws its run from the cursor");
+                let shaped = self.layout.shaped(self.tree, shape_idx);
                 let Some(key) = shaped.key else {
                     return;
                 };
@@ -513,7 +511,7 @@ impl PlaneCtx<'_, '_> {
                 };
                 let local = anchor.bbox_local(
                     owner_rect.size,
-                    self.tree.records.layout()[id.idx()].padding,
+                    self.tree.cur.nodes.layout()[id.idx()].padding,
                     shaped.extent.size,
                 );
                 let rect = on_owner(owner_rect, local);
@@ -582,7 +580,7 @@ impl PlaneCtx<'_, '_> {
         // the padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None`
         // only when every part is no-op. The focus ring paints last, over the content, in the
         // chrome's space.
-        let clip = self.tree.records.attrs()[id.idx()].clip_mode().is_clip();
+        let clip = self.tree.cur.nodes.attrs()[id.idx()].clip_mode().is_clip();
         let chrome = self.tree.chrome(id);
 
         if let Some(chrome) = chrome {
@@ -604,7 +602,7 @@ impl PlaneCtx<'_, '_> {
         }
 
         if clip {
-            let mask_rect = self.tree.records.layout()[id.idx()].inner_rect(rect);
+            let mask_rect = self.tree.cur.nodes.layout()[id.idx()].inner_rect(rect);
             out.push_clip(match self.tree.rounded_corners(id, rect) {
                 Some(corners) => PushClipPayload {
                     rect: mask_rect,
@@ -621,7 +619,6 @@ impl PlaneCtx<'_, '_> {
         if let Some(t) = transform {
             out.push_transform(t);
         }
-        let mut runs = TextRuns::new(self.layout.text_spans[id.idx()]);
         let tree = self.tree;
         // The node's paint rows: the chrome's where it has one, then one an item.
         let rows = &self.cascade.paint_arena.rows_of(id.idx())[usize::from(chrome.is_some())..];
@@ -633,7 +630,6 @@ impl PlaneCtx<'_, '_> {
         for (item, row) in tree.tree_items(id).zip(rows) {
             match item {
                 TreeItem::ShapeRecord(idx, record) => {
-                    let shaped = runs.shaped(record, self.layout);
                     // The animation cursor and the tickets find their own place past a skipped
                     // shape, as past a skipped node.
                     if self.misses_damage(row.screen) {
@@ -643,7 +639,6 @@ impl PlaneCtx<'_, '_> {
                         owner: id,
                         idx,
                         record,
-                        shaped,
                     };
                     self.emit_one_shape(item, out);
                 }
@@ -652,10 +647,6 @@ impl PlaneCtx<'_, '_> {
                 }
             }
         }
-        debug_assert!(
-            runs.is_drained(),
-            "encoder text count differs from the node's shaped-text span",
-        );
         if transform.is_some() {
             out.pop_transform();
         }

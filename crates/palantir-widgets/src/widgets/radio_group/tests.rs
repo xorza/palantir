@@ -2,19 +2,21 @@ use std::time::Duration;
 
 use glam::UVec2;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
 use crate::widgets::radio_group::segment_option::coverage;
 use crate::widgets::radio_group::segment_track::PillMemory;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
+use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::radio_group::{RadioGroup, RadioLook, option_id};
 use palantir_core::internals::Ui;
 use palantir_core::parts::reduction;
 use palantir_core::suite_internals::{ONE_COLOR, panic_probe};
 use palantir_core::{
     AnimationSpec, Axis, Brush, Configure, Easing, HAlign, IconTable, Key, Modifiers, Rect,
-    Reductions, SegmentedTheme, Sizing, Spacing, Visibility, WidgetId,
+    Reductions, Sizing, Spacing, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -379,11 +381,14 @@ fn an_option_of_the_callers_id_is_walked_as_any() {
 #[test]
 fn each_look_reads_its_own_slot_over_the_themes() {
     let mut h = Harness::acting(UVec2::new(400, 200));
-    h.ui_mut().theme_mut().radio.toggle.gap = 5.0;
-    h.ui_mut().theme_mut().segmented.track_padding = Spacing::all(3.0);
-    let mut pip = h.ui().theme().radio.clone();
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().radio.toggle.gap = 5.0;
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .segmented
+        .track_padding = Spacing::all(3.0);
+    let mut pip = h.ui_mut().theme_part::<WidgetsTheme>().radio.clone();
     pip.toggle.gap = 17.0;
-    let mut segment = h.ui().theme().segmented.clone();
+    let mut segment = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
     segment.track_padding = Spacing::all(11.0);
 
     let measure = |h: &mut Harness<Picking>, look: RadioLook<'_>| {
@@ -431,7 +436,7 @@ fn pill() -> WidgetId {
 fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
     for axis in [Axis::X, Axis::Y] {
         let mut h = Harness::acting(UVec2::new(600, 300));
-        let slot = h.ui().theme().segmented.clone();
+        let slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
         let mut cur = Some(Pick::B);
         for _ in 0..2 {
             h.frame_over(&mut cur, |ui, cur| track(ui, &slot, axis, *cur));
@@ -452,7 +457,7 @@ fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
 #[test]
 fn a_pick_slides_the_pill_to_the_new_segment() {
     let mut h = Harness::acting(UVec2::new(600, 200));
-    let mut slot = h.ui().theme().segmented.clone();
+    let mut slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
     slot.slide = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
     let mut cur = Some(Pick::A);
     for _ in 0..2 {
@@ -485,7 +490,7 @@ fn a_pick_slides_the_pill_to_the_new_segment() {
 #[test]
 fn a_track_draws_its_pill_on_its_first_frame() {
     let mut h = Harness::acting(UVec2::new(600, 200));
-    let slot = h.ui().theme().segmented.clone();
+    let slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
     h.frame(|ui| {
         Block::new().id(WidgetId::from_hash("before")).show(ui);
     });
@@ -503,7 +508,7 @@ fn a_track_draws_its_pill_on_its_first_frame() {
 #[test]
 fn a_track_that_gains_an_option_moves_its_pill_that_frame() {
     let mut h = Harness::mono(UVec2::new(600, 200));
-    let slot = h.ui().theme().segmented.clone();
+    let slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
     let record = |h: &mut Harness, count: usize| {
         h.frame(|ui| {
             RadioGroup::new(&Some(Pick::B))
@@ -557,7 +562,7 @@ fn reduced_motion_fades_the_pill_in_at_the_new_segment() {
             motion: reduction::of(reduced),
             ..Reductions::NONE
         });
-        let mut slot = h.ui().theme().segmented.clone();
+        let mut slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
         slot.slide = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
         let mut memory = PillMemory::default();
         let shown = |h: &mut Harness, target: u32, memory: &mut PillMemory| {
@@ -625,8 +630,8 @@ fn an_option_shows_its_icon_before_its_label() {
         }
         let icon = h.rect(option(0).with("icon")).expect("icon arranged");
         let label = h.rect(option(0).with("label")).expect("label arranged");
-        let theme = h.ui().theme();
-        let line = theme.text.line_height();
+        let line = h.ui().theme().text.line_height();
+        let theme = h.ui_mut().theme_part::<WidgetsTheme>();
         let gap = match look {
             RadioLook::Pip(_) => theme.radio.toggle.gap,
             RadioLook::Segment(_) => theme.segmented.gap,
@@ -677,12 +682,13 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
             (glyph.size.w, glyph.size.h),
             (text.line_height(), text.line_height())
         );
-        let theme = h.ui().theme();
+        let theme = h.ui_mut().theme_part::<WidgetsTheme>();
         let ink = match look {
             RadioLook::Segment(_) => theme.segmented.segment.selected.normal.text.color,
             RadioLook::Pip(_) => theme.radio.toggle.unchecked.normal.text.color,
         };
-        assert_eq!(Some(text.color), ink.or(Some(theme.text.color)), "{look:?}");
+        let ambient = h.ui().theme().text.color;
+        assert_eq!(Some(text.color), ink.or(Some(ambient)), "{look:?}");
     }
 }
 

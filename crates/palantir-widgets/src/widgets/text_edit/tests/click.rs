@@ -1,3 +1,4 @@
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::text_edit::tests::*;
 use palantir_core::{FocusPolicy, InputEvent, KeyText, PointerButton, Shortcut};
 
@@ -695,7 +696,13 @@ fn a_tap_places_the_caret() {
 
     // Mono, 8 px per char: x = inner.min + 14 is 1.75 glyphs in, so caret 2.
     let rect = h.layout_rect(edit_id);
-    let inner_left = h.ui().theme().text_edit.defaults.padding.left();
+    let inner_left = h
+        .ui_mut()
+        .theme_part::<WidgetsTheme>()
+        .text_edit
+        .defaults
+        .padding
+        .left();
     let mid = rect.unwrap().size.h * 0.5;
     h.click(h.point_in(edit_id, Vec2::new(inner_left + 14.0, mid)));
     h.frame(Field::PADDED.scene(&mut buf));

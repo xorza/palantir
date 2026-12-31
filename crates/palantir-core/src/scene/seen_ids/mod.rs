@@ -31,8 +31,7 @@ use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet}
 use crate::scene::endpoint::Endpoint;
 use crate::scene::id_recipe::{IdKind, ScopedRecipe};
 
-/// Both nodes of one explicit-id collision, returned by [`SeenIds::record_endpoint`] when an
-/// endpoint completes a pair.
+/// Both nodes of one explicit-id collision.
 #[derive(Clone, Copy, Debug)]
 pub struct CollisionRecord {
     pub first: Endpoint,
@@ -186,6 +185,9 @@ pub struct SeenIds {
     pub removed: WidgetIdSet,
     /// Explicit collisions awaiting [`Self::record_endpoint`]. Cleared each frame.
     pending: Vec<PendingExplicitCollision>,
+    /// The explicit collisions of this pass, both widgets of each open, for the overlay that
+    /// outlines them.
+    pub collisions: Vec<CollisionRecord>,
     /// Ids existing only in this frame's discarded passes and absent from `prev`.
     /// Folded into `removed` at [`Self::rollover`] unless the final pass re-recorded
     /// them. Ids `prev` holds stay out (the diff reports them), keeping this empty on
@@ -217,6 +219,7 @@ impl SeenIds {
         self.cur.clear();
         self.split = None;
         self.pending.clear();
+        self.collisions.clear();
     }
 
     #[inline]
@@ -442,17 +445,12 @@ impl SeenIds {
         )
     }
 
-    /// Record the endpoint where `resolved` opens, and hand `collided` each
+    /// Record the endpoint where `resolved` opens, and to [`Self::collisions`] each
     /// [`PendingExplicitCollision`] it completes: several where duplicates of one id opened before
     /// its first. Panics if `resolved` was already recorded this pass or
     /// resolved in an earlier one.
     #[inline]
-    pub(crate) fn record_endpoint(
-        &mut self,
-        resolved: ResolvedId,
-        endpoint: Endpoint,
-        mut collided: impl FnMut(CollisionRecord),
-    ) {
+    pub(crate) fn record_endpoint(&mut self, resolved: ResolvedId, endpoint: Endpoint) {
         let final_id = resolved.id();
         let entry = self
             .cur
@@ -479,7 +477,9 @@ impl SeenIds {
             {
                 idx -= 1;
                 self.pending.remove(idx);
-                collided(CollisionRecord { first, second });
+                let collision = CollisionRecord { first, second };
+                report_explicit_collision(collision);
+                self.collisions.push(collision);
             }
         }
     }
@@ -529,6 +529,21 @@ impl SeenIds {
         self.split = None;
         &self.removed
     }
+}
+
+/// Outlined from [`SeenIds::record_endpoint`]: the `log::error!` expansion would enlarge its frame.
+#[cold]
+#[inline(never)]
+fn report_explicit_collision(collision: CollisionRecord) {
+    let CollisionRecord { first, second } = collision;
+    log::error!(
+        "explicit WidgetId collision between {:?} node {:?} and {:?} node {:?} — \
+         disambiguated; per-widget state will not survive between the colliding call sites",
+        first.plane,
+        first.node,
+        second.plane,
+        second.node,
+    );
 }
 
 /// Outlined from [`SeenIds::record_endpoint`], which runs per node.

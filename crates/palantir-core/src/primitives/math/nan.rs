@@ -4,7 +4,7 @@
 //! than broken. Each type's `has_nan`, which reads every scalar the type holds, stops it where the
 //! inputs are still in hand:
 //!
-//! - **Shapes.** `Recorder::add_shape` and the shape setters panic on a NaN; `Shapes::push`
+//! - **Shapes.** `Recorder::add_shape` and the shape setters panic on a NaN; `Tree::push_shape`
 //!   debug-asserts none got past.
 //! - **Paints.** `RecordStore::lower_paint`, which every box and chrome lowers through,
 //!   debug-asserts the `Paint` it receives holds none.

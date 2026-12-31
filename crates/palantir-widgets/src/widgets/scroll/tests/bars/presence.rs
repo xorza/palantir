@@ -45,7 +45,8 @@ fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
     for tag in ["bars", "vtrack", "htrack", "vthumb", "hthumb"] {
         assert!(
             !tree
-                .records
+                .cur
+                .nodes
                 .widget_id()
                 .iter()
                 .any(|widget_id| *widget_id == scroll_id.with(tag)),

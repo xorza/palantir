@@ -1,8 +1,5 @@
 use crate::internals::layout_rig::{LayoutRig, NodeRecorder, TextRun};
-use crate::layout::intrinsic::intrinsic_pass::IntrinsicPass;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-use crate::layout::intrinsic::intrinsic_range::IntrinsicRange;
-use crate::layout::plane_input::PlaneInput;
 use crate::panels::layers::Layers;
 use crate::panels::layout::Layout;
 use crate::panels::measure_ctx::MeasureCtx;
@@ -110,17 +107,12 @@ fn intrinsic_query_short_circuits_on_cache_hit() {
     parts.engine.scratch.measure.intrinsics[child.idx()].set(Axis::X, LenReq::MaxContent, f32::NAN);
     parts.engine.scratch.counters.reset_intrinsic_computes();
     let interned_text = parts.forest.record_store.text.interned();
-    let input = PlaneInput {
-        tree: &parts.forest.trees[Plane::MAIN],
-        interned_text: &interned_text,
-    };
-    let range = IntrinsicPass::new(parts.engine, input).range(child, Axis::X);
+    let tree = &parts.forest.trees[Plane::MAIN];
+    let mut pass = parts.engine.intrinsic_pass(tree, interned_text);
+    let sizes = pass.query(child, IntrinsicQuery::range(Axis::X));
     assert_eq!(
-        range,
-        IntrinsicRange {
-            min: SENTINEL,
-            max: expected_max,
-        },
+        [LenReq::MinContent, LenReq::MaxContent].map(|req| sizes.get(Axis::X, req)),
+        [SENTINEL, expected_max],
         "a partially cached range must preserve the populated side",
     );
     assert_eq!(
@@ -147,7 +139,7 @@ fn parent_intrinsic_query_populates_descendant_cache() {
     });
     // Drop measure-cache snapshots so the root query takes the recursive compute path.
     let engine = rig.parts().engine;
-    engine.cache.forget_all();
+    engine.forget();
     for entry in &mut engine.scratch.measure.intrinsics {
         entry.set(Axis::X, LenReq::MaxContent, f32::NAN);
     }
@@ -167,7 +159,7 @@ fn parent_intrinsic_query_populates_descendant_cache() {
 }
 
 #[test]
-fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
+fn intrinsic_range_exactly_matches_separate_queries_for_every_layout() {
     fn fixed(rec: &mut NodeRecorder<'_>, id: &str, size: (f32, f32)) {
         rec.leaf(id, Widget::new().size(size));
     }
@@ -195,31 +187,36 @@ fn intrinsic_range_exactly_matches_separate_queries_for_every_driver() {
         });
     });
     let parts = rig.parts();
-    parts.engine.cache.forget_all();
+    parts.engine.forget();
 
     let tree = &parts.forest.trees[Plane::MAIN];
     let interned_text = parts.forest.record_store.text.interned();
-    let input = PlaneInput {
-        tree,
-        interned_text: &interned_text,
-    };
     let layout = parts.engine;
-    for idx in 0..tree.records.len() {
+    for idx in 0..tree.cur.nodes.len() {
         let node = NodeId(u32::try_from(idx).unwrap());
-        let id = tree.records.widget_id()[idx];
+        let id = tree.cur.nodes.widget_id()[idx];
         for axis in [Axis::X, Axis::Y] {
             layout.forget_intrinsics();
-            let mut pass = IntrinsicPass::new(layout, input);
+            let mut pass = layout.intrinsic_pass(tree, interned_text);
             let min = pass.single(node, axis, LenReq::MinContent);
             let max = pass.single(node, axis, LenReq::MaxContent);
             let separate_computes = layout.scratch.counters.intrinsic_computes();
 
             layout.forget_intrinsics();
-            let range = IntrinsicPass::new(layout, input).range(node, axis);
+            let mut pass = layout.intrinsic_pass(tree, interned_text);
+            let range = *pass.query(node, IntrinsicQuery::range(axis));
             let range_computes = layout.scratch.counters.intrinsic_computes();
 
-            assert_eq!(range.min, min, "{id:?} {axis:?} min-content");
-            assert_eq!(range.max, max, "{id:?} {axis:?} max-content");
+            assert_eq!(
+                range.get(axis, LenReq::MinContent),
+                min,
+                "{id:?} {axis:?} min-content"
+            );
+            assert_eq!(
+                range.get(axis, LenReq::MaxContent),
+                max,
+                "{id:?} {axis:?} max-content"
+            );
             assert_eq!(
                 separate_computes,
                 range_computes * 2,
@@ -322,15 +319,12 @@ fn a_leaf_answers_a_query_of_unlike_sizes() {
     let parts = rig.parts();
     parts.engine.forget_intrinsics();
     let interned_text = parts.forest.record_store.text.interned();
-    let input = PlaneInput {
-        tree: &parts.forest.trees[Plane::MAIN],
-        interned_text: &interned_text,
-    };
+    let tree = &parts.forest.trees[Plane::MAIN];
     let most_x_least_y = IntrinsicQuery::range(Axis::X)
         .on_both_axes()
         .retain(|axis, req| (axis == Axis::X) == (req == LenReq::MaxContent))
         .unwrap();
-    let mut pass = IntrinsicPass::new(parts.engine, input);
+    let mut pass = parts.engine.intrinsic_pass(tree, interned_text);
     let sizes = *pass.query(node, most_x_least_y);
     for (axis, want) in [(Axis::X, 50.0), (Axis::Y, 16.0)] {
         for req in [LenReq::MinContent, LenReq::MaxContent] {

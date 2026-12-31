@@ -1,21 +1,25 @@
 //! The menu, its rows, and the rule between groups.
 
+pub(crate) mod menu_theme;
+
+pub(crate) mod menu_item_theme;
+
 pub(crate) mod menu_item;
 pub(crate) mod menu_separator;
-
-use std::rc::Rc;
 
 use glam::Vec2;
 
 use crate::domain::vec2;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::material_box::MaterialBox;
+use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
-    Axis, Chrome, Configure, InnerResponse, Layer, MenuTheme, OverlayClose, Recording, Response,
-    Size, Theme, UiCommands, WidgetId, Window,
+    Axis, Chrome, Configure, InnerResponse, Layer, OverlayClose, Recording, Response, Size,
+    UiCommands, WidgetId, Window,
 };
 
 /// A menu: a popup of [`MenuItem`](crate::MenuItem) rows on [`Layer::Menu`], in the menu
@@ -158,7 +162,7 @@ impl<'a> Menu<'a> {
         }
         let trigger = self.trigger.read(ui.recorder());
         let opens = self.opens;
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         trigger.show(ui, owner, opens, || self.dressed(&theme), body)
     }
 
@@ -171,7 +175,7 @@ impl<'a> Menu<'a> {
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<InnerResponse<R, OverlayClose>> {
         let trigger = self.trigger.read(ui.recorder());
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         trigger.show_open(ui, Opening::Below, || self.dressed(&theme), body)
     }
 
@@ -212,7 +216,7 @@ impl<'a> Menu<'a> {
         TriggerOwner::Menu.is_open(window, trigger)
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu). Restyles the panel
+    /// Per-instance override of [`WidgetsTheme::menu`]. Restyles the panel
     /// only.
     pub fn style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.style = s.into();
@@ -239,7 +243,7 @@ impl<'a> Menu<'a> {
 
     /// The popup on [`Layer::Menu`] in the menu look: the menu theme's panel, padding, row gap and
     /// minimum width, each unless the caller set it, and arrow keys walking the rows.
-    fn dressed<'t>(self, theme: &'t Theme) -> Popup<'t>
+    fn dressed<'t>(self, theme: &'t WidgetsTheme) -> Popup<'t>
     where
         'a: 't,
     {

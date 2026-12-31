@@ -8,11 +8,9 @@ use glam::UVec2;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{NodeId, UiResources};
 use palantir_core::widget::Recorder;
-use palantir_core::{
-    AnimationSpec, Chrome, ColorScheme, Configure, Rect, RgbaF32, Theme, WidgetId,
-};
+use palantir_core::{AnimationSpec, Chrome, ColorScheme, Configure, Rect, RgbaF32, WidgetId};
 use palantir_host::Harness;
-use palantir_widgets::Block;
+use palantir_widgets::{Block, Theme};
 
 pub(super) const SURFACE: UVec2 = UVec2::new(200, 200);
 
@@ -54,10 +52,9 @@ pub(super) fn cold_ui() -> Harness {
 }
 
 pub(super) fn still_theme(scheme: ColorScheme) -> Theme {
-    Theme {
-        transition: AnimationSpec::SNAP,
-        ..Theme::stock(scheme)
-    }
+    let mut theme = Theme::stock(scheme);
+    theme.base.transition = AnimationSpec::SNAP;
+    theme
 }
 
 /// Give a window that has shown nothing yet [`still_theme`] for both schemes.

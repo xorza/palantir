@@ -1,5 +1,6 @@
 //! The per-node bitset column: sense, disabled, clip mode, key scope.
 
+use crate::primitives::input::claim::Claim;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
@@ -18,26 +19,28 @@ impl NodeFlags {
     const CLIP_MASK: u32 = 0b11 << Self::CLIP_SHIFT;
     const FOCUSABLE: u32 = 1 << 9;
     const SCOPE_SHIFT: u32 = 10;
-    const SCOPE_MASK: u32 = 0x3ff << Self::SCOPE_SHIFT;
+    const SCOPE_MASK: u32 = 0x1ff << Self::SCOPE_SHIFT;
+    /// The scope names chords too, in [`Recorded::chords`](crate::scene::tree::recorded::Recorded).
+    const HAS_CHORDS: u32 = 1 << 19;
     /// Set when the node is *not* a Tab stop, so the zero default is one.
     const NOT_TAB_STOP: u32 = 1 << 20;
     /// The axis whose arrows move focus between stops inside the node: `0` none, `1 + Axis`.
     const ARROW_SHIFT: u32 = 21;
     const ARROW_MASK: u32 = 0b11 << Self::ARROW_SHIFT;
-    /// The node's key scope is an overlay's claim on its layer, which cuts the planes below off.
-    const BLOCKS_BELOW: u32 = 1 << 23;
-    /// The widget takes the focus as its id first shows. Out of [`Self::ALL`]: the widget
-    /// [takes](Self::take_autofocus) it as it resolves, so no node of a tree holds it.
-    const AUTOFOCUS: u32 = 1 << 24;
+    /// What the node's key scope claims from the planes below: a [`Claim`].
+    const CLAIM_SHIFT: u32 = 23;
+    const CLAIM_MASK: u32 = 0b11 << Self::CLAIM_SHIFT;
     const ALL: u32 = Self::SENSE_MASK
         | Self::DISABLED
         | Self::CLIP_MASK
         | Self::FOCUSABLE
         | Self::SCOPE_MASK
+        | Self::HAS_CHORDS
         | Self::NOT_TAB_STOP
         | Self::ARROW_MASK
-        | Self::BLOCKS_BELOW;
+        | Self::CLAIM_MASK;
     pub(crate) const WIDTH: u32 = Self::ALL.bit_width();
+
     #[inline]
     pub(crate) const fn bits(self) -> u32 {
         self.bits
@@ -73,21 +76,36 @@ impl NodeFlags {
         self.bits & Self::NOT_TAB_STOP == 0
     }
 
-    /// The key classes this node's input scope takes; [`KeyFilter::NONE`] doubles as "not a
-    /// scope", saving a presence flag.
+    /// The key classes this node's input scope takes. A node with none of them and no
+    /// [chords](Self::has_chords) is no scope.
     #[inline]
     pub(crate) const fn key_filter(self) -> KeyFilter {
         KeyFilter::from_bits_truncate(((self.bits & Self::SCOPE_MASK) >> Self::SCOPE_SHIFT) as u16)
     }
 
     #[inline]
-    pub(crate) const fn blocks_below(self) -> bool {
-        self.bits & Self::BLOCKS_BELOW != 0
+    pub(crate) const fn has_chords(self) -> bool {
+        self.bits & Self::HAS_CHORDS != 0
     }
 
     #[inline]
-    pub const fn set_blocks_below(&mut self, v: bool) {
-        self.bits = (self.bits & !Self::BLOCKS_BELOW) | (if v { Self::BLOCKS_BELOW } else { 0 });
+    pub(crate) const fn set_has_chords(&mut self, v: bool) {
+        self.bits = (self.bits & !Self::HAS_CHORDS) | (if v { Self::HAS_CHORDS } else { 0 });
+    }
+
+    #[inline]
+    pub(crate) const fn claim(self) -> Claim {
+        match (self.bits & Self::CLAIM_MASK) >> Self::CLAIM_SHIFT {
+            0 => Claim::None,
+            1 => Claim::Keys,
+            2 => Claim::KeysAndFocus,
+            _ => unreachable!(),
+        }
+    }
+
+    #[inline]
+    pub const fn set_claim(&mut self, claim: Claim) {
+        self.bits = (self.bits & !Self::CLAIM_MASK) | ((claim as u32) << Self::CLAIM_SHIFT);
     }
 
     #[inline]
@@ -135,19 +153,6 @@ impl NodeFlags {
     }
 
     #[inline]
-    pub(crate) const fn set_autofocus(&mut self, v: bool) {
-        self.bits = (self.bits & !Self::AUTOFOCUS) | (if v { Self::AUTOFOCUS } else { 0 });
-    }
-
-    /// Whether the widget takes the focus as its id first shows, asked once.
-    #[inline]
-    pub(crate) const fn take_autofocus(&mut self) -> bool {
-        let taken = self.bits & Self::AUTOFOCUS != 0;
-        self.set_autofocus(false);
-        taken
-    }
-
-    #[inline]
     pub const fn set_key_filter(&mut self, f: KeyFilter) {
         self.bits = (self.bits & !Self::SCOPE_MASK)
             | (((f.bits() as u32) << Self::SCOPE_SHIFT) & Self::SCOPE_MASK);
@@ -164,5 +169,5 @@ const _: () = assert!(
 );
 const _: () = assert!(
     ((KeyFilter::ALL.bits() as u32) << NodeFlags::SCOPE_SHIFT) <= NodeFlags::SCOPE_MASK,
-    "KeyFilter uses more than 10 bits",
+    "KeyFilter uses more than 9 bits",
 );

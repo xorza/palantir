@@ -301,16 +301,16 @@ fn a_floor_for_an_ink_holds_it_at_the_text_contrast() {
 /// needs about 0.183, which a white fill's 1 exceeds.
 #[test]
 fn each_refused_bound_returns_its_case() {
-    use crate::primitives::paint::material::ink_bound::InkBound;
+    use crate::primitives::paint::error::InkError;
     let material = Material::frosted(20.0);
     let half = |hex: u32| RgbaF32::hex(hex).with_alpha(0.5);
     let floors = [
-        (0x808080, half(0xffffff), InkBound::InkFailsOnFill),
-        (0x000000, half(0x000000), InkBound::InkFailsOnFill),
+        (0x808080, half(0xffffff), InkError::InkFailsOnFill),
+        (0x000000, half(0x000000), InkError::InkFailsOnFill),
         (
             0x000000,
             RgbaF32::hex(0xffffff),
-            InkBound::FillNotTranslucent { alpha: 1.0 },
+            InkError::FillNotTranslucent { alpha: 1.0 },
         ),
     ];
     for (ink, fill, want) in floors {
@@ -322,13 +322,13 @@ fn each_refused_bound_returns_its_case() {
     }
     assert_eq!(
         material.max_luminance_for(RgbaF32::hex(0xffffff), half(0xffffff)),
-        Err(InkBound::InkFailsOnFill),
+        Err(InkError::InkFailsOnFill),
         "ceiling for white over white"
     );
     assert!(
         matches!(
             material.max_luminance_for(RgbaF32::hex(0x202020), half(0x000000)),
-            Err(InkBound::InkTooDark { .. })
+            Err(InkError::InkTooDark { .. })
         ),
         "ceiling for a dark grey"
     );

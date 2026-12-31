@@ -233,7 +233,7 @@ impl DamageEngine {
                 if e.animation.next_wake(prev).is_none_or(|wake| wake > now) {
                     continue;
                 }
-                let reads_time = tree.shapes.records[e.shape_idx as usize].reads_time();
+                let reads_time = tree.shapes[e.shape_idx as usize].reads_time();
                 let shown = |at| {
                     let sample = e.animation.sample(at);
                     PaintMod {

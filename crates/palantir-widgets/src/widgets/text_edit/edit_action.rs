@@ -91,6 +91,24 @@ impl EditAction {
         Self::Clear,
     ];
 
+    /// Every chord a field binds, which its input scope names.
+    pub(super) const CHORDS: [Shortcut; 6] = {
+        let mut chords = [Shortcut::ctrl('Z'); 6];
+        let (mut idx, mut count) = (0, 0);
+        while idx < Self::ALL.len() {
+            if let Some(chord) = Self::ALL[idx].shortcut() {
+                chords[count] = chord;
+                count += 1;
+            }
+            idx += 1;
+        }
+        assert!(
+            count == chords.len(),
+            "a slot is left with no chord of its own"
+        );
+        chords
+    };
+
     pub(super) fn from_keypress(keypress: KeyPress) -> Option<Self> {
         Self::ALL.into_iter().find(|action| {
             action

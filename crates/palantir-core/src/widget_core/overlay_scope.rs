@@ -4,6 +4,7 @@ use glam::Vec2;
 
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::claim::Claim;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
@@ -29,7 +30,8 @@ pub enum Barrier {
     /// Nothing. The layer is for paint order and flip-to-fit placement; the host underneath
     /// stays live, and a press outside or Escape reaches it.
     None,
-    /// The overlay's own root, recorded by the caller (a modal dims the surface here).
+    /// The overlay's own root, recorded by the caller (a modal dims the surface here). It takes the
+    /// focus too, as it becomes the topmost overlay that does.
     Root(ClickOutside),
     /// A barrier over the whole surface that [`OverlayScope::record`] lays down under this id
     /// ahead of the body, as Flutter's `ModalBarrier`; a *placed* overlay cannot nest its body in
@@ -43,11 +45,12 @@ impl Barrier {
     /// slips, while it lifts over the barrier too.
     const SENSE: Sense = Sense::ABSORB_POINTER.difference(Sense::DRAG);
 
-    /// What a press on the barrier and Escape do; `None` with no barrier to press.
-    const fn click_outside(self) -> Option<ClickOutside> {
+    /// What the overlay's root claims for it.
+    const fn claim(self) -> Claim {
         match self {
-            Self::None => None,
-            Self::Root(click_outside) | Self::Surface(_, click_outside) => Some(click_outside),
+            Self::None => Claim::None,
+            Self::Root(_) => Claim::KeysAndFocus,
+            Self::Surface(..) => Claim::Keys,
         }
     }
 }
@@ -118,11 +121,12 @@ impl OverlayScope {
         }
         if cancelled {
             root.configure().visibility(Visibility::Collapsed);
-        } else if spec.barrier.click_outside().is_some() {
+        } else if let claim = spec.barrier.claim()
+            && claim.blocks_below()
+        {
             root.configure()
                 .input_scope(KeyFilter::ALL.difference(KeyFilter::FOCUS));
-            // The claim, which cuts the planes below off.
-            root.node.flags.set_blocks_below(true);
+            root.node.flags.set_claim(claim);
         }
         if let Barrier::Root(_) = spec.barrier {
             let sense = root.authored().sense().union(Barrier::SENSE);

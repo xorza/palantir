@@ -22,7 +22,7 @@ fn cascade_input_hash_collapses_visual_zero_noise_of_lengths_alone() {
             ..CascadeCtx::ROOT
         }
         .prefix();
-        CascadeInputHash::finish(&prefix, rect, None, false)
+        CascadeInputHash::finish(&prefix, rect, false)
     };
     let baseline = hash(TranslateScale::IDENTITY, Rect::ZERO);
     assert_eq!(
@@ -378,8 +378,8 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
         transformed: bool,
         disabled: bool,
         tab_idx: i16,
-        /// The layer a root inside a modal asks for: `Popup` and `Modal` both record on the
-        /// plane one above the modal's, so only the root's own row tells them apart.
+        /// The layer a root inside a modal asks for: `Modal` records on the plane one above the
+        /// modal's, `Tooltip` on a plane of its own layer.
         nested: Layer,
     }
     const BASE: Scene = Scene {
@@ -447,7 +447,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
     };
     const TAB_INDEXED: Scene = Scene { tab_idx: 3, ..BASE };
     const RE_LAYERED: Scene = Scene {
-        nested: Layer::Popup,
+        nested: Layer::Tooltip,
         ..BASE
     };
     let mutations: &[Mutation] = &[
@@ -467,7 +467,7 @@ fn every_cascade_input_moves_the_key_and_takes_its_path() {
         ("tab index", Path::Rebuild, |h| {
             h.frame(|ui| scene(ui, TAB_INDEXED));
         }),
-        ("root layer", Path::Rebuild, |h| {
+        ("root plane", Path::Rebuild, |h| {
             h.frame(|ui| scene(ui, RE_LAYERED));
         }),
         ("font load", Path::Repack, |h| {

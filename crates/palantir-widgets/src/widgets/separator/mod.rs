@@ -1,10 +1,13 @@
 //! The thin divider rule, on either axis.
 
+pub(crate) mod separator_theme;
+
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::separator::separator_theme::SeparatorTheme;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{
-    Align, Axis, Chrome, Configure, HAlign, Response, RgbaF32, SeparatorTheme, SizeSpec, Sizing,
-    VAlign,
+    Align, Axis, Chrome, Configure, HAlign, Response, RgbaF32, SizeSpec, Sizing, VAlign,
 };
 
 /// A thin divider rule: the theme's `thickness` tall across the parent's width, or wide as a
@@ -13,7 +16,7 @@ use palantir_core::{
 /// size, and the stretch stays while its long axis is `Hug`, so
 /// `.size((Sizing::HUG, 3.0))` is a 3 px horizontal rule across the parent. An
 /// explicit [`Configure::align`] replaces the stretch on its axis only. Visuals:
-/// [`palantir_core::SeparatorTheme`].
+/// [`crate::SeparatorTheme`].
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Separator<'a> {
@@ -47,7 +50,7 @@ impl<'a> Separator<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::separator`](palantir_core::Theme::separator);
+    /// Per-instance override of [`WidgetsTheme::separator`];
     /// [`Self::color`] and [`Configure::size`] still win.
     pub fn style(mut self, s: impl Into<Option<&'a SeparatorTheme>>) -> Self {
         self.style = s.into();
@@ -68,7 +71,8 @@ impl<'a> Separator<'a> {
     /// Records the rule.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
-        let theme = self.style.unwrap_or_else(|| &ui.theme().separator);
+        let theme = ui.theme_part::<WidgetsTheme>();
+        let theme = self.style.unwrap_or(&theme.separator);
         let t = domain::length_at_least(theme.thickness, 0.0);
         let (default_size, stretch) = match self.axis {
             Axis::X => (

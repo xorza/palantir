@@ -65,12 +65,12 @@ fn interleaved_shapes_record_correct_order() {
             .node(ui)
     });
     let p_idx = p.idx();
-    let p_shapes = h.ui().tree(Layer::Main).records.shape_span()[p_idx];
+    let p_shapes = h.ui().tree(Layer::Main).cur.nodes.shape_span()[p_idx];
     assert_eq!(p_shapes.len, 3);
     let children: Vec<_> = h.main_child_ids(p);
     assert_eq!(children.len(), 2);
-    let c0_shapes = h.ui().tree(Layer::Main).records.shape_span()[children[0].idx()];
-    let c1_shapes = h.ui().tree(Layer::Main).records.shape_span()[children[1].idx()];
+    let c0_shapes = h.ui().tree(Layer::Main).cur.nodes.shape_span()[children[0].idx()];
+    let c1_shapes = h.ui().tree(Layer::Main).cur.nodes.shape_span()[children[1].idx()];
     assert_eq!(c0_shapes.start, p_shapes.start + 1);
     assert_eq!(c1_shapes.start, p_shapes.start + 2);
     assert_eq!(
@@ -142,13 +142,16 @@ fn parent_post_child_shapes_dont_inflate_child_subtree_count() {
     let child = child_id.unwrap().idx();
 
     assert_eq!(
-        h.ui().tree(Layer::Main).records.subtree_end()[parent],
-        h.ui().tree(Layer::Main).records.subtree_end()[child],
+        h.ui().tree(Layer::Main).cur.nodes.subtree_end()[parent],
+        h.ui().tree(Layer::Main).cur.nodes.subtree_end()[child],
         "test setup: parent's only child shares the parent's end NodeId"
     );
-    assert_eq!(h.ui().tree(Layer::Main).records.shape_span()[parent].len, 2);
     assert_eq!(
-        h.ui().tree(Layer::Main).records.shape_span()[child].len,
+        h.ui().tree(Layer::Main).cur.nodes.shape_span()[parent].len,
+        2
+    );
+    assert_eq!(
+        h.ui().tree(Layer::Main).cur.nodes.shape_span()[child].len,
         0,
         "child's subtree must NOT include parent's slot-N shapes"
     );
@@ -156,7 +159,7 @@ fn parent_post_child_shapes_dont_inflate_child_subtree_count() {
     let _cmds = h.encode_paint();
 }
 
-/// `.transform(...)` populates `transform_table` alone, and `.min_size(...)` `bounds_table`.
+/// `.transform(...)` populates `transforms` alone, and `.min_size(...)` `bounds`.
 #[test]
 fn extras_columns_split_by_field_kind() {
     use palantir_core::{Size, TranslateScale};
@@ -177,8 +180,8 @@ fn extras_columns_split_by_field_kind() {
                     .show(ui);
             });
     });
-    assert_eq!(h.ui().tree(Layer::Main).transform_table.len(), 1);
-    assert_eq!(h.ui().tree(Layer::Main).bounds_table.len(), 1);
+    assert_eq!(h.ui().tree(Layer::Main).cur.transforms.len(), 1);
+    assert_eq!(h.ui().tree(Layer::Main).cur.bounds.len(), 1);
 }
 
 #[test]
@@ -225,7 +228,7 @@ fn child_iter_traverses_correctly_after_finalize() {
 }
 
 /// A plane holds more side-table rows than a 16-bit index names: 65 536 nodes with a Tab index
-/// each take 65 536 `bounds_table` rows, one past the 65 535 a 16-bit index held, and the last
+/// each take 65 536 `bounds` rows, one past the 65 535 a 16-bit index held, and the last
 /// reads back its own row.
 #[test]
 fn a_plane_holds_more_side_rows_than_a_16_bit_index_names() {
@@ -249,9 +252,9 @@ fn a_plane_holds_more_side_rows_than_a_16_bit_index_names() {
     });
     let tree = rig.tree(Layer::Main);
     let last = rig.node("last");
-    let row = tree.records.extras()[last.idx()]
+    let row = tree.cur.nodes.extras()[last.idx()]
         .bounds
         .expect("a Tab index takes a bounds row");
     assert_eq!(row.idx(), 2 * NODES as usize + 1);
-    assert_eq!(tree.bounds_table[row.idx()].tab_idx, 7);
+    assert_eq!(tree.cur.bounds[row.idx()].tab_idx, 7);
 }

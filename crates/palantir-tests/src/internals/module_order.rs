@@ -4,6 +4,7 @@
 //! keep no order, only no circle.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::iter;
 use std::path::{Path, PathBuf};
@@ -45,7 +46,18 @@ const HOSTS_ORDER: [&[&str]; 2] = [&["driver"], &["host"]];
 
 const HOSTS_OUTSIDE: [&str; 2] = ["internals", "suite_internals"];
 
-const WIDGETS_ORDER: [&[&str]; 3] = [&["axis", "domain"], &["layouts"], &["widgets"]];
+/// Each widget's theme file is of [`WIDGET_THEMES`], not of the widget whose folder holds it: the
+/// theme is made of them, and every widget reads the theme.
+const WIDGETS_ORDER: [&[&str]; 5] = [
+    &["axis", "domain", "recipe"],
+    &["layouts"],
+    &[WIDGET_THEMES],
+    &["theme"],
+    &["widgets"],
+];
+
+/// The module the order reads for the files `widgets/<folder>/<widget>_theme.rs`.
+const WIDGET_THEMES: &str = "widget_themes";
 
 const WIDGETS_OUTSIDE: [&str; 2] = ["internals", "suite_internals"];
 
@@ -380,8 +392,46 @@ pub(super) fn ships(path: &Path) -> bool {
     })
 }
 
+/// `text` with each path of a widget's theme file led through [`WIDGET_THEMES`].
+fn with_widget_themes(text: &str) -> String {
+    const WIDGETS: &str = "crate::widgets::";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(WIDGETS) {
+        let (before, path) = rest.split_at(at);
+        out.push_str(before);
+        let mut names = path[WIDGETS.len()..].splitn(3, "::");
+        let file = names.nth(1).unwrap_or_default();
+        let file = file
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .next()
+            .unwrap();
+        if file.ends_with("_theme") {
+            write!(out, "crate::{WIDGET_THEMES}::{file}").unwrap();
+            let at = path.find(file).unwrap();
+            rest = &path[at + file.len()..];
+        } else {
+            out.push_str(WIDGETS);
+            rest = &path[WIDGETS.len()..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether `path`, from the sources of the widgets, is a widget's theme file.
+fn is_widget_theme(path: &Path) -> bool {
+    path.starts_with("widgets")
+        && path
+            .file_stem()
+            .is_some_and(|stem| stem.to_str().unwrap().ends_with("_theme"))
+}
+
 /// The module a file lies in, by its path from the folder of the modules.
 fn module_of(path: &Path) -> &str {
+    if is_widget_theme(path) {
+        return WIDGET_THEMES;
+    }
     let top = path.components().next().unwrap().as_os_str();
     top.to_str().unwrap().trim_end_matches(".rs")
 }
@@ -517,7 +567,7 @@ fn no_module_imports_against_the_order() {
                 continue;
             }
             files += 1;
-            let text = fs::read_to_string(&path).unwrap();
+            let text = with_widget_themes(&fs::read_to_string(&path).unwrap());
             assert_eq!(
                 relative_paths(&text),
                 Vec::<&str>::new(),
@@ -538,31 +588,69 @@ fn no_module_imports_against_the_order() {
     }
 }
 
-/// The widgets import each other in no circle, so each is read and changed apart.
+/// A path to a widget's theme file leads through the themes' module, whole or to an item, and every
+/// other path stays.
+#[test]
+fn a_widgets_theme_file_is_read_as_a_module_of_its_own() {
+    let text = "use crate::widgets::tabs::tabs_theme::TabsTheme;\n\
+                use crate::widgets::menu::menu_item_theme;\n\
+                use crate::widgets::tabs::tab_chip::TabChip;\n\
+                use crate::widgets::text::Text;\n";
+    assert_eq!(
+        with_widget_themes(text),
+        "use crate::widget_themes::tabs_theme::TabsTheme;\n\
+         use crate::widget_themes::menu_item_theme;\n\
+         use crate::widgets::tabs::tab_chip::TabChip;\n\
+         use crate::widgets::text::Text;\n"
+    );
+    for (path, module) in [
+        ("widgets/tabs/tabs_theme.rs", WIDGET_THEMES),
+        ("widgets/tabs/tab_chip.rs", "widgets"),
+        ("theme/widgets_theme.rs", "theme"),
+    ] {
+        assert_eq!(module_of(Path::new(path)), module, "{path}");
+    }
+}
+
+/// The widgets import each other in no circle, so each is read and changed apart, and neither do
+/// their theme files.
 #[test]
 fn no_widgets_import_each_other_in_a_circle() {
-    let root = sources("palantir-widgets").join("widgets");
-    let mut imports = BTreeMap::<String, BTreeSet<String>>::new();
-    for path in rust_files(&root) {
+    let root = sources("palantir-widgets");
+    let mut widgets = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut themes = widgets.clone();
+    for path in rust_files(&root.join("widgets")) {
         let relative = path.strip_prefix(&root).unwrap();
-        let module = module_of(relative);
+        let (imports, prefix, module) = if is_widget_theme(relative) {
+            let file = relative.file_stem().unwrap().to_str().unwrap();
+            (&mut themes, "crate::widget_themes::", file)
+        } else {
+            let inner = relative.strip_prefix("widgets").unwrap();
+            (&mut widgets, "crate::widgets::", module_of(inner))
+        };
         if module == "mod" || !ships(relative) {
             continue;
         }
-        let text = fs::read_to_string(&path).unwrap();
+        let text = with_widget_themes(&fs::read_to_string(&path).unwrap());
         let targets = imports.entry(module.to_owned()).or_default();
-        for target in named_modules("crate::widgets::", &text) {
+        for target in named_modules(prefix, &text) {
             assert_ne!(target, "{", "{} groups its imports", relative.display());
             if target != module {
                 targets.insert(target.to_owned());
             }
         }
     }
-    assert!(
-        imports["menu"].contains("popup"),
-        "the scan reads the widgets' imports"
-    );
-    assert_eq!(circle(imports), None);
+    for (imports, module, target) in [
+        (&widgets, "menu", "popup"),
+        (&themes, "menu_theme", "menu_item_theme"),
+    ] {
+        assert!(
+            imports[module].contains(target),
+            "the scan reads the imports of {module}"
+        );
+    }
+    assert_eq!(circle(widgets), None);
+    assert_eq!(circle(themes), None);
 }
 
 /// A chain and a diamond hold no circle; a pair and a ring of three are named whole, without the

@@ -5,10 +5,12 @@
 use crate::widgets::canvas::Canvas;
 use palantir_core::{Recording, Size, SizeSpec};
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::text_edit::tests::*;
+use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use palantir_core::internals::{BoxGeometry, ClosedGeometry, LINE_HEIGHT_FACTOR};
 use palantir_core::parts::{ClosedPaint, LoweredPaint, extent};
-use palantir_core::{Align, PointerButton, TextEditTheme, TranslateScale};
+use palantir_core::{Align, PointerButton, TranslateScale};
 
 const EDIT_W: f32 = 280.0;
 const EDIT_H: f32 = 40.0;
@@ -72,7 +74,7 @@ fn edit_id() -> WidgetId {
 fn block_at(ui: &Ui, field: NodeId) -> Vec2 {
     let tree = ui.tree(Layer::Main);
     let of = |node: NodeId| {
-        ui.response_for(tree.records.widget_id()[node.idx()])
+        ui.response_for(tree.cur.nodes.widget_id()[node.idx()])
             .layout_rect
             .expect("arranged")
     };
@@ -519,7 +521,7 @@ fn a_full_row_keeps_room_for_its_caret() {
     let field = |h: &mut Harness, buf: &mut String, width: f32, caret_width: f32| {
         let style = TextEditTheme {
             caret_width,
-            ..h.ui().theme().text_edit.clone()
+            ..h.ui_mut().theme_part::<WidgetsTheme>().text_edit.clone()
         };
         h.frame_value(|ui| {
             Panel::hstack()
@@ -558,9 +560,8 @@ fn a_full_row_keeps_room_for_its_caret() {
     for (width, rows) in [(EDIT_W - 2.0, 3), (EDIT_W + 4.0, 2)] {
         field(&mut h, &mut buf, width, 5.0);
         let node = field(&mut h, &mut buf, width, 5.0);
-        let main = h.ui().plane_layout(Layer::Main);
-        let span = main.text_spans[block_of(h.ui(), node).idx()];
-        let painted = main.text_shapes[span.start as usize].extent.size.h;
+        let block = block_of(h.ui(), node);
+        let painted = h.ui().node_texts(Layer::Main, block)[0].extent.size.h;
         assert_eq!(
             painted,
             extent::block_height(1229.0 / 64.0, rows),
@@ -618,7 +619,7 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
 }
 
 /// A field placed by
-/// [`TextEditTheme::corner_centering`](palantir_core::TextEditTheme::corner_centering) lands its
+/// [`TextEditTheme::corner_centering`](crate::TextEditTheme::corner_centering) lands its
 /// glyphs on the requested point: the offset combines theme padding, the folded chrome stroke and
 /// the caret reserve's lead.
 #[test]
@@ -626,7 +627,11 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     let mut h = Harness::mono(WIDE);
     let text = Size::new(TEXT_W_4CH, BLOCK_H);
     let at = Vec2::new(200.0, 40.0);
-    let corner = h.ui().theme().text_edit.corner_centering(text, at);
+    let corner = h
+        .ui_mut()
+        .theme_part::<WidgetsTheme>()
+        .text_edit
+        .corner_centering(text, at);
 
     let mut buf = String::from("abcd");
     let mut node: Option<NodeId> = None;

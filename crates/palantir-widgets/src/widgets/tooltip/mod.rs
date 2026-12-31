@@ -1,14 +1,17 @@
 //! The hover tooltip: the widget, its per-trigger hover clock, and the app-global
 //! state letting a second tooltip skip the delay.
 
+pub(crate) mod tooltip_theme;
+
 use crate::layouts::stack::Stack;
 use std::convert::Infallible;
-use std::rc::Rc;
 use std::time::Duration;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::material_box::MaterialBox;
 use crate::widgets::popup;
 use crate::widgets::text::Text;
+use crate::widgets::tooltip::tooltip_theme::TooltipTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{
     Barrier, ConfigureDefaults, HandlerCtx, On, OverlayScope, OverlaySpec, Recorder, Widget,
@@ -16,7 +19,7 @@ use palantir_core::widget::{
 };
 use palantir_core::{
     Anchor, Chrome, Configure, Key, Layer, PointerEvent, PointerWake, Recording, Response, Sense,
-    Shortcut, TextInput, TextWrap, TooltipTheme, WidgetId,
+    Shortcut, TextInput, TextWrap, WidgetId,
 };
 
 /// Per-trigger state; times are Ui-time, immune to the `MAX_ANIMATION_DT` clamp on idle wakes.
@@ -106,7 +109,7 @@ impl<'a> Tooltip<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::tooltip`](palantir_core::Theme::tooltip).
+    /// Per-instance override of [`WidgetsTheme::tooltip`].
     pub fn style(mut self, s: impl Into<Option<&'a TooltipTheme>>) -> Self {
         self.style = s.into();
         self
@@ -132,7 +135,7 @@ impl<'a> Tooltip<'a> {
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> TooltipResponse {
         // A handle, not a borrow: recording below reborrows `ui` mutably.
-        let ui_theme = Rc::clone(ui.theme());
+        let ui_theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&ui_theme.tooltip);
         let panel = MaterialBox {
             chrome: &theme.panel,
@@ -205,7 +208,7 @@ impl<'a> Tooltip<'a> {
         if visible && let Some(trigger_rect) = trigger_rect {
             let anchor = Anchor::below(trigger_rect).with_gap(gap);
             let label = self.label;
-            let text = theme.text.apply(&ui_theme.text);
+            let text = theme.text.apply(&ui.theme().text);
             let mut bubble = self
                 .widget
                 .default_id(bubble_id)

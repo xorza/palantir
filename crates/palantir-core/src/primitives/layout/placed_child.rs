@@ -4,17 +4,15 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::{Align, AxisAlign};
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::bounds_extras::BoundsExtras;
-use crate::primitives::layout::layout_core::LayoutCore;
 use crate::primitives::layout::measured::Measured;
+use crate::primitives::layout::node_settings::NodeSettings;
 use crate::primitives::layout::sizing::Sizing;
 use glam::{BVec2, Vec2};
 
 /// A child about to be placed: its box and what it measured to.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PlacedChild<'a> {
-    pub(crate) layout: &'a LayoutCore,
-    pub(crate) bounds: &'a BoundsExtras,
+    pub(crate) settings: NodeSettings<'a>,
     /// Its width has no give; see [`Measured::with_width_kept`].
     pub(crate) measured: Measured,
     /// The axes whose parent scrolls, on which nothing gives way.
@@ -22,19 +20,10 @@ pub(crate) struct PlacedChild<'a> {
 }
 
 impl PlacedChild<'_> {
-    /// This child with no give on the axes `rigid` sets.
-    pub(crate) const fn rigid_on(self, rigid: BVec2) -> Self {
-        Self {
-            measured: self.measured.rigid_on(rigid),
-            rigid,
-            ..self
-        }
-    }
-
     /// Placed into `slot` on both axes, an axis its own align leaves `Auto` by `fallback`.
     #[inline]
     pub(crate) fn arrange_rect(self, fallback: Align, slot: Rect) -> Rect {
-        self.fit(self.layout.meta.align().or(fallback), slot)
+        self.fit(self.settings.core.meta.align().or(fallback), slot)
     }
 
     /// Outer size arranged into `slot` with no alignment, for callers that place by other means.
@@ -49,15 +38,14 @@ impl PlacedChild<'_> {
     #[inline]
     fn fit(self, align: Align, slot: Rect) -> Rect {
         let Self {
-            layout,
-            bounds,
+            settings: NodeSettings { core, bounds },
             measured,
             rigid: _,
         } = self;
-        let margin = layout.margin.sums();
+        let margin = core.margin.sums();
         let floor = self.give_way_floor();
         let x = AxisFit {
-            sizing: layout.size.w(),
+            sizing: core.size.w(),
             min: bounds.min_size.w + margin.w,
             max: bounds.max_size.w + margin.w,
             desired: measured.size.w,
@@ -65,7 +53,7 @@ impl PlacedChild<'_> {
         }
         .place(align.axis(Axis::X), slot.size.w);
         let y = AxisFit {
-            sizing: layout.size.h(),
+            sizing: core.size.h(),
             min: bounds.min_size.h + margin.h,
             max: bounds.max_size.h + margin.h,
             desired: measured.size.h,
@@ -90,17 +78,16 @@ impl PlacedChild<'_> {
     #[inline]
     const fn give_way_floor(&self) -> Size {
         let Self {
-            layout,
+            settings: NodeSettings { core, .. },
             measured,
             rigid,
-            ..
         } = self;
-        if !layout.meta.pans().is_any() {
+        if !core.meta.pans().is_any() {
             return measured.floor;
         }
         let kept = BVec2::new(
-            rigid.x || layout.size.w().fixed_value().is_some(),
-            rigid.y || layout.size.h().fixed_value().is_some(),
+            rigid.x || core.size.w().fixed_value().is_some(),
+            rigid.y || core.size.h().fixed_value().is_some(),
         );
         measured.size.select(kept, Size::ZERO)
     }

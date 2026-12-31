@@ -1,25 +1,31 @@
 //! [`RadioGroup`]: one pick from a set, over the shared value its options write through, as
 //! WAI-ARIA's radio group pattern works it from the keyboard.
 
+pub(crate) mod segmented_theme;
+
+pub(crate) mod radio_theme;
+
 mod segment_option;
 mod segment_track;
 
 use crate::layouts::stack::Stack;
 use std::convert::Infallible;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::radio_group::radio_theme::RadioTheme;
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
+use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Align, Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, RadioTheme, Recording, Rect,
-    Response, SegmentedTheme, Shape, Shortcut, TextInput, WidgetId, Window,
+    Align, Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, Recording, Rect, Response,
+    Shape, Shortcut, TextInput, WidgetId, Window,
 };
 
 /// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
@@ -28,11 +34,11 @@ use palantir_core::{
 /// `Picker` (<https://developer.apple.com/documentation/swiftui/pickerstyle>).
 #[derive(Clone, Copy, Debug)]
 pub enum RadioLook<'a> {
-    /// A round pip beside each label, in [`Theme::radio`](palantir_core::Theme::radio) unless
+    /// A round pip beside each label, in [`WidgetsTheme::radio`] unless
     /// overridden.
     Pip(Option<&'a RadioTheme>),
     /// The labels as equal segments of one track, a pill sliding under the checked one, in
-    /// [`Theme::segmented`](palantir_core::Theme::segmented) unless overridden, as Ark UI's segment
+    /// [`WidgetsTheme::segmented`] unless overridden, as Ark UI's segment
     /// group and Mantine's segmented control are radio groups. The options record straight into the
     /// track, each an equal share along [`RadioGroup::axis`], which places the pill.
     Segment(Option<&'a SegmentedTheme>),
@@ -146,7 +152,7 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
         response.handle(ui.recorder(), On::Input(id), (), walk_by_key);
         let group = response.making();
         // An `Rc` bump, so the slots outlive the `&mut Recorder` the record takes.
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let Self {
             widget,
             axis,

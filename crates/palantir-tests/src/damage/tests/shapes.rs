@@ -11,7 +11,7 @@ use palantir_core::{
     Stroke, Visibility, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_widgets::{Block, Button, Panel};
+use palantir_widgets::{Block, Button, Panel, WidgetsTheme};
 
 /// The first frame has no `prev_frame`, so every painting node is added; the non-painting root
 /// stays out of `dirty`/`region`.
@@ -60,7 +60,7 @@ fn fill_change_marks_only_the_changed_leaf() {
     assert_eq!(rig.h.frames().damage().counters().dirty().len(), 1);
     let dirty_id = rig.h.frames().damage().counters().dirty()[0];
     assert_eq!(
-        rig.h.ui().tree(Layer::Main).records.widget_id()[dirty_id.idx()],
+        rig.h.ui().tree(Layer::Main).cur.nodes.widget_id()[dirty_id.idx()],
         WidgetId::from_hash("a")
     );
     assert_eq!(
@@ -100,7 +100,7 @@ fn sibling_reflow_marks_downstream_neighbor_dirty() {
         .counters()
         .dirty()
         .iter()
-        .map(|n| rig.h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
+        .map(|n| rig.h.ui().tree(Layer::Main).cur.nodes.widget_id()[n.idx()])
         .collect();
     assert!(dirty_ids.contains(&WidgetId::from_hash("a")));
     assert!(dirty_ids.contains(&WidgetId::from_hash("b")));
@@ -165,7 +165,7 @@ fn added_widget_contributes_current_rect_to_damage() {
         .counters()
         .dirty()
         .iter()
-        .map(|n| rig.h.ui().tree(Layer::Main).records.widget_id()[n.idx()])
+        .map(|n| rig.h.ui().tree(Layer::Main).cur.nodes.widget_id()[n.idx()])
         .collect();
     assert!(dirty_ids.contains(&WidgetId::from_hash("new")));
     let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
@@ -202,7 +202,12 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
     for entering in [true, false] {
         let dir = if entering { "hover" } else { "unhover" };
         let mut rig = Rig::mono(UVec2::new(400, 400));
-        rig.h.ui_mut().theme_mut().button.defaults.transition = AnimationSpec::SNAP;
+        rig.h
+            .ui_mut()
+            .theme_part_mut::<WidgetsTheme>()
+            .button
+            .defaults
+            .transition = AnimationSpec::SNAP;
         let hot = build(&mut rig);
         let hot_rect = rig.h.ui().arranged_rect(Layer::Main, hot);
         let (off, on) = (Vec2::new(380.0, 380.0), hot_rect.min + Vec2::new(5.0, 5.0));
@@ -221,7 +226,7 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
         let dirty: Vec<_> = rig.h.frames().damage().counters().dirty().to_vec();
         assert_eq!(dirty.len(), 1, "{dir}: only the button is dirty");
         assert_eq!(
-            rig.h.ui().tree(Layer::Main).records.widget_id()[dirty[0].idx()],
+            rig.h.ui().tree(Layer::Main).cur.nodes.widget_id()[dirty[0].idx()],
             WidgetId::from_hash("hot"),
             "{dir}"
         );
@@ -774,7 +779,7 @@ fn chrome_only_owner_has_nonzero_paint_span() {
 }
 
 /// Changing a `TextShape` with `local_origin: Some(_)` damages the shaped-text bbox, not just the
-/// origin point: prev and curr extents come from `PlaneLayout::text_shapes`.
+/// origin point: prev and curr extents come from `PlaneLayout::runs`.
 #[test]
 fn text_content_change_damages_shaped_extent_not_just_origin() {
     use palantir_core::widget::Widget;
@@ -891,7 +896,7 @@ fn a_text_run_damages_its_ink_past_the_block() {
             });
     });
 
-    let shaped = rig.h.ui().plane_layout(Layer::Main).text_shapes[0];
+    let shaped = rig.h.ui().plane_layout(Layer::Main).runs[0].unwrap();
     let [left, top, right, bottom] = shaped.extent.ink.to_array();
     assert!(
         left > 0.0 && right > 0.0,

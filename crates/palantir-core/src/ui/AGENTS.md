@@ -56,7 +56,7 @@ cascade.
   a second function of the same state; `ui.settings(..)`, whose order only a panic holds; a command,
   a second copy of what the app holds.
 - **A theme is loaded, as an image is**: `Assets::load_theme(theme) -> Result<LoadedTheme,
-  ThemeEffectError>`, so no record can state one that names an effect nobody loaded.
+  ThemeError>`, so no record can state one that names an effect nobody loaded.
 - **What all windows share is `Assets`, which the app owns** and whose loads take `&mut self`. So a
   load in `record` does not compile, where it would decode a file in the middle of a frame, and
   again in each. The host's `build` closure gives it. Not `Clone`, or a clone would open the record
@@ -123,6 +123,10 @@ cascade.
 - **What types do not hold is short.** Two widgets with one id, and a wrong `skip_record`, panic. An
   action whose target is gone is `update`'s to drop. A `Cell` in the app still changes under
   `&self`, which only its author can refuse.
+- **A `Leaf` refuses children**, with a panic in every build, as an HTML [void
+  element](https://developer.mozilla.org/en-US/docs/Glossary/Void_element) "cannot have any child
+  nodes". Refused: putting them nowhere, by which a child vanishes with nothing said; a scope type
+  for a leaf's body, which copies every drawing call of `Recorder` onto a second type.
 - **An app with an enum for each pane wraps it in the closure**, `move |_| Action::Pane(pane,
   PaneAction::Fit)`. Refused: a `map` over a subtree, as iced's `Element::map`, which needs the
   subtree as a value.

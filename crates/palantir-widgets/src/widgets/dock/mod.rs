@@ -6,6 +6,8 @@
 //! application answers through [`DockTabs`](dock_tabs::DockTabs). Each pane's strip is the same
 //! [`TabStrip`](crate::TabStrip) a dialog records.
 
+pub(crate) mod dock_theme;
+
 pub(crate) mod allowed_splits;
 mod dock_focus;
 pub(crate) mod dock_layout;

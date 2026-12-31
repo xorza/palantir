@@ -16,17 +16,17 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{Worker, assets};
 use palantir_core::suite_internals::{ONE_COLOR, Under};
 use palantir_core::{
-    Chrome, ClipMode, Configure, DebugOverlayConfig, EffectName, EffectPaint, EffectSource,
-    Gradient, IconPaint, IconTable, Image, ImagePaint, Material, Mesh, MotionRole, PaintAnimation,
-    Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8, Stroke, TextShaper, WindowSettings,
-    WindowToken,
+    Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, EffectName, EffectPaint,
+    EffectSource, Gradient, IconPaint, IconTable, Image, ImagePaint, Material, Mesh, MotionRole,
+    PaintAnimation, Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8, Stroke, TextShaper,
+    WindowSettings, WindowToken,
 };
 use palantir_render::internals::{
     Clipping, HiddenFragments, ShapeForm, TestGpu, isolated_headless_test_gpu,
 };
 use palantir_render::parts::{AheadBuilds, OwnedTarget};
 use palantir_render::{Gpu, TargetFormat};
-use palantir_widgets::Canvas;
+use palantir_widgets::{Canvas, Theme};
 
 const FORMAT: TargetFormat = TargetFormat::RGBA8_SRGB;
 
@@ -60,8 +60,15 @@ impl Rig {
             SystemPreferences::NONE,
             ahead,
         );
+        let mut window = core.open(WindowToken(0), PresentStrategy::BackbufferCopy);
+        // The window knows the stock widgets' look, as one that showed a widget does.
+        for scheme in ColorScheme::ALL {
+            window
+                .set_scheme_theme(scheme, Theme::stock(scheme))
+                .unwrap();
+        }
         Self {
-            window: core.open(WindowToken(0), PresentStrategy::BackbufferCopy),
+            window,
             target: Self::target(gpu),
             core,
         }

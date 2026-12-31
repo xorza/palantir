@@ -1,24 +1,24 @@
 //! What holds a material's ink legible: the luminance bound an ink needs over a translucent fill,
-//! as an 8-bit target stores the composite, the fallback alpha a theme's surface needs, and why a
-//! bound cannot hold.
+//! as an 8-bit target stores the composite, and the fallback alpha a theme's surface needs.
 
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::color::{RgbaF32, TEXT_CONTRAST};
 use crate::primitives::math::libm_ext::Libm;
+use crate::primitives::paint::error::InkError;
 
 /// The ceiling [`Material::with_max_luminance_for`](crate::Material::with_max_luminance_for)
 /// derives: the highest relative luminance what shows under `fill` may reach for `ink` to hold
 /// 4.5:1 on the composite; or why none can.
-pub(super) fn ceiling_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkBound> {
+pub(super) fn ceiling_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkError> {
     let alpha = fill.a;
     if !(0.0..1.0).contains(&alpha) {
-        return Err(InkBound::FillNotTranslucent { alpha });
+        return Err(InkError::FillNotTranslucent { alpha });
     }
     let ground = brightest_ground(ink)?;
     let fill_luminance = fill.luminance();
     // A fill of no alpha covers nothing, so the ink reads on what shows under it alone.
     if alpha > 0.0 && fill_luminance > ground {
-        return Err(InkBound::InkFailsOnFill);
+        return Err(InkError::InkFailsOnFill);
     }
     Ok((ground - alpha * fill_luminance) / (1.0 - alpha))
 }
@@ -26,33 +26,33 @@ pub(super) fn ceiling_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkBound> 
 /// The floor [`Material::with_min_luminance_for`](crate::Material::with_min_luminance_for)
 /// derives: the lowest relative luminance what shows under `fill` may reach for `ink` to hold
 /// 4.5:1 on the composite, 0 where the fill alone clears it; or why none can.
-pub(super) fn floor_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkBound> {
+pub(super) fn floor_for(ink: RgbaF32, fill: RgbaF32) -> Result<f32, InkError> {
     let alpha = fill.a;
     if !(0.0..1.0).contains(&alpha) {
-        return Err(InkBound::FillNotTranslucent { alpha });
+        return Err(InkError::FillNotTranslucent { alpha });
     }
     let ground = darkest_ground(ink)?;
     let fill_luminance = fill.luminance();
     // A fill of no alpha covers nothing, so the ink reads on what shows under it alone.
     if alpha > 0.0 && fill_luminance < ground {
-        return Err(InkBound::InkFailsOnFill);
+        return Err(InkError::InkFailsOnFill);
     }
     Ok(((ground - alpha * fill_luminance) / (1.0 - alpha)).max(0.0))
 }
 
 /// The brightest level a composite may reach and still hold `ink`, lighter than it, at 4.5:1 as an
 /// 8-bit target stores it; or why no level is exact.
-fn brightest_ground(ink: RgbaF32) -> Result<f32, InkBound> {
+fn brightest_ground(ink: RgbaF32) -> Result<f32, InkError> {
     let wanted = (ink.luminance() + 0.05) / TEXT_CONTRAST - 0.05;
     before_storing(wanted)
         .filter(|&ground| ground >= ceiling_bend())
-        .ok_or(InkBound::InkTooDark { ground: wanted })
+        .ok_or(InkError::InkTooDark { ground: wanted })
 }
 
 /// The darkest level a composite may reach and still hold `ink`, darker than it, at 4.5:1 as an
 /// 8-bit target stores it; or why none can, past white.
-fn darkest_ground(ink: RgbaF32) -> Result<f32, InkBound> {
-    after_storing(TEXT_CONTRAST * (ink.luminance() + 0.05) - 0.05).ok_or(InkBound::InkFailsOnFill)
+fn darkest_ground(ink: RgbaF32) -> Result<f32, InkError> {
+    after_storing(TEXT_CONTRAST * (ink.luminance() + 0.05) - 0.05).ok_or(InkError::InkFailsOnFill)
 }
 
 /// The least alpha at which `surface` holds `ink` at 4.5:1 over any page, as an 8-bit target
@@ -63,7 +63,7 @@ fn darkest_ground(ink: RgbaF32) -> Result<f32, InkBound> {
 /// as the surface itself is then the most the fallback can do. The alpha rounds up to the 8-bit
 /// grid a theme file keeps a color on, and up again where its f16 would read lower, so the
 /// composite never lands past the bound.
-pub(crate) fn fallback_alpha(ink: RgbaF32, surface: RgbaF32) -> f32 {
+pub fn fallback_alpha(ink: RgbaF32, surface: RgbaF32) -> f32 {
     let surface_luminance = surface.luminance();
     let alpha = if ink.luminance() > surface_luminance {
         match brightest_ground(ink) {
@@ -95,33 +95,6 @@ pub(super) fn grid_alpha_at_or_above(alpha: f32) -> f32 {
         step += 1.0;
     }
     step / 255.0
-}
-
-/// Why a luminance bound cannot hold an ink at 4.5:1 over any backdrop.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum InkBound {
-    /// The fill is opaque or not a fraction: nothing shows through it to bound.
-    FillNotTranslucent { alpha: f32 },
-    /// The ground the ink needs lies where a colored pixel can store brighter than a neutral one.
-    InkTooDark { ground: f32 },
-    /// The ink misses its contrast on the fill made opaque, so no bound reaches it.
-    InkFailsOnFill,
-}
-
-impl InkBound {
-    #[track_caller]
-    pub(crate) fn refuse(self) -> ! {
-        match self {
-            Self::FillNotTranslucent { alpha } => {
-                panic!("a fill's alpha is a fraction under 1: {alpha}")
-            }
-            Self::InkTooDark { ground } => panic!(
-                "the ink is too dark for a ceiling: its ground {ground} lies where a colored pixel \
-                 can store brighter than a neutral one"
-            ),
-            Self::InkFailsOnFill => panic!("the ink holds its contrast on the opaque fill"),
-        }
-    }
 }
 
 /// Past this luminance, `decode(encode(c) + step)` equals its concave envelope over `0..=1`, so a

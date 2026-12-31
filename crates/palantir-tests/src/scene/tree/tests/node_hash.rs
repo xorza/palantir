@@ -8,7 +8,8 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{NodeId, RgbaF16};
 use palantir_core::widget::domain::EPS;
 use palantir_core::{
-    Align, Chrome, Configure, ContentHash, Layer, Layers, RgbaF32, Shape, Stroke, WidgetId,
+    Align, Chrome, ClipMode, Configure, ContentHash, Layer, Layers, RgbaF32, Shape, Stroke,
+    WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{
@@ -19,7 +20,7 @@ use palantir_widgets::{
 fn empty_tree_has_no_hashes() {
     let mut h = Harness::mono(SURFACE);
     h.frame(|_| {});
-    assert_eq!(h.ui().tree(Layer::Main).records.len(), 1);
+    assert_eq!(h.ui().tree(Layer::Main).cur.nodes.len(), 1);
     assert_eq!(h.ui().tree(Layer::Main).rollups.node.len(), 1);
     assert_eq!(h.ui().tree(Layer::Main).rollups.subtree.len(), 1);
 }
@@ -157,15 +158,22 @@ fn widget_id_only_affects_cascade_static_hash() {
 }
 
 #[test]
-fn changing_layout_property_changes_hash() {
+fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
     use palantir_core::Visibility;
     type Build = fn(&mut Ui) -> NodeId;
-    // `structural` cases change the cascade's structural tables so they reach `cascade_static`;
-    // the rest only move rects, refreshed in place.
-    let cases: &[(&str, bool, Build, Build)] = &[
+    /// Which of the two hashes past the node's own a setting moves.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Moves {
+        /// The layout half: rects alone, which the cascade refreshes in place.
+        Rects,
+        /// `cascade_static`: what the cascade's structural tables are built from.
+        Tables,
+        Both,
+    }
+    let cases: &[(&str, Moves, Build, Build)] = &[
         (
             "size",
-            false,
+            Moves::Rects,
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
@@ -185,7 +193,7 @@ fn changing_layout_property_changes_hash() {
         ),
         (
             "padding",
-            false,
+            Moves::Rects,
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
@@ -205,7 +213,7 @@ fn changing_layout_property_changes_hash() {
         ),
         (
             "visibility",
-            true,
+            Moves::Both,
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
@@ -225,7 +233,7 @@ fn changing_layout_property_changes_hash() {
         ),
         (
             "justify",
-            false,
+            Moves::Rects,
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
@@ -245,7 +253,7 @@ fn changing_layout_property_changes_hash() {
         ),
         (
             "focusable",
-            true,
+            Moves::Tables,
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
@@ -265,7 +273,7 @@ fn changing_layout_property_changes_hash() {
         ),
         (
             "disabled",
-            true,
+            Moves::Tables,
             |ui| {
                 Panel::hstack()
                     .id(WidgetId::from_hash("root"))
@@ -283,14 +291,38 @@ fn changing_layout_property_changes_hash() {
                     .node(ui)
             },
         ),
+        (
+            "clip",
+            Moves::Tables,
+            |ui| {
+                Panel::hstack()
+                    .id(WidgetId::from_hash("root"))
+                    .clip(ClipMode::None)
+                    .show(ui, |_| {})
+                    .response
+                    .node(ui)
+            },
+            |ui| {
+                Panel::hstack()
+                    .id(WidgetId::from_hash("root"))
+                    .clip(ClipMode::Rect)
+                    .show(ui, |_| {})
+                    .response
+                    .node(ui)
+            },
+        ),
     ];
-    for &(label, structural, a, b) in cases {
+    for &(label, moves, a, b) in cases {
         let (a, b) = (support::record(a), support::record(b));
         assert_ne!(a.node, b.node, "case: {label}");
-        assert_ne!(a.layout_subtree, b.layout_subtree, "case: {label}");
+        assert_eq!(
+            a.layout_subtree != b.layout_subtree,
+            moves != Moves::Tables,
+            "layout half, case: {label}"
+        );
         assert_eq!(
             a.cascade_static != b.cascade_static,
-            structural,
+            moves != Moves::Rects,
             "cascade-static hash, case: {label}"
         );
     }
@@ -383,7 +415,7 @@ fn changing_text_content_changes_hash() {
     assert_ne!(h1, h2);
 }
 
-/// `Tree.shapes.hashes` is parallel to `Tree.shapes.records` after `post_record`.
+/// `Recorded.shape_hashes` is parallel to `Tree.shapes` after `post_record`.
 #[test]
 fn shape_hashes_column_sized_to_shape_records() {
     let mut h = Harness::mono(SURFACE);
@@ -405,17 +437,17 @@ fn shape_hashes_column_sized_to_shape_records() {
     });
     let tree = h.ui().tree(Layer::Main);
     assert_eq!(
-        tree.shapes.hashes.len(),
-        tree.shapes.records.len(),
+        tree.cur.shape_hashes.len(),
+        tree.shapes.len(),
         "shape_hashes column must be parallel to records",
     );
     // Two distinct shapes give two distinct hashes.
     assert_ne!(
-        tree.shapes.hashes[0], tree.shapes.hashes[1],
+        tree.cur.shape_hashes[0], tree.cur.shape_hashes[1],
         "distinct shapes must produce distinct per-shape hashes",
     );
     // No shape hash is the zero default.
-    for (i, h) in tree.shapes.hashes.iter().enumerate() {
+    for (i, h) in tree.cur.shape_hashes.iter().enumerate() {
         assert_ne!(
             *h,
             ContentHash::default(),
@@ -442,9 +474,9 @@ fn shape_hash_stable_across_frames() {
     };
     let mut h = Harness::mono(SURFACE);
     h.frame(build);
-    let h0 = h.ui().tree(Layer::Main).shapes.hashes[0];
+    let h0 = h.ui().tree(Layer::Main).cur.shape_hashes[0];
     h.frame(build);
-    let h1 = h.ui().tree(Layer::Main).shapes.hashes[0];
+    let h1 = h.ui().tree(Layer::Main).cur.shape_hashes[0];
     assert_eq!(
         h0, h1,
         "same shape authoring must hash identically across frames",
@@ -473,11 +505,11 @@ fn one_shape_change_only_flips_its_own_hash() {
     };
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| build(Vec2::new(20.0, 20.0), ui));
-    let h0_a = h.ui().tree(Layer::Main).shapes.hashes[0];
-    let h0_b = h.ui().tree(Layer::Main).shapes.hashes[1];
+    let h0_a = h.ui().tree(Layer::Main).cur.shape_hashes[0];
+    let h0_b = h.ui().tree(Layer::Main).cur.shape_hashes[1];
     h.frame(|ui| build(Vec2::new(30.0, 30.0), ui));
-    let h1_a = h.ui().tree(Layer::Main).shapes.hashes[0];
-    let h1_b = h.ui().tree(Layer::Main).shapes.hashes[1];
+    let h1_a = h.ui().tree(Layer::Main).cur.shape_hashes[0];
+    let h1_b = h.ui().tree(Layer::Main).cur.shape_hashes[1];
     assert_eq!(h0_a, h1_a, "unchanged shape 0 must keep its hash");
     assert_ne!(h0_b, h1_b, "changed shape 1 must flip its hash");
 }

@@ -1,6 +1,8 @@
 //! Two panes divided by a draggable rule: the widget, its per-pane bodies, and what a drag and the
 //! keys of its divider make of the split's size.
 
+pub(crate) mod splitter_theme;
+
 pub(crate) mod split_half;
 pub(crate) mod split_size;
 
@@ -9,15 +11,17 @@ use crate::domain;
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::track::Track;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::edit::Edit;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
+use crate::widgets::splitter::splitter_theme::SplitterTheme;
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Leaf, On, Widget, WidgetInput};
 use palantir_core::{
     Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, KeyFilter, Layers, PointerButton,
-    Recording, Response, Sense, SizeSpec, SplitterTheme, WidgetId, Window,
+    Recording, Response, Sense, SizeSpec, WidgetId, Window,
 };
 
 /// Two panes split by a draggable divider: [`Splitter::row`] side by side,
@@ -44,7 +48,7 @@ use palantir_core::{
 /// which recenters the divider, a ratio to `0.5` and a fixed pane to half the split, are each both
 /// ([`Edit`]). The size handed over is one the panes can take: neither goes under the floors the
 /// caller sets nor under what its content, as last laid out, leaves it. Visuals come from
-/// [`palantir_core::SplitterTheme`] (slot `splitter`).
+/// [`crate::SplitterTheme`] (slot `splitter`).
 ///
 /// One Grid owns the pane tracks and the visible `rule_thickness` seam; the wide grab target is a
 /// late-recorded overlay in the rule's cell, so layout places it at the content-constrained
@@ -141,7 +145,7 @@ impl<'a> Splitter<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::splitter`](palantir_core::Theme::splitter).
+    /// Per-instance override of [`WidgetsTheme::splitter`].
     pub fn style(mut self, s: impl Into<Option<&'a SplitterTheme>>) -> Self {
         self.style = s.into();
         self
@@ -160,9 +164,8 @@ impl<'a> Splitter<'a> {
         let response = self.widget.response(ui.recorder());
         let id = response.id;
 
-        let theme = self
-            .style
-            .unwrap_or_else(|| &ui.recorder().theme().splitter);
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
+        let theme = self.style.unwrap_or(&theme.splitter);
         let grab_thickness = domain::length_at_least(theme.grab_thickness, 1.0);
         let rule_thickness = domain::length_at_least(theme.rule_thickness, 0.0);
         let rule_color = theme.rule;

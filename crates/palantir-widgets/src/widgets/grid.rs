@@ -3,8 +3,8 @@
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::track::Track;
-use std::rc::Rc;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{Align, Chrome, Configure, InnerResponse, Recording};
@@ -152,7 +152,7 @@ impl<'a> Grid<'a> {
         body: impl FnOnce(&mut GridScope<'_, U>) -> R,
     ) -> InnerResponse<R> {
         // A handle, not a borrow: the record reborrows `ui` mutably.
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         let layout = self.layout.tracks(self.rows, self.cols);

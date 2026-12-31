@@ -21,7 +21,7 @@ fn menu_row<A: 'static>(h: &Harness<A>, id: WidgetId, row_idx: usize) -> WidgetI
         .children(menu.node)
         .nth(row_idx)
         .unwrap_or_else(|| panic!("menu has no row {row_idx}"));
-    tree.records.widget_id()[row.id.idx()]
+    tree.cur.nodes.widget_id()[row.id.idx()]
 }
 
 const CUT: usize = 0;

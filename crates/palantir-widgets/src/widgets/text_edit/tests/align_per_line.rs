@@ -146,12 +146,10 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
     };
     h.frame_value(&mut record);
     let node = h.frame_value(&mut record);
-    // One `text_spans` entry per `ShapeRecord::Text`: a single shape, on the block child.
     let node = block_of(h.ui(), node);
-    let main = h.ui().plane_layout(Layer::Main);
-    let span = main.text_spans[node.idx()];
-    assert_eq!(span.len, 1, "one TextShape expected on the block");
-    let key = main.text_shapes[span.start as usize].buffer_key();
+    let texts = h.ui().node_texts(Layer::Main, node);
+    assert_eq!(texts.len(), 1, "one text on the block");
+    let key = texts[0].buffer_key();
     assert_eq!(
         key.line_align(),
         LineAlign::Right,
@@ -240,10 +238,9 @@ fn placeholder_per_line_aligns_under_wrap() {
         shape_text.contains("type a paragraph"),
         "rendered text must be the placeholder, got {shape_text:?}",
     );
-    let main = h.ui().plane_layout(Layer::Main);
-    let span = main.text_spans[node.idx()];
-    assert_eq!(span.len, 1, "one TextShape expected on the block");
-    let key = main.text_shapes[span.start as usize].buffer_key();
+    let texts = h.ui().node_texts(Layer::Main, node);
+    assert_eq!(texts.len(), 1, "one text on the block");
+    let key = texts[0].buffer_key();
     assert_eq!(
         key.line_align(),
         LineAlign::Right,

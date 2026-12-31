@@ -2,14 +2,16 @@
 
 use glam::UVec2;
 
+use crate::theme::Theme;
 use crate::widgets::button::Button;
+use crate::widgets::button::button_theme::ButtonTheme;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use palantir_core::internals::ShapingFont;
 use palantir_core::parts::{RgbaF16, ShapeRecord};
 use palantir_core::{
-    ButtonTheme, ColorScheme, Configure, FontSlant, FontWeight, Layer, RgbaF32, SlotDefaults,
-    Spacing, TextStyle, Theme, WidgetId,
+    ColorScheme, Configure, FontSlant, FontWeight, Layer, RgbaF32, SlotDefaults, Spacing,
+    TextStyle, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -20,22 +22,14 @@ const SURFACE: UVec2 = UVec2::new(400, 200);
 /// padding, which lands in layout and reads back off the rect.
 #[test]
 fn style_takes_an_option_and_none_falls_back_to_the_slot() {
-    let theme = Theme {
-        button: ButtonTheme {
-            defaults: SlotDefaults {
-                padding: Spacing::all(4.0),
-                ..Theme::stock(ColorScheme::Dark).button.defaults
-            },
-            ..Theme::stock(ColorScheme::Dark).button
-        },
-        ..Theme::stock(ColorScheme::Dark)
-    };
+    let mut theme = Theme::stock(ColorScheme::Dark);
+    theme.widgets.button.defaults.padding = Spacing::all(4.0);
     let wide = ButtonTheme {
         defaults: SlotDefaults {
             padding: Spacing::all(20.0),
-            ..Theme::stock(ColorScheme::Dark).button.defaults
+            ..Theme::stock(ColorScheme::Dark).widgets.button.defaults
         },
-        ..Theme::stock(ColorScheme::Dark).button
+        ..Theme::stock(ColorScheme::Dark).widgets.button
     };
 
     let styled_id = WidgetId::from_hash("style-override-styled");
@@ -57,19 +51,17 @@ fn style_takes_an_option_and_none_falls_back_to_the_slot() {
     assert_eq!(
         widths(styled_id) - widths(plain_id),
         32.0,
-        "`Some(&theme)` overrides padding, `None` inherits `Theme::button`",
+        "`Some(&theme)` overrides padding, `None` inherits `WidgetsTheme::button`",
     );
 }
 
-/// `Text`'s slot is `Theme::text`, not a per-widget bundle.
+/// `Text`'s slot is `BaseTheme::text`, not a per-widget bundle.
 #[test]
 fn text_style_none_inherits_the_ambient_text_style() {
-    let theme = Theme {
-        text: TextStyle::stock(ColorScheme::Dark)
-            .with_font_size(31.0)
-            .with_color(RgbaF32::srgb(1.0, 0.0, 0.0)),
-        ..Theme::stock(ColorScheme::Dark)
-    };
+    let mut theme = Theme::stock(ColorScheme::Dark);
+    theme.base.text = TextStyle::stock(ColorScheme::Dark)
+        .with_font_size(31.0)
+        .with_color(RgbaF32::srgb(1.0, 0.0, 0.0));
     let big = TextStyle::stock(ColorScheme::Dark).with_font_size(62.0);
 
     let plain_id = WidgetId::from_hash("style-text-plain");
@@ -138,12 +130,10 @@ fn per_axis_setters_outrank_the_style_bundle() {
     const PER_AXIS: f32 = 32.0;
     let ambient_color = RgbaF32::srgb(1.0, 0.0, 0.0);
     let axis_color = RgbaF32::srgb(0.0, 1.0, 0.0);
-    let theme = Theme {
-        text: TextStyle::stock(ColorScheme::Dark)
-            .with_font_size(AMBIENT)
-            .with_color(ambient_color),
-        ..Theme::stock(ColorScheme::Dark)
-    };
+    let mut theme = Theme::stock(ColorScheme::Dark);
+    theme.base.text = TextStyle::stock(ColorScheme::Dark)
+        .with_font_size(AMBIENT)
+        .with_color(ambient_color);
     let bundle = TextStyle::stock(ColorScheme::Dark).with_font_size(BUNDLE);
 
     let plain = WidgetId::from_hash("axis-plain");

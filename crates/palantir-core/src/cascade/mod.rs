@@ -27,12 +27,12 @@ use crate::cascade::rows::scope_row::ScopeRow;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::backdrop_keys::BackdropKeys;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
+use crate::primitives::input::claim::Claim;
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::{self, Sense};
 use crate::primitives::input::tab_end::TabEnd;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::forest::Forest;
-use crate::scene::layer::Layer;
 use crate::scene::per_plane::PerPlane;
 use crate::scene::plane::Plane;
 use crate::scene::seen_ids::ResolvedRow;
@@ -373,15 +373,17 @@ impl Cascade {
     /// The overlay `id` sits in: its plane root, unless that root is ordinary content.
     pub(crate) fn overlay_root_of(&self, id: WidgetId) -> Option<WidgetId> {
         self.root_of(id)
-            .filter(|row| row.layer != Layer::Main)
+            .filter(|row| row.plane != Plane::MAIN)
             .map(|row| row.id)
     }
 
-    pub fn modal_root(&self) -> Option<&RootRow> {
-        self.roots
+    /// The root of the topmost overlay that takes the focus (`Claim::KeysAndFocus`).
+    pub fn focus_root(&self) -> Option<WidgetId> {
+        let claim = self
+            .scopes
             .iter()
-            .rev()
-            .find(|row| row.layer == Layer::Modal)
+            .rfind(|row| row.claim == Claim::KeysAndFocus)?;
+        self.root_of(claim.id).map(|root| root.id)
     }
 
     /// Whether `id` can hold focus: recorded in the latest run, focusable, and neither disabled
@@ -399,48 +401,6 @@ impl Cascade {
             .rev()
             .find(|row| self.is_within(focused, row.id))
             .copied()
-    }
-
-    /// The stops a Tab press from `focused` may reach, where `blocking` is the root of the overlay
-    /// whose claim cuts the planes below it off the keyboard, by priority:
-    ///
-    /// - The overlay that blocks, where focus sits below it or nowhere: Tab enters what holds the
-    ///   keys, though a press opened it.
-    /// - A `Menu` root holding the focus traps it.
-    /// - Otherwise the topmost open `Modal` traps it, pulling focus in.
-    /// - Otherwise a `Popup` root holding the focus traps it, unless a dialog sits above it; one that claims nothing and does not hold focus (an autocomplete list) takes nothing.
-    /// - Otherwise every stop in `Main`.
-    ///
-    /// Each root is read by the layer it asked for, not its plane's: a dropdown nested in a dialog records on a `Modal` plane and still traps as a popup.
-    pub(crate) fn tab_domain(
-        &self,
-        focused: Option<WidgetId>,
-        blocking: Option<WidgetId>,
-    ) -> TabDomain {
-        if let Some(root) = blocking
-            && let Some(blocks) = self.endpoint(root)
-            && focused
-                .and_then(|id| self.endpoint(id))
-                .is_none_or(|at| at.plane < blocks.plane)
-        {
-            return TabDomain::Root(root);
-        }
-        let modal = self.modal_root();
-        if let Some(root) = focused.and_then(|id| self.root_of(id)) {
-            let traps = match root.layer {
-                Layer::Menu => true,
-                Layer::Modal => modal == Some(root),
-                Layer::Popup => modal.is_none_or(|modal| modal.plane < root.plane),
-                Layer::Main | Layer::Tooltip | Layer::Debug | Layer::Pointer => false,
-            };
-            if traps {
-                return TabDomain::Root(root.id);
-            }
-        }
-        match modal {
-            Some(root) => TabDomain::Root(root.id),
-            None => TabDomain::Main,
-        }
     }
 }
 
@@ -529,7 +489,7 @@ pub(crate) mod internals {
                     warm.backdrops, full.backdrops,
                     "{label}: {plane:?} backdrops"
                 );
-                for (node, id) in tree.records.widget_id().iter().enumerate() {
+                for (node, id) in tree.cur.nodes.widget_id().iter().enumerate() {
                     let at = || format!("{plane:?} node {node} ({id:?})");
                     assert_eq!(
                         warm.cascade_inputs[node],
@@ -538,9 +498,9 @@ pub(crate) mod internals {
                         at(),
                     );
                     assert_eq!(
-                        warm.offer_classes[node],
-                        full.offer_classes[node],
-                        "{label}: offer class of {}",
+                        warm.inside[node],
+                        full.inside[node],
+                        "{label}: inside stamp of {}",
                         at(),
                     );
                     assert_eq!(

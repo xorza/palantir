@@ -2,8 +2,7 @@
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::axis::Axis;
-use crate::primitives::layout::bounds_extras::BoundsExtras;
-use crate::primitives::layout::layout_core::LayoutCore;
+use crate::primitives::layout::node_settings::NodeSettings;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 
 /// What the widget a [`Layout`](crate::widget::Layout) lays out was set to be, where how it uses
@@ -13,21 +12,19 @@ use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 /// On an axis the widget [pans](crate::Configure::pans) this is the size of what it scrolls over,
 /// which hugs with no maximum, whatever the widget shows of it.
 #[derive(Clone, Copy, Debug)]
-pub struct OwnSize<'a> {
-    pub(crate) core: &'a LayoutCore,
-    pub(crate) bounds: &'a BoundsExtras,
-}
+pub struct OwnSize<'a>(pub(crate) NodeSettings<'a>);
 
 impl OwnSize<'_> {
     /// How the widget is sized on each axis.
     #[inline]
     pub fn size(self) -> SizeSpec {
-        let pans = self.core.meta.pans();
+        let NodeSettings { core, .. } = self.0;
+        let pans = core.meta.pans();
         let along = |axis: Axis| {
             if pans.pans(axis) {
                 Sizing::HUG
             } else {
-                axis.main_sizing(self.core.size)
+                axis.main_sizing(core.size)
             }
         };
         SizeSpec::new(along(Axis::X), along(Axis::Y))
@@ -37,12 +34,13 @@ impl OwnSize<'_> {
     /// [`max_size`](crate::Configure::max_size) was set, and under zero where they take more.
     #[inline]
     pub fn max(self) -> Size {
-        let pans = self.core.meta.pans();
+        let NodeSettings { core, bounds } = self.0;
+        let pans = core.meta.pans();
         let within = |axis: Axis| {
             if pans.pans(axis) {
                 f32::INFINITY
             } else {
-                axis.main(self.bounds.max_size) - axis.spacing(self.core.padding)
+                axis.main(bounds.max_size) - axis.spacing(core.padding)
             }
         };
         Size::new(within(Axis::X), within(Axis::Y))

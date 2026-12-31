@@ -1,15 +1,20 @@
 //! The drop-down selector: a trigger that opens a popup list, and the
 //! open/closed flag one trigger site keeps between frames.
 
+pub(crate) mod combo_box_theme;
+
 use crate::layouts::justify::Justify;
 use crate::layouts::stack::Stack;
 use std::convert::Infallible;
-use std::rc::Rc;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::arrow;
+use crate::widgets::button::button_theme::ButtonTheme;
+use crate::widgets::combo_box::combo_box_theme::ComboBoxTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
 use crate::widgets::scroll::Scroll;
@@ -19,9 +24,8 @@ use palantir_core::widget::{
     Activation, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
 use palantir_core::{
-    ButtonTheme, ComboBoxTheme, Configure, Key, KeyFilter, LineCap, LineJoin, MenuTheme,
-    PointerButton, Response, Sense, Shape, Shortcut, ShortcutMods, Sizing, Stroke, TextInput,
-    UiCommands, VAlign, WidgetId, Window,
+    Configure, Key, KeyFilter, LineCap, LineJoin, PointerButton, Response, Sense, Shape, Shortcut,
+    ShortcutMods, Sizing, Stroke, TextInput, UiCommands, VAlign, WidgetId, Window,
 };
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
@@ -48,8 +52,8 @@ use palantir_core::{
 ///
 /// A `selected` no option equals shows its own label and marks no row.
 ///
-/// The trigger reuses [`palantir_core::Theme::button`]; the list is a [`Menu`] of [`MenuItem`] rows
-/// ([`palantir_core::Theme::menu`]).
+/// The trigger reuses [`crate::WidgetsTheme::button`]; the list is a [`Menu`] of
+/// [`MenuItem`] rows ([`crate::WidgetsTheme::menu`]).
 ///
 /// `options` is any collection that yields the values again when cloned: an array of `Copy`
 /// values, `slice.iter().copied()`, a range. A closed combo walks it once to
@@ -93,7 +97,7 @@ where
         }
     }
 
-    /// Per-instance override of [`Theme::combo_box`](palantir_core::Theme::combo_box), the widget's
+    /// Per-instance override of [`WidgetsTheme::combo_box`], the widget's
     /// own geometry. [`Self::button_style`] restyles the trigger chrome, [`Self::menu_style`] the
     /// list.
     pub fn style(mut self, s: impl Into<Option<&'a ComboBoxTheme>>) -> Self {
@@ -101,14 +105,14 @@ where
         self
     }
 
-    /// Per-instance override of [`Theme::button`](palantir_core::Theme::button), which the trigger
+    /// Per-instance override of [`WidgetsTheme::button`], which the trigger
     /// paints as.
     pub fn button_style(mut self, s: impl Into<Option<&'a ButtonTheme>>) -> Self {
         self.button_style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu), which the list is a
+    /// Per-instance override of [`WidgetsTheme::menu`], which the list is a
     /// menu in.
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.menu_style = s.into();
@@ -138,9 +142,9 @@ where
         response.handle(ui, On::Input(id), id, open_by_key);
 
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.button_style.unwrap_or(&theme.button);
-        let plan = slot.plan(&response, Selection::Unselected, theme.text);
+        let plan = slot.plan(&response, Selection::Unselected, ui.theme().text);
         let look = self.widget.wear(ui, plan);
 
         let geometry = self.style.unwrap_or(&theme.combo_box);

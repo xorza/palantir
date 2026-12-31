@@ -88,8 +88,9 @@ pub use crate::shape::sealed::DrawWith;
 pub use crate::text::family_keys::{FamilyKey, FamilyKeys};
 pub use crate::text::internals::SHAPED_BUFFER_RING_FRAMES;
 pub use crate::text::key::{LineAlign, WrapBound};
+pub use crate::text::recorded_run::{RecordedRun, TextRunSlot};
 pub use crate::text::shaping_font::ShapingFont;
-pub use crate::text::system::{RunBinding, TextRunSlot, TextSystem};
+pub use crate::text::system::TextSystem;
 pub use crate::text::wrap::{LineFit, WrapFloor};
 pub use crate::text::{PROBATION_KEEP_FRAMES, RASTER_SLACK_PX};
 pub use crate::theme::text_style::LINE_HEIGHT_FACTOR;
@@ -107,7 +108,8 @@ pub mod contract {
 
 pub mod domain {
     pub use crate::primitives::math::domain::{
-        ANGLE_RULE, EXTENT_RULE, LANE_RULE, LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE, is_approx_zero,
+        ANGLE_RULE, EXTENT_RULE, FILE_LENGTH_RULE, FONT_LENGTH_RULE, FRACTION_RULE, LANE_RULE,
+        LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE, is_approx_zero,
     };
 }
 

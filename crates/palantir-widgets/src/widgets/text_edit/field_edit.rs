@@ -15,7 +15,7 @@ use crate::widgets::text_edit::text_layout::{LayoutInput, TextLayout};
 use palantir_core::widget::domain::is_font_length;
 use palantir_core::widget::{HandlerCtx, WidgetInput};
 use palantir_core::{
-    Align, Caret, Click, EditEnd, GlyphFont, Key, KeyClass, KeyFilter, KeyPress, Modifiers,
+    Align, Caret, Click, EditEnd, GlyphFont, Key, KeyClass, KeyPress, KeyScope, Modifiers,
     PointerButton, PointerEvent, Size, Spacing, TextPos, TextProbe, WidgetId, Window,
 };
 
@@ -27,8 +27,8 @@ pub(super) struct FieldEdit {
     pub(super) face: Option<Face>,
     pub(super) rules: EditRules,
     pub(super) select_all_on_focus: bool,
-    /// The key classes this field takes: the value its scope declares, so the two cannot drift.
-    pub(super) filter: KeyFilter,
+    /// The keys this field takes: the value its scope declares, so the two cannot drift.
+    pub(super) keys: KeyScope,
     pub(super) presence: Presence,
 }
 
@@ -328,7 +328,7 @@ impl FieldEdit {
                     self.drag_to(face, state, local, ctx);
                 }
             }
-            WidgetInput::Key(&press) if self.filter.takes(press.class()) => {
+            WidgetInput::Key(&press) if self.keys.takes(press) => {
                 self.key(face, press, state, ctx);
             }
             WidgetInput::Typed(text) => {

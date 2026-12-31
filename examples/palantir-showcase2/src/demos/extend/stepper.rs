@@ -5,7 +5,8 @@ use palantir::glam::Vec2;
 use palantir::widget::{Leaf, On, Recorder, Widget, WidgetInput};
 use palantir::{
     Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin,
-    PointerButton, Response, RgbaF32, Sense, Shape, Stack, Stroke, Text, VAlign, WidgetId, fmt,
+    PointerButton, Response, RgbaF32, Sense, Shape, Stack, Stroke, Text, VAlign, WidgetId,
+    WidgetsTheme, fmt,
 };
 
 use crate::look::tokens::M;
@@ -176,11 +177,8 @@ impl StepButton {
         let response = ui.response_for(id);
         // The theme's button looks, so the stepper follows a scheme switch as palantir's own
         // widgets do; only the corners are the stepper's.
-        let look = ui
-            .theme()
-            .button
-            .unselected
-            .pick(&response, Engagement::Pressed);
+        let theme = ui.theme_part::<WidgetsTheme>();
+        let look = theme.button.unselected.pick(&response, Engagement::Pressed);
         let chrome = Chrome {
             corners: Corners::all(M.radius.card),
             ..look.chrome.clone()

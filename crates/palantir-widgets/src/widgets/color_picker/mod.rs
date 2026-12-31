@@ -1,14 +1,17 @@
 //! The assembled color picker: the panel and its rows of controls.
 
+pub(crate) mod color_picker_theme;
+
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
 use std::iter;
 use std::num::NonZeroU16;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::color_field::ColorField;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::color_picker::picker_state::{Channel, Hand, PickerInput, PickerState, Shade};
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_strip::ColorStrip;
@@ -24,8 +27,8 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Axis, ColorModel, ColorPickerTheme, Configure, PointerButton, Recording, Response, RgbaF32,
-    Sense, SizeSpec, Sizing, WidgetId, Window,
+    Axis, ColorModel, Configure, PointerButton, Recording, Response, RgbaF32, Sense, SizeSpec,
+    Sizing, WidgetId, Window,
 };
 
 mod history;
@@ -124,7 +127,7 @@ impl<'a> ColorPicker<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::color_picker`](palantir_core::Theme::color_picker).
+    /// Per-instance override of [`WidgetsTheme::color_picker`].
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
         self.style = s.into();
         self
@@ -138,7 +141,7 @@ impl<'a> ColorPicker<'a> {
     /// Record the panel.
     pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>> {
         // An `Rc` bump so rows can borrow styles across the `&mut Recorder` record.
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.color_picker);
         let gap = domain::length_at_least(slot.gap, 0.0);
 

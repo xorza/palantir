@@ -21,7 +21,7 @@ use crate::theme::palette::Palette;
     serde::Serialize,
     serde::Deserialize,
     palantir_derive::Lerp,
-    palantir_derive::ThemeWalk,
+    palantir_derive::ThemeSlots,
 )]
 #[serde(deny_unknown_fields)]
 pub struct FocusRingTheme {

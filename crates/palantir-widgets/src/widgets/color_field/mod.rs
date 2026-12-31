@@ -4,14 +4,14 @@ use glam::Vec2;
 
 use crate::domain;
 use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::texel_grid;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{
-    ColorCoords, ColorModel, ColorPickerTheme, Configure, Image, Key, KeyPress, Rect, Response,
-    Shape, Size, Stroke,
+    ColorCoords, ColorModel, Configure, Image, Key, KeyPress, Rect, Response, Shape, Size, Stroke,
 };
 
 /// The two-axis area of a color picker: saturation left to right, value bottom to top, at the hue
@@ -82,7 +82,8 @@ impl<'a> ColorField<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::color_picker`](palantir_core::Theme::color_picker).
+    /// Per-instance override of
+    /// [`WidgetsTheme::color_picker`](crate::WidgetsTheme::color_picker).
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
         self.area.style = s.into();
         self

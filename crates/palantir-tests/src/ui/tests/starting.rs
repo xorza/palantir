@@ -36,7 +36,7 @@ fn empty_ui_drives_a_frame_safely() {
     assert!(buffer.texts.is_empty());
     assert!(buffer.runs.is_empty());
 
-    assert_eq!(h.ui().forest().trees[Plane::MAIN].records.len(), 1);
+    assert_eq!(h.ui().forest().trees[Plane::MAIN].cur.nodes.len(), 1);
     assert!(h.frames().damage().prev().is_empty());
     assert!(h.frames().damage().counters().dirty().is_empty());
     assert!(h.damage_region().is_empty());
@@ -50,7 +50,7 @@ fn empty_then_populated_frame() {
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |_| {});
     });
-    assert_eq!(h.ui().forest().trees[Plane::MAIN].records.len(), 2);
+    assert_eq!(h.ui().forest().trees[Plane::MAIN].cur.nodes.len(), 2);
     // The rowless user Panel gets no prev entry; the viewport root tracks it as a child marker.
     assert_eq!(h.frames().damage().prev().len(), 1);
 }

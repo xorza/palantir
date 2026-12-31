@@ -6,7 +6,7 @@ use palantir::glam::Vec2;
 use palantir::{
     Align, Border, Button, Canvas, Chrome, Configure, Lens, Material, MaterialPaint, MotionRole,
     Paint, PaintAnimation, Panel, PopupTheme, PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Sizing,
-    Text, WidgetId,
+    Text, WidgetId, WidgetsTheme,
 };
 
 use crate::action::Ui;
@@ -251,7 +251,7 @@ fn popup(ui: &mut Ui, radius: f32, card: MaterialPaint) {
     let theme = PopupTheme {
         panel: Chrome::rounded(card.paint, radius.min(24.0)),
         material: Some(card.material),
-        ..ui.theme().popup.clone()
+        ..ui.theme_part::<WidgetsTheme>().popup.clone()
     };
     PopupTrigger::on(&trigger)
         .style(Some(&theme))

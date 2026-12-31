@@ -2,15 +2,14 @@ use std::time;
 
 use glam::UVec2;
 
+use crate::theme::Theme;
 use crate::widgets::edit::Edit;
 use crate::widgets::switch::{Switch, SwitchTrack};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::Lerp;
-use palantir_core::{
-    AnimationSpec, ColorScheme, Configure, Easing, Layer, Palette, Theme, WidgetId,
-};
+use palantir_core::{AnimationSpec, ColorScheme, Configure, Easing, Layer, Palette, WidgetId};
 use palantir_host::Harness;
 
 /// The aspect the stock switch ships; expected numbers derive from it.
@@ -172,7 +171,7 @@ fn the_knob_wears_the_ink_of_its_state() {
 /// into its 15 px travel, and its fill is the off ink 16 % of the way to the on ink.
 #[test]
 fn one_share_places_the_knob_and_blends_its_ink() {
-    let mut style = Theme::stock(ColorScheme::Dark).switch;
+    let mut style = Theme::stock(ColorScheme::Dark).widgets.switch;
     style.toggle.defaults.transition =
         AnimationSpec::duration(time::Duration::from_millis(100), Easing::Linear);
     let mut h = Harness::acting(UVec2::new(400, 400));

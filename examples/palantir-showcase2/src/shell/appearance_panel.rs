@@ -5,8 +5,8 @@ use palantir::{
     Align, Assets, Axis, Block, Border, Button, ButtonTheme, Checkbox, Chrome, ColorScheme,
     Configure, Edit, FontFamily, Grid, GridCell, GridScope, IconHandle, IconSet, IconTable,
     Justify, Palette, Panel, PopupTrigger, Preference, RadioGroup, RadioLook, Reduction, Response,
-    SegmentedTheme, Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Theme, Tooltip,
-    Track, UiPreferences, UserScale, VAlign, Vsync, WidgetId, WindowSettings, fmt,
+    SegmentedTheme, Sense, Separator, Shortcut, SizeSpec, Sizing, Spacing, Text, Tooltip, Track,
+    UiPreferences, UserScale, VAlign, Vsync, WidgetId, WidgetsTheme, WindowSettings, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -131,7 +131,7 @@ pub(super) fn accent_id(idx: usize) -> WidgetId {
 /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
 /// re-lay-out under the pointer mid-drag.
 fn ui_scale_row(ui: &mut Ui, k: Kit, scale: UserScale) {
-    let title = &ui.theme().menu_bar.title;
+    let title = &ui.theme_part::<WidgetsTheme>().menu_bar.title;
     let step = ButtonTheme {
         selected: title.unselected.clone(),
         ..title.clone()
@@ -215,7 +215,7 @@ fn preferences(ui: &mut Ui, t: Tokens, held: UiPreferences, icons: &SchemeIcons)
         .line_gap(M.space.sm)
         .size(SizeSpec::FILL_W)
         .show(ui, |grid| {
-            let track = Segmented::new(grid.ui().theme(), t);
+            let track = Segmented::new(&grid.ui().theme_part(), t);
             preference_rows(grid, &track, held, icons);
         });
 }
@@ -363,7 +363,7 @@ struct Segmented {
 }
 
 impl Segmented {
-    fn new(theme: &Theme, t: Tokens) -> Self {
+    fn new(theme: &WidgetsTheme, t: Tokens) -> Self {
         let mut style = theme.segmented.clone();
         let segment = &mut style.segment;
         for pack in [&mut segment.selected, &mut segment.unselected] {

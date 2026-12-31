@@ -2,9 +2,9 @@
 //! gesture.
 
 use std::convert::Infallible;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
 use crate::widgets::dock::dock_focus::{self, DockFocus};
 use crate::widgets::dock::dock_node::{DockNode, NodeIdx};
@@ -13,6 +13,7 @@ use crate::widgets::dock::dock_path::DockPath;
 use crate::widgets::dock::dock_state::{DockState, RATIO_MIN};
 use crate::widgets::dock::dock_tab::{self, DockTab};
 use crate::widgets::dock::dock_tabs::{DockTabMenu, DockTabs};
+use crate::widgets::dock::dock_theme::DockTheme;
 use crate::widgets::dock::pane_geometry::DropTarget;
 use crate::widgets::dock::pane_geometry::PaneGeometry;
 use crate::widgets::dock::tab_drag::{DragChip, TabDrag};
@@ -20,6 +21,7 @@ use crate::widgets::dock::tab_group::TabGroup;
 use crate::widgets::dock::tab_group::TabGroupId;
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
+use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::panel::Panel;
 use crate::widgets::splitter::Splitter;
 use crate::widgets::splitter::split_half::SplitHalf;
@@ -29,11 +31,12 @@ use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
+use crate::widgets::tabs::tabs_theme::TabsTheme;
 use crate::widgets::text::Text;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Configure, CursorIcon, DockTheme, Layer, Layers, MenuTheme, PointerButton, Recording, Response,
-    Size, SizeSpec, TabsTheme, Ui, WidgetId,
+    Configure, CursorIcon, Layer, Layers, PointerButton, Recording, Response, Size, SizeSpec, Ui,
+    WidgetId,
 };
 
 /// The docked pane tree: splits onto [`Splitter`]s, leaves as a [`TabStrip`] over a group-keyed
@@ -111,7 +114,7 @@ impl<'a, T: DockTab> DockView<'a, T> {
         ui: &mut Ui<D::Action>,
         tabs: &mut D,
     ) -> Response<DockOperation<T>> {
-        let app_theme = Rc::clone(ui.theme());
+        let app_theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&app_theme.dock);
         let Self {
             mut widget,
@@ -227,20 +230,20 @@ impl<'a, T: DockTab> DockView<'a, T> {
         self
     }
 
-    /// Per-instance override of [`Theme::dock`](palantir_core::Theme::dock): the drop wash and the
+    /// Per-instance override of [`WidgetsTheme::dock`]: the drop wash and the
     /// carried chip.
     pub fn style(mut self, s: impl Into<Option<&'a DockTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::tabs`](palantir_core::Theme::tabs) for every pane's strip.
+    /// Per-instance override of [`WidgetsTheme::tabs`] for every pane's strip.
     pub fn tabs_style(mut self, s: impl Into<Option<&'a TabsTheme>>) -> Self {
         self.tabs_style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu) for the tab menus and
+    /// Per-instance override of [`WidgetsTheme::menu`] for the tab menus and
     /// the strips' overflow menus.
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.menu_style = s.into();
@@ -381,7 +384,7 @@ struct DockCtx<'c, T, D> {
     tabs: &'c mut D,
     min_pane: f32,
     overflow: TabOverflow,
-    /// Borrowed from the `Rc<Theme>` clone `show` holds, so the theme outlives every `Ui` reborrow.
+    /// Borrowed from the part `show` holds, so the theme outlives every `Ui` reborrow.
     theme: &'c DockTheme,
     tabs_style: Option<&'c TabsTheme>,
     menu_style: Option<&'c MenuTheme>,

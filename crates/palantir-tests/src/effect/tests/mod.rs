@@ -3,7 +3,6 @@
 
 use std::error;
 use std::ptr;
-use std::rc::Rc;
 use std::time::Duration;
 
 use glam::UVec2;
@@ -21,15 +20,15 @@ use palantir_core::{
     EffectPaint, EffectParam, EffectParams, EffectSource, EntryMismatch, FramePaint, FrostedParams,
     GlassParams, Image, ImageHandle, Lens, Material, MaterialEffect, MotionRole, Paint,
     PaintAnimation, PaintRepeat, ParamMismatch, ParamType, Preference, PressEffect, PressParams,
-    Rect, ReducedEffect, Reduction, Reductions, RgbaF32, Shape, SizeSpec, SrgbaU8, Theme,
-    ThemeEffectError, UiPreferences,
+    Rect, ReducedEffect, Reduction, Reductions, RgbaF32, Shape, SizeSpec, SrgbaU8, ThemeError,
+    UiPreferences,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::Gpu;
 use palantir_render::internals::{
     EffectCaptureDraw, EffectRead, PaintCall, headless_test_gpu, isolated_headless_test_gpu,
 };
-use palantir_widgets::Panel;
+use palantir_widgets::{Panel, Theme};
 
 const fn spec(kind: KindId, params: ParamsLayout, image_slots: u8) -> ContractSpec {
     ContractSpec {

@@ -4,6 +4,8 @@
 //! composition ([`composition`]), placement and caret mapping ([`text_layout`], [`text_geometry`],
 //! [`paint_input`]), retained scroll ([`view_state`]), and grapheme/word walks ([`unicode`]).
 
+pub(crate) mod text_edit_theme;
+
 mod composition;
 mod edit_action;
 mod edit_menu;
@@ -23,21 +25,24 @@ mod view_state;
 use glam::{BVec2, Vec2};
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::composition::Shown;
+use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
 use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::field_edit::{Face, FieldEdit, Presence};
 use crate::widgets::text_edit::field_state::TextEditState;
 use crate::widgets::text_edit::paint_input::{CaretPaint, PaintInput};
 use crate::widgets::text_edit::panned_text::PannedText;
+use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::view_state::{SeenEdit, ViewUpdateInput};
 use palantir_core::widget::{ConfigureDefaults, On, Recorder, Widget};
 use palantir_core::{
-    Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, Layers, PointerWake,
-    Recording, Rect, Response, RgbaF32, Sense, TextEditTheme, TextInput, TextStyleOverrides,
+    Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, KeyScope, Layers,
+    PointerWake, Recording, Rect, Response, RgbaF32, Sense, TextInput, TextStyleOverrides,
     UiCommands, WidgetId, Window,
 };
 
@@ -115,7 +120,7 @@ impl<'a> TextEdit<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::text_edit`](palantir_core::Theme::text_edit);
+    /// Per-instance override of [`WidgetsTheme::text_edit`];
     /// all-or-nothing. To tweak one axis, share a bundle with `..ui.theme().text_edit.clone()`.
     /// Buffer font/leading/color live on the per-state `text` overrides
     /// ([`palantir_core::TextStyleOverrides`]).
@@ -326,7 +331,7 @@ impl TextEdit<'static> {
                 max_chars: None,
             },
             select_all_on_focus: true,
-            filter: KeyFilter::TEXT_FIELD | KeyFilter::ESCAPE,
+            keys: KeyScope::new(KeyFilter::TEXT_FIELD).chords(&EditAction::CHORDS),
             presence: Presence::WhileEditing,
         };
         editor.handle(ui, On::Input(id), edit, FieldEdit::update);
@@ -373,18 +378,18 @@ impl Field<'_> {
         }
         state.fresh = false;
         response.focused = state.held;
-        // `ACCELERATOR` stays out (see `KeyFilter::TEXT_FIELD`) so Ctrl+S still saves mid-edit.
         let mut filter = KeyFilter::TEXT_FIELD;
         filter.set(KeyFilter::ESCAPE, !self.escape_falls_through);
-        self.widget.configure().input_scope(filter);
+        let keys = KeyScope::new(filter).chords(&EditAction::CHORDS);
+        self.widget.configure().input_scope(keys);
         // `wear` substitutes theme padding/margin where unconfigured.
-        let theme = ui.theme();
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.text_edit);
         let caret_color = slot.caret;
         let caret_width = slot.caret_width;
         let selection_color = slot.selection;
         let placeholder_color = slot.placeholder;
-        let plan = slot.plan(&response, theme.text);
+        let plan = slot.plan(&response, ui.theme().text);
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);
@@ -406,7 +411,7 @@ impl Field<'_> {
             face,
             rules,
             select_all_on_focus: self.select_all_on_focus,
-            filter,
+            keys,
             presence: self.presence,
         };
         let editor = response

@@ -13,6 +13,7 @@ use glam::{UVec2, Vec2};
 use ron::ser::{self, PrettyConfig};
 
 use crate::internals::dock_fixture::DockFixture;
+use crate::theme::Theme;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::color_picker::ColorPicker;
@@ -44,7 +45,7 @@ use crate::widgets::tooltip::Tooltip;
 use palantir_core::internals::Ui;
 use palantir_core::{
     Anchor, ColorScheme, Configure, FontScope, Layer, Rect, Response, RgbaF32, Shortcut, Sizing,
-    TextShaper, Theme, WidgetId,
+    TextShaper, WidgetId,
 };
 use palantir_host::{Harness, HarnessDepth};
 
@@ -353,7 +354,7 @@ fn the_probe_draws_the_overlays() {
     );
     for layer in [Layer::Menu, Layer::Popup, Layer::Tooltip] {
         assert!(
-            !h.ui().tree(layer).shapes.records.is_empty(),
+            !h.ui().tree(layer).shapes.is_empty(),
             "{layer:?} records nothing",
         );
     }

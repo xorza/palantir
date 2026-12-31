@@ -5,12 +5,14 @@ use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
 use crate::layout::node_measure::NodeMeasure;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::offer;
+use std::iter;
+use std::ops::Range;
 
 /// The `available` of a node no measure reached this frame; no subtree is captured under it.
 pub const UNMEASURED: Size = Size::new(f32::NAN, f32::NAN);
 
 /// Whether two offers are the same one, bit for bit; `UNMEASURED` matches itself. A kept run
-/// needs the exact offer, where `MeasureCache::try_lookup` also serves any finite offer past
+/// needs the exact offer, where `CachedSubtree::measured_in` also serves any finite offer past
 /// `stable_from`.
 pub const fn same_offer(a: Size, b: Size) -> bool {
     a.w.to_bits() == b.w.to_bits() && a.h.to_bits() == b.h.to_bits()
@@ -109,6 +111,25 @@ impl MeasureCols {
         stable_from.extend_from_slice(&rows.stable_from);
         intrinsics.extend_from_slice(&rows.intrinsics);
         available.extend_from_slice(&rows.available);
+    }
+
+    /// Rows `from` of `cols` over the rows `to`. A content size asked for here already stays, as the
+    /// other end may know fewer.
+    pub(super) fn copy_rows(&mut self, to: Range<usize>, cols: &Self, from: Range<usize>) {
+        let Self {
+            desired,
+            floor,
+            stable_from,
+            intrinsics,
+            available,
+        } = self;
+        desired[to.clone()].copy_from_slice(&cols.desired[from.clone()]);
+        floor[to.clone()].copy_from_slice(&cols.floor[from.clone()]);
+        stable_from[to.clone()].copy_from_slice(&cols.stable_from[from.clone()]);
+        for (dst, src) in iter::zip(&mut intrinsics[to.clone()], &cols.intrinsics[from.clone()]) {
+            dst.fill_from(src);
+        }
+        available[to].copy_from_slice(&cols.available[from]);
     }
 
     /// The row count, which every column holds.

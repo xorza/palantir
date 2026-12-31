@@ -91,7 +91,7 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
     fn placement(ui: &Ui, id: WidgetId) -> Placement {
         let node = ui.cascade().endpoint(id).expect("drag value node").node;
         let tree = ui.tree(Layer::Main);
-        let layout = tree.records.layout()[node.idx()];
+        let layout = tree.cur.nodes.layout()[node.idx()];
         let bounds = tree.bounds(node);
         Placement {
             margin: layout.margin,

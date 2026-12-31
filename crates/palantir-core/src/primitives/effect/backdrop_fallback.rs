@@ -11,9 +11,9 @@ use crate::primitives::math::lerp::Lerp;
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum BackdropFallback {
-    /// The theme's surface, [`Theme::material_fallback`](crate::Theme::material_fallback): its
-    /// float surface, translucent at the least alpha that keeps its text readable over any page.
-    /// Resolved where the box records.
+    /// The theme's surface, [`BaseTheme::material_fallback`](crate::BaseTheme::material_fallback):
+    /// its float surface, translucent at the least alpha that keeps its text readable over any
+    /// page. Resolved where the box records.
     #[default]
     ThemeSurface,
     /// A brush of the author's: a scrim's own dim, a float's own panel, or a gradient look.

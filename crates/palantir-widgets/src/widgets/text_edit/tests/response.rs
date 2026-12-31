@@ -6,9 +6,8 @@ use crate::widgets::text_edit::suite_internals;
 use crate::widgets::text_edit::suite_internals::Typed;
 use crate::widgets::text_edit::suite_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::tests::*;
-use palantir_core::parts::shortcut;
 use palantir_core::suite_internals::Moves;
-use palantir_core::{Commands, EditEnd, KeyText, OpenEdit, Shortcut, Window};
+use palantir_core::{Commands, EditEnd, OpenEdit, Shortcut, Window};
 use palantir_host::suite_internals::Taking;
 
 const EDITOR: &str = "response-editor";
@@ -172,49 +171,10 @@ fn disabling_a_focused_editor_drops_its_session() {
     assert_eq!(text, "x");
 }
 
-/// Every chord `TextEdit` binds as an editing action must classify as [`KeyClass::Edit`], or a focused editor
-/// stops taking it and the app steals it mid-edit; pins the hand-kept `key_class::EDIT_CHORDS`.
-#[test]
-fn every_edit_action_chord_is_edit_class() {
-    use crate::widgets::text_edit::edit_action::EditAction;
-    use palantir_core::{KeyClass, KeyPress};
-
-    let actions = [
-        EditAction::Undo,
-        EditAction::Redo,
-        EditAction::SelectAll,
-        EditAction::Cut,
-        EditAction::Copy,
-        EditAction::Paste,
-        EditAction::Clear,
-    ];
-    let mut checked = 0;
-    for action in actions {
-        let Some(shortcut) = action.shortcut() else {
-            continue;
-        };
-        // `Shortcut` matches on the physical key, so classify the press as the router sees it.
-        let press = KeyPress {
-            key: shortcut.key,
-            mods: shortcut::held(shortcut.mods),
-            repeat: false,
-            physical: shortcut.key,
-            text: KeyText::EMPTY,
-            pointer: None,
-        };
-        assert_eq!(
-            press.class(),
-            KeyClass::Edit,
-            "{action:?} binds {shortcut:?}, which a focused field must take",
-        );
-        checked += 1;
-    }
-    assert_eq!(checked, 6, "six of the seven actions carry a chord");
-}
-
 /// A focused field takes only the keys it acts on: arrows and Home/End move its caret, so an app
-/// root misses them; Tab, Shift+Tab, page keys and Ctrl+Tab reach the root's own scope (which
-/// must declare one and take `FOCUS`).
+/// root misses them, and so do the chords it binds; Tab, Shift+Tab, page keys, Ctrl+Tab and any
+/// other chord, on a letter of its own too, reach the root's own scope (which must declare one and
+/// take `FOCUS`).
 #[test]
 fn a_focused_field_yields_the_keys_it_does_not_act_on() {
     use palantir_core::{KeyFilter, Shortcut, ShortcutMods};
@@ -231,6 +191,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
     };
     let shift = Modifiers::SHIFT;
     let ctrl = Modifiers::CTRL;
+    let ctrl_shift = ShortcutMods::CTRL | ShortcutMods::SHIFT;
     for (key, mods, probe_mods, reaches_root) in [
         (Key::ArrowLeft, Modifiers::NONE, ShortcutMods::NONE, false),
         (Key::End, Modifiers::NONE, ShortcutMods::NONE, false),
@@ -238,6 +199,14 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
         (Key::Tab, shift, ShortcutMods::SHIFT, true),
         (Key::PageDown, Modifiers::NONE, ShortcutMods::NONE, true),
         (Key::Tab, ctrl, ShortcutMods::CTRL, true),
+        (Key::Char('z'), ctrl, ShortcutMods::CTRL, false),
+        (Key::Char('z'), ctrl | shift, ctrl_shift, false),
+        (Key::Char('x'), ctrl, ShortcutMods::CTRL, false),
+        (Key::Char('c'), ctrl, ShortcutMods::CTRL, false),
+        (Key::Char('v'), ctrl, ShortcutMods::CTRL, false),
+        (Key::Char('a'), ctrl, ShortcutMods::CTRL, false),
+        (Key::Char('a'), ctrl | shift, ctrl_shift, true),
+        (Key::Char('s'), ctrl, ShortcutMods::CTRL, true),
     ] {
         let probe = Shortcut::new(probe_mods, key);
         let mut h = Harness::acting(SMALL);

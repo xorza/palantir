@@ -11,18 +11,18 @@ use palantir_core::widget::{Layout, Leaf, MeasureCtx, Measured, PlaceCtx, Select
 use palantir_core::{
     AnimationSpec, Border, Chrome, ColorScheme, Configure, EffectName, Layer, Layers, Material,
     PointerButton, PressEffect, Recording as _, Rect, RgbaF32, Sense, Size, SizeSpec, Sizing,
-    Theme, WidgetId,
+    WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
-use palantir_widgets::{CanvasLayout, GridCell, GridLayout, Stack, Track};
+use palantir_widgets::{Button, CanvasLayout, GridCell, GridLayout, Stack, Text, Theme, Track};
 
 /// A press draws over the panel and its material, in the widget's box; with no chrome the material
 /// shows alone, a shape of its own all the same.
 #[test]
 fn a_press_draws_over_a_material() {
     let id = WidgetId::from_hash("pane");
-    let mut slot = Theme::stock(ColorScheme::Dark).button;
+    let mut slot = Theme::stock(ColorScheme::Dark).widgets.button;
     slot.defaults.transition = AnimationSpec::SNAP;
     slot.defaults.press = Some(PressEffect {
         effect: EffectName::RIPPLE,
@@ -310,6 +310,42 @@ fn child_data_reaches_the_children_of_its_closure_alone() {
         Vec2::ZERO,
     ];
     assert_eq!(at, want);
+}
+
+/// A leaf holds shapes: a widget recorded in one is refused where it records, also in the body an app
+/// hands a button. An overlay opened there is no child of it.
+#[test]
+fn a_leaf_refuses_a_child_and_takes_an_overlay() {
+    let refused = "a widget is recorded into a `Leaf`, which holds shapes alone";
+    let leaf = WidgetId::from_hash("leaf");
+    panic_probe::assert_panics_with(refused, || {
+        Harness::mono(UVec2::splat(100)).frame(|ui: &mut Ui| {
+            Widget::new().id(leaf).record(ui, None, Leaf, |ui| {
+                Widget::new()
+                    .id_salt("child")
+                    .record(ui, None, Leaf, |_| {});
+            });
+        });
+    });
+    panic_probe::assert_panics_with(refused, || {
+        Harness::mono(UVec2::splat(100)).frame(|ui: &mut Ui| {
+            Button::new().show_with(ui, |ui, _| _ = Text::new("child").show(ui));
+        });
+    });
+    let mut h = Harness::mono(UVec2::splat(100));
+    let inside = WidgetId::from_hash("inside");
+    h.frame(|ui: &mut Ui| {
+        Widget::new().id(leaf).record(ui, None, Leaf, |ui| {
+            ui.layer(Layer::Tooltip).show(|ui| {
+                Widget::new()
+                    .id(inside)
+                    .size(30.0)
+                    .record(ui, None, Leaf, |_| {});
+            });
+        });
+    });
+    assert_eq!(h.rect(leaf).unwrap().size, Size::ZERO);
+    assert_eq!(h.rect(inside).unwrap().size, Size::new(30.0, 30.0));
 }
 
 /// A cell that changes alone lays its grid out again: columns of 10 and 20 put the child at 0,

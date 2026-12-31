@@ -73,12 +73,12 @@ pub(super) struct PlaneWalk<'a> {
 
 impl PlaneWalk<'_> {
     pub(super) fn run(&mut self) {
-        let n = self.frame.tree.records.len();
+        let n = self.frame.tree.cur.nodes.len();
         let mut i = 0;
         while i < n {
             let node = Visit {
                 i,
-                widget_id: self.frame.tree.records.widget_id()[i],
+                widget_id: self.frame.tree.cur.nodes.widget_id()[i],
                 parent_key: self.parent_key(i),
             };
             let span = self.frame.cascade.paint_arena.node_spans[i];
@@ -105,7 +105,7 @@ impl PlaneWalk<'_> {
             hash: self.frame.tree.rollups.node[i],
             subtree_hash: self.frame.tree.rollups.subtree[i],
             cascade_input: self.frame.cascade.cascade_inputs[i],
-            offer_class: self.frame.cascade.offer_classes[i],
+            inside: self.frame.cascade.inside[i],
             parent_key,
         }
     }
@@ -114,7 +114,7 @@ impl PlaneWalk<'_> {
     /// a root, so a subtree changing planes cannot read as unchanged.
     fn parent_key(&self, i: usize) -> ContentHash {
         match self.frame.tree.parent_of(i) {
-            Some(parent) => self.frame.tree.records.widget_id()[parent.idx()].as_hash(),
+            Some(parent) => self.frame.tree.cur.nodes.widget_id()[parent.idx()].as_hash(),
             None => ContentHash::of(self.frame.plane),
         }
     }
@@ -144,9 +144,9 @@ impl PlaneWalk<'_> {
         let same_parent = prev.parent_key == parent_key;
         let same_subtree = prev.subtree_hash == self.frame.tree.rollups.subtree[i];
         let same_cascade = prev.cascade_input == self.frame.cascade.cascade_inputs[i];
-        let same_offer = prev.offer_class == self.frame.cascade.offer_classes[i];
+        let same_inside = prev.inside == self.frame.cascade.inside[i];
         match () {
-            () if same_parent && same_subtree && same_cascade && same_offer => {
+            () if same_parent && same_subtree && same_cascade && same_inside => {
                 Tier::SubtreeUnchanged
             }
             () if same_parent && same_subtree => Tier::SubtreeMoved,
@@ -183,13 +183,13 @@ impl PlaneWalk<'_> {
 
     fn on_descendant_changed(&mut self, node: Visit) -> usize {
         // `classify` read this snapshot first, so the bucket exists; a miss would leave a stale
-        // subtree hash forever. The offer class reaches only what is inside the node.
+        // subtree hash forever. The stamp reaches only what is inside the node.
         let snap = self
             .prev
             .get_mut(&node.widget_id)
             .expect("DescendantChanged is classified from this node's own snapshot");
         snap.subtree_hash = self.frame.tree.rollups.subtree[node.i];
-        snap.offer_class = self.frame.cascade.offer_classes[node.i];
+        snap.inside = self.frame.cascade.inside[node.i];
         1
     }
 
@@ -272,14 +272,14 @@ impl PlaneWalk<'_> {
     /// then re-baseline every node in it.
     ///
     /// Equal `subtree_hash` pins each painting node's row count, so the in-place `copy_from_slice`
-    /// is sound and only `cascade_input` and `offer_class` refresh. A node the cascade made invisible has no rows
-    /// and is evicted here. A node with no snapshot is inserted when a move brings its rows
+    /// is sound and only `cascade_input` and `inside` refresh. A node the cascade made invisible has no
+    /// rows and is evicted here. A node with no snapshot is inserted when a move brings its rows
     /// on-surface.
     fn on_subtree_moved(&mut self, i: usize) -> usize {
         let end = self.frame.tree.subtree_end_of(i);
         let mut prev_extent = Rect::ZERO;
         for j in i..end {
-            let widget_id = self.frame.tree.records.widget_id()[j];
+            let widget_id = self.frame.tree.cur.nodes.widget_id()[j];
             let cur = self.frame.cascade.paint_arena.rows_of(j);
             if cur.is_empty() {
                 if let Some(snap) = self.prev.remove(&widget_id) {
@@ -293,7 +293,7 @@ impl PlaneWalk<'_> {
             }
             if let Some(snap) = self.prev.get_mut(&widget_id) {
                 snap.cascade_input = self.frame.cascade.cascade_inputs[j];
-                snap.offer_class = self.frame.cascade.offer_classes[j];
+                snap.inside = self.frame.cascade.inside[j];
                 let paint_span = snap.paint_span;
                 prev_extent =
                     prev_extent.union(paint::union_screens(&self.paints.slots[paint_span.range()]));

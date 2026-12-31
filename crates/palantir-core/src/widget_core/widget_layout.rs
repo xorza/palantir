@@ -2,10 +2,10 @@
 
 use crate::panels::layers::Layers;
 use crate::panels::layout::Layout;
+use crate::panels::layout_store::EntryOf;
 use crate::panels::layout_with::LayoutWith;
 use crate::primitives::layout::node_layout::NodeLayout;
 use crate::scene::forest::Forest;
-use crate::scene::tree::stored_layouts::EntryOf;
 
 /// How the inside of a widget is laid out, the argument of [`Widget::record`] that says so:
 ///
@@ -22,8 +22,9 @@ pub trait WidgetLayout: sealed::Store {}
 
 impl<L: sealed::Store> WidgetLayout for L {}
 
-/// A widget with no children, or whose children take no part in its size and get no place: it is as
-/// large as the text it draws. Any other shape takes the size the widget has.
+/// A widget with no children, as large as the text it draws. Any other shape takes the size the
+/// widget has. A widget recorded in its body panics; an overlay opened there does not, as it is no
+/// child.
 #[derive(Clone, Copy, Debug)]
 pub struct Leaf;
 

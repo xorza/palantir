@@ -2,8 +2,8 @@
 
 use crate::common::non_max::NonMaxU32;
 
-/// One node's slots in the three optional side tables; `None` keeps them sparse (a plain leaf pays
-/// twelve bytes of zeros).
+/// One node's slots in the four optional side tables; `None` keeps them sparse (a plain leaf pays
+/// sixteen bytes of zeros).
 ///
 /// # Ceiling
 ///
@@ -16,9 +16,11 @@ pub struct ExtrasIdx {
     pub bounds: Option<NonMaxU32>,
     pub(crate) transform: Option<NonMaxU32>,
     pub(crate) chrome: Option<NonMaxU32>,
+    /// What its parent recorded the node with.
+    pub(crate) child_data: Option<NonMaxU32>,
 }
 
 // SAFETY: every field is plain data with no padding, as the size assertion below holds.
 unsafe impl bytemuck::NoUninit for ExtrasIdx {}
 
-const _: () = assert!(size_of::<ExtrasIdx>() == 3 * size_of::<u32>());
+const _: () = assert!(size_of::<ExtrasIdx>() == 4 * size_of::<u32>());

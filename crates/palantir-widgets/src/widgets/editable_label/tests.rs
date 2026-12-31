@@ -3,6 +3,7 @@ use std::vec;
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::panel::Panel;
 use crate::widgets::text_edit::TextEdit;
@@ -13,7 +14,7 @@ use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::parts::UiParts;
 use palantir_core::{
     Align, App, Chrome, ColorScheme, Commands, Configure, EditEnd, Frame, HAlign, InputEvent, Key,
-    KeyText, PointerButton, Response, Sizing, SlotDefaults, Spacing, Theme, Ui, WidgetId, Window,
+    KeyText, PointerButton, Response, Sizing, SlotDefaults, Spacing, Ui, WidgetId, Window,
 };
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
@@ -80,7 +81,7 @@ fn open(h: &mut Harness<Typed>, id: WidgetId) {
 #[test]
 fn the_label_and_its_editor_take_one_rect() {
     let flat = {
-        let mut theme = Theme::stock(ColorScheme::Dark).text_edit;
+        let mut theme = Theme::stock(ColorScheme::Dark).widgets.text_edit;
         theme.defaults = SlotDefaults {
             padding: Spacing::ZERO,
             margin: Spacing::ZERO,

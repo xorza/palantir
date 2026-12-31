@@ -35,8 +35,8 @@ pub(super) struct Focus {
     /// returns to, whichever path moved it there.
     settled: Option<WidgetId>,
     returns: Vec<FocusReturn>,
-    /// The topmost dialog root the last cascade held, to notice a new dialog.
-    modal_root: Option<WidgetId>,
+    /// [`Cascade::focus_root`] of the last cascade, to notice a new one.
+    focus_root: Option<WidgetId>,
     /// The subtree whose Tab stop at one end takes focus at the next reconcile.
     entry: Option<FocusEntry>,
 }
@@ -165,18 +165,18 @@ impl Focus {
         self.return_from_closed_overlays(cascade);
         // A dialog takes focus as it becomes the topmost, like `<dialog>.showModal()`, unless focus
         // is inside it already: a dialog a nested one closed over got its focus back above.
-        let modal_root = cascade.modal_root().map(|row| row.id);
-        if let Some(root) = modal_root
-            && modal_root != self.modal_root
+        let focus_root = cascade.focus_root();
+        if let Some(root) = focus_root
+            && focus_root != self.focus_root
             && !self.focused.is_some_and(|id| cascade.is_within(id, root))
         {
-            self.entry = modal_root.map(|within| FocusEntry {
-                within,
+            self.entry = Some(FocusEntry {
+                within: root,
                 end: TabEnd::First,
                 cause: FocusCause::Program,
             });
         }
-        self.modal_root = modal_root;
+        self.focus_root = focus_root;
         if let Some(FocusEntry { within, end, cause }) = self.entry.take()
             && let Some(stop) = cascade.tab_stop_at(TabDomain::Within(within), end)
         {

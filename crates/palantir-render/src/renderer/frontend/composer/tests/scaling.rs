@@ -99,7 +99,7 @@ fn stroke_bbox_urect_applies_transform_dpi_and_style_once() {
 }
 
 /// A NaN border width normalizes away like any non-painting width, for every quad shape.
-/// `Shapes::push` catches it loudly at authoring; this pins the release-side fallback: no NaN
+/// `Tree::push_shape` catches it loudly at authoring; this pins the release-side fallback: no NaN
 /// reaches the GPU, on either geometry.
 #[test]
 fn nan_border_width_normalizes_away_on_every_quad_geometry() {

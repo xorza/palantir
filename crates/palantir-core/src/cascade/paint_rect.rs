@@ -5,7 +5,6 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::layout::plane_layout::PlaneLayout;
-use crate::layout::text::text_runs::TextRuns;
 use crate::primitives::geometry::fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -201,8 +200,8 @@ impl PaintRectCtx<'_> {
     ///
     /// An invisible node gets no row and `Rect::ZERO`, so a hidden subtree does not inflate its
     /// ancestors' `subtree_paint_rects` and defeat the cull. Damage reads the emptied span as a
-    /// rows-to-rowless transition. `Tree::container_text` uses the same reading, which [`TextRuns`]'
-    /// text-record pairing depends on.
+    /// rows-to-rowless transition. `SubtreeRollups::container_text` uses the same reading: a text
+    /// no row is made for may be one that was not shaped.
     ///
     /// # Invariant
     ///
@@ -287,10 +286,9 @@ impl PaintRectCtx<'_> {
                 bbox
             }
         };
-        let has_shapes = tree.records.shape_span()[node.idx()].len > 0;
+        let has_shapes = tree.cur.nodes.shape_span()[node.idx()].len > 0;
         if has_shapes || has_children {
-            let mut text_runs = TextRuns::new(layout.text_spans[node.idx()]);
-            let shape_hashes = tree.shapes.hashes.as_slice();
+            let shape_hashes = tree.cur.shape_hashes.as_slice();
             // A shape wider than the clip keeps its hash and clipped screen rect while its panel's
             // own transform moves it, and any shape keeps both while its panel's rounded clip cuts
             // it along another arc, so only its row's hash can tell the row diff that its pixels
@@ -299,7 +297,7 @@ impl PaintRectCtx<'_> {
                 .transform_of(node)
                 .map_or_else(ContentHash::default, TranslateScale::paint_hash)
                 .xor(own_clip);
-            let widget_ids = tree.records.widget_id();
+            let widget_ids = tree.cur.nodes.widget_id();
             for item in tree.tree_items(node) {
                 let (idx, s) = match item {
                     TreeItem::ShapeRecord(idx, s) => (idx, s),
@@ -308,9 +306,6 @@ impl PaintRectCtx<'_> {
                         continue;
                     }
                 };
-                // Every direct text shape has one layout-derived entry, handed out by the cursor
-                // the encoder walks the column with.
-                let shaped = text_runs.shaped(s, layout);
                 let mut hash = shape_hashes[idx as usize].xor(own_state);
                 // A native stroke's reach: its centerline grown by its width, cap and the AA
                 // fringe, or its cap's dot.
@@ -337,9 +332,8 @@ impl PaintRectCtx<'_> {
                         align,
                         ..
                     } => {
-                        let shaped =
-                            shaped.expect("a text record always draws its run from the cursor");
-                        let padding = tree.records.layout()[node.idx()].padding;
+                        let shaped = layout.shaped(tree, idx);
+                        let padding = tree.cur.nodes.layout()[node.idx()].padding;
                         let anchor = TextAnchor {
                             local_origin: *local_origin,
                             align: *align,
@@ -476,10 +470,6 @@ impl PaintRectCtx<'_> {
                 };
                 span.push(screen, hash);
             }
-            debug_assert!(
-                text_runs.is_drained(),
-                "cascade text count differs from the node's shaped-text span",
-            );
         }
 
         span.union

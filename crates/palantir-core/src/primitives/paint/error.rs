@@ -1,4 +1,5 @@
-//! [`PaintError`]: why a [`Chrome`](crate::Chrome) or a [`Material`](crate::Material) cannot paint.
+//! [`PaintError`]: why a [`Chrome`](crate::Chrome) or a [`Material`](crate::Material) cannot paint,
+//! and [`InkError`]: why a material cannot hold an ink.
 
 use std::error;
 use std::fmt;
@@ -102,6 +103,46 @@ impl fmt::Display for PaintError {
 }
 
 impl error::Error for PaintError {}
+
+/// Why no luminance bound of a material under a fill holds an ink at 4.5:1 over any backdrop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum InkError {
+    /// The fill is a gradient, with no one color to hold the ink over.
+    FillNotSolid,
+    /// The fill is opaque or not a fraction: nothing shows through it to bound.
+    FillNotTranslucent {
+        /// The fill's alpha.
+        alpha: f32,
+    },
+    /// The ground the ink needs lies where a colored pixel can store brighter than a neutral one.
+    InkTooDark {
+        /// The relative luminance the ink needs under it.
+        ground: f32,
+    },
+    /// The ink misses its contrast on the fill made opaque, so no bound reaches it.
+    InkFailsOnFill,
+}
+
+impl fmt::Display for InkError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FillNotSolid => f.write_str("a surface to dress must have a solid fill"),
+            Self::FillNotTranslucent { alpha } => {
+                write!(f, "a fill's alpha must be a fraction under 1, got {alpha}")
+            }
+            Self::InkTooDark { ground } => write!(
+                f,
+                "the ink is too dark for a ceiling: its ground {ground} lies where a colored \
+                 pixel can store brighter than a neutral one"
+            ),
+            Self::InkFailsOnFill => {
+                f.write_str("the ink must hold its contrast on the fill made opaque")
+            }
+        }
+    }
+}
+
+impl error::Error for InkError {}
 
 /// Panics at the caller with the rule `check` found broken.
 #[inline]

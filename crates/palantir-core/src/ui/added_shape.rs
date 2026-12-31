@@ -1,6 +1,5 @@
 //! [`AddedShape`]: a shape [`Recorder::add_shape`] just recorded, which an animation can still reach.
 
-use crate::scene::forest::AddedSlot;
 use crate::shape::paint_animation::PaintAnimation;
 use crate::ui::recorder::Recorder;
 
@@ -9,18 +8,13 @@ use crate::ui::recorder::Recorder;
 #[derive(Debug)]
 pub struct AddedShape<'u> {
     ui: &'u mut Recorder,
-    slot: AddedSlot,
     /// Whether the paint reads an animation's time, as an effect's does.
     reads_time: bool,
 }
 
 impl<'u> AddedShape<'u> {
-    pub(crate) const fn new(ui: &'u mut Recorder, slot: AddedSlot, reads_time: bool) -> Self {
-        Self {
-            ui,
-            slot,
-            reads_time,
-        }
+    pub(crate) const fn new(ui: &'u mut Recorder, reads_time: bool) -> Self {
+        Self { ui, reads_time }
     }
 
     /// Animate the shape at paint time; the recorded shape is identical every frame, so the widget
@@ -32,11 +26,7 @@ impl<'u> AddedShape<'u> {
     /// When `animation` drives no channel and the paint reads no time, so nothing would move.
     #[track_caller]
     pub fn animate(self, animation: PaintAnimation) {
-        let Self {
-            ui,
-            slot,
-            reads_time,
-        } = self;
+        let Self { ui, reads_time } = self;
         assert!(
             reads_time || animation.drives_channel(),
             "a paint animation that drives no channel moves only an effect's time, and this \
@@ -48,7 +38,7 @@ impl<'u> AddedShape<'u> {
             Some(animation)
         };
         if let Some(animation) = animation {
-            ui.parts.forest.animate(slot, animation);
+            ui.parts.forest.animate_last(animation);
         }
     }
 }

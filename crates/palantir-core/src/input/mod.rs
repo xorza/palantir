@@ -48,6 +48,7 @@ use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::key_class::KeyClass;
+use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
@@ -241,12 +242,12 @@ impl Input {
             return false;
         }
         let scope = self.scopes.reader(reader.parent, &self.arranged.cascade);
-        self.scopes.reaches(press.class(), scope)
+        self.scopes.reaches(press, scope)
     }
 
-    /// Whether a press of `class` is for the widget `owner` itself.
-    pub(crate) fn is_granted_to(&self, class: KeyClass, owner: WidgetId) -> bool {
-        self.scopes.grants(class, owner, self.focus_is_in(owner))
+    /// Whether `stroke` is for the widget `owner` itself.
+    pub(crate) fn is_granted_to(&self, stroke: Keystroke, owner: WidgetId) -> bool {
+        self.scopes.grants(stroke, owner, self.focus_is_in(owner))
     }
 
     /// The topmost overlay that takes the keys from what lies under it.
@@ -352,15 +353,14 @@ impl Input {
     fn traversal(&self, press: KeyPress) -> Option<Traversal> {
         let cascade = &self.arranged.cascade;
         match press.class() {
-            KeyClass::Focus if !self.scopes.path_takes(KeyClass::Focus) => {
+            KeyClass::Focus if !self.scopes.path_takes(press) => {
                 let dir = if press.mods.contains(Modifiers::SHIFT) {
                     TabDir::Prev
                 } else {
                     TabDir::Next
                 };
                 Some(Traversal {
-                    domain: cascade
-                        .tab_domain(self.focus.focused(), self.scopes.blocking_root(cascade)),
+                    domain: self.scopes.tab_domain(cascade),
                     to: TraversalMove::Step(dir),
                 })
             }
@@ -382,9 +382,7 @@ impl Input {
                     (_, Key::End) => TraversalMove::End(TabEnd::Last),
                     _ => return None,
                 };
-                let claimed = self
-                    .scopes
-                    .path_takes_within(KeyClass::Caret, group.id, cascade);
+                let claimed = self.scopes.path_takes_within(press, group.id, cascade);
                 (!claimed).then_some(Traversal {
                     domain: TabDomain::Within(group.id),
                     to,
@@ -972,7 +970,7 @@ impl Input {
             // names it.
             let types = || {
                 self.scopes
-                    .types(press.class())
+                    .types(press)
                     .unwrap_or_else(|| !at.listeners.names_press(press))
             };
             let role = if press.types_text() && types() {

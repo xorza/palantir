@@ -90,7 +90,7 @@ fn every_paint_noop_predicate_treats_nan_as_invisible() {
             }
             .is_noop(),
         ),
-        // Chrome skips `Shapes::push`, so these are all that guard a NaN `Chrome`.
+        // Chrome skips `Tree::push_shape`, so these are all that guard a NaN `Chrome`.
         (
             "RgbaF16::is_noop/red",
             RgbaF16::of(RgbaF32::srgba(N, 0.0, 0.0, 1.0)).is_noop(),

@@ -265,7 +265,7 @@ impl RgbaF32 {
     /// Per channel from `self` toward `other` at `t`, alpha as one more channel: the blend of two
     /// premultiplied colors.
     #[inline]
-    pub(crate) const fn mix(self, other: Self, t: f32) -> Self {
+    pub const fn mix(self, other: Self, t: f32) -> Self {
         Self::new(
             self.r + (other.r - self.r) * t,
             self.g + (other.g - self.g) * t,
@@ -296,7 +296,7 @@ impl RgbaF32 {
 
     /// [`Self::with_alpha`] in 255ths, the step the hex form holds, so a default color is saved as
     /// hex and loads back the same.
-    pub(crate) const fn with_alpha8(self, a: u8) -> Self {
+    pub const fn with_alpha8(self, a: u8) -> Self {
         self.with_alpha(alpha_of_byte(a))
     }
 

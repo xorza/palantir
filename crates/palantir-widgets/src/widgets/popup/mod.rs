@@ -1,22 +1,25 @@
 //! The anchored floating body: the widget and the press-outside policy.
 
+pub(crate) mod popup_theme;
+
 pub(crate) mod menu_landing;
 pub(crate) mod popup_trigger;
 pub(crate) mod trigger_row;
 
 use crate::layouts::stack::Stack;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::material_box::MaterialBox;
 use crate::widgets::popup::menu_landing::MenuLanding;
+use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{
     Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Recorder, Widget,
 };
 use palantir_core::{
-    Align, Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, OverlayClose, PopupTheme,
-    Recording, Rect, Response, Sense, WidgetId,
+    Align, Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, OverlayClose, Recording,
+    Rect, Response, Sense, WidgetId,
 };
 
 /// A side-layer container placed relative to a screen-space anchor, drawn above `Main`, escaping
@@ -66,9 +69,10 @@ pub struct Popup<'a> {
     widget: Widget,
     gap: f32,
     child_align: Align,
-    /// The panel of the theme slot of the widget over this popup, in place of [`Theme::popup`]'s.
+    /// The panel of the theme slot of the widget over this popup, in place of
+    /// [`WidgetsTheme::popup`]'s.
     ///
-    /// [`Theme::popup`]: palantir_core::Theme::popup
+    /// [`WidgetsTheme::popup`]: crate::WidgetsTheme::popup
     panel: Option<MaterialBox<'a>>,
     chrome: Option<Chrome>,
     style: Option<&'a PopupTheme>,
@@ -94,7 +98,7 @@ impl<'a> Popup<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::popup`](palantir_core::Theme::popup): the panel and
+    /// Per-instance override of [`WidgetsTheme::popup`]: the panel and
     /// padding a caller leaves unset. [`Self::chrome`] still wins.
     pub fn style(mut self, s: impl Into<Option<&'a PopupTheme>>) -> Self {
         self.style = s.into();
@@ -121,7 +125,7 @@ impl<'a> Popup<'a> {
     }
 
     /// Paint `chrome` behind this widget; unset falls back to
-    /// [`Theme::popup`](palantir_core::Theme::popup)'s panel over its material. A chrome set here
+    /// [`WidgetsTheme::popup`]'s panel over its material. A chrome set here
     /// wears no material: a body that wants one draws it as a shape. [`Chrome::NONE`] suppresses
     /// the fallback.
     ///
@@ -223,7 +227,7 @@ impl<'a> Popup<'a> {
             chrome,
             style,
         } = self;
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let slot = style.unwrap_or(&theme.popup);
         let panel = panel
             .unwrap_or(MaterialBox {

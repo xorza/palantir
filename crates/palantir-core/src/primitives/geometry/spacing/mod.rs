@@ -16,7 +16,7 @@ use std::{array, fmt, ops};
 /// Lossless for integers up to 2048; above that an f16 step is 2 px below 4096 and 4 px below
 /// 8192, rounding by up to ±1 px and ±2 px.
 ///
-/// Hash is one `u64` write of the packed form; `LayoutCore::hash_with_flags` folds this twice per
+/// Hash is one `u64` write of the packed form; `NodeSettings::hash_layout` folds this twice per
 /// node every frame.
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, bytemuck::Pod, bytemuck::Zeroable)]
@@ -77,7 +77,7 @@ impl Spacing {
         self.to_array()[3]
     }
 
-    /// Packed 8-byte form, used by `LayoutCore::hash_with_flags`.
+    /// Packed 8-byte form, used by `NodeSettings::hash_layout`.
     #[inline]
     pub(crate) const fn as_u64(self) -> u64 {
         self.0.as_u64()

@@ -1,9 +1,9 @@
 //! The container that puts each child at a point.
 
 use crate::layouts::canvas_layout::CanvasLayout;
-use std::rc::Rc;
 
 use crate::domain::vec2;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::valid;
 use glam::Vec2;
 use palantir_core::widget::{ConfigureDefaults, Widget};
@@ -74,7 +74,7 @@ impl Canvas {
         ui: &mut U,
         body: impl FnOnce(&mut CanvasScope<'_, U>) -> R,
     ) -> InnerResponse<R> {
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());
         widget.show(ui, chrome, CanvasLayout, |ui| body(&mut CanvasScope { ui }))

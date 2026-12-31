@@ -58,7 +58,7 @@
 //!   `FallbackColor`
 //!   (<https://learn.microsoft.com/windows/apps/design/style/acrylic>), and a CSS author restyles
 //!   `background` under `prefers-reduced-transparency`. By default the fallback is the theme's
-//!   surface, `Theme::material_fallback`, its float surface translucent at the least alpha that
+//!   surface, `BaseTheme::material_fallback`, its float surface translucent at the least alpha that
 //!   holds its text at 4.5:1 over any page ([`fallback_alpha`](ink_bound::fallback_alpha)); a
 //!   float's is its own panel at the least alpha that holds its own ink; a scrim names its own
 //!   dim. Refused: the fallback under the fill in the material's own draw, a stage branch, slot
@@ -87,8 +87,8 @@ use crate::primitives::effect::glass_params::GlassParams;
 use crate::primitives::effect::lens::Lens;
 use crate::primitives::math::domain;
 use crate::primitives::math::lerp::Lerp;
-use crate::primitives::paint::error::PaintError;
-use crate::primitives::paint::material::ink_bound::{InkBound, ceiling_for, floor_for};
+use crate::primitives::paint::error::{InkError, PaintError};
+use crate::primitives::paint::material::ink_bound::{ceiling_for, floor_for};
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 
 /// A backdrop effect a box wears under its fill: the pixels painted before it in paint order,
@@ -226,12 +226,12 @@ impl Material {
     pub fn with_max_luminance_for(self, ink: RgbaF32, fill: RgbaF32) -> Self {
         match self.max_luminance_for(ink, fill) {
             Ok(held) => held,
-            Err(refusal) => refusal.refuse(),
+            Err(error) => panic!("{error}"),
         }
     }
 
     /// [`Self::with_max_luminance_for`], or why it cannot hold `ink`.
-    fn max_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
+    fn max_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkError> {
         Ok(self.clone().with_max_luminance(ceiling_for(ink, fill)?))
     }
 
@@ -261,18 +261,18 @@ impl Material {
     pub fn with_min_luminance_for(self, ink: RgbaF32, fill: RgbaF32) -> Self {
         match self.min_luminance_for(ink, fill) {
             Ok(held) => held,
-            Err(refusal) => refusal.refuse(),
+            Err(error) => panic!("{error}"),
         }
     }
 
     /// [`Self::with_min_luminance_for`], or why it cannot hold `ink`.
-    fn min_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
+    fn min_luminance_for(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkError> {
         Ok(self.clone().with_min_luminance(floor_for(ink, fill)?))
     }
 
     /// The bound that holds `ink` at 4.5:1 over any backdrop under `fill`: a ceiling for lighter
     /// ink, a floor for darker, or why neither can.
-    pub(crate) fn holding(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkBound> {
+    pub(crate) fn holding(&self, ink: RgbaF32, fill: RgbaF32) -> Result<Self, InkError> {
         if ink.luminance() > fill.luminance() {
             self.max_luminance_for(ink, fill)
         } else {

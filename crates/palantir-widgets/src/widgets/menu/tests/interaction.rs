@@ -2,6 +2,7 @@
 
 use glam::Vec2;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::menu::Menu;
@@ -113,7 +114,10 @@ fn menu_body_width_does_not_span_surface() {
         .expect("menu body recorded");
     // The rows are narrower than the theme's floor, so the body sits at it: hugging, not
     // spanning the 400 px surface.
-    assert_eq!(rect.size.w, h.ui().theme().menu.min_width);
+    assert_eq!(
+        rect.size.w,
+        h.ui_mut().theme_part::<WidgetsTheme>().menu.min_width
+    );
     assert_eq!(rect.size.w, 208.0);
 }
 
@@ -169,7 +173,7 @@ fn a_menu_raised_inside_a_popup_lands_above_it() {
 
     assert!(menu_open(h.ui()), "the menu did not open inside the popup");
     let body = Menu::menu_id(trigger_id());
-    let held = |layer| h.ui().tree(layer).records.widget_id().contains(&body);
+    let held = |layer| h.ui().tree(layer).cur.nodes.widget_id().contains(&body);
     assert!(held(Layer::Menu), "the menu body is not on the menu layer");
     assert!(
         !held(Layer::Popup),
@@ -361,7 +365,7 @@ fn a_menu_opened_at_a_point_stands_there_until_a_row_is_clicked() {
 /// The ids `menu`'s body recorded, its direct children in order.
 fn rows_of(h: &Harness, menu: WidgetId) -> Vec<WidgetId> {
     let body = h.node_of(menu).expect("the menu records");
-    let records = &h.ui().tree(body.plane).records;
+    let records = &h.ui().tree(body.plane).cur.nodes;
     let end = records.subtree_end()[body.node.idx()].end() as usize;
     let mut row = body.node.idx() + 1;
     let mut rows = Vec::new();

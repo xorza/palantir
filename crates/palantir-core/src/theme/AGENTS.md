@@ -1,5 +1,15 @@
 # Themes
 
+- **A theme is a base and parts.** The base holds what a window shows whichever widgets are in it; a
+  part, one crate's or app's look, is found by its type. So core names no widget's look, and an
+  app's own blends, scales its text and is checked at the load as the stock one, as Flutter's
+  [`ThemeExtension`](https://api.flutter.dev/flutter/material/ThemeExtension-class.html) blends with
+  its `ThemeData`. Refused: a field a widget in core's theme, an edit there for each new one.
+- **A window learns a part with the theme that holds it, or as a widget first reads it**, and then
+  every theme it holds has that part, its stock look where the app gave none; so a blend walks two
+  lists in step. Refused: parts registered before the first frame, a call an app forgets.
+- **A blend belongs to the set, not to a part**: a part's overrides blend from the ambient text,
+  which the base holds.
 - **A theme file names only fields palantir knows**: every type a file reaches derives
   `#[serde(deny_unknown_fields)]`, so a misspelt or renamed field fails the load naming itself and
   its place, as serde documents for a format whose fields are fixed
@@ -9,25 +19,12 @@
   unknown field through every struct of the stock theme. Refused: a catch-all flattened map
   checked after the load, a second route beside the attribute; warnings through `serde_ignored`,
   a dependency for a typo that still loads as a default.
-
 - **`Metrics` carries the type ramp**, Fluent 2 by default. Refused: a size a recipe sets by hand,
   which an app's ramp cannot reach
   ([Fluent 2 typography](https://fluent2.microsoft.design/typography)).
-- **The stock themes frost their floats**: one `Material` under each float's fill, held in the
-  float's slot beside its panel (`material`, the modal's `panel_material` and `scrim_material`),
-  which the float draws as a shape under the panel. Refused: opaque defaults, which make an app
-  build its themes again to frost them; a token per look, three spellings of a choice one material
-  holds; a material on a look, which every themed widget would carry for the floats alone.
 - **Frosted glass holds its ink at WCAG 4.5:1**, and palantir owns the math, as it depends on its
   dither ([WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum)). Refused: a
   `Chrome` setter per stock material.
-- **A color chip wears a button's slot**, the color its fill, under the frame's border.
-- **Every text a stock recipe paints holds 4.5:1 in each live state**, on the ground it shows over;
-  a test walks the slots of `Theme`, so a new one fails to compile until its ground is stated. So a
-  picked menu row wears the row's own ink and its tick marks it, and a fill under text is the
-  strongest wash of the accent that keeps the text there, on every ground it lies on. Refused: a
-  test over a hand-written list of pairs, which three recipes under the floor escaped; a fixed alpha
-  for a wash, which took a dark drag value's figures to 2.28:1.
 - **The focus ring is two bands, over the content of its node**, so one shows on any stock ground,
   the accent included, after WCAG technique
   [C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40), and a child that fills the node hides

@@ -4,7 +4,7 @@ use palantir::glam::UVec2;
 use palantir::internals::Ui;
 use palantir::{
     Block, Chrome, ClipMode, Configure, FramePaint, Panel, RgbaF32, Scroll, ScrollbarTheme,
-    SizeSpec, Sizing,
+    SizeSpec, Sizing, WidgetsTheme,
 };
 
 use crate::golden_name::GoldenName;
@@ -16,8 +16,8 @@ const ROW: RgbaF32 = RgbaF32::srgb(0.42, 0.55, 0.78);
 
 /// Light translucent thumb so it shows on the dark fixture background.
 fn light_thumb_theme(ui: &mut Ui) {
-    let suite = ui.theme().scrollbar.clone();
-    ui.theme_mut().scrollbar = ScrollbarTheme {
+    let suite = ui.theme_part::<WidgetsTheme>().scrollbar.clone();
+    ui.theme_part_mut::<WidgetsTheme>().scrollbar = ScrollbarTheme {
         thumb: RgbaF32::srgba(1.0, 1.0, 1.0, 0.55),
         thumb_hovered: RgbaF32::srgba(1.0, 1.0, 1.0, 0.75),
         thumb_active: RgbaF32::srgba(1.0, 1.0, 1.0, 0.9),

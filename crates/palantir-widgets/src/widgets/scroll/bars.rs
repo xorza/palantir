@@ -4,11 +4,12 @@
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scroll_moves::ScrollMoves;
+use crate::widgets::scroll::scrollbar_theme::ScrollbarTheme;
 use crate::widgets::scroll::scrollbars_def::ScrollbarsDef;
 use crate::widgets::scroll::viewports::Viewport;
 use palantir_core::widget::{Layout, Leaf, Recorder, Widget};
 use palantir_core::{
-    Axis, Chrome, Configure, Corners, Response, ScrollbarTheme, Sense, SizeSpec, Spacing, WidgetId,
+    Axis, Chrome, Configure, Corners, Response, Sense, SizeSpec, Spacing, WidgetId,
 };
 
 /// One scrollbar axis: the two overlay leaves and last frame's interaction on the thumb.

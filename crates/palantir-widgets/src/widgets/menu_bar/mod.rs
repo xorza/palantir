@@ -1,13 +1,17 @@
 //! The application menu bar: a row of titles, each opening its menu, one open at a time.
 
+pub(crate) mod menu_bar_theme;
+
 use crate::layouts::stack::Stack;
 use std::convert::Infallible;
 use std::mem;
-use std::rc::Rc;
 
 use glam::Vec2;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::menu::Menu;
+use crate::widgets::menu::menu_theme::MenuTheme;
+use crate::widgets::menu_bar::menu_bar_theme::MenuBarTheme;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use palantir_core::widget::{
@@ -15,9 +19,9 @@ use palantir_core::widget::{
     WidgetInput,
 };
 use palantir_core::{
-    Axis, Configure, InnerResponse, Key, MenuBarTheme, MenuTheme, OpenEdit, OverlayClose,
-    PointerButton, PointerEvent, PointerWake, Recording, Response, Sense, Shape, Shortcut,
-    SizeSpec, TextInput, Theme, UiCommands, VAlign, WidgetId, Window,
+    Axis, Configure, InnerResponse, Key, OpenEdit, OverlayClose, PointerButton, PointerEvent,
+    PointerWake, Recording, Response, Sense, Shape, Shortcut, SizeSpec, TextInput, UiCommands,
+    VAlign, WidgetId, Window,
 };
 
 /// A row of menu titles, each opening its [`MenuItem`](crate::MenuItem) rows below it, one menu
@@ -242,14 +246,14 @@ impl<'a> MenuBar<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::menu_bar`](palantir_core::Theme::menu_bar), the bar and
+    /// Per-instance override of [`WidgetsTheme::menu_bar`], the bar and
     /// its titles; [`Self::menu_style`] restyles the menus.
     pub fn style(mut self, s: impl Into<Option<&'a MenuBarTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu) for the menus the
+    /// Per-instance override of [`WidgetsTheme::menu`] for the menus the
     /// titles drop.
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.menu_style = s.into();
@@ -273,7 +277,7 @@ impl<'a> MenuBar<'a> {
         });
         titles.clear();
 
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let style = self.style.unwrap_or(&theme.menu_bar);
         self.widget = self.widget.default_size(SizeSpec::FILL_W);
         self.widget.configure().default_padding(style.bar_padding);
@@ -290,7 +294,6 @@ impl<'a> MenuBar<'a> {
             body(&mut MenuBarMenus {
                 ui,
                 bar: response,
-                theme: &theme,
                 style,
                 menu_style: self.menu_style,
                 titles: &mut titles,
@@ -313,7 +316,6 @@ impl<'a> MenuBar<'a> {
 pub struct MenuBarMenus<'u, U> {
     ui: &'u mut U,
     bar: Response,
-    theme: &'u Theme,
     style: &'u MenuBarTheme,
     menu_style: Option<&'u MenuTheme>,
     titles: &'u mut Vec<WidgetId>,
@@ -345,10 +347,11 @@ impl<U: Recording> MenuBarMenus<'_, U> {
         let menu = Menu::menu_id(title);
         // A modal opened after the menu closes it in this pass, so the title drops its open look too.
         let looks_open = open.is_some() && !OverlayScope::is_cancelled(ui.recorder(), menu);
+        let ambient = ui.recorder().theme().text;
         let plan = self
             .style
             .title
-            .plan(&response, Selection::from(looks_open), self.theme.text);
+            .plan(&response, Selection::from(looks_open), ambient);
         let look = widget.wear(ui.recorder(), plan);
         widget.record(ui, Some(&look.chrome), Leaf, |ui| {
             ui.recorder()

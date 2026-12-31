@@ -15,8 +15,8 @@ use palantir_core::{Chrome, ClipMode, Configure, RgbaF32, Size, SizeSpec, Widget
 use palantir_host::{Harness, HarnessDepth};
 
 /// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
-/// terms); `layout::drivers::scrollbars` resolves them after measure, so the thumb is placed on
-/// the first frame in one pass, with no `Ui::request_relayout`.
+/// terms); the layout of the bars reads them after measure, so the thumb is placed on the first
+/// frame in one pass, with no `Ui::request_relayout`.
 #[test]
 fn cold_mount_places_the_thumb_in_one_record_pass() {
     let build = |ui: &mut Ui| {

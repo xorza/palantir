@@ -118,7 +118,7 @@ pub struct Resolve<'a> {
     pub effects: &'a EffectRegistry,
     pub reductions: Reductions,
     /// What a material or backdrop effect with no fallback paints while transparency is reduced
-    /// ([`Theme::material_fallback`](crate::Theme::material_fallback)).
+    /// ([`BaseTheme::material_fallback`](crate::BaseTheme::material_fallback)).
     pub material_fallback: RgbaF32,
 }
 
@@ -673,3 +673,6 @@ fn gradient_hash(kind: FillKind, feed: impl FnOnce(&mut Hasher)) -> ContentHash 
     feed(&mut h);
     ContentHash::finish(&h)
 }
+
+#[cfg(test)]
+mod tests;

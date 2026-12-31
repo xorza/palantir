@@ -2,18 +2,18 @@
 
 use crate::layouts::stack::Stack;
 use std::hash::Hash;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::panel::Panel;
 use crate::widgets::tabs::tab_item::{TabItem, TabItemBuf};
 use crate::widgets::tabs::tab_key::TabKey;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
+use crate::widgets::tabs::tabs_theme::TabsTheme;
 use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{
-    Configure, InnerResponse, MenuTheme, Recording, SizeSpec, TabsTheme, WidgetId,
-};
+use palantir_core::{Configure, InnerResponse, Recording, SizeSpec, WidgetId};
 
 /// A tab strip over a content area, which shows the page at the index the app keeps. It takes
 /// its options and a label for each as [`ComboBox`](crate::ComboBox) does, but names a page by its
@@ -124,13 +124,13 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
         self
     }
 
-    /// Per-instance override of [`Theme::tabs`](palantir_core::Theme::tabs).
+    /// Per-instance override of [`WidgetsTheme::tabs`].
     pub fn style(mut self, s: impl Into<Option<&'a TabsTheme>>) -> Self {
         self.style = s.into();
         self
     }
 
-    /// Per-instance override of [`Theme::menu`](palantir_core::Theme::menu) for the overflow menu.
+    /// Per-instance override of [`WidgetsTheme::menu`] for the overflow menu.
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
         self.menu_style = s.into();
         self
@@ -145,7 +145,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
         ui: &mut U,
         body: impl FnOnce(&mut U, usize) -> R,
     ) -> InnerResponse<Option<R>, TabOperation> {
-        let theme = Rc::clone(ui.recorder().theme());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let t = self.style.unwrap_or(&theme.tabs);
         let Self {
             mut widget,

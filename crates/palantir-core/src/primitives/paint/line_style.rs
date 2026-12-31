@@ -43,7 +43,9 @@ pub enum LineJoin {
 ///
 /// A line, a Bézier, an arc and a circle draw it; a polyline draws none, as it draws no ramp. A
 /// pattern whose `on` and `off` are together invisible draws the line whole.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, palantir_derive::Lerp,
+)]
 #[serde(deny_unknown_fields)]
 #[must_use]
 pub struct Dash {

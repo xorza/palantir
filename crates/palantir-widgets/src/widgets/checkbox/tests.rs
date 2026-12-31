@@ -1,10 +1,11 @@
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::panel::Panel;
 use crate::widgets::toggle_row;
 use palantir_core::parts::StrokeGeometry;
-use palantir_core::{Configure, Theme, WidgetId};
+use palantir_core::{Configure, WidgetId};
 use palantir_host::Harness;
 
 /// The tick is themed: `CheckboxTheme::check_points` holds it in unit space and `tick::paint`
@@ -12,12 +13,15 @@ use palantir_host::Harness;
 /// stays inside the box.
 #[test]
 fn checkmark_polyline_is_themed_and_scales_with_box_size() {
+    use crate::theme::widgets_theme::WidgetsTheme;
+    use crate::widgets::checkbox::checkbox_theme::CheckboxTheme;
+    use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
     use palantir_core::parts::ShapeRecord;
-    use palantir_core::{CheckboxTheme, ColorScheme, Layer, ToggleTheme};
+    use palantir_core::{ColorScheme, Layer};
 
     fn drawn(theme: CheckboxTheme) -> Vec<Vec2> {
         let mut h = Harness::mono(UVec2::new(200, 100));
-        h.ui_mut().theme_mut().checkbox = theme;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().checkbox = theme;
         h.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Checkbox::new(true)
@@ -28,7 +32,6 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
         let tree = h.ui().tree(Layer::Main);
         let span = tree
             .shapes
-            .records
             .iter()
             .find_map(|s| match s {
                 ShapeRecord::Stroke {
@@ -44,7 +47,7 @@ fn checkmark_polyline_is_themed_and_scales_with_box_size() {
     }
 
     // Stock 16 px box: unit coords land on the hand-tuned pixels (3.5/16 * 16 = 3.5).
-    let stock = Theme::stock(ColorScheme::Dark).checkbox;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.checkbox;
     assert_eq!(stock.toggle.box_size, 16.0);
     assert_eq!(
         drawn(stock.clone()),

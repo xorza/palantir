@@ -5,16 +5,19 @@ use glam::UVec2;
 use glam::Vec2;
 
 use crate::internals::size_trio::SizeTrio;
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::spinner::Spinner;
+use crate::widgets::spinner::spinner_theme::SpinnerTheme;
 use crate::widgets::spinner::{SpinnerCircle, comet};
 use palantir_core::internals::{ArcGeometry, Ui};
 use palantir_core::parts::{CircularArc, ShapeRecord, StrokeGeometry, color};
 use palantir_core::{
     ColorScheme, Configure, Layer, MotionRole, PaintAnimation, Reduction, Reductions, RgbaF32,
-    Shape, Size, Sizing, SpinnerTheme, Theme, Visibility, WidgetId,
+    Shape, Size, Sizing, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -38,10 +41,11 @@ fn spinner_circle_insets_by_half_width() {
     );
     assert_eq!(SpinnerCircle::new(Vec2::splat(4.0), 4.0, 8.0).radius, 0.0);
     // The default sweep leaves a gap; a full turn would read as a static ring.
-    assert!(Theme::stock(ColorScheme::Dark).spinner.sweep < TAU);
+    assert!(Theme::stock(ColorScheme::Dark).widgets.spinner.sweep < TAU);
 }
 
-/// Sweep, period and stroke come from `Theme::spinner`. The stroke width is `diameter * width_ratio` floored at `min_stroke_width`.
+/// Sweep, period and stroke come from `WidgetsTheme::spinner`. The stroke width is `diameter *
+/// width_ratio` floored at `min_stroke_width`.
 #[test]
 fn arc_and_spin_follow_the_spinner_theme() {
     #[derive(Debug)]
@@ -53,7 +57,7 @@ fn arc_and_spin_follow_the_spinner_theme() {
 
     fn recorded(theme: SpinnerTheme, diameter: f32, width: Option<f32>) -> Recorded {
         let mut h = Harness::mono(UVec2::new(200, 200));
-        h.ui_mut().theme_mut().spinner = theme;
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().spinner = theme;
         h.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 let spinner = Spinner::new()
@@ -69,7 +73,6 @@ fn arc_and_spin_follow_the_spinner_theme() {
         let tree = h.ui().tree(Layer::Main);
         let arc = tree
             .shapes
-            .records
             .iter()
             .find_map(|s| match s {
                 ShapeRecord::Stroke {
@@ -92,7 +95,7 @@ fn arc_and_spin_follow_the_spinner_theme() {
         }
     }
 
-    let stock = Theme::stock(ColorScheme::Dark).spinner;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.spinner;
     let Recorded {
         sweep,
         width,
@@ -123,7 +126,7 @@ fn arc_and_spin_follow_the_spinner_theme() {
         sweep: 1.0,
         period: Duration::from_millis(700),
         width_ratio: 0.5,
-        ..Theme::stock(ColorScheme::Dark).spinner
+        ..Theme::stock(ColorScheme::Dark).widgets.spinner
     };
     let Recorded {
         sweep: sweep_b,
@@ -142,13 +145,13 @@ fn arc_and_spin_follow_the_spinner_theme() {
 /// its cap would paint is the comet's transparent tail: it records no shape and schedules no turn.
 #[test]
 fn a_spinner_of_no_length_draws_nothing() {
-    let stock = Theme::stock(ColorScheme::Dark).spinner;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.spinner;
     for (label, sweep, width) in [
         ("no sweep", 0.0, None),
         ("no radius", stock.sweep, Some(24.0)),
     ] {
         let mut h = Harness::mono(UVec2::new(100, 100));
-        h.ui_mut().theme_mut().spinner = SpinnerTheme {
+        h.ui_mut().theme_part_mut::<WidgetsTheme>().spinner = SpinnerTheme {
             sweep,
             ..stock.clone()
         };
@@ -161,7 +164,7 @@ fn a_spinner_of_no_length_draws_nothing() {
             .show(ui);
         });
         let tree = h.ui().tree(Layer::Main);
-        assert!(tree.shapes.records.is_empty(), "{label}");
+        assert!(tree.shapes.is_empty(), "{label}");
         assert!(tree.paint_animations.entries.is_empty(), "{label}");
         assert_eq!(report.repaint_at, None, "{label}");
     }
@@ -192,7 +195,7 @@ fn comet_fades_tail_to_head() {
 /// 30 × 40 draws a 30 px arc around (15, 20); `HUG` draws the theme's.
 #[test]
 fn a_fixed_size_sets_the_box_and_the_arc() {
-    let stock = Theme::stock(ColorScheme::Dark).spinner;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.spinner;
     let trio = SizeTrio::of((Sizing::fixed(30.0), Sizing::fixed(40.0)), |ui, size| {
         let mut spinner = Spinner::new();
         if let Some(size) = size {
@@ -220,7 +223,6 @@ fn a_fixed_size_sets_the_box_and_the_arc() {
         h.ui()
             .tree(Layer::Main)
             .shapes
-            .records
             .iter()
             .find_map(|s| match s {
                 ShapeRecord::Stroke {
@@ -291,7 +293,7 @@ fn effectively_invisible_spinners_keep_their_shape_without_scheduling_frames() {
         let tree = h.ui().tree(Layer::Main);
 
         assert_eq!(
-            tree.shapes.records.len(),
+            tree.shapes.len(),
             1,
             "{case:?}: the authored spinner shape must survive",
         );
@@ -330,7 +332,7 @@ fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
     });
     assert_eq!(hidden.repaint_at, None);
     assert_eq!(
-        h.ui().tree(Layer::Main).shapes.records.len(),
+        h.ui().tree(Layer::Main).shapes.len(),
         1,
         "hiding must retain the authored spinner shape",
     );

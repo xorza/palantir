@@ -23,7 +23,7 @@ fn adversarial_workloads_retain_one_row_per_node() {
     let deep = first_frame(build_deep);
     let deep_nodes = DEEP_DEPTH + 2;
     assert_eq!(
-        deep.ui().tree(Layer::Main).records.len(),
+        deep.ui().tree(Layer::Main).cur.nodes.len(),
         deep_nodes,
         "viewport + {DEEP_DEPTH} nested panels + leaf",
     );
@@ -39,7 +39,7 @@ fn adversarial_workloads_retain_one_row_per_node() {
         .sum::<usize>();
     let leaf_count = BROAD_FANOUT.pow(BROAD_DEPTH as u32);
     assert_eq!(
-        broad.ui().tree(Layer::Main).records.len(),
+        broad.ui().tree(Layer::Main).cur.nodes.len(),
         1 + panel_count + leaf_count,
         "viewport + balanced panels + one leaf per terminal panel",
     );
@@ -64,7 +64,7 @@ fn localized_change_hits_unchanged_sibling_subtrees() {
             .build();
         let _ = h.frame(|ui| build_broad_variant(ui, None));
         let _ = h.frame(|ui| build_broad_variant(ui, Some(change)));
-        let top = h.ui().tree(Layer::Main).records.widget_id()[1];
+        let top = h.ui().tree(Layer::Main).cur.nodes.widget_id()[1];
         let hits = h.frames().layout().scratch.counters.cache_hits();
         assert_eq!(
             hits.len(),

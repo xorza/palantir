@@ -7,7 +7,7 @@
 //! - **Core knows no kind of panel.** Palantir's own are layouts like an app's, in the `layouts` of
 //!   `palantir-widgets`, which sees the public API alone, so what they can do an app can, and the
 //!   compiler holds it. A test holds core to naming none of them. Refused: a crate of their own, a
-//!   boundary that holds nothing more; drivers for them in `layout`, with calls no app has.
+//!   boundary that holds nothing more; a run of their own in `layout`, with calls no app has.
 //! - **A widget has no kind: what it is laid out by is an argument of its one record**, as
 //!   `measurePolicy` is of Compose's
 //!   [`Layout`](https://developer.android.com/develop/ui/compose/layouts/custom). So nothing can be
@@ -139,15 +139,16 @@
 //!   moved into `layout`, which the record would then import.
 
 pub(crate) mod child_data;
-pub(crate) mod child_settings;
 pub(crate) mod kept_data;
 pub(crate) mod layers;
 pub(crate) mod layout;
 pub(crate) mod layout_list;
+pub(crate) mod layout_store;
 pub(crate) mod layout_with;
 pub(crate) mod measure_ctx;
 pub(crate) mod measured_children;
 pub(crate) mod own_size;
 pub(crate) mod place_ctx;
 pub(crate) mod placed_children;
+pub(crate) mod settings_tables;
 pub(crate) mod work_pool;

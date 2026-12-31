@@ -18,16 +18,14 @@ fn container_text_is_paint_only_and_wraps_to_final_inner_width() {
     let mut h = Harness::new(UVec2::new(400, 400));
     let scene = h.frame_value(build_wrapping_container_text);
     let layout = h.ui().plane_layout(Layer::Main);
-    assert_eq!(layout.text_shapes.len(), 1);
+    assert_eq!(layout.runs.len(), 1);
     let container_rect = layout.rect[scene.container.idx()];
     let child_rect = layout.rect[scene.child.idx()];
 
     assert_eq!(child_rect.size, Size::new(80.0, 20.0));
     assert_eq!(container_rect.size, Size::new(100.0, 40.0));
 
-    let span = layout.text_spans[scene.container.idx()];
-    assert_eq!(span.len, 1, "container owns one direct text run");
-    let shaped = layout.text_shapes[span.start as usize];
+    let shaped = layout.runs[0].expect("the container's text is shaped");
     assert_eq!(shaped.extent.size, Size::new(73.0, 80.0));
 
     let draw_keys: Vec<_> = h
@@ -41,9 +39,8 @@ fn container_text_is_paint_only_and_wraps_to_final_inner_width() {
         .collect();
     assert_eq!(draw_keys, [shaped.buffer_key()]);
     let leaf = h.frame_value(|ui| Text::new("leaf-only").show(ui).node(ui));
-    let layout = h.ui().plane_layout(Layer::Main);
-    assert_eq!(layout.text_shapes.len(), 1);
-    assert_eq!(layout.text_spans[leaf.idx()].len, 1);
+    assert_eq!(h.ui().plane_layout(Layer::Main).runs.len(), 1);
+    assert_eq!(h.ui().node_texts(Layer::Main, leaf).len(), 1);
 }
 
 /// A container of a measure-hit subtree arranged at the width its runs were shaped at copies them
@@ -68,10 +65,10 @@ fn container_text_replays_at_its_width_and_reshapes_at_another() {
             .node(ui)
     };
     let run_of = |h: &Harness, node: NodeId| {
-        let layout = h.ui().plane_layout(Layer::Main);
-        let span = layout.text_spans[node.idx()];
-        assert_eq!(span.len, 1, "the container owns one run");
-        let shaped = layout.text_shapes[span.start as usize];
+        let texts = h.ui().node_texts(Layer::Main, node);
+        let [shaped] = texts[..] else {
+            panic!("the container owns one run, not {texts:?}");
+        };
         (shaped.extent.size, shaped.buffer_key())
     };
     let replays = |h: &mut Harness| {
@@ -129,22 +126,64 @@ fn container_text_under_a_shown_ancestor_shapes_what_it_did_not_replay() {
             inner.unwrap()
         }
     };
-    let node = h.frame_value(build(Visibility::Hidden));
-    assert_eq!(
-        h.ui().plane_layout(Layer::Main).text_spans[node.idx()].len,
-        0
-    );
+    let _ = h.frame_value(build(Visibility::Hidden));
+    assert!(matches!(h.ui().plane_layout(Layer::Main).runs[..], [None]));
     let node = h.frame_value(build(Visibility::Visible));
-    let container = h.ui().tree(Layer::Main).records.widget_id()[node.idx()];
+    let container = h.ui().tree(Layer::Main).cur.nodes.widget_id()[node.idx()];
     assert!(
         h.frames().layout().cache_hits().contains(&container),
         "fixture: the container's subtree hits the cache"
     );
     assert_eq!(
-        h.ui().plane_layout(Layer::Main).text_spans[node.idx()].len,
+        h.ui().node_texts(Layer::Main, node).len(),
         1,
         "the shown container shapes its run"
     );
+}
+
+/// A container hidden while its width changes shapes nothing, and its subtree is put back with the
+/// run of the old width; shown again at the new width, it shapes the run and does not take that one
+/// for its own.
+#[test]
+fn container_text_hidden_through_a_resize_is_shaped_when_shown() {
+    let build = |visibility: Visibility| {
+        move |ui: &mut Ui| {
+            Panel::vstack()
+                .id_salt("hiding-ancestor")
+                .size(SizeSpec::FILL_W)
+                .visibility(visibility)
+                .show(ui, |ui| {
+                    Panel::vstack()
+                        .id_salt("resized-container")
+                        .size(SizeSpec::FILL_W)
+                        .show(ui, |ui| {
+                            DirectText::PARAGRAPH.add(ui);
+                            Block::new().id_salt("resized-child").size(20.0).show(ui);
+                        })
+                        .response
+                        .node(ui)
+                })
+                .inner
+        }
+    };
+    let extent = |h: &Harness, node: NodeId| h.ui().node_texts(Layer::Main, node)[0].extent.size;
+    let mut h = Harness::new(UVec2::new(400, 400));
+    let node = h.frame_value(build(Visibility::Visible));
+    let wide = extent(&h, node);
+    h.resize(UVec2::new(150, 400));
+    for visibility in [Visibility::Hidden, Visibility::Visible] {
+        let node = h.frame_value(build(visibility));
+        let container = h.ui().tree(Layer::Main).cur.nodes.widget_id()[node.idx()];
+        assert!(
+            h.frames().layout().cache_hits().contains(&container),
+            "fixture: the container's subtree hits the cache, {visibility:?}"
+        );
+    }
+    let mut cold = Harness::new(UVec2::new(150, 400));
+    let cold_node = cold.frame_value(build(Visibility::Visible));
+    let narrow = extent(&cold, cold_node);
+    assert!(narrow.h > wide.h, "fixture: {narrow:?} wraps, {wide:?}");
+    assert_eq!(extent(&h, node), narrow);
 }
 
 #[test]
@@ -158,15 +197,13 @@ fn container_text_visibility_distinguishes_hidden_from_collapsed() {
         hidden_layout.rect[hidden_node.idx()].size,
         Size::new(100.0, 100.0),
     );
-    assert_eq!(hidden_layout.text_spans[hidden_node.idx()].len, 0);
-    assert!(hidden_layout.text_shapes.is_empty());
+    assert!(matches!(hidden_layout.runs[..], [None]));
 
     let collapsed_node =
         h.frame_value(|ui| build_container_text_with_visibility(ui, Visibility::Collapsed));
     let collapsed_layout = h.ui().plane_layout(Layer::Main);
     assert_eq!(collapsed_layout.rect[collapsed_node.idx()].size, Size::ZERO);
-    assert_eq!(collapsed_layout.text_spans[collapsed_node.idx()].len, 0);
-    assert!(collapsed_layout.text_shapes.is_empty());
+    assert!(matches!(collapsed_layout.runs[..], [None]));
 
     let visible_node =
         h.frame_value(|ui| build_container_text_with_visibility(ui, Visibility::Visible));
@@ -175,12 +212,10 @@ fn container_text_visibility_distinguishes_hidden_from_collapsed() {
         visible_layout.rect[visible_node.idx()].size,
         Size::new(100.0, 100.0),
     );
-    let span = visible_layout.text_spans[visible_node.idx()];
-    assert_eq!(span.len, 1);
-    assert_eq!(
-        visible_layout.text_shapes[span.start as usize].extent.size,
-        Size::new(73.0, 80.0),
-    );
+    let [Some(shaped)] = visible_layout.runs[..] else {
+        panic!("one run, shaped: {:?}", visible_layout.runs);
+    };
+    assert_eq!(shaped.extent.size, Size::new(73.0, 80.0));
 
     // The same two states one level up: a `Visible` owner under them
     // shapes nothing either, because the worklist carries the cascade.
@@ -204,13 +239,8 @@ fn container_text_visibility_distinguishes_hidden_from_collapsed() {
             owner_size,
             "{ancestor:?} ancestor decides whether the owner keeps a slot",
         );
-        assert_eq!(
-            layout.text_spans[owner.idx()].len,
-            0,
-            "{ancestor:?} ancestor leaves the owner's span empty",
-        );
         assert!(
-            layout.text_shapes.is_empty(),
+            matches!(layout.runs[..], [None]),
             "a {ancestor:?} ancestor leaves the paint-only run unshaped",
         );
     }
@@ -220,17 +250,15 @@ fn container_text_visibility_distinguishes_hidden_from_collapsed() {
 fn container_and_child_text_keep_independent_order_across_cache_hit() {
     let mut h = Harness::new(UVec2::new(400, 400));
     let first_scene = h.frame_value(build_interleaved_container_text);
-    let first_layout = h.ui().plane_layout(Layer::Main);
-    assert_eq!(first_layout.text_shapes.len(), 3);
-    let first_parent_span = first_layout.text_spans[first_scene.container.idx()];
-    let first_child_span = first_layout.text_spans[first_scene.child.idx()];
-    assert_eq!(first_parent_span.len, 2);
-    assert_eq!(first_child_span.len, 1);
-    let first_parent_keys = [
-        first_layout.text_shapes[first_parent_span.start as usize].buffer_key(),
-        first_layout.text_shapes[(first_parent_span.start + 1) as usize].buffer_key(),
-    ];
-    let first_child_key = first_layout.text_shapes[first_child_span.start as usize].buffer_key();
+    let keys = |h: &Harness, scene: &ContainerTextScene| {
+        let of = |node| h.ui().node_texts(Layer::Main, node);
+        let (parent, child) = (of(scene.container), of(scene.child));
+        let ([above, below], [child]) = (&*parent, &*child) else {
+            panic!("two runs around one: {parent:?}, {child:?}");
+        };
+        ([above.buffer_key(), below.buffer_key()], child.buffer_key())
+    };
+    let (first_parent_keys, first_child_key) = keys(&h, &first_scene);
     assert_ne!(first_parent_keys[0], first_child_key);
     assert_ne!(first_parent_keys[1], first_child_key);
     let first_draw_keys: Vec<_> = h
@@ -252,17 +280,7 @@ fn container_and_child_text_keep_independent_order_across_cache_hit() {
         !h.frames().layout().scratch.counters.cache_hits().is_empty(),
         "second identical frame should exercise measure-cache replay",
     );
-    let second_layout = h.ui().plane_layout(Layer::Main);
-    assert_eq!(second_layout.text_shapes.len(), 3);
-    let second_parent_span = second_layout.text_spans[second_scene.container.idx()];
-    let second_child_span = second_layout.text_spans[second_scene.child.idx()];
-    assert_eq!(second_parent_span.len, 2);
-    assert_eq!(second_child_span.len, 1);
-    let second_parent_keys = [
-        second_layout.text_shapes[second_parent_span.start as usize].buffer_key(),
-        second_layout.text_shapes[(second_parent_span.start + 1) as usize].buffer_key(),
-    ];
-    let second_child_key = second_layout.text_shapes[second_child_span.start as usize].buffer_key();
+    let (second_parent_keys, second_child_key) = keys(&h, &second_scene);
     assert_eq!(second_parent_keys, first_parent_keys);
     assert_eq!(second_child_key, first_child_key);
     let second_draw_keys: Vec<_> = h

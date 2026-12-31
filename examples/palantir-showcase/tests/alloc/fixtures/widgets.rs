@@ -1,7 +1,6 @@
 //! One widget or small composition per fixture, each painting the same tree every frame on a strict-zero budget.
 
 use std::convert::Infallible;
-use std::rc::Rc;
 use std::time::Duration;
 
 use palantir::glam::{BVec2, Vec2};
@@ -15,7 +14,7 @@ use palantir::{
     Theme, Tooltip, WidgetId,
 };
 use palantir::{Harness, Recording};
-use palantir::{Stack, UiCommands};
+use palantir::{Stack, ThemeSet, UiCommands};
 
 use crate::harness;
 use crate::harness::Audit;
@@ -101,7 +100,7 @@ fn expander_alloc_free() {
 /// moving `max_size` invalidates the measure cache each frame until its arenas have grown once.
 #[test]
 fn expander_mid_reveal_alloc_free() {
-    let base = Theme::stock(ColorScheme::Dark).expander;
+    let base = Theme::stock(ColorScheme::Dark).widgets.expander;
     let theme = ExpanderTheme {
         defaults: SlotDefaults {
             transition: AnimationSpec::duration(Duration::from_secs(60), Easing::Linear),
@@ -427,14 +426,19 @@ fn tooltip_bubble_alloc_free() {
 /// ends.
 #[test]
 fn theme_transition_alloc_free() {
+    let mut third = Theme::stock(ColorScheme::Light);
+    third.base.focus_ring.width += 1.0;
     let themes = [
-        Rc::new(Theme::stock(ColorScheme::Dark)),
-        Rc::new(Theme::stock(ColorScheme::Light)),
-        Rc::new(Theme::stock(ColorScheme::Light)),
+        ThemeSet::from(Theme::stock(ColorScheme::Dark)),
+        ThemeSet::from(Theme::stock(ColorScheme::Light)),
+        ThemeSet::from(third),
     ];
     let mut h = harness::new_ui();
-    h.set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[0]))
-        .unwrap();
+    let mut assets = h.assets();
+    let loaded = themes
+        .each_ref()
+        .map(|theme| assets.load_theme(theme.clone()).unwrap());
+    h.edit_settings(|settings| settings.dark = loaded[0].clone());
     let mut scene = |ui: &mut Ui| {
         Button::new().id_salt("apply").label("Apply").show(ui);
         Checkbox::new(true).label("Check").id_salt("check").show(ui);
@@ -451,15 +455,12 @@ fn theme_transition_alloc_free() {
             _ => None,
         };
         if let Some(set) = set {
-            h.set_scheme_theme(ColorScheme::Dark, Rc::clone(&themes[set]))
-                .unwrap();
+            h.edit_settings(|settings| settings.dark = loaded[set].clone());
         }
         frame += 1;
         h.advance(Duration::from_millis(16));
         h.frame(&mut scene);
-        let at_rest = themes
-            .iter()
-            .any(|theme| Rc::ptr_eq(theme, h.window().theme()));
+        let at_rest = themes.iter().any(|theme| theme == h.window().shown_theme());
         if at_rest {
             rests += 1;
         } else {

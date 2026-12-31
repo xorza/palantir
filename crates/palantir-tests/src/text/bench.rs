@@ -1,7 +1,7 @@
 use criterion::{Criterion, Throughput};
 use glam::Vec2;
 use palantir_core::internals::{
-    FamilyKeys, LineFit, PROBATION_KEEP_FRAMES, RunBinding, ShapingFont, TextRunSlot, TextSystem,
+    FamilyKeys, LineFit, PROBATION_KEEP_FRAMES, RecordedRun, ShapingFont, TextRunSlot, TextSystem,
     WrapBound, WrapFloor,
 };
 use palantir_core::parts::{ShapedText, ShaperParts, TextShapeRequest, WidgetIdSet};
@@ -41,18 +41,6 @@ const BODY_PX: f32 = 14.0;
 
 const WRAP_W: f32 = 150.0;
 
-const SINGLE_LINE: RunBinding = RunBinding {
-    wrap: TextWrap::SingleLine,
-    halign: HAlign::Left,
-    available_width: None,
-};
-
-const WRAPPED: RunBinding = RunBinding {
-    wrap: TextWrap::Wrap,
-    halign: HAlign::Left,
-    available_width: Some(WRAP_W),
-};
-
 const UI_FACE: GlyphFont = GlyphFont {
     font_size: BODY_PX,
     line_height: BODY_PX * LEADING_RATIO,
@@ -60,6 +48,16 @@ const UI_FACE: GlyphFont = GlyphFont {
     weight: FontWeight::REGULAR,
     slant: FontSlant::Normal,
 };
+
+const fn run(slot: TextRunSlot, request: TextShapeRequest<'_>, wrap: TextWrap) -> RecordedRun<'_> {
+    RecordedRun {
+        idx: 0,
+        slot,
+        request,
+        wrap,
+        halign: HAlign::Left,
+    }
+}
 
 /// `font` keyed once, outside the measured loop. Keyed in a table of its own: `font` is in
 /// [`FontFamily::SANS`], which every table keys first, so the key names it in any shaper.
@@ -97,13 +95,9 @@ impl TruncatedRun {
     }
 
     fn measure(self, text_system: &mut TextSystem, width: f32) -> ShapedText {
-        let binding = RunBinding {
-            wrap: TextWrap::Ellipsis,
-            halign: HAlign::Left,
-            available_width: Some(width),
-        };
+        let request = unbounded(TEXT, self.font);
         text_system
-            .measure(self.slot, unbounded(TEXT, self.font), binding)
+            .measure(&run(self.slot, request, TextWrap::Ellipsis), Some(width))
             .shaped
     }
 
@@ -176,11 +170,13 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
         let shaper = TextShaper::new();
         let mut text_system = TextSystem::new(shaper.clone());
         for (slot, text) in slots.iter().zip(&labels) {
-            text_system.measure(*slot, request_for(text), SINGLE_LINE);
+            text_system.measure(&run(*slot, request_for(text), TextWrap::SingleLine), None);
         }
         b.iter(|| {
             for (slot, text) in slots.iter().zip(&labels) {
-                black_box(text_system.measure(*slot, request_for(text), SINGLE_LINE));
+                black_box(
+                    text_system.measure(&run(*slot, request_for(text), TextWrap::SingleLine), None),
+                );
             }
             frame_end(&mut text_system, &shaper);
         });
@@ -203,11 +199,14 @@ fn bench_reuse_layer(group: &mut CaseGroup<'_>) {
         let shaper = TextShaper::new();
         let mut text_system = TextSystem::new(shaper.clone());
         for (slot, text) in slots.iter().zip(&labels) {
-            text_system.measure(*slot, request_for(text), WRAPPED);
+            text_system.measure(&run(*slot, request_for(text), TextWrap::Wrap), Some(WRAP_W));
         }
         b.iter(|| {
             for (slot, text) in slots.iter().zip(&labels) {
-                black_box(text_system.measure(*slot, request_for(text), WRAPPED));
+                black_box(
+                    text_system
+                        .measure(&run(*slot, request_for(text), TextWrap::Wrap), Some(WRAP_W)),
+                );
             }
             frame_end(&mut text_system, &shaper);
         });
@@ -255,11 +254,13 @@ fn bench_shared_content(group: &mut CaseGroup<'_>) {
         let shaper = TextShaper::new();
         let mut text_system = TextSystem::new(shaper.clone());
         for slot in &slots {
-            text_system.measure(*slot, request(), WRAPPED);
+            text_system.measure(&run(*slot, request(), TextWrap::Wrap), Some(WRAP_W));
         }
         b.iter(|| {
             for slot in &slots {
-                black_box(text_system.measure(*slot, request(), WRAPPED));
+                black_box(
+                    text_system.measure(&run(*slot, request(), TextWrap::Wrap), Some(WRAP_W)),
+                );
             }
             frame_end(&mut text_system, &shaper);
         });
@@ -270,19 +271,12 @@ fn bench_shared_content(group: &mut CaseGroup<'_>) {
         let mut text_system = TextSystem::new(shaper.clone());
         let widths = [WRAP_W, WRAP_W - 40.0];
         for (i, slot) in slots.iter().enumerate() {
-            let binding = RunBinding {
-                available_width: Some(widths[i % 2]),
-                ..WRAPPED
-            };
-            text_system.measure(*slot, request(), binding);
+            text_system.measure(&run(*slot, request(), TextWrap::Wrap), Some(widths[i % 2]));
         }
         b.iter(|| {
             for (i, slot) in slots.iter().enumerate() {
-                let binding = RunBinding {
-                    available_width: Some(widths[i % 2]),
-                    ..WRAPPED
-                };
-                black_box(text_system.measure(*slot, request(), binding));
+                let run = run(*slot, request(), TextWrap::Wrap);
+                black_box(text_system.measure(&run, Some(widths[i % 2])));
             }
             frame_end(&mut text_system, &shaper);
         });

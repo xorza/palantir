@@ -2,19 +2,20 @@
 
 use std::borrow::Cow;
 use std::convert::Infallible;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
+use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
 use palantir_core::widget::{HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter, Layers,
-    OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, Sizing, TextEditTheme,
-    TextInput, TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
+    OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, Sizing, TextInput,
+    TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -97,7 +98,7 @@ impl<'a> EditableLabel<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::text_edit`](palantir_core::Theme::text_edit), for the
+    /// Per-instance override of [`WidgetsTheme::text_edit`], for the
     /// label and its editor.
     pub fn style(mut self, s: impl Into<Option<&'a TextEditTheme>>) -> Self {
         self.style = s.into();
@@ -226,11 +227,11 @@ impl<'a> EditableLabel<'a> {
                 open_editor,
             );
         }
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.text_edit);
         let text = self
             .overrides
-            .apply(&slot.looks.normal.text.apply(&theme.text));
+            .apply(&slot.looks.normal.text.apply(&ui.theme().text));
         let padding = text_layout::label_padding(
             self.widget
                 .authored()
@@ -280,7 +281,7 @@ impl<'a> EditableLabel<'a> {
                 }
             },
         );
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.text_edit);
         let extent = self.extent();
         let mut edit = TextEdit::new(self.text)

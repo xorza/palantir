@@ -6,6 +6,8 @@
 //! ([`ScrollGeometry`]), and a settled offset its own layout leaves out of reach takes another
 //! ([`Viewport::rests_at`]).
 
+pub(crate) mod scrollbar_theme;
+
 pub(crate) mod bars;
 pub(crate) mod pan_axes;
 mod scroll_moves;
@@ -19,18 +21,20 @@ use glam::{BVec2, Vec2};
 
 use crate::domain;
 use crate::domain::vec2;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::scroll::bars::{BarMode, Bars};
 use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scroll_moves::ScrollMoves;
 use crate::widgets::scroll::scroll_state::{Asked, AskedReveal, ScrollState};
+use crate::widgets::scroll::scrollbar_theme::ScrollbarTheme;
 use crate::widgets::scroll::scrollbars_def::{BarGeometry, ScrollBounds, ScrollbarsDef};
 use crate::widgets::scroll::viewports::{Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::valid;
-use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
+use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{
-    Align, Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect,
-    ScrollbarTheme, Sense, Size, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
+    Align, Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect, Sense, Size,
+    Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
 };
 
 /// What a scroll authored that its geometry needs, and nothing measured.
@@ -293,7 +297,7 @@ impl<'a> Scroll<'a> {
         self
     }
 
-    /// Per-instance override of [`Theme::scrollbar`](palantir_core::Theme::scrollbar).
+    /// Per-instance override of [`WidgetsTheme::scrollbar`].
     pub fn style(mut self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self {
         self.style = s.into();
         self
@@ -361,16 +365,11 @@ impl<'a> Scroll<'a> {
         self
     }
 
-    fn bars_theme<'u>(&'u self, ui: &'u Recorder) -> &'u ScrollbarTheme {
-        self.style.unwrap_or_else(|| &ui.theme().scrollbar)
-    }
-
     pub(crate) fn viewport_id(id: WidgetId) -> WidgetId {
         id.with("viewport")
     }
 
-    fn frame(&self, ui: &Recorder) -> ScrollFrame {
-        let theme = self.bars_theme(ui);
+    fn frame(&self, theme: &ScrollbarTheme) -> ScrollFrame {
         ScrollFrame {
             axes: self.axes,
             reserve: self.bar_mode.gutter(self.axes, theme),
@@ -405,7 +404,9 @@ impl<'a> Scroll<'a> {
         // Input routes by `Sense::SCROLL` on the outer frame, so wheel over the gutter pans.
         let scroll_id = Self::viewport_id(id);
 
-        let frame = self.frame(ui.recorder());
+        let theme = ui.recorder().theme_part::<WidgetsTheme>();
+        let theme = self.style.unwrap_or(&theme.scrollbar);
+        let frame = self.frame(theme);
         // Keyboard focus that moves to a descendant reveals it once, as GTK's `ScrolledWindow` and
         // WinUI's `BringIntoView` do, so Tab never lands on a widget out of view; a click that
         // focuses a widget half in view leaves the content where the pointer found it.
@@ -472,11 +473,8 @@ impl<'a> Scroll<'a> {
             *state
         });
         ScrollMoves::take_input(ui.recorder(), response, viewport);
-        let bars = (self.bar_mode != BarMode::Hidden).then(|| {
-            let ui = ui.recorder();
-            let theme = self.bars_theme(ui).clone();
-            Bars::read(ui, &response, theme)
-        });
+        let bars = (self.bar_mode != BarMode::Hidden)
+            .then(|| Bars::read(ui.recorder(), &response, theme.clone()));
         if let Some(bars) = &bars {
             bars.take_input(ui.recorder(), response, viewport);
         }

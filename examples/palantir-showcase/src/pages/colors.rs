@@ -6,7 +6,7 @@
 
 use palantir::{
     Button, ColorButton, ColorCoords, ColorField, ColorModel, ColorPicker, ColorScheme, ColorStrip,
-    ColorSwatch, Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign,
+    ColorSwatch, Configure, Panel, RgbaF32, Sizing, SwatchRow, VAlign, WidgetsTheme,
 };
 
 use crate::action::{Action, Ui};
@@ -173,7 +173,7 @@ fn panels(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 /// that does not float.
 #[track_caller]
 fn panel(ui: &mut Ui, k: Kit, body: impl FnOnce(&mut Ui)) {
-    let padding = ui.theme().color_picker.popup.padding;
+    let padding = ui.theme_part::<WidgetsTheme>().color_picker.popup.padding;
     Panel::vstack()
         .auto_id()
         .padding(padding)

@@ -1,17 +1,15 @@
 //! The chip that opens a color picker popup.
 
-use std::rc::Rc;
-
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::color_picker::ColorPicker;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
-use palantir_core::{
-    ColorPickerTheme, Configure, Recording, Response, RgbaF32, UiCommands, WidgetId, Window,
-};
+use palantir_core::{Configure, Recording, Response, RgbaF32, UiCommands, WidgetId, Window};
 
 /// The picker the panel of a button last showed.
 #[derive(Clone, Copy, Debug, Default)]
@@ -53,7 +51,7 @@ impl<'a> ColorButton<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::color_picker`](palantir_core::Theme::color_picker) for the
+    /// Per-instance override of [`WidgetsTheme::color_picker`] for the
     /// chip and the popup. The picker keeps the style it was handed with.
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
         self.style = s.into();
@@ -64,7 +62,7 @@ impl<'a> ColorButton<'a> {
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response<Edit<RgbaF32>> {
         // `Rc` bump so the popup can borrow chrome across the `&mut Recorder` the chip's record takes.
-        let theme = Rc::clone(ui.theme());
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.color_picker);
         let side = domain::length_at_least(slot.chip_size, 1.0);
         let mut swatch = self.swatch;

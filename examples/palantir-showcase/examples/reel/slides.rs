@@ -92,14 +92,9 @@ pub(crate) fn steps(k: usize) -> Vec<Step> {
     steps
 }
 
-fn morph(deck: &mut Deck, theme: Theme) {
-    deck.settings.dark = deck
-        .assets
-        .load_theme(Theme {
-            transition: MORPH,
-            ..theme
-        })
-        .unwrap();
+fn morph(deck: &mut Deck, mut theme: Theme) {
+    theme.base.transition = MORPH;
+    deck.settings.dark = deck.assets.load_theme(theme).unwrap();
 }
 
 /// Mark `deck`'s slide as started at its time; a slide's own pictures run from here.

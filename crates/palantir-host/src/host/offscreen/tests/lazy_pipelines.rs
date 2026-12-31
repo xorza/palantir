@@ -5,11 +5,12 @@ use glam::{UVec2, Vec2};
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::{ColorScheme, Gradient, Metrics, Palette, RgbaF32, Shape, TextShaper, Theme};
+use palantir_core::{ColorScheme, Gradient, Metrics, Palette, RgbaF32, Shape, TextShaper};
 use palantir_render::TargetFormat;
 use palantir_render::internals::{
     Clipping, FillBrush, FillForm, HiddenFragments, QuadDraw, ShapeForm, headless_test_gpu,
 };
+use palantir_widgets::Theme;
 
 /// A format's set starts with both halves of what most apps draw, every shadow among them, so the
 /// first menu compiles nothing, and a large fill's core only where the device drops hidden

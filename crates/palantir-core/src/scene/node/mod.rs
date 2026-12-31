@@ -10,6 +10,8 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::key_scope::KeyScope;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
@@ -45,6 +47,10 @@ pub struct Node {
     pub align: Align,
 
     pub flags: NodeFlags,
+    /// The chords the input scope names; its key classes are in [`Self::flags`].
+    pub chords: &'static [Shortcut],
+    /// The widget takes the focus as its id first shows; taken as the id resolves.
+    pub autofocus: bool,
 
     /// Three-state: `Hidden` keeps the slot but suppresses paint and input; `Collapsed` zeros the
     /// slot and skips the subtree.
@@ -200,6 +206,8 @@ impl Node {
             pans: ScrollAxes::NONE,
             align: Align::new(HAlign::Auto, VAlign::Auto),
             flags: NodeFlags::default(),
+            chords: &[],
+            autofocus: false,
             visibility: Visibility::Visible,
             transform: TranslateScale::IDENTITY,
             tab_idx: 0,
@@ -226,6 +234,8 @@ impl Node {
     const fn kept_as(&self, half: Self) -> Self {
         Self {
             flags: self.flags,
+            chords: self.chords,
+            autofocus: self.autofocus,
             tab_idx: self.tab_idx,
             ..half
         }
@@ -248,6 +258,8 @@ impl Node {
             align,
             // Kept by the node split (`kept_as`).
             flags: _,
+            chords: _,
+            autofocus: _,
             tab_idx: _,
             visibility,
             transform,
@@ -303,6 +315,17 @@ impl Node {
         }
     }
 
+    #[inline]
+    pub(crate) const fn set_key_scope(&mut self, keys: KeyScope) {
+        self.flags.set_key_filter(keys.filter());
+        self.chords = keys.named_chords();
+    }
+
+    #[inline]
+    pub(crate) const fn key_scope(&self) -> KeyScope {
+        KeyScope::new(self.flags.key_filter()).chords(self.chords)
+    }
+
     /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` fields to
     /// layout defaults. Takes `&self` so the opener chain moves no 100-byte `Node` per hop.
     #[inline(always)]
@@ -314,12 +337,12 @@ impl Node {
             layout: self.layout_core(layout),
             attrs,
             bounds: BoundsExtras {
-                child_data: None,
                 min_size: self.min_size.unwrap_or(Size::ZERO),
                 max_size: self.max_size.unwrap_or(Size::INF),
                 tab_idx: self.tab_idx,
             },
             transform: self.transform,
+            chords: self.chords,
         }
     }
 }

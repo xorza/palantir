@@ -1,0 +1,52 @@
+//! What a spinner wears, and how fast it turns.
+
+use palantir_core::{Metrics, Palette, RgbaF32};
+use std::f32::consts;
+use std::time::Duration;
+
+/// Visuals and motion for `Spinner`. Builder overrides win.
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    palantir_derive::Lerp,
+    palantir_derive::ThemeSlots,
+)]
+#[serde(deny_unknown_fields)]
+pub struct SpinnerTheme {
+    /// Arc color at the comet's head; the tail fades to transparent.
+    pub color: RgbaF32,
+    /// Diameter in logical px.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    pub diameter: f32,
+    /// Arc length in radians; under a full turn, or it reads as a static ring.
+    #[serde(deserialize_with = "palantir_core::widget::file::angle")]
+    pub sweep: f32,
+    /// One full turn. A zero period holds the arc still. A theme's lerp switches it halfway, as
+    /// the arc's angle is the clock over the period and a blended period would swing it.
+    #[serde(with = "palantir_core::widget::file::seconds")]
+    #[animate(snap)]
+    pub period: Duration,
+    /// Stroke width as a fraction of the diameter.
+    #[serde(deserialize_with = "palantir_core::widget::file::fraction")]
+    pub width_ratio: f32,
+    /// Floor on the derived stroke width in logical px.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    pub min_stroke_width: f32,
+}
+
+impl SpinnerTheme {
+    /// An accent arc sweeping three quarters of the circle, its stroke floored at the fine step.
+    pub const fn from_parts(p: &Palette, m: &Metrics) -> Self {
+        Self {
+            color: p.accent,
+            diameter: 24.0,
+            sweep: 1.5 * consts::PI,
+            period: Duration::from_millis(1400),
+            width_ratio: 0.12,
+            min_stroke_width: m.stroke.fine,
+        }
+    }
+}

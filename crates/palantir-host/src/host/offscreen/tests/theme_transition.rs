@@ -8,10 +8,10 @@ use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::{
-    ColorScheme, Configure, Metrics, Palette, SizeSpec, SystemScale, TextShaper, TextSteps, Theme,
+    ColorScheme, Configure, Metrics, Palette, SizeSpec, SystemScale, TextShaper, TextSteps,
 };
 use palantir_render::internals::{AtlasFormat, headless_test_gpu};
-use palantir_widgets::{Canvas, Text};
+use palantir_widgets::{Canvas, Text, Theme};
 
 fn scene(ui: &mut Ui) {
     Canvas::new()

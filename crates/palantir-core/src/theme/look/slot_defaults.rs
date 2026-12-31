@@ -14,7 +14,7 @@ use crate::theme::look::press_effect::PressEffect;
     serde::Serialize,
     serde::Deserialize,
     palantir_derive::Lerp,
-    palantir_derive::ThemeWalk,
+    palantir_derive::ThemeSlots,
 )]
 #[serde(deny_unknown_fields)]
 pub struct SlotDefaults {

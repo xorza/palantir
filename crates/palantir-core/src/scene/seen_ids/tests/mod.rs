@@ -19,11 +19,12 @@ impl SeenIds {
 
     /// [`Self::record_endpoint`], answering the pairs it completed.
     fn record(&mut self, resolved: ResolvedId, endpoint: Endpoint) -> Vec<[Endpoint; 2]> {
-        let mut pairs = Vec::new();
-        self.record_endpoint(resolved, endpoint, |pair| {
-            pairs.push([pair.first, pair.second]);
-        });
-        pairs
+        let before = self.collisions.len();
+        self.record_endpoint(resolved, endpoint);
+        self.collisions[before..]
+            .iter()
+            .map(|pair| [pair.first, pair.second])
+            .collect()
     }
 }
 

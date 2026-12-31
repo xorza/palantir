@@ -148,9 +148,9 @@ fn build_grid_intrinsics(ui: &mut Ui) {
 
 /// The subtrees `frame` restores from the cache.
 fn restored(h: &mut Harness, frame: impl FnOnce(&mut Harness)) -> u32 {
-    let before = *h.frames_mut().layout_mut().cache.restores.get();
+    let before = *h.frames_mut().layout_mut().scratch.counters.restores.get();
     frame(h);
-    *h.frames_mut().layout_mut().cache.restores.get() - before
+    *h.frames_mut().layout_mut().scratch.counters.restores.get() - before
 }
 
 fn bench_cache_pair(
@@ -174,7 +174,7 @@ fn bench_cache_pair(
         let mut h = make_ui();
         let _ = h.frame(build);
         let frame = |h: &mut Harness| {
-            h.frames_mut().layout_mut().cache.forget_all();
+            h.frames_mut().layout_mut().forget();
             black_box(h.frame(build));
         };
         assert_eq!(restored(&mut h, frame), 0, "{name}/forced_miss: none");

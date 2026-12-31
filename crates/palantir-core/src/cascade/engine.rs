@@ -19,13 +19,12 @@ use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::common::non_max::NonMaxU32;
 use crate::common::tracy;
-use crate::layout::drivers;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::corners::Corners;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::key_scope::KeyScope;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::math::float_hash;
 use crate::scene::forest::Forest;
@@ -78,9 +77,6 @@ struct TreeSink<'a> {
     arrow_groups: &'a mut Vec<ArrowGroupRow>,
     plane: Plane,
     root: Option<WidgetId>,
-    /// The slot in `tree.roots` of the next root the walk meets, as roots are recorded in
-    /// pre-order.
-    next_root: usize,
 }
 
 impl RowSink for TreeSink<'_> {
@@ -89,25 +85,14 @@ impl RowSink for TreeSink<'_> {
     #[inline]
     fn emit(&mut self, tree: &Tree, plane_cascade: &mut PlaneCascade, rows: NodeRows) {
         let idx = rows.node;
-        let id = tree.records.widget_id()[idx];
-        let attrs = tree.records.attrs()[idx];
+        let id = tree.cur.nodes.widget_id()[idx];
+        let attrs = tree.cur.nodes.attrs()[idx];
         let plane = self.plane;
         if rows.root {
-            let slot = &tree.roots[self.next_root];
-            debug_assert_eq!(
-                slot.first_node,
-                NodeId(idx as u32),
-                "roots are walked in their slots' order"
-            );
-            self.next_root += 1;
             self.root = Some(id);
-            // An overlay nobody sees is not open: it traps no Tab and is no dialog.
+            // An overlay nobody sees is not open: it holds no focus.
             if !rows.invisible {
-                self.roots.push(RootRow {
-                    plane,
-                    layer: slot.layer,
-                    id,
-                });
+                self.roots.push(RootRow { plane, id });
             }
         }
         let inert = plane.layer == Layer::Pointer;
@@ -148,18 +133,18 @@ impl RowSink for TreeSink<'_> {
         });
         // A disabled overlay stands where it was, so it keeps the keys from the layers under it as
         // it keeps the pointer.
-        let scope_off = rows.invisible || inert || (rows.disabled && !attrs.blocks_below());
-        let filter = if scope_off {
-            KeyFilter::NONE
+        let scope_off = rows.invisible || inert || (rows.disabled && !attrs.claim().blocks_below());
+        let keys = if scope_off {
+            KeyScope::default()
         } else {
-            attrs.key_filter()
+            tree.cur.key_scope(NodeId(idx as u32))
         };
-        if filter.is_scope() {
+        if keys.is_scope() {
             self.scopes.push(ScopeRow {
                 plane,
                 id,
-                filter,
-                blocks_below: attrs.blocks_below(),
+                keys,
+                claim: attrs.claim(),
             });
         }
         self.entries.push(rows.entry());
@@ -306,7 +291,7 @@ fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
     debug_assert_eq!(cascade.entries.len(), forest.total_nodes());
     let mut entries_base = 0u32;
     for (plane, tree) in forest.trees.iter_paint_order() {
-        let n = tree.records.len();
+        let n = tree.cur.nodes.len();
         let plane_cascade = &cascade.planes[plane];
         debug_assert_eq!(plane_cascade.entries_base, entries_base);
         debug_assert_eq!(
@@ -354,7 +339,7 @@ impl CascadeEngine {
     fn refresh(&mut self, source: CascadeSource<'_>, cascade: &mut Cascade, how: Refresh) {
         debug_assert_retained_fits(source.forest, cascade);
         for (plane, tree) in source.forest.trees.iter_paint_order() {
-            let n = tree.records.len();
+            let n = tree.cur.nodes.len();
             let tree_source = TreeSource {
                 tree,
                 layout: &source.layout[plane],
@@ -413,7 +398,7 @@ impl CascadeEngine {
         cascade.planes.cover(&forest.trees);
 
         for (plane, tree) in forest.trees.iter_paint_order() {
-            let n = tree.records.len();
+            let n = tree.cur.nodes.len();
             let entries_base = cascade.entries.len() as u32;
             let plane_cascade = &mut cascade.planes[plane];
             plane_cascade.reset_for(n, entries_base);
@@ -434,7 +419,6 @@ impl CascadeEngine {
                     arrow_groups: &mut cascade.arrow_groups,
                     plane,
                     root: None,
-                    next_root: 0,
                 },
             );
             debug_assert!(full_complete);
@@ -469,9 +453,10 @@ impl CascadeEngine {
     /// caller must repack the plane.
     ///
     /// **Incremental recompute.** A node whose [`CascadeInputHash`] (inherited state and own rect),
-    /// offer class and subtree rollup all held keeps its rows; a moved transform or clip changes every child's
-    /// prefix, so the change reaches exactly its subtree. A clean node is skipped with its
-    /// subtree (`layout`'s module doc, "A subtree's rects follow from its node"). A length within
+    /// [`InsideStamp`](crate::layout::inside_stamp::InsideStamp) and subtree rollup all held keeps
+    /// its rows; a moved transform or clip changes every child's prefix, so the change reaches
+    /// exactly its subtree. A clean node is skipped with its subtree (`layout`'s module doc, "A
+    /// subtree's rects follow from its node"). A length within
     /// the zero tolerance of [`float_hash::canon_bits`] reads as 0; a scale has no tolerance, as it
     /// multiplies lengths of any size.
     fn run_tree<S: RowSink>(
@@ -485,10 +470,10 @@ impl CascadeEngine {
             layout,
             display_scale,
         } = source;
-        let n = tree.records.len() as u32;
-        let layout_col = tree.records.layout();
-        let attrs_col = tree.records.attrs();
-        let ends = tree.records.subtree_end();
+        let n = tree.cur.nodes.len() as u32;
+        let layout_col = tree.cur.nodes.layout();
+        let attrs_col = tree.cur.nodes.attrs();
+        let ends = tree.cur.nodes.subtree_end();
         let subtree_hashes = tree.rollups.subtree.as_slice();
         let root_prefix = CascadeCtx::ROOT.prefix();
 
@@ -527,13 +512,11 @@ impl CascadeEngine {
             let layout_rect = layout.rect[idx];
             let subtree_end = ends[idx].end();
             let has_children = ends[idx].has_children(idx);
-            let outside = drivers::outside_input(tree, layout, layout_core.meta.layout());
-            let cascade_input =
-                CascadeInputHash::finish(parent_prefix, layout_rect, outside, invisible);
-            let offer_class = layout.offer_classes[idx];
+            let cascade_input = CascadeInputHash::finish(parent_prefix, layout_rect, invisible);
+            let inside = layout.inside[idx];
             let clean = S::INCREMENTAL
                 && plane_cascade.cascade_inputs[idx] == cascade_input
-                && plane_cascade.offer_classes[idx] == offer_class
+                && plane_cascade.inside[idx] == inside
                 && plane_cascade.arena_hashes[idx] == subtree_hashes[idx];
             if clean {
                 if let Some(parent_frame) = self.stack.last_mut() {
@@ -600,7 +583,7 @@ impl CascadeEngine {
                 plane_cascade.subtree_ends[idx] = subtree_end;
             }
             plane_cascade.cascade_inputs[idx] = cascade_input;
-            plane_cascade.offer_classes[idx] = offer_class;
+            plane_cascade.inside[idx] = inside;
             plane_cascade.shape_scales[idx] = desc_transform.scale();
             sink.emit(
                 tree,

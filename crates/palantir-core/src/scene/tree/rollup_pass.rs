@@ -1,42 +1,30 @@
 //! [`RollupPass`]: the authoring hashes of one node at a time, over a tree's recorded columns.
 
-use crate::common::bit_set::BitSet;
 use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
-use crate::panels::child_data::ChildDatum;
-use crate::primitives::geometry::translate_scale::TranslateScale;
-use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::node::node_flags::NodeFlags;
 use crate::scene::tree::iter::{TreeItem, TreeItems};
 use crate::scene::tree::node_id::NodeId;
-use crate::scene::tree::node_record::NodeRecords;
-use crate::scene::tree::stored_layouts::LayoutDef;
-use crate::shape::paint::chrome_row::ChromeRow;
-use crate::shape::shapes::Shapes;
+use crate::scene::tree::recorded::Recorded;
+use crate::scene::tree::subtree_rollups::SubtreeRollups;
+use crate::shape::record::ShapeRecord;
 use std::hash::{Hash, Hasher as _};
 
-/// A tree's recorded columns, and what is rolled up from them.
+/// What one pass recorded, and what is rolled up from it.
 #[derive(Debug)]
 pub(super) struct RollupPass<'a> {
-    pub(super) records: &'a NodeRecords,
-    pub(super) shapes: &'a Shapes,
-    pub(super) bounds_table: &'a [BoundsExtras],
-    pub(super) transform_table: &'a [TranslateScale],
-    pub(super) chrome_table: &'a [ChromeRow],
-    pub(super) layout_defs: &'a [LayoutDef],
-    pub(super) child_data: &'a [ChildDatum],
-    pub(super) node: &'a mut [ContentHash],
-    pub(super) subtree: &'a mut [ContentHash],
-    pub(super) layout_subtree: &'a mut [ContentHash],
-    pub(super) container_text: &'a mut BitSet,
+    pub(super) cur: &'a Recorded,
+    pub(super) shapes: &'a [ShapeRecord],
+    pub(super) rollups: &'a mut SubtreeRollups,
 }
 
 impl RollupPass<'_> {
     /// Hash what the cascade's structural tables are built from of node `i`: identity, nesting,
-    /// flag word, visibility and Tab key. The word's last bit says whether a Tab key follows.
+    /// flag word, visibility, Tab key and chords. The word says which of the last two follow: its
+    /// last bit a Tab key, a flag the chords.
     #[inline]
     pub(super) fn hash_cascade_static(&self, i: usize, hasher: &mut Hasher) {
         const {
@@ -45,25 +33,29 @@ impl RollupPass<'_> {
                 "visibility outgrows its 2-bit field",
             );
             assert!(
-                NodeFlags::WIDTH <= 24,
-                "the flag word outgrows its 24-bit field"
+                NodeFlags::WIDTH <= 25,
+                "the flag word outgrows its 25-bit field"
             );
         }
-        let records = self.records;
+        let records = &self.cur.nodes;
         let tab_idx = records.extras()[i]
             .bounds
-            .map_or(0, |s| self.bounds_table[s.idx()].tab_idx);
+            .map_or(0, |s| self.cur.bounds[s.idx()].tab_idx);
         records.widget_id()[i].hash(hasher);
         hasher.write_u64(
             Word::new()
                 .u32(records.subtree_end()[i].end())
-                .u24(records.attrs()[i].bits())
+                .u25(records.attrs()[i].bits())
                 .u2(records.layout()[i].meta.visibility() as u8)
                 .bit(tab_idx != 0)
                 .get(),
         );
         if tab_idx != 0 {
             hasher.write_u16(tab_idx.cast_unsigned());
+        }
+        if records.attrs()[i].has_chords() {
+            let keys = self.cur.key_scope(NodeId(i as u32));
+            keys.named_chords().hash(hasher);
         }
     }
 
@@ -77,27 +69,31 @@ impl RollupPass<'_> {
     // Each of its two loops keeps the columns in registers only with the body inside.
     #[inline(always)]
     pub(super) fn roll_up(&mut self, i: usize) {
-        let records = self.records;
+        let records = &self.cur.nodes;
         let widget_ids = records.widget_id();
-        let core = &records.layout()[i];
+        let settings = self.cur.settings(NodeId(i as u32));
+        let core = settings.core;
         let extras = records.extras()[i];
         let mut layout_hasher = Hasher::new();
         let mut paint_hasher = Hasher::new();
-        core.hash_with_flags(records.attrs()[i].bits(), &mut layout_hasher);
-        // A row that layout reads as defaults hashes as no row, so a node that gains one for its
-        // transform or its Tab key keeps its ancestors' measure.
-        let bounds = extras.bounds.map(|s| &self.bounds_table[s.idx()]);
-        if let Some(bounds) = bounds.filter(|bounds| !bounds.is_layout_default()) {
-            let child_data = bounds.child_data.map(|row| self.child_data[row.idx()].hash);
-            bounds.hash_layout(child_data, &mut layout_hasher);
-        }
+        let child_data = extras
+            .child_data
+            .map(|row| self.cur.child_data.rows[row.idx()].hash);
+        settings.hash_layout(child_data, &mut layout_hasher);
         // The transform moves no rect, so it rides the paint half and the measure cache keeps
         // hitting under a pan; it still dirties `node_hash` (pinned by
         // `self_transform_change_flips_node_hash`).
-        let transform = extras.transform.map(|s| self.transform_table[s.idx()]);
-        // A leading byte says which optional payloads follow, so no stream reads as another's.
-        let chrome = extras.chrome.map(|s| self.chrome_table[s.idx()].hash);
-        paint_hasher.write_u8(u8::from(chrome.is_some()) | (u8::from(transform.is_some()) << 1));
+        let transform = extras.transform.map(|s| self.cur.transforms[s.idx()]);
+        // Layout reads no flag of a node, so a widget that goes disabled keeps its ancestors'
+        // measure. The word says which optional payloads follow, so no stream reads as another's.
+        let chrome = extras.chrome.map(|s| self.cur.chrome[s.idx()].hash);
+        paint_hasher.write_u64(
+            Word::new()
+                .u32(records.attrs()[i].bits())
+                .bit(chrome.is_some())
+                .bit(transform.is_some())
+                .get(),
+        );
         if let Some(hash) = chrome {
             hash.hash(&mut paint_hasher);
         }
@@ -113,10 +109,10 @@ impl RollupPass<'_> {
         let mut layout_subtree_hasher = Hasher::new();
         let mut has_children = false;
         let mut has_direct_text = false;
-        for item in TreeItems::new(records, &self.shapes.records, NodeId(i as u32)) {
+        for item in TreeItems::new(records, self.shapes, NodeId(i as u32)) {
             match item {
                 TreeItem::ShapeRecord(idx, shape) => {
-                    self.shapes.hashes[idx as usize].hash(&mut paint_hasher);
+                    self.cur.shape_hashes[idx as usize].hash(&mut paint_hasher);
                     if shape.hash_layout_inputs(&mut layout_hasher) {
                         has_direct_text = true;
                     }
@@ -126,8 +122,8 @@ impl RollupPass<'_> {
                         hasher.write_u8(0xFF);
                         widget_ids[c.id.idx()].hash(hasher);
                     }
-                    self.subtree[c.id.idx()].hash(&mut subtree_hasher);
-                    self.layout_subtree[c.id.idx()].hash(&mut layout_subtree_hasher);
+                    self.rollups.subtree[c.id.idx()].hash(&mut subtree_hasher);
+                    self.rollups.layout_subtree[c.id.idx()].hash(&mut layout_subtree_hasher);
                     has_children = true;
                 }
             }
@@ -136,31 +132,33 @@ impl RollupPass<'_> {
         // has no run to shape. A hidden leaf still shapes, as the run gives its slot extent
         // (`LayoutPass::measure` tests `is_collapsed`). Descendants' bits are set by now.
         if core.meta.visibility().is_visible() {
-            self.container_text
+            self.rollups
+                .container_text
                 .set(i, has_direct_text && !core.meta.is_leaf());
         } else {
-            self.container_text
+            self.rollups
+                .container_text
                 .remove_range(i..records.subtree_end()[i].end() as usize);
         }
-        // `LayoutCore::hash_with_flags` leaves out which layout is stored, as an id is an index of
+        // `NodeSettings::hash_layout` leaves out which layout is stored, as an id is an index of
         // one frame.
         if let NodeLayout::Stored(id) = core.meta.layout() {
-            self.layout_defs[id.idx()].hash.hash(&mut layout_hasher);
+            self.cur.layout_defs[id.idx()].hash.hash(&mut layout_hasher);
         }
         let layout_hash = ContentHash::finish(&layout_hasher);
         layout_hash.hash(&mut paint_hasher);
         let node_hash = ContentHash::finish(&paint_hasher);
-        self.node[i] = node_hash;
+        self.rollups.node[i] = node_hash;
 
         // A childless subtree is the node alone: its hash is the rollup.
         if has_children {
             node_hash.hash(&mut subtree_hasher);
             layout_hash.hash(&mut layout_subtree_hasher);
-            self.subtree[i] = ContentHash::finish(&subtree_hasher);
-            self.layout_subtree[i] = ContentHash::finish(&layout_subtree_hasher);
+            self.rollups.subtree[i] = ContentHash::finish(&subtree_hasher);
+            self.rollups.layout_subtree[i] = ContentHash::finish(&layout_subtree_hasher);
         } else {
-            self.subtree[i] = node_hash;
-            self.layout_subtree[i] = layout_hash;
+            self.rollups.subtree[i] = node_hash;
+            self.rollups.layout_subtree[i] = layout_hash;
         }
     }
 }

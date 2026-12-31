@@ -11,7 +11,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
-use crate::primitives::input::key_class::KeyClass;
+use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
@@ -350,7 +350,7 @@ impl<A: 'static> Dispatcher<A> {
     fn deliver_typed(&mut self, window: &mut Window, typed: WidgetInput<'_>) -> bool {
         self.deliver(window, Came::Input(typed), |route, input| {
             matches!(route.on, Awaited::Input(id)
-                if input.is_granted_to(KeyClass::Text, id) && !input.is_disabled(id))
+                if input.is_granted_to(Keystroke::Committed, id) && !input.is_disabled(id))
         })
     }
 

@@ -2,6 +2,7 @@
 
 use glam::UVec2;
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::color_button::ColorButton;
@@ -22,9 +23,10 @@ use crate::widgets::switch::Switch;
 use crate::widgets::tooltip::Tooltip;
 use palantir_core::internals::Ui;
 use palantir_core::suite_internals::panic_probe;
+use palantir_core::widget::ThemePart as _;
 use palantir_core::{
     Brush, Chrome, ColorScheme, Configure, EffectName, EffectSource, FloatMaterial, Material,
-    ReducedEffect, Response, RgbaF32, StatefulLook, Theme, WidgetId,
+    ReducedEffect, Response, RgbaF32, StatefulLook, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -33,8 +35,8 @@ fn at(line: u32) -> String {
 }
 
 /// The stock theme with `bad` in the look each widget here rests in.
-fn broken(bad: RgbaF32) -> Theme {
-    let mut theme = Theme::stock(ColorScheme::Dark);
+fn broken(bad: RgbaF32) -> WidgetsTheme {
+    let mut theme = WidgetsTheme::stock(ColorScheme::Dark);
     let spoil = |looks: &mut StatefulLook| looks.normal.chrome.paint.fill = Brush::Solid(bad);
     spoil(&mut theme.button.unselected);
     spoil(&mut theme.checkbox.toggle.unchecked);
@@ -76,7 +78,7 @@ fn a_broken_style_panics_where_its_widget_is_shown() {
         // One the look's animation refuses, and one only the chrome does, past f16.
         for red in [f32::NAN, 1e6] {
             let mut h = Harness::mono(UVec2::new(200, 100));
-            *h.ui_mut().theme_mut() = broken(RgbaF32::new(red, 0.0, 0.0, 1.0));
+            *h.ui_mut().theme_part_mut() = broken(RgbaF32::new(red, 0.0, 0.0, 1.0));
             let site = panic_probe::panic_site("finite", || h.frame(show));
             assert_eq!(site, at(line), "red {red}");
         }
@@ -87,7 +89,7 @@ fn a_broken_style_panics_where_its_widget_is_shown() {
 /// panel and its material are checked at its `show` all the same.
 #[test]
 fn a_broken_float_panics_where_it_is_shown() {
-    type Slot = fn(&mut Theme) -> (&mut Chrome, &mut Option<Material>);
+    type Slot = fn(&mut WidgetsTheme) -> (&mut Chrome, &mut Option<Material>);
     type Show = fn(&mut Ui);
     type Spoil = fn(&mut Chrome, &mut Option<Material>);
     fn trigger(ui: &mut Ui) -> Response {
@@ -160,7 +162,7 @@ fn a_broken_float_panics_where_it_is_shown() {
                 Menu::open(commands, id);
                 ColorButton::open(commands, id);
             });
-            let (chrome, material) = slot(h.ui_mut().theme_mut());
+            let (chrome, material) = slot(h.ui_mut().theme_part_mut());
             spoil(chrome, material);
             let site = panic_probe::panic_site("finite", || h.frame(show));
             assert_eq!(site, at(line), "{label}: {part}");

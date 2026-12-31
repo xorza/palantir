@@ -9,7 +9,7 @@ use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::{NodeId, WindowParts};
 use palantir_core::widget::Leaf;
-use palantir_core::{Configure, Layer, Recording, Rect, Span, WidgetId};
+use palantir_core::{Configure, Layer, Recording, Rect, WidgetId};
 use palantir_host::Harness;
 use palantir_host::internals::WindowFrames;
 use palantir_widgets::{Block, Button, Canvas, Panel};
@@ -76,7 +76,7 @@ fn record_cross_layer_duplicate_ids(h: &mut Harness) {
 }
 
 /// Two `.id(WidgetId::from_hash("dup"))` calls in one frame: `SeenIds::resolve` disambiguates the
-/// second and `Forest` pairs both nodes via `Forest.collisions` instead of panicking.
+/// second and pairs both nodes in `SeenIds::collisions` instead of panicking.
 #[test]
 fn duplicate_explicit_widget_id_disambiguates_and_flags() {
     let mut h = Harness::mono(UVec2::new(100, 100));
@@ -198,7 +198,7 @@ fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
         1,
         "expected one collision pair across Main + Popup",
     );
-    let pair = h.ui().forest().collisions[0];
+    let pair = h.ui().forest().ids.collisions[0];
     assert_eq!(
         pair.first.plane.layer,
         Layer::Main,
@@ -217,7 +217,7 @@ fn cross_layer_explicit_widget_id_collision_resolves_per_layer() {
 fn cross_layer_duplicate_widget_ids_are_outlined_per_layer() {
     let mut h = Harness::mono(SURFACE);
     record_cross_layer_duplicate_ids(&mut h);
-    let pair = h.ui().forest().collisions[0];
+    let pair = h.ui().forest().ids.collisions[0];
     let main_rect = h.ui().plane_layout(Plane::MAIN).rect[pair.first.node.idx()];
     let popup_rect = h.ui().plane_layout(Plane::base(Layer::Popup)).rect[pair.second.node.idx()];
     let outlines = collision_outlines(h.frames());
@@ -266,21 +266,19 @@ fn layout_outputs_stay_isolated_per_layer_across_cache_hits() {
     assert_eq!(cold_main, Rect::new(0.0, 0.0, 40.0, 20.0));
     assert_eq!(cold_popup, Rect::new(80.0, 60.0, 70.0, 30.0));
 
-    let main_span = h.ui().plane_layout(Plane::MAIN).text_spans[main_node.idx()];
-    let popup_span = h.ui().plane_layout(Plane::base(Layer::Popup)).text_spans[popup_node.idx()];
-    assert_eq!(main_span, Span::new(0, 1));
-    assert_eq!(popup_span, Span::new(0, 1));
-    assert_eq!(h.ui().plane_layout(Plane::MAIN).text_shapes.len(), 1);
-    assert_eq!(
-        h.ui()
-            .plane_layout(Plane::base(Layer::Popup))
-            .text_shapes
-            .len(),
-        1
-    );
-    let cold_main_key = h.ui().plane_layout(Plane::MAIN).text_shapes[main_span.start as usize].key;
-    let cold_popup_key =
-        h.ui().plane_layout(Plane::base(Layer::Popup)).text_shapes[popup_span.start as usize].key;
+    let texts = |h: &Harness| {
+        [
+            h.ui().node_texts(Plane::MAIN, main_node),
+            h.ui().node_texts(Plane::base(Layer::Popup), popup_node),
+        ]
+        .map(|texts| {
+            let [text] = texts[..] else {
+                panic!("one text, not {texts:?}");
+            };
+            text.key
+        })
+    };
+    let [cold_main_key, cold_popup_key] = texts(&h);
     assert_ne!(cold_main_key, cold_popup_key);
 
     h.frames_mut().layout_mut().forget_last_run();
@@ -299,14 +297,7 @@ fn layout_outputs_stay_isolated_per_layer_across_cache_hits() {
         h.ui().plane_layout(Plane::base(Layer::Popup)).rect[popup_node.idx()],
         cold_popup
     );
-    assert_eq!(
-        h.ui().plane_layout(Plane::MAIN).text_shapes[main_span.start as usize].key,
-        cold_main_key,
-    );
-    assert_eq!(
-        h.ui().plane_layout(Plane::base(Layer::Popup)).text_shapes[popup_span.start as usize].key,
-        cold_popup_key,
-    );
+    assert_eq!(texts(&h), [cold_main_key, cold_popup_key]);
 }
 
 /// The encoder-direct overlay path leaves `Layer::Debug` empty.
@@ -326,7 +317,8 @@ fn collisions_do_not_record_into_debug_layer() {
     assert_eq!(h.shown().explicit_id_collision_count(), 1);
     assert_eq!(
         h.ui().forest().trees[Plane::base(Layer::Debug)]
-            .records
+            .cur
+            .nodes
             .len(),
         0,
         "encoder-direct overlay path must not record nodes into Layer::Debug",
@@ -348,7 +340,7 @@ fn auto_id_collisions_disambiguate() {
         });
     });
     // Synthetic viewport root + 1 panel + 3 chips = 5 distinct ids, no panic.
-    assert_eq!(h.ui().forest().trees[Plane::MAIN].records.len(), 5);
+    assert_eq!(h.ui().forest().trees[Plane::MAIN].cur.nodes.len(), 5);
 }
 
 /// Siblings salted `(0, 1)` and `1` are two widgets: each keeps the id its salt derives, and no
@@ -432,7 +424,7 @@ fn two_widgets_resolved_before_recording_get_distinct_ids() {
                 assert!(h.layout_rect(id).is_some(), "{label}: {id:?} recorded");
             }
             assert_eq!(
-                h.ui().forest().collisions.len(),
+                h.ui().forest().ids.collisions.len(),
                 usize::from(salted),
                 "{label}: collisions"
             );

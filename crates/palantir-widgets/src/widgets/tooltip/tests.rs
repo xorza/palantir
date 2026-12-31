@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::Slider;
@@ -11,8 +13,8 @@ use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
 use palantir_core::internals::Ui;
 use palantir_core::parts::FrameProcessing;
 use palantir_core::{
-    Anchor, Chrome, Configure, Key, KeyFilter, Layer, PointerButton, Rect, Response, Size,
-    SizeSpec, Spacing, WidgetId,
+    Anchor, Chrome, ColorScheme, Configure, Key, KeyFilter, Layer, PointerButton, Rect, Response,
+    Size, SizeSpec, Spacing, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -87,7 +89,7 @@ fn content_growth_and_shrink_reposition_without_input_or_settling() {
     let small = frame(&mut h, &short);
     let large = frame(&mut h, &long);
     let shrunk = frame(&mut h, &short);
-    let above_edge = trigger.min.y - h.ui().theme().tooltip.gap;
+    let above_edge = trigger.min.y - h.ui_mut().theme_part::<WidgetsTheme>().tooltip.gap;
 
     assert_eq!(small.max().y, above_edge);
     assert_eq!(large.max().y, above_edge);
@@ -112,27 +114,23 @@ fn tooltip_breaks_long_tokens_inside_bubble() {
     );
     let bubble_id = Tooltip::bubble_id(WidgetId::from_hash("edge-trigger"));
     let bubble = ui.rect(bubble_id).expect("tooltip bubble");
-    let shaped = ui
-        .ui()
-        .plane_layout(Layer::Tooltip)
-        .text_shapes
-        .first()
-        .expect("tooltip text shaped");
+    let shaped = ui.ui().plane_layout(Layer::Tooltip).runs[0].expect("tooltip text shaped");
     // Forty-two 6 px chars a line, broken mid-token, inside 26 px of padding and border; two
     // 14.40625 px lines, a block of 28.8125 rounded up to 29.
     assert_eq!(shaped.extent.size, Size::new(252.0, 29.0));
     assert_eq!(bubble.size.w, 252.0 + 26.0);
+    let padding = Theme::stock(ColorScheme::Dark).widgets.tooltip.padding;
     assert!(
-        shaped.extent.size.w <= bubble.size.w - ui.ui().theme().tooltip.padding.sums().w,
+        shaped.extent.size.w <= bubble.size.w - padding.sums().w,
         "text width {} must fit inside bubble width {}",
         shaped.extent.size.w,
         bubble.size.w,
     );
 }
 
-/// The bubble's text names only its 12 px size, so the leading is `Theme::text`'s, set after the
-/// theme was built: "tip" at 2x leads at 12 * 2 = 24 px, not the stock 14.40625, and stays
-/// 3 * 6 wide.
+/// The bubble's text names only its 12 px size, so the leading is `BaseTheme::text`'s, set after
+/// the theme was built: "tip" at 2x leads at 12 * 2 = 24 px, not the stock 14.40625, and stays 3 *
+/// 6 wide.
 #[test]
 fn tooltip_text_inherits_the_ambient_leading() {
     let mut h = Harness::mono(SURFACE);
@@ -144,12 +142,7 @@ fn tooltip_text_inherits_the_ambient_leading() {
     h.frame(|ui| {
         Tooltip::on(&snapshot, "tip").delay(Duration::ZERO).show(ui);
     });
-    let shaped = h
-        .ui()
-        .plane_layout(Layer::Tooltip)
-        .text_shapes
-        .first()
-        .expect("tooltip text shaped");
+    let shaped = h.ui().plane_layout(Layer::Tooltip).runs[0].expect("tooltip text shaped");
     assert_eq!(shaped.extent.size, Size::new(18.0, 24.0));
 }
 
@@ -176,8 +169,8 @@ fn configure_reaches_the_bubble_and_explicit_id_beats_the_derived_one() {
     assert_eq!(bubble.plane.layer, Layer::Tooltip);
     let tree = h.ui().tree(Layer::Tooltip);
     let idx = bubble.node.idx();
-    assert_eq!(tree.records.layout()[idx].padding, Spacing::ZERO);
-    assert_eq!(tree.records.layout()[idx].margin, Spacing::all(7.0));
+    assert_eq!(tree.cur.nodes.layout()[idx].padding, Spacing::ZERO);
+    assert_eq!(tree.cur.nodes.layout()[idx].margin, Spacing::all(7.0));
     assert_eq!(tree.bounds(bubble.node).max_size, Size::INF);
 
     // Same trigger, caller-set id: the derived one must not appear.
@@ -222,7 +215,7 @@ fn visible_tooltip_at(trigger_x: f32, text: &'static str) -> Harness {
 #[test]
 fn empty_label_records_no_bubble() {
     let empty = visible_tooltip_at(20.0, "");
-    let baseline = empty.ui().tree(Layer::Tooltip).records.len();
+    let baseline = empty.ui().tree(Layer::Tooltip).cur.nodes.len();
     assert!(
         !empty
             .ui()
@@ -240,7 +233,7 @@ fn empty_label_records_no_bubble() {
         "control: the same fixture with text turns its row visible",
     );
     assert_eq!(
-        shown.ui().tree(Layer::Tooltip).records.len(),
+        shown.ui().tree(Layer::Tooltip).cur.nodes.len(),
         baseline + 3,
         "the same fixture with text records the bubble, the frame its material draws in, and its \
          label beyond the empty one ({baseline} records)",
@@ -393,12 +386,12 @@ fn delay_gates_visibility() {
     );
     assert!(h.state::<TooltipState>(trigger_id).unwrap().is_visible());
     assert_eq!(
-        h.ui().tree(Layer::Tooltip).records.len(),
+        h.ui().tree(Layer::Tooltip).cur.nodes.len(),
         3,
         "the Tooltip layer holds the bubble, the frame its material draws in, and its label",
     );
 
-    h.ui_mut().theme_mut().tooltip.warmup = Duration::ZERO;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().tooltip.warmup = Duration::ZERO;
     t += 0.1;
     h.hover(Vec2::new(350.0, 250.0));
     record_at_secs(&mut h, t, &mut captured);
@@ -476,7 +469,7 @@ fn tooltip_inside_popup_records_without_panic() {
 
     // The bubble records into the Tooltip layer, a root distinct from the Popup.
     assert_eq!(
-        h.ui().tree(Layer::Tooltip).records.len(),
+        h.ui().tree(Layer::Tooltip).cur.nodes.len(),
         3,
         "the Tooltip layer holds the bubble raised inside the popup, the frame its material draws \
          in, and its label",

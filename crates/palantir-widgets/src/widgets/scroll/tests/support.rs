@@ -80,6 +80,6 @@ pub(super) fn scroll_viewport(ui: &Ui, outer_id: WidgetId) -> Size {
     let endpoint = scroll_viewport_endpoint(ui, outer_id);
     let tree = ui.tree(endpoint.plane.layer);
     ui.arranged_rect(endpoint.plane.layer, endpoint.node)
-        .deflated_by(tree.records.layout()[endpoint.node.idx()].padding)
+        .deflated_by(tree.cur.nodes.layout()[endpoint.node.idx()].padding)
         .size
 }

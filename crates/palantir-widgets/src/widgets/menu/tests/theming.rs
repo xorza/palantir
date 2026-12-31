@@ -4,15 +4,20 @@ use std::time::Duration;
 
 use glam::Vec2;
 
+use crate::theme::Theme;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::menu::menu_item_theme::MenuItemTheme;
 use crate::widgets::menu::menu_separator::MenuSeparator;
+use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::menu::tests::support::{SURFACE, menu_body, menu_rows, trigger_id};
+use crate::widgets::separator::separator_theme::SeparatorTheme;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
-    Chrome, ColorScheme, Configure, FontFamily, Layer, Material, MenuItemTheme, MenuTheme, RgbaF32,
-    SeparatorTheme, Shortcut, Size, SlotDefaults, Spacing, TextStyleOverrides, Theme, WidgetId,
+    Chrome, ColorScheme, Configure, FontFamily, Layer, Material, RgbaF32, Shortcut, Size,
+    SlotDefaults, Spacing, TextStyleOverrides, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -29,14 +34,14 @@ fn theme_gaps_drive_row_pitch_and_shortcut_gutter() {
 
     let mut h = Harness::mono(SURFACE);
     // Hug the content, or the theme's 160 px floor absorbs the widened gutter.
-    h.ui_mut().theme_mut().menu.min_width = 0.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.min_width = 0.0;
     h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(20.0, 20.0)));
     h.frame(menu);
     let before = menu_rows(&h, trigger_id());
     assert_eq!(before.len(), 2, "two rows recorded");
 
-    h.ui_mut().theme_mut().menu.gap += 6.0;
-    h.ui_mut().theme_mut().menu.item.gap += 10.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.gap += 6.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.item.gap += 10.0;
     h.frame(menu);
     let after = menu_rows(&h, trigger_id());
 
@@ -66,13 +71,16 @@ fn menu_separator_theme_drives_rule_geometry_and_color() {
 
     let mut h = Harness::mono(SURFACE);
     let rule = RgbaF32::hex(0xff00ff);
-    h.ui_mut().theme_mut().menu.separator = SeparatorTheme {
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.separator = SeparatorTheme {
         color: rule,
         thickness: 3.0,
         margin: Spacing::xy(0.0, 7.0),
     };
-    h.ui_mut().theme_mut().separator.thickness = 11.0;
-    h.ui_mut().theme_mut().separator.color = RgbaF32::hex(0x00ff00);
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .separator
+        .thickness = 11.0;
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().separator.color = RgbaF32::hex(0x00ff00);
 
     h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(20.0, 20.0)));
     h.frame(menu);
@@ -120,7 +128,7 @@ fn a_disabled_rows_hint_dims_with_its_label() {
         });
     };
     let mut h = Harness::mono(SURFACE);
-    let theme = h.ui_mut().theme_mut();
+    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
     theme.menu.item.shortcut = TextStyleOverrides::NONE
         .with_color(RgbaF32::hex(0x00ff00))
         .with_family(FontFamily::MONO);
@@ -203,16 +211,16 @@ fn per_instance_style_overrides_global_menu_theme() {
             defaults: SlotDefaults {
                 padding: Spacing::all(9.0),
                 margin: Spacing::xy(2.0, 6.0),
-                ..Theme::stock(ColorScheme::Dark).menu.item.defaults
+                ..Theme::stock(ColorScheme::Dark).widgets.menu.item.defaults
             },
-            ..Theme::stock(ColorScheme::Dark).menu.item
+            ..Theme::stock(ColorScheme::Dark).widgets.menu.item
         },
         separator: SeparatorTheme {
             thickness: 5.0,
-            ..Theme::stock(ColorScheme::Dark).separator
+            ..Theme::stock(ColorScheme::Dark).widgets.separator
         },
         material: Some(Material::frosted(7.0)),
-        ..Theme::stock(ColorScheme::Dark).menu
+        ..Theme::stock(ColorScheme::Dark).widgets.menu
     };
 
     let mut h = Harness::mono(SURFACE);
@@ -232,7 +240,7 @@ fn per_instance_style_overrides_global_menu_theme() {
     let body = menu_body(&h, trigger_id());
     let rows = menu_rows(&h, trigger_id());
     let tree = h.ui().tree(Layer::Menu);
-    let layout = tree.records.layout();
+    let layout = tree.cur.nodes.layout();
     // Recorded padding is the styled 13 plus the panel's 1 px stroke, which `Tree` folds in.
     assert_eq!(
         layout[body.idx()].padding,
@@ -260,11 +268,11 @@ fn per_instance_style_overrides_global_menu_theme() {
         .node_of(Menu::menu_id(trigger_id()).with("frame"))
         .expect("the menu wears its style's material in a frame")
         .node;
-    let first = tree.records.shape_span()[frame.idx()].start;
+    let first = tree.cur.nodes.shape_span()[frame.idx()].start;
     let ShapeRecord::Closed {
         paint: ClosedPaint::Fill(paint),
         ..
-    } = &tree.shapes.records[first as usize]
+    } = &tree.shapes[first as usize]
     else {
         panic!("the frame's first shape is the panel");
     };
@@ -286,8 +294,8 @@ fn per_instance_style_overrides_global_menu_theme() {
         "explicit row margin wins over the theme's 2/6"
     );
 
-    let default = Theme::stock(ColorScheme::Dark).menu;
-    let global = &h.ui().theme().menu;
+    let default = Theme::stock(ColorScheme::Dark).widgets.menu;
+    let global = &h.ui_mut().theme_part::<WidgetsTheme>().menu;
     assert_eq!(global.padding, default.padding);
     assert_eq!(global.min_width, default.min_width);
     assert_eq!(global.item.defaults.padding, default.item.defaults.padding);
@@ -314,8 +322,8 @@ fn explicit_zero_padding_and_minimum_override_menu_theme() {
     assert_eq!(menu.plane.layer, Layer::Menu);
     let tree = h.ui().tree(Layer::Menu);
     let idx = menu.node.idx();
-    assert_eq!(tree.records.layout()[idx].padding, Spacing::ZERO);
-    assert_eq!(tree.records.layout()[idx].margin, Spacing::all(5.0));
+    assert_eq!(tree.cur.nodes.layout()[idx].padding, Spacing::ZERO);
+    assert_eq!(tree.cur.nodes.layout()[idx].margin, Spacing::all(5.0));
     assert_eq!(tree.bounds(menu.node).min_size, Size::ZERO);
     assert!(
         tree.chrome(menu.node).is_none(),
@@ -378,7 +386,7 @@ fn the_picked_row_wears_the_selected_look() {
         });
     };
     let mut h = Harness::mono(SURFACE);
-    let theme = h.ui_mut().theme_mut();
+    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
     for (pack, ink) in [
         (&mut theme.menu.item.unselected, 0x00ff00),
         (&mut theme.menu.item.selected, 0xff00ff),
@@ -442,7 +450,7 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     let ink = RgbaF32::hex(0x00ff00);
     let picked_ink = RgbaF32::hex(0xff00ff);
     let mut h = Harness::mono(SURFACE);
-    let item = &mut h.ui_mut().theme_mut().menu.item;
+    let item = &mut h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.item;
     item.unselected.normal.text = item.unselected.normal.text.with_color(ink);
     item.selected.normal.text = item.selected.normal.text.with_color(picked_ink);
     assert_eq!(item.check_size, 14.0, "the stock gutter is Body 14");
@@ -450,8 +458,9 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     h.frame(menu);
     h.frame(menu);
 
-    let ticks = |h: &Harness, row: WidgetId, ink: RgbaF32| -> Vec<Vec<Vec2>> {
-        let width = h.ui().theme().menu.item.check_width;
+    let ticks = |h: &mut Harness, row: WidgetId, ink: RgbaF32| -> Vec<Vec<Vec2>> {
+        let theme = h.ui_mut().theme_part::<WidgetsTheme>();
+        let width = theme.menu.item.check_width;
         let node = h
             .ui()
             .forest()
@@ -482,11 +491,11 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
         let label = h.rect(row.with("label")).expect("label arranged");
         label.min.x - h.rect(row).expect("row arranged").min.x
     };
-    let item = h.ui().theme().menu.item.clone();
+    let item = h.ui_mut().theme_part::<WidgetsTheme>().menu.item.clone();
     let inset = item.defaults.padding.left() + 14.0 + item.check_gap;
 
     assert_eq!(
-        ticks(&h, rows[0], ink),
+        ticks(&mut h, rows[0], ink),
         Vec::<Vec<Vec2>>::new(),
         "a plain row paints no tick"
     );
@@ -496,8 +505,8 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
         Vec2::new(5.5, 10.5),
         Vec2::new(11.5, 3.5),
     ]];
-    assert_eq!(ticks(&h, rows[1], ink), stock_tick, "checked");
-    assert_eq!(ticks(&h, rows[2], picked_ink), stock_tick, "picked");
+    assert_eq!(ticks(&mut h, rows[1], ink), stock_tick, "checked");
+    assert_eq!(ticks(&mut h, rows[2], picked_ink), stock_tick, "picked");
     for row in rows {
         assert_eq!(label_inset(&h, row), inset, "row {row:?} keeps the gutter");
         let gutter = h.rect(row.with("check")).expect("gutter arranged");
@@ -511,10 +520,14 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     }
 
     // Twice the side: twice each point, and the label moves by the 14 px the gutter grew.
-    h.ui_mut().theme_mut().menu.item.check_size = 28.0;
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .menu
+        .item
+        .check_size = 28.0;
     h.frame(menu);
     assert_eq!(
-        ticks(&h, rows[1], ink)[0],
+        ticks(&mut h, rows[1], ink)[0],
         vec![
             Vec2::new(5.0, 15.0),
             Vec2::new(11.0, 21.0),
@@ -524,16 +537,24 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     assert_eq!(label_inset(&h, rows[0]), inset + 14.0);
 
     // The gap moves the label alone, the tick staying where it was.
-    h.ui_mut().theme_mut().menu.item.check_gap += 5.0;
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .menu
+        .item
+        .check_gap += 5.0;
     h.frame(menu);
     assert_eq!(label_inset(&h, rows[0]), inset + 14.0 + 5.0);
-    assert_eq!(ticks(&h, rows[1], ink)[0][0], Vec2::new(5.0, 15.0));
+    assert_eq!(ticks(&mut h, rows[1], ink)[0][0], Vec2::new(5.0, 15.0));
 
     // `ticks` holds the stroke to the theme's width: 2 px stock, then 3 px.
     assert_eq!(item.check_width, 2.0);
-    h.ui_mut().theme_mut().menu.item.check_width = 3.0;
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .menu
+        .item
+        .check_width = 3.0;
     h.frame(menu);
-    assert_eq!(ticks(&h, rows[1], ink).len(), 1);
+    assert_eq!(ticks(&mut h, rows[1], ink).len(), 1);
 }
 
 /// In a row taller than its text the label and the shortcut stand in the middle, the latter in a
@@ -541,7 +562,12 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
 #[test]
 fn a_taller_row_centers_its_parts() {
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().menu.item.shortcut.font_size = Some(9.0);
+    h.ui_mut()
+        .theme_part_mut::<WidgetsTheme>()
+        .menu
+        .item
+        .shortcut
+        .font_size = Some(9.0);
     h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(20.0, 20.0)));
     let row = WidgetId::from_hash("row");
     h.frame(|ui: &mut Ui| {

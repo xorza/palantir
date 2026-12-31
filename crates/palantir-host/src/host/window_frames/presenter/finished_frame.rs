@@ -40,7 +40,7 @@ impl<'a> PresentParts<'a> {
                     stamp: window.clock.stamp(),
                 },
                 dirty,
-                clear: window.look.theme.shown().window_bg,
+                clear: window.look.theme.shown().base().window_bg,
                 debug: window.settings().debug_overlay,
                 effects: window.resources.effects(),
                 gpu_views: &window.memory.gpu_views,

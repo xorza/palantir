@@ -28,6 +28,6 @@ pub struct NodeRecord {
     pub layout: LayoutCore,
     /// Packed paint/input flags (4 B), read by cascade, encoder, hit-test and input routing.
     pub attrs: NodeFlags,
-    /// Optional indices into the sparse `bounds_table`, `transform_table` and `chrome_table`.
+    /// Optional indices into the sparse `bounds`, `transforms` and `chrome`.
     pub extras: ExtrasIdx,
 }

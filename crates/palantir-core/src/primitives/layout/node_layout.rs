@@ -6,7 +6,7 @@ use crate::primitives::layout::align::Align;
 /// itself, and any other by what a widget gave it, of which it knows nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeLayout {
-    /// By the text it draws; children it has take no part.
+    /// By the text it draws, with no children.
     Leaf,
     /// Each child over the one before; this aligns one on an axis its own `align` leaves `Auto`.
     Layers(Align),
@@ -14,7 +14,7 @@ pub enum NodeLayout {
     Stored(LayoutId),
 }
 
-/// An index into [`StoredLayouts`](crate::scene::tree::stored_layouts::StoredLayouts), below
+/// An index into [`Recorded::layout_defs`](crate::scene::tree::recorded::Recorded::layout_defs), below
 /// [`Self::COUNT_MAX`].
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,6 +1,7 @@
 use super::*;
 use crate::primitives::layout::offer;
 use crate::text::shaper::ShaperParts;
+use crate::text::system::RunContent;
 
 #[test]
 fn mono_measure_cases() {
@@ -218,33 +219,16 @@ fn text_wrap_policy_resolves_shape_and_layout_sizes_together() {
     for (ordinal, case) in cases.into_iter().enumerate() {
         let request = params.unbounded_request("aa bbbb");
         let slot = slot_at(widget_id, ordinal as u16);
-        let unbounded = text.natural(slot, request, case.wrap);
-        let binding = |available_width| RunBinding {
-            wrap: case.wrap,
-            halign: HAlign::Auto,
-            available_width,
-        };
-        let resolved = text.measure(slot, request, binding(Some(24.0)));
-        let resolved_stable_from_w = [Some(24.0), Some(64.0), None]
-            .map(|width| text.measure(slot, request, binding(width)).stable_from_w);
+        let run = run(slot, request, case.wrap);
+        let RunContent { min, max } = text.content(&run);
+        let resolved = text.measure(&run, Some(24.0));
+        let resolved_stable_from_w =
+            [Some(24.0), Some(64.0), None].map(|width| text.measure(&run, width).stable_from_w);
         assert_eq!(resolved_stable_from_w, case.stable_from_w, "{case:?}");
-        let resolved = resolved.shaped;
-        assert_eq!(resolved.extent.size, case.measured, "{case:?}");
-        assert_eq!(
-            case.wrap.content_size(resolved.extent.size),
-            case.content,
-            "{case:?}"
-        );
-        assert_eq!(
-            case.wrap.min_content(&unbounded),
-            case.min_content,
-            "{case:?}"
-        );
-        assert_eq!(
-            case.wrap.max_content(&unbounded),
-            case.max_content,
-            "{case:?}"
-        );
+        assert_eq!(resolved.shaped.extent.size, case.measured, "{case:?}");
+        assert_eq!(resolved.size, case.content, "{case:?}");
+        assert_eq!(min, case.min_content, "{case:?}");
+        assert_eq!(max, case.max_content, "{case:?}");
     }
 }
 
@@ -391,13 +375,17 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
     let content = "a extraordinarily b";
     let request = shape(16.0).leading(19.2).unbounded_request(content);
 
-    let plain = text.natural(slot_at(widget_id, 0), request, TextWrap::Wrap);
+    let plain = text.natural(&run(slot_at(widget_id, 0), request, TextWrap::Wrap));
     assert_eq!(
         plain.intrinsic_min, None,
         "Wrap must not pay for a floor it never reads",
     );
 
-    let overflow = text.natural(slot_at(widget_id, 1), request, TextWrap::WrapWithOverflow);
+    let overflow = text.natural(&run(
+        slot_at(widget_id, 1),
+        request,
+        TextWrap::WrapWithOverflow,
+    ));
     let floor = overflow.wrap_floor();
     assert_eq!(overflow.extent.size.w, 137.0);
     assert_eq!(
@@ -407,13 +395,21 @@ fn the_wrap_floor_is_scanned_on_demand_and_backfilled_for_a_later_policy() {
     );
 
     let fresh = TextSystem::cosmic()
-        .natural(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow)
+        .natural(&run(
+            slot_at(widget_id, 0),
+            request,
+            TextWrap::WrapWithOverflow,
+        ))
         .wrap_floor();
     assert_eq!(floor, fresh, "backfilled floor must equal a fresh scan");
 
     // A policy change on the same slot is picked up too: the row's key is unchanged, so only the
     // floor's absence triggers the refill.
-    let same_slot = text.natural(slot_at(widget_id, 0), request, TextWrap::WrapWithOverflow);
+    let same_slot = text.natural(&run(
+        slot_at(widget_id, 0),
+        request,
+        TextWrap::WrapWithOverflow,
+    ));
     assert_eq!(same_slot.wrap_floor(), fresh, "same-slot policy change");
 
     // WrapWithOverflow floors its shaping width at the floor, so a committed width below it must
@@ -452,13 +448,8 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
         let request = params.unbounded_request(text);
         let painted = system
             .measure(
-                slot_at(widget_id, ordinal as u16),
-                request,
-                RunBinding {
-                    wrap,
-                    halign: HAlign::Auto,
-                    available_width: Some(width),
-                },
+                &run(slot_at(widget_id, ordinal as u16), request, wrap),
+                Some(width),
             )
             .shaped
             .key;

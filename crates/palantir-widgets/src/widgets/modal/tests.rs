@@ -1,12 +1,14 @@
 use glam::{UVec2, Vec2};
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::Button;
 use crate::widgets::modal::Modal;
+use crate::widgets::modal::modal_theme::ModalTheme;
 use crate::widgets::popup::Popup;
 use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord, reduction};
 use palantir_core::{
-    Anchor, Chrome, ClickOutside, Configure, Key, Layer, Material, ModalTheme, OverlayClose, Rect,
-    Reductions, RgbaF32, Size, Spacing, Ui, WidgetId,
+    Anchor, Chrome, ClickOutside, Configure, Key, Layer, Material, OverlayClose, Rect, Reductions,
+    RgbaF32, Size, Spacing, Ui, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -28,7 +30,7 @@ fn explicit_zero_padding_and_minimum_override_card_theme() {
     assert_eq!(panel.plane.layer, Layer::Modal);
     let tree = h.ui().tree(Layer::Modal);
     assert_eq!(
-        tree.records.layout()[panel.node.idx()].padding,
+        tree.cur.nodes.layout()[panel.node.idx()].padding,
         Spacing::ZERO
     );
     assert_eq!(tree.bounds(panel.node).min_size, Size::ZERO);
@@ -46,7 +48,11 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     let custom = RgbaF32::srgba(0.2, 0.4, 0.6, 0.5);
     let dimmer = RgbaF32::BLACK.with_alpha(0.75);
     let themed = Chrome::new(RgbaF32::BLACK.with_alpha(128.0 / 255.0));
-    let stock = Harness::mono(SURFACE).ui().theme().modal.clone();
+    let stock = Harness::mono(SURFACE)
+        .ui_mut()
+        .theme_part::<WidgetsTheme>()
+        .modal
+        .clone();
     let blurred = |fallback: RgbaF32| ModalTheme {
         scrim: Chrome::new(custom),
         scrim_material: Some(Material::blur(8.0).with_fallback(fallback)),
@@ -100,8 +106,16 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
             transparency: reduction::of(reduced),
             ..Reductions::NONE
         });
-        assert_eq!(h.ui().theme().modal.scrim, themed, "{label}");
-        assert_eq!(h.ui().theme().modal.scrim_material, None, "{label}");
+        assert_eq!(
+            h.ui_mut().theme_part::<WidgetsTheme>().modal.scrim,
+            themed,
+            "{label}"
+        );
+        assert_eq!(
+            h.ui_mut().theme_part::<WidgetsTheme>().modal.scrim_material,
+            None,
+            "{label}"
+        );
         h.frame(|ui| {
             let modal = Modal::new().id(id).style(style.as_ref());
             match &scrim {
@@ -121,11 +135,11 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
         // A scrim over a material paints as the first shape of a frame around the root.
         let (painted, scrim_node) = if let Some(frame) = h.node_of(id.with("frame")) {
             assert!(style.is_some(), "{label}: a frame only over a material");
-            let first = tree.records.shape_span()[frame.node.idx()].start;
+            let first = tree.cur.nodes.shape_span()[frame.node.idx()].start;
             let ShapeRecord::Closed {
                 paint: ClosedPaint::Fill(paint),
                 ..
-            } = &tree.shapes.records[first as usize]
+            } = &tree.shapes[first as usize]
             else {
                 panic!("{label}: the scrim's shape is the frame's first");
             };
@@ -224,7 +238,7 @@ fn an_authored_max_below_the_themed_min_width_wins() {
     let mut h = Harness::mono(UVec2::new(400, 300));
     let root_id = WidgetId::from_hash("narrow-modal");
     assert!(
-        h.ui().theme().modal.min_width > 240.0,
+        h.ui_mut().theme_part::<WidgetsTheme>().modal.min_width > 240.0,
         "fixture: the stock floor is above 240"
     );
     h.prime(2, |ui| {

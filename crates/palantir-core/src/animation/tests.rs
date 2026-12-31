@@ -60,19 +60,6 @@ struct Pair<T: Lerp + Animatable + Copy> {
     second: T,
 }
 
-/// A hook that swaps the ends, so a lerp it runs in reads backwards.
-#[derive(Clone, Copy, Debug, PartialEq, Lerp, Animatable)]
-#[animate(before_lerp = Self::swap)]
-struct Hooked {
-    x: f32,
-}
-
-impl Hooked {
-    fn swap(a: &mut Self, b: &mut Self) {
-        std::mem::swap(a, b);
-    }
-}
-
 /// Each generated method against its hand-computed result. A lerp-only field blends in `lerp` and
 /// keeps `self` in `sub`, `add` and `scale`; a snap field takes `a` below `t = 0.5` and `b` from
 /// it in `lerp`, keeps `self` in the arithmetic, and is `Default` in `zero`. Neither adds to the
@@ -151,12 +138,6 @@ fn derived_methods_split_animated_from_snapped_fields() {
         },
     );
     assert_eq!(a.to_motion(), a);
-
-    // The hook sees both ends past the exact ones: at ¼ it reads ¾ of the way, 1 + 4·¾ = 4.
-    let (p, q) = (Hooked { x: 1.0 }, Hooked { x: 5.0 });
-    assert_eq!(Hooked::lerp(&p, &q, 0.25), Hooked { x: 4.0 });
-    assert_eq!(Hooked::lerp(&p, &q, 0.0), p);
-    assert_eq!(Hooked::lerp(&p, &q, 1.0), q);
 
     // All snap: no arithmetic at all, and a zero magnitude.
     let (p, q) = (AllSnap { a: 1, b: 2 }, AllSnap { a: 3, b: 4 });

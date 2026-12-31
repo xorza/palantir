@@ -1,5 +1,5 @@
-//! Shapes from authoring to record: geometry builders and the paints a shape takes, the per-tree
-//! record buffer, the payload store they lower into, and their paint animations.
+//! Shapes from authoring to record: geometry builders and the paints a shape takes, the
+//! payload store they lower into, and their paint animations.
 
 #![expect(
     private_interfaces,
@@ -22,7 +22,6 @@ pub(crate) mod polyline;
 pub(crate) mod record;
 pub(crate) mod record_store;
 pub(crate) mod rect;
-pub(crate) mod shapes;
 pub(crate) mod stroke_bounds;
 pub(crate) mod text;
 pub(crate) mod triangle;

@@ -125,7 +125,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
             main_escapes: 0,
         };
         assert_eq!(app.state, closed, "escape {escape}");
-        let records = h.ui().tree(Layer::Popup).records.len();
+        let records = h.ui().tree(Layer::Popup).cur.nodes.len();
         assert_eq!(records, 0, "escape {escape}: gone in the same frame");
 
         h.key(Key::Escape);

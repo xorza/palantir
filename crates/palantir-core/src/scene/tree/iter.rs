@@ -33,7 +33,7 @@ impl<'a> ChildIter<'a> {
 
 #[derive(Copy, Clone, Debug)]
 pub enum TreeItem<'a> {
-    /// The `u32` is the shape's index into `Tree::shapes.records`, used by the encoder's
+    /// The `u32` is the shape's index into `Tree::shapes`, used by the encoder's
     /// paint-animation cursor.
     ShapeRecord(u32, &'a ShapeRecord),
     Child(Child),

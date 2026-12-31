@@ -2,6 +2,9 @@
 //! with other types.
 
 use crate::effect::tests::*;
+use palantir_core::ColorScheme;
+use palantir_core::widget::ThemePart;
+use palantir_widgets::WidgetsTheme;
 
 /// The derive lists each field in order with its `offset_of!` and its WGSL type: the vec4 at 0,
 /// then the f32s at 16, 20, 24 and 28. A raw identifier keeps its plain name.
@@ -553,9 +556,9 @@ const RIPPLE_WGSL: &str = concat!(
     }"
 );
 
-/// A theme's press slots name only loaded effects over `PressParams`, and its chromes' materials
-/// only backdrop effects over `f32` lanes; a refusal names the theme's name and keeps the
-/// theme held before.
+/// A theme makes only faces that shape, its press slots name only loaded effects over
+/// `PressParams`, and its chromes' materials only backdrop effects over `f32` lanes; a refusal
+/// names the theme's name and keeps the theme held before.
 #[test]
 fn a_theme_names_only_loaded_effects() {
     let mut h = Harness::mono(UVec2::new(16, 16));
@@ -563,10 +566,10 @@ fn a_theme_names_only_loaded_effects() {
         .load_effect(BLEND, EffectSource::new(BLEND_WGSL))
         .unwrap();
     let scheme = h.ui().color_scheme();
-    let held = Rc::clone(h.ui().scheme_theme(scheme));
+    let held = h.ui().scheme_theme(scheme).clone();
     let naming = |name: &str| {
         let mut theme = Theme::stock(scheme);
-        theme.menu.item.defaults.press = Some(PressEffect {
+        theme.widgets.menu.item.defaults.press = Some(PressEffect {
             effect: EffectName::named(name).unwrap(),
             color: RgbaF32::WHITE,
             highlight: RgbaF32::WHITE,
@@ -578,19 +581,19 @@ fn a_theme_names_only_loaded_effects() {
     let missing = EffectName::named("missing").unwrap();
     assert_eq!(
         h.set_scheme_theme(scheme, naming("missing")),
-        Err(ThemeEffectError::UnloadedPress(missing))
+        Err(ThemeError::UnloadedPress(missing))
     );
     assert_eq!(
-        ThemeEffectError::UnloadedPress(missing).to_string(),
+        ThemeError::UnloadedPress(missing).to_string(),
         "the theme's press effect `missing` is not loaded"
     );
     let blend = EffectName::named(BLEND.name()).unwrap();
     assert_eq!(
         h.set_scheme_theme(scheme, naming(BLEND.name())),
-        Err(ThemeEffectError::NotPress(blend))
+        Err(ThemeError::NotPress(blend))
     );
     assert_eq!(
-        ThemeEffectError::NotPress(blend).to_string(),
+        ThemeError::NotPress(blend).to_string(),
         "the theme's press effect `blend` is not a color effect over `PressParams`"
     );
     // A slot's material is checked as a press slot is: a name nothing loaded, a color effect, and
@@ -599,7 +602,7 @@ fn a_theme_names_only_loaded_effects() {
     let wearing = |name: &str| {
         let mut theme = Theme::stock(scheme);
         let material = EffectName::<(), BackdropEffect>::named(name).unwrap();
-        theme.tooltip.material = Some(Material::new(material, ()));
+        theme.widgets.tooltip.material = Some(Material::new(material, ()));
         theme
     };
     let missing_material = MaterialEffect::new(
@@ -608,20 +611,20 @@ fn a_theme_names_only_loaded_effects() {
     );
     assert_eq!(
         h.set_scheme_theme(scheme, wearing("missing")),
-        Err(ThemeEffectError::UnloadedMaterial(missing_material))
+        Err(ThemeError::UnloadedMaterial(missing_material))
     );
     assert_eq!(
-        ThemeEffectError::UnloadedMaterial(missing_material).to_string(),
+        ThemeError::UnloadedMaterial(missing_material).to_string(),
         "the theme's material effect `missing` is not loaded"
     );
     let mut scrimmed = Theme::stock(scheme);
-    scrimmed.modal.scrim_material = Some(Material::new(
+    scrimmed.widgets.modal.scrim_material = Some(Material::new(
         EffectName::<(), BackdropEffect>::named("missing").unwrap(),
         (),
     ));
     assert_eq!(
         h.set_scheme_theme(scheme, scrimmed),
-        Err(ThemeEffectError::UnloadedMaterial(missing_material))
+        Err(ThemeError::UnloadedMaterial(missing_material))
     );
     let blend_material = MaterialEffect::new(
         EffectName::<(), BackdropEffect>::named(BLEND.name()).unwrap(),
@@ -629,10 +632,10 @@ fn a_theme_names_only_loaded_effects() {
     );
     assert_eq!(
         h.set_scheme_theme(scheme, wearing(BLEND.name())),
-        Err(ThemeEffectError::NotMaterial(blend_material))
+        Err(ThemeError::NotMaterial(blend_material))
     );
     assert_eq!(
-        ThemeEffectError::NotMaterial(blend_material).to_string(),
+        ThemeError::NotMaterial(blend_material).to_string(),
         "the theme's material effect `blend` is not a backdrop effect over at most 8 f32 lanes \
          that binds no image"
     );
@@ -642,14 +645,14 @@ fn a_theme_names_only_loaded_effects() {
     );
     assert_eq!(
         h.set_scheme_theme(scheme, wearing("palantir.frosted")),
-        Err(ThemeEffectError::MaterialParams {
+        Err(ThemeError::MaterialParams {
             effect: frosted,
             want: 2,
             got: 0
         })
     );
     assert_eq!(
-        ThemeEffectError::MaterialParams {
+        ThemeError::MaterialParams {
             effect: frosted,
             want: 2,
             got: 0
@@ -658,12 +661,23 @@ fn a_theme_names_only_loaded_effects() {
         "the theme's material effect `palantir.frosted` takes 2 parameter lanes, and its \
          material holds 0"
     );
-    assert!(
-        Rc::ptr_eq(h.ui().scheme_theme(scheme), &held),
-        "the theme before stays"
+    // Leading by a millionth is a factor a file may hold, and 1.4e-5 px over the ambient 14.
+    let mut tight = Theme::stock(scheme);
+    let disabled = &mut tight.widgets.button.unselected.disabled.text;
+    disabled.line_height_factor = Some(0.000001);
+    let refused = ThemeError::Face {
+        font_size: 14.0,
+        line_height_factor: 0.000001,
+    };
+    assert_eq!(h.set_scheme_theme(scheme, tight), Err(refused));
+    assert_eq!(
+        refused.to_string(),
+        "the theme shapes text at 14 px, a line 0.000001 times as high: \
+         font size and line height must be finite and above the UI epsilon"
     );
+    assert_eq!(*h.ui().scheme_theme(scheme), held, "the theme before stays");
     let mut glassy = Theme::stock(scheme);
-    glassy.tooltip.material = Some(Material::glass(Lens::WINDOW_GLASS));
+    glassy.widgets.tooltip.material = Some(Material::glass(Lens::WINDOW_GLASS));
     h.set_scheme_theme(scheme, glassy).unwrap();
 
     h.set_scheme_theme(scheme, naming("palantir.sparkle"))
@@ -674,8 +688,8 @@ fn a_theme_names_only_loaded_effects() {
         .unwrap();
     h.set_scheme_theme(scheme, naming("ours")).unwrap();
     assert_eq!(
-        h.ui()
-            .scheme_theme(scheme)
+        h.ui_mut()
+            .theme_part::<WidgetsTheme>()
             .menu
             .item
             .defaults
@@ -683,6 +697,38 @@ fn a_theme_names_only_loaded_effects() {
             .map(|press| press.effect),
         Some(ours)
     );
+}
+
+/// A part no theme gave, whose stock look presses by an effect nobody loaded.
+#[derive(Clone, Debug, PartialEq, palantir_derive::Lerp, palantir_derive::ThemeSlots)]
+struct Unloaded {
+    #[animate(snap)]
+    press: Option<PressEffect>,
+}
+
+impl ThemePart for Unloaded {
+    fn stock(_: ColorScheme) -> Self {
+        Self {
+            press: Some(PressEffect {
+                effect: EffectName::named("missing").unwrap(),
+                color: RgbaF32::WHITE,
+                highlight: RgbaF32::WHITE,
+                enter: Duration::ZERO,
+                exit: Duration::ZERO,
+            }),
+        }
+    }
+}
+
+/// No load checks a stock part, so the frame that first reads one naming no loaded effect panics,
+/// where nothing pressed it yet.
+#[test]
+fn a_stock_part_that_names_no_loaded_effect_panics_as_it_is_read() {
+    let mut h = Harness::mono(UVec2::new(16, 16));
+    h.frame(|_| {});
+    panic_probe::assert_panics_with("no effect is loaded under `missing`", || {
+        h.frame(|ui| _ = ui.theme_part::<Unloaded>());
+    });
 }
 
 /// A name keeps the parameter type and kind it loaded with: naming it with others, to load or to

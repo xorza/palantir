@@ -1,10 +1,14 @@
 //! The determinate progress bar: a rounded track with an accent fill sized to a 0..1 fraction.
 
+pub(crate) mod progress_bar_theme;
+
 use crate::domain;
 use crate::layouts::stack::Stack;
+use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::progress_bar::progress_bar_theme::ProgressBarTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
-use palantir_core::{Chrome, Configure, Corners, ProgressBarTheme, Response, Sizing};
+use palantir_core::{Chrome, Configure, Corners, Response, Sizing};
 
 /// Determinate progress bar: a rounded `track` with an accent fill spanning `fraction` (clamped
 /// to `0..=1`) of its width.
@@ -13,7 +17,7 @@ use palantir_core::{Chrome, Configure, Corners, ProgressBarTheme, Response, Sizi
 /// may divide unguarded.
 ///
 /// Fill and remainder are two weighted leaves, `id.with("fill")` and `id.with("rest")`, so the
-/// fill tracks the resolved track width. Visuals come from [`palantir_core::ProgressBarTheme`].
+/// fill tracks the resolved track width. Visuals come from [`crate::ProgressBarTheme`].
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct ProgressBar<'a> {
@@ -34,7 +38,7 @@ impl<'a> ProgressBar<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::progress_bar`](palantir_core::Theme::progress_bar).
+    /// Per-instance override of [`WidgetsTheme::progress_bar`].
     pub fn style(mut self, s: impl Into<Option<&'a ProgressBarTheme>>) -> Self {
         self.style = s.into();
         self
@@ -43,7 +47,8 @@ impl<'a> ProgressBar<'a> {
     /// Record the bar. Senses nothing by default.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
-        let theme = self.style.unwrap_or_else(|| &ui.theme().progress_bar);
+        let theme = ui.theme_part::<WidgetsTheme>();
+        let theme = self.style.unwrap_or(&theme.progress_bar);
         let [fill, spacer] = Sizing::split(self.fraction);
         let thickness = domain::length_at_least(theme.thickness, 0.0);
         let radius = Corners::all(thickness * 0.5);

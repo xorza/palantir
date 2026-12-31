@@ -6,7 +6,7 @@ use palantir_core::internals::Ui;
 use palantir_core::suite_internals::Under;
 use palantir_core::{
     AnimationSpec, Chrome, ClipMode, ColorScheme, Configure, EffectName, EffectPaint, EffectSource,
-    Lens, Material, Metrics, Palette, PressEffect, RgbaF32, Shape, SrgbaU8, TextShaper, Theme,
+    Lens, Material, Metrics, Palette, PressEffect, RgbaF32, Shape, SrgbaU8, TextShaper,
     WindowSettings,
 };
 use palantir_host::internals::recorded_app;
@@ -16,7 +16,7 @@ use palantir_render::internals::{
 };
 use palantir_render::parts::OwnedTarget;
 use palantir_render::{Gpu, TargetFormat};
-use palantir_widgets::Canvas;
+use palantir_widgets::{Canvas, Theme};
 
 const BLUE: EffectName<()> = EffectName::named("blue").expect("the name fits");
 const RED: EffectName<()> = EffectName::named("red").expect("the name fits");
@@ -29,12 +29,20 @@ fn solid(rgb: &str) -> String {
     )
 }
 
+/// Give `host`'s window the stock themes, whose effects a window no widget is in wants too.
+fn give_stock_themes(host: &mut OffscreenHost) {
+    for scheme in ColorScheme::ALL {
+        host.set_scheme_theme(scheme, Theme::stock(scheme)).unwrap();
+    }
+}
+
 fn host() -> (OffscreenHost, OwnedTarget) {
     let gpu = headless_test_gpu();
-    let host = OffscreenHost::builder(gpu.handles())
+    let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::test_mono())
         .time(OffscreenTime::Manual)
         .build();
+    give_stock_themes(&mut host);
     let target = OwnedTarget::window(
         &gpu,
         "palantir.effect.builds",
@@ -191,8 +199,8 @@ fn a_want_builds_the_clipped_half_too() {
 fn a_window_theme_builds_its_press_effects_at_the_next_record() {
     let sparkle = || {
         let mut theme = Theme::stock(ColorScheme::Light);
-        theme.transition = AnimationSpec::SNAP;
-        theme.button.defaults.press = Some(PressEffect {
+        theme.base.transition = AnimationSpec::SNAP;
+        theme.widgets.button.defaults.press = Some(PressEffect {
             effect: EffectName::SPARKLE,
             color: RgbaF32::WHITE,
             highlight: RgbaF32::WHITE,
@@ -241,8 +249,8 @@ fn a_theme_said_from_the_first_record_is_the_one_whose_effects_build() {
             ..Metrics::DEFAULT
         };
         let mut theme = Theme::from_parts(Palette::stock(scheme), &opaque);
-        theme.transition = AnimationSpec::SNAP;
-        theme.button.defaults.press = Some(PressEffect {
+        theme.base.transition = AnimationSpec::SNAP;
+        theme.widgets.button.defaults.press = Some(PressEffect {
             effect: EffectName::RIPPLE,
             color: RgbaF32::WHITE,
             highlight: RgbaF32::WHITE,
@@ -278,6 +286,7 @@ fn a_recovery_builds_again_what_the_registry_wants() {
         .shaper(TextShaper::test_mono())
         .time(OffscreenTime::Manual)
         .build();
+    give_stock_themes(&mut host);
     host.assets()
         .load_effect(BLUE, EffectSource::new(solid("0.0, 0.0, 1.0")))
         .unwrap();

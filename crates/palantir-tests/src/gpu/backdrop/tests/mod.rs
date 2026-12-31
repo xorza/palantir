@@ -7,12 +7,12 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{BlurPlan, URect};
 use palantir_core::suite_internals::srgb_reference;
 use palantir_core::{
-    Anchor, Border, Chrome, Configure, FramePaint, Image, Layer, Material, Paint, PopupTheme, Rect,
-    RgbaF32, Shadow, Shape, SizeSpec, Spacing, SrgbaU8,
+    Anchor, Border, Chrome, Configure, FramePaint, Image, Layer, Material, Paint, Rect, RgbaF32,
+    Shadow, Shape, SizeSpec, Spacing, SrgbaU8,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{EXPIRY_FRAMES, TestGpu, headless_test_gpu};
-use palantir_widgets::{Canvas, Panel, Popup};
+use palantir_widgets::{Canvas, Panel, Popup, PopupTheme};
 
 mod clear;
 mod dispersion;

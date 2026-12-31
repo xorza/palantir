@@ -4,6 +4,7 @@ use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_class::KeyFilter;
+use crate::primitives::input::key_scope::KeyScope;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
 use crate::primitives::layout::axis::Axis;
@@ -137,7 +138,10 @@ fn builder_setters_cover_the_complete_external_node_surface() {
     assert!(!widget.authored().tab_stop());
     assert_eq!(widget.authored().arrow_focus(), Some(Axis::Y));
     assert_eq!(widget.authored().tab_idx(), -3);
-    assert_eq!(widget.authored().input_scope(), KeyFilter::TEXT_FIELD);
+    assert_eq!(
+        widget.authored().input_scope(),
+        KeyFilter::TEXT_FIELD.into()
+    );
     assert_eq!(widget.authored().visibility(), Visibility::Hidden);
     assert_eq!(widget.authored().clip(), Some(ClipMode::Rect));
     assert_eq!(widget.authored().transform(), transform);
@@ -161,7 +165,7 @@ fn authored_readers_answer_the_defaults_before_anything_is_set() {
     assert!(widget.authored().tab_stop());
     assert_eq!(widget.authored().arrow_focus(), None);
     assert_eq!(widget.authored().tab_idx(), 0);
-    assert_eq!(widget.authored().input_scope(), KeyFilter::NONE);
+    assert_eq!(widget.authored().input_scope(), KeyScope::default());
     assert_eq!(widget.authored().visibility(), Visibility::Visible);
     assert_eq!(widget.authored().transform(), TranslateScale::IDENTITY);
 }
@@ -328,7 +332,7 @@ fn a_split_gives_each_setting_to_one_half() {
             "input_scope",
             |w| w.input_scope(KeyFilter::ALL),
             Half::Split,
-            |n| n.flags.set_key_filter(KeyFilter::ALL),
+            |n| n.set_key_scope(KeyFilter::ALL.into()),
         ),
         (
             "visibility",

@@ -3,6 +3,7 @@
 use crate::input::Input;
 use crate::input::key_reader::KeyReader;
 use crate::input::listens::Listens;
+use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
@@ -32,7 +33,7 @@ impl Listens for Routes {
                 on.matches(press) && on.focus_holder().is_none_or(|id| input.focus_is_in(id))
             }
             Awaited::Escape(_) => Shortcut::key(Key::Escape).matches(press),
-            Awaited::Input(id) => input.is_granted_to(press.class(), id),
+            Awaited::Input(id) => input.is_granted_to(Keystroke::Press(press), id),
             _ => false,
         })
     }

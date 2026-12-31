@@ -28,7 +28,7 @@ pub struct TabChip {
 
 impl TabChip {
     /// Records the label in the look's ink, ellipsized at
-    /// [`TabsTheme::max_width`](palantir_core::TabsTheme::max_width): the content a chip shows by
+    /// [`TabsTheme::max_width`](crate::TabsTheme::max_width): the content a chip shows by
     /// default.
     pub fn show_label(&self, ui: &mut Recorder) {
         Text::new(self.label)

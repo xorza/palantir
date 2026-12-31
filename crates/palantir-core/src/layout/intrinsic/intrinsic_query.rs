@@ -55,12 +55,6 @@ impl IntrinsicQuery {
         Self(self.0 | other.0)
     }
 
-    /// Whether it asks for `req` on either axis.
-    #[inline]
-    pub(crate) const fn includes_any(self, req: LenReq) -> bool {
-        self.includes(Axis::X, req) || self.includes(Axis::Y, req)
-    }
-
     #[inline]
     pub(crate) const fn includes(self, axis: Axis, req: LenReq) -> bool {
         self.0 & Self::single(axis, req).0 != 0
@@ -190,8 +184,6 @@ mod tests {
         assert_eq!(least.off(BVec2::new(true, false)), least.along(Y));
         assert_eq!(least.off(BVec2::FALSE), Some(least));
         assert_eq!(least.off(BVec2::TRUE), None);
-        assert!(range.includes_any(MaxContent));
-        assert!(!least.includes_any(MaxContent));
         assert_eq!(min.along(Y), None);
         assert_eq!(range.retain(|_, _| false), None);
     }

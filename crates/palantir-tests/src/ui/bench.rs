@@ -29,7 +29,6 @@
 //! ([`Scene`]). Motion, transparency and power are pinned full, so no default that moves can
 //! change a number. The bench theme still snaps its state transitions, as [`bench_theme`] says.
 
-use std::rc::Rc;
 use std::slice;
 use std::time::{Duration, Instant};
 
@@ -39,9 +38,10 @@ use glam::UVec2;
 use crate::bench::fixture;
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE, Plane};
+use palantir_core::parts::WindowParts;
 use palantir_core::{
     AnimationSpec, BatchKind, ColorScheme, Easing, FramePaint, InputEvent, Key, Metrics, Palette,
-    Preference, Reduction, RgbaF32, SpaceSteps, TextSteps, Theme, UiPreferences,
+    Preference, Reduction, RgbaF32, SpaceSteps, TextSteps, UiPreferences,
 };
 use palantir_host::internals::WindowFrames;
 use palantir_host::{Harness, HarnessDepth, OffscreenHost, OffscreenTime};
@@ -49,6 +49,7 @@ use palantir_render::bench::backends::{Backend, Backends};
 use palantir_render::bench::kind::{Kind, Scale};
 use palantir_render::internals::{BenchGpu, Timing};
 use palantir_render::parts::OwnedTarget;
+use palantir_widgets::Theme;
 
 const WINDOW_CLEAR: RgbaF32 = RgbaF32::BLACK;
 
@@ -57,17 +58,16 @@ const WINDOW_CLEAR: RgbaF32 = RgbaF32::BLACK;
 /// start each change from rest and paint nothing in its first frame, and the hovering arm, which
 /// moves every frame, would plan none.
 fn bench_theme() -> Theme {
-    Theme {
-        window_bg: WINDOW_CLEAR,
-        transition: AnimationSpec::SNAP,
-        ..Theme::from_parts(
-            &Palette::DARK,
-            &Metrics {
-                transition: AnimationSpec::SNAP,
-                ..Metrics::DEFAULT
-            },
-        )
-    }
+    let mut theme = Theme::from_parts(
+        &Palette::DARK,
+        &Metrics {
+            transition: AnimationSpec::SNAP,
+            ..Metrics::DEFAULT
+        },
+    );
+    theme.base.window_bg = WINDOW_CLEAR;
+    theme.base.transition = AnimationSpec::SNAP;
+    theme
 }
 
 /// Put `frames` under the bench's look: motion, transparency and power whole, whatever the host's
@@ -97,29 +97,28 @@ const THEMING_FRAME: Duration = Duration::from_nanos(16_666_667);
 /// The theming arm's other end: the light palette, text 4 px larger and spacing a third wider.
 fn roomy_theme() -> Theme {
     let d = Metrics::DEFAULT;
-    Theme {
-        window_bg: WINDOW_CLEAR,
-        ..Theme::from_parts(
-            &Palette::LIGHT,
-            &Metrics {
-                text: TextSteps {
-                    caption: d.text.caption + 4.0,
-                    body: d.text.body + 4.0,
-                    title: d.text.title + 4.0,
-                },
-                space: SpaceSteps {
-                    xxs: d.space.xxs * 4.0 / 3.0,
-                    xs: d.space.xs * 4.0 / 3.0,
-                    sm: d.space.sm * 4.0 / 3.0,
-                    md: d.space.md * 4.0 / 3.0,
-                    lg: d.space.lg * 4.0 / 3.0,
-                    xl: d.space.xl * 4.0 / 3.0,
-                },
-                transition: AnimationSpec::SNAP,
-                ..d
+    let mut theme = Theme::from_parts(
+        &Palette::LIGHT,
+        &Metrics {
+            text: TextSteps {
+                caption: d.text.caption + 4.0,
+                body: d.text.body + 4.0,
+                title: d.text.title + 4.0,
             },
-        )
-    }
+            space: SpaceSteps {
+                xxs: d.space.xxs * 4.0 / 3.0,
+                xs: d.space.xs * 4.0 / 3.0,
+                sm: d.space.sm * 4.0 / 3.0,
+                md: d.space.md * 4.0 / 3.0,
+                lg: d.space.lg * 4.0 / 3.0,
+                xl: d.space.xl * 4.0 / 3.0,
+            },
+            transition: AnimationSpec::SNAP,
+            ..d
+        },
+    );
+    theme.base.window_bg = WINDOW_CLEAR;
+    theme
 }
 
 /// The surfaces the `resizing` scenario rotates through, proportioned against `BENCH_SURFACE`;
@@ -332,22 +331,13 @@ impl Arm {
     /// show whenever none runs, from the third frame on and after a rare landing.
     fn prepare<A: 'static>(self, frames: &mut WindowFrames<A>, n: u32) {
         let ui = frames.ui();
-        if self != Self::Theming
-            || n < 2
-            || !Rc::ptr_eq(ui.theme(), ui.scheme_theme(ui.color_scheme()))
-        {
+        if self != Self::Theming || n < 2 || WindowParts::of(ui).look.theme.is_moving() {
             return;
         }
         let roomy = ui.theme().text.font_size == Metrics::DEFAULT.text.body;
-        frames
-            .set_scheme_theme(
-                ColorScheme::Dark,
-                Theme {
-                    transition: THEMING,
-                    ..if roomy { roomy_theme() } else { bench_theme() }
-                },
-            )
-            .unwrap();
+        let mut theme = if roomy { roomy_theme() } else { bench_theme() };
+        theme.base.transition = THEMING;
+        frames.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     }
 
     const fn clock(self) -> OffscreenTime {

@@ -55,7 +55,7 @@ pub enum ShapeRecord {
         stroke: LoweredStroke,
     },
     /// Shaped text run, authoring inputs only: measured size and the shaped-buffer key are layout
-    /// outputs in `PlaneLayout::text_shapes`. `align` positions the glyph bbox (`Auto`/`Stretch`
+    /// outputs in `PlaneLayout::runs`. `align` positions the glyph bbox (`Auto`/`Stretch`
     /// collapse to top-left).
     ///
     /// `local_origin` `None` paints into the owner's rect deflated by `padding`; `Some(origin)`
@@ -170,7 +170,7 @@ impl ShapeRecord {
         )
     }
 
-    /// The record's canonical content hash, filled into `Shapes::hashes` at `Shapes::push`;
+    /// The record's canonical content hash, filled into `Recorded::shape_hashes` at `Tree::push_shape`;
     /// production code never rehashes a record.
     ///
     /// The schedule is `discriminant → per-variant fields` at every nesting level. A polyline's
@@ -247,7 +247,7 @@ impl ShapeRecord {
         true
     }
 
-    /// The backstop behind the shape setters' checks: `Shapes::push` debug-asserts it on each
+    /// The backstop behind the shape setters' checks: `Tree::push_shape` debug-asserts it on each
     /// lowered record. An assertion, not a check: by here a gradient sits behind a `GradientId` and
     /// a triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
     /// arrive as a `bbox` under the AABB NaN contract.

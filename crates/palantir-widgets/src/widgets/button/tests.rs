@@ -1,9 +1,9 @@
 use glam::UVec2;
 
+use crate::theme::Theme;
 use crate::widgets::button::Button;
-use palantir_core::{
-    AnimationSpec, ButtonTheme, Chrome, ColorScheme, Configure, Layer, SlotDefaults, Spacing, Theme,
-};
+use crate::widgets::button::button_theme::ButtonTheme;
+use palantir_core::{AnimationSpec, Chrome, ColorScheme, Configure, Layer, SlotDefaults, Spacing};
 use palantir_host::Harness;
 
 #[test]
@@ -12,9 +12,9 @@ fn explicit_zero_spacing_overrides_theme_spacing() {
         defaults: SlotDefaults {
             padding: Spacing::all(8.0),
             margin: Spacing::all(4.0),
-            ..Theme::stock(ColorScheme::Dark).button.defaults
+            ..Theme::stock(ColorScheme::Dark).widgets.button.defaults
         },
-        ..Theme::stock(ColorScheme::Dark).button
+        ..Theme::stock(ColorScheme::Dark).widgets.button
     };
     theme.unselected.normal.chrome = Chrome::NONE;
 
@@ -31,7 +31,7 @@ fn explicit_zero_spacing_overrides_theme_spacing() {
         ]
     });
 
-    let layouts = h.ui().tree(Layer::Main).records.layout();
+    let layouts = h.ui().tree(Layer::Main).cur.nodes.layout();
     let explicit = layouts[explicit.idx()];
     let inherited = layouts[inherited.idx()];
     assert_eq!(explicit.padding, Spacing::ZERO);
@@ -146,7 +146,7 @@ fn show_with_hands_the_body_its_states_ink() {
         selected: pack(0x200),
         defaults: SlotDefaults {
             transition: AnimationSpec::SNAP,
-            ..Theme::stock(ColorScheme::Dark).button.defaults
+            ..Theme::stock(ColorScheme::Dark).widgets.button.defaults
         },
     };
     let id = WidgetId::from_hash("button");
@@ -213,13 +213,9 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
 
     // One line: the stock 19.203125 px line, its block rounded up to 20 px.
     assert_eq!(h.ui().theme().text.line_height(), 19.203_125);
-    let layout = h.ui().plane_layout(Layer::Main);
-    let span = layout.text_spans[node.idx()];
-    assert_eq!(span.len, 1);
-    assert_eq!(
-        layout.text_shapes[span.start as usize].extent.size,
-        Size::new(54.0, 20.0)
-    );
+    let texts = h.ui().node_texts(Layer::Main, node);
+    assert_eq!(texts.len(), 1);
+    assert_eq!(texts[0].extent.size, Size::new(54.0, 20.0));
 }
 
 /// A Space under a held left press on the focused button adds no click: the press keeps its
@@ -270,12 +266,14 @@ mod press {
 
     use glam::{UVec2, Vec2};
 
+    use crate::theme::Theme;
+    use crate::theme::widgets_theme::WidgetsTheme;
     use crate::widgets::button::Button;
     use palantir_core::internals::{PressList, Ui};
     use palantir_core::parts::{EffectId, PlacedBox, PlacedClosed};
     use palantir_core::{
         AnimationSpec, Configure, Corners, EffectName, Key, PointerButton, PressEffect,
-        PressParams, Rect, Reduction, Reductions, RgbaF32, Theme, WidgetId,
+        PressParams, Rect, Reduction, Reductions, RgbaF32, WidgetId,
     };
     use palantir_host::Harness;
     use palantir_render::internals::PaintCall;
@@ -331,8 +329,8 @@ mod press {
         let mut h = Harness::mono(UVec2::new(200, 80));
         let scheme = h.ui().color_scheme();
         let mut theme = Theme::stock(scheme);
-        theme.transition = AnimationSpec::SNAP;
-        theme.button.defaults.press = Some(PressEffect {
+        theme.base.transition = AnimationSpec::SNAP;
+        theme.widgets.button.defaults.press = Some(PressEffect {
             effect,
             color: COLOR,
             highlight: HIGHLIGHT,
@@ -373,7 +371,14 @@ mod press {
         assert_eq!(press_draws(&h), [], "no press, no draw");
         let id = WidgetId::from_hash("button");
         let rect = h.ui().response_for(id).rect.unwrap();
-        let corners = h.ui().theme().button.unselected.active.chrome.corners;
+        let corners = h
+            .ui_mut()
+            .theme_part::<WidgetsTheme>()
+            .button
+            .unselected
+            .active
+            .chrome
+            .corners;
         h.set_time(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         let draw = |time: f32, released: f32| PressDraw {
@@ -433,9 +438,10 @@ mod press {
         let (mut h, mut record) = pressing(EffectName::RIPPLE);
         let id = WidgetId::from_hash("button");
         let scheme = h.ui().color_scheme();
-        let drawing = Theme::clone(h.ui().theme());
-        let mut plain = drawing.clone();
+        let drawing = h.ui().shown_theme().clone();
+        let mut plain = WidgetsTheme::clone(&drawing.part().unwrap());
         plain.button.defaults.press = None;
+        let plain = drawing.clone().with(plain);
         h.set_time(ms(1000));
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);

@@ -1,7 +1,8 @@
-//! One node's five SoA columns, as `Node::cols` hands them over.
+//! One node's columns, as `Node::cols` hands them over.
 
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::layout_core::LayoutCore;
 use crate::scene::node::node_flags::NodeFlags;
@@ -17,4 +18,5 @@ pub(crate) struct NodeCols {
     pub(crate) attrs: NodeFlags,
     pub(crate) bounds: BoundsExtras,
     pub(crate) transform: TranslateScale,
+    pub(crate) chords: &'static [Shortcut],
 }

@@ -3,7 +3,7 @@
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
-use crate::primitives::layout::offer::OfferClass;
+use crate::layout::inside_stamp::InsideStamp;
 
 /// Per-widget snapshot in [`crate::damage::engine::DamageEngine::prev`], keyed by
 /// [`WidgetId`](crate::primitives::identity::widget_id::WidgetId). Only widgets with paint rows get
@@ -17,14 +17,14 @@ pub struct NodeSnapshot {
     /// Last frame's node authoring hash.
     pub hash: ContentHash,
     /// Last frame's rollup hash of this node and its subtree. With
-    /// `cascade_input` and `offer_class`, a match means the diff can jump to `subtree_end[i]`.
+    /// `cascade_input` and `inside`, a match means the diff can jump to `subtree_end[i]`.
     /// Keyed by `WidgetId` because a widget outlives its index.
     pub(super) subtree_hash: ContentHash,
     /// Fingerprint of last frame's cascade inputs at this node; see
     /// [`CascadeInputHash`]. This walk compares it and then overwrites it.
     pub cascade_input: CascadeInputHash,
-    /// The class of the offer last frame's layout measured this node at.
-    pub(super) offer_class: OfferClass,
+    /// Last frame's stamp of what is inside this node.
+    pub(super) inside: InsideStamp,
     /// Paint-order position: the parent's `WidgetId` bits, or the hash of the plane for a root. A
     /// reparented widget keeps every hash but its compositing order flipped, so the skip tiers must
     /// not skip it. Refused: an enum of a widget id and a plane, 16 B against this struct's pinned

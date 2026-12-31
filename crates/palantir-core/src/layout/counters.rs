@@ -1,6 +1,6 @@
-//! Build-gated observability for the layout pass, on [`TestOnly`].
+//! Build-gated observability for the layout pass, on [`TestOnly`] and [`BenchOnly`].
 
-use crate::common::counters::TestOnly;
+use crate::common::counters::{BenchOnly, TestOnly};
 use crate::primitives::identity::widget_id::WidgetId;
 
 /// Which branch `LayoutPass::replay_arranged` took.
@@ -10,12 +10,13 @@ pub struct ReplayCounts {
     pub copied: u32,
     /// Slot moved without resizing: rects copied and shifted.
     pub translated: u32,
-    /// Containers whose paint-only runs `LayoutPass::replay_container_text` copied forward.
+    /// Containers whose restored paint-only runs held at the width they were arranged to.
     pub container_text: u32,
 }
 
 /// What the layout pass did this `run`. Reset by [`Self::begin_pass`] once per run,
-/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs` counts over runs.
+/// not in `LayoutScratch::resize_for`, which runs per plane; `kept_runs` and `restores` count over
+/// runs.
 #[derive(Debug, Default)]
 pub struct LayoutCounters {
     intrinsic_computes: TestOnly<u32>,
@@ -23,6 +24,8 @@ pub struct LayoutCounters {
     /// *where* it hit.
     cache_hits: TestOnly<Vec<WidgetId>>,
     kept_runs: TestOnly<u32>,
+    /// How many of [`Self::cache_hits`] there were, which a bench reads to tell its arms apart.
+    pub restores: BenchOnly<u32>,
     /// The widgets whose stored layout ran this run, one entry a call.
     measure_calls: TestOnly<Vec<WidgetId>>,
     place_calls: TestOnly<Vec<WidgetId>>,
@@ -64,6 +67,7 @@ impl LayoutCounters {
     #[inline]
     pub(crate) fn cache_hit(&mut self, widget: WidgetId) {
         self.cache_hits.push(widget);
+        self.restores.edit(|restores| *restores += 1);
     }
 
     #[inline]

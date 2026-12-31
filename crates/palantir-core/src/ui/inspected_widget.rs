@@ -86,8 +86,8 @@ fn own_text(
     root: usize,
     listed: &WidgetIdSet,
 ) -> String {
-    let ids = tree.records.widget_id();
-    let spans = tree.records.shape_span();
+    let ids = tree.cur.nodes.widget_id();
+    let spans = tree.cur.nodes.shape_span();
     let end = tree.subtree_end_of(root);
     // The shape spans of the nearest skipped descendants, ascending: pre-order puts a node's span
     // after its earlier siblings' and inside its parent's.
@@ -108,7 +108,7 @@ fn own_text(
         if skip.peek().is_some_and(|range| range.contains(&idx)) {
             continue;
         }
-        if let ShapeRecord::Text { text: recorded, .. } = &tree.shapes.records[idx] {
+        if let ShapeRecord::Text { text: recorded, .. } = &tree.shapes[idx] {
             if !text.is_empty() {
                 text.push(' ');
             }

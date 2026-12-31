@@ -12,7 +12,7 @@ use palantir::{
     Switch, Text, TextEdit, TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig,
     fmt,
 };
-use palantir::{Commands, Recording, Window};
+use palantir::{Commands, Recording, WidgetsTheme, Window};
 
 use crate::Ui;
 use crate::cube::{Cube, CubeHandle};
@@ -684,13 +684,14 @@ impl Deck {
 }
 
 /// A window drawn inside a slide: its fill a step off the ground, a hairline and a soft shadow.
-fn window_chrome(ui: &Ui) -> Chrome {
-    let theme = ui.theme();
+fn window_chrome(ui: &mut Ui) -> Chrome {
+    let ink = ui.theme().text.color;
+    let theme = ui.theme_part::<WidgetsTheme>();
     Chrome {
         corners: Corners::all(14.0),
         paint: Paint {
             fill: theme.button.unselected.normal.chrome.paint.fill.clone(),
-            border: Border::new(theme.text.color.with_alpha(0.12), 1.0),
+            border: Border::new(ink.with_alpha(0.12), 1.0),
             shadow: Shadow::drop(RgbaF32::BLACK.with_alpha(0.35), Vec2::new(0.0, 10.0), 16.0),
         },
     }

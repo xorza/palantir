@@ -1,15 +1,18 @@
 //! The centered dialog and its input-blocking barrier.
 
+pub(crate) mod modal_theme;
+
 use crate::layouts::stack::Stack;
-use std::rc::Rc;
 
 use crate::domain;
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::material_box::MaterialBox;
+use crate::widgets::modal::modal_theme::ModalTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    Align, Chrome, ClickOutside, Configure, InnerResponse, Layer, Layers, ModalTheme, OverlayClose,
-    Recording, Sense, Size, SizeSpec,
+    Align, Chrome, ClickOutside, Configure, InnerResponse, Layer, Layers, OverlayClose, Recording,
+    Sense, Size, SizeSpec,
 };
 
 /// A centered dialog over a dimming, input-blocking barrier in [`Layer::Modal`].
@@ -57,7 +60,7 @@ impl<'a> Modal<'a> {
         }
     }
 
-    /// Per-instance override of [`Theme::modal`](palantir_core::Theme::modal); [`Self::chrome`] and
+    /// Per-instance override of [`WidgetsTheme::modal`]; [`Self::chrome`] and
     /// [`Self::scrim`] still win.
     pub fn style(mut self, s: impl Into<Option<&'a ModalTheme>>) -> Self {
         self.style = s.into();
@@ -97,8 +100,8 @@ impl<'a> Modal<'a> {
     }
 
     /// The box the modal lays over the window behind its panel, defaulting to
-    /// [`palantir_core::Theme::modal`]'s ([`ModalTheme::scrim`]) over its material; a scrim set
-    /// here wears no material, and a color makes one that only dims.
+    /// [`crate::WidgetsTheme::modal`]'s ([`ModalTheme::scrim`]) over its material; a scrim
+    /// set here wears no material, and a color makes one that only dims.
     ///
     /// # Panics
     ///
@@ -133,7 +136,7 @@ impl<'a> Modal<'a> {
         let root_id = self.widget.resolve(ui.recorder());
 
         // `theme.panel` is still borrowed at `scope.record`, which owns `ui` mutably.
-        let ui_theme = Rc::clone(ui.recorder().theme());
+        let ui_theme = ui.recorder().theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&ui_theme.modal);
         let dim = MaterialBox {
             chrome: &theme.scrim,

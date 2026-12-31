@@ -8,7 +8,7 @@ use palantir::{
     AnimationSpec, Axis, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure,
     DragValue, Expander, ExpanderTheme, Panel, ProgressBar, RadioGroup, RgbaF32, Separator,
     SizeSpec, Sizing, Slider, SlotDefaults, Spinner, Stack, StatefulLook, Switch, Text, TextEdit,
-    TextStyleOverrides, Tooltip, WidgetId, WidgetLook, fmt,
+    TextStyleOverrides, Tooltip, WidgetId, WidgetLook, WidgetsTheme, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -124,8 +124,8 @@ impl State {
 pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
     let themes = Themes {
         accent: app.appearance.accent_button(ui.color_scheme()),
-        outlined: outlined_style(k, &ui.theme().button),
-        danger: danger_style(k, &ui.theme().button),
+        outlined: outlined_style(k, &ui.theme_part::<WidgetsTheme>().button),
+        danger: danger_style(k, &ui.theme_part::<WidgetsTheme>().button),
     };
 
     let s = &app.pages.controls;
@@ -144,7 +144,7 @@ pub(crate) fn build(ui: &mut Ui, k: Kit, app: &AppState) {
 /// and whether its body keeps recording while closed. A closed body that is not recorded loses
 /// its widgets' state, as palantir sweeps unrecorded state.
 fn disclosure(ui: &mut Ui, k: Kit, s: &State) {
-    let animated = animated_expander(&ui.theme().expander);
+    let animated = animated_expander(&ui.theme_part::<WidgetsTheme>().expander);
     scaffold::cols(ui, |ui, col| match col {
         Col::Left => {
             Expander::new("Open by default")
@@ -525,7 +525,7 @@ mod tests {
     /// The theme the page shows sets every lane but the reveal's transition.
     #[test]
     fn the_animated_expander_changes_its_transition_alone() {
-        let dark = Theme::stock(ColorScheme::Dark).expander;
+        let dark = Theme::stock(ColorScheme::Dark).widgets.expander;
         let animated = animated_expander(&dark);
         assert_eq!(animated.defaults.transition, AnimationSpec::MEDIUM);
         assert_ne!(dark.defaults.transition, AnimationSpec::MEDIUM);
@@ -538,7 +538,7 @@ mod tests {
         };
         assert_eq!(without, dark);
 
-        let light = Theme::stock(ColorScheme::Light).expander;
+        let light = Theme::stock(ColorScheme::Light).widgets.expander;
         assert_ne!(
             animated_expander(&light).looks,
             animated_expander(&dark).looks

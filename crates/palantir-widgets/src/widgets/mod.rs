@@ -48,7 +48,7 @@ mod texel_grid;
 pub(crate) mod text;
 pub(crate) mod text_edit;
 mod tick;
-mod toggle_row;
+pub(crate) mod toggle_row;
 pub(crate) mod tooltip;
 mod valid;
 mod value_area;

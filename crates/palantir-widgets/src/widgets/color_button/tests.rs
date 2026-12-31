@@ -6,17 +6,19 @@
 use glam::{UVec2, Vec2};
 
 use crate::internals::given::Given;
+use crate::theme::Theme;
 use crate::widgets::color_button::ColorButton;
 use crate::widgets::color_picker::ColorPicker;
+use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::color_picker::swatch_row::SwatchRow;
 use crate::widgets::color_swatch;
 use crate::widgets::edit::Edit;
+use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use palantir_core::internals::{BoxGeometry, BoxOutline, ClosedGeometry};
 use palantir_core::parts::{RgbaF16, ShapeRecord};
 use palantir_core::{
-    Chrome, ColorPickerTheme, ColorScheme, Configure, Corners, Layer, PointerButton, PopupTheme,
-    RgbaF32, Spacing, Theme, Ui, WidgetId,
+    Chrome, ColorScheme, Configure, Corners, Layer, PointerButton, RgbaF32, Spacing, Ui, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -208,7 +210,7 @@ fn open_with(button: Option<&ColorPickerTheme>, picker: Option<&ColorPickerTheme
     let tree = h.ui().tree(body.plane.layer);
     let corners = match h.node_of(body_id.with("frame")) {
         Some(frame) => {
-            let first = tree.records.shape_span()[frame.node.idx()].start;
+            let first = tree.cur.nodes.shape_span()[frame.node.idx()].start;
             let ShapeRecord::Closed {
                 geometry:
                     ClosedGeometry::Box(BoxGeometry {
@@ -216,7 +218,7 @@ fn open_with(button: Option<&ColorPickerTheme>, picker: Option<&ColorPickerTheme
                         ..
                     }),
                 ..
-            } = tree.shapes.records[first as usize]
+            } = tree.shapes[first as usize]
             else {
                 panic!("the frame's first shape is the panel");
             };
@@ -241,7 +243,7 @@ fn open_with(button: Option<&ColorPickerTheme>, picker: Option<&ColorPickerTheme
 /// stock: the button's style adds the gained padding, the picker's the chip growth.
 #[test]
 fn the_button_styles_the_popup_and_the_picker_keeps_its_own() {
-    let stock = Theme::stock(ColorScheme::Dark).color_picker;
+    let stock = Theme::stock(ColorScheme::Dark).widgets.color_picker;
     let custom = ColorPickerTheme {
         // Same stroke as stock, so the folded band matches on both sides.
         popup: PopupTheme {

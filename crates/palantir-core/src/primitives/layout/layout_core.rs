@@ -1,12 +1,10 @@
 //! The per-node sizing column every measure and arrange pass reads.
 
-use crate::common::hash::word::Word;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::packed_layout_meta::PackedLayoutMeta;
 use crate::primitives::layout::sizing::SizeSpec;
-use std::hash;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
@@ -33,24 +31,5 @@ impl LayoutCore {
     #[inline]
     pub(crate) fn least_offer(&self) -> Size {
         self.margin.sums().min(Size::ZERO)
-    }
-
-    /// Fold this column and the bits of the node's flags into one hash. A method, not `Hash`: the
-    /// flags live in their own column, and folding them into the tail word saves a write per node.
-    /// Destructured, so a new field fails to compile until it is hashed. Which layout a node's
-    /// stored one is stays out: its id is an index of one frame, so
-    /// [`Tree`](crate::scene::tree::Tree)'s rollup hashes the layout itself.
-    #[inline]
-    pub(crate) fn hash_with_flags<H: hash::Hasher>(&self, flag_bits: u32, h: &mut H) {
-        let Self {
-            size,
-            padding,
-            margin,
-            meta,
-        } = self;
-        h.write_u64(size.as_u64());
-        h.write_u64(padding.as_u64());
-        h.write_u64(margin.as_u64());
-        h.write_u64(Word::new().u32(meta.without_id()).u32(flag_bits).get());
     }
 }

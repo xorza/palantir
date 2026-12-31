@@ -1,5 +1,5 @@
 //! What one measure produced: an extent, its floor, and the offers it holds under, in the
-//! space of a node ([`NodeMeasure`]) and of a driver's content ([`ContentMeasure`]).
+//! space of a node ([`NodeMeasure`]) and of its content ([`ContentMeasure`]).
 
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::measured::Measured;
@@ -34,7 +34,7 @@ impl NodeMeasure {
     }
 }
 
-/// A driver's answer, as [`NodeMeasure`] reads but before padding, margin and clamping, with
+/// What the inside of a node answers, as [`NodeMeasure`] reads but before padding, margin and clamping, with
 /// `stable_from` in the space of its `inner_avail`; `NodeSlot::resolve` folds it into the node's
 /// [`NodeMeasure`]. Its own type, so a node's answer cannot pass for its content's: the two spaces
 /// differ by padding and margin. Refused: one type whose space only prose told apart.

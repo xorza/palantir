@@ -47,7 +47,7 @@ core    common → primitives → {animation, text, display, window, clipboard, 
                                diagnostics, effect, panels}
                → {shape, icons, gpu_paint} → scene → layout → cascade → {damage, input}
                → theme → ui → widget_core
-widgets {axis, domain} → layouts → widgets
+widgets {axis, domain, recipe} → layouts → the widgets' theme files → theme → widgets
 render  common → {renderer, device} → gpu
 host    driver → host
 ```
@@ -74,10 +74,11 @@ and so do the submodules of `primitives`:
 - **Four crates and a facade.** `palantir-widgets` and `palantir-render` do not see each other, and
   `palantir-host` names no widget. `ui`, `theme` and `widget_core` stay in core, as
   [`masonry_core`](https://github.com/linebender/xilem/tree/main/masonry_core) holds the app, the
-  passes and the widget base, so `Response` stays one type. Refused: one crate, where any module
-  calls any `pub(crate)` item; the winit host apart, as egui, iced and masonry have it, which hides
-  nothing more here and can be cut later on its own; `ui` and `gpu` apart as well, which turns 300
-  items more `pub` ([facts](docs/research/2026-12-28-crates.md)).
+  passes and the widget base, so `Response` stays one type. Of a theme, core holds the base and
+  carries the parts: the look of the stock widgets is a part of `palantir-widgets`. Refused: one
+  crate, where any module calls any `pub(crate)` item; the winit host apart, as egui, iced and
+  masonry have it, which hides nothing more here and can be cut later on its own; `ui` and `gpu`
+  apart as well, which turns 300 items more `pub` ([facts](docs/research/2026-12-28-crates.md)).
 - **`palantir` re-exports the four by name and holds no code**, as
   [iced](https://github.com/iced-rs/iced/blob/master/src/lib.rs) and
   [masonry](https://github.com/linebender/xilem/blob/main/masonry/src/lib.rs) do: an app keeps one
@@ -175,7 +176,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 | `crates/palantir-core/src/shape/AGENTS.md` | shapes and their paints, effects |
 | `crates/palantir-widgets/src/widgets/AGENTS.md` | widgets |
 | `crates/palantir-core/src/input/AGENTS.md` | chords, labels, the wheel, activation |
-| `crates/palantir-core/src/theme/AGENTS.md` | themes |
+| `crates/palantir-core/src/theme/AGENTS.md` | what a theme is, and how a window shows one |
+| `crates/palantir-widgets/src/theme/AGENTS.md` | the look of the stock widgets |
 | `crates/palantir-core/src/ui/AGENTS.md` | actions: `App`, `Window`, `Ui`, rows, commands; reductions; the parts of a window; why a frame runs |
 | `crates/palantir-host/src/host/AGENTS.md` | hosts and the harness |
 | `examples/palantir-showcase/benches/AGENTS.md` | benches, measuring, profiling |

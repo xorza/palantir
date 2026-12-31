@@ -2,7 +2,7 @@
 //! placement), the bounds screens the pass math trusts, and the [`offer`] a measure's answer holds
 //! under.
 //!
-//! The drivers in [`crate::layout`] read it; the little behavior here is how a child takes a slot,
+//! The passes in [`crate::layout`] read it; the little behavior here is how a child takes a slot,
 //! overlay placement beside an anchor, and what counts as a usable bound.
 
 pub(crate) mod align;
@@ -15,6 +15,7 @@ pub(crate) mod layout_core;
 pub(crate) mod len_req;
 pub(crate) mod measured;
 pub(crate) mod node_layout;
+pub(crate) mod node_settings;
 pub(crate) mod offer;
 pub(crate) mod packed_layout_meta;
 pub(crate) mod placed_child;
