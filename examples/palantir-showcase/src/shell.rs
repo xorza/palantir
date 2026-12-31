@@ -40,6 +40,8 @@ pub(crate) const fn toggle_inspector(open: bool) -> Action {
 
 /// The rail's search field, which Ctrl+K focuses.
 pub(crate) const SEARCH: &str = "showcase::rail::search";
+/// The page beside the rail, which a page wider than its room pushes past the window's edge.
+const CARD: &str = "showcase::card";
 /// The rail's scrolling list, which an item scrolls into view in.
 const LIST: &str = "showcase::rail::list";
 /// The widest a scrolling page's content runs, so a wide window does not strand its stages on
@@ -523,6 +525,7 @@ impl Shell {
         let active = self.app.route.active;
         let page = PAGES[self.app.route.active];
         Panel::vstack()
+            .id(WidgetId::from_hash(CARD))
             .size(SizeSpec::FILL)
             .padding((M.space.xl, M.space.xl, M.space.sm, M.space.lg))
             .gap(M.space.xl)
@@ -783,7 +786,7 @@ mod tests {
     };
 
     use crate::appearance::{SEEDS, accent_for};
-    use crate::shell::{LIST, PAGES, SEARCH, Shell, accent_id};
+    use crate::shell::{CARD, LIST, PAGES, SEARCH, Shell, accent_id};
 
     /// Every page's source is a file of the repository, so the header names no file that is gone.
     #[test]
@@ -815,6 +818,51 @@ mod tests {
         assert_eq!(found("béz"), ["Strokes"]);
         assert_eq!(found("BÉZ"), Vec::<&str>::new(), "only ASCII letters fold");
         assert_eq!(found("no such page"), Vec::<&str>::new());
+    }
+
+    /// The card of each page ends at the window's edge in a window 1000 px wide, and in one 1 px
+    /// either side of where a page of two columns stacks them: with the rail and the insets taking
+    /// 360 px, at 704 + 360 = 1064.
+    #[test]
+    fn no_page_runs_past_a_window_of_1000_px() {
+        for (page, tour) in PAGES.iter().enumerate() {
+            for width in [1000, 1063, 1064] {
+                let mut h = Harness::builder(UVec2::new(width, 800)).actions().build();
+                let mut shell = Shell::open(page, h.assets());
+                h.session(&mut shell).settle().expect("the frames settle");
+                let card = h
+                    .window()
+                    .layout_rect(WidgetId::from_hash(CARD))
+                    .expect("the page shows");
+                assert_eq!(
+                    card.min.x + card.size.w,
+                    width as f32,
+                    "{} at {width}",
+                    tour.label
+                );
+            }
+        }
+    }
+
+    /// The right column of Controls, which holds the "accent" button, stands beside the left one,
+    /// which ends in "Apply", until the row is under 704 px, and then under it. It comes back as
+    /// the window widens.
+    #[test]
+    fn two_columns_stack_in_a_narrow_window() {
+        let page = Shell::page_idx("Controls").expect("the tour has the page");
+        let mut h = Harness::builder(UVec2::new(1064, 1600)).actions().build();
+        let mut shell = Shell::open(page, h.assets());
+        for (width, stacked) in [(1064, false), (1063, true), (1064, false)] {
+            h.resize(UVec2::new(width, 1600));
+            h.session(&mut shell).settle().expect("the frames settle");
+            let widgets = h.widgets(None);
+            let [apply, accent] = ["Apply", "accent"].map(|text| {
+                let button = widgets.iter().find(|widget| widget.text == text);
+                button.expect("the button shows").rect
+            });
+            assert_eq!(accent.min.y > apply.min.y, stacked, "{width}");
+            assert_eq!(accent.min.x > apply.min.x, !stacked, "{width}");
+        }
     }
 
     fn label(shell: &Shell) -> &'static str {

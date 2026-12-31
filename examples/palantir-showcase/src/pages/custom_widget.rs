@@ -403,6 +403,7 @@ fn surface(ui: &mut Ui, k: Kit) {
                             Text::new(what)
                                 .id_salt(("what", row))
                                 .style(&k.t.caption())
+                                .text_wrap(TextWrap::WrapWithOverflow)
                                 .show(ui)
                         });
                     }
@@ -891,15 +892,15 @@ mod tests {
         }
     }
 
-    /// In a window of 1000 px the panel is 265 wide. A row takes pictures until filling it makes it
+    /// In a window of 1100 px the panel is 320 wide. A row takes pictures until filling it makes it
     /// no taller than asked:
     ///
-    /// - 48 tall, none between: 1.5 + 1 + 0.75 + 2 = 5.25 would be 50.5 tall, so a fifth of 1.25
-    ///   comes in, 265 / 6.5. The last four, 5.25 again, stay at 48 and end short.
-    /// - 96 tall, 8 between: (265 - 16) / 3.25, (265 - 8) / 3.25, 249 / 3.25 again, and the last,
-    ///   which alone would be 132.5, at 96.
-    /// - 160 tall, 16 between: rows of two, 249 over 2.5, 2.75, 2.75 and 1.75, and the last, which
-    ///   fills the panel alone at 265 / 2.
+    /// - 56 tall, none between: 1.5 + 1 + 0.75 + 2 = 5.25 would be 61 tall, so a fifth of 1.25
+    ///   comes in, 320 / 6.5. The last four, 5.25 again, stay at 56 and end short.
+    /// - 96 tall, 8 between: (320 - 16) / 3.25, (320 - 8) / 3.25, which is 96 to the bit,
+    ///   304 / 3.25 again, and the last, which alone would be 160, at 96.
+    /// - 176 tall, 16 between: rows of two, 304 over 2.5, 2.75, 2.75 and 1.75, and the last, which
+    ///   fills the panel alone at 320 / 2.
     #[test]
     fn each_row_of_pictures_fills_the_panel() {
         struct Case {
@@ -909,34 +910,34 @@ mod tests {
             rows: &'static [(usize, f32)],
         }
 
-        let mut h = Harness::builder(UVec2::new(1000, 680)).actions().build();
+        let mut h = Harness::builder(UVec2::new(1100, 680)).actions().build();
         let page = Shell::page_idx("Custom widget").expect("the tour has the page");
         let mut shell = Shell::open(page, h.assets());
         let cases = [
             Case {
-                row_height: 48,
+                row_height: 56,
                 gap: 0,
-                rows: &[(5, 265.0 / 6.5), (4, 48.0)],
+                rows: &[(5, 320.0 / 6.5), (4, 56.0)],
             },
             Case {
                 row_height: 96,
                 gap: 8,
                 rows: &[
-                    (3, 249.0 / 3.25),
-                    (2, 257.0 / 3.25),
-                    (3, 249.0 / 3.25),
+                    (3, 304.0 / 3.25),
+                    (2, 312.0 / 3.25),
+                    (3, 304.0 / 3.25),
                     (1, 96.0),
                 ],
             },
             Case {
-                row_height: 160,
+                row_height: 176,
                 gap: 16,
                 rows: &[
-                    (2, 249.0 / 2.5),
-                    (2, 249.0 / 2.75),
-                    (2, 249.0 / 2.75),
-                    (2, 249.0 / 1.75),
-                    (1, 265.0 / 2.0),
+                    (2, 304.0 / 2.5),
+                    (2, 304.0 / 2.75),
+                    (2, 304.0 / 2.75),
+                    (2, 304.0 / 1.75),
+                    (1, 320.0 / 2.0),
                 ],
             },
         ];
@@ -954,7 +955,7 @@ mod tests {
             h.session(&mut shell).settle().unwrap();
             let rect = |id| h.shown().response_for(id).layout_rect.unwrap();
             let panel = rect(gallery_id());
-            assert_eq!(panel.size.w, 265.0);
+            assert_eq!(panel.size.w, 320.0);
             let gap = f32::from(gap);
             let (mut idx, mut top) = (0, 0.0);
             for &(count, height) in rows {

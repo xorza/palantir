@@ -11,7 +11,7 @@ use palantir::{
     CanvasScope, Chrome, ClipMode, Configure, Drag, DragPhase, Easing, Fit, GlyphFont, IconHandle,
     IconPaint, IconSet, IconTable, Image, ImagePaint, LineCap, LineJoin, Mesh, MotionRole, Paint,
     PaintAnimation, Panel, PointerButton, Rect, RgbaF32, Sense, Shadow, Shape, Size, SizeSpec,
-    Sizing, Spinner, Stroke, Text, TranslateScale, VAlign, WidgetId,
+    Sizing, Spinner, Stroke, Text, TextWrap, TranslateScale, VAlign, WidgetId,
 };
 
 use crate::action::{Action, Ui};
@@ -409,7 +409,11 @@ impl Bar {
                             .chrome(scaffold::swatch_chrome(k.swatch.teal))
                             .show(ui);
                     });
-                Text::new(self.label).style(&k.t.caption()).show(ui);
+                Text::new(self.label)
+                    .style(&k.t.caption())
+                    .size(SizeSpec::FILL_W)
+                    .text_wrap(TextWrap::WrapWithOverflow)
+                    .show(ui);
             });
     }
 }

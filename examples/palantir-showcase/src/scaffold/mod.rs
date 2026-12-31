@@ -151,11 +151,19 @@ pub(crate) enum Col {
     Right,
 }
 
-/// The two columns of a side-by-side page; one body runs for both, told which it fills.
+/// The width from which two columns stand side by side: over what any page's pair needs, as a pair
+/// that runs over is measured at that width and would never stack; and no wider than the row in the
+/// narrowest window of the frame benches, 712, so they keep one layout.
+const COLS_W: f32 = 704.0;
+
+/// The two columns of a page, side by side or, where that leaves them too narrow, the right one
+/// under the left; one body runs for both, told which it fills.
 #[track_caller]
 pub(crate) fn cols(ui: &mut Ui, mut body: impl FnMut(&mut Ui, Col)) {
-    Panel::hstack()
-        .auto_id()
+    let id = WidgetId::from_hash(("showcase::cols", Location::caller()));
+    let narrow = ui.tracked_size(id).is_some_and(|size| size.w < COLS_W);
+    Panel::stack(if narrow { Axis::Y } else { Axis::X })
+        .id(id)
         .size(SizeSpec::FILL_W)
         .gap(2.0 * M.space.lg)
         .show(ui, |ui| {

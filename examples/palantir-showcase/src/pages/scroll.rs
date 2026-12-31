@@ -7,7 +7,7 @@ use std::fmt::{self as std_fmt, Display, Formatter};
 use palantir::glam::Vec2;
 use palantir::{
     Border, Button, Chrome, Configure, DragValue, Panel, Scroll, SizeSpec, Sizing, SplitHalf,
-    SplitSize, Splitter, Text, UiCommands, WidgetId, ZoomConfig, fmt,
+    SplitSize, Splitter, Text, UiCommands, VAlign, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
@@ -145,7 +145,13 @@ fn split_panes(ui: &mut Ui, k: Kit, s: &State) {
         })
         .on_change(ui, |h| Action::set(|pages| &mut pages.scroll.h, h));
 
-    scaffold::row(ui, |ui| {
+    let readouts = Panel::wrap_hstack()
+        .id_salt("readouts")
+        .size(SizeSpec::FILL_W)
+        .gap(M.space.xl)
+        .line_gap(M.space.xs)
+        .child_align(VAlign::Center);
+    readouts.show(ui, |ui| {
         let sizes = fmt!(ui, "row {}  column {}", Shown(s.h), Shown(s.v));
         scaffold::readout(ui, k, "split sizes", sizes);
         let click = match s.clicked {
