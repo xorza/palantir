@@ -20,8 +20,8 @@ pub(crate) const DIM: RgbaF32 = RgbaF32::hex(0xcfcbc3);
 pub(crate) const GOLD: RgbaF32 = RgbaF32::hex(0xf3c98b);
 /// The window with no picture in it.
 pub(crate) const NIGHT: RgbaF32 = RgbaF32::hex(0x07080b);
-const GLASS: RgbaF32 = RgbaF32::hex(0x15161a).with_alpha(0.46);
-const GLASS_EDGE: RgbaF32 = RgbaF32::WHITE.with_alpha(0.14);
+pub(crate) const GLASS: RgbaF32 = RgbaF32::hex(0x15161a).with_alpha(0.46);
+pub(crate) const GLASS_EDGE: RgbaF32 = RgbaF32::WHITE.with_alpha(0.14);
 
 /// The color a filter's frames and wires have.
 pub(crate) const fn filter(filter: Filter) -> RgbaF32 {

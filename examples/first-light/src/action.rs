@@ -2,7 +2,7 @@
 
 use crate::develop::DevelopAction;
 use crate::night::NightAction;
-use crate::process::board::ProcessAction;
+use crate::process::ProcessAction;
 use crate::settings::Settings;
 use crate::view::View;
 

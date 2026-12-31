@@ -14,6 +14,7 @@ mod bar;
 mod chart;
 mod develop;
 mod first_light;
+mod graph;
 mod look;
 mod night;
 mod noise;

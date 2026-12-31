@@ -5,7 +5,8 @@ use std::vec;
 
 use palantir::{
     App, Assets, ColorScheme, Commands, Configure, Fit, Frame, Gradient, ImageHandle, ImagePaint,
-    Justify, Panel, Preference, Shape, Shortcut, SizeSpec, Window, WindowSettings, WindowToken,
+    Justify, Material, Paint, Panel, Preference, Shape, Shortcut, SizeSpec, Window, WindowSettings,
+    WindowToken,
 };
 
 use crate::action::{Action, Ui};
@@ -14,8 +15,7 @@ use crate::develop::{self, Develop};
 use crate::look::{self, M, NIGHT};
 use crate::night::{self, Gathered, Night};
 use crate::pictures::{Picture, Pictures, Subject};
-use crate::process;
-use crate::process::board::Board;
+use crate::process::Board;
 use crate::settings::{self, Settings, Sheet};
 use crate::timeline::{self, Strip};
 use crate::tonight;
@@ -119,7 +119,8 @@ impl FirstLight {
         }
     }
 
-    /// The picture as large as covers the window, darker where the bar and the strip lie.
+    /// The picture as large as covers the window, darker where the bar and the strip lie, and only a
+    /// light behind the graph.
     fn backdrop(&self, ui: &mut Ui) {
         let Some(picture) = self.picture() else {
             return;
@@ -127,6 +128,10 @@ impl FirstLight {
         ui.add_shape(Shape::rect(), ImagePaint::new(picture).fit(Fit::Cover));
         let shade = [0.6, 0.0, 0.0, 0.4].map(|strength| NIGHT.with_alpha(strength));
         ui.add_shape(Shape::rect(), Gradient::vertical(shade));
+        if self.view == View::Process {
+            let veil = Paint::from(NIGHT.with_alpha(0.6)).with_material(Material::blur(14.0));
+            ui.add_shape(Shape::rect(), veil);
+        }
     }
 
     /// Whether a thread of the app still works at what its window will show, for a tool or a test
@@ -173,7 +178,7 @@ impl FirstLight {
             .show(ui, |ui| match self.view {
                 View::Tonight => self.tonight(ui),
                 View::Process => {
-                    process::show(ui, &self.board, &self.pictures, self.gathered());
+                    self.board.show(ui, &self.pictures, self.gathered());
                 }
                 View::Develop => {
                     let out = self.board.graph.out().step.id;
@@ -237,7 +242,7 @@ pub(crate) mod test_internals {
     use crate::first_light::FirstLight;
     use crate::night::Night;
     use crate::pictures::Pictures;
-    use crate::process::board::Board;
+    use crate::process::Board;
     use crate::settings::Settings;
 
     impl FirstLight {

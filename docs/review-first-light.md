@@ -5,8 +5,9 @@ code behind it is hard to read for someone new. This proposal lets the picture f
 every control on frosted glass above it, and cuts the app to about half its code. The screens are
 drawn on the design page that goes with it.
 
-Steps 1 to 3 are done: the picture is a real photograph of Andromeda behind every view, under the
-glass and the timeline, and the settings are a sheet over it. `examples/first-light/AGENTS.md` holds their decisions.
+Steps 1 to 4 are done: the picture is a real photograph of Andromeda behind every view, under the
+glass and the timeline, the settings are a sheet over it,
+and Process is glass cards. `examples/first-light/AGENTS.md` holds their decisions.
 
 ## What is wrong
 
@@ -14,8 +15,6 @@ glass and the timeline, and the settings are a sheet over it. `examples/first-li
   cards of equal weight. Glass has nothing to blur there.
 - **Time has four axes.** The altitude gauge, the seeing chart, the frame bars and the slider in the
   bar each show the night their own way.
-- **Process is hard to read.** The grid is as loud as the wires, and in a small window the graph
-  shows at half size.
 - **Develop hides its best parts.** Three docks hold one tab each, a slider at zero looks half full,
   presets are bare words, and "Hold for before" has to be guessed.
 - **A first reader meets the hard parts first:** a theme part with two derives, an accent solved per
@@ -32,10 +31,6 @@ tick for each frame in its filter's color. Dragging it moves the night. It repla
 frame bars and the slider in the bar.
 
 **Tonight** keeps the name, the counts, and two small cards: seeing and guiding.
-
-**Process** lies over the picture, darkened and blurred, with no grid. A step is a glass card whose
-picture runs to its edges, with a stock slider under it in place of the dial. A plus on a wire adds a
-step right there.
 
 **Develop** splits the picture into before and after with a handle that is dragged. The handle is a
 lens, the one place where palantir's bent glass helps: it shows what lies under it. One panel holds
@@ -69,7 +64,7 @@ look.rs        the colors, the text styles, glass()
 night.rs       Clock, and where the target stands and which frames are taken at an hour
 timeline.rs    the strip
 tonight.rs     the title, seeing, guiding
-process.rs     the cards and wires        graph.rs     Graph, Step, Kind
+process.rs     Board: cards and wires     graph.rs     Graph, Step, Kind
 develop.rs     the split and the panel    recipe.rs    Recipe, the presets
 curve.rs       the curve's points and their dragging
 settings.rs    Settings and its sheet
@@ -82,7 +77,7 @@ pub struct FirstLight {
     clock: Clock,
     settings: Settings,
     sheet: Option<Sheet>,
-    graph: Graph,
+    board: Board,
     recipe: Recipe,
     /// Where before meets after, 0 to 1.
     split: f32,
@@ -103,7 +98,7 @@ pub enum Action {
     Settings(Settings),
     Seek(f32),
     TogglePlay,
-    Graph(GraphAction),
+    Process(ProcessAction),
     Recipe(Recipe),
     Split(f32),
 }
@@ -141,7 +136,7 @@ Each step leaves the gate green and the app whole.
 1. The picture. Done.
 2. The look. Done.
 3. Settings as a sheet. Done.
-4. Process: glass cards, the plus on a wire.
+4. Process: glass cards, the plus on a wire. Done.
 5. `Slider::fill_from`, then Develop: the split, the lens, one panel; the docks go.
 6. What is left of the theme part goes, files settle into the layout above, and the lasting decisions
    move to `examples/first-light/AGENTS.md`, which today says the opposite of several.

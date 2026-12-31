@@ -24,6 +24,9 @@ its pictures.
   target is high enough, the plan which frames are taken. Refused: settings that stand for a real
   mount's, as its Wi-Fi, which nothing here reads.
 - **A bar over the picture, and no rail**: a rail of pages is what a gallery looks like.
+- **A step goes in and out of a wire whole.** The plus on a wire puts a step there and moves the rest
+  on, and a step that goes leaves its wire closed, so the picture never breaks on the way. Refused: a
+  menu on the board, which nothing on the screen tells of.
 - **Settings hold as they change**, on a sheet over the view, so what a change does shows at once.
   Reset asks no question, as Undo stands in its place. Refused: a draft with Save and Discard, and
   a question at the close, state that a person has to leave again.

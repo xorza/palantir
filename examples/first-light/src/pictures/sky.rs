@@ -7,10 +7,10 @@ use std::f32::consts::TAU;
 use palantir::glam::{UVec2, Vec2, Vec3};
 use palantir::{RgbaF32, SrgbaU8};
 
+use crate::graph::LIFT;
 use crate::noise;
 use crate::pictures::plate::{LUMA, Lift, Plate, SIZE, TEXELS};
 use crate::plan::Filter;
-use crate::process::graph::LIFT;
 
 /// [Andromeda (M31)](https://www.flickr.com/photos/133259498@N05/55042239452/) by Giuseppe
 /// Donatiello, CC0, cropped to 3 by 2 and scaled to [`SIZE`].
@@ -106,10 +106,10 @@ fn gaussian(idx: usize, filter: usize) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use crate::graph::LIFT;
     use crate::pictures::plate::{Plate, TEXELS};
     use crate::pictures::sky::{PHOTO, Sky, galaxy, gaussian};
     use crate::plan::Filter;
-    use crate::process::graph::LIFT;
 
     /// The graph's opening lift gives the photograph back, to the last bit of a byte.
     #[test]

@@ -1,5 +1,6 @@
 //! [`Graph`]: the steps that make a picture of the night's frames, and what each reads.
 
+use palantir::Size;
 use palantir::glam::Vec2;
 
 use crate::plan::Filter;
@@ -27,11 +28,16 @@ pub enum Kind {
 /// The lift Stretch opens with, which the picture was made for.
 pub(crate) const LIFT: f32 = 0.5;
 
+/// The room nodes lie in.
+pub(crate) const BOARD: Size = Size::new(3200.0, 1700.0);
+/// From one column of nodes to the next.
+pub(crate) const COLUMN: f32 = 234.0;
+
 /// The most inputs a node has.
 pub(crate) const INPUTS_MAX: usize = 4;
 
 impl Kind {
-    pub(super) const ADDABLE: [Self; 9] = [
+    pub(crate) const ADDABLE: [Self; 9] = [
         Self::Stack(Filter::Luminance),
         Self::Stack(Filter::Red),
         Self::Stack(Filter::Green),
@@ -42,24 +48,27 @@ impl Kind {
         Self::Sharpen,
         Self::Stretch,
     ];
+    /// The ones that make one picture of one, and so fit on a wire.
+    pub(crate) const STEPS: [Self; 4] =
+        [Self::Flatten, Self::Denoise, Self::Sharpen, Self::Stretch];
 
-    pub(super) const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::Stack(Filter::Luminance) => "Luminance stack",
-            Self::Stack(Filter::Red) => "Red stack",
-            Self::Stack(Filter::Green) => "Green stack",
-            Self::Stack(Filter::Blue) => "Blue stack",
+            Self::Stack(Filter::Luminance) => "Luminance",
+            Self::Stack(Filter::Red) => "Red",
+            Self::Stack(Filter::Green) => "Green",
+            Self::Stack(Filter::Blue) => "Blue",
             Self::Combine => "Combine",
             Self::Flatten => "Flatten",
             Self::Denoise => "Denoise",
             Self::Sharpen => "Sharpen",
             Self::Stretch => "Stretch",
-            Self::Out => "Out",
+            Self::Out => "Picture",
         }
     }
 
     /// The names of what it reads; the only input of a node goes without one.
-    pub(super) const fn inputs(self) -> &'static [&'static str] {
+    pub(crate) const fn inputs(self) -> &'static [&'static str] {
         match self {
             Self::Stack(_) => &[],
             Self::Combine => &["L", "R", "G", "B"],
@@ -82,9 +91,9 @@ impl Kind {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Knob {
-    pub(super) name: &'static str,
+    pub(crate) name: &'static str,
     /// Where it stands on a new node.
-    pub(super) start: f32,
+    pub(crate) start: f32,
 }
 
 /// What a node does, to what: all that its picture hangs on.
@@ -127,19 +136,22 @@ impl Default for Graph {
             nodes: Vec::with_capacity(Self::NODES_MAX),
             given: 0,
         };
-        let mut add =
-            |kind, x: f32, y: f32| graph.add(kind, Vec2::new(x, y)).expect("under the most");
+        let mut add = |kind, column: f32, y: f32| {
+            let at = Vec2::new(700.0 + COLUMN * column, y);
+            graph.add(kind, at).expect("under the most")
+        };
         let stacks = [
-            add(Kind::Stack(Filter::Luminance), 400.0, 420.0),
-            add(Kind::Stack(Filter::Red), 400.0, 610.0),
-            add(Kind::Stack(Filter::Green), 400.0, 800.0),
-            add(Kind::Stack(Filter::Blue), 400.0, 990.0),
+            add(Kind::Stack(Filter::Luminance), 0.0, 400.0),
+            add(Kind::Stack(Filter::Red), 0.0, 568.0),
+            add(Kind::Stack(Filter::Green), 0.0, 736.0),
+            add(Kind::Stack(Filter::Blue), 0.0, 904.0),
         ];
-        let combine = add(Kind::Combine, 650.0, 696.0);
-        let flatten = add(Kind::Flatten, 890.0, 696.0);
-        let denoise = add(Kind::Denoise, 1130.0, 696.0);
-        let stretch = add(Kind::Stretch, 1370.0, 696.0);
-        let out = add(Kind::Out, 1610.0, 600.0);
+        let middle = 652.0;
+        let combine = add(Kind::Combine, 1.0, middle);
+        let flatten = add(Kind::Flatten, 2.0, middle);
+        let denoise = add(Kind::Denoise, 3.0, middle);
+        let stretch = add(Kind::Stretch, 4.0, middle);
+        let out = add(Kind::Out, 5.0, middle);
         for (slot, from) in stacks.into_iter().enumerate() {
             let node = combine;
             assert!(graph.connect(from, Input { node, slot }));
@@ -158,7 +170,7 @@ impl Default for Graph {
 
 impl Graph {
     /// Bounds the plates the thread keeps, one a node of 11 MiB at most, under 140 MiB.
-    pub(super) const NODES_MAX: usize = 12;
+    pub(crate) const NODES_MAX: usize = 12;
 
     pub(crate) fn nodes(&self) -> &[Node] {
         &self.nodes
@@ -173,7 +185,7 @@ impl Graph {
     }
 
     /// A new node, or `None` where the graph is full.
-    pub(super) fn add(&mut self, kind: Kind, at: Vec2) -> Option<NodeId> {
+    pub(crate) fn add(&mut self, kind: Kind, at: Vec2) -> Option<NodeId> {
         if self.nodes.len() == Self::NODES_MAX {
             return None;
         }
@@ -191,14 +203,39 @@ impl Graph {
         Some(id)
     }
 
-    /// Take `id` away with every wire to it; Out stays.
+    /// Put a new step of `kind` on the wire that ends in `input`, and move what stands in its way on
+    /// by a column.
+    pub(crate) fn splice(&mut self, kind: Kind, input: Input) -> Option<NodeId> {
+        let to = self.node(input.node)?.at;
+        let from = self.node(input.node)?.step.inputs[input.slot]?;
+        let source = self.node(from)?.at;
+        let short = (source.x + 2.0 * COLUMN - to.x).max(0.0);
+        let id = self.add(kind, Vec2::new(to.x + short - COLUMN, source.y))?;
+        for node in &mut self.nodes {
+            if node.step.id != id && node.at.x >= to.x {
+                node.at.x = (node.at.x + short).min(BOARD.w - COLUMN);
+            }
+        }
+        self.connect(from, Input { node: id, slot: 0 });
+        self.connect(id, input);
+        Some(id)
+    }
+
+    /// Take `id` away; Out stays. What read a step now reads what the step did, and a wire to any other
+    /// node goes with it.
     pub(crate) fn remove(&mut self, id: NodeId) {
-        if self.node(id).is_none_or(|node| node.step.kind == Kind::Out) {
+        let Some(Node { step, .. }) = self.node(id) else {
+            return;
+        };
+        if step.kind == Kind::Out {
             return;
         }
+        let read = step.inputs[0].filter(|_| step.kind.inputs().len() == 1);
         self.nodes.retain(|node| node.step.id != id);
         for input in self.nodes.iter_mut().flat_map(|node| &mut node.step.inputs) {
-            input.take_if(|from| *from == id);
+            if *input == Some(id) {
+                *input = read;
+            }
         }
     }
 
@@ -211,7 +248,7 @@ impl Graph {
 
     /// Let `input` read `from`, in place of what it read; whether it does. A wire that would let a
     /// node read itself, straight or through others, is refused.
-    pub(super) fn connect(&mut self, from: NodeId, input: Input) -> bool {
+    pub(crate) fn connect(&mut self, from: NodeId, input: Input) -> bool {
         if from == input.node || self.reads(from, input.node) {
             return false;
         }
@@ -268,7 +305,7 @@ impl Graph {
 mod tests {
     use palantir::glam::Vec2;
 
-    use crate::process::graph::{Graph, INPUTS_MAX, Input, Kind, NodeId};
+    use crate::graph::{COLUMN, Graph, Input, Kind, NodeId};
 
     fn chain() -> (Graph, [NodeId; 3]) {
         let mut graph = Graph::default();
@@ -311,21 +348,61 @@ mod tests {
     /// A node goes with its wires, Out not at all, and a full graph takes no more.
     #[test]
     fn a_node_goes_with_its_wires() {
-        let (mut graph, [stretch, denoise, _]) = chain();
-        assert!(graph.connect(
-            stretch,
-            Input {
-                node: denoise,
-                slot: 0
-            }
-        ));
-        graph.remove(stretch);
-        assert!(graph.node(stretch).is_none());
-        assert_eq!(graph.node(denoise).unwrap().step.inputs, [None; INPUTS_MAX]);
+        let (mut graph, [stretch, denoise, combine]) = chain();
+        let input = |node| Input { node, slot: 0 };
+        assert!(graph.connect(stretch, input(denoise)));
+        assert!(graph.connect(denoise, input(combine)));
+        let read = |graph: &Graph, node| graph.node(node).unwrap().step.inputs[0];
+        graph.remove(denoise);
+        assert!(graph.node(denoise).is_none());
+        assert_eq!(read(&graph, combine), Some(stretch), "over the gap");
         let out = graph.out().step.id;
+        assert!(graph.connect(combine, input(out)));
+        graph.remove(combine);
+        assert_eq!(read(&graph, out), None, "it read four");
         graph.remove(out);
         assert!(graph.node(out).is_some());
         while graph.add(Kind::Sharpen, Vec2::ZERO).is_some() {}
         assert_eq!(graph.nodes().len(), Graph::NODES_MAX);
+        assert_eq!(graph.splice(Kind::Sharpen, input(out)), None);
+    }
+
+    /// Between neighbors a new step pushes the reader and all right of it one column on; where one has
+    /// gone from, the next takes its place and pushes none. An input that reads nothing has no wire.
+    #[test]
+    fn a_step_lands_on_a_wire() {
+        let mut graph = Graph::default();
+        let id = |graph: &Graph, kind| {
+            let nodes = graph.nodes().iter();
+            nodes
+                .map(|node| node.step)
+                .find(|step| step.kind == kind)
+                .unwrap()
+                .id
+        };
+        let [denoise, stretch, out] =
+            [Kind::Denoise, Kind::Stretch, Kind::Out].map(|kind| id(&graph, kind));
+        let columns = |graph: &Graph| {
+            [denoise, stretch, out].map(|id| (graph.node(id).unwrap().at.x - 700.0) / COLUMN)
+        };
+        assert_eq!(columns(&graph), [3.0, 4.0, 5.0]);
+        let input = Input {
+            node: stretch,
+            slot: 0,
+        };
+        for _ in 0..2 {
+            let sharpen = graph.splice(Kind::Sharpen, input).unwrap();
+            assert_eq!(columns(&graph), [3.0, 5.0, 6.0]);
+            let new = graph.node(sharpen).unwrap();
+            assert_eq!(
+                new.at,
+                graph.node(denoise).unwrap().at + Vec2::new(COLUMN, 0.0)
+            );
+            assert_eq!(new.step.inputs[0], Some(denoise));
+            assert_eq!(graph.node(stretch).unwrap().step.inputs[0], Some(sharpen));
+            graph.remove(sharpen);
+        }
+        graph.disconnect(input);
+        assert_eq!(graph.splice(Kind::Sharpen, input), None);
     }
 }

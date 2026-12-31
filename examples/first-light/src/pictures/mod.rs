@@ -12,10 +12,10 @@ use std::thread;
 use palantir::{Assets, Image, ImageHandle, Waker};
 
 use crate::develop::recipe::Recipe;
+use crate::graph::{Graph, NodeId};
 use crate::night::Gathered;
 use crate::pictures::lab::{Lab, Made, Order, Results};
 use crate::pictures::print::{TONES, Tones};
-use crate::process::graph::{Graph, NodeId};
 
 /// Whose picture it is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -236,9 +236,9 @@ mod tests {
     use palantir::glam::UVec2;
 
     use crate::develop::recipe::Recipe;
+    use crate::graph::{Graph, Kind};
     use crate::night::Gathered;
     use crate::pictures::{Pictures, Subject};
-    use crate::process::graph::{Graph, Kind};
 
     /// Many orders at once end in the last one's pictures, one for each node and the print, after a
     /// wake; then it rests, and the last order again gives it no work.

@@ -20,10 +20,10 @@ use crate::action::{Action, Ui};
 use crate::develop::curve::Curve;
 use crate::develop::recipe::{Channel, Recipe, RecipeChange};
 use crate::develop::tone_view::{Plane, ToneView};
+use crate::graph::NodeId;
 use crate::look::{Look, M};
 use crate::pictures::print::Tones;
 use crate::pictures::{Picture, Pictures, Subject, plate};
-use crate::process::graph::NodeId;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Pane {

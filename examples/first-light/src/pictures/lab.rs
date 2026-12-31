@@ -3,12 +3,12 @@
 use palantir::Image;
 
 use crate::develop::recipe::Recipe;
+use crate::graph::{INPUTS_MAX, Kind, NodeId, Step};
 use crate::night::Gathered;
 use crate::pictures::Subject;
 use crate::pictures::plate::Plate;
 use crate::pictures::print::{Print, TONES, Tones};
 use crate::pictures::sky::Sky;
-use crate::process::graph::{INPUTS_MAX, Kind, NodeId, Step};
 
 /// How many of a plate's texels in a row stand in one of a node's small picture.
 const GLANCE: u32 = 4;
@@ -193,12 +193,12 @@ mod tests {
     use palantir::glam::Vec2;
 
     use crate::develop::recipe::{Recipe, RecipeChange};
+    use crate::graph::{Graph, Input, Kind, NodeId};
     use crate::night::Gathered;
     use crate::pictures::Subject;
     use crate::pictures::lab::{GLANCE, Lab, Made, Order, Results};
     use crate::pictures::plate::SIZE;
     use crate::plan::Filter;
-    use crate::process::graph::{Graph, Input, Kind, NodeId};
 
     fn order(graph: &Graph, gathered: [u32; 4]) -> Order {
         Order {
