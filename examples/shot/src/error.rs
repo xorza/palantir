@@ -66,6 +66,8 @@ pub(crate) enum ShotError {
     },
     /// The window did not settle at its launch, before the first step.
     Launch(PlayError),
+    /// The app worked on past any time a sample takes.
+    Busy,
     /// A step failed in the window: its line, and why.
     Play {
         line: usize,
@@ -107,6 +109,7 @@ impl Display for ShotError {
                 size.x, size.y
             ),
             Self::Launch(_) => f.write_str("the window did not settle at its launch"),
+            Self::Busy => f.write_str("the app's work off the frame does not end"),
             Self::Play { line, .. } => write!(f, "line {line} failed"),
             Self::TooLarge {
                 line,
@@ -133,7 +136,10 @@ impl error::Error for ShotError {
             Self::Parse(error) => error.source(),
             Self::Page(error) => error.source(),
             Self::Launch(source) | Self::Play { source, .. } => Some(source),
-            Self::SameFolder(_) | Self::WindowTooLarge { .. } | Self::TooLarge { .. } => None,
+            Self::SameFolder(_)
+            | Self::Busy
+            | Self::WindowTooLarge { .. }
+            | Self::TooLarge { .. } => None,
         }
     }
 }

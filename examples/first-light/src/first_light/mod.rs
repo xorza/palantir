@@ -16,9 +16,8 @@ use crate::look::appearance::Appearance;
 use crate::look::kit::Kits;
 use crate::look::look_action::{LookAction, Rescale};
 use crate::look::tokens::M;
-use crate::night::Night;
-use crate::process;
-use crate::process::board::Board;
+use crate::night::{self, Gathered, Night};
+use crate::process::{self, Process};
 use crate::settings::look_card::LookCard;
 use crate::settings::{self, Settings};
 use crate::tonight;
@@ -37,7 +36,7 @@ pub struct FirstLight {
     view: View,
     settings: Settings,
     night: Night,
-    process: Board,
+    process: Process,
     develop: Develop,
     /// The question before a close over unsaved settings is up.
     asks_to_close: bool,
@@ -53,7 +52,7 @@ impl FirstLight {
             view,
             settings: Settings::default(),
             night: Night::default(),
-            process: Board::default(),
+            process: Process::default(),
             develop: Develop::default(),
             asks_to_close: false,
         };
@@ -86,11 +85,21 @@ impl FirstLight {
     fn prepare(&mut self, now: Duration) {
         self.night.advance(now);
         match self.view {
-            View::Process => self.process.prepare(),
             View::Develop => self.develop.prepare(&mut self.assets),
-            View::Tonight | View::Settings => {}
+            View::Tonight | View::Process | View::Settings => {}
         }
         self.appearance.apply(&mut self.assets, &mut self.window);
+    }
+
+    /// The light of the night so far.
+    fn gathered(&self) -> Gathered {
+        night::gathered(self.settings.saved(), self.night.at())
+    }
+
+    /// Whether a thread of the app still works at what its window will show, for a tool or a test
+    /// that waits for it.
+    pub fn is_busy(&self) -> bool {
+        self.process.is_busy()
     }
 
     /// Record the app whole, for a test that draws around it.
@@ -113,7 +122,7 @@ impl FirstLight {
                     View::Tonight => {
                         tonight::show(ui, k, &self.night, self.settings.saved());
                     }
-                    View::Process => process::show(ui, k, &self.process),
+                    View::Process => process::show(ui, k, &self.process, self.gathered()),
                     View::Develop => develop::show(ui, k, &self.develop),
                     View::Settings => {
                         let look = LookCard {
@@ -158,6 +167,10 @@ impl App for FirstLight {
             self.act(action, now, commands);
         }
         self.prepare(now);
+        self.process.follow(&mut self.assets);
+        if self.view == View::Process {
+            self.process.ask(self.gathered(), || window.waker());
+        }
     }
 
     fn record(&self, frame: Frame<'_, Action>) {
@@ -171,13 +184,28 @@ mod tests;
 /// What the tests of the views read of the app.
 #[cfg(test)]
 pub(crate) mod test_internals {
+    use std::time::Duration;
+
+    use palantir::{AgentWindow, Harness};
+
+    use crate::action::Action;
     use crate::develop::Develop;
     use crate::first_light::FirstLight;
     use crate::night::Night;
-    use crate::process::board::Board;
+    use crate::process::Process;
     use crate::settings::Settings;
 
     impl FirstLight {
+        /// Settle the window with every picture in it.
+        pub(crate) fn rest(&mut self, h: &mut Harness<Action>) {
+            h.frame_app(self);
+            h.session(self).settle().unwrap();
+            while self.is_busy() {
+                assert!(h.wait_for_wake(Duration::from_secs(20)));
+                h.session(self).settle().unwrap();
+            }
+        }
+
         pub(crate) const fn settings(&self) -> &Settings {
             &self.settings
         }
@@ -186,7 +214,15 @@ pub(crate) mod test_internals {
             &self.night
         }
 
-        pub(crate) const fn process(&self) -> &Board {
+        pub(crate) const fn night_mut(&mut self) -> &mut Night {
+            &mut self.night
+        }
+
+        pub(crate) const fn process_mut(&mut self) -> &mut Process {
+            &mut self.process
+        }
+
+        pub(crate) const fn process(&self) -> &Process {
             &self.process
         }
 

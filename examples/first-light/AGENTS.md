@@ -33,6 +33,20 @@ its pictures. `docs/review-first-light.md` holds what it is still to become.
 - **The night is a function of the hour and the saved settings.** `night` works out where the target
   stands, when the mount may shoot it and which frames are taken, and keeps nothing but the hour, so
   a seek costs what a frame costs and no two views can disagree.
+- **The picture is what the frames give.** The noise of a stack falls with the square root of the
+  light in it, so a filter's stack is the galaxy, the glow of a town, and one fixed grain scaled by
+  that root. Refused: adding up each frame, a hundred times the work for a picture no eye tells
+  apart.
+- **The galaxy is made by code**: nothing to license, and nothing added to the repository. Refused: a
+  real stack, 1 to 2 MB of images that need a free license, and grain added by code all the same.
+- **The graph's steps are an astrophotographer's**, and a wire carries one channel or three. Each step
+  takes either, so no wire is refused for its kind.
+- **The graph runs on a thread of its own**, as a new frame's light takes longer to work through than
+  a display's frame lasts. The view shows the last pictures until the next are there. One order waits
+  at most, so a dragged knob piles up no work, and one that has begun is finished, or a long drag
+  would show nothing. The thread keeps each node's plate and works out only what a change reaches.
+- **Who waits for the pictures asks `FirstLight::is_busy`**: the shot tool before each picture, and
+  the tests that measure or compare a frame, as palantir knows of no work off the frame.
 - **Settings holds still while the clock stands**, so nothing on it moves unasked: the allocator's gates of a still
   frame run over it.
 - **Every view is played by tests** in `palantir-showcase`: palantir's oracles over random sessions,

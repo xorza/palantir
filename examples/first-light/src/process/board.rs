@@ -1,19 +1,20 @@
-//! [`Board`]: the patch as a person sees and moves it.
-
-use std::array;
+//! [`Board`]: the graph as a person sees and moves it.
 
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Border, Canvas, CanvasScope, Configure, CubicBezier, Drag, DragPhase, Key, LineCap,
-    LineJoin, Menu, MenuItem, MenuSeparator, PointerButton, Rect, Response, RgbaF32, Scroll, Sense,
+    BarMode, Border, Canvas, CanvasScope, Configure, CubicBezier, Drag, DragPhase, ImagePaint, Key,
+    LineCap, Menu, MenuItem, MenuSeparator, PointerButton, Rect, Response, RgbaF32, Scroll, Sense,
     Shape, Shortcut, Size, SizeSpec, Stroke, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::look::kit::Kit;
 use crate::look::tokens::M;
+use crate::night::Gathered;
 use crate::process::dial::Dial;
-use crate::process::patch::{Input, Kind, Node, NodeId, Patch, SAMPLES};
+use crate::process::graph::{Graph, Input, Kind, Knob, Node, NodeId, Step};
+use crate::process::pictures::{Picture, Pictures};
+use crate::settings::config::Filter;
 
 /// Between two lines of the board's grid.
 const GRID: f32 = 100.0;
@@ -21,11 +22,12 @@ const COLS: u8 = 26;
 const ROWS: u8 = 17;
 /// The room nodes lie on; a view may look past its edges.
 const BOARD: Size = Size::new(GRID * COLS as f32, GRID * ROWS as f32);
-const NODE_W: f32 = 188.0;
-/// Where a node's signal is drawn in it, right of its inputs' names.
-const TRACE: Rect = Rect::new(54.0, 32.0, 122.0, 50.0);
+/// Where a node's picture lies in it, right of its inputs' names, and Out's own, a larger one.
+const PICTURE: Rect = Rect::new(28.0, 34.0, 162.0, 108.0);
+const PICTURE_OUT: Rect = Rect::new(14.0, 34.0, 450.0, 300.0);
 const DIAL: f32 = 36.0;
-const DIAL_AT: Vec2 = Vec2::new(12.0, 92.0);
+/// What stands under a node's picture: its dial, or a line of text.
+const FOOT_Y: f32 = PICTURE.max().y + 10.0;
 /// The side of the square a port is caught in, larger than the dot it shows.
 const PORT: f32 = 22.0;
 
@@ -33,9 +35,7 @@ const ZOOM: ZoomConfig = ZoomConfig::new(0.25..=3.0, 1.15);
 
 #[derive(Debug, Default)]
 pub(crate) struct Board {
-    pub(super) patch: Patch,
-    /// Every node's signal, in the patch's order; kept, so a frame allocates none.
-    signals: Vec<f32>,
+    pub(super) graph: Graph,
     selected: Option<NodeId>,
     /// Where the node under way was as its drag began.
     lifted: Vec2,
@@ -44,7 +44,7 @@ pub(crate) struct Board {
     loose: Option<Loose>,
     /// Where on the board its menu was asked for.
     asked_at: Vec2,
-    /// The person has moved the view or the patch; until then the view shows the whole patch.
+    /// The person has moved the view or the graph; until then the view shows the whole graph.
     settled: bool,
 }
 
@@ -62,7 +62,7 @@ pub enum End {
     Into(Input),
 }
 
-/// What a person does at the patch.
+/// What a person does at the graph.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProcessAction {
     /// A node of the kind, at this place on the board.
@@ -89,7 +89,7 @@ pub enum ProcessAction {
     },
     /// The wheel or a pinch moved the view.
     Scroll,
-    /// Show the whole patch.
+    /// Show the whole graph.
     ShowAll,
     Deselect,
     /// The board's menu is asked for here.
@@ -116,67 +116,61 @@ fn input_id(input: Input) -> WidgetId {
     WidgetId::from_hash(("first_light::process::input", input))
 }
 
-const fn height(kind: Kind) -> f32 {
+/// A node's picture, in it.
+const fn picture(kind: Kind) -> Rect {
     match kind {
-        // Its knob is the monitor's.
-        Kind::Out => 94.0,
-        Kind::Wave | Kind::Noise | Kind::Mix | Kind::Fold => 140.0,
+        Kind::Out => PICTURE_OUT,
+        _ => PICTURE,
     }
 }
 
+const fn size(kind: Kind) -> Size {
+    let picture = picture(kind);
+    let foot = match kind {
+        Kind::Out => 14.0,
+        Kind::Stack(_) => 32.0,
+        _ => DIAL + 20.0,
+    };
+    Size::new(picture.max().x + 14.0, picture.max().y + foot)
+}
+
 fn output_at(node: &Node) -> Vec2 {
-    node.at + Vec2::new(NODE_W, TRACE.center().y)
+    let kind = node.step.kind;
+    node.at + Vec2::new(size(kind).w, picture(kind).center().y)
 }
 
 fn input_at(node: &Node, slot: usize) -> Vec2 {
-    let first = if node.kind.inputs().len() == 1 {
-        TRACE.center().y
-    } else {
-        TRACE.min.y + 12.0
-    };
-    node.at + Vec2::new(0.0, first + 26.0 * slot as f32)
+    /// Between two inputs.
+    const APART: f32 = 27.0;
+    let kind = node.step.kind;
+    let from_middle = slot as f32 - 0.5 * (kind.inputs().len() - 1) as f32;
+    node.at + Vec2::new(0.0, picture(kind).center().y + APART * from_middle)
 }
 
 /// The color a node and the wires from it share.
 const fn hue(k: Kit, kind: Kind) -> RgbaF32 {
     match kind {
-        Kind::Wave => k.swatch.teal,
-        Kind::Noise => k.swatch.orange,
-        Kind::Mix => k.swatch.lime,
-        Kind::Fold => k.swatch.violet,
+        Kind::Stack(Filter::Luminance) => k.t.ink_dim,
+        Kind::Stack(Filter::Red) => k.swatch.red,
+        Kind::Stack(Filter::Green) => k.swatch.lime,
+        Kind::Stack(Filter::Blue) => k.swatch.teal,
+        Kind::Combine => k.swatch.orange,
+        Kind::Flatten | Kind::Denoise | Kind::Sharpen | Kind::Stretch => k.swatch.violet,
         Kind::Out => k.t.ink,
     }
 }
 
 impl Board {
-    /// Work out the signals of the patch as it is now, ahead of a record.
-    pub(crate) fn prepare(&mut self) {
-        self.patch.signals(&mut self.signals);
-    }
-
-    /// Out's signal, [prepared](Self::prepare).
-    pub(super) fn out(&self) -> &[f32; SAMPLES] {
-        let nodes = self.patch.nodes();
-        let idx = nodes.iter().position(|node| node.kind == Kind::Out);
-        let idx = idx.expect("a patch keeps its Out");
-        self.signal(idx)
-    }
-
-    fn signal(&self, idx: usize) -> &[f32; SAMPLES] {
-        self.signals[idx * SAMPLES..]
-            .first_chunk()
-            .expect("prepared for each node of the patch")
-    }
-
     /// A step of the drag of the node `id`.
     fn carry(&mut self, id: NodeId, drag: Drag) {
-        let Some(node) = self.patch.node_mut(id) else {
+        let Some(node) = self.graph.node_mut(id) else {
             return;
         };
         if drag.phase == DragPhase::Started {
             self.lifted = node.at;
         }
-        let far = Vec2::new(BOARD.w - NODE_W, BOARD.h - height(node.kind));
+        let size = size(node.step.kind);
+        let far = Vec2::new(BOARD.w - size.w, BOARD.h - size.h);
         node.at = (self.lifted + drag.travel).clamp(Vec2::ZERO, far);
     }
 
@@ -188,7 +182,7 @@ impl Board {
             DragPhase::Started => {
                 let end = match port {
                     // A wire that is there comes off its input and hangs from what the input read.
-                    End::Into(input) => self.patch.disconnect(input).map_or(port, End::From),
+                    End::Into(input) => self.graph.disconnect(input).map_or(port, End::From),
                     End::From(_) => port,
                 };
                 self.loose = Some(Loose { end, at });
@@ -211,29 +205,31 @@ impl Board {
     /// `over`.
     fn land(&mut self, end: End, over: WidgetId) {
         let mut found = None;
-        for node in self.patch.nodes() {
+        for node in self.graph.nodes() {
             match end {
-                End::Into(input) if over == output_id(node.id) || over == node_id(node.id) => {
-                    found = Some((node.id, input));
+                End::Into(input)
+                    if over == output_id(node.step.id) || over == node_id(node.step.id) =>
+                {
+                    found = Some((node.step.id, input));
                 }
                 End::From(from) => {
-                    let slots = 0..node.kind.inputs().len();
+                    let slots = 0..node.step.kind.inputs().len();
                     let port = slots.clone().find(|&slot| {
                         over == input_id(Input {
-                            node: node.id,
+                            node: node.step.id,
                             slot,
                         })
                     });
                     let free = || {
-                        let on_face = over == node_id(node.id);
-                        let free = slots.clone().find(|&slot| node.inputs[slot].is_none());
+                        let on_face = over == node_id(node.step.id);
+                        let free = slots.clone().find(|&slot| node.step.inputs[slot].is_none());
                         free.filter(|_| on_face)
                     };
                     if let Some(slot) = port.or_else(free) {
                         found = Some((
                             from,
                             Input {
-                                node: node.id,
+                                node: node.step.id,
                                 slot,
                             },
                         ));
@@ -243,7 +239,7 @@ impl Board {
             }
         }
         if let Some((from, input)) = found {
-            self.patch.connect(from, input);
+            self.graph.connect(from, input);
         }
     }
 
@@ -251,7 +247,7 @@ impl Board {
         match action {
             ProcessAction::Add(kind, at) => {
                 self.settled = true;
-                self.selected = self.patch.add(kind, at);
+                self.selected = self.graph.add(kind, at);
             }
             ProcessAction::Duplicate(id) => {
                 self.settled = true;
@@ -259,18 +255,18 @@ impl Board {
             }
             ProcessAction::Remove(id) => {
                 self.settled = true;
-                self.patch.remove(id);
+                self.graph.remove(id);
                 self.selected = None;
             }
             ProcessAction::Pick(id) => {
                 self.settled = true;
-                self.patch.raise(id);
+                self.graph.raise(id);
                 self.selected = Some(id);
             }
             ProcessAction::Carry(id, drag) => self.carry(id, drag),
             ProcessAction::Turn(id, knob) => {
-                if let Some(node) = self.patch.node_mut(id) {
-                    node.knob = knob;
+                if let Some(node) = self.graph.node_mut(id) {
+                    node.step.knob = knob;
                 }
             }
             ProcessAction::Pull { end, corner, drag } => {
@@ -292,21 +288,24 @@ impl Board {
     }
 
     fn duplicate(&mut self, id: NodeId) {
-        let Some(node) = self.patch.node(id).cloned() else {
+        let Some(node) = self.graph.node(id).cloned() else {
             return;
         };
-        let Some(copy) = self.patch.add(node.kind, node.at + Vec2::splat(24.0)) else {
+        let Some(copy) = self.graph.add(node.step.kind, node.at + Vec2::splat(24.0)) else {
             return;
         };
-        let twin = self.patch.node_mut(copy).expect("just added");
+        let twin = self.graph.node_mut(copy).expect("just added");
         // It reads what the first reads, which can close no ring.
-        (twin.knob, twin.inputs) = (node.knob, node.inputs);
+        twin.step = Step {
+            id: copy,
+            ..node.step
+        };
         self.selected = Some(copy);
     }
 
     /// The items that add a node at `at`, for the board's menu and the toolbar's.
     fn add_items(&self, ui: &mut Ui, at: Vec2) {
-        let full = self.patch.nodes().len() == Patch::NODES_MAX;
+        let full = self.graph.nodes().len() == Graph::NODES_MAX;
         for kind in Kind::ADDABLE {
             MenuItem::new(kind.label())
                 .id_salt(kind.label())
@@ -320,18 +319,19 @@ impl Board {
     pub(super) fn add_menu(&self, ui: &mut Ui, button: &Response, viewport: Option<Size>) {
         Menu::below(button).show(ui, |ui| {
             let half = viewport.map_or(Vec2::ZERO, |size| 0.5 * Vec2::new(size.w, size.h));
+            let typical = size(Kind::Combine);
             let middle = (Scroll::offset(ui, view_id()) + half) / Scroll::zoom(ui, view_id());
-            self.add_items(ui, middle - 0.5 * Vec2::new(NODE_W, height(Kind::Wave)));
+            self.add_items(ui, middle - 0.5 * Vec2::new(typical.w, typical.h));
         });
     }
 
-    /// The offset and the zoom that show the whole patch in `viewport`, no larger than it is.
+    /// The offset and the zoom that show the whole graph in `viewport`, no larger than it is.
     fn framing(&self, viewport: Size) -> (Vec2, f32) {
-        let nodes = self.patch.nodes().iter().map(|node| {
-            let size = Size::new(NODE_W, height(node.kind));
+        let nodes = self.graph.nodes().iter().map(|node| {
+            let size = size(node.step.kind);
             Rect::new(node.at.x, node.at.y, size.w, size.h)
         });
-        let all = nodes.reduce(Rect::union).expect("a patch keeps its Out");
+        let all = nodes.reduce(Rect::union).expect("a graph keeps its Out");
         let all = all.inflated(36.0);
         let zoom = (viewport.w / all.size.w)
             .min(viewport.h / all.size.h)
@@ -340,7 +340,7 @@ impl Board {
         (zoom * all.center() - half, zoom)
     }
 
-    pub(super) fn show(&self, ui: &mut Ui, k: Kit) {
+    pub(super) fn show(&self, ui: &mut Ui, k: Kit, pictures: &Pictures, gathered: Gathered) {
         if let Some(id) = self.selected {
             for key in [Key::Delete, Key::Backspace] {
                 ui.on_key(key, move |_| Action::Process(ProcessAction::Remove(id)));
@@ -365,8 +365,9 @@ impl Board {
                     let ui = canvas.ui();
                     grid(ui, k);
                     self.wires(ui, k);
-                    for idx in 0..self.patch.nodes().len() {
-                        self.node(canvas, k, idx);
+                    for node in self.graph.nodes() {
+                        let picture = pictures.of(node.step.id);
+                        self.node(canvas, k, node, picture, gathered);
                     }
                     self.loose_wire(canvas.ui(), k);
                 })
@@ -394,10 +395,15 @@ impl Board {
     }
 
     fn wires(&self, ui: &mut Ui, k: Kit) {
-        for node in self.patch.nodes() {
-            for (slot, from) in node.inputs.iter().enumerate() {
-                if let Some(from) = from.and_then(|from| self.patch.node(from)) {
-                    wire(ui, output_at(from), input_at(node, slot), hue(k, from.kind));
+        for node in self.graph.nodes() {
+            for (slot, from) in node.step.inputs.iter().enumerate() {
+                if let Some(from) = from.and_then(|from| self.graph.node(from)) {
+                    wire(
+                        ui,
+                        output_at(from),
+                        input_at(node, slot),
+                        hue(k, from.step.kind),
+                    );
                 }
             }
         }
@@ -407,64 +413,38 @@ impl Board {
         let Some(loose) = self.loose else { return };
         match loose.end {
             End::From(from) => {
-                if let Some(from) = self.patch.node(from) {
-                    wire(ui, output_at(from), loose.at, hue(k, from.kind));
+                if let Some(from) = self.graph.node(from) {
+                    wire(ui, output_at(from), loose.at, hue(k, from.step.kind));
                 }
             }
             End::Into(input) => {
-                if let Some(node) = self.patch.node(input.node) {
+                if let Some(node) = self.graph.node(input.node) {
                     wire(ui, loose.at, input_at(node, input.slot), k.t.ink_dim);
                 }
             }
         }
     }
 
-    /// The node at `idx` with its ports and its menu.
-    fn node(&self, canvas: &mut CanvasScope<'_, Ui>, k: Kit, idx: usize) {
-        let node = &self.patch.nodes()[idx];
-        let Node { id, kind, .. } = *node;
+    /// A node with its ports and its menu.
+    fn node(
+        &self,
+        canvas: &mut CanvasScope<'_, Ui>,
+        k: Kit,
+        node: &Node,
+        picture: Picture,
+        gathered: Gathered,
+    ) {
+        let Step { id, kind, .. } = node.step;
         let picked = self.selected == Some(id);
         let edge = if picked { k.t.ink } else { k.t.border };
         let card = k.t.card().with_fill(k.t.ground);
         let face = canvas.at(node.at, |ui| {
             Canvas::new()
                 .id(node_id(id))
-                .size((NODE_W, height(kind)))
+                .size(size(kind))
                 .sense(Sense::DRAG)
                 .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
-                .show(ui, |canvas| {
-                    let say = |ui: &mut Ui, text, x, y, style: TextStyle| {
-                        let text = Shape::text(text, style.font()).at_origin(Vec2::new(x, y));
-                        ui.add_shape(text, style.color);
-                    };
-                    let ui = canvas.ui();
-                    let title = ui.intern(kind.label());
-                    say(ui, title, 12.0, 8.0, k.t.strong());
-                    for (slot, name) in kind.inputs().iter().enumerate() {
-                        let y = input_at(node, slot).y - node.at.y - 8.0;
-                        let name = ui.intern(name);
-                        say(ui, name, 12.0, y, k.t.caption());
-                    }
-                    let stroke = Stroke::new(hue(k, kind), 1.5);
-                    trace(ui, self.signal(idx), TRACE, stroke);
-                    if kind != Kind::Out {
-                        canvas.at(DIAL_AT, |ui| {
-                            Dial::new(node.knob, DIAL)
-                                .id(node_id(id).with("dial"))
-                                .show(ui, k)
-                                .on_event(ui, move |knob| {
-                                    Action::Process(ProcessAction::Turn(id, knob))
-                                })
-                        });
-                        let percent = 100.0 * node.knob;
-                        let ui = canvas.ui();
-                        let name = ui.intern(kind.knob());
-                        let x = DIAL_AT.x + DIAL + 10.0;
-                        say(ui, name, x, DIAL_AT.y + 2.0, k.t.caption());
-                        let value = fmt!(ui, "{percent:.0}%");
-                        say(ui, value, x, DIAL_AT.y + 18.0, k.t.mono(k.t.ink));
-                    }
-                })
+                .show(ui, |canvas| face(canvas, k, node, picture, gathered))
                 .response
                 .on_press(ui, PointerButton::Left, move |_| {
                     Action::Process(ProcessAction::Pick(id))
@@ -473,7 +453,7 @@ impl Board {
                     Action::Process(ProcessAction::Carry(id, drag))
                 })
         });
-        let full = self.patch.nodes().len() == Patch::NODES_MAX;
+        let full = self.graph.nodes().len() == Graph::NODES_MAX;
         let kept = kind == Kind::Out;
         Menu::context(&face).show(canvas.ui(), |ui| {
             MenuItem::new("Duplicate")
@@ -488,8 +468,8 @@ impl Board {
                 .on_click(ui, move |_| Action::Process(ProcessAction::Remove(id)));
         });
         for slot in 0..kind.inputs().len() {
-            let from = node.inputs[slot].and_then(|from| self.patch.node(from));
-            let ink = from.map(|from| hue(k, from.kind));
+            let from = node.step.inputs[slot].and_then(|from| self.graph.node(from));
+            let ink = from.map(|from| hue(k, from.step.kind));
             let input = Input { node: id, slot };
             port(canvas, k, End::Into(input), input_at(node, slot), ink);
         }
@@ -502,6 +482,56 @@ impl Board {
                 Some(hue(k, kind)),
             );
         }
+    }
+}
+
+/// What stands in a node: its name, its picture, and its dial or the light it holds.
+fn face(canvas: &mut CanvasScope<'_, Ui>, k: Kit, node: &Node, shown: Picture, gathered: Gathered) {
+    let Step { id, kind, knob, .. } = node.step;
+    let say = |ui: &mut Ui, text, x, y, style: TextStyle| {
+        let text = Shape::text(text, style.font()).at_origin(Vec2::new(x, y));
+        ui.add_shape(text, style.color);
+    };
+    let ui = canvas.ui();
+    let title = ui.intern(kind.label());
+    say(ui, title, 14.0, 8.0, k.t.strong());
+    for (slot, name) in kind.inputs().iter().enumerate() {
+        let y = input_at(node, slot).y - node.at.y - 8.0;
+        let name = ui.intern(name);
+        say(ui, name, 12.0, y, k.t.caption());
+    }
+    let area = picture(kind);
+    if let Picture::Shown(handle) = shown {
+        ui.add_shape(Shape::rect().at(area), ImagePaint::new(handle));
+    } else {
+        ui.add_shape(Shape::rect().at(area), Border::new(k.t.border, 1.0));
+        let why = match (shown, kind) {
+            (Picture::Nothing, Kind::Stack(_)) => "No frames yet",
+            (Picture::Nothing, _) => "Nothing comes in",
+            _ => "Working…",
+        };
+        let why = ui.intern(why);
+        say(ui, why, area.min.x + 10.0, area.min.y + 8.0, k.t.caption());
+    }
+    if let Kind::Stack(filter) = kind {
+        let light = fmt!(ui, "{} min of light", gathered.seconds(filter) / 60);
+        say(ui, light, PICTURE.min.x, FOOT_Y, k.t.caption());
+    }
+    if let Some(Knob { name, .. }) = kind.knob() {
+        canvas.at(Vec2::new(PICTURE.min.x, FOOT_Y), |ui| {
+            Dial::new(knob, DIAL)
+                .id(node_id(id).with("dial"))
+                .show(ui, k)
+                .on_event(ui, move |knob| {
+                    Action::Process(ProcessAction::Turn(id, knob))
+                })
+        });
+        let ui = canvas.ui();
+        let name = ui.intern(name);
+        let x = PICTURE.min.x + DIAL + 10.0;
+        say(ui, name, x, FOOT_Y + 2.0, k.t.caption());
+        let value = fmt!(ui, "{:.0}%", 100.0 * knob);
+        say(ui, value, x, FOOT_Y + 18.0, k.t.mono(k.t.ink));
     }
 }
 
@@ -558,15 +588,6 @@ fn port(canvas: &mut CanvasScope<'_, Ui>, k: Kit, end: End, at: Vec2, ink: Optio
     });
 }
 
-/// `samples` of −1 to 1 as a line across `area`.
-pub(super) fn trace(ui: &mut Ui, samples: &[f32; SAMPLES], area: Rect, stroke: Stroke) {
-    let step = area.size.w / (SAMPLES - 1) as f32;
-    let half = 0.5 * area.size.h;
-    let line: [Vec2; SAMPLES] =
-        array::from_fn(|idx| area.min + Vec2::new(step * idx as f32, half * (1.0 - samples[idx])));
-    ui.add_shape(Shape::polyline(&line), stroke.with_join(LineJoin::Round));
-}
-
 #[cfg(test)]
 mod tests {
     use crate::action::Action;
@@ -588,10 +609,14 @@ mod tests {
         (h, app)
     }
 
-    /// The first node of `kind`, as the patch has it now.
+    /// The first node of `kind`, as the graph has it now.
     fn node(app: &FirstLight, kind: Kind) -> Node {
-        let nodes = app.process().patch.nodes();
-        nodes.iter().find(|node| node.kind == kind).unwrap().clone()
+        let nodes = app.process().board.graph.nodes();
+        nodes
+            .iter()
+            .find(|node| node.step.kind == kind)
+            .unwrap()
+            .clone()
     }
 
     fn center(h: &Harness<Action>, id: WidgetId) -> Vec2 {
@@ -614,27 +639,30 @@ mod tests {
     #[test]
     fn a_wire_is_pulled_off_and_on() {
         let (mut h, mut app) = opened();
-        let (mix, fold) = (node(&app, Kind::Mix).id, node(&app, Kind::Fold).id);
+        let (denoise, stretch) = (
+            node(&app, Kind::Denoise).step.id,
+            node(&app, Kind::Stretch).step.id,
+        );
         let input = input_id(Input {
-            node: fold,
+            node: stretch,
             slot: 0,
         });
-        let (from, to) = (center(&h, output_id(mix)), center(&h, input));
-        let nowhere = Vec2::new(to.x, center(&h, node_id(fold)).y + 160.0);
+        let (from, to) = (center(&h, output_id(denoise)), center(&h, input));
+        let nowhere = Vec2::new(to.x, center(&h, node_id(stretch)).y + 160.0);
         for (start, end, read) in [
             (to, nowhere, None),
-            (from, to, Some(mix)),
+            (from, to, Some(denoise)),
             (to, nowhere, None),
-            (to, from, Some(mix)),
+            (to, from, Some(denoise)),
             (to, nowhere, None),
             (
                 from,
-                center(&h, node_id(fold)) - Vec2::new(0.0, 50.0),
-                Some(mix),
+                center(&h, node_id(stretch)) - Vec2::new(0.0, 50.0),
+                Some(denoise),
             ),
         ] {
             drag(&mut h, &mut app, start, end);
-            let reads = node(&app, Kind::Fold).inputs[0];
+            let reads = node(&app, Kind::Stretch).step.inputs[0];
             assert_eq!(reads, read, "{start} to {end}");
         }
     }
@@ -643,18 +671,18 @@ mod tests {
     #[test]
     fn a_node_moves_and_goes() {
         let (mut h, mut app) = opened();
-        let before = node(&app, Kind::Mix);
-        let title = h.shown().response_for(node_id(before.id));
+        let before = node(&app, Kind::Denoise);
+        let title = h.shown().response_for(node_id(before.step.id));
         let at = title.rect.unwrap().min + Vec2::new(60.0, 12.0);
         let zoom = title.transform.scale();
         drag(&mut h, &mut app, at, at + Vec2::new(20.0, -30.0));
-        let moved = node(&app, Kind::Mix).at - before.at;
+        let moved = node(&app, Kind::Denoise).at - before.at;
         assert!(
             (moved - Vec2::new(20.0, -30.0) / zoom).length() < 0.01,
             "{moved}"
         );
         h.key(Key::Delete);
         h.session(&mut app).settle().unwrap();
-        assert_eq!(node(&app, Kind::Fold).inputs[0], None);
+        assert_eq!(node(&app, Kind::Stretch).step.inputs[0], None);
     }
 }

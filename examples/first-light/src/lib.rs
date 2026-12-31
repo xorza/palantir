@@ -16,6 +16,7 @@ mod dialog;
 mod first_light;
 mod look;
 mod night;
+mod noise;
 mod process;
 mod settings;
 mod tonight;
@@ -38,6 +39,7 @@ pub fn run() -> ExitCode {
         name: env!("CARGO_PKG_NAME"),
         pages: View::ALL.map(View::label).to_vec(),
         open: |view, assets| FirstLight::open(View::ALL[view], assets),
+        is_busy: FirstLight::is_busy,
         host: WinitHost::builder(first_light::WINDOW).window(window),
     }
     .run()

@@ -207,13 +207,19 @@ fn walk_gallery(seeds: &[u64], steps: usize) -> usize {
         .sum()
 }
 
-/// [`walk`] over each view of the sample app, which runs no job.
+/// [`walk`] over each view of the sample app.
 fn walk_app(seeds: &[u64], steps: usize) -> usize {
     View::ALL
         .into_iter()
         .map(|view| {
             let open = |assets| FirstLight::open(view, assets);
-            walk(open, |_| false, &format!("{view:?}"), seeds, steps)
+            walk(
+                open,
+                FirstLight::is_busy,
+                &format!("{view:?}"),
+                seeds,
+                steps,
+            )
         })
         .sum()
 }

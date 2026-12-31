@@ -1,4 +1,8 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 use std::{env, fs, process, vec};
 
 use palantir::glam::UVec2;
@@ -49,8 +53,62 @@ fn sample() -> Program<Sample> {
         name: "sample",
         pages: vec!["Menu", "Plain"],
         open: |page, _assets| Sample { page },
+        is_busy: |_| false,
         host: WinitHost::builder(WindowToken(0)),
     }
+}
+
+/// An app whose button comes when its thread is done.
+#[derive(Debug, Default)]
+struct Late {
+    done: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Late {
+    fn is_busy(&self) -> bool {
+        !self.done.load(Ordering::Acquire)
+    }
+}
+
+impl App for Late {
+    type Action = ();
+
+    fn update(&mut self, window: &Window, _: vec::Drain<'_, ()>, _: &mut Commands<()>) {
+        self.thread.get_or_insert_with(|| {
+            let (done, waker) = (Arc::clone(&self.done), window.waker());
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(50));
+                done.store(true, Ordering::Release);
+                waker.wake();
+            })
+        });
+    }
+
+    fn record(&self, frame: Frame<'_, ()>) {
+        let ui = frame.begin(WindowSettings::default());
+        if !self.is_busy() {
+            Button::new().label("Done").show(ui);
+        }
+    }
+}
+
+/// A script waits for the work of an app off its frames, so its first step finds what comes of it.
+#[test]
+fn a_script_waits_for_the_apps_work() {
+    let program = Program {
+        name: "late",
+        pages: vec!["Only"],
+        open: |_, _| Late::default(),
+        is_busy: Late::is_busy,
+        host: WinitHost::builder(WindowToken(0)),
+    };
+    let scratch = Scratch::new("late");
+    let script = Script::parse("size 200x100\nclick \"Done\"\n").unwrap();
+    let gpu = headless_test_gpu();
+    program
+        .play(gpu.handles(), &script, folders(&scratch), &mut Vec::new())
+        .unwrap();
 }
 
 /// A folder of its own under the system's temporary one, removed when it drops.

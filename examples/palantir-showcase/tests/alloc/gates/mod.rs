@@ -29,6 +29,8 @@ use crate::harness::Audit;
 
 /// Frames before a gate measures, as a scene allocates while it settles; too short is the safe direction.
 const WARMUP_FRAMES: usize = 16;
+/// The longest an app's thread may take before the gate gives up on it.
+const WORK_MAX: Duration = Duration::from_secs(20);
 /// Long enough for a once-every-N-frames allocation to land inside the window.
 const MEASURE_FRAMES: usize = 256;
 
@@ -38,9 +40,12 @@ const MEASURE_FRAMES: usize = 256;
 #[test]
 fn full_tree_cpu_frame_alloc_free() {
     for page in 0..Shell::PAGE_COUNT {
-        audit_page(&format!("page {page}"), 0, |assets| {
-            Shell::open(page, assets)
-        });
+        audit_page(
+            &format!("page {page}"),
+            0,
+            |assets| Shell::open(page, assets),
+            |_| false,
+        );
     }
 }
 
@@ -48,9 +53,12 @@ fn full_tree_cpu_frame_alloc_free() {
 #[test]
 fn first_light_cpu_frame_alloc_free() {
     for view in View::ALL {
-        audit_page(&format!("{view:?}"), 0, |assets| {
-            FirstLight::open(view, assets)
-        });
+        audit_page(
+            &format!("{view:?}"),
+            0,
+            |assets| FirstLight::open(view, assets),
+            FirstLight::is_busy,
+        );
     }
 }
 
@@ -80,13 +88,27 @@ impl<S: App> App for Counted<S> {
 }
 
 #[expect(clippy::print_stdout, reason = "a failure shows the page it came from")]
-fn audit_page<S: App>(label: &str, budget: u64, open: impl Fn(Assets) -> S) {
+fn audit_page<S: App>(
+    label: &str,
+    budget: u64,
+    open: impl Fn(Assets) -> S,
+    is_busy: impl Fn(&S) -> bool,
+) {
     println!("{label}");
     let mut app = None;
     audit_compose_frames(budget, |frontend| {
-        let app = app.get_or_insert_with(|| Counted {
-            app: open(frontend.assets()),
-            records: Cell::new(0),
+        let app = app.get_or_insert_with(|| {
+            let mut app = Counted {
+                app: open(frontend.assets()),
+                records: Cell::new(0),
+            };
+            // A still frame is measured, not one that takes in what a thread of the app made.
+            frontend.frame_app(&mut app);
+            while is_busy(&app.app) {
+                assert!(frontend.wait_for_wake(WORK_MAX), "{label} worked on");
+                frontend.frame_app(&mut app);
+            }
+            app
         });
         frontend.frame_app(app)
     });

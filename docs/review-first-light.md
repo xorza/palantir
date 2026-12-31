@@ -8,8 +8,8 @@ frames come in, a graph of steps stacks them, and a person develops the result.
 
 ## What is wrong today
 
-**Two views are still samples of their own.** Tonight counts frames of the Andromeda Galaxy, but no
-picture comes of them: Process wires sound waves, and Develop opens a lake at dusk.
+**The night's picture stays in Process.** Develop opens a lake at dusk, and Tonight shows charts
+alone.
 
 ## The app
 
@@ -218,10 +218,7 @@ Three things are lost, on purpose:
 
 ## What else changes
 
-- **Waiting for the thread** goes through `is_busy`, as the tests wait for the gallery's job.
-- **New tests** hold the flow by exact values: a latitude where the target never clears the limit
-  takes no frame; four times the frames halve the grain; a knob turned leaves the plates before it
-  alone; the newest order wins.
+- **New tests** hold the flow by exact values: Develop's plate follows Out's.
 
 ## Order of work
 
@@ -231,7 +228,7 @@ Each step leaves the gate green.
 2. Done: the five features move into the first showcase.
 3. Done: the crate becomes `first-light`: the bar, the four views as they were, the gallery gone.
 4. Done: the settings, the plan and the clock join into one night.
-5. The galaxy, the plates, the processor, and the graph over them.
+5. Done: the galaxy, the plates, the processor, and the graph over them.
 6. Develop and Tonight show the graph's result; `Look` takes the place of `Kit`.
 7. The documents, and this proposal goes.
 

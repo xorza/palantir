@@ -183,7 +183,7 @@ fn draws_every_view(scheme: ColorScheme) {
     let palette = Palette::stock(scheme);
     for view in View::ALL {
         let mut app = FirstLight::open(view, h.assets());
-        h.session(&mut app).settle().unwrap();
+        app.rest(&mut h);
         let shot = h.session(&mut app).shot(None).unwrap();
         let texels = shot.image().texels();
         assert_eq!(texels[0], palette.surround.to_srgba8(), "{view:?}");
@@ -208,7 +208,7 @@ fn every_view_draws_in_dark() {
 const CENSUS: [(View, [u32; 7]); 4] = [
     //                draws  pipes  groups  scissors  viewports  vertex  index
     (View::Tonight,  [    7,     7,      2,        1,         1,      7,     6]),
-    (View::Process,  [    5,     5,      2,        3,         1,      5,     4]),
+    (View::Process,  [   12,     6,     10,        3,         3,      6,     4]),
     (View::Develop,  [    9,     7,      4,        4,         3,      8,     5]),
     (View::Settings, [    2,     2,      2,        1,         1,      2,     1]),
 ];
@@ -229,9 +229,9 @@ fn every_view_records_its_census() {
     let census = View::ALL.map(|view| {
         h.resize(size);
         let mut app = FirstLight::open(view, h.assets());
-        h.session(&mut app).settle().unwrap();
+        app.rest(&mut h);
         h.resize(size + UVec2::new(2, 0));
-        h.session(&mut app).settle().unwrap();
+        app.rest(&mut h);
         let counts = main_pass_counts(h.window());
         let calls = [
             counts.draws,

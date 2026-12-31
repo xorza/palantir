@@ -24,7 +24,6 @@ pub(crate) struct Tokens {
     pub(crate) ink: RgbaF32,
     pub(crate) ink_dim: RgbaF32,
     pub(crate) ink_faint: RgbaF32,
-    pub(crate) accent: RgbaF32,
 }
 
 impl Tokens {
@@ -38,7 +37,6 @@ impl Tokens {
             ink: p.text,
             ink_dim: p.text_muted,
             ink_faint: p.text_disabled,
-            accent: p.accent,
         }
     }
 

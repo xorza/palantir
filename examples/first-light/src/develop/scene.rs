@@ -2,6 +2,8 @@
 
 use palantir::glam::{UVec2, Vec2, Vec3};
 
+use crate::noise::{self, smoothstep};
+
 pub(super) const SIZE: UVec2 = UVec2::new(600, 400);
 
 /// Where the land meets the lake, 0 to 1 down the picture.
@@ -43,7 +45,7 @@ impl Ridge {
     /// How far down its edge stands at `x`.
     fn edge(&self, x: f32, seed: f32) -> f32 {
         let along = Vec2::new(x * self.peaks + 17.0 * seed, seed);
-        self.foot - self.height * layered(along, 5)
+        self.foot - self.height * noise::layered(along, 5)
     }
 }
 
@@ -73,14 +75,14 @@ pub(super) fn raw() -> Vec<Vec3> {
             } else {
                 // The lake: the land upside down, darker, and shaken more the nearer it lies.
                 let depth = y - SHORE;
-                let wave = noise(Vec2::new(x * 14.0, depth * 260.0)) - 0.5;
+                let wave = noise::value(Vec2::new(x * 14.0, depth * 260.0)) - 0.5;
                 let shaken = (x + wave * depth * 0.12).clamp(0.0, 1.0);
                 let col = (shaken * (SIZE.x - 1) as f32) as usize;
                 let up = SHORE - depth * 1.9 + wave * depth * 0.16;
                 0.55 * land(Vec2::new(shaken, up), &edges[col]) + Vec3::splat(0.004)
             };
             // What a sensor adds: grain, stronger where there is more light.
-            let grain = hash(Vec2::new(col as f32, row as f32)) - 0.5;
+            let grain = noise::hash(Vec2::new(col as f32, row as f32)) - 0.5;
             let grain = grain * (0.004 + 0.05 * color);
             light.push((color + grain).max(Vec3::ZERO));
         }
@@ -116,7 +118,7 @@ fn sky(at: Vec2) -> Vec3 {
     let from_sun = (at - SUN) * Vec2::new(1.5, 1.7);
     sky += GLOW * (-9.0 * from_sun.length()).exp();
     // Streaks of cloud, lit from below where they are near the sun.
-    let streak = layered(at * Vec2::new(3.0, 13.0) + Vec2::new(0.0, 40.0), 4);
+    let streak = noise::layered(at * Vec2::new(3.0, 13.0) + Vec2::new(0.0, 40.0), 4);
     let cloud = smoothstep(0.5, 0.75, streak) * smoothstep(0.02, 0.3, height);
     let lit = Vec3::new(1.5, 0.55, 0.3) * (-2.4 * from_sun.length()).exp();
     sky.lerp(Vec3::new(0.1, 0.09, 0.15) + lit, 0.75 * cloud)
@@ -124,44 +126,6 @@ fn sky(at: Vec2) -> Vec3 {
 
 fn share(idx: u32, count: u32) -> f32 {
     (idx as f32 + 0.5) / count as f32
-}
-
-fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
-    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-/// Value noise in `octaves`, each twice as fine and half as strong; 0 to 1.
-fn layered(mut at: Vec2, octaves: u32) -> f32 {
-    let (mut sum, mut weight) = (0.0, 0.5);
-    for _ in 0..octaves {
-        sum += weight * noise(at);
-        weight *= 0.5;
-        at = 2.03 * at + Vec2::splat(11.7);
-    }
-    sum
-}
-
-/// Random values on a grid, smoothed between its points.
-fn noise(at: Vec2) -> f32 {
-    let cell = at.floor();
-    let t = at - cell;
-    let t = t * t * (Vec2::splat(3.0) - 2.0 * t);
-    let row = |y: f32| {
-        let left = hash(cell + Vec2::new(0.0, y));
-        left + t.x * (hash(cell + Vec2::new(1.0, y)) - left)
-    };
-    let top = row(0.0);
-    top + t.y * (row(1.0) - top)
-}
-
-/// A value of 0 to 1 for a grid's point, the same each time.
-fn hash(at: Vec2) -> f32 {
-    let seed = (at.x as i32).cast_unsigned().wrapping_mul(0x9e37_79b1)
-        ^ (at.y as i32).cast_unsigned().wrapping_mul(0x85eb_ca77);
-    let mixed = (seed ^ (seed >> 15)).wrapping_mul(0x2c1b_3c6d);
-    let mixed = (mixed ^ (mixed >> 12)).wrapping_mul(0x297a_2d39);
-    ((mixed ^ (mixed >> 15)) >> 8) as f32 / 16_777_216.0
 }
 
 #[cfg(test)]

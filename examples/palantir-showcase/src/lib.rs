@@ -39,6 +39,8 @@ pub fn run() -> ExitCode {
         name: env!("CARGO_PKG_NAME"),
         pages: Shell::page_labels().collect(),
         open: Shell::open,
+        // Its one job is there to be seen at work.
+        is_busy: |_| false,
         // The windows page shows what a pass costs.
         host: WinitHost::builder(MAIN_WINDOW)
             .window(window)

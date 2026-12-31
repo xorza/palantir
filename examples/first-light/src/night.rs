@@ -269,6 +269,26 @@ pub(crate) fn taken(config: &Config, at: f32) -> Taken {
     }))
 }
 
+/// The seconds of light each filter's frames hold together.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Gathered([u32; Filter::ALL.len()]);
+
+impl Gathered {
+    pub(crate) const fn seconds(self, filter: Filter) -> u32 {
+        self.0[filter as usize]
+    }
+}
+
+/// The light in the frames [`taken`] by `at`.
+pub(crate) fn gathered(config: &Config, at: f32) -> Gathered {
+    let taken = taken(config, at);
+    Gathered(
+        Filter::ALL.map(|filter| {
+            u32::from(taken.of(filter)) * u32::from(config.plan.run(filter).exposure_s)
+        }),
+    )
+}
+
 /// How much of a plan the night has room for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Fit {
@@ -296,12 +316,24 @@ impl Fit {
 }
 
 #[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::night::Gathered;
+    use crate::settings::config::Filter;
+
+    impl Gathered {
+        pub(crate) const fn of(seconds: [u32; Filter::ALL.len()]) -> Self {
+            Self(seconds)
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use crate::night::{
-        Clock, Fit, HOURS, Night, TRANSIT_H, Taken, altitude_deg, clear, guide_points, guided,
-        jitter, rms, seeing, stray, taken,
+        Clock, Fit, Gathered, HOURS, Night, TRANSIT_H, Taken, altitude_deg, clear, gathered,
+        guide_points, guided, jitter, rms, seeing, stray, taken,
     };
     use crate::settings::config::{Config, ConfigChange, Filter};
 
@@ -419,6 +451,11 @@ mod tests {
         assert_eq!(at(911.0), Taken([1, 0, 0, 0]));
         assert_eq!(at(13_001.0), Taken([40, 0, 0, 0]));
         assert_eq!(at(13_191.0), Taken([40, 1, 0, 0]));
+        // 40 of 300 s and one of 180 s.
+        assert_eq!(
+            gathered(&config, 13_191.0 / 3600.0),
+            Gathered([12_000, 180, 0, 0])
+        );
         let end = taken(&config, HOURS);
         assert_eq!(end, Taken([40, 20, 20, 20]));
         assert_eq!(end.all(), config.plan.frames());

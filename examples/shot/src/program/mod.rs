@@ -6,10 +6,12 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use palantir::{
-    AgentWindow, App, Assets, ErrorChain, Gpu, Harness, HarnessDepth, Image, PowerPreference, Rect,
-    RequestedGpu, WinitHost, WinitHostBuilder,
+    AgentWindow, App, Assets, ErrorChain, Gpu, Harness, HarnessDepth, Image, PlayError,
+    PowerPreference, Rect, RequestedGpu, WinitHost, WinitHostBuilder,
 };
 use tracing_subscriber::EnvFilter;
 
@@ -29,6 +31,9 @@ pub struct Program<A> {
     pub pages: Vec<&'static str>,
     /// The app on the page at an index into [`Self::pages`].
     pub open: fn(usize, Assets) -> A,
+    /// Whether it still works off the frame at what its window will show, which a script waits for
+    /// after each step.
+    pub is_busy: fn(&A) -> bool,
     /// What its window opens by.
     pub host: WinitHostBuilder<A>,
 }
@@ -40,6 +45,7 @@ impl<A> Debug for Program<A> {
             .field("name", &self.name)
             .field("pages", &self.pages)
             .field("open", &self.open)
+            .field("is_busy", &self.is_busy)
             .field("host", &self.host)
             .finish()
     }
@@ -122,7 +128,7 @@ impl<A: App + 'static> Program<A> {
         let mut app = (self.open)(page, h.assets());
         let mut window = h.session(&mut app);
         let failed = |line| move |source| ShotError::Play { line, source };
-        window.settle().map_err(ShotError::Launch)?;
+        self.rest(&mut window, ShotError::Launch)?;
         let written = |path: &Path| {
             let path = path.to_path_buf();
             move |source| ShotError::Write { path, source }
@@ -134,6 +140,7 @@ impl<A: App + 'static> Program<A> {
                     window
                         .play(std::slice::from_ref(action))
                         .map_err(|failed_step| failed(line)(failed_step.source))?;
+                    self.rest(&mut window, failed(line))?;
                 }
                 StepKind::Shot { name, region, zoom } => {
                     let region = match region {
@@ -187,7 +194,38 @@ impl<A: App + 'static> Program<A> {
         }
         Ok(())
     }
+
+    /// Settle `window` once its app has no work left off the frame.
+    fn rest(
+        &self,
+        window: &mut impl AgentWindow<A>,
+        failed: impl Fn(PlayError) -> ShotError,
+    ) -> Result<(), ShotError> {
+        let is_busy = self.is_busy;
+        let start = Instant::now();
+        loop {
+            // Asked first, so the frames after a "no" show all the work gave.
+            let busy = window
+                .read(move |app: &A, _| is_busy(app))
+                .map_err(&failed)?;
+            window.settle().map_err(&failed)?;
+            if !busy
+                && !window
+                    .read(move |app: &A, _| is_busy(app))
+                    .map_err(&failed)?
+            {
+                return Ok(());
+            }
+            if start.elapsed() > WORK_MAX {
+                return Err(ShotError::Busy);
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
 }
+
+/// How long a script waits for an app's work, far over what a sample's takes.
+const WORK_MAX: Duration = Duration::from_secs(30);
 
 /// Compare `picture` with the earlier one at `earlier`, the difference marked in `diff`, and
 /// report how they compare.
