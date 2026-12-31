@@ -37,7 +37,7 @@ required-features = ["internals"]
 bytemuck = { workspace = true }
 palantir = { workspace = true, features = ["winit", "png"] }
 palantir-tests = { workspace = true, optional = true }
-tracing-subscriber = { workspace = true }
+shot = { workspace = true }
 
 [dev-dependencies]
 backtrace = { workspace = true }

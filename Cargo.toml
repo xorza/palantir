@@ -27,6 +27,7 @@ resvg = { version = "0.51", default-features = false }
 ron = { version = "0.12", default-features = false }
 rustc-hash = { version = "2.1", default-features = false, features = ["std"] }
 serde = { version = "1.0", default-features = false, features = ["alloc", "derive"] }
+shot = { path = "examples/shot", default-features = false }
 # The version cosmic-text 0.19 reads fonts with, so one skrifa, read-fonts and font-types build.
 skrifa = { version = "0.40", default-features = false, features = ["std"] }
 static_assertions = { version = "1.1", default-features = false }

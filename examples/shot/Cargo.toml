@@ -1,0 +1,25 @@
+[package]
+name = "shot"
+version = "1.0.0"
+authors = ["xxorza <xxorza@gmail.com>"]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/xorza/palantir"
+description = """
+The command line of the example apps: an app in its window, or played from a script with no desktop,
+its pictures written as PNGs
+"""
+
+[lib]
+bench = false
+
+[dependencies]
+palantir = { workspace = true, features = ["winit", "png"] }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+palantir = { workspace = true, features = ["internals"] }
+
+[lints]
+workspace = true

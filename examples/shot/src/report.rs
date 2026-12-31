@@ -131,3 +131,46 @@ fn cut(text: &str) -> String {
     let more = if cut.len() < text.len() { "…" } else { "" };
     format!("{cut:?}{more}")
 }
+
+#[cfg(test)]
+mod tests {
+    use palantir::glam::UVec2;
+    use palantir::{Button, Configure, Harness, Rect};
+
+    use crate::report::{self, Legend, LegendEntry};
+
+    /// A text of 65 characters is whole in a widget list, where a script takes its locators from, and
+    /// cut to 48 in a legend.
+    #[test]
+    fn a_widget_list_holds_whole_texts() {
+        let text = "x".repeat(65);
+        let mut h = Harness::builder(UVec2::new(800, 100)).build();
+        h.frame(|ui| {
+            Button::new().id_salt("long").label(&text).show(ui);
+        });
+        let mut listed = Vec::new();
+        h.shown().inspect(&mut listed);
+        let mut out = Vec::new();
+        report::widgets(&mut out, &listed).unwrap();
+        let list = String::from_utf8(out).unwrap();
+        assert!(
+            list.starts_with(&format!("widgets 1\n  \"{text}\" ")),
+            "{list}"
+        );
+
+        let legend = Legend {
+            entries: vec![LegendEntry {
+                text,
+                rect: Rect::new(0.0, 0.0, 10.0, 10.0),
+            }],
+            omitted: 0,
+        };
+        let mut out = Vec::new();
+        report::legend(&mut out, &legend).unwrap();
+        let cut = "x".repeat(48);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("  \"{cut}\"… 0,0,10,10\n")
+        );
+    }
+}

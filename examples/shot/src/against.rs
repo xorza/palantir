@@ -1,15 +1,15 @@
 //! `--against DIR`: each shot compared with the picture of the same name an earlier run wrote,
 //! at zero tolerance, so a change shows as the pixels it moved.
 
-use std::fs;
-use std::io::{self, ErrorKind, Write};
+use std::fs::{self, File};
+use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::Path;
 
 use palantir::Image;
 use palantir::glam::UVec2;
 use palantir::golden::Tolerance;
 
-use crate::shot::{ShotError, read_png, write_png};
+use crate::error::ShotError;
 
 /// How a shot compares with the earlier picture of its name.
 #[derive(Debug, PartialEq)]
@@ -93,4 +93,14 @@ pub(crate) fn report(
             diff.display()
         ),
     }
+}
+
+/// `path`'s PNG, as RGBA bytes. A file that does not open keeps its own error, so a caller can
+/// tell a missing file from a broken one.
+fn read_png(path: &Path) -> io::Result<Image> {
+    Image::from_png(&fs::read(path)?)
+}
+
+pub(crate) fn write_png(image: &Image, path: &Path) -> io::Result<()> {
+    image.write_png(BufWriter::new(File::create(path)?))
 }

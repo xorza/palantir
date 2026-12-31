@@ -12,7 +12,7 @@ use palantir::{
     WheelDelta, ZoomFactor,
 };
 
-use crate::shot::shot_name::ShotName;
+use crate::shot_name::ShotName;
 
 /// The longest a script waits at one step.
 const WAIT_MAX: Duration = Duration::from_secs(60);
@@ -24,7 +24,7 @@ pub(crate) struct Header {
     pub(crate) size: UVec2,
     /// Physical pixels per logical pixel.
     pub(crate) scale: SystemScale,
-    /// The page the shell opens on, by its label; the first page for none.
+    /// The page the app opens on, by its label; the first page for none.
     pub(crate) page: Option<String>,
     /// The longest side a picture is written at.
     pub(crate) max_side: NonZeroU32,
@@ -720,3 +720,6 @@ fn locator(word: &str) -> Option<Locator> {
     let by = pair(offset.strip_prefix('+')?)?;
     Some(base.offset(by))
 }
+
+#[cfg(test)]
+mod tests;

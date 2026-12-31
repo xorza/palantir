@@ -1,7 +1,5 @@
-//! The palantir widget tour. `run` wires the winit host, open on the first page or on
-//! `--page PAGE`, or with `--shot SCRIPT [--out DIR] [--against DIR]` plays a script on a window
-//! with no desktop (`shot`); the rail and the page table are in `shell`, pages in `pages`, the
-//! look in `scaffold`.
+//! The palantir widget tour. The rail and the page table are in `shell`, pages in `pages`, the look
+//! in `scaffold`; the command line is the `shot` crate's.
 //!
 //! A library, as egui's `egui_demo_lib`: it reaches palantir's public API alone, so the tour shows
 //! what an application can write.
@@ -17,7 +15,6 @@ mod appearance;
 #[cfg(feature = "internals")]
 pub mod bench;
 pub mod cube_renderer;
-mod error;
 mod job;
 mod knob_action;
 mod made_image;
@@ -27,57 +24,24 @@ mod route;
 mod scaffold;
 mod shell;
 mod shell_action;
-mod shot;
 
-use std::env;
-use std::io::{self, Write};
 use std::process::ExitCode;
 
-use palantir::{ErrorChain, Size, WindowConfig, WinitHost};
-use tracing_subscriber::EnvFilter;
+use palantir::{Size, WindowConfig, WinitHost};
+use shot::Program;
 
 pub use crate::action::Action;
-use crate::error::RunError;
 pub use crate::shell::{MAIN_WINDOW, Shell};
-use crate::shot::Mode;
 
 pub fn run() -> ExitCode {
-    // Logs go to stderr, so a shot's report on stdout holds nothing else.
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .with_writer(io::stderr)
-        .init();
-    let result = match Mode::of(env::args().skip(1)) {
-        Ok(Mode::Window { page }) => window(page),
-        Ok(Mode::Shot {
-            script,
-            out,
-            against,
-        }) => shot::shots(
-            &script,
-            shot::Folders {
-                out: &out,
-                against: against.as_deref(),
-            },
-        ),
-        Err(usage) => Err(usage),
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            writeln!(io::stderr(), "showcase: {}", ErrorChain(&error)).ok();
-            ExitCode::FAILURE
-        }
+    let window = WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0));
+    Program {
+        name: env!("CARGO_PKG_NAME"),
+        pages: Shell::page_labels().collect(),
+        open: Shell::open,
+        host: WinitHost::builder(MAIN_WINDOW).window(window),
     }
-}
-
-fn window(page: usize) -> Result<(), RunError> {
-    Ok(WinitHost::builder(MAIN_WINDOW)
-        .window(WindowConfig::new("palantir showcase").with_inner_size(Size::new(1600.0, 1000.0)))
-        .build(move |assets, _handle| Shell::open(page, assets))
-        .and_then(WinitHost::run)?)
+    .run()
 }
 
 /// What the visual tests reach: a page recorded as its card records its body.

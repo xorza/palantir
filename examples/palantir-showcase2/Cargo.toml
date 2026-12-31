@@ -22,8 +22,8 @@ test = false
 
 [dependencies]
 bytemuck = { workspace = true }
-palantir = { workspace = true, features = ["winit", "png"] }
-tracing-subscriber = { workspace = true }
+palantir = { workspace = true, features = ["winit"] }
+shot = { workspace = true }
 
 [dev-dependencies]
 palantir = { workspace = true, features = ["internals"] }

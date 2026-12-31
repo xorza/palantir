@@ -85,13 +85,6 @@ pub(crate) const fn entry(page: Page) -> &'static Entry {
     }
 }
 
-/// The page labelled `label`, ignoring ASCII case.
-pub(crate) fn find(label: &str) -> Option<Page> {
-    Page::ALL
-        .into_iter()
-        .find(|&page| entry(page).label.eq_ignore_ascii_case(label))
-}
-
 /// The pages `query` finds, in the rail's order: by label, blurb or the APIs a feature shows,
 /// ignoring ASCII case; an empty query finds every page.
 pub(crate) fn matching(query: &str) -> impl DoubleEndedIterator<Item = Page> {
@@ -175,15 +168,14 @@ mod tests {
         assert_eq!(found("no such page"), []);
     }
 
-    /// Each page answers to its own label in any case, so no two share one, and to nothing else.
+    /// No two pages share a label in any case, as a command line names a page by it.
     #[test]
-    fn a_label_finds_its_page() {
-        for page in Page::ALL {
-            let label = catalog::entry(page).label;
-            assert_eq!(catalog::find(label), Some(page));
-            assert_eq!(catalog::find(&label.to_uppercase()), Some(page));
+    fn each_label_names_one_page() {
+        let mut labels = Page::ALL.map(|page| catalog::entry(page).label.to_ascii_lowercase());
+        labels.sort_unstable();
+        for pair in labels.windows(2) {
+            assert_ne!(pair[0], pair[1]);
         }
-        assert_eq!(catalog::find("nowhere"), None);
     }
 
     /// The pages of one kind and group are adjacent, as the rail lists each group once.
