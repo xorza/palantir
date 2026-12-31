@@ -8,14 +8,12 @@ pub(crate) mod look_card;
 use palantir::{
     BarMode, Button, Configure, DragValue, Grid, InternedStr, Panel, Scroll, Separator, Shortcut,
     SizeSpec, Sizing, Slider, Switch, Text, TextEdit, TextWrap, Tooltip, Track, VAlign, WidgetId,
-    WidgetsTheme, fmt,
+    fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::dialog::Dialog;
-use crate::look::appearance::Appearance;
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 use crate::night::Fit;
 use crate::settings::config::{Config, ConfigChange, Filter};
 use crate::settings::look_card::LookCard;
@@ -91,7 +89,8 @@ pub(crate) fn reset_id() -> WidgetId {
     WidgetId::from_hash("first_light::settings::reset")
 }
 
-pub(crate) fn show(ui: &mut Ui, k: Kit, settings: &Settings, look: LookCard<'_>) {
+pub(crate) fn show(ui: &mut Ui, settings: &Settings, look_card: LookCard<'_>) {
+    let look = ui.theme_part::<Look>();
     ui.on_shortcut(SAVE, |_| Action::Settings(SettingsAction::Save));
     Scroll::vertical()
         .id_salt("cards")
@@ -99,10 +98,10 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, settings: &Settings, look: LookCard<'_>)
         .bar_mode(BarMode::Overlay)
         // Keeps the overlay bar off the cards.
         .padding((0.0, 0.0, M.space.lg, 0.0))
-        .show(ui, |ui| cards(ui, k, &settings.draft, look));
+        .show(ui, |ui| cards(ui, &look, &settings.draft, look_card));
     Separator::horizontal().show(ui);
-    footer(ui, k, settings, look.appearance);
-    ask(ui, k, settings);
+    footer(ui, &look, settings);
+    ask(ui, &look, settings);
 }
 
 const fn set(change: ConfigChange) -> Action {
@@ -112,7 +111,7 @@ const fn set(change: ConfigChange) -> Action {
 /// The widest the cards run, so a wide window does not stretch a slider across it.
 const CARDS_W: f32 = 1040.0;
 
-fn cards(ui: &mut Ui, k: Kit, draft: &Config, look: LookCard<'_>) {
+fn cards(ui: &mut Ui, look: &Look, draft: &Config, look_card: LookCard<'_>) {
     let column = |salt: &'static str| {
         Panel::vstack()
             .id_salt(salt)
@@ -125,21 +124,21 @@ fn cards(ui: &mut Ui, k: Kit, draft: &Config, look: LookCard<'_>) {
         .gap(M.space.xl)
         .show(ui, |ui| {
             column("mount").show(ui, |ui| {
-                mount(ui, k, draft);
-                look.show(ui, k);
+                mount(ui, look, draft);
+                look_card.show(ui, look);
             });
-            column("plan").show(ui, |ui| plan(ui, k, draft));
+            column("plan").show(ui, |ui| plan(ui, look, draft));
         });
 }
 
-fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
-    card(ui, k, "Mount", |ui| {
+fn mount(ui: &mut Ui, look: &Look, draft: &Config) {
+    card(ui, look, "Mount", |ui| {
         let (hint, ink) = if draft.is_named() {
-            ("Tonight shows this name.", k.t.ink_dim)
+            ("Tonight shows this name.", look.ink_dim)
         } else {
-            ("A mount needs a name.", k.swatch.red)
+            ("A mount needs a name.", look.swatch.red)
         };
-        labeled(ui, k, "Name", |ui| {
+        labeled(ui, look, "Name", |ui| {
             Panel::vstack()
                 .size(SizeSpec::FILL_W)
                 .gap(M.space.xs)
@@ -151,11 +150,11 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                         .show(ui)
                         .on_change(ui, |v| set(ConfigChange::Name(v)));
                     Text::new(hint)
-                        .style(&k.t.caption().with_color(ink))
+                        .style(&look.text.caption.with_color(ink))
                         .show(ui);
                 });
         });
-        labeled(ui, k, "Latitude", |ui| {
+        labeled(ui, look, "Latitude", |ui| {
             DragValue::new(draft.latitude_deg)
                 .range(-90.0..=90.0)
                 .speed(0.1)
@@ -165,7 +164,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .show(ui)
                 .on_change(ui, |v| set(ConfigChange::Latitude(v)));
         });
-        labeled(ui, k, "Horizon limit", |ui| {
+        labeled(ui, look, "Horizon limit", |ui| {
             Slider::new(draft.horizon_deg, 0.0..=60.0)
                 .step(0.5)
                 .size(SizeSpec::FILL_W)
@@ -173,7 +172,7 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
                 .on_change(ui, |v| set(ConfigChange::Horizon(v)));
             let shown = fmt!(ui, "{:.1}°", draft.horizon_deg);
             Text::new(shown)
-                .style(&k.t.mono(k.t.ink))
+                .style(&look.text.mono)
                 .min_size((44.0, 0.0))
                 .show(ui);
         });
@@ -186,8 +185,8 @@ fn mount(ui: &mut Ui, k: Kit, draft: &Config) {
 }
 
 /// The runs in the order they are shot, and whether the night has room for them.
-fn plan(ui: &mut Ui, k: Kit, draft: &Config) {
-    card(ui, k, "Plan", |ui| {
+fn plan(ui: &mut Ui, look: &Look, draft: &Config) {
+    card(ui, look, "Plan", |ui| {
         Grid::new()
             .id_salt("runs")
             .cols(&[Track::HUG, Track::FILL, Track::FILL])
@@ -200,7 +199,7 @@ fn plan(ui: &mut Ui, k: Kit, draft: &Config) {
                     grid.cell((0, col), |ui| {
                         Text::new(title)
                             .id_salt(title)
-                            .style(&k.t.caption())
+                            .style(&look.text.caption)
                             .show(ui)
                     });
                 }
@@ -209,7 +208,7 @@ fn plan(ui: &mut Ui, k: Kit, draft: &Config) {
                     grid.cell((row, 0), |ui| {
                         Text::new(filter.label())
                             .id_salt(filter)
-                            .style(&k.t.dim())
+                            .style(&look.text.dim)
                             .align(VAlign::Center)
                             .show(ui)
                     });
@@ -236,22 +235,25 @@ fn plan(ui: &mut Ui, k: Kit, draft: &Config) {
                 }
             });
         let (hint, ink) = match Fit::of(draft) {
-            Fit::Unplanned => (ui.intern("Nothing is planned."), k.t.ink_dim),
+            Fit::Unplanned => (ui.intern("Nothing is planned."), look.ink_dim),
             Fit::Nothing => (
                 ui.intern("No frame fits: the target is under the limit all night."),
-                k.swatch.red,
+                look.swatch.red,
             ),
             Fit::Some { fitting, planned } => (
                 fmt!(
                     ui,
                     "{fitting} of {planned} frames fit before the target sinks or dawn comes."
                 ),
-                k.swatch.red,
+                look.swatch.red,
             ),
-            Fit::All(planned) => (fmt!(ui, "All {planned} frames fit the night."), k.t.ink_dim),
+            Fit::All(planned) => (
+                fmt!(ui, "All {planned} frames fit the night."),
+                look.ink_dim,
+            ),
         };
         Text::new(hint)
-            .style(&k.t.caption().with_color(ink))
+            .style(&look.text.caption.with_color(ink))
             .size(SizeSpec::FILL_W)
             .text_wrap(TextWrap::WrapWithOverflow)
             .show(ui);
@@ -263,7 +265,7 @@ fn in_range(value: i32) -> u16 {
     u16::try_from(value).expect("a drag value holds its range")
 }
 
-fn footer(ui: &mut Ui, k: Kit, settings: &Settings, appearance: &Appearance) {
+fn footer(ui: &mut Ui, look: &Look, settings: &Settings) {
     Panel::hstack()
         .id_salt("footer")
         .size(SizeSpec::FILL_W)
@@ -282,10 +284,9 @@ fn footer(ui: &mut Ui, k: Kit, settings: &Settings, appearance: &Appearance) {
             .show(ui);
             let status = status(ui, settings);
             Text::new(status)
-                .style(&k.t.caption())
+                .style(&look.text.caption)
                 .size(SizeSpec::FILL_W)
                 .show(ui);
-            let accent = appearance.accent_button(ui.color_scheme());
             Button::new()
                 .label("Discard")
                 .disabled(!settings.is_unsaved())
@@ -293,7 +294,7 @@ fn footer(ui: &mut Ui, k: Kit, settings: &Settings, appearance: &Appearance) {
                 .on_click(ui, |_| Action::Settings(SettingsAction::Discard));
             Button::new()
                 .label("Save")
-                .style(&accent)
+                .style(&look.accent_button)
                 .disabled(!settings.can_save())
                 .show(ui)
                 .on_click(ui, |_| Action::Settings(SettingsAction::Save));
@@ -309,18 +310,17 @@ fn status(ui: &mut Ui, settings: &Settings) -> InternedStr {
     }
 }
 
-fn ask(ui: &mut Ui, k: Kit, settings: &Settings) {
+fn ask(ui: &mut Ui, look: &Look, settings: &Settings) {
     if !settings.asks {
         return;
     }
-    let danger = k.danger_button(&ui.theme_part::<WidgetsTheme>().button);
     let dialog = Dialog {
         title: "Reset every setting?",
         body: "They go back to how the mount left the factory. Nothing is kept until you save.",
     };
-    let shown = dialog.show(ui, k, |ui| {
+    let shown = dialog.show(ui, |ui| {
         Button::new().label("Cancel").show(ui).closes_overlay(ui);
-        let reset = Button::new().label("Reset").style(&danger);
+        let reset = Button::new().label("Reset").style(&look.danger_button);
         reset
             .show(ui)
             .on_click(ui, |_| Action::Settings(SettingsAction::Reset))
@@ -332,21 +332,21 @@ fn ask(ui: &mut Ui, k: Kit, settings: &Settings) {
 }
 
 /// A titled card, as wide as its column.
-fn card(ui: &mut Ui, k: Kit, title: &'static str, body: impl FnOnce(&mut Ui)) {
+fn card(ui: &mut Ui, look: &Look, title: &'static str, body: impl FnOnce(&mut Ui)) {
     Panel::vstack()
         .id_salt(title)
         .size(SizeSpec::FILL_W)
         .padding(M.space.lg)
         .gap(M.space.md)
-        .chrome(k.t.card())
+        .chrome(look.card.clone())
         .show(ui, |ui| {
-            Text::new(title).style(&k.t.strong()).show(ui);
+            Text::new(title).style(&look.text.strong).show(ui);
             body(ui);
         });
 }
 
 /// A row with its name before it, so the controls of a card line up.
-fn labeled(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
+fn labeled(ui: &mut Ui, look: &Look, label: &'static str, body: impl FnOnce(&mut Ui)) {
     Panel::hstack()
         .id_salt(label)
         .size(SizeSpec::FILL_W)
@@ -354,7 +354,7 @@ fn labeled(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui))
         .child_align(VAlign::Center)
         .show(ui, |ui| {
             Text::new(label)
-                .style(&k.t.dim())
+                .style(&look.text.dim)
                 .min_size((LABEL_W, 0.0))
                 .show(ui);
             body(ui);

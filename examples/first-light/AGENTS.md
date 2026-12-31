@@ -45,6 +45,12 @@ its pictures. `docs/review-first-light.md` holds what it is still to become.
   a display's frame lasts. The view shows the last pictures until the next are there. One order waits
   at most, so a dragged knob piles up no work, and one that has begun is finished, or a long drag
   would show nothing. The thread keeps each node's plate and works out only what a change reaches.
+- **Develop opens on the picture as Process shows it.** A recipe that sets nothing changes nothing, so
+  each setting shows what it does alone. Refused: a film's shoulder under every recipe, which made
+  the picture change on the way from one view to the next.
+- **The app's colors are a theme part**, `Look`, so they fade with palantir's own widgets as the scheme
+  or the accent changes, and a view reads them from the window. Refused: a struct of colors handed to
+  each view, which turns at once while the widgets around it fade.
 - **Who waits for the pictures asks `FirstLight::is_busy`**: the shot tool before each picture, and
   the tests that measure or compare a frame, as palantir knows of no work off the frame.
 - **Settings holds still while the clock stands**, so nothing on it moves unasked: the allocator's gates of a still

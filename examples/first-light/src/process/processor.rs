@@ -5,7 +5,7 @@ use std::thread::{self, JoinHandle};
 
 use palantir::Waker;
 
-use crate::process::lab::{Lab, Made, Order};
+use crate::process::lab::{Lab, Order, Results};
 
 /// A thread that turns orders into pictures and wakes the window after each. It ends with this, once
 /// it is done with the order it has begun.
@@ -29,8 +29,8 @@ struct Papers {
     /// The newest order not begun. One waits at most, so a dragged knob piles up no work.
     order: Option<Order>,
     works: bool,
-    /// The pictures not taken yet, the newest of each node, so there are no more than nodes.
-    done: Vec<Made>,
+    /// The results not taken yet, the newest picture of each node, so there are no more than nodes.
+    done: Option<Results>,
     ends: bool,
 }
 
@@ -54,12 +54,13 @@ impl Desk {
         papers.order.take()
     }
 
-    fn deliver(&self, pictures: Vec<Made>) {
+    fn deliver(&self, results: Results) {
         let mut papers = self.papers();
-        papers
-            .done
-            .retain(|old| pictures.iter().all(|new| new.id != old.id));
-        papers.done.extend(pictures);
+        let done = papers.done.get_or_insert_default();
+        let is_new = |id| results.pictures.iter().any(|new| new.id == id);
+        done.pictures.retain(|old| !is_new(old.id));
+        done.pictures.extend(results.pictures);
+        done.finished = results.finished.or_else(|| done.finished.take());
         papers.works = false;
     }
 }
@@ -87,20 +88,20 @@ impl Processor {
         self.desk.changed.notify_one();
     }
 
-    /// The pictures made since the last call.
-    pub(super) fn take(&mut self) -> Vec<Made> {
+    /// What was made since the last call.
+    pub(super) fn take(&mut self) -> Results {
         if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
             // It ends on its own only by a panic, which goes on here.
             let ended = self.thread.take().expect("just seen").join();
             ended.expect("the processor's thread panicked");
         }
-        std::mem::take(&mut self.desk.papers().done)
+        self.desk.papers().done.take().unwrap_or_default()
     }
 
     /// Whether pictures are still to come, or lie there to be taken.
     pub(super) fn is_busy(&self) -> bool {
         let papers = self.desk.papers();
-        papers.order.is_some() || papers.works || !papers.done.is_empty()
+        papers.order.is_some() || papers.works || papers.done.is_some()
     }
 }
 
@@ -151,7 +152,7 @@ mod tests {
         while processor.is_busy() {
             assert!(h.wait_for_wake(Duration::from_secs(20)));
             h.frame(|_| {});
-            for picture in processor.take() {
+            for picture in processor.take().pictures {
                 last.retain(|(id, _)| *id != picture.id);
                 last.push((picture.id, picture.image));
             }

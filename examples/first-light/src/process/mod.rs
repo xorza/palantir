@@ -3,24 +3,23 @@
 pub(crate) mod board;
 mod dial;
 mod graph;
-mod lab;
+pub(crate) mod lab;
 mod pictures;
-mod plate;
+pub(crate) mod plate;
 mod processor;
 mod sky;
 
 use palantir::{
-    Assets, Button, ClipMode, Configure, Panel, Scroll, SizeSpec, Text, UiCommands, VAlign, Waker,
-    fmt,
+    Assets, Button, ClipMode, Configure, ImageHandle, Panel, Scroll, SizeSpec, Text, UiCommands,
+    VAlign, Waker, fmt,
 };
 
 use crate::action::{Action, Ui};
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 use crate::night::Gathered;
 use crate::process::board::{Board, ProcessAction};
-use crate::process::lab::Order;
-use crate::process::pictures::Pictures;
+use crate::process::lab::{Finished, Order, Results};
+use crate::process::pictures::{Picture, Pictures};
 use crate::process::processor::Processor;
 
 /// The graph, and what comes of it.
@@ -32,6 +31,7 @@ pub(crate) struct Process {
     /// The last order, which the pictures follow.
     asked: Option<Order>,
     pictures: Pictures,
+    finished: Finished,
 }
 
 impl Process {
@@ -62,8 +62,24 @@ impl Process {
     /// Take in what the thread has made.
     pub(crate) fn follow(&mut self, assets: &mut Assets) {
         if let Some(processor) = &mut self.processor {
-            let made = processor.take();
-            self.pictures.follow(assets, made, &self.board.graph);
+            let Results { pictures, finished } = processor.take();
+            self.pictures.follow(assets, pictures, &self.board.graph);
+            if let Some(finished) = finished {
+                self.finished = finished;
+            }
+        }
+    }
+
+    /// What the graph's last picture is made of.
+    pub(crate) const fn finished(&self) -> &Finished {
+        &self.finished
+    }
+
+    /// The graph's last picture, of [`SIZE`](plate::SIZE), once there is one.
+    pub(crate) fn picture(&self) -> Option<ImageHandle> {
+        match self.pictures.of(self.board.graph.out().step.id) {
+            Picture::Shown(handle) => Some(handle),
+            Picture::Awaited | Picture::Nothing => None,
         }
     }
 
@@ -72,18 +88,19 @@ impl Process {
     }
 }
 
-pub(crate) fn show(ui: &mut Ui, k: Kit, process: &Process, gathered: Gathered) {
-    toolbar(ui, k, &process.board);
+pub(crate) fn show(ui: &mut Ui, process: &Process, gathered: Gathered) {
+    let look = ui.theme_part::<Look>();
+    toolbar(ui, &look, &process.board);
     Panel::zstack()
         .size(SizeSpec::FILL)
-        .chrome(k.t.card())
+        .chrome(look.card.clone())
         .clip(ClipMode::Rounded)
         .show(ui, |ui| {
-            process.board.show(ui, k, &process.pictures, gathered);
+            process.board.show(ui, &look, &process.pictures, gathered);
         });
 }
 
-fn toolbar(ui: &mut Ui, k: Kit, board: &Board) {
+fn toolbar(ui: &mut Ui, look: &Look, board: &Board) {
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .gap(M.space.sm)
@@ -98,7 +115,9 @@ fn toolbar(ui: &mut Ui, k: Kit, board: &Board) {
                 .on_click(ui, |_| Action::Process(ProcessAction::ShowAll));
             let zoom = 100.0 * Scroll::zoom(ui, board::view_id());
             let zoom = fmt!(ui, "{zoom:.0}%");
-            Text::new(zoom).style(&k.t.mono(k.t.ink_dim)).show(ui);
+            Text::new(zoom)
+                .style(&look.text.mono.with_color(look.ink_dim))
+                .show(ui);
         });
 }
 
@@ -129,15 +148,15 @@ mod tests {
     }
 
     /// The pictures follow the night: at 01:30 no green frame is taken, at dawn some are, and at
-    /// nightfall there is no picture at all. The thread starts with the view, and a node that moves
-    /// gives it no work.
+    /// nightfall there is no picture at all. The thread starts with the first view that shows one, and
+    /// a node that moves gives it no work.
     #[test]
     fn the_pictures_follow_the_night() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
             .mono()
             .actions()
             .build();
-        let mut app = FirstLight::open(View::Tonight, h.assets());
+        let mut app = FirstLight::open(View::Settings, h.assets());
         app.rest(&mut h);
         assert!(app.process().processor.is_none());
         h.click(View::Process.label());

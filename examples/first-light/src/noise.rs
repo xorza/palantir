@@ -14,7 +14,7 @@ pub(crate) fn layered(mut at: Vec2, octaves: u32) -> f32 {
 }
 
 /// Random values on a grid, smoothed between its points; 0 to 1.
-pub(crate) fn value(at: Vec2) -> f32 {
+fn value(at: Vec2) -> f32 {
     let cell = at.floor();
     let t = at - cell;
     let t = t * t * (Vec2::splat(3.0) - 2.0 * t);

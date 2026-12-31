@@ -22,6 +22,24 @@ pub(super) struct Made {
     pub(super) image: Option<Image>,
 }
 
+/// What an order gave.
+#[derive(Debug, Default)]
+pub(super) struct Results {
+    /// Each node's whose plate is new.
+    pub(super) pictures: Vec<Made>,
+    /// `None` where Out's plate stays.
+    pub(super) finished: Option<Finished>,
+}
+
+/// Out's plate: the picture the graph is there for.
+#[derive(Debug, Default)]
+pub(crate) struct Finished {
+    /// Another for each plate, so a reader knows that its own is old.
+    pub(crate) revision: u64,
+    /// `None` where nothing comes to Out.
+    pub(crate) plate: Option<Plate>,
+}
+
 #[derive(Debug)]
 pub(super) struct Lab {
     sky: Sky,
@@ -61,11 +79,11 @@ impl Lab {
     }
 
     /// Work out what `order` changes, each node after what it reads, and give the picture of each
-    /// node whose plate is new.
-    pub(super) fn work(&mut self, order: &Order) -> Vec<Made> {
+    /// node whose plate is new, and Out's plate.
+    pub(super) fn work(&mut self, order: &Order) -> Results {
         self.kept
             .retain(|kept| order.steps.iter().any(|step| step.id == kept.id));
-        let mut pictures = Vec::new();
+        let mut results = Results::default();
         let mut left: Vec<&Step> = order.steps.iter().collect();
         while !left.is_empty() {
             let waits = |id: NodeId| left.iter().any(|step| step.id == id);
@@ -74,13 +92,13 @@ impl Lab {
                 .position(|step| !step.inputs.iter().flatten().any(|&from| waits(from)))
                 .expect("a graph holds no ring");
             let step = left.swap_remove(next);
-            pictures.extend(self.follow(step, order.gathered));
+            self.follow(step, order.gathered, &mut results);
         }
-        pictures
+        results
     }
 
     /// Bring one node's plate up to date, all it reads being so.
-    fn follow(&mut self, step: &Step, gathered: Gathered) -> Option<Made> {
+    fn follow(&mut self, step: &Step, gathered: Gathered, results: &mut Results) {
         let Step { id, kind, knob, .. } = *step;
         let sources = step
             .inputs
@@ -96,7 +114,7 @@ impl Lab {
         };
         let place = self.kept.iter().position(|kept| kept.id == id);
         if place.is_some_and(|place| self.kept[place].from == from) {
-            return None;
+            return;
         }
         let read = sources.map(|kept| kept?.plate.as_ref());
         let plate = match kind {
@@ -115,6 +133,12 @@ impl Lab {
         let side = if kind == Kind::Out { 1 } else { 2 };
         let image = plate.as_ref().map(|plate| plate.image(side));
         self.made += 1;
+        if kind == Kind::Out {
+            results.finished = Some(Finished {
+                revision: self.made,
+                plate: plate.clone(),
+            });
+        }
         let kept = Kept {
             id,
             from,
@@ -125,7 +149,7 @@ impl Lab {
             Some(place) => self.kept[place] = kept,
             None => self.kept.push(kept),
         }
-        Some(Made { id, image })
+        results.pictures.push(Made { id, image });
     }
 }
 
@@ -167,7 +191,7 @@ mod tests {
     fn only_what_a_change_reaches_is_worked_out() {
         let mut lab = Lab::new();
         let mut graph = Graph::default();
-        let first = lab.work(&order(&graph, [600, 600, 0, 0]));
+        let first = lab.work(&order(&graph, [600, 600, 0, 0])).pictures;
         assert_eq!(first.len(), graph.nodes().len());
         for picture in &first {
             let kind = graph.node(picture.id).unwrap().step.kind;
@@ -178,7 +202,9 @@ mod tests {
                 assert_eq!(image.size(), SIZE / side, "{kind:?}");
             }
         }
-        assert!(lab.work(&order(&graph, [600, 600, 0, 0])).is_empty());
+        let same = lab.work(&order(&graph, [600, 600, 0, 0]));
+        assert!(same.pictures.is_empty());
+        assert!(same.finished.is_none());
 
         let after = [
             Kind::Combine,
@@ -190,19 +216,26 @@ mod tests {
         let made = lab.work(&order(&graph, [600, 600, 180, 0]));
         let mut want = vec![Kind::Stack(Filter::Green)];
         want.extend(after);
-        assert_eq!(redone(&graph, &made), want);
+        assert_eq!(redone(&graph, &made.pictures), want);
+        let finished = made.finished.unwrap();
 
         let stretch = find(&graph, Kind::Stretch);
         graph.node_mut(stretch).unwrap().step.knob = 0.9;
         graph.node_mut(stretch).unwrap().at = Vec2::ZERO;
         let made = lab.work(&order(&graph, [600, 600, 180, 0]));
-        assert_eq!(redone(&graph, &made), [Kind::Stretch, Kind::Out]);
+        assert_eq!(redone(&graph, &made.pictures), [Kind::Stretch, Kind::Out]);
+        let brighter = made.finished.unwrap();
+        assert_ne!(brighter.revision, finished.revision);
+        assert!(brighter.plate.is_some());
+        let same = brighter.plate == finished.plate;
+        assert!(!same, "the plate follows the knob");
 
         let out = graph.out().step.id;
         graph.disconnect(Input { node: out, slot: 0 });
         let made = lab.work(&order(&graph, [600, 600, 180, 0]));
-        assert_eq!(redone(&graph, &made), [Kind::Out]);
-        assert!(made[0].image.is_none());
+        assert_eq!(redone(&graph, &made.pictures), [Kind::Out]);
+        assert!(made.pictures[0].image.is_none());
+        assert!(made.finished.unwrap().plate.is_none());
     }
 
     /// What a run of changes leaves is what a new lab makes of the last one.

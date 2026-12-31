@@ -6,11 +6,6 @@ nothing else, `examples/first-light`. The gallery that stays is `palantir-showca
 "First light" is the first picture taken through a new telescope. The app follows one night at one:
 frames come in, a graph of steps stacks them, and a person develops the result.
 
-## What is wrong today
-
-**The night's picture stays in Process.** Develop opens a lake at dusk, and Tonight shows charts
-alone.
-
 ## The app
 
 ```
@@ -122,7 +117,7 @@ frames, so a filter's stack is the galaxy, the sky's glow, and grain of `Ïƒ / âˆ
 scaled by the count has the statistics of a real mean and costs the same for 1 frame as for 40.
 Refused: adding up each frame, 100 times the work for a picture no eye tells apart.
 
-**The galaxy is made by code**, as the lake is today: nothing to license, and nothing added to the
+**The galaxy is made by code**, as the lake in Develop was: nothing to license, and nothing added to the
 repository. Cost: close up it reads as a drawing of one. Refused: a real stack, 1 to 2 MB of images
 that need a free license, and grain added by code all the same.
 
@@ -165,8 +160,7 @@ Closing the window over unsaved settings asks first. The preferences for motion,
 power follow the system, as an app's should; the first showcase has them to try.
 
 **The app's colors are a theme part.** `Look: ThemePart` holds the inks of the charts and the hues of
-the nodes, so they fade with a change of scheme and a reader sees how an app adds its own. It takes
-the place of `Kit`, which each view now gets as an argument.
+the nodes, so they fade with a change of scheme and a reader sees how an app adds its own.
 
 **No trace of the tour stays.** No page header, blurb, keycaps, source paths or *Show parts*, and no
 search of APIs. A bar with three tabs takes the rail's place, as a rail of pages is what a gallery
@@ -216,10 +210,6 @@ Three things are lost, on purpose:
 - **A stage with knobs for every feature.** Pages with a live section keep theirs.
 - **The way from an app to the feature it uses.**
 
-## What else changes
-
-- **New tests** hold the flow by exact values: Develop's plate follows Out's.
-
 ## Order of work
 
 Each step leaves the gate green.
@@ -229,7 +219,7 @@ Each step leaves the gate green.
 3. Done: the crate becomes `first-light`: the bar, the four views as they were, the gallery gone.
 4. Done: the settings, the plan and the clock join into one night.
 5. Done: the galaxy, the plates, the processor, and the graph over them.
-6. Develop and Tonight show the graph's result; `Look` takes the place of `Kit`.
+6. Done: Develop and Tonight show the graph's result, and `Look` is a theme part.
 7. The documents, and this proposal goes.
 
 By estimate the crate goes from 23,200 lines to about 8,000, and the workspace loses about 14,000.

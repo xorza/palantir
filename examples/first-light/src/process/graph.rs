@@ -248,23 +248,16 @@ impl Graph {
         }
     }
 
+    /// The node of the picture it makes.
+    pub(super) fn out(&self) -> &Node {
+        self.nodes
+            .iter()
+            .find(|node| node.step.kind == Kind::Out)
+            .expect("a graph keeps its Out")
+    }
+
     fn idx(&self, id: NodeId) -> Option<usize> {
         self.nodes.iter().position(|node| node.step.id == id)
-    }
-}
-
-#[cfg(test)]
-mod test_internals {
-    use crate::process::graph::{Graph, Kind, Node};
-
-    impl Graph {
-        /// The node of the picture it makes.
-        pub(crate) fn out(&self) -> &Node {
-            self.nodes
-                .iter()
-                .find(|node| node.step.kind == Kind::Out)
-                .expect("a graph keeps its Out")
-        }
     }
 }
 

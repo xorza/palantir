@@ -10,7 +10,7 @@ use palantir::{
 };
 
 use crate::action::Ui;
-use crate::look::kit::Kit;
+use crate::look::Look;
 
 /// The arc it turns through, open at its foot.
 const SWEEP: f32 = 1.5 * PI;
@@ -44,18 +44,18 @@ impl Dial {
     }
 
     /// Record it; its response makes the value it is turned to.
-    pub(super) fn show(self, ui: &mut Ui, k: Kit) -> Response<f32> {
+    pub(super) fn show(self, ui: &mut Ui, look: &Look) -> Response<f32> {
         let mut dial = self.widget;
         let share = self.value;
         let response = dial.respond(ui, self.value, turn);
-        let round = Chrome::rounded(k.t.raised, 0.5 * self.size);
+        let round = Chrome::rounded(look.raised, 0.5 * self.size);
         dial.record(ui, Some(&round), Leaf, |ui| {
             let width = 0.1 * self.size;
             let side = self.size - 2.0 * width;
             let arc = Rect::from_center_size(Vec2::splat(0.5 * self.size), Size::new(side, side));
             let ring = |ink| Stroke::new(ink, width).with_cap(LineCap::Round);
-            ui.add_shape(Shape::arc(FROM, SWEEP).at(arc), ring(k.t.border));
-            ui.add_shape(Shape::arc(FROM, share * SWEEP).at(arc), ring(k.t.ink));
+            ui.add_shape(Shape::arc(FROM, SWEEP).at(arc), ring(look.border));
+            ui.add_shape(Shape::arc(FROM, share * SWEEP).at(arc), ring(look.ink));
         });
         response
     }

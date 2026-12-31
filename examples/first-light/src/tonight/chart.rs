@@ -6,7 +6,7 @@ use palantir::glam::Vec2;
 use palantir::{Canvas, Configure, Response, Sense, Shape, Size, SizeSpec, Stroke, WidgetId};
 
 use crate::action::Ui;
-use crate::look::kit::Kit;
+use crate::look::Look;
 
 /// The room at a chart's left for the names of its levels.
 pub(super) const GUTTER: f32 = 36.0;
@@ -65,17 +65,17 @@ impl Chart {
     }
 
     /// A level line across the chart, its name in the gutter.
-    pub(super) fn level(&self, ui: &mut Ui, k: Kit, value: f32, name: &'static str) {
-        let style = k.t.caption();
+    pub(super) fn level(&self, ui: &mut Ui, look: &Look, value: f32, name: &'static str) {
+        let style = look.text.caption;
         let origin = Vec2::new(0.0, self.place(0.0, value).y - 0.7 * style.font_size);
         ui.add_shape(
             Shape::text(name, style.font()).at_origin(origin),
-            k.t.ink_faint,
+            look.ink_faint,
         );
         let ends = [0.0, 1.0].map(|along| self.place(along, value));
         ui.add_shape(
             Shape::line(ends[0], ends[1]),
-            Stroke::new(k.t.hairline, 1.0),
+            Stroke::new(look.hairline, 1.0),
         );
     }
 }

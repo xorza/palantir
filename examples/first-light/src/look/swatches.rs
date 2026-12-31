@@ -1,78 +1,16 @@
-//! [`Kit`]: what a view paints with this frame, and the swatches each scheme solves.
+//! [`Swatches`]: the hues each scheme solves for what a view tells apart.
 
-use palantir::{
-    Border, ButtonTheme, Chrome, ColorCoords, ColorModel, ColorScheme, Palette, RgbaF32,
-    StatefulLook, TextStyleOverrides, WidgetLook,
-};
+use palantir::widget::{Lerp, ThemeSlots};
+use palantir::{ColorCoords, ColorModel, ColorScheme, RgbaF32};
 
 use crate::look::bisect;
-use crate::look::per_scheme::PerScheme;
-use crate::look::tokens::{M, Tokens};
-
-/// What a view paints with this frame: the app's tokens and the shown scheme's swatches. A view
-/// takes it as a parameter.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Kit {
-    pub(crate) t: Tokens,
-    pub(crate) swatch: Swatches,
-}
-
-impl Kit {
-    /// A button for what cannot be undone: the red swatch under the swatch ink, which it holds
-    /// 4.5:1 against; hovered and pressed it moves toward white, which only raises that contrast.
-    pub(crate) fn danger_button(self, base: &ButtonTheme) -> ButtonTheme {
-        let look = |toward_white: f32| {
-            let red = self.swatch.red;
-            let lift = |channel: f32| channel + (1.0 - channel) * toward_white;
-            let fill = RgbaF32::new(lift(red.r), lift(red.g), lift(red.b), 1.0);
-            WidgetLook {
-                chrome: Chrome::rounded(fill, M.radius.control)
-                    .with_border(Border::new(fill, M.stroke.hairline)),
-                text: TextStyleOverrides::NONE.with_color(SWATCH_INK),
-            }
-        };
-        ButtonTheme {
-            unselected: StatefulLook {
-                normal: look(0.0),
-                hovered: look(0.12),
-                active: look(0.24),
-                disabled: base.unselected.disabled.clone(),
-            },
-            ..base.clone()
-        }
-    }
-}
-
-/// Both schemes' swatches, solved once, and the kit of whichever scheme shows.
-#[derive(Debug)]
-pub(crate) struct Kits {
-    swatches: PerScheme<Swatches>,
-}
-
-impl Default for Kits {
-    fn default() -> Self {
-        Self {
-            swatches: PerScheme::of(Swatches::solve),
-        }
-    }
-}
-
-impl Kits {
-    /// The kit of `scheme`, over `palette`, the one its theme is built from.
-    pub(crate) const fn kit(&self, scheme: ColorScheme, palette: &Palette) -> Kit {
-        Kit {
-            t: Tokens::of(palette),
-            swatch: *self.swatches.get(scheme),
-        }
-    }
-}
 
 /// The ink on a swatch, in either scheme: [`Swatches::solve`] holds every
 /// swatch to it.
-const SWATCH_INK: RgbaF32 = RgbaF32::hex(0x14161a);
+pub(super) const SWATCH_INK: RgbaF32 = RgbaF32::hex(0x14161a);
 
 /// The colors of one scheme that tell things apart: five hues at one saturation and one relative luminance.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Lerp, PartialEq, ThemeSlots)]
 pub(crate) struct Swatches {
     pub(crate) teal: RgbaF32,
     pub(crate) orange: RgbaF32,
@@ -128,7 +66,7 @@ impl Swatches {
     /// [`SWATCH_INK`], as WCAG measures it. Refused: one Oklab
     /// lightness, which leaves the contrast per hue; hand-picked hex, which a palette change
     /// leaves behind.
-    pub(crate) fn solve(scheme: ColorScheme) -> Self {
+    pub(super) fn solve(scheme: ColorScheme) -> Self {
         let target = Target::of(scheme);
         let [teal, orange, lime, violet, red] = Self::HUES.map(|hue| target.color(hue));
         Self {
@@ -145,7 +83,7 @@ impl Swatches {
 mod tests {
     use palantir::{ColorCoords, ColorModel, ColorScheme, Palette, SrgbaU8};
 
-    use crate::look::kit::{SWATCH_INK, Swatches};
+    use crate::look::swatches::{SWATCH_INK, Swatches};
 
     /// Each scheme's swatches land on its luminance (dark 0.35, light 0.25), keep their hue (teal
     /// 0.62, orange 0.18, lime 0.34, violet 0.87, red 0.09 turns) and their scheme's saturation (dark

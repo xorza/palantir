@@ -98,7 +98,7 @@ pub(super) struct RawTexel {
 }
 
 impl RawTexel {
-    const STEPS: usize = 2048;
+    const STEPS: usize = 4096;
     /// The light the last step stands for.
     const LIGHT_MAX: f32 = 8.0;
 
@@ -165,11 +165,15 @@ impl Tables {
     }
 }
 
-/// The encoded tone of a channel's `light`: a shoulder brings what is past white under it, then the
-/// recipe's contrast, highlights and shadows.
+/// The encoded tone of a channel's `light`, as a screen shows it, under the recipe's contrast,
+/// highlights and shadows. A recipe that sets none changes nothing, so a picture opens as it came.
 fn toned(light: f32, recipe: &Recipe) -> f32 {
-    let shown = 1.0 - (-1.5 * light).exp();
-    let tone = shown.powf(1.0 / 2.2);
+    let shown = light.min(1.0);
+    let tone = if shown <= 0.003_130_8 {
+        12.92 * shown
+    } else {
+        1.055 * shown.powf(1.0 / 2.4) - 0.055
+    };
     let smooth = |from: f32, to: f32, x: f32| {
         let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)

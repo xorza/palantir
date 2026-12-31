@@ -17,6 +17,9 @@ use palantir_tests::internals::oracle::Oracle;
 /// Small, so a page scrolls and wraps.
 const SURFACE: UVec2 = UVec2::new(1000, 700);
 
+/// The longest a page's own job may take, on a machine busy with other tests.
+const JOB_MAX: Duration = Duration::from_secs(20);
+
 /// One step of a session drawn from a [`SeededRng`].
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -153,6 +156,11 @@ impl<S: App> Session<S> {
     fn run(&mut self, rng: &mut SeededRng, steps: usize, label: &str) {
         for warm in 0..2 {
             self.frame(&format!("{label}, warm frame {warm}"));
+        }
+        // No event is held to be inert while a job runs, so the steps begin after the page's own.
+        while (self.is_job_busy)(&self.shell) {
+            assert!(self.h.wait_for_wake(JOB_MAX), "{label}: a job hangs");
+            self.frame(&format!("{label}, its job done"));
         }
         for idx in 0..steps {
             let step = Step::draw(rng, self.held);

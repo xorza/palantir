@@ -5,8 +5,7 @@ use palantir::{
 };
 
 use crate::action::Ui;
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 
 /// A modal dialog: a title, a line of why, and a row of answers at the end, the confirming one
 /// last, as macOS puts the default button at the trailing end.
@@ -22,17 +21,17 @@ impl Dialog {
     pub(crate) fn show(
         self,
         ui: &mut Ui,
-        k: Kit,
         answers: impl FnOnce(&mut Ui),
     ) -> InnerResponse<(), OverlayClose> {
+        let look = ui.theme_part::<Look>();
         Modal::new().auto_id().show(ui, |ui| {
             Panel::vstack()
                 .size((DIALOG_W, Sizing::HUG))
                 .gap(M.space.md)
                 .show(ui, |ui| {
-                    Text::new(self.title).style(&k.t.subtitle()).show(ui);
+                    Text::new(self.title).style(&look.text.subtitle).show(ui);
                     Text::new(self.body)
-                        .style(&k.t.dim())
+                        .style(&look.text.dim)
                         .size(SizeSpec::FILL_W)
                         .text_wrap(TextWrap::WrapWithOverflow)
                         .show(ui);

@@ -6,7 +6,7 @@ use palantir::glam::{UVec2, Vec3};
 use palantir::{Image, RgbaF32};
 
 /// Every plate's size in texels.
-pub(super) const SIZE: UVec2 = UVec2::new(600, 400);
+pub(crate) const SIZE: UVec2 = UVec2::new(600, 400);
 const COLS: usize = SIZE.x as usize;
 const ROWS: usize = SIZE.y as usize;
 pub(super) const TEXELS: usize = COLS * ROWS;
@@ -17,7 +17,7 @@ pub(super) const LUMA: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 /// A picture in linear light, of one channel or three; 1 shows as white, and what is over it or
 /// under 0 is kept.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Plate {
+pub(crate) struct Plate {
     /// One channel after another, each row by row from the top.
     texels: Vec<f32>,
 }
@@ -34,6 +34,11 @@ impl Plate {
             .0
             .iter()
             .map(<[f32; TEXELS]>::as_slice)
+    }
+
+    /// Each texel's color, row by row from the top.
+    pub(crate) fn colors(&self) -> impl Iterator<Item = Vec3> {
+        (0..TEXELS).map(|idx| self.color(idx))
     }
 
     /// The color of the texel `idx`, gray on a plate of one channel.
@@ -187,7 +192,7 @@ impl Plate {
     }
 
     /// The plate as a screen shows it, each `side` by `side` texels as one.
-    pub(super) fn image(&self, side: u32) -> Image {
+    pub(crate) fn image(&self, side: u32) -> Image {
         let mut image = Image::blank(SIZE / side);
         let share = 1.0 / (side * side) as f32;
         image.fill_with(|at| {

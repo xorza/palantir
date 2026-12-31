@@ -3,12 +3,13 @@ use std::time::Duration;
 use palantir::glam::UVec2;
 use palantir::internals::{HiddenFragments, headless_test_gpu, main_pass_counts};
 use palantir::{
-    AgentWindow, ColorScheme, Harness, HarnessDepth, Palette, Preference, Shortcut, UserScale,
-    WindowCommand,
+    AgentWindow, ColorScheme, Harness, HarnessDepth, Palette, Preference, Shortcut, ThemeSet,
+    UserScale, WindowCommand,
 };
 
 use crate::action::Action;
 use crate::first_light::{FirstLight, WINDOW};
+use crate::look::Look;
 use crate::look::appearance::{SEEDS, accent_for};
 use crate::settings;
 use crate::settings::look_card::accent_id;
@@ -20,7 +21,7 @@ fn opened(view: View) -> (Harness<Action>, FirstLight) {
         .actions()
         .build();
     let mut app = FirstLight::open(view, h.assets());
-    h.session(&mut app).settle().unwrap();
+    app.rest(&mut h);
     (h, app)
 }
 
@@ -51,7 +52,7 @@ fn a_playing_night_runs_in_every_view() {
         // Half an hour of the night a second.
         assert!((app.night.at() - before - 1.0).abs() < 0.02, "{view:?}");
         h.click("Pause");
-        h.session(&mut app).settle().unwrap();
+        app.rest(&mut h);
         assert!(!h.frame_app(&mut app).repaint_requested, "{view:?}");
     }
 }
@@ -166,6 +167,12 @@ fn a_scheme_pick_blends_in() {
             h.window().scheme_theme(target),
             "{label} blends in",
         );
+        // The app's own part with the rest.
+        let ink = |theme: &ThemeSet| theme.part::<Look>().unwrap().ink;
+        assert_ne!(
+            ink(h.window().shown_theme()),
+            ink(h.window().scheme_theme(target))
+        );
         h.session(&mut app).settle().unwrap();
         assert_eq!(h.window().shown_theme(), h.window().scheme_theme(target));
     }
@@ -207,7 +214,7 @@ fn every_view_draws_in_dark() {
 #[rustfmt::skip]
 const CENSUS: [(View, [u32; 7]); 4] = [
     //                draws  pipes  groups  scissors  viewports  vertex  index
-    (View::Tonight,  [    7,     7,      2,        1,         1,      7,     6]),
+    (View::Tonight,  [    8,     8,      4,        1,         3,      8,     6]),
     (View::Process,  [   12,     6,     10,        3,         3,      6,     4]),
     (View::Develop,  [    9,     7,      4,        4,         3,      8,     5]),
     (View::Settings, [    2,     2,      2,        1,         1,      2,     1]),

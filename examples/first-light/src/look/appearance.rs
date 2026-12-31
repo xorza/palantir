@@ -4,13 +4,11 @@
 use std::mem;
 
 use palantir::{
-    Assets, ButtonTheme, ColorCoords, ColorModel, ColorScheme, Palette, RgbaF32, Theme,
-    WindowSettings,
+    Assets, ColorCoords, ColorModel, ColorScheme, Palette, RgbaF32, Theme, ThemeSet, WindowSettings,
 };
 
-use crate::look;
 use crate::look::per_scheme::PerScheme;
-use crate::look::tokens::M;
+use crate::look::{self, Look, M};
 
 /// The accent seeds the settings offer: Tailwind's 500 step of blue, teal, green, orange, pink and
 /// violet (<https://tailwindcss.com/docs/colors>).
@@ -47,7 +45,7 @@ impl Appearance {
         }
     }
 
-    pub(crate) const fn palette(&self, scheme: ColorScheme) -> &Palette {
+    const fn palette(&self, scheme: ColorScheme) -> &Palette {
         self.palettes.get(scheme)
     }
 
@@ -75,10 +73,6 @@ impl Appearance {
         self.is_edited = true;
     }
 
-    pub(crate) fn accent_button(&self, scheme: ColorScheme) -> ButtonTheme {
-        ButtonTheme::accent(self.palette(scheme), &M)
-    }
-
     /// Put both themes into `settings` when an edit moved them since the last call, so a theme is
     /// never built per frame.
     pub(crate) fn apply(&mut self, assets: &mut Assets, settings: &mut WindowSettings) {
@@ -86,7 +80,9 @@ impl Appearance {
             return;
         }
         for scheme in ColorScheme::ALL {
-            let theme = Theme::from_parts(self.palette(scheme), &M);
+            let palette = self.palette(scheme);
+            let theme =
+                ThemeSet::from(Theme::from_parts(palette, &M)).with(Look::new(scheme, palette));
             *settings.theme_mut(scheme) = assets
                 .load_theme(theme)
                 .expect("a theme built from parts names no press effect");
@@ -140,11 +136,13 @@ pub(crate) fn accent_for(seed: RgbaF32, scheme: ColorScheme) -> RgbaF32 {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
+    use palantir::widget::ThemePart;
     use palantir::{
         ColorCoords, ColorModel, ColorScheme, Harness, Metrics, Palette, RgbaF32, Theme,
         WidgetsTheme,
     };
 
+    use crate::look::Look;
     use crate::look::appearance::{Appearance, SEEDS, accent_for, holds_floors};
 
     /// Any seed, solved for a scheme, holds the floors and keeps its hue; one that holds them
@@ -217,6 +215,9 @@ mod tests {
         let theme = apply(&mut look);
         let accent = accent_for(SEEDS[0], scheme);
         assert_eq!(look.palette(scheme).accent, accent);
+        let ours = theme.part::<Look>().unwrap();
+        assert_eq!(*ours, Look::new(scheme, look.palette(scheme)));
+        assert_ne!(ours.accent_button, Look::stock(scheme).accent_button);
         assert_eq!(look.palette(scheme).border_focused, accent);
         assert_eq!(theme.base().focus_ring.color, accent);
 

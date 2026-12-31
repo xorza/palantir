@@ -13,9 +13,8 @@ use crate::bar;
 use crate::develop::{self, Develop};
 use crate::dialog::Dialog;
 use crate::look::appearance::Appearance;
-use crate::look::kit::Kits;
 use crate::look::look_action::{LookAction, Rescale};
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 use crate::night::{self, Gathered, Night};
 use crate::process::{self, Process};
 use crate::settings::look_card::LookCard;
@@ -32,7 +31,6 @@ pub struct FirstLight {
     /// What the window's record says of it. Motion, transparency and power follow the system.
     window: WindowSettings,
     appearance: Appearance,
-    kits: Kits,
     view: View,
     settings: Settings,
     night: Night,
@@ -44,20 +42,17 @@ pub struct FirstLight {
 
 impl FirstLight {
     pub fn open(view: View, assets: Assets) -> Self {
-        let mut app = Self {
+        Self {
             assets,
             window: WindowSettings::default(),
             appearance: Appearance::new(),
-            kits: Kits::default(),
             view,
             settings: Settings::default(),
             night: Night::default(),
             process: Process::default(),
             develop: Develop::default(),
             asks_to_close: false,
-        };
-        app.prepare(Duration::ZERO);
-        app
+        }
     }
 
     fn act(&mut self, action: Action, now: Duration, commands: &mut Commands<Action>) {
@@ -80,13 +75,17 @@ impl FirstLight {
         }
     }
 
-    /// Ready the state for a record: the clock runs whatever shows, a view readies its own, and the
-    /// themes follow the look.
-    fn prepare(&mut self, now: Duration) {
-        self.night.advance(now);
-        match self.view {
-            View::Develop => self.develop.prepare(&mut self.assets),
-            View::Tonight | View::Process | View::Settings => {}
+    /// Bring each part up to the ones it follows, in the order they stand: the clock runs whatever
+    /// shows, a view that shows a picture asks for the night's, and Develop works on what came.
+    fn follow(&mut self, window: &Window) {
+        self.night.advance(window.now());
+        self.process.follow(&mut self.assets);
+        if self.view != View::Settings {
+            self.process.ask(self.gathered(), || window.waker());
+        }
+        if self.view == View::Develop {
+            self.develop
+                .follow(&mut self.assets, self.process.finished());
         }
         self.appearance.apply(&mut self.assets, &mut self.window);
     }
@@ -108,10 +107,8 @@ impl FirstLight {
         ui.on_shortcut(Shortcut::ctrl('Q'), |_| Action::Close);
         ui.on_close_request(|()| Action::Close);
         Rescale::on_keys(ui);
-        let scheme = ui.color_scheme();
-        let k = self.kits.kit(scheme, self.appearance.palette(scheme));
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
-            bar::show(ui, k, self.view, &self.night);
+            bar::show(ui, self.view, &self.night);
             // Keyed by the view, so what one keeps does not carry over to another.
             Panel::vstack()
                 .id_salt(self.view)
@@ -120,30 +117,35 @@ impl FirstLight {
                 .gap(M.space.lg)
                 .show(ui, |ui| match self.view {
                     View::Tonight => {
-                        tonight::show(ui, k, &self.night, self.settings.saved());
+                        tonight::show(
+                            ui,
+                            &self.night,
+                            self.settings.saved(),
+                            self.process.picture(),
+                        );
                     }
-                    View::Process => process::show(ui, k, &self.process, self.gathered()),
-                    View::Develop => develop::show(ui, k, &self.develop),
+                    View::Process => process::show(ui, &self.process, self.gathered()),
+                    View::Develop => develop::show(ui, &self.develop),
                     View::Settings => {
                         let look = LookCard {
                             appearance: &self.appearance,
                             window: &self.window,
                         };
-                        settings::show(ui, k, &self.settings, look);
+                        settings::show(ui, &self.settings, look);
                     }
                 });
         });
         if self.asks_to_close {
-            let accent = self.appearance.accent_button(scheme);
+            let look = ui.theme_part::<Look>();
             let dialog = Dialog {
                 title: "Close with settings unsaved?",
                 body: "What you changed since the last save is lost.",
             };
-            let shown = dialog.show(ui, k, |ui| {
+            let shown = dialog.show(ui, |ui| {
                 Button::new().label("Cancel").show(ui).closes_overlay(ui);
                 Button::new()
                     .label("Close")
-                    .style(&accent)
+                    .style(&look.accent_button)
                     .show(ui)
                     .on_click(ui, |_| Action::CloseAnyway)
                     .closes_overlay(ui);
@@ -166,11 +168,7 @@ impl App for FirstLight {
         for action in actions {
             self.act(action, now, commands);
         }
-        self.prepare(now);
-        self.process.follow(&mut self.assets);
-        if self.view == View::Process {
-            self.process.ask(self.gathered(), || window.waker());
-        }
+        self.follow(window);
     }
 
     fn record(&self, frame: Frame<'_, Action>) {

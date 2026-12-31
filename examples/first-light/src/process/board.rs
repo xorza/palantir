@@ -8,8 +8,7 @@ use palantir::{
 };
 
 use crate::action::{Action, Ui};
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 use crate::night::Gathered;
 use crate::process::dial::Dial;
 use crate::process::graph::{Graph, Input, Kind, Knob, Node, NodeId, Step};
@@ -148,15 +147,15 @@ fn input_at(node: &Node, slot: usize) -> Vec2 {
 }
 
 /// The color a node and the wires from it share.
-const fn hue(k: Kit, kind: Kind) -> RgbaF32 {
+const fn hue(look: &Look, kind: Kind) -> RgbaF32 {
     match kind {
-        Kind::Stack(Filter::Luminance) => k.t.ink_dim,
-        Kind::Stack(Filter::Red) => k.swatch.red,
-        Kind::Stack(Filter::Green) => k.swatch.lime,
-        Kind::Stack(Filter::Blue) => k.swatch.teal,
-        Kind::Combine => k.swatch.orange,
-        Kind::Flatten | Kind::Denoise | Kind::Sharpen | Kind::Stretch => k.swatch.violet,
-        Kind::Out => k.t.ink,
+        Kind::Stack(Filter::Luminance) => look.ink_dim,
+        Kind::Stack(Filter::Red) => look.swatch.red,
+        Kind::Stack(Filter::Green) => look.swatch.lime,
+        Kind::Stack(Filter::Blue) => look.swatch.teal,
+        Kind::Combine => look.swatch.orange,
+        Kind::Flatten | Kind::Denoise | Kind::Sharpen | Kind::Stretch => look.swatch.violet,
+        Kind::Out => look.ink,
     }
 }
 
@@ -340,7 +339,7 @@ impl Board {
         (zoom * all.center() - half, zoom)
     }
 
-    pub(super) fn show(&self, ui: &mut Ui, k: Kit, pictures: &Pictures, gathered: Gathered) {
+    pub(super) fn show(&self, ui: &mut Ui, look: &Look, pictures: &Pictures, gathered: Gathered) {
         if let Some(id) = self.selected {
             for key in [Key::Delete, Key::Backspace] {
                 ui.on_key(key, move |_| Action::Process(ProcessAction::Remove(id)));
@@ -363,13 +362,13 @@ impl Board {
                 .sense(Sense::DRAG)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
-                    grid(ui, k);
-                    self.wires(ui, k);
+                    grid(ui, look);
+                    self.wires(ui, look);
                     for node in self.graph.nodes() {
                         let picture = pictures.of(node.step.id);
-                        self.node(canvas, k, node, picture, gathered);
+                        self.node(canvas, look, node, picture, gathered);
                     }
-                    self.loose_wire(canvas.ui(), k);
+                    self.loose_wire(canvas.ui(), look);
                 })
                 .response;
             Self::pan(ui, board);
@@ -394,7 +393,7 @@ impl Board {
             });
     }
 
-    fn wires(&self, ui: &mut Ui, k: Kit) {
+    fn wires(&self, ui: &mut Ui, look: &Look) {
         for node in self.graph.nodes() {
             for (slot, from) in node.step.inputs.iter().enumerate() {
                 if let Some(from) = from.and_then(|from| self.graph.node(from)) {
@@ -402,24 +401,24 @@ impl Board {
                         ui,
                         output_at(from),
                         input_at(node, slot),
-                        hue(k, from.step.kind),
+                        hue(look, from.step.kind),
                     );
                 }
             }
         }
     }
 
-    fn loose_wire(&self, ui: &mut Ui, k: Kit) {
+    fn loose_wire(&self, ui: &mut Ui, look: &Look) {
         let Some(loose) = self.loose else { return };
         match loose.end {
             End::From(from) => {
                 if let Some(from) = self.graph.node(from) {
-                    wire(ui, output_at(from), loose.at, hue(k, from.step.kind));
+                    wire(ui, output_at(from), loose.at, hue(look, from.step.kind));
                 }
             }
             End::Into(input) => {
                 if let Some(node) = self.graph.node(input.node) {
-                    wire(ui, loose.at, input_at(node, input.slot), k.t.ink_dim);
+                    wire(ui, loose.at, input_at(node, input.slot), look.ink_dim);
                 }
             }
         }
@@ -429,22 +428,22 @@ impl Board {
     fn node(
         &self,
         canvas: &mut CanvasScope<'_, Ui>,
-        k: Kit,
+        look: &Look,
         node: &Node,
         picture: Picture,
         gathered: Gathered,
     ) {
         let Step { id, kind, .. } = node.step;
         let picked = self.selected == Some(id);
-        let edge = if picked { k.t.ink } else { k.t.border };
-        let card = k.t.card().with_fill(k.t.ground);
+        let edge = if picked { look.ink } else { look.border };
+        let card = look.card.clone();
         let face = canvas.at(node.at, |ui| {
             Canvas::new()
                 .id(node_id(id))
                 .size(size(kind))
                 .sense(Sense::DRAG)
                 .chrome(card.with_border(Border::new(edge, M.stroke.fine)))
-                .show(ui, |canvas| face(canvas, k, node, picture, gathered))
+                .show(ui, |canvas| face(canvas, look, node, picture, gathered))
                 .response
                 .on_press(ui, PointerButton::Left, move |_| {
                     Action::Process(ProcessAction::Pick(id))
@@ -469,24 +468,30 @@ impl Board {
         });
         for slot in 0..kind.inputs().len() {
             let from = node.step.inputs[slot].and_then(|from| self.graph.node(from));
-            let ink = from.map(|from| hue(k, from.step.kind));
+            let ink = from.map(|from| hue(look, from.step.kind));
             let input = Input { node: id, slot };
-            port(canvas, k, End::Into(input), input_at(node, slot), ink);
+            port(canvas, look, End::Into(input), input_at(node, slot), ink);
         }
         if kind != Kind::Out {
             port(
                 canvas,
-                k,
+                look,
                 End::From(id),
                 output_at(node),
-                Some(hue(k, kind)),
+                Some(hue(look, kind)),
             );
         }
     }
 }
 
 /// What stands in a node: its name, its picture, and its dial or the light it holds.
-fn face(canvas: &mut CanvasScope<'_, Ui>, k: Kit, node: &Node, shown: Picture, gathered: Gathered) {
+fn face(
+    canvas: &mut CanvasScope<'_, Ui>,
+    look: &Look,
+    node: &Node,
+    shown: Picture,
+    gathered: Gathered,
+) {
     let Step { id, kind, knob, .. } = node.step;
     let say = |ui: &mut Ui, text, x, y, style: TextStyle| {
         let text = Shape::text(text, style.font()).at_origin(Vec2::new(x, y));
@@ -494,34 +499,40 @@ fn face(canvas: &mut CanvasScope<'_, Ui>, k: Kit, node: &Node, shown: Picture, g
     };
     let ui = canvas.ui();
     let title = ui.intern(kind.label());
-    say(ui, title, 14.0, 8.0, k.t.strong());
+    say(ui, title, 14.0, 8.0, look.text.strong);
     for (slot, name) in kind.inputs().iter().enumerate() {
         let y = input_at(node, slot).y - node.at.y - 8.0;
         let name = ui.intern(name);
-        say(ui, name, 12.0, y, k.t.caption());
+        say(ui, name, 12.0, y, look.text.caption);
     }
     let area = picture(kind);
     if let Picture::Shown(handle) = shown {
         ui.add_shape(Shape::rect().at(area), ImagePaint::new(handle));
     } else {
-        ui.add_shape(Shape::rect().at(area), Border::new(k.t.border, 1.0));
+        ui.add_shape(Shape::rect().at(area), Border::new(look.border, 1.0));
         let why = match (shown, kind) {
             (Picture::Nothing, Kind::Stack(_)) => "No frames yet",
             (Picture::Nothing, _) => "Nothing comes in",
             _ => "Working…",
         };
         let why = ui.intern(why);
-        say(ui, why, area.min.x + 10.0, area.min.y + 8.0, k.t.caption());
+        say(
+            ui,
+            why,
+            area.min.x + 10.0,
+            area.min.y + 8.0,
+            look.text.caption,
+        );
     }
     if let Kind::Stack(filter) = kind {
         let light = fmt!(ui, "{} min of light", gathered.seconds(filter) / 60);
-        say(ui, light, PICTURE.min.x, FOOT_Y, k.t.caption());
+        say(ui, light, PICTURE.min.x, FOOT_Y, look.text.caption);
     }
     if let Some(Knob { name, .. }) = kind.knob() {
         canvas.at(Vec2::new(PICTURE.min.x, FOOT_Y), |ui| {
             Dial::new(knob, DIAL)
                 .id(node_id(id).with("dial"))
-                .show(ui, k)
+                .show(ui, look)
                 .on_event(ui, move |knob| {
                     Action::Process(ProcessAction::Turn(id, knob))
                 })
@@ -529,14 +540,14 @@ fn face(canvas: &mut CanvasScope<'_, Ui>, k: Kit, node: &Node, shown: Picture, g
         let ui = canvas.ui();
         let name = ui.intern(name);
         let x = PICTURE.min.x + DIAL + 10.0;
-        say(ui, name, x, FOOT_Y + 2.0, k.t.caption());
+        say(ui, name, x, FOOT_Y + 2.0, look.text.caption);
         let value = fmt!(ui, "{:.0}%", 100.0 * knob);
-        say(ui, value, x, FOOT_Y + 18.0, k.t.mono(k.t.ink));
+        say(ui, value, x, FOOT_Y + 18.0, look.text.mono);
     }
 }
 
-fn grid(ui: &mut Ui, k: Kit) {
-    let fine = Stroke::new(k.t.hairline.with_alpha(0.35 * k.t.hairline.a), 1.0);
+fn grid(ui: &mut Ui, look: &Look) {
+    let fine = Stroke::new(look.hairline.with_alpha(0.35 * look.hairline.a), 1.0);
     let lines = |count: u8| (0..=count).map(|line| GRID * f32::from(line));
     for x in lines(COLS) {
         ui.add_shape(Shape::line(Vec2::new(x, 0.0), Vec2::new(x, BOARD.h)), fine);
@@ -560,7 +571,7 @@ fn wire(ui: &mut Ui, from: Vec2, to: Vec2, ink: RgbaF32) {
 }
 
 /// A dot on a node's edge, filled where a wire ends in it.
-fn port(canvas: &mut CanvasScope<'_, Ui>, k: Kit, end: End, at: Vec2, ink: Option<RgbaF32>) {
+fn port(canvas: &mut CanvasScope<'_, Ui>, look: &Look, end: End, at: Vec2, ink: Option<RgbaF32>) {
     let id = match end {
         End::From(node) => output_id(node),
         End::Into(input) => input_id(input),
@@ -577,8 +588,8 @@ fn port(canvas: &mut CanvasScope<'_, Ui>, k: Kit, end: End, at: Vec2, ink: Optio
                 let middle = Vec2::splat(0.5 * PORT);
                 let round = Rect::from_center_size(middle, Size::new(width, width));
                 let ui = canvas.ui();
-                ui.add_shape(Shape::circle().at(round), ink.unwrap_or(k.t.ground));
-                let edge = Stroke::new(ink.map_or(k.t.ink_dim, |_| k.t.ground), 2.0);
+                ui.add_shape(Shape::circle().at(round), ink.unwrap_or(look.ground));
+                let edge = Stroke::new(ink.map_or(look.ink_dim, |_| look.ground), 2.0);
                 ui.add_shape(Shape::circle().at(round), edge);
             })
             .response

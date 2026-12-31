@@ -7,10 +7,10 @@ use palantir::{
 };
 
 use crate::action::{Action, Ui};
+use crate::look::Look;
+use crate::look::M;
 use crate::look::appearance::{Appearance, SEEDS};
-use crate::look::kit::Kit;
 use crate::look::look_action::{LookAction, Rescale};
-use crate::look::tokens::M;
 use crate::settings::{card, labeled};
 
 /// The edge of an accent swatch.
@@ -23,9 +23,9 @@ pub(crate) struct LookCard<'a> {
 }
 
 impl LookCard<'_> {
-    pub(super) fn show(self, ui: &mut Ui, k: Kit) {
-        card(ui, k, "Look", |ui| {
-            labeled(ui, k, "Theme", |ui| {
+    pub(super) fn show(self, ui: &mut Ui, look: &Look) {
+        card(ui, look, "Look", |ui| {
+            labeled(ui, look, "Theme", |ui| {
                 RadioGroup::new(&self.window.preferences.scheme)
                     .look(RadioLook::Segment(None))
                     .axis(Axis::X)
@@ -41,14 +41,14 @@ impl LookCard<'_> {
                     })
                     .on_change(ui, |scheme| Action::Look(LookAction::SetScheme(scheme)));
             });
-            labeled(ui, k, "Accent", |ui| self.accents(ui, k));
-            labeled(ui, k, "Size", |ui| self.scale(ui, k));
+            labeled(ui, look, "Accent", |ui| self.accents(ui, look));
+            labeled(ui, look, "Size", |ui| self.scale(ui, look));
         });
     }
 
     /// The stock accent, then each seed of [`SEEDS`], as the shown scheme solves it; the one in use
     /// is ringed in the ink.
-    fn accents(self, ui: &mut Ui, k: Kit) {
+    fn accents(self, ui: &mut Ui, look: &Look) {
         let scheme = ui.color_scheme();
         let cur = self.appearance.seed();
         Panel::hstack()
@@ -63,7 +63,7 @@ impl LookCard<'_> {
                     .map(|(&seed, &accent)| (Some(seed), accent));
                 for (idx, (seed, accent)) in [stock].into_iter().chain(seeds).enumerate() {
                     let ring = if seed == cur {
-                        Border::new(k.t.ink, M.stroke.line)
+                        Border::new(look.ink, M.stroke.line)
                     } else {
                         Border::NONE
                     };
@@ -81,7 +81,7 @@ impl LookCard<'_> {
 
     /// The UI-scale stepper: `−  100%  +`. The readout only reads: a scrubbable value would
     /// re-lay-out under the pointer mid-drag.
-    fn scale(self, ui: &mut Ui, k: Kit) {
+    fn scale(self, ui: &mut Ui, look: &Look) {
         Panel::hstack()
             .id_salt("scale")
             .gap(M.space.sm)
@@ -101,7 +101,7 @@ impl LookCard<'_> {
                 let percent = fmt!(ui, "{}%", self.window.user_scale.percent());
                 // Fixed width, mono: the readout's width changes between 90% and 100%.
                 Text::new(percent)
-                    .style(&k.t.mono(k.t.ink))
+                    .style(&look.text.mono)
                     .size((44.0, Sizing::HUG))
                     .text_align(Align::CENTER)
                     .show(ui);

@@ -3,7 +3,6 @@
 mod curve;
 mod print;
 mod recipe;
-mod scene;
 mod tone_view;
 
 use std::ops::RangeInclusive;
@@ -14,24 +13,25 @@ use palantir::{
     Align, Assets, BarMode, Button, Canvas, Click, ColorButton, ColorPicker, Configure, DockDrop,
     DockOperation, DockState, DockTabs, DockView, ImageFilter, ImageHandle, ImagePaint,
     InternedStr, Modifiers, Panel, Rect, RgbaF32, Scroll, ScrollInput, Shape, Size, SizeSpec,
-    Sizing, Slider, SplitHalf, SplitSide, SplitSize, TabbedView, Text, UiCommands, VAlign,
-    WidgetId, ZoomConfig, ZoomFactor, fmt,
+    Sizing, Slider, SplitHalf, SplitSide, SplitSize, TabbedView, Text, TextWrap, UiCommands,
+    VAlign, WidgetId, ZoomConfig, ZoomFactor, fmt,
 };
 
 use crate::action::{Action, Ui};
 use crate::develop::curve::Curve;
 use crate::develop::print::Print;
-use crate::develop::recipe::{Channel, Recipe, RecipeChange};
+use crate::develop::recipe::{Channel, RawTexel, Recipe, RecipeChange};
 use crate::develop::tone_view::{Plane, ToneView};
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
+use crate::process::lab::Finished;
+use crate::process::plate;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Pane {
     Picture,
     Tones,
     Adjust,
-    Looks,
+    Presets,
     Curve,
 }
 
@@ -41,7 +41,7 @@ impl Pane {
             Self::Picture => "Picture",
             Self::Tones => "Tones",
             Self::Adjust => "Adjust",
-            Self::Looks => "Looks",
+            Self::Presets => "Presets",
             Self::Curve => "Curve",
         }
     }
@@ -53,8 +53,8 @@ pub enum DevelopAction {
     Dock(DockOperation<Pane>),
     /// The recipe's setting takes a value.
     Set(RecipeChange),
-    /// Every setting as the look has them.
-    Look(&'static Look),
+    /// Every setting as the preset has them.
+    Preset(&'static Preset),
     /// Show the curve of the channel at this place of [`Channel::ALL`].
     ShowCurve(usize),
     /// A press on the curve that shows.
@@ -73,8 +73,10 @@ pub enum DevelopAction {
 pub(crate) struct Develop {
     dock: DockState<Pane>,
     recipe: Recipe,
-    /// Made as the view first opens.
+    /// `None` while there is no picture to develop.
     prints: Option<Prints>,
+    /// Of the plate the prints are made from.
+    revision: u64,
     /// The channel whose curve shows.
     channel: usize,
     tones: ToneView,
@@ -82,12 +84,13 @@ pub(crate) struct Develop {
     fitted: bool,
 }
 
-/// The picture as the recipe develops it, and as it was shot, for a look at it before: two, so the
+/// The picture as the recipe develops it, and as it came, for a look at it before: two, so the
 /// button that holds the first back shows the other at once.
 #[derive(Debug)]
 struct Prints {
+    raw: Vec<RawTexel>,
     developed: Print,
-    shot: Print,
+    stacked: Print,
 }
 
 impl Default for Develop {
@@ -96,6 +99,7 @@ impl Default for Develop {
             dock: arranged(),
             recipe: Recipe::default(),
             prints: None,
+            revision: Finished::default().revision,
             channel: 0,
             tones: ToneView::default(),
             fitted: true,
@@ -104,22 +108,36 @@ impl Default for Develop {
 }
 
 impl Develop {
-    /// Develop the prints by the recipe as it is now, ahead of a record.
-    pub(crate) fn prepare(&mut self, assets: &mut Assets) {
-        let as_shot = Recipe::default();
+    /// Develop what the graph finished last by the recipe as it is now.
+    pub(crate) fn follow(&mut self, assets: &mut Assets, finished: &Finished) {
+        let is_new = self.revision != finished.revision;
+        self.revision = finished.revision;
+        let Some(plate) = &finished.plate else {
+            self.prints = None;
+            return;
+        };
         let prints = self.prints.get_or_insert_with(|| Prints {
-            developed: Print::new(assets, &self.recipe),
-            shot: Print::new(assets, &as_shot),
+            raw: Vec::new(),
+            developed: Print::new(assets),
+            stacked: Print::new(assets),
         });
-        prints.developed.follow(assets, &self.recipe);
-        prints.shot.follow(assets, &as_shot);
+        if is_new {
+            prints.raw.clear();
+            prints.raw.extend(plate.colors().map(RawTexel::of));
+            prints.developed.spoil();
+            prints.stacked.spoil();
+        }
+        prints.developed.follow(assets, &prints.raw, &self.recipe);
+        prints
+            .stacked
+            .follow(assets, &prints.raw, &Recipe::default());
     }
 
     pub(crate) fn update(&mut self, action: DevelopAction, commands: &mut UiCommands) {
         match action {
             DevelopAction::Dock(operation) => self.dock.apply(operation),
             DevelopAction::Set(change) => self.recipe.set(change),
-            DevelopAction::Look(look) => self.recipe = (look.recipe)(),
+            DevelopAction::Preset(preset) => self.recipe = (preset.recipe)(),
             DevelopAction::ShowCurve(channel) => self.channel = channel,
             DevelopAction::Grab(plane, press) => {
                 let curve = &mut self.recipe.curves[self.channel];
@@ -174,7 +192,7 @@ fn arranged() -> DockState<Pane> {
     dock.apply(DockOperation::FocusGroup {
         group: adjust.group,
     });
-    dock.apply(DockOperation::OpenTab { tab: Pane::Looks });
+    dock.apply(DockOperation::OpenTab { tab: Pane::Presets });
     dock.apply(DockOperation::ActivateTab { tab: Pane::Adjust });
     dock
 }
@@ -187,18 +205,20 @@ fn before_id() -> WidgetId {
     WidgetId::from_hash("first_light::develop::before")
 }
 
-pub(crate) fn show(ui: &mut Ui, k: Kit, state: &Develop) {
-    let prints = state.prints.as_ref().expect("prepared");
-    // Held, the button shows the picture as it was shot.
+pub(crate) fn show(ui: &mut Ui, state: &Develop) {
+    let look = ui.theme_part::<Look>();
+    // Held, the button shows the picture as it came.
     let before = ui.response_for(before_id()).is_pressed();
     let mut panes = Panes {
-        k,
+        look: &look,
         state,
-        print: if before {
-            &prints.shot
-        } else {
-            &prints.developed
-        },
+        print: state.prints.as_ref().map(|prints| {
+            if before {
+                &prints.stacked
+            } else {
+                &prints.developed
+            }
+        }),
     };
     DockView::new(&state.dock)
         .min_pane(110.0)
@@ -210,9 +230,10 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, state: &Develop) {
 
 #[derive(Debug)]
 struct Panes<'a> {
-    k: Kit,
+    look: &'a Look,
     state: &'a Develop,
-    print: &'a Print,
+    /// The one that shows.
+    print: Option<&'a Print>,
 }
 
 impl DockTabs for Panes<'_> {
@@ -231,9 +252,13 @@ impl DockTabs for Panes<'_> {
     fn body(&mut self, ui: &mut Ui, tab: Pane, _size: Option<Size>) {
         match tab {
             Pane::Picture => self.picture(ui),
-            Pane::Tones => tone_view::histogram(ui, self.k, self.print.tones()),
+            Pane::Tones => {
+                if let Some(print) = self.print {
+                    tone_view::histogram(ui, self.look, print.tones());
+                }
+            }
             Pane::Adjust => settings(ui, |ui| self.adjust(ui)),
-            Pane::Looks => settings(ui, |ui| self.looks(ui)),
+            Pane::Presets => settings(ui, |ui| self.presets(ui)),
             Pane::Curve => self.curve(ui),
         }
     }
@@ -241,22 +266,30 @@ impl DockTabs for Panes<'_> {
 
 impl Panes<'_> {
     fn picture(&self, ui: &mut Ui) {
-        let handle = self.print.handle().clone();
+        let Some(print) = self.print else {
+            Text::new("No picture yet. What comes to Out in Process is developed here.")
+                .style(&self.look.text.dim)
+                .margin(M.space.lg)
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+            return;
+        };
+        let handle = print.handle().clone();
         let fitted = self.state.fitted;
-        let k = self.k;
+        let look = self.look;
         Panel::vstack().size(SizeSpec::FILL).show(ui, |ui| {
             let viewport = ui.tracked_size(picture_id());
             zoomed(ui, viewport, fitted, handle);
-            toolbar(ui, k, fitted);
+            toolbar(ui, look, fitted);
         });
     }
 
     fn adjust(&self, ui: &mut Ui) {
-        let k = self.k;
+        let look = self.look;
         let recipe = &self.state.recipe;
         setting(
             ui,
-            k,
+            look,
             "Exposure",
             recipe.exposure,
             RecipeChange::Exposure,
@@ -264,7 +297,7 @@ impl Panes<'_> {
         );
         setting(
             ui,
-            k,
+            look,
             "Contrast",
             recipe.contrast,
             RecipeChange::Contrast,
@@ -272,7 +305,7 @@ impl Panes<'_> {
         );
         setting(
             ui,
-            k,
+            look,
             "Highlights",
             recipe.highlights,
             RecipeChange::Highlights,
@@ -280,7 +313,7 @@ impl Panes<'_> {
         );
         setting(
             ui,
-            k,
+            look,
             "Shadows",
             recipe.shadows,
             RecipeChange::Shadows,
@@ -288,7 +321,7 @@ impl Panes<'_> {
         );
         setting(
             ui,
-            k,
+            look,
             "Warmth",
             recipe.warmth,
             RecipeChange::Warmth,
@@ -296,14 +329,14 @@ impl Panes<'_> {
         );
         setting(
             ui,
-            k,
+            look,
             "Saturation",
             recipe.saturation,
             RecipeChange::Saturation,
             0.0..=2.0,
         );
         let tint = recipe.tint;
-        row(ui, k, "Tint", |ui| {
+        row(ui, look, "Tint", |ui| {
             ColorButton::new(ColorPicker::new(tint).alpha(true))
                 .show(ui)
                 .on_change(ui, |tint| {
@@ -312,25 +345,25 @@ impl Panes<'_> {
         });
     }
 
-    fn looks(&self, ui: &mut Ui) {
+    fn presets(&self, ui: &mut Ui) {
         Panel::wrap_hstack()
             .size(SizeSpec::FILL_W)
             .gap(M.space.sm)
             .line_gap(M.space.sm)
             .show(ui, |ui| {
-                for look in &LOOKS {
-                    let picked = self.state.recipe == (look.recipe)();
+                for preset in &PRESETS {
+                    let picked = self.state.recipe == (preset.recipe)();
                     Button::new()
-                        .label(look.name)
+                        .label(preset.name)
                         .selected(picked)
                         .show(ui)
-                        .on_click(ui, |_| Action::Develop(DevelopAction::Look(look)));
+                        .on_click(ui, |_| Action::Develop(DevelopAction::Preset(preset)));
                 }
             });
     }
 
     fn curve(&self, ui: &mut Ui) {
-        let k = self.k;
+        let look = self.look;
         let Develop {
             channel,
             recipe,
@@ -340,7 +373,7 @@ impl Panes<'_> {
         TabbedView::new(*channel, &Channel::ALL, |channel| channel.label())
             .size(SizeSpec::FILL)
             .show(ui, |ui, idx| {
-                tones.curve(ui, k, &recipe.curves[idx], Channel::ALL[idx]);
+                tones.curve(ui, look, &recipe.curves[idx], Channel::ALL[idx]);
             })
             .response
             .on_change(ui, |channel| {
@@ -366,13 +399,13 @@ const EITHER_WAY: RangeInclusive<f64> = -1.0..=1.0;
 /// A slider between its name and its value, both of one width in every row.
 fn setting(
     ui: &mut Ui,
-    k: Kit,
+    look: &Look,
     label: &'static str,
     value: f32,
     change: fn(f32) -> RecipeChange,
     range: RangeInclusive<f64>,
 ) {
-    row(ui, k, label, |ui| {
+    row(ui, look, label, |ui| {
         Slider::new(value, range)
             .step(0.01)
             .size(SizeSpec::FILL_W)
@@ -384,14 +417,14 @@ fn setting(
         let shown = if value.abs() < 0.005 { 0.0 } else { value };
         let shown = fmt!(ui, "{shown:.2}");
         Text::new(shown)
-            .style(&k.t.mono(k.t.ink_dim))
+            .style(&look.text.mono.with_color(look.ink_dim))
             .size((40.0, Sizing::HUG))
             .text_align(Align::RIGHT)
             .show(ui);
     });
 }
 
-fn row(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
+fn row(ui: &mut Ui, look: &Look, label: &'static str, body: impl FnOnce(&mut Ui)) {
     Panel::hstack()
         .id_salt(label)
         .size(SizeSpec::FILL_W)
@@ -399,7 +432,7 @@ fn row(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
         .child_align(VAlign::Center)
         .show(ui, |ui| {
             Text::new(label)
-                .style(&k.t.dim())
+                .style(&look.text.dim)
                 .size((76.0, Sizing::HUG))
                 .show(ui);
             body(ui);
@@ -407,17 +440,17 @@ fn row(ui: &mut Ui, k: Kit, label: &'static str, body: impl FnOnce(&mut Ui)) {
 }
 
 #[derive(Debug)]
-pub struct Look {
+pub struct Preset {
     name: &'static str,
     recipe: fn() -> Recipe,
 }
 
-const LOOKS: [Look; 5] = [
-    Look {
-        name: "As shot",
+const PRESETS: [Preset; 5] = [
+    Preset {
+        name: "As stacked",
         recipe: Recipe::default,
     },
-    Look {
+    Preset {
         name: "Ember",
         recipe: || Recipe {
             exposure: 0.35,
@@ -428,8 +461,8 @@ const LOOKS: [Look; 5] = [
             ..Recipe::default()
         },
     },
-    Look {
-        name: "Blue hour",
+    Preset {
+        name: "Glacier",
         recipe: || Recipe {
             exposure: -0.4,
             warmth: -0.7,
@@ -439,7 +472,7 @@ const LOOKS: [Look; 5] = [
             ..Recipe::default()
         },
     },
-    Look {
+    Preset {
         name: "Faded",
         recipe: || Recipe {
             exposure: 0.5,
@@ -449,7 +482,7 @@ const LOOKS: [Look; 5] = [
             ..Recipe::default()
         },
     },
-    Look {
+    Preset {
         name: "Silver",
         recipe: || Recipe {
             contrast: 0.6,
@@ -475,7 +508,7 @@ fn faded() -> [Curve; Channel::ALL.len()] {
 const ZOOM: ZoomConfig = ZoomConfig::new(0.25..=16.0, 1.15);
 /// The zoom from which a texel shows as the square it is.
 const SQUARES_FROM: f32 = 6.0;
-const PICTURE: Vec2 = Vec2::new(scene::SIZE.x as f32, scene::SIZE.y as f32);
+const PICTURE: Vec2 = Vec2::new(plate::SIZE.x as f32, plate::SIZE.y as f32);
 
 /// The picture, one texel a px at a zoom of 1, in the middle of a pane that is larger.
 fn zoomed(ui: &mut Ui, viewport: Option<Size>, fitted: bool, handle: ImageHandle) {
@@ -527,7 +560,7 @@ fn fitting(viewport: Size) -> f32 {
     zoom.clamp(ZOOM.min(), ZOOM.max())
 }
 
-fn toolbar(ui: &mut Ui, k: Kit, fitted: bool) {
+fn toolbar(ui: &mut Ui, look: &Look, fitted: bool) {
     Panel::hstack()
         .size(SizeSpec::FILL_W)
         .padding(M.space.sm)
@@ -546,7 +579,7 @@ fn toolbar(ui: &mut Ui, k: Kit, fitted: bool) {
             let zoom = 100.0 * Scroll::zoom(ui, picture_id());
             let zoom = fmt!(ui, "{zoom:.0}%");
             Text::new(zoom)
-                .style(&k.t.mono(k.t.ink_dim))
+                .style(&look.text.mono.with_color(look.ink_dim))
                 .size(SizeSpec::FILL_W)
                 .show(ui);
             Button::new()
@@ -558,6 +591,7 @@ fn toolbar(ui: &mut Ui, k: Kit, fitted: bool) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
 
     use palantir::glam::{UVec2, Vec2};
     use palantir::{AgentWindow, Harness, PointerButton};
@@ -565,6 +599,7 @@ mod tests {
     use crate::develop::recipe::Recipe;
     use crate::develop::tone_view;
     use crate::first_light::FirstLight;
+    use crate::night::NightAction;
     use crate::view::View;
 
     fn recipe(app: &FirstLight) -> Recipe {
@@ -599,43 +634,63 @@ mod tests {
         assert_eq!(recipe(&app), Recipe::default());
     }
 
-    /// The picture follows the recipe, and the one as it was shot stays by it for the button to show.
+    /// The picture opens as Process shows it, to the last bit but one, as the tables have steps; it
+    /// follows the recipe, and the one as it came stays by it for the button to show. With nothing
+    /// taken there is none, and with more light both are others.
     #[test]
-    fn the_prints_are_the_recipe_s_and_the_shot_s() {
+    fn the_prints_follow_the_graph_and_the_recipe() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
             .mono()
             .actions()
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());
-        h.session(&mut app).settle().unwrap();
+        app.rest(&mut h);
+        let plate = app.process().finished().plate.as_ref().unwrap();
+        let shown = app.develop().prints.as_ref().unwrap().developed.image();
+        for (ours, theirs) in shown.texels().iter().zip(plate.image(1).texels()) {
+            for (a, b) in [(ours.r, theirs.r), (ours.g, theirs.g), (ours.b, theirs.b)] {
+                assert!(a.abs_diff(b) <= 1, "{ours:?} for {theirs:?}");
+            }
+        }
         let tones = |app: &FirstLight| {
             let prints = app.develop().prints.as_ref().unwrap();
-            [&prints.developed, &prints.shot].map(|print| *print.tones())
+            [&prints.developed, &prints.stacked].map(|print| *print.tones())
         };
-        let [developed, shot] = tones(&app);
-        assert_eq!(developed, shot);
-        h.click("Looks");
+        let [developed, stacked] = tones(&app);
+        assert_eq!(developed, stacked);
+        h.click("Presets");
         h.session(&mut app).settle().unwrap();
         h.click("Silver");
         h.frame_app(&mut app);
         let [developed, after] = tones(&app);
-        assert_eq!(after, shot);
+        assert_eq!(after, stacked);
         assert_eq!(developed[0], developed[2], "no color is left");
-        assert_ne!(developed, shot);
+        assert_ne!(developed, stacked);
+
+        let mut seek = |hour| {
+            let seek = NightAction::Seek(hour);
+            app.night_mut().update(seek, Duration::ZERO);
+            app.rest(&mut h);
+            app.develop().prints.is_some().then(|| tones(&app))
+        };
+        assert_eq!(seek(0.0), None);
+        let [silver, at_dawn] = seek(8.0).unwrap();
+        assert_ne!(silver, developed);
+        assert_ne!(at_dawn, stacked);
     }
 
-    /// A look sets every setting at once, and the picture as shot is one of them.
+    /// A preset sets every setting at once, and the picture as it came is one of them.
     #[test]
-    fn a_look_sets_the_recipe() {
+    fn a_preset_sets_the_recipe() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
             .mono()
             .actions()
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());
-        h.session(&mut app).settle().unwrap();
-        for (label, saturation) in [("Looks", 1.0), ("Silver", 0.0), ("As shot", 1.0)] {
+        app.rest(&mut h);
+        for (label, saturation) in [("Presets", 1.0), ("Silver", 0.0), ("As stacked", 1.0)] {
             h.click(label);
-            h.session(&mut app).settle().unwrap();
+            app.rest(&mut h);
             assert_eq!(recipe(&app).saturation, saturation, "{label}");
         }
         assert_eq!(recipe(&app), Recipe::default());

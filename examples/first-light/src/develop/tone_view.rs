@@ -14,8 +14,7 @@ use crate::develop::DevelopAction;
 use crate::develop::curve::Curve;
 use crate::develop::print::TONES;
 use crate::develop::recipe::Channel;
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 
 pub(super) fn curve_id() -> WidgetId {
     WidgetId::from_hash("first_light::develop::curve")
@@ -88,7 +87,7 @@ impl ToneView {
         }
     }
 
-    pub(super) fn curve(&self, ui: &mut Ui, k: Kit, curve: &Curve, channel: Channel) {
+    pub(super) fn curve(&self, ui: &mut Ui, look: &Look, curve: &Curve, channel: Channel) {
         let size = ui.tracked_size(curve_id());
         let pressed = ui.response_for(curve_id()).is_pressed();
         let shown = Canvas::new()
@@ -98,7 +97,7 @@ impl ToneView {
             .show(ui, |canvas| {
                 let Some(size) = size else { return };
                 let plane = Plane { size };
-                let fine = Stroke::new(k.t.hairline, 1.0);
+                let fine = Stroke::new(look.hairline, 1.0);
                 let ui = canvas.ui();
                 for quarter in 0..=4_u8 {
                     let at = f32::from(quarter) / 4.0;
@@ -114,10 +113,10 @@ impl ToneView {
                     plane.place(Vec2::new(x, curve.at(x)))
                 });
                 let ink = match channel {
-                    Channel::All => k.t.ink,
-                    Channel::Red => k.swatch.red,
-                    Channel::Green => k.swatch.lime,
-                    Channel::Blue => k.swatch.teal,
+                    Channel::All => look.ink,
+                    Channel::Red => look.swatch.red,
+                    Channel::Green => look.swatch.lime,
+                    Channel::Blue => look.swatch.teal,
                 };
                 let stroke = Stroke::new(ink, 2.0).with_join(LineJoin::Round);
                 ui.add_shape(Shape::polyline(&line), stroke);
@@ -125,7 +124,7 @@ impl ToneView {
                     let held = pressed && self.grabbed == Some(idx);
                     let width = if held { 12.0 } else { 9.0 };
                     let round = Rect::from_center_size(plane.place(point), Size::new(width, width));
-                    ui.add_shape(Shape::circle().at(round), k.t.ground);
+                    ui.add_shape(Shape::circle().at(round), look.ground);
                     ui.add_shape(Shape::circle().at(round), Stroke::new(ink, 2.0));
                 }
             })
@@ -149,7 +148,7 @@ impl ToneView {
 }
 
 /// The three channels' counts over each other, dark at the left.
-pub(super) fn histogram(ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
+pub(super) fn histogram(ui: &mut Ui, look: &Look, tones: &[[u32; TONES]; 3]) {
     let size = ui.tracked_size(histogram_id());
     Canvas::new()
         .id(histogram_id())
@@ -162,7 +161,7 @@ pub(super) fn histogram(ui: &mut Ui, k: Kit, tones: &[[u32; TONES]; 3]) {
                 .iter()
                 .flat_map(|tones| &tones[1..TONES - 1])
                 .fold(1, |most, &count| most.max(count));
-            let inks = [k.swatch.red, k.swatch.lime, k.swatch.teal];
+            let inks = [look.swatch.red, look.swatch.lime, look.swatch.teal];
             // Kept in the window, so a record allocates none.
             canvas
                 .ui()

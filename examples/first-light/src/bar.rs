@@ -7,23 +7,23 @@ use palantir::{
 };
 
 use crate::action::{Action, Ui};
-use crate::look::kit::Kit;
-use crate::look::tokens::M;
+use crate::look::{Look, M};
 use crate::night::{Clock, HOURS, Night, NightAction};
 use crate::view::View;
 
-pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View, night: &Night) {
+pub(crate) fn show(ui: &mut Ui, shown: View, night: &Night) {
+    let look = ui.theme_part::<Look>();
     let quiet = ui.theme_part::<WidgetsTheme>().menu_bar.title.clone();
     Panel::hstack()
         .id_salt("bar")
         .size(SizeSpec::FILL_W)
         .padding((M.space.xl, 0.0, M.space.lg, 0.0))
         .gap(M.space.lg)
-        .chrome(Chrome::new(k.t.surround))
+        .chrome(Chrome::new(look.surround))
         .child_align(VAlign::Center)
         .show(ui, |ui| {
             Text::new("First Light")
-                .style(&k.t.strong())
+                .style(&look.text.strong)
                 .margin(OVER)
                 .show(ui);
             let tabs =
@@ -33,7 +33,7 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View, night: &Night) {
                 .align(VAlign::Bottom)
                 .show(ui, |ui, chip| chip.show_label(ui))
                 .on_change(ui, |tab| Action::Show(View::TABS[tab]));
-            clock(ui, k, night);
+            clock(ui, &look, night);
             Button::new()
                 .label(View::Settings.label())
                 .style(&quiet)
@@ -45,7 +45,7 @@ pub(crate) fn show(ui: &mut Ui, k: Kit, shown: View, night: &Night) {
 }
 
 /// Play the night or stop it, drag to any hour of it, and read the hour.
-fn clock(ui: &mut Ui, k: Kit, night: &Night) {
+fn clock(ui: &mut Ui, look: &Look, night: &Night) {
     if night.is_playing() {
         ui.request_repaint();
     }
@@ -67,7 +67,7 @@ fn clock(ui: &mut Ui, k: Kit, night: &Night) {
                 .on_change(ui, |at| Action::Night(NightAction::Seek(at)));
             let Clock { hour, minute } = Clock::at(night.at());
             let hour = fmt!(ui, "{hour:02}:{minute:02}");
-            Text::new(hour).style(&k.t.mono(k.t.ink)).show(ui);
+            Text::new(hour).style(&look.text.mono).show(ui);
         });
 }
 
