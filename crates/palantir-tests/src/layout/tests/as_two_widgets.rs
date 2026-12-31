@@ -30,7 +30,7 @@ fn any_children(rec: &mut NodeRecorder<'_>, seed: u64) {
         let has_cell = rng.within(0, 1) == 0;
         let record = |rec: &mut NodeRecorder<'_>| match rng.within(0, 4) {
             0 => rec.leaf(&id, child.size(size)),
-            1 => rec.leaf(&id, child.size(SizeSpec::FILL).min_size(size)),
+            1 => rec.leaf(&id, child.size(Sizing::FILL).min_size(size)),
             2 => rec.leaf(&id, child.size((Sizing::FILL, size.1))),
             3 => {
                 let along = if rng.within(0, 1) == 0 {
@@ -207,11 +207,19 @@ fn a_panel_behind_a_frame_is_the_panel() {
             let align = any_align(&mut SeededRng::new(seed + SEEDS));
             let layout = || layout(align);
             for (size, min, max) in [
-                (SizeSpec::HUG, Size::ZERO, Size::INF),
-                (SizeSpec::HUG, Size::ZERO, Size::new(90.0, 70.0)),
-                (SizeSpec::HUG, Size::new(120.0, 100.0), Size::INF),
-                (SizeSpec::FILL, Size::ZERO, Size::new(90.0, 70.0)),
-                (SizeSpec::FILL_W, Size::ZERO, Size::INF),
+                (SizeSpec::default(), Size::ZERO, Size::INF),
+                (SizeSpec::default(), Size::ZERO, Size::new(90.0, 70.0)),
+                (SizeSpec::default(), Size::new(120.0, 100.0), Size::INF),
+                (
+                    SizeSpec::from(Sizing::FILL),
+                    Size::ZERO,
+                    Size::new(90.0, 70.0),
+                ),
+                (
+                    SizeSpec::new(Sizing::FILL, Sizing::HUG),
+                    Size::ZERO,
+                    Size::INF,
+                ),
                 (fixed, Size::ZERO, Size::INF),
                 (fixed, Size::ZERO, Size::new(60.0, 70.0)),
                 (fixed, Size::new(95.0, 0.0), Size::INF),

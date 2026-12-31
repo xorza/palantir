@@ -24,7 +24,7 @@ use palantir_core::internals;
 use palantir_core::parts::{BlurPlan, GpuSample};
 use palantir_core::{
     App, Assets, Configure, FramePaint, Lens, Material, MaterialPaint, Paint, Rect, RgbaF32, Shape,
-    SizeSpec, Sizing, SystemScale, Ui,
+    Sizing, SystemScale, Ui,
 };
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth, OffscreenHost};
@@ -61,22 +61,22 @@ impl<S: Scene> State<S> {
     fn record(frame: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
         Panel::zstack()
             .id_salt("backdrop-capture-bench")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 frame.record(ui);
                 Panel::hstack()
                     .id_salt("backdrop-capture-bench-row")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |ui| {
                         Canvas::new()
                             .id_salt("backdrop-capture-bench-backdrop")
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .show(ui, |canvas| {
                                 canvas.ui().add_shape(Shape::rect(), Material::blur(SIGMA));
                             });
                         Canvas::new()
                             .id_salt("backdrop-capture-bench-rest")
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .show(ui, |_| {});
                     });
             });
@@ -210,7 +210,7 @@ fn composite(c: &mut Criterion, backends: &Backends, backend: Backend) {
                         &mut recorded_app(|ui: &mut internals::Ui| {
                             Canvas::new()
                                 .id_salt("backdrop-composite-bench")
-                                .size(SizeSpec::FILL)
+                                .size(Sizing::FILL)
                                 .show(ui, |canvas| {
                                     let ui = canvas.ui();
                                     ui.add_shape(
@@ -338,12 +338,12 @@ impl<S: Scene> MaterialFrame<S> {
         self.frame.drawn(move |frame, ui| {
             Panel::zstack()
                 .id_salt("backdrop-frame")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     frame.record(ui);
                     Canvas::new()
                         .id_salt("backdrop-frame-backdrops")
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| {
                             let ui = canvas.ui();
                             ui.add_shape(
@@ -621,12 +621,12 @@ fn over<S: Scene>(
 ) {
     Panel::zstack()
         .id_salt("backdrop-scene")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             fixture.record(ui);
             Canvas::new()
                 .id_salt("backdrop-scene-backdrops")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| backdrops(canvas.ui()));
         });
 }
@@ -656,11 +656,11 @@ fn pair<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>, gap: f32) {
 fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
     Panel::zstack()
         .id_salt("backdrop-first")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             Canvas::new()
                 .id_salt("backdrop-first-background")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     canvas
                         .ui()
@@ -668,7 +668,7 @@ fn first<S: Scene>(fixture: &SceneFrame<S>, ui: &mut Ui<S::Action>) {
                 });
             Panel::hstack()
                 .id_salt("backdrop-first-row")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Canvas::new()
                         .id_salt("backdrop-first-sidebar")

@@ -2,7 +2,7 @@
 
 use palantir_core::suite_internals::{NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, SizeSpec, TextWrap};
+use palantir_core::{Configure, Sizing, TextWrap};
 use palantir_widgets::{GridCell, GridLayout, Stack, Track};
 
 /// The paragraph the wrapping cases shape: nine words, so every narrow width breaks it.
@@ -42,12 +42,12 @@ impl ChatMessage {
         rec.node("column", Widget::new(), Stack::col(), |rec| {
             rec.node(
                 "row",
-                Widget::new().size(SizeSpec::FILL_W),
+                Widget::new().width(Sizing::FILL),
                 Stack::row(),
                 |rec| {
                     rec.leaf("avatar", Widget::new().size((self.avatar_w, 40.0)));
                     let message = TextRun::new(self.text, self.text_px, TextWrap::WrapWithOverflow);
-                    rec.text_leaf("message", Widget::new().size(SizeSpec::FILL_W), message);
+                    rec.text_leaf("message", Widget::new().width(Sizing::FILL), message);
                 },
             );
         });

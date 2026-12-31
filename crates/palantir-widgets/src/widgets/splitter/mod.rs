@@ -21,7 +21,7 @@ use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Leaf, On, Widget, WidgetInput};
 use palantir_core::{
     Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, KeyFilter, Layers, PointerButton,
-    Recording, Response, Sense, SizeSpec, WidgetId, Window,
+    Recording, Response, Sense, Sizing, WidgetId, Window,
 };
 
 /// Two panes split by a draggable divider: [`Splitter::row`] side by side,
@@ -82,13 +82,13 @@ struct SeamDrag {
 }
 
 impl<'a> Splitter<'a> {
-    /// Side-by-side panes with a vertical divider bar, split as `size`.
+    /// Side-by-side panes with a vertical divider bar, split as `size`. Fills both axes by default.
     #[track_caller]
     pub fn row(size: SplitSize) -> Self {
         Self::along(Axis::X, size)
     }
 
-    /// Stacked panes with a horizontal divider bar, split as `size`.
+    /// Stacked panes with a horizontal divider bar, split as `size`. Fills both axes by default.
     #[track_caller]
     pub fn col(size: SplitSize) -> Self {
         Self::along(Axis::Y, size)
@@ -159,7 +159,7 @@ impl<'a> Splitter<'a> {
     ) -> Response<Edit<SplitSize>> {
         self.widget
             .configure()
-            .default_size(SizeSpec::FILL)
+            .default_size(Sizing::FILL)
             .default_clip(ClipMode::Rect);
         let response = self.widget.response(ui.recorder());
         let id = response.id;
@@ -223,7 +223,7 @@ impl<'a> Splitter<'a> {
                 Axis::X => CursorIcon::EwResize,
                 Axis::Y => CursorIcon::NsResize,
             };
-            ui.recorder().request_cursor(cursor);
+            ui.recorder().set_cursor(cursor);
         }
         let bar_chrome = bar_fill.map_or_default(Chrome::new);
         let rule_chrome = Chrome::new(rule_color);
@@ -238,7 +238,7 @@ impl<'a> Splitter<'a> {
             panes.record(ui, SplitHalf::First, |ui| body(ui, SplitHalf::First));
 
             ui.with_child_data(GridCell::along(axis, 1), |ui| {
-                let rule = Widget::new().id(id.with("rule")).size(SizeSpec::FILL);
+                let rule = Widget::new().id(id.with("rule")).size(Sizing::FILL);
                 rule.record(ui, Some(&rule_chrome), Leaf, |_| {});
             });
 
@@ -251,7 +251,7 @@ impl<'a> Splitter<'a> {
                 .sense(Sense::DRAG)
                 .focusable(true)
                 .input_scope(KeyFilter::CARET)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .margin(axis::compose_spacing(axis, inset, 0.0));
             ui.with_child_data(GridCell::along(axis, 1), |ui| {
                 divider.record(ui, Some(&bar_chrome), Leaf, |_| {});
@@ -283,10 +283,7 @@ impl Panes {
             SplitHalf::First => (self.first, 0),
             SplitHalf::Second => (self.second, 2),
         };
-        let pane = Widget::new()
-            .id(id)
-            .size(SizeSpec::FILL)
-            .clip(ClipMode::Rect);
+        let pane = Widget::new().id(id).size(Sizing::FILL).clip(ClipMode::Rect);
         ui.with_child_data(GridCell::along(self.axis, main_cell), |ui| {
             pane.record(ui, None, Layers::new(), body);
         });

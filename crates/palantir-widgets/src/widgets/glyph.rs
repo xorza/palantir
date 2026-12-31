@@ -3,8 +3,8 @@
 use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{Configure, IconHandle, IconPaint, Shape, Sizing, TextStyle, WidgetId};
 
-/// What paints a glyph before a label, in the label's style: a name for each closure or fn that
-/// does. Nothing implements it by hand.
+/// What paints a widget's glyph, in the style of its label: a name for each closure or fn that does.
+/// Nothing implements it by hand. The widget's `show_with` says in which space it paints.
 pub trait GlyphPaint: FnOnce(&mut Recorder, &TextStyle) {}
 
 impl<F> GlyphPaint for F where F: FnOnce(&mut Recorder, &TextStyle) {}

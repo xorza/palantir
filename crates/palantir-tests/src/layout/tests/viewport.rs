@@ -5,7 +5,7 @@ use glam::BVec2;
 use palantir_core::internals::Waterfall;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::{Widget, WidgetLayout};
-use palantir_core::{Configure, Layers, Rect, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::{Configure, Layers, Rect, Size, Sizing, TextWrap};
 use palantir_widgets::{GridCell, GridLayout, Stack, Track};
 
 const SURFACE: Size = Size::new(400.0, 300.0);
@@ -93,8 +93,8 @@ fn hug_scroll(count: u32, min_h: f32, max_h: f32) -> LayoutRig {
             rec.node(
                 "scroll",
                 scroll(Y, (Sizing::HUG, Sizing::HUG))
-                    .min_size((0.0, min_h))
-                    .max_size((f32::INFINITY, max_h)),
+                    .min_height(min_h)
+                    .max_height(max_h),
                 Stack::col(),
                 |rec| {
                     rows(
@@ -336,17 +336,12 @@ fn a_viewport_keeps_what_it_measured_where_its_parent_scrolls_or_it_is_fixed() {
         (Sizing::HUG, 100.0),
     ] {
         rig.run(SURFACE, |rec| {
-            let column = Widget::new().size((100.0, Sizing::HUG));
+            let column = Widget::new().width(100.0);
             rec.node("column", column, Stack::col(), |rec| {
                 let field = scroll(X, (width, Sizing::fixed(20.0)));
-                rec.node(
-                    "field",
-                    field.max_size((300.0, f32::INFINITY)),
-                    Stack::row(),
-                    |rec| {
-                        rec.leaf("content", Widget::new().size((500.0, 20.0)));
-                    },
-                );
+                rec.node("field", field.max_width(300.0), Stack::row(), |rec| {
+                    rec.leaf("content", Widget::new().size((500.0, 20.0)));
+                });
             });
         });
         assert_eq!(rig.rect("field").size.w, want, "{width:?}");
@@ -430,17 +425,12 @@ fn a_child_that_fills_a_panned_axis_keeps_what_it_measured() {
         let fixed = (Sizing::fixed(200.0), Sizing::fixed(80.0));
         rec.node("scroll", scroll(Y, fixed), Stack::col(), |rec| {
             for (id, height) in [("short", 100.0), ("long", 300.0)] {
-                rec.node(
-                    id,
-                    Widget::new().size(SizeSpec::FILL),
-                    Stack::col(),
-                    |rec| {
-                        let list = scroll(Y, (Sizing::FILL, Sizing::HUG));
-                        rec.node(&format!("{id} list"), list, Stack::col(), |rec| {
-                            rec.leaf(&format!("{id} row"), Widget::new().size((10.0, height)));
-                        });
-                    },
-                );
+                rec.node(id, Widget::new().size(Sizing::FILL), Stack::col(), |rec| {
+                    let list = scroll(Y, (Sizing::FILL, Sizing::HUG));
+                    rec.node(&format!("{id} list"), list, Stack::col(), |rec| {
+                        rec.leaf(&format!("{id} row"), Widget::new().size((10.0, height)));
+                    });
+                });
             }
         });
     });

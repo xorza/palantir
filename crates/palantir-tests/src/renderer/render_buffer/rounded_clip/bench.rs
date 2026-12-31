@@ -24,7 +24,7 @@ use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::{
     Assets, BatchKind, Chrome, ClipMode, Configure, Fit, FramePaint, Image, ImageHandle,
-    ImagePaint, Rect, RgbaF32, Shape, SizeSpec, Sizing, Stroke, TranslateScale, fmt,
+    ImagePaint, Rect, RgbaF32, Shape, Sizing, Stroke, TranslateScale, fmt,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::bench::backends::{Backend, Backends};
@@ -177,11 +177,11 @@ impl ClipScene {
     fn record(&self, ui: &mut Ui) {
         Panel::zstack()
             .id_salt("clip-bench")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Canvas::new()
                     .id_salt("clip-bench-cards")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .transform(TranslateScale::from_translation(self.scroll))
                     .show(ui, |canvas| {
                         for card in 0..CARDS {
@@ -191,12 +191,12 @@ impl ClipScene {
                 if matches!(self.draw, Draw::All) {
                     Canvas::new()
                         .id_salt("clip-bench-counter")
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| {
                             canvas.at(COUNTER_AT, |ui| {
                                 Text::new(fmt!(ui, "Frame {:08}", self.tick))
                                     .id_salt("clip-bench-counter-text")
-                                    .size((120.0, Sizing::HUG))
+                                    .width(120.0)
                                     .show(ui)
                             });
                         });
@@ -278,7 +278,7 @@ impl ClipScene {
                 canvas.at(row.min, |ui| {
                     Text::new(label)
                         .id_salt(("clip-bench-label", r))
-                        .size((row.size.w - row_h, Sizing::HUG))
+                        .width(row.size.w - row_h)
                         .show(ui)
                 });
             }

@@ -7,8 +7,8 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{HiddenFragments, Ui, main_pass_counts};
 use palantir::{
     Block, Border, Chrome, ClipMode, ColorRamp, Configure, Corners, CubicBezier, Gradient, Image,
-    LineCap, LineJoin, Paint, PaintAnimation, Panel, QuadraticBezier, Rect, RgbaF32, Shape,
-    SizeSpec, Sizing, Stroke,
+    LineCap, LineJoin, Paint, PaintAnimation, Panel, QuadraticBezier, Rect, RgbaF32, Shape, Sizing,
+    Stroke,
 };
 
 use crate::fixtures;
@@ -27,7 +27,7 @@ fn interleaved_shapes_paint_in_record_order() {
     GoldenName::InterleavedShapesPaintOrder.assert_scene(UVec2::new(220, 60), |ui| {
         Panel::hstack()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(0.0)
             .show(ui, |ui| {
                 ui.add_shape(
@@ -414,10 +414,10 @@ fn an_unsnapped_rect_covers_the_pixels_across_each_edge() {
 /// inside both only under a thick border.
 fn past_half() -> [(Vec2, Corners); 6] {
     [
-        (Vec2::new(56.0, 28.0), Corners::top(28.0)),
+        (Vec2::new(56.0, 28.0), Corners::ZERO.with_top(28.0)),
         (Vec2::new(56.0, 56.0), Corners::new(56.0, 0.0, 56.0, 0.0)),
-        (Vec2::new(6.0, 24.0), Corners::left(6.0)),
-        (Vec2::new(40.0, 20.0), Corners::top(20.0)),
+        (Vec2::new(6.0, 24.0), Corners::ZERO.with_left(6.0)),
+        (Vec2::new(40.0, 20.0), Corners::ZERO.with_top(20.0)),
         (Vec2::new(56.0, 40.0), Corners::new(38.0, 6.0, 0.0, 2.0)),
         (Vec2::new(56.0, 40.0), Corners::new(40.0, 0.0, 40.0, 0.0)),
     ]
@@ -532,16 +532,14 @@ fn template_sweep(ui: &mut Ui) {
                 RgbaF32::srgba(0.2, 0.3, 1.0, 0.4),
             ]),
         );
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::rect().at(cell(next(), 44.0, 30.0)).corners(8.0),
             border(2.0),
-        ) {
-            shape.animate(turn);
-        }
+        )
+        .animate(turn);
         let (a, b, c) = triangle(next());
-        if let Some(shape) = ui.add_shape(Shape::triangle(a, b, c).radius(4.0_f32), border(1.5)) {
-            shape.animate(turn);
-        }
+        ui.add_shape(Shape::triangle(a, b, c).radius(4.0_f32), border(1.5))
+            .animate(turn);
     });
 }
 
@@ -594,14 +592,13 @@ fn a_core_drawn_apart_gives_the_same_pixels() {
                     .corners(9.0),
                 solid(0.3, 0.7, 0.7).with_border(edge),
             )
-            .expect("the box paints")
             .animate(PaintAnimation::turn(0.07, 0.07).with_period(Duration::from_secs(1)));
         });
     };
     let clipped = |ui: &mut Ui| {
         Panel::zstack()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(0.0)
             .chrome(Chrome::rounded(RgbaF32::srgba(0.4, 0.4, 0.1, 0.5), 40.0))
             .clip(ClipMode::Rounded)
@@ -748,7 +745,7 @@ fn a_half_disk_paints_its_flat_side_once() {
                     canvas.ui().add_shape(
                         Shape::rect()
                             .at(Rect::new(0.0, 0.0, 40.0, 20.0))
-                            .corners(Corners::top(20.0)),
+                            .corners(Corners::ZERO.with_top(20.0)),
                         paint.clone(),
                     );
                 });

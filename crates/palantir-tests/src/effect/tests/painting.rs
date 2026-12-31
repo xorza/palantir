@@ -3,9 +3,9 @@
 
 use crate::effect::tests::*;
 use glam::Vec2;
-use palantir_core::ClipMode;
 use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::image_handle;
+use palantir_core::{ClipMode, Sizing};
 use palantir_host::internals::recorded_app;
 use palantir_widgets::Canvas;
 
@@ -102,7 +102,7 @@ fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
         ui.add_shape(Shape::rect(), ground);
         Canvas::new()
             .id_salt("canvas")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((10.25, 4.0), |ui| {
                     Canvas::new()
@@ -361,7 +361,7 @@ fn a_triangles_halo_panics() {
 fn the_ripples_paint_their_exact_values() {
     let press = |effect, time_ms: u64, released: f32| {
         move |ui: &mut Ui| {
-            if let Some(shape) = ui.add_shape(
+            ui.add_shape(
                 Shape::rect().at(Rect::new(0.0, 0.0, 160.0, 40.0)),
                 EffectPaint::new(
                     effect,
@@ -377,13 +377,12 @@ fn the_ripples_paint_their_exact_values() {
                         pad1: 0.0,
                     },
                 ),
-            ) {
-                shape.animate(
-                    PaintAnimation::clock()
-                        .with_repeat(PaintRepeat::Held)
-                        .with_period(Duration::from_millis(time_ms)),
-                );
-            }
+            )
+            .animate(
+                PaintAnimation::clock()
+                    .with_repeat(PaintRepeat::Held)
+                    .with_period(Duration::from_millis(time_ms)),
+            );
         }
     };
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0).to_srgba8();
@@ -430,7 +429,7 @@ fn the_ripples_paint_their_exact_values() {
 fn the_sparkles_take_the_highlight() {
     let sparkle = |highlight: RgbaF32| {
         move |ui: &mut Ui| {
-            if let Some(shape) = ui.add_shape(
+            ui.add_shape(
                 Shape::rect().at(Rect::new(0.0, 0.0, 160.0, 40.0)),
                 EffectPaint::new(
                     EffectName::SPARKLE,
@@ -446,13 +445,12 @@ fn the_sparkles_take_the_highlight() {
                         pad1: 0.0,
                     },
                 ),
-            ) {
-                shape.animate(
-                    PaintAnimation::clock()
-                        .with_repeat(PaintRepeat::Held)
-                        .with_period(Duration::from_millis(180)),
-                );
-            }
+            )
+            .animate(
+                PaintAnimation::clock()
+                    .with_repeat(PaintRepeat::Held)
+                    .with_period(Duration::from_millis(180)),
+            );
         }
     };
     let every: Vec<(u32, u32)> = (0..40)
@@ -670,9 +668,8 @@ fn an_effect_reads_its_time_each_frame_and_wakes_while_it_moves() {
         });
     let record = |ui: &mut Ui| {
         ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE));
-        if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
-            shape.animate(looping);
-        }
+        ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE))
+            .animate(looping);
     };
     let mut h = blend_window();
     for (at, time, wake) in [
@@ -716,12 +713,10 @@ fn reduced_motion_holds_a_decorative_effect() {
         ..Reductions::NONE
     });
     let record = |ui: &mut Ui| {
-        if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
-            shape.animate(looping);
-        }
-        if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
-            shape.animate(once);
-        }
+        ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE))
+            .animate(looping);
+        ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE))
+            .animate(once);
     };
     let report = h.set_time(ms(500)).frame(record);
     assert_eq!(report.repaint_at, None);
@@ -729,9 +724,8 @@ fn reduced_motion_holds_a_decorative_effect() {
     assert_eq!(times, [0.0, 2.0]);
 
     let report = h.set_time(ms(500)).frame(|ui| {
-        if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
-            shape.animate(progress);
-        }
+        ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE))
+            .animate(progress);
     });
     assert_eq!(report.repaint_at, Some(ms(500)));
     assert_eq!(effect_draws(&h), [(app(0), 0.5)]);
@@ -822,9 +816,8 @@ fn an_effect_that_cannot_paint_panics() {
     let mut h = blend_window();
     panic_probe::assert_panics_with("drives no channel", || {
         h.frame(|ui| {
-            if let Some(shape) = ui.add_shape(Shape::rect(), RgbaF32::WHITE) {
-                shape.animate(PaintAnimation::clock());
-            }
+            ui.add_shape(Shape::rect(), RgbaF32::WHITE)
+                .animate(PaintAnimation::clock());
         })
     });
 }
@@ -850,9 +843,8 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
         .unwrap();
     let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     h.set_time(Duration::from_millis(1500)).prime(2, |ui| {
-        if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE)) {
-            shape.animate(looping);
-        }
+        ui.add_shape(Shape::rect(), EffectPaint::new(BLEND, BLUE))
+            .animate(looping);
     });
     let got = h.read_back().texel(UVec2::new(8, 8));
     assert!(stores(got, RgbaF32::new(0.75, 0.0, 0.0, 1.0)), "{got:?}");
@@ -866,12 +858,11 @@ fn effect(input: EffectInput, params: Params) -> EffectOutput {
 fn a_moving_effect_damages_its_rect_alone() {
     let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     let record = |ui: &mut Ui| {
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::rect().at(Rect::new(2.0, 2.0, 6.0, 6.0)),
             EffectPaint::new(BLEND, BLUE),
-        ) {
-            shape.animate(looping);
-        }
+        )
+        .animate(looping);
         ui.add_shape(
             Shape::rect().at(Rect::new(10.0, 10.0, 4.0, 4.0)),
             EffectPaint::new(BLEND, BLUE),
@@ -892,12 +883,11 @@ fn a_moving_effect_damages_its_rect_alone() {
 fn a_moving_halo_damages_its_reach() {
     let looping = PaintAnimation::clock().with_period(Duration::from_secs(2));
     let record = |ui: &mut Ui| {
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::rect().at(Rect::new(6.0, 6.0, 4.0, 4.0)),
             EffectPaint::new(BLEND, BLUE).outside(3.0),
-        ) {
-            shape.animate(looping);
-        }
+        )
+        .animate(looping);
     };
     let mut h = blend_window();
     h.frame(record);
@@ -1328,9 +1318,7 @@ fn a_backdrop_effect_paints_its_fallback_while_transparency_is_reduced() {
             ..Reductions::NONE
         });
         let report = h.set_time(now).frame(|ui| {
-            if let Some(shape) = ui.add_shape(Shape::rect(), paint(red)) {
-                shape.animate(animation);
-            }
+            ui.add_shape(Shape::rect(), paint(red)).animate(animation);
         });
         assert_eq!(
             report.repaint_at, wake,
@@ -1564,12 +1552,11 @@ fn a_turn_turns_an_effect_as_a_quad() {
     let ground = RgbaF32::new(0.2, 0.4, 0.6, 1.0);
     h.prime(2, |ui: &mut Ui| {
         ui.add_shape(Shape::rect(), ground);
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::rect().at(Rect::new(0.0, 14.0, 32.0, 4.0)),
             EffectPaint::new(BLEND, BLUE),
-        ) {
-            shape.animate(PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held));
-        }
+        )
+        .animate(PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held));
     });
     let image = h.read_back();
     assert_eq!(image.texel(UVec2::new(16, 2)), SrgbaU8::rgb(0, 0, 255));
@@ -1631,12 +1618,11 @@ fn a_turned_backdrop_effect_reads_through_its_turn() {
             Shape::rect().at(Rect::new(0.0, 16.0, 32.0, 16.0)),
             RgbaF32::new(0.0, 0.0, 1.0, 1.0),
         );
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::rect().at(Rect::new(0.0, 14.0, 32.0, 4.0)),
             EffectPaint::new(SHIFT, SHARP),
-        ) {
-            shape.animate(PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held));
-        }
+        )
+        .animate(PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held));
     });
     assert_eq!(
         h.read_back().texel(UVec2::new(16, 28)),

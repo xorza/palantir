@@ -50,7 +50,7 @@ const UP: AxisKeys = AxisKeys {
 };
 
 impl<'a> ColorField<'a> {
-    /// A field over `coords`.
+    /// A field over `coords`, by default of its theme's field size.
     #[track_caller]
     pub fn new(coords: ColorCoords) -> Self {
         Self {

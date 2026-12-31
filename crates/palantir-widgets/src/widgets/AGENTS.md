@@ -9,7 +9,8 @@ API", hold here too.
   also shows alone takes its body through `show_with`. `Configure` carries every node setting, and
   a widget does not repeat one.
 - **Theme**: `style(s)` takes the slot, a second slot `<slot>_style`; an override of one axis is a
-  named setter.
+  named setter. A `Text`'s slot is a whole `TextStyle`, and an app holds its tiers as values of it.
+  Refused: a `style` of partial overrides on `Text` alone.
 - **One part of a slot has a setter where a one-off is common**: `chrome` on a float, `scrim` on a
   modal, the text axes on `TextEdit` and `EditableLabel` as on `Text`. A chrome set so wears no
   material. Refused: `style(s)` alone, for which one color takes a clone of the theme's slot; one
@@ -29,8 +30,8 @@ API", hold here too.
 - **State between frames** lives in the state map under the widget's id, driven from outside by
   associated functions that take the id: a read the `Window` (`Menu::is_open`), a write the commands
   (`Menu::open`).
-- **Responses**: `show` returns `Response<E>`, whose `E` is what the widget makes: `Edit<T>` for a
-  value, `TextEvent` for a text. A discrete pick commits at once.
+- **Responses**: `show` returns `Response<E, R>`, whose `E` is what the widget makes, `Edit<T>` for a
+  value, `TextEvent` for a text, and whose `R` is what its body returned. A discrete pick commits at once.
 - **A reveal aligns the nearest edge**, as CSSOM's `scrollIntoView` does at `nearest`
   ([CSSOM View](https://drafts.csswg.org/cssom-view/#element-scrolling-members)): a span in view
   or covering it moves nothing, else the edge it crosses aligns, or its other edge when it is
@@ -112,7 +113,7 @@ API", hold here too.
   fields mostly hold nothing and say no order.
 - **Each press ends in one input**: a `Click`, a drag's last step, or a `Release`, for a press let
   go off the widget. So a slider commits exactly once however its press ends.
-- **A press of a key carries the pointer's place**, `KeyPress::pointer`, as X11's
+- **A press of a key carries the pointer's place**, `KeyPress::pointer_pos`, as X11's
   [`XKeyEvent`](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html) does, for a chord
   that acts there, a paste or a palette. Refused: `Window::pointer_pos`, which reads as the frame
   ends.
@@ -206,6 +207,8 @@ API", hold here too.
 
 ## Behavior
 
+- **A button takes its label in `new`**, as a menu item and a text do, and one that paints its own
+  face is `Button::unlabeled()`. Refused: an empty label for it, which reads as a mistake.
 - **A button holds shapes and shows a selected state**, as `aria-pressed`. Refused: a container
   button; a button that keeps its own state
   ([WAI-ARIA button](https://www.w3.org/WAI/ARIA/apg/patterns/button/)).
@@ -249,6 +252,8 @@ API", hold here too.
   ([`spin_box.cpp`](https://github.com/godotengine/godot/blob/master/scene/gui/spin_box.cpp)).
   Refused: the last number that parsed, which egui's `DragValue` keeps: a half-typed number becomes
   the answer, and an emptied field commits a digit.
+- **A toast lets presses through**, so `Popup::click_outside` takes an `Option`, which a modal has no
+  use for.
 - **A menu is built on a popup, never the reverse**: the popup takes a panel and defaults, and the
   menu brings its theme. Refused: menu constructors on the popup, as egui's
   [`Popup`](https://docs.rs/egui/latest/egui/containers/struct.Popup.html) has, since `Menu` is a

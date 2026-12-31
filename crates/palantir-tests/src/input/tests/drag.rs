@@ -1,7 +1,7 @@
 use glam::{UVec2, Vec2};
 
 use palantir_core::suite_internals::Moves;
-use palantir_core::suite_internals::{Heard, listen};
+use palantir_core::suite_internals::{Heard, listen, listen_drags};
 use palantir_core::{
     Configure, Drag, DragPhase, InputEvent, Modifiers, PointerButton, PointerKind, PressState,
     Sense, Ui, WidgetId,
@@ -11,16 +11,18 @@ use palantir_widgets::{Block, Canvas, Panel};
 
 const LEFT: PointerButton = PointerButton::Left;
 
-fn id() -> WidgetId {
-    WidgetId::from_hash("target")
-}
+const ID: WidgetId = WidgetId::named("target");
 
 /// A 100 px square at the origin that hears each edge, on a surface it does not fill.
 fn target(sense: Sense) -> impl Fn(&mut Ui<Heard>) + Copy {
     move |ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let block = Block::new().id(id()).size(100.0).sense(sense).show(ui);
-            listen(block, ui);
+            let block = Block::new().id(ID).size(100.0).sense(sense).show(ui);
+            if sense.contains(Sense::DRAG) {
+                listen_drags(block, ui);
+            } else {
+                listen(block, ui);
+            }
         });
     }
 }
@@ -28,7 +30,7 @@ fn target(sense: Sense) -> impl Fn(&mut Ui<Heard>) + Copy {
 const DRAGS: Sense = Sense::DRAG;
 
 fn state(h: &Harness<Heard>, button: PointerButton) -> PressState {
-    h.shown().response_for(id()).button(button)
+    h.shown().response_for(ID).button(button)
 }
 
 /// The click a row hears: no public row is a middle click's.
@@ -56,7 +58,7 @@ fn each_button_latches_tracks_and_isolates_a_drag() {
                     .size(100.0)
                     .sense(DRAGS)
                     .show(ui);
-                listen(block, ui);
+                listen_drags(block, ui);
             }
         });
     };
@@ -112,7 +114,7 @@ fn held_is_rect_independent_unlike_pressed() {
     let mut h = Harness::acting(UVec2::new(400, 400));
     let read = |h: &mut Harness<Heard>| {
         h.frame(clickable);
-        let response = h.shown().response_for(id());
+        let response = h.shown().response_for(ID);
         (response.left.is_held(), response.is_pressed())
     };
     h.frame(clickable);

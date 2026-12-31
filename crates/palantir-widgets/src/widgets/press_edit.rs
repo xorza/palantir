@@ -149,16 +149,14 @@ mod tests {
         }
     }
 
-    fn slider() -> WidgetId {
-        WidgetId::from_hash("press-edit")
-    }
+    const SLIDER: WidgetId = WidgetId::named("press-edit");
 
     /// One frame of a slider whose track runs 100 px from x 9: x 59 is 0.5, 79 is 0.7, 89 is 0.8.
     fn frame(h: &mut Harness<Deferred>, value: &mut f64) -> Vec<Edit<f64>> {
         let edits = h.frame_over(value, |ui, &value| {
             Slider::new(value, 0.0..=1.0)
                 .size((118.0, 18.0))
-                .id(slider())
+                .id(SLIDER)
                 .show(ui)
                 .on_event(ui, Deferred);
         });
@@ -199,7 +197,7 @@ mod tests {
             h.frame(|ui| {
                 Slider::new(0.0, 0.0..=1.0)
                     .size((118.0, 18.0))
-                    .id(slider())
+                    .id(SLIDER)
                     .show(ui)
                     .on_change(ui, Some)
                     .on_commit(ui, Some);
@@ -222,7 +220,7 @@ mod tests {
         let mut h = Harness::acting(UVec2::new(118, 18));
         let mut value = 1.0;
         frame(&mut h, &mut value);
-        h.ui_mut().set_focus(slider());
+        h.ui_mut().focus(SLIDER);
         h.key(Key::ArrowRight);
         assert_eq!(frame(&mut h, &mut value), [], "a key at the bound");
 
@@ -244,7 +242,7 @@ mod tests {
     /// slider disabled under the press shows the app's again.
     #[test]
     fn a_held_press_shows_the_value_it_reached() {
-        let fill = |h: &Harness<Deferred>| h.rect(slider().with("fill")).unwrap().size.w;
+        let fill = |h: &Harness<Deferred>| h.rect(SLIDER.with("fill")).unwrap().size.w;
         let mut h = Harness::acting(UVec2::new(118, 18));
         let mut value = 0.0;
         frame(&mut h, &mut value);
@@ -257,7 +255,7 @@ mod tests {
         h.frame(|ui| {
             Slider::new(value, 0.0..=1.0)
                 .size((118.0, 18.0))
-                .id(slider())
+                .id(SLIDER)
                 .disabled(true)
                 .show(ui);
         });
@@ -270,7 +268,7 @@ mod tests {
         let mut h = Harness::acting(UVec2::new(118, 18));
         let mut value = 0.0;
         frame(&mut h, &mut value);
-        h.ui_mut().set_focus(slider());
+        h.ui_mut().focus(SLIDER);
         h.press(Vec2::new(59.0, 9.0), PointerButton::Left);
         frame(&mut h, &mut value);
         for key in [Key::ArrowUp, Key::ArrowRight] {

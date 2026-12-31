@@ -16,7 +16,7 @@ use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::{
     ClipMode, Configure, InputEvent, Key, Modifiers, PointerButton, PointerKind, Rect, Sense,
-    Shortcut, ShortcutMods, ShownFrame, SizeSpec, WheelDelta, WidgetId, ZoomFactor,
+    Shortcut, ShortcutMods, ShownFrame, Sizing, WheelDelta, WidgetId, ZoomFactor,
 };
 use palantir_widgets::{Block, Button, Canvas, CanvasScope, Modal, Scroll, Text};
 
@@ -27,9 +27,8 @@ use palantir_widgets::{Block, Button, Canvas, CanvasScope, Modal, Scroll, Text};
 fn scene(ui: &mut Ui) {
     let button = |canvas: &mut CanvasScope<'_, Ui>, id: &str, label: &str, pos: Vec2| {
         canvas.at(pos, |ui| {
-            Button::new()
+            Button::new(label)
                 .id(WidgetId::from_hash(id))
-                .label(label)
                 .size((60.0, 20.0))
                 .disabled(label == "Off")
                 .show(ui)
@@ -37,7 +36,7 @@ fn scene(ui: &mut Ui) {
     };
     Canvas::new()
         .auto_id()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             button(canvas, "one", "One", Vec2::new(10.0, 10.0));
             button(canvas, "two", "Two", Vec2::new(10.0, 40.0));
@@ -99,7 +98,7 @@ fn a_locator_finds_a_widget_by_text_id_and_point() {
         })
     );
     assert_eq!(
-        find(&h, &text("One").offset(Vec2::new(5.0, -2.0))),
+        find(&h, &text("One").with_offset(Vec2::new(5.0, -2.0))),
         Ok(Found {
             rect: Rect::new(15.0, 8.0, 60.0, 20.0),
             point: Vec2::new(45.0, 18.0),
@@ -118,12 +117,12 @@ fn nth_picks_among_ambiguous_matches() {
         Err(LocateError::Ambiguous {
             locator: r#"Text("Twin")"#.to_owned(),
             matches: vec![
-                find(&h, &text("Twin").nth(0)).unwrap(),
-                find(&h, &text("Twin").nth(1)).unwrap(),
+                find(&h, &text("Twin").with_nth(0)).unwrap(),
+                find(&h, &text("Twin").with_nth(1)).unwrap(),
             ],
         })
     );
-    let nth = |n| text("Twin").nth(n);
+    let nth = |n| text("Twin").with_nth(n);
     assert_eq!(
         find(&h, &nth(1)),
         Ok(Found::center_of(Rect::new(10.0, 100.0, 60.0, 20.0)))
@@ -131,11 +130,11 @@ fn nth_picks_among_ambiguous_matches() {
     assert_eq!(
         find(&h, &nth(2)),
         Err(LocateError::NoNth {
-            locator: r#"Text("Twin").nth(2)"#.to_owned(),
+            locator: r#"Text("Twin").with_nth(2)"#.to_owned(),
             count: 2,
         })
     );
-    let of_id = |n| Locator::from(WidgetId::from_hash("one")).nth(n);
+    let of_id = |n| Locator::from(WidgetId::from_hash("one")).with_nth(n);
     assert_eq!(
         find(&h, &of_id(0)),
         Ok(Found::center_of(Rect::new(10.0, 10.0, 60.0, 20.0)))
@@ -143,7 +142,7 @@ fn nth_picks_among_ambiguous_matches() {
     assert_eq!(
         find(&h, &of_id(1)),
         Err(LocateError::NoNth {
-            locator: format!("Id({:?}).nth(1)", WidgetId::from_hash("one")),
+            locator: format!("Id({:?}).with_nth(1)", WidgetId::from_hash("one")),
             count: 1,
         })
     );
@@ -153,9 +152,19 @@ fn nth_picks_among_ambiguous_matches() {
         point: Vec2::new(46.0, 109.0),
     });
     let by = Vec2::new(5.0, -2.0);
-    assert_eq!(find(&h, &nth(1).offset(by).offset(Vec2::ONE)), moved);
     assert_eq!(
-        find(&h, &text("Twin").offset(by).nth(0).offset(Vec2::ONE).nth(1)),
+        find(&h, &nth(1).with_offset(by).with_offset(Vec2::ONE)),
+        moved
+    );
+    assert_eq!(
+        find(
+            &h,
+            &text("Twin")
+                .with_offset(by)
+                .with_nth(0)
+                .with_offset(Vec2::ONE)
+                .with_nth(1)
+        ),
         moved
     );
 }
@@ -237,7 +246,7 @@ fn an_offset_widget_is_reached_where_it_lands() {
     h.prime(2, |ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let block = |canvas: &mut CanvasScope<'_, Ui>, id, pos, size: (f32, f32)| {
                     canvas.at(pos, |ui| {
@@ -252,7 +261,7 @@ fn an_offset_widget_is_reached_where_it_lands() {
             });
     });
     for (x, reached) in [(0.0, false), (-90.0, true), (80.0, false), (110.0, true)] {
-        let locator = Locator::from(row).offset(Vec2::new(x, 0.0));
+        let locator = Locator::from(row).with_offset(Vec2::new(x, 0.0));
         let point = Vec2::new(100.0 + x, 20.0);
         let want = if reached {
             Ok(Found {
@@ -280,7 +289,7 @@ fn a_scroll_under_a_dialog_is_covered() {
     let scene = |ui: &mut Ui, nested: bool, label: bool, dialog: bool, press: bool| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 Scroll::vertical().id(list).size(100.0).show(ui, |ui| {
@@ -418,13 +427,13 @@ fn an_app_names_its_own_places() {
         Err(LocateError::Ambiguous { matches, .. }) if matches.len() == 2
     ));
     assert_eq!(
-        slot(0).nth(1).find(&app, shown),
+        slot(0).with_nth(1).find(&app, shown),
         Ok(Found::center_of(app[1]))
     );
     assert_eq!(
-        slot(2).nth(1).find(&app, shown),
+        slot(2).with_nth(1).find(&app, shown),
         Err(LocateError::NotFound {
-            locator: "App(Slot(2)).nth(1)".to_owned(),
+            locator: "App(Slot(2)).with_nth(1)".to_owned(),
             nearest: vec!["Slot 0".to_owned(), "Slot 1".to_owned()],
         })
     );
@@ -444,17 +453,19 @@ fn an_app_names_its_own_places() {
     let named = Locator::app(Nowhere);
     assert_eq!(named.find(&app, shown), nowhere("App(Nowhere)"));
     assert_eq!(
-        named.nth(0).find(&app, shown),
-        nowhere("App(Nowhere).nth(0)")
+        named.with_nth(0).find(&app, shown),
+        nowhere("App(Nowhere).with_nth(0)")
     );
 }
 
 /// Each error tells the reader what to change, and quotes the locator as it is built.
 #[test]
 fn locate_errors_read_as_corrections() {
-    let built: Locator = Locator::text("Save").nth(1).offset(Vec2::new(3.0, -4.5));
+    let built: Locator = Locator::text("Save")
+        .with_nth(1)
+        .with_offset(Vec2::new(3.0, -4.5));
     let locator = format!("{built:?}");
-    assert_eq!(locator, r#"Text("Save").nth(1).offset(3, -4.5)"#);
+    assert_eq!(locator, r#"Text("Save").with_nth(1).with_offset(3, -4.5)"#);
     let point: Locator = Locator::point(Vec2::new(1.0, 2.0));
     assert_eq!(format!("{point:?}"), "Point(1, 2)");
     let at = |rect| Found::center_of(rect);

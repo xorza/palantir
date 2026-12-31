@@ -205,8 +205,8 @@ impl<A: 'static> HarnessBuilder<A> {
     /// Opens the window cold, as every other host does, so its first frame runs a record whose
     /// output is discarded ahead of its own, which reads the layout that one left. Warm by default,
     /// as a test counts its records from the first frame.
-    pub const fn cold(mut self) -> Self {
-        self.warm = false;
+    pub const fn cold(mut self, cold: bool) -> Self {
+        self.warm = !cold;
         self
     }
 

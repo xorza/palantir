@@ -121,7 +121,8 @@ impl<'a> TextEdit<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::text_edit`];
-    /// all-or-nothing. To tweak one axis, share a bundle with `..ui.theme().text_edit.clone()`.
+    /// all-or-nothing. To tweak one axis, share a bundle with
+    /// `..ui.theme_part::<WidgetsTheme>().text_edit.clone()`.
     /// Buffer font/leading/color live on the per-state `text` overrides
     /// ([`palantir_core::TextStyleOverrides`]).
     pub fn style(mut self, s: impl Into<Option<&'a TextEditTheme>>) -> Self {
@@ -251,9 +252,9 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Take over the placement of `from` in its parent, not its contents or behavior, for a widget
-    /// handing its slot to its editor mid-gesture. Size, padding and transform stay the editor's; a
-    /// `None` margin keeps its themed default.
+    /// Take over the placement of `from` in its parent and the bounds of its size, not its contents
+    /// or behavior, for a widget handing its slot to its editor mid-gesture. Size, padding and
+    /// transform stay the editor's; a `None` margin keeps its themed default.
     pub(crate) fn adopt_placement(mut self, from: &Widget) -> Self {
         let from = from.authored();
         let field = self
@@ -264,7 +265,11 @@ impl<'a> TextEdit<'a> {
             .visibility(from.visibility())
             .disabled(from.disabled())
             .tab_stop(from.tab_stop())
-            .tab_idx(from.tab_idx());
+            .tab_idx(from.tab_idx())
+            .min_width(from.min_width().unwrap_or(0.0))
+            .min_height(from.min_height().unwrap_or(0.0))
+            .max_width(from.max_width().unwrap_or(f32::INFINITY))
+            .max_height(from.max_height().unwrap_or(f32::INFINITY));
         if let Some(margin) = from.margin() {
             field.margin(margin);
         }
@@ -331,7 +336,7 @@ impl TextEdit<'static> {
                 max_chars: None,
             },
             select_all_on_focus: true,
-            keys: KeyScope::new(KeyFilter::TEXT_FIELD).chords(&EditAction::CHORDS),
+            keys: KeyScope::new(KeyFilter::TEXT_FIELD).with_chords(&EditAction::CHORDS),
             presence: Presence::WhileEditing,
         };
         editor.handle(ui, On::Input(id), edit, FieldEdit::update);
@@ -380,7 +385,7 @@ impl Field<'_> {
         response.focused = state.held;
         let mut filter = KeyFilter::TEXT_FIELD;
         filter.set(KeyFilter::ESCAPE, !self.escape_falls_through);
-        let keys = KeyScope::new(filter).chords(&EditAction::CHORDS);
+        let keys = KeyScope::new(filter).with_chords(&EditAction::CHORDS);
         self.widget.configure().input_scope(keys);
         // `wear` substitutes theme padding/margin where unconfigured.
         let theme = ui.theme_part::<WidgetsTheme>();
@@ -424,10 +429,7 @@ impl Field<'_> {
                 state.abandon();
                 response.focused = false;
             }
-            let sense = self.widget.authored().sense();
-            self.widget
-                .configure()
-                .sense(sense.difference(Sense::SCROLL));
+            self.widget.limit_scroll(Sense::NONE);
             self.widget
                 .record(ui, Some(&look.chrome), Layers::new(), |_| {});
             return response.making();
@@ -507,10 +509,7 @@ impl Field<'_> {
                 .apply_rect(local);
             ui.request_ime_area(FieldEdit::block_id(id), caret);
         }
-        let sense = self.widget.authored().sense();
-        self.widget
-            .configure()
-            .sense(sense.difference(Sense::SCROLL.difference(view.wheel_axes)));
+        self.widget.limit_scroll(view.wheel_axes);
         let text_color = look.text.color;
         PaintInput {
             chrome: look.chrome,

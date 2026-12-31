@@ -17,7 +17,7 @@ use palantir_widgets::{Button, Theme, WidgetsTheme};
 const SURFACE: UVec2 = UVec2::new(200, 100);
 
 fn record(ui: &mut Ui) {
-    Button::new().id_salt("apply").label("Apply").show(ui);
+    Button::new("Apply").id_salt("apply").show(ui);
 }
 
 fn edited(scheme: ColorScheme) -> Theme {
@@ -42,7 +42,7 @@ fn shown_theme(h: &mut Harness) -> ThemeSet {
 fn picks(h: &Harness, scheme: ColorScheme) -> WindowSettings {
     WindowSettings {
         preferences: UiPreferences {
-            scheme: Preference::Fixed(scheme),
+            color_scheme: Preference::Fixed(scheme),
             ..UiPreferences::default()
         },
         ..WindowParts::of(h.ui()).look.held_settings()
@@ -95,7 +95,7 @@ fn the_system_scheme_shows_under_system_only() {
     assert_eq!(h.ui().color_scheme(), Dark);
     assert_eq!(shown.leads, None);
 
-    h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Light))
+    h.edit_settings(|settings| settings.preferences.color_scheme = Preference::Fixed(Light))
         .frame(record);
     assert_eq!(h.ui().color_scheme(), Light);
     assert_eq!(h.ui().system_color_scheme(), Some(Dark));
@@ -109,7 +109,7 @@ fn a_pick_holds_for_the_window_that_says_it() {
     let mut first = Harness::from_resources(shared.clone(), SURFACE);
     let mut second = Harness::from_resources(shared.clone(), SURFACE);
     first
-        .edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Light))
+        .edit_settings(|settings| settings.preferences.color_scheme = Preference::Fixed(Light))
         .frame(record);
     second.frame(record);
     assert_eq!(first.ui().color_scheme(), Light);
@@ -136,7 +136,7 @@ fn the_theme_epoch_moves_only_with_the_shown_theme() {
     );
     assert_eq!(*h.ui().scheme_theme(Light), edited(Light).into());
 
-    h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Dark))
+    h.edit_settings(|settings| settings.preferences.color_scheme = Preference::Fixed(Dark))
         .frame(record);
     assert_eq!(
         WindowParts::of(h.ui()).look.theme.epoch(),
@@ -197,7 +197,7 @@ fn a_changed_theme_shows_in_the_frame_that_says_it() {
 #[test]
 fn the_default_settings_return_to_the_stock_themes() {
     let mut h = Harness::mono(SURFACE);
-    h.edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(Light));
+    h.edit_settings(|settings| settings.preferences.color_scheme = Preference::Fixed(Light));
     h.set_scheme_theme(Light, edited(Light)).unwrap();
     h.frame(record);
     assert_eq!(shown_theme(&mut h), edited(Light).into());

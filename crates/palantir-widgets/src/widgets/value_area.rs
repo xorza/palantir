@@ -12,8 +12,8 @@ use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::texel_grid;
 use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, TexelSurface, Widget};
 use palantir_core::{
-    Configure, Fit, Image, ImagePaint, Layers, Recording, Response, Sense, Shape, Size, SizeSpec,
-    Sizing, Spacing, WidgetId,
+    Configure, Fit, Image, ImagePaint, Layers, Recording, Response, Sense, Shape, Size, Sizing,
+    Spacing, WidgetId,
 };
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
@@ -84,7 +84,7 @@ impl HandleAt {
                 let [above, below] = Sizing::split(at.y);
                 Widget::new()
                     .id(id.with("handle-column"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .record(ui, None, Stack::col(), |ui| {
                         spacer(ui, "handle-above", (Sizing::FILL, above));
                         row(ui, at.x, Sizing::fixed(0.0));
@@ -190,7 +190,7 @@ mod tests {
             })
         };
         frame(&mut h, &mut value, false);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         frame(&mut h, &mut value, false);
         h.key(Key::Home);
         frame(&mut h, &mut value, false).assert_signals(true, true, &format!("{label}: Home"));

@@ -8,7 +8,7 @@ use palantir_core::parts::{BlurPlan, URect};
 use palantir_core::suite_internals::srgb_reference;
 use palantir_core::{
     Anchor, Border, Chrome, Configure, FramePaint, Image, Layer, Material, Paint, Rect, RgbaF32,
-    Shadow, Shape, SizeSpec, Spacing, SrgbaU8,
+    Shadow, Shape, Sizing, Spacing, SrgbaU8,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{EXPIRY_FRAMES, TestGpu, headless_test_gpu};
@@ -31,7 +31,7 @@ const BACKDROP: Rect = Rect::new(16.0, 8.0, 32.0, 32.0);
 fn scene(ui: &mut Ui, sigma: Option<f32>) {
     Canvas::new()
         .id_salt("backdrop-scene")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             let ui = canvas.ui();
             for i in 0..16 {
@@ -183,7 +183,7 @@ fn a_wide_backdrop_shows_its_pixels_through_a_scratch_texture() {
     let stripes = |ui: &mut Ui, sigma: Option<f32>| {
         Canvas::new()
             .id_salt("wide-backdrop-scene")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 for i in 0..180 {
@@ -257,7 +257,7 @@ fn a_luminance_bound_moves_only_what_is_past_it() {
         reference.paint(move |ui: &mut Ui| {
             Canvas::new()
                 .id_salt("backdrop-luminance")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     ui.add_shape(
@@ -312,7 +312,7 @@ fn a_luminance_bound_moves_only_what_is_past_it() {
 fn layered(ui: &mut Ui, under: RgbaF32, backdrop: Rect, sigma: f32, over: RgbaF32) {
     Canvas::new()
         .id_salt("backdrop-layered")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             let ui = canvas.ui();
             ui.add_shape(Shape::rect().at(Rect::new(6.0, 10.0, 14.0, 14.0)), under);
@@ -417,7 +417,7 @@ fn a_backdrop_over_a_backdrop_repaints_as_a_whole_frame() {
         move |ui: &mut Ui| {
             Canvas::new()
                 .id_salt("backdrop-stacked")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     for i in 0..8 {
@@ -480,11 +480,11 @@ fn a_backdrop_growing_back_paints_once_under_overlapping_repaints() {
         move |ui: &mut Ui| {
             Panel::zstack()
                 .id_salt("backdrop-grow")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Canvas::new()
                         .id_salt("backdrop-grow-stripes")
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| scene(canvas.ui(), None));
                     let style = PopupTheme {
                         panel: Chrome::rounded(RgbaF32::new(0.04, 0.04, 0.04, 0.72), 8.0)

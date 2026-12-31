@@ -10,7 +10,7 @@ use crate::gpu::backdrop::tests::{
 use palantir_core::internals::Ui;
 use palantir_core::parts::BlurPlan;
 use palantir_core::{
-    Chrome, ClipMode, Configure, FramePaint, Material, Paint, Rect, RgbaF32, Shape, SizeSpec,
+    Chrome, ClipMode, Configure, FramePaint, Material, Paint, Rect, RgbaF32, Shape, Sizing,
 };
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::parts::BackdropCaptures;
@@ -34,7 +34,7 @@ fn stripes(ui: &mut Ui, width: u32) {
 fn canvas(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Canvas::new()
         .id_salt("backdrop-neighbors")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| body(canvas.ui()));
 }
 
@@ -129,7 +129,7 @@ fn a_backdrop_inside_a_rounded_clip_blurs_inside_it() {
         canvas(ui, |ui| stripes(ui, 64));
         Canvas::new()
             .id_salt("clipped")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((clip.min.x, clip.min.y), |ui| {
                     Panel::zstack()

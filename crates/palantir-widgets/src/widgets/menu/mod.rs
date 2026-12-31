@@ -18,8 +18,7 @@ use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
-    Axis, Chrome, Configure, InnerResponse, Layer, OverlayClose, Recording, Response, Size,
-    UiCommands, WidgetId, Window,
+    Axis, Chrome, Configure, Layer, OverlayClose, Recording, Response, UiCommands, WidgetId, Window,
 };
 
 /// A menu: a popup of [`MenuItem`](crate::MenuItem) rows on [`Layer::Menu`], in the menu
@@ -36,13 +35,13 @@ use palantir_core::{
 /// # use palantir_core::{Configure, Sizing, Ui};
 /// # use palantir_widgets::{Button, Menu, MenuItem, Scroll};
 /// # fn demo<A>(ui: &mut Ui<A>, files: &[String]) {
-/// let trigger = Button::new().label("…").show(ui);
+/// let trigger = Button::new("…").show(ui);
 /// Menu::context(&trigger)
 ///     .max_size((280.0, 400.0))
 ///     .show(ui, |ui| {
 ///         MenuItem::new("New file").show(ui);
 ///         Scroll::vertical()
-///             .size((Sizing::FILL, Sizing::HUG))
+///             .width(Sizing::FILL)
 ///             .show(ui, |ui| {
 ///                 for file in files {
 ///                     MenuItem::new(file).id_salt(file).show(ui);
@@ -105,7 +104,7 @@ impl<'a> Menu<'a> {
 
     /// A context menu on the trigger whose response is `trigger`, which a right-click of it opens at
     /// the pointer.
-    pub fn context<E>(trigger: &Response<E>) -> Self {
+    pub fn context<E, R>(trigger: &Response<E, R>) -> Self {
         let source = TriggerSource::Response(Trigger::of(trigger));
         Self::on_trigger(trigger.id, source, Some(OpensOn::SecondaryClick))
     }
@@ -113,7 +112,7 @@ impl<'a> Menu<'a> {
     /// A menu dropped below the trigger whose response is `trigger`: a click opens it and a
     /// second closes it. It hangs from the trigger's rect each frame and flips above when it does
     /// not fit below.
-    pub fn below<E>(trigger: &Response<E>) -> Self {
+    pub fn below<E, R>(trigger: &Response<E, R>) -> Self {
         let source = TriggerSource::Response(Trigger::of(trigger));
         Self::on_trigger(trigger.id, source, Some(OpensOn::Click))
     }
@@ -128,8 +127,8 @@ impl<'a> Menu<'a> {
         }
     }
 
-    /// Record the menu while it is open; `None` while it is closed, as the body did not run. A menu
-    /// opened while focus shows the ring (from the keyboard) takes focus on its
+    /// Record the menu while it is open: `inner` is what the body returned, `None` while the menu is
+    /// closed. A menu opened while focus shows the ring (from the keyboard) takes focus on its
     /// [landing](Self::landing) row, as WAI-ARIA's menu button does. Opened by the pointer, it
     /// leaves focus where it was, and the first Up or Down enters it. Focus returns on close.
     ///
@@ -141,7 +140,7 @@ impl<'a> Menu<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Response<OverlayClose, Option<R>> {
         self.show_as(ui, TriggerOwner::Menu, body)
     }
 
@@ -149,34 +148,47 @@ impl<'a> Menu<'a> {
     /// reached through that widget's own `open`, `close` and `is_open` alone.
     #[track_caller]
     pub(crate) fn show_as<U: Recording, R>(
-        self,
+        mut self,
         ui: &mut U,
         owner: TriggerOwner,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Response<OverlayClose, Option<R>> {
+        let closed = self.closed(ui.recorder());
         // An app records one by id for each of many items, so a closed one costs one lookup.
         if let TriggerSource::Id(id) = self.trigger
             && !owner.is_open(ui.recorder(), id)
         {
-            return None;
+            return closed;
         }
         let trigger = self.trigger.read(ui.recorder());
         let opens = self.opens;
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
-        trigger.show(ui, owner, opens, || self.dressed(&theme), body)
+        let body = |ui: &mut U| Some(body(ui));
+        trigger
+            .show(ui, owner, opens, || self.dressed(&theme), body)
+            .unwrap_or(closed)
     }
 
     /// Record the menu open below its trigger, for a widget that keeps the open state elsewhere, as a
-    /// menu bar does; `None` while the trigger has no rect.
+    /// menu bar does; closed while the trigger has no rect.
     #[track_caller]
     pub(crate) fn show_open<U: Recording, R>(
-        self,
+        mut self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Response<OverlayClose, Option<R>> {
+        let closed = self.closed(ui.recorder());
         let trigger = self.trigger.read(ui.recorder());
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
-        trigger.show_open(ui, Opening::Below, || self.dressed(&theme), body)
+        let body = |ui: &mut U| Some(body(ui));
+        trigger
+            .show_open(ui, Opening::Below, || self.dressed(&theme), body)
+            .unwrap_or(closed)
+    }
+
+    /// What a closed menu answers.
+    fn closed<R>(&mut self, ui: &mut Recorder) -> Response<OverlayClose, Option<R>> {
+        self.popup.configure().idle(ui).making().with_inner(None)
     }
 
     /// Open the menu of the trigger `trigger` below it, as a click does.
@@ -258,7 +270,7 @@ impl<'a> Menu<'a> {
             })
             .gap(menu.gap)
             .default_padding(menu.padding)
-            .default_min_size(Size::new(menu.min_width, 0.0))
+            .default_min_width(menu.min_width)
             .arrow_focus(Axis::Y)
     }
 }

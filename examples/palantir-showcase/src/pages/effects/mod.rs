@@ -5,7 +5,7 @@ use std::time::Duration;
 use palantir::{
     Align, Assets, BackdropEffect, BackdropReach, Block, Button, ButtonTheme, Chrome, Configure,
     EffectName, EffectPaint, EffectParams, EffectSource, FontWeight, PaintAnimation, Panel,
-    PressEffect, PressParams, ReducedEffect, RgbaF32, Shape, SizeSpec, Sizing, Text, WidgetsTheme,
+    PressEffect, PressParams, ReducedEffect, RgbaF32, Shape, Sizing, Text, WidgetsTheme,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -164,9 +164,8 @@ fn sky(ui: &mut Ui) {
         high: RgbaF32::hex(0x37b59a),
     };
     let clock = PaintAnimation::clock().with_period(Duration::from_secs(AURORA_LOOP_S));
-    if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(AURORA, colors)) {
-        shape.animate(clock);
-    }
+    ui.add_shape(Shape::rect(), EffectPaint::new(AURORA, colors))
+        .animate(clock);
 }
 
 fn halo(ui: &mut Ui, state: &State) {
@@ -185,9 +184,8 @@ fn halo(ui: &mut Ui, state: &State) {
         .align(Align::CENTER)
         .show(ui, |ui| {
             let card = Shape::rect().corners(18.0);
-            if let Some(shape) = ui.add_shape(card, EffectPaint::new(RING, ring).outside(reach)) {
-                shape.animate(clock);
-            }
+            ui.add_shape(card, EffectPaint::new(RING, ring).outside(reach))
+                .animate(clock);
             ui.add_shape(card, RgbaF32::hex(0x26333a));
         });
 }
@@ -201,11 +199,11 @@ fn picture(ui: &mut Ui, state: &State) {
         pad1: 0.0,
     };
     let clock = PaintAnimation::clock().with_period(Duration::from_secs(WATER_LOOP_S));
-    Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
+    Panel::hstack().size(Sizing::FILL).show(ui, |ui| {
         for (stripe, color) in DEMO_COLORS.into_iter().enumerate() {
             Block::new()
                 .id_salt(stripe)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .chrome(Chrome::new(color))
                 .show(ui);
         }
@@ -216,14 +214,10 @@ fn picture(ui: &mut Ui, state: &State) {
         .color(INK_ON_COLOR)
         .align(Align::CENTER)
         .show(ui);
-    Panel::zstack()
-        .id_salt("water")
-        .size(SizeSpec::FILL)
-        .show(ui, |ui| {
-            if let Some(shape) = ui.add_shape(Shape::rect(), EffectPaint::new(WATER, water)) {
-                shape.animate(clock);
-            }
-        });
+    Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
+        ui.add_shape(Shape::rect(), EffectPaint::new(WATER, water))
+            .animate(clock);
+    });
 }
 
 fn presses(ui: &mut Ui) {
@@ -231,12 +225,8 @@ fn presses(ui: &mut Ui) {
     let sparkle = pressed_by(ui, EffectName::SPARKLE, 450);
     row(ui, |ui| {
         let size = (Sizing::fixed(180.0), Sizing::fixed(52.0));
-        Button::new().label("Flat").style(&flat).size(size).show(ui);
-        Button::new()
-            .label("Sparkling")
-            .style(&sparkle)
-            .size(size)
-            .show(ui);
+        Button::new("Flat").style(&flat).size(size).show(ui);
+        Button::new("Sparkling").style(&sparkle).size(size).show(ui);
     });
 }
 

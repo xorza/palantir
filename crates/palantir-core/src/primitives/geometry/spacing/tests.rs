@@ -19,9 +19,17 @@ fn an_edge_past_f16_is_refused_where_it_is_built() {
                 Spacing::new(left, top, right, bottom)
             });
         }
-        panic_probe::assert_panics_with(Spacing::LANES.rule, || Spacing::all(bad));
-        panic_probe::assert_panics_with(Spacing::LANES.rule, || Spacing::xy(1.0, bad));
-        panic_probe::assert_panics_with(Spacing::LANES.rule, || Spacing::new(1.0, 2.0, 3.0, bad));
+        let builds: [fn(f32) -> Spacing; 6] = [
+            Spacing::all,
+            |edge| Spacing::xy(1.0, edge),
+            |edge| Spacing::ZERO.with_left(edge),
+            |edge| Spacing::ZERO.with_top(edge),
+            |edge| Spacing::ZERO.with_right(edge),
+            |edge| Spacing::ZERO.with_bottom(edge),
+        ];
+        for build in builds {
+            panic_probe::assert_panics_with(Spacing::LANES.rule, || build(bad));
+        }
     }
     assert_eq!(
         Spacing::new(65519.0, -65519.0, 0.0, 1.0).to_array(),
@@ -81,6 +89,15 @@ fn to_array_reads_the_edges_in_new_order() {
         [1.0, 2.0, 3.0, 4.0]
     );
     assert_eq!(original.sums(), Size::new(4.0, 6.0));
+    let [left, top, right, bottom] = original.to_array();
+    for (set, want) in [
+        (original.with_left(9.0), [9.0, top, right, bottom]),
+        (original.with_top(9.0), [left, 9.0, right, bottom]),
+        (original.with_right(9.0), [left, top, 9.0, bottom]),
+        (original.with_bottom(9.0), [left, top, right, 9.0]),
+    ] {
+        assert_eq!(set.to_array(), want);
+    }
 }
 
 #[test]

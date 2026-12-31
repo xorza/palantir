@@ -9,7 +9,7 @@ use crate::widgets::popup::tests::support::SURFACE;
 use crate::widgets::scroll::Scroll;
 use palantir_core::internals::Ui;
 use palantir_core::parts::FrameProcessing;
-use palantir_core::{Anchor, Chrome, Configure, Layer, Rect, Size, SizeSpec, Sizing, WidgetId};
+use palantir_core::{Anchor, Chrome, Configure, Layer, Rect, Size, Sizing, WidgetId};
 use palantir_host::Harness;
 
 /// Lower than [`SURFACE`], so a popup runs out of room below its anchor.
@@ -42,7 +42,7 @@ fn popup_body_sizing_matches_sizing_mode() {
         h.frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Popup::new()
                         .anchor(Anchor::at_point(anchor))
@@ -83,14 +83,14 @@ fn popup_near_bottom_flips_upward_and_stays() {
     let scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Popup::new()
                     .anchor(Anchor::at_point(anchor))
                     .id(WidgetId::from_hash("flip-popup"))
                     .padding(0.0)
                     .chrome(Chrome::NONE)
-                    .size(SizeSpec::HUG)
+                    .size(Sizing::HUG)
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("flip-content"))
@@ -119,18 +119,18 @@ fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
     h.frame(|ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Popup::new()
                     .anchor(Anchor::at_point(anchor))
                     .id(WidgetId::from_hash("tall-popup"))
                     .padding(0.0)
                     .chrome(Chrome::NONE)
-                    .size(SizeSpec::FILL_H)
+                    .height(Sizing::FILL)
                     .show(ui, |ui| {
                         Scroll::vertical()
                             .id(WidgetId::from_hash("tall-scroll"))
-                            .size((Sizing::HUG, Sizing::fill(1.0)))
+                            .height(Sizing::fill(1.0))
                             .show(ui, |ui| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash("tall-content"))
@@ -154,19 +154,19 @@ fn popup_with_scroll_settles_in_one_frame() {
     let scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Popup::new()
                     .anchor(Anchor::at_point(anchor))
                     .id(WidgetId::from_hash("scroll-popup"))
                     .padding(0.0)
                     .chrome(Chrome::NONE)
-                    .size(SizeSpec::HUG)
-                    .max_size((f32::INFINITY, 100.0))
+                    .size(Sizing::HUG)
+                    .max_height(100.0)
                     .show(ui, |ui| {
                         Scroll::vertical()
                             .id(WidgetId::from_hash("popup-scroll"))
-                            .size((Sizing::HUG, Sizing::fill(1.0)))
+                            .height(Sizing::fill(1.0))
                             .show(ui, |ui| {
                                 Panel::vstack()
                                     .id(WidgetId::from_hash("scroll-content"))
@@ -363,7 +363,7 @@ fn a_point_popup_that_opened_upward_keeps_its_height_limit() {
                 .show(ui, |ui| {
                     Scroll::vertical()
                         .id(WidgetId::from_hash("rows"))
-                        .size(SizeSpec::HUG)
+                        .size(Sizing::HUG)
                         .show(ui, |ui| {
                             Panel::vstack()
                                 .id(WidgetId::from_hash("content"))

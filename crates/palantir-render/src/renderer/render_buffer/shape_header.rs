@@ -157,7 +157,7 @@ mod tests {
         for (size, radii, want) in [
             (Size::new(56.0, 20.0), Corners::ZERO, 10.0),
             (Size::new(56.0, 20.0), Corners::all(10.0), 10.0),
-            (Size::new(40.0, 20.0), Corners::top(20.0), 10.0),
+            (Size::new(40.0, 20.0), Corners::ZERO.with_top(20.0), 10.0),
             (
                 Size::new(56.0, 56.0),
                 Corners::new(56.0, 0.0, 0.0, 0.0),

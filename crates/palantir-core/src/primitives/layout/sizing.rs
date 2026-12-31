@@ -152,7 +152,7 @@ impl fmt::Debug for Sizing {
 /// A `Sizing` for each axis.
 ///
 /// `Configure::size` takes `impl Into<SizeSpec>`: `.size(100.0)`, `.size(Sizing::FILL)`,
-/// `.size((Sizing::FILL, 40.0))`, and the named specs, as `.size(SizeSpec::FILL_W)`.
+/// `.size((Sizing::FILL, 40.0))`. One axis alone is `.width(Sizing::FILL)`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NoUninit)]
 pub struct SizeSpec {
@@ -161,18 +161,6 @@ pub struct SizeSpec {
 }
 
 impl SizeSpec {
-    /// Fill both axes.
-    pub const FILL: Self = Self::new(Sizing::FILL, Sizing::FILL);
-
-    /// Hug both axes, the default.
-    pub const HUG: Self = Self::new(Sizing::HUG, Sizing::HUG);
-
-    /// Fill the width and hug the height, as a row in a column does.
-    pub const FILL_W: Self = Self::new(Sizing::FILL, Sizing::HUG);
-
-    /// Hug the width and fill the height, as a column in a row does.
-    pub const FILL_H: Self = Self::new(Sizing::HUG, Sizing::FILL);
-
     /// A sizing for each axis.
     #[inline]
     pub const fn new(w: Sizing, h: Sizing) -> Self {
@@ -244,7 +232,7 @@ impl From<Size> for SizeSpec {
 mod tests {
     use crate::internals::panic_probe;
     use crate::primitives::geometry::size::Size;
-    use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+    use crate::primitives::layout::sizing::Sizing;
     use crate::primitives::math::domain;
     use crate::widget_core::configure::{Configure, ConfigureDefaults};
     use crate::widget_core::widget::Widget;
@@ -354,10 +342,13 @@ mod tests {
         fn sized() -> Widget {
             Widget::new().size(1.0)
         }
-        let cases: [Case; 5] = [
+        let cases: [Case; 8] = [
             (line!(), || drop(Widget::new().size(-1.0))),
             (line!(), || drop(Widget::new().size((1.0, f32::NAN)))),
             (line!(), || drop(Widget::new().size(Size::new(-1.0, 1.0)))),
+            (line!(), || drop(Widget::new().width(-1.0))),
+            (line!(), || drop(Widget::new().min_size((1.0, -1.0)))),
+            (line!(), || drop(Widget::new().default_min_width(-1.0))),
             (line!(), || drop(Widget::new().default_size(-1.0))),
             (line!(), || drop(sized().default_size(-1.0))),
         ];
@@ -365,21 +356,5 @@ mod tests {
             let site = panic_probe::panic_site(domain::LENGTH_RULE, record);
             assert_eq!(site, format!("{}:{line}", file!()), "case {n}");
         }
-    }
-
-    #[test]
-    fn the_named_specs_are_their_tuples() {
-        assert_eq!(
-            SizeSpec::FILL_W,
-            SizeSpec::from((Sizing::FILL, Sizing::HUG))
-        );
-        assert_eq!(
-            (SizeSpec::FILL_W.w(), SizeSpec::FILL_W.h()),
-            (Sizing::FILL, Sizing::HUG)
-        );
-        assert_eq!(
-            SizeSpec::from(Sizing::FILL),
-            SizeSpec::new(Sizing::FILL, Sizing::FILL)
-        );
     }
 }

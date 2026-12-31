@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(shown.floor, Size::new(30.0, 0.0));
         assert_eq!(shown.stable_from, Size::new(80.0, 0.0));
 
-        let hugging = viewport::shown(pans.fit_content(SizeSpec::HUG), inside);
+        let hugging = viewport::shown(pans.fit_content(SizeSpec::default()), inside);
         assert_eq!(hugging.size, Size::new(80.0, 300.0));
         assert_eq!(hugging.floor, Size::new(30.0, 0.0));
     }

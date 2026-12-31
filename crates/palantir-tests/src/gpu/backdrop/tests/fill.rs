@@ -8,7 +8,7 @@ use crate::gpu::backdrop::tests::{
 use palantir_core::internals::Ui;
 use palantir_core::{
     Border, Configure, Gradient, Material, Paint, PaintedBy, Rect, RectShape, RgbaF32, Shape,
-    SizeSpec,
+    Sizing,
 };
 use palantir_render::internals::{EffectRead, PaintCall, headless_test_gpu};
 use palantir_widgets::Canvas;
@@ -22,7 +22,7 @@ where
     move |ui: &mut Ui| {
         Canvas::new()
             .id_salt("backdrop-fill")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.ui().add_shape(Shape::rect().at(BOX), paint.clone());
             });

@@ -4,8 +4,8 @@ use std::array;
 
 use palantir::glam::Vec2;
 use palantir::{
-    Button, Configure, Panel, Rect, RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, Slider,
-    SliderColors, SliderTheme, Stroke, Text, VAlign, WidgetId, fmt,
+    Button, Configure, Panel, Rect, RgbaF32, Shape, Size, Sizing, Slider, SliderColors,
+    SliderTheme, Stroke, Text, VAlign, WidgetId, fmt,
 };
 
 use crate::app::{Action, Ui};
@@ -14,6 +14,9 @@ use crate::look::{self, DIM, GOLD, INK};
 use crate::night::{self, Clock, HOURS, Night, NightAction};
 use crate::settings::Settings;
 
+pub(crate) const PLAY_ID: WidgetId = WidgetId::named("first_light::timeline::play");
+pub(crate) const SEEK_ID: WidgetId = WidgetId::named("first_light::timeline::seek");
+
 /// What the strip shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Strip {
@@ -21,14 +24,6 @@ pub(crate) enum Strip {
     Tall,
     /// The frames alone, for a view that needs the room.
     Low,
-}
-
-pub(crate) fn play_id() -> WidgetId {
-    WidgetId::from_hash("first_light::timeline::play")
-}
-
-pub(crate) fn seek_id() -> WidgetId {
-    WidgetId::from_hash("first_light::timeline::seek")
 }
 
 pub(crate) fn show(ui: &mut Ui, night: &Night, settings: &Settings, strip: Strip) {
@@ -45,21 +40,21 @@ pub(crate) fn show(ui: &mut Ui, night: &Night, settings: &Settings, strip: Strip
         (Sizing::FILL, Sizing::fixed(height)),
         |ui| {
             Panel::hstack()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .gap(18.0)
                 .child_align(VAlign::Center)
                 .show(ui, |ui| {
                     play(ui, night.is_playing());
                     hour(ui, night.at(), settings);
-                    Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
+                    Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
                         let id = WidgetId::from_hash("first_light::timeline::chart");
-                        chart::show(ui, id, Sense::NONE, |ui, size| {
+                        chart::show(ui, id, |ui, size| {
                             the_night(ui, size, night.at(), settings, strip);
                         });
                         Slider::new(night.at(), 0.0..=f64::from(HOURS))
-                            .id(seek_id())
+                            .id(SEEK_ID)
                             .style(&UNSEEN)
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .show(ui)
                             .on_change(ui, |at| Action::Night(NightAction::Seek(at)));
                     });
@@ -83,40 +78,33 @@ const UNSEEN: SliderTheme = SliderTheme {
 };
 
 fn play(ui: &mut Ui, is_playing: bool) {
-    Panel::zstack().id_salt("play").size(48.0).show(ui, |ui| {
-        Button::new()
-            .id(play_id())
-            .size(SizeSpec::FILL)
-            .show(ui)
-            .on_click(ui, |_| Action::Night(NightAction::Toggle));
-        let id = WidgetId::from_hash("first_light::timeline::sign");
-        chart::show(ui, id, Sense::NONE, |ui, _| {
+    Button::unlabeled()
+        .id(PLAY_ID)
+        .size(48.0)
+        .show_with(ui, |ui, text| {
             if is_playing {
                 for x in [17.0, 26.0] {
                     let bar = Rect::new(x, 16.0, 5.0, 16.0);
-                    ui.add_shape(Shape::rect().at(bar).corners(1.5), INK);
+                    ui.add_shape(Shape::rect().at(bar).corners(1.5), text.color);
                 }
             } else {
                 let [top, foot, tip] = [(19.0, 15.0), (19.0, 33.0), (34.0, 24.0)].map(Vec2::from);
-                ui.add_shape(Shape::triangle(top, foot, tip), INK);
+                ui.add_shape(Shape::triangle(top, foot, tip), text.color);
             }
-        });
-    });
+        })
+        .on_click(ui, |_| Action::Night(NightAction::Toggle));
 }
 
 fn hour(ui: &mut Ui, at: f32, settings: &Settings) {
-    Panel::vstack()
-        .id_salt("hour")
-        .size((86.0, Sizing::HUG))
-        .show(ui, |ui| {
-            let Clock { hour, minute } = Clock::at(at);
-            let hour = fmt!(ui, "{hour:02}:{minute:02}");
-            Text::new(hour).style(&look::LARGE).show(ui);
-            // Adding zero drops the sign of a height that rounds to none.
-            let up = night::altitude_deg(settings.latitude_deg, at).round() + 0.0;
-            let up = fmt!(ui, "{up:.0}° up");
-            Text::new(up).style(&look::SMALL).show(ui);
-        });
+    Panel::vstack().width(86.0).show(ui, |ui| {
+        let Clock { hour, minute } = Clock::at(at);
+        let hour = fmt!(ui, "{hour:02}:{minute:02}");
+        Text::new(hour).style(&look::LARGE).show(ui);
+        // Adding zero drops the sign of a height that rounds to none.
+        let up = night::altitude_deg(settings.latitude_deg, at).round() + 0.0;
+        let up = fmt!(ui, "{up:.0}° up");
+        Text::new(up).style(&look::SMALL).show(ui);
+    });
 }
 
 /// The points of the target's path, one each 5 minutes.
@@ -178,7 +166,7 @@ mod tests {
     use palantir::{AgentWindow, Harness, Key, PointerButton};
 
     use crate::app::{FirstLight, View};
-    use crate::timeline::{play_id, seek_id};
+    use crate::timeline::{PLAY_ID, SEEK_ID};
 
     /// A press on the strip goes to its hour and stops the night: a quarter along it is 2 h, and a drag
     /// from there to the middle 4 h. An arrow key then goes a hundredth of the night on.
@@ -191,10 +179,10 @@ mod tests {
         for view in View::ALL {
             let mut app = FirstLight::open(view, h.assets());
             h.session(&mut app).settle().unwrap();
-            h.click(play_id());
+            h.click(PLAY_ID);
             h.frame_app(&mut app);
             assert!(app.night().is_playing(), "{view:?}");
-            let strip = h.layout_rect(seek_id()).unwrap();
+            let strip = h.layout_rect(SEEK_ID).unwrap();
             let along =
                 |share: f32| Vec2::new(strip.min.x + share * strip.size.w, strip.center().y);
             let stands_at = |app: &FirstLight, hour: f32| {

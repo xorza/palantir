@@ -62,7 +62,7 @@ fn a_scroll_gives_way_to_its_rigid_sibling() {
             bounded(rec, |rec| {
                 rec.node(
                     "middle",
-                    Widget::new().size((Sizing::HUG, middle)),
+                    Widget::new().height(middle),
                     Stack::col(),
                     |rec| {
                         header(rec, "header");
@@ -169,7 +169,7 @@ fn an_hstack_shares_its_width_before_its_children_measure() {
     let pair = |wrap: TextWrap, chars: [usize; 2]| {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let row = Widget::new().size((300.0, Sizing::HUG));
+            let row = Widget::new().width(300.0);
             rec.node("row", row, Stack::row(), |rec| {
                 line(rec, "first", wrap, chars[0]);
                 line(rec, "second", wrap, chars[1]);
@@ -236,7 +236,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
 fn arrange_does_not_take_a_width_back() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let col = Widget::new().size((200.0, Sizing::HUG));
+        let col = Widget::new().width(200.0);
         rec.node("column", col, Stack::col(), |rec| {
             rec.node(
                 "grid",
@@ -265,7 +265,7 @@ fn a_row_its_children_fill_exactly_holds_at_its_offer() {
     assert!(children + gap > row_w, "premise: the sum passes the row");
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        let row = Widget::new().size((row_w, Sizing::HUG));
+        let row = Widget::new().width(row_w);
         rec.node("row", row, Stack::row().gap(gap), |rec| {
             rec.leaf("a", Widget::new().size((1000.0, 10.0)));
             rec.leaf("b", Widget::new().size((children - 1000.0, 10.0)));
@@ -282,13 +282,13 @@ fn the_floors_of_fill_children_round_as_their_sizes_do() {
     for axis in [Axis::X, Axis::Y] {
         let mut rig = LayoutRig::new();
         rig.run(axis.compose_size(200.0, 50.0), |rec| {
-            let stack = Widget::new().size(SizeSpec::FILL);
+            let stack = Widget::new().size(Sizing::FILL);
             rec.node("stack", stack, Stack::along(axis), |rec| {
                 let rigid = axis.compose_size(10.2, 10.0);
                 rec.leaf("rigid", Widget::new().size(rigid));
                 for (id, least) in [("a", 10.0), ("b", 47.6)] {
                     let least = axis.compose_size(least, 0.0);
-                    let fill = Widget::new().size(SizeSpec::FILL);
+                    let fill = Widget::new().size(Sizing::FILL);
                     rec.leaf(id, fill.min_size((least.w, least.h)));
                 }
             });
@@ -320,7 +320,7 @@ fn a_child_pulled_out_past_its_size_gives_its_row_room() {
     rig.run(Size::new(100.0, 50.0), |rec| {
         rec.node("row", Widget::new(), Stack::row(), |rec| {
             let wide = Widget::new().size((Sizing::FILL, 16.0));
-            rec.leaf("wide", wide.min_size((120.0, 0.0)));
+            rec.leaf("wide", wide.min_width(120.0));
             let text = Widget::new().margin((-18.0, 0.0, 0.0, 0.0));
             rec.text_leaf("text", text, TextRun::new("aaaa", 16.0, TextWrap::Ellipsis));
         });
@@ -366,7 +366,7 @@ fn a_child_pulled_out_past_the_content_leaves_a_row_its_padding() {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(surface, 50.0), |rec| {
                 rec.node("row", Widget::new().padding(5.0), Stack::row(), |rec| {
-                    let out = Widget::new().size((sizing, Sizing::HUG));
+                    let out = Widget::new().width(sizing);
                     rec.leaf("out", out.margin((-30.0, 0.0, 0.0, 0.0)));
                     rec.leaf("box", Widget::new().size((wide, 16.0)));
                 });
@@ -391,9 +391,9 @@ fn a_pulled_out_fill_child_gives_its_room_once() {
             rec.node("row", Widget::new(), Stack::row(), |rec| {
                 rec.leaf("box", Widget::new().size((40.0, 16.0)));
                 let out = Widget::new().size((Sizing::FILL, 16.0));
-                let out = out.min_size((10.0, 0.0)).max_size((10.0, 16.0));
+                let out = out.min_width(10.0).max_size((10.0, 16.0));
                 rec.leaf("out", out.margin((-20.0, 0.0, 0.0, 0.0)));
-                let fill = Widget::new().size((Sizing::FILL, Sizing::HUG));
+                let fill = Widget::new().width(Sizing::FILL);
                 rec.text_leaf(
                     "text",
                     fill,

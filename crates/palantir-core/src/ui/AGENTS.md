@@ -86,9 +86,11 @@ cascade.
   ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)). A call out of
   phase does not compile, so none panics.
 - **What a host, a test or an agent reads between two records is a `ShownFrame`**: the window, the
-  widgets it holds (`inspect`) and how one stands (`response_for`). Refused: these on `Window`, with
-  which `update` reads a level the edge has left; on the recorder, whose record has cleared the
-  widgets `inspect` reads.
+  widgets it holds (`inspect`) and how one stands (`response_for`). Refused: `inspect` on the
+  recorder, whose record has cleared the widgets it reads.
+- **`Window::response_for` serves a widget's handler**, which gets a `Window` alone and has to know
+  how its widget stands. An `update` reads the action instead, as the level a `Response` shows is one
+  the edge has left by then.
 - **The compiler checks the action's type: `Ui<A>`**, as iced's `Element<'a, Message>`. An app names
   it once, in an alias. Refused: a check as the row is made, which finds the mistake only when the
   widget first shows; Makepad's actions are a `Box<dyn ActionTrait>` its reader casts
@@ -111,8 +113,13 @@ cascade.
 - **A read inside a write takes a line of its own**: `let now = ui.now(); ui.request(now)`, as a
   borrow through `DerefMut` is not two-phase. `fmt!` binds its arguments first, so it is exempt.
   Refused: each method again on `Ui`, forwarding.
-- **One response, `Response<E>`**, whose event type says which rows it has: `on_change` on a button
-  does not compile. A level such as whether a label is being edited is a read by id, as
+- **One response, `Response<E, R>`**, whose event type says which rows it has: `on_change` on a button
+  does not compile. What the widget's body returned is its `inner`, and each row keeps it, so a
+  container takes rows as a button does; a body that may not run gives an `Option`, and a closed
+  menu's response is idle. Refused: egui's
+  [`InnerResponse`](https://docs.rs/egui/latest/egui/struct.InnerResponse.html) around the two,
+  which puts a `.response` ahead of every row of a container; an `Option` around the response of what
+  is closed, whose rows then need a branch. A level such as whether a label is being edited is a read by id, as
   `Menu::is_open` and `Scroll::offset` are. Refused: a struct for each widget, each with its own
   fields for the same edges.
 - **An event over a value says so by a trait**, `ValueEvent`, and one whose edit can end with
@@ -141,6 +148,18 @@ cascade.
 - **The closure hangs on the response, not on the builder.** The response has the id, so every
   widget takes one, a custom one too. Refused: a setter on each builder, a type parameter or a box
   on each widget.
+- **A row has its widget sense what it waits for**, and so do a tooltip and a menu's trigger, as
+  Flutter's [`GestureDetector`](https://api.flutter.dev/flutter/widgets/GestureDetector-class.html)
+  "attempts to recognize gestures that correspond to its non-null callbacks". The asks join the nodes
+  once the record is done, so a row counts from ahead of its widget too. `sense` stays for a widget
+  that keeps the pointer from what lies beneath, reads its input by a handler or its hover off the
+  response, and for the part of the wheel an `on_scroll` takes. A
+  viewport's row adds no wheel to what the viewport takes, else the row would keep it from the
+  scroll around. Refused: a sense stated beside each
+  row, without which the row is silent; a panic where the two disagree, by which each condition on a
+  sense needs its twin on the row. Cost: a lookup a pointer row in each record, and `Sense::NONE`
+  turns no row off. A row on the focus does not make its widget focusable: that puts a stop in the
+  Tab order, which its author decides.
 - **A closure, not a value.** It runs only when hit, so an action may own a `String` and a frame
   builds none. iced has both, `on_press` and `on_press_with`, the second for a message slow to make
   ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). It is

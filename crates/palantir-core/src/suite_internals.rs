@@ -6,7 +6,7 @@ pub use crate::clipboard::suite_internals::{Scripted, ScriptedState};
 pub use crate::gpu_paint::suite_internals::NoopPaint;
 pub use crate::icons::suite_internals::{ONE_COLOR, TWO_COLORS};
 pub use crate::input::listens::suite_internals::NoOne;
-pub use crate::input::suite_internals::{Heard, listen};
+pub use crate::input::suite_internals::{Heard, listen, listen_drags};
 pub use crate::internals::by_measure::ByMeasure;
 pub use crate::internals::layout_rig::{LayoutRig, NodeRecorder, TextRun};
 pub use crate::internals::log_capture::captured;

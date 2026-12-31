@@ -5,8 +5,8 @@ use std::vec;
 
 use palantir::{
     App, Assets, Block, Chrome, ColorScheme, Commands, Configure, Fit, Frame, Gradient,
-    ImageHandle, ImagePaint, Justify, Material, Paint, Panel, Preference, Shape, Shortcut,
-    SizeSpec, UserScale, Window, WindowSettings, WindowToken,
+    ImageHandle, ImagePaint, Justify, Material, Paint, Panel, Preference, Shape, Shortcut, Sizing,
+    UserScale, Window, WindowSettings, WindowToken,
 };
 
 use crate::bar;
@@ -83,7 +83,7 @@ pub struct FirstLight {
 impl FirstLight {
     pub fn open(view: View, mut assets: Assets) -> Self {
         let mut window = WindowSettings::default();
-        window.preferences.scheme = Preference::Fixed(ColorScheme::Dark);
+        window.preferences.color_scheme = Preference::Fixed(ColorScheme::Dark);
         *window.theme_mut(ColorScheme::Dark) = assets
             .load_theme(look::theme())
             .expect("a theme built from parts names no press effect");
@@ -178,7 +178,7 @@ impl FirstLight {
         }
         let shade = [0.6, 0.0, 0.0, 0.4].map(|strength| NIGHT.with_alpha(strength));
         Block::new()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::new(Gradient::vertical(shade)))
             .show(ui);
         if is_develop {
@@ -202,17 +202,16 @@ impl FirstLight {
         ui.on_shortcut(Shortcut::ctrl('Q'), |_| Action::Close);
         ui.on_close_request(|()| Action::Close);
         settings::scale_keys(ui);
-        Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
+        Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
             self.backdrop(ui);
             Panel::vstack()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .padding(20.0)
                 .gap(16.0)
                 .show(ui, |ui| {
                     bar::show(ui, self.view, self.sheet.is_some());
                     Panel::zstack()
-                        .id_salt("body")
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |ui| self.body(ui));
                     let strip = if self.view == View::Tonight || self.sheet.is_some() {
                         Strip::Tall
@@ -232,7 +231,7 @@ impl FirstLight {
         let at = self.night.at();
         Panel::hstack()
             .id_salt(self.view)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .justify(Justify::End)
             .show(ui, |ui| {
                 if self.view == View::Tonight {
@@ -246,8 +245,7 @@ impl FirstLight {
             });
         if let Some(sheet) = self.sheet {
             Panel::hstack()
-                .id_salt("sheet")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .justify(Justify::End)
                 .show(ui, |ui| {
                     settings::show(ui, &self.settings, self.largest, sheet);
@@ -349,7 +347,7 @@ mod tests {
     use crate::app::{Action, FirstLight, View, WINDOW};
     use crate::look::NIGHT;
     use crate::night::NightAction;
-    use crate::timeline::{self, seek_id};
+    use crate::timeline::{self, SEEK_ID};
 
     fn opened(view: View) -> (Harness<Action>, FirstLight) {
         let mut h = Harness::builder(UVec2::new(1280, 800))
@@ -384,7 +382,7 @@ mod tests {
         for view in View::ALL {
             let (mut h, mut app) = opened(view);
             assert!(!h.frame_app(&mut app).repaint_requested, "{view:?}");
-            h.click(timeline::play_id());
+            h.click(timeline::PLAY_ID);
             h.frame_app(&mut app);
             h.frame_app(&mut app);
             let before = app.night.at();
@@ -392,7 +390,7 @@ mod tests {
             assert!(h.frame_app(&mut app).repaint_requested, "{view:?}");
             // Half an hour of the night a second.
             assert!((app.night.at() - before - 1.0).abs() < 0.02, "{view:?}");
-            h.click(timeline::play_id());
+            h.click(timeline::PLAY_ID);
             app.rest(&mut h);
             assert!(!h.frame_app(&mut app).repaint_requested, "{view:?}");
         }
@@ -446,7 +444,7 @@ mod tests {
             let mut corner = |hour| {
                 app.night.update(NightAction::Seek(hour), Duration::ZERO);
                 app.rest(&mut h);
-                let shot = h.session(&mut app).shot(None).unwrap();
+                let shot = h.session(&mut app).screenshot(None).unwrap();
                 shot.image().texels()[0]
             };
             assert_eq!(corner(0.0), NIGHT.to_srgba8(), "{view:?}");
@@ -520,7 +518,7 @@ mod tests {
                 assert_eq!(app.window.user_scale.percent(), percent, "{size}");
                 for opens in [true, false] {
                     // The glass has 16 px of room around the strip.
-                    let foot = h.layout_rect(seek_id()).unwrap().max();
+                    let foot = h.layout_rect(SEEK_ID).unwrap().max();
                     let want = size.as_vec2() / app.window.user_scale.get() - 36.0;
                     assert!((foot - want).length() < 1.0, "{view:?} {size} {foot}");
                     h.click("Settings");

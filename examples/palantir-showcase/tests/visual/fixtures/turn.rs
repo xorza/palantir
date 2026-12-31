@@ -50,7 +50,7 @@ fn a_turned_triangle_and_mesh_match_golden() {
     GoldenName::TurnedTriangleAndMesh.assert_scene(UVec2::new(220, 120), |ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "triangle", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::triangle(
                         Vec2::new(15.0, 80.0),
                         Vec2::new(85.0, 80.0),
@@ -59,14 +59,12 @@ fn a_turned_triangle_and_mesh_match_golden() {
                     .radius(8.0_f32),
                     Paint::from(RgbaF32::srgb(0.2, 0.5, 1.0))
                         .with_border(Border::new(RgbaF32::WHITE, 3.0)),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "mesh", |ui| {
-                if let Some(shape) = ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE) {
-                    shape.animate(thirty_degrees());
-                }
+                ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE)
+                    .animate(thirty_degrees());
             });
         });
     });
@@ -99,9 +97,8 @@ fn triangle_gradients_match_golden() {
                 );
             });
             owner(ui, "turned", |ui| {
-                if let Some(shape) = ui.add_shape(triangle(), linear.clone()) {
-                    shape.animate(thirty_degrees());
-                }
+                ui.add_shape(triangle(), linear.clone())
+                    .animate(thirty_degrees());
             });
         });
     });
@@ -118,57 +115,50 @@ fn turned_quads_match_golden() {
     GoldenName::TurnedQuads.assert_scene(UVec2::new(670, 120), |ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "rounded", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(source).corners(10.0),
                     Paint::from(RgbaF32::srgb(0.2, 0.5, 1.0))
                         .with_border(Border::new(RgbaF32::WHITE, 3.0)),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "gradient", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(source),
                     Gradient::horizontal([RgbaF32::hex(0xff5e44), RgbaF32::hex(0xfacc15)]),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "drop", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(source).corners(6.0),
                     Shadow::drop(RgbaF32::BLACK, Vec2::new(8.0, 8.0), 6.0),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
-                if let Some(shape) = ui.add_shape(
+                )
+                .animate(thirty_degrees());
+                ui.add_shape(
                     Shape::rect().at(source).corners(6.0),
                     RgbaF32::srgb(0.85, 0.85, 0.85),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "inset", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(source).corners(6.0),
                     RgbaF32::srgb(0.85, 0.85, 0.85),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
-                if let Some(shape) = ui.add_shape(
+                )
+                .animate(thirty_degrees());
+                ui.add_shape(
                     Shape::rect().at(source).corners(6.0),
                     Shadow::inset(RgbaF32::BLACK, Vec2::new(6.0, 6.0), 5.0),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "dot", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::line(Vec2::new(50.0, 50.0), Vec2::new(50.0, 50.0)),
                     Stroke::new(RgbaF32::srgb(1.0, 0.85, 0.2), 30.0).with_cap(LineCap::Square),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
         });
     });
@@ -186,20 +176,18 @@ fn turned_images_match_golden() {
     let capture = h.frame(|ui| {
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "fill", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(source),
                     ImagePaint::new(handle.clone()).fit(Fit::Fill),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "tile", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(source),
                     ImagePaint::new(handle.clone()).tile(Vec2::ZERO, Vec2::splat(3.0)),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
         });
     });
@@ -225,11 +213,8 @@ fn rounded_images_match_golden() {
                 ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Contain));
             });
             owner(ui, "turned", |ui| {
-                if let Some(shape) =
-                    ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Fill))
-                {
-                    shape.animate(thirty_degrees());
-                }
+                ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Fill))
+                    .animate(thirty_degrees());
             });
         });
     });
@@ -264,11 +249,8 @@ fn triangle_images_match_golden() {
                 ui.add_shape(wide, ImagePaint::new(handle.clone()).fit(Fit::Contain));
             });
             owner(ui, "turned", |ui| {
-                if let Some(shape) =
-                    ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Fill))
-                {
-                    shape.animate(thirty_degrees());
-                }
+                ui.add_shape(rounded, ImagePaint::new(handle.clone()).fit(Fit::Fill))
+                    .animate(thirty_degrees());
             });
         });
     });
@@ -285,20 +267,18 @@ fn a_turned_label_and_icon_match_golden() {
         let icons = ui.assets().load_icons(icon::atlas());
         Panel::hstack().auto_id().padding(10.0).show(ui, |ui| {
             owner(ui, "label", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::text("Turned", GlyphFont::new(20.0)).at_origin(Vec2::new(18.0, 38.0)),
                     RgbaF32::WHITE,
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
             owner(ui, "icon", |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect().at(Rect::new(25.0, 25.0, 50.0, 50.0)),
                     IconPaint::new(icons.by_name("halves").expect("fixture icon")).fit(Fit::Fill),
-                ) {
-                    shape.animate(thirty_degrees());
-                }
+                )
+                .animate(thirty_degrees());
             });
         });
     });

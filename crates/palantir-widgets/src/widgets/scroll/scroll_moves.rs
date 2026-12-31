@@ -67,10 +67,14 @@ impl ScrollMoves {
     /// (positive `notches.y` zooms out) and suppresses the pan.
     fn scroll(&self, state: &mut ScrollState, window: &Window, input: ScrollInput) {
         // The line step for wheel to pixel conversion, from the theme's default text size.
-        let line_px = window.theme().text.font().line_height;
+        let line_height = window.theme().text.font().line_height;
         let geometry = self.viewport.frame.measure(window, self.viewport.id, state);
         let ScrollInput {
-            delta, local, mods, ..
+            wheel,
+            zoom,
+            local,
+            mods,
+            ..
         } = input;
         let zooms = self.viewport.zoom.filter(|config| match config.modifier() {
             // `CTRL` is the primary command modifier: Cmd on macOS, Ctrl elsewhere.
@@ -78,18 +82,18 @@ impl ScrollMoves {
             ZoomModifier::Always => true,
             ZoomModifier::PinchOnly => false,
         });
-        let (pan, wheel) = if let Some(config) = zooms {
-            (Vec2::ZERO, delta.wheel_zoom(config.step(), line_px))
+        let (pan, wheel_zoom) = if let Some(config) = zooms {
+            (Vec2::ZERO, wheel.wheel_zoom(config.step(), line_height))
         } else {
             let view = geometry
                 .bounds()
                 .map(|bounds| geometry.bars.clear_of(bounds.viewport));
-            let pan = delta.pan(line_px, view.unwrap_or_default());
+            let pan = wheel.pan(line_height, view.unwrap_or_default());
             (pan, ZoomFactor::ONE)
         };
         let asked = PanZoom {
             pan,
-            zoom: delta.zoom.combine(wheel),
+            zoom: zoom.compose(wheel_zoom),
             pointer: Some(local),
         };
         self.viewport.apply(state, asked, geometry);

@@ -2,8 +2,8 @@
 
 use palantir::glam::UVec2;
 use palantir::{
-    Block, Border, Button, Chrome, ColorScheme, Configure, Grid, GridCell, Panel, RgbaF32,
-    SizeSpec, Sizing, SystemScale, Text, TextStyle, Track,
+    Block, Border, Button, Chrome, ColorScheme, Configure, Grid, GridCell, Panel, RgbaF32, Sizing,
+    SystemScale, Text, TextStyle, Track,
 };
 
 use crate::golden_name::GoldenName;
@@ -25,15 +25,15 @@ fn dashboard_matches_golden() {
                 .line_gap(8.0)
                 .gap(8.0)
                 .padding(12.0)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |grid| {
                     grid.cell(
                         GridCell::at(0, 0).with_span(NonZeroU16::MIN, NonZeroU16::new(2).unwrap()),
                         |ui| {
                             Panel::hstack()
                                 .id_salt("header")
-                                .size(SizeSpec::FILL)
-                                .max_size((f32::INFINITY, 40.0))
+                                .size(Sizing::FILL)
+                                .max_height(40.0)
                                 .padding((10.0, 14.0, 10.0, 14.0))
                                 .gap(8.0)
                                 .chrome(
@@ -56,8 +56,8 @@ fn dashboard_matches_golden() {
                                         .id_salt("spacer")
                                         .size((Sizing::FILL, 1.0))
                                         .show(ui);
-                                    Button::new().id_salt("btn-save").label("save").show(ui);
-                                    Button::new().id_salt("btn-export").label("export").show(ui);
+                                    Button::new("save").id_salt("btn-save").show(ui);
+                                    Button::new("export").id_salt("btn-export").show(ui);
                                 })
                         },
                     );
@@ -147,7 +147,7 @@ fn dashboard_matches_golden() {
                         |ui| {
                             Panel::hstack()
                                 .id_salt("footer")
-                                .max_size((f32::INFINITY, 24.0))
+                                .max_height(24.0)
                                 .padding((4.0, 10.0, 4.0, 10.0))
                                 .chrome(Chrome::rounded(RgbaF32::srgb(0.10, 0.12, 0.18), 4.0))
                                 .show(ui, |ui| {

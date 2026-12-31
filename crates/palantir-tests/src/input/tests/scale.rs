@@ -7,7 +7,7 @@ use std::time::Duration;
 use glam::{UVec2, Vec2};
 
 use palantir_core::internals::{Capture, Input, PressMotion, PressTarget};
-use palantir_core::suite_internals::{Heard, listen};
+use palantir_core::suite_internals::{Heard, listen_drags};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     Configure, InputEvent, PointerButton, PointerEvent, PointerKind, PointerWake, PressState,
@@ -26,11 +26,11 @@ fn scale(factor: f32) -> SystemScale {
 #[test]
 fn a_still_press_over_a_scale_change_is_a_click() {
     let button = |ui: &mut Ui<Heard>| {
-        let button = Button::new()
+        let button = Button::unlabeled()
             .size((100.0, 40.0))
             .sense(Sense::CLICK | Sense::DRAG)
             .show(ui);
-        listen(button, ui);
+        listen_drags(button, ui);
     };
     let left = PointerButton::Left;
     let mut h = Harness::acting(UVec2::new(400, 200));
@@ -69,7 +69,7 @@ fn a_still_pointer_hovers_what_the_new_scale_puts_under_it() {
         Canvas::new().auto_id().show(ui, |canvas| {
             for (id, at) in [near, far] {
                 canvas.at((at, at), |ui| {
-                    Button::new().id(id).size((10.0, 10.0)).show(ui)
+                    Button::unlabeled().id(id).size((10.0, 10.0)).show(ui)
                 });
             }
         });
@@ -99,7 +99,7 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
     ] {
         let label = format!("watch {watches}, press {presses}");
         let mut record = |ui: &mut Ui<Infallible>| {
-            Button::new().id(id).size((200.0, 200.0)).show(ui);
+            Button::unlabeled().id(id).size((200.0, 200.0)).show(ui);
             if watches {
                 ui.pointer_pos()
             } else {

@@ -9,9 +9,7 @@ use palantir_host::Harness;
 
 pub(super) const SURFACE: UVec2 = UVec2::new(400, 400);
 
-pub(super) fn trigger_id() -> WidgetId {
-    WidgetId::from_hash("trigger")
-}
+pub(super) const TRIGGER_ID: WidgetId = WidgetId::named("trigger");
 
 pub(super) fn menu_body(h: &Harness, for_id: WidgetId) -> NodeId {
     let body_id = Menu::menu_id(for_id);

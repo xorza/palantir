@@ -5,8 +5,7 @@ use palantir::glam::UVec2;
 use palantir::internals::DockFixture;
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, Panel, SizeSpec, TabItem, TabKey, TabStrip, TabbedView, Text,
-    WidgetId,
+    Block, Chrome, Configure, Panel, Sizing, TabItem, TabKey, TabStrip, TabbedView, Text, WidgetId,
 };
 
 use crate::golden_name::GoldenName;
@@ -21,12 +20,12 @@ fn tab_strip_matches_golden() {
             .enumerate()
             .map(|(i, label)| TabItem {
                 closable: true,
-                ..TabItem::new(TabKey::of(i), ui.intern(label))
+                ..TabItem::new(TabKey::from_hash(i), ui.intern(label))
             })
             .collect();
         Panel::vstack()
             .id_salt("strip-well")
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .padding(12.0)
             .show(ui, |ui| {
                 TabStrip::new(&items)
@@ -55,11 +54,11 @@ fn tabbed_view_matches_golden() {
     fn scene(ui: &mut Ui) {
         TabbedView::new(1, &["Color", "Geometry", "Metadata"], |name| name)
             .id_salt("pages")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui, idx| {
                 Panel::vstack()
                     .id_salt("page")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .padding(14.0)
                     .show(ui, |ui| {
                         Text::new(["Color", "Geometry", "Metadata"][idx])

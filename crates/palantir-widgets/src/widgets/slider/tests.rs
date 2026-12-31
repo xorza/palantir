@@ -304,7 +304,7 @@ fn a_focused_slider_walks_by_key() {
             }
         };
         frame(&mut h, &mut value, slider);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.hold_modifiers(mods);
         h.key(key);
         assert_eq!(
@@ -318,7 +318,7 @@ fn a_focused_slider_walks_by_key() {
     let mut value = 5.0_f64;
     for (focused, disabled) in [(false, false), (true, true)] {
         if focused {
-            h.ui_mut().set_focus(id);
+            h.ui_mut().focus(id);
         }
         let slider = |value| Slider::new(value, 0.0..=10.0).id(id).disabled(disabled);
         frame(&mut h, &mut value, slider);
@@ -367,7 +367,7 @@ fn every_press_of_a_frame_steps() {
         let mut value = 50.0_f64;
         let slider = |value: f64| Slider::new(value, 0.0..=100.0).id(id);
         frame(&mut h, &mut value, slider);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         for &(mods, key, repeat) in presses {
             h.on_input(InputEvent::ModifiersChanged(mods));
             h.on_input(InputEvent::KeyDown {
@@ -401,7 +401,7 @@ fn an_arrow_steps_at_least_one_unit_of_the_bound_number() {
         let slider = |value: T| slider(value).id(id);
         let mut h = Harness::acting(UVec2::new(200, 40));
         frame(&mut h, &mut value, slider);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.key(key);
         frame(&mut h, &mut value, slider);
         value
@@ -499,7 +499,7 @@ fn an_arrow_back_ends_where_the_first_began() {
         let mut value = from;
         let slider = |value: f64| Slider::new(value, 0.0..=max).id(id);
         frame(&mut h, &mut value, slider);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         for (key, want) in keys {
             h.key(key);
             assert_eq!(
@@ -541,7 +541,7 @@ fn a_page_moves_at_least_one_step() {
         let slider = |value: f64| Slider::new(value, 0.0..=1.0).id(id).step(0.25);
         let mut value = 0.5;
         frame(&mut h, &mut value, slider);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.key(key);
         assert_eq!(frame(&mut h, &mut value, slider), step(stepped), "{key:?}");
 
@@ -549,7 +549,7 @@ fn a_page_moves_at_least_one_step() {
         let slider = |count: i64| Slider::new(count, 0.0..=4.0).id(id);
         let mut count = 2;
         frame(&mut h, &mut count, slider);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.key(key);
         assert_eq!(frame(&mut h, &mut count, slider), step(whole), "{key:?}");
     }
@@ -580,7 +580,7 @@ fn a_move_shows_in_its_own_frame_everywhere() {
         (edits, shown)
     };
     assert_eq!(frame(&mut h), (vec![], [true, false, false]));
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::ArrowRight);
     h.key(Key::ArrowRight);
     let steps = [step(51.0), step(52.0)].concat();

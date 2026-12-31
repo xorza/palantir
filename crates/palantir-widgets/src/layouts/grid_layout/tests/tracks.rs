@@ -8,7 +8,7 @@ use crate::layouts::track::Track;
 use glam::BVec2;
 use palantir_core::suite_internals::{LayoutRig, TextRun};
 use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Rect, Size, SizeSpec, Sizing, Span, TextWrap};
+use palantir_core::{Axis, Configure, Rect, Size, Sizing, Span, TextWrap};
 use std::num::NonZeroU16;
 
 /// A bare cell: its id, its cell and its size.
@@ -18,7 +18,7 @@ type Cell = (&'static str, (u16, u16), (Sizing, Sizing));
 fn fill_grid(surface: Size, rows: &[Track], cols: &[Track], cells: &[Cell]) -> LayoutRig {
     let mut rig = LayoutRig::new();
     rig.run(surface, |rec| {
-        let grid = Widget::new().size(SizeSpec::FILL);
+        let grid = Widget::new().size(Sizing::FILL);
         rec.node("grid", grid, GridLayout::new().tracks(rows, cols), |rec| {
             for &(id, cell, size) in cells {
                 rec.with_child_data(GridCell::from(cell), |rec| {
@@ -102,7 +102,7 @@ fn hug_column_stretches_fill_cells_to_widest_content() {
             GridLayout::new().tracks(&[Track::HUG, Track::HUG], &[Track::HUG]),
             |rec| {
                 for (id, row, w) in [("a", 0, 120.0), ("b", 1, 60.0)] {
-                    let cell = Widget::new().size(SizeSpec::FILL_W);
+                    let cell = Widget::new().width(Sizing::FILL);
                     rec.with_child_data(GridCell::at(row, 0), |rec| {
                         rec.node(id, cell, Stack::row(), |rec| {
                             rec.leaf(&format!("f{id}"), Widget::new().size((w, 20.0)));
@@ -135,7 +135,7 @@ fn hug_column_max_caps_shrinkable_and_rigid_content() {
             Widget::new(),
             GridLayout::new().tracks(&[Track::HUG], &[Track::HUG.with_max(150.0)]),
             |rec| {
-                let cell = Widget::new().size(SizeSpec::FILL_W);
+                let cell = Widget::new().width(Sizing::FILL);
                 rec.with_child_data(GridCell::at(0, 0), |rec| {
                     rec.text_leaf(
                         "label",
@@ -224,11 +224,11 @@ fn grid_fill_weights_and_clamps() {
         rig.run(Size::new(400.0, 100.0), |rec| {
             rec.node(
                 "grid",
-                Widget::new().size(SizeSpec::FILL),
+                Widget::new().size(Sizing::FILL),
                 GridLayout::new().tracks(&[Track::FILL], &weights.map(Track::fill)),
                 |rec| {
                     for (col, id) in [(0, "a"), (1, "b")] {
-                        let cell = Widget::new().size(SizeSpec::FILL);
+                        let cell = Widget::new().size(Sizing::FILL);
                         rec.with_child_data(GridCell::at(0, col), |rec| rec.leaf(id, cell));
                     }
                 },
@@ -481,7 +481,7 @@ fn grid_multi_row_hug_heights_resolve_independently() {
     rig.run(Size::new(400.0, 400.0), |rec| {
         rec.node(
             "row",
-            Widget::new().size(SizeSpec::FILL),
+            Widget::new().size(Sizing::FILL),
             Stack::row(),
             |rec| {
                 rec.node(
@@ -582,7 +582,7 @@ fn a_yielding_fixed_track_reads_its_min_at_min_content() {
     rig.run(Size::new(1000.0, 100.0), |rec| {
         rec.node(
             "grid",
-            Widget::new().size(SizeSpec::HUG),
+            Widget::new().size(Sizing::HUG),
             GridLayout::new().tracks(
                 &[Track::FILL],
                 &[Track::fixed(300.0).with_min(100.0), Track::fixed(40.0)],
@@ -609,7 +609,7 @@ fn a_cramped_grid_keeps_the_content_of_its_fill_rows() {
             rec.node("stack", stack, Stack::col(), |rec| {
                 rec.node(
                     "grid",
-                    Widget::new().size(SizeSpec::FILL_W),
+                    Widget::new().width(Sizing::FILL),
                     GridLayout::new().tracks(&[row], &[Track::FILL]),
                     |rec| {
                         rec.with_child_data(GridCell::at(0, 0), |rec| {
@@ -688,7 +688,7 @@ fn a_fill_row_holds_only_where_no_offer_can_cap_it() {
     ] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(100.0, offer), |rec| {
-            let grid = Widget::new().size((Sizing::HUG, sizing));
+            let grid = Widget::new().height(sizing);
             rec.node(
                 "grid",
                 grid,
@@ -720,7 +720,7 @@ fn a_hug_grid_holds_its_fill_columns_past_their_caps() {
     for (sizing, width) in [(Sizing::HUG, 80.0), (Sizing::FILL, 50.0)] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 100.0), |rec| {
-            let grid = Widget::new().size((sizing, Sizing::HUG));
+            let grid = Widget::new().width(sizing);
             rec.node(
                 "grid",
                 grid,

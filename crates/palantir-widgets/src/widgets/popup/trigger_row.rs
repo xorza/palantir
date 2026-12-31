@@ -10,8 +10,7 @@ use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
 use palantir_core::{
-    Anchor, InnerResponse, OverlayClose, PointerButton, Recording, Response, UiCommands, WidgetId,
-    Window,
+    Anchor, OverlayClose, PointerButton, Recording, Response, Sense, UiCommands, WidgetId, Window,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,7 +106,7 @@ pub(crate) enum OpensOn {
 pub(crate) struct Trigger(Response);
 
 impl Trigger {
-    pub(crate) const fn of<E>(response: &Response<E>) -> Self {
+    pub(crate) const fn of<E, R>(response: &Response<E, R>) -> Self {
         Self(response.making())
     }
 
@@ -121,7 +120,7 @@ impl Trigger {
         opens: Option<OpensOn>,
         popup: impl FnOnce() -> Popup<'p>,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Option<Response<OverlayClose, R>> {
         let recorder = ui.recorder();
         if let Some(on) = opens {
             self.open_by_click(recorder, owner, on);
@@ -140,12 +139,13 @@ impl Trigger {
             }
         };
         let shown = self.show_open(ui, opening, popup, body)?;
-        self.close_with(ui.recorder(), owner, shown.response.id);
+        self.close_with(ui.recorder(), owner, shown.id);
         Some(shown)
     }
 
     /// Open `owner`'s popup on the click `on` of the trigger.
     fn open_by_click(self, ui: &mut Recorder, owner: TriggerOwner, on: OpensOn) {
+        ui.ask_sense(self.0.id, Sense::CLICK);
         self.0.handle(
             ui,
             On::Input(self.0.id),
@@ -176,7 +176,7 @@ impl Trigger {
         opening: Opening,
         popup: impl FnOnce() -> Popup<'p>,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Option<Response<OverlayClose, R>> {
         let anchor = match opening {
             Opening::Below => {
                 // A rect that is not the trigger's own came from elsewhere, and no layout moves it.

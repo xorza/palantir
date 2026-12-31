@@ -1,8 +1,8 @@
 use std::vec;
 
 use palantir::{
-    App, Assets, Button, Commands, Configure, Frame, HostHandle, Panel, SizeSpec, Text, Window,
-    WindowSettings, WindowToken, WinitHost, WinitHostError, fmt,
+    App, Assets, Button, Commands, Frame, HostHandle, Panel, Text, Window, WindowSettings,
+    WindowToken, WinitHost, WinitHostError, fmt,
 };
 
 #[derive(Debug)]
@@ -34,11 +34,10 @@ impl App for Counter {
 
     fn record(&self, frame: Frame<'_, Action>) {
         let ui = frame.begin(WindowSettings::default());
-        Panel::vstack().gap(8.0).size(SizeSpec::HUG).show(ui, |ui| {
+        Panel::vstack().gap(8.0).show(ui, |ui| {
             // `fmt!` formats into the frame's text arena, no `String`.
             Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);
-            Button::new()
-                .label("click me")
+            Button::new("click me")
                 .show(ui)
                 .on_click(ui, |_| Action::Count);
         });

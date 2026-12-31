@@ -1,5 +1,7 @@
 //! The container that puts each child at a point.
 
+use std::convert::Infallible;
+
 use crate::layouts::canvas_layout::CanvasLayout;
 
 use crate::domain::vec2;
@@ -7,7 +9,7 @@ use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::valid;
 use glam::Vec2;
 use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{Chrome, Configure, InnerResponse, Recording};
+use palantir_core::{Chrome, Configure, Recording, Response};
 
 /// Children at the points their [`CanvasScope`] puts them at, each over the one before. It hugs as
 /// far as they reach.
@@ -73,7 +75,7 @@ impl Canvas {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut CanvasScope<'_, U>) -> R,
-    ) -> InnerResponse<R> {
+    ) -> Response<Infallible, R> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());

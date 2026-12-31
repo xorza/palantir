@@ -15,8 +15,8 @@ use palantir_core::suite_internals::{INTER, MONO, panic_probe};
 use palantir_core::widget::{Leaf, Widget};
 use palantir_core::{
     Align, ColorScheme, Configure, FontFamily, FontSlant, FontWeight, FramePaint, GlyphFont,
-    InternedStr, Layer, PaintAnimation, PaintCurve, PaintRepeat, RgbaF32, Shape, Size, Sizing,
-    TextRun, TextShaper, TextStyle, TextWrap, WidgetId,
+    InternedStr, Layer, PaintAnimation, PaintCurve, PaintRepeat, RgbaF32, Shape, Size, TextRun,
+    TextShaper, TextStyle, TextWrap, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::parts::{FrameScene, Frontend};
@@ -40,21 +40,18 @@ fn text_reshape_skipped_when_unchanged() {
         });
     };
     let wrapped: Build = |ui| {
-        Panel::vstack()
-            .auto_id()
-            .size((60.0, Sizing::HUG))
-            .show(ui, |ui| {
-                Text::new("the quick brown fox jumps over the lazy dog")
-                    .id(WidgetId::from_hash("wrapped"))
-                    .font_size(16.0)
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .show(ui);
-            });
+        Panel::vstack().auto_id().width(60.0).show(ui, |ui| {
+            Text::new("the quick brown fox jumps over the lazy dog")
+                .id(WidgetId::from_hash("wrapped"))
+                .font_size(16.0)
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+        });
     };
     let grid_intrinsic: Build = |ui| {
         Grid::new()
             .id(WidgetId::from_hash("g"))
-            .size((200.0, Sizing::HUG))
+            .width(200.0)
             .cols(&[Track::HUG, Track::FILL])
             .show(ui, |grid| {
                 grid.cell((0, 0), |ui| {
@@ -204,7 +201,7 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     fn text_window(ui: &mut Ui, content: &'static str, width: f32) {
         Panel::vstack()
             .id(WidgetId::from_hash("shared-root"))
-            .size((width, Sizing::HUG))
+            .width(width)
             .show(ui, |ui| {
                 Text::new(content)
                     .id(WidgetId::from_hash("shared-text"))
@@ -251,7 +248,7 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     b.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("shared-root"))
-            .size((120.0, Sizing::HUG))
+            .width(120.0)
             .show(ui, |_| {});
     });
     assert!(!b.frames().layout().has_text_entry(text_id, 0));
@@ -274,7 +271,7 @@ fn blinking_text(ui: &mut Ui, text: &str) {
     let widget = Widget::new().size((160.0, 30.0));
     widget.record(ui, None, Leaf, |ui| {
         let text = ui.intern(text);
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::text(
                 text,
                 GlyphFont {
@@ -285,18 +282,17 @@ fn blinking_text(ui: &mut Ui, text: &str) {
             .wrap(TextWrap::SingleLine)
             .align(Align::default()),
             RgbaF32::WHITE,
-        ) {
-            shape.animate(
-                PaintAnimation::alpha(0.0, 1.0)
-                    .with_period(HALF * 2)
-                    .with_steps(NonZeroU32::new(2).unwrap())
-                    .with_repeat(PaintRepeat::Settle {
-                        started_at: HALF,
-                        after: Duration::MAX,
-                    })
-                    .with_curve(PaintCurve::SQUARE),
-            );
-        }
+        )
+        .animate(
+            PaintAnimation::alpha(0.0, 1.0)
+                .with_period(HALF * 2)
+                .with_steps(NonZeroU32::new(2).unwrap())
+                .with_repeat(PaintRepeat::Settle {
+                    started_at: HALF,
+                    after: Duration::MAX,
+                })
+                .with_curve(PaintCurve::SQUARE),
+        );
     });
 }
 
@@ -421,16 +417,13 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
 fn wrap_target_change_preserves_unbounded_cache() {
     let render = |slot_w: f32| {
         move |ui: &mut Ui| {
-            Panel::vstack()
-                .auto_id()
-                .size((slot_w, Sizing::HUG))
-                .show(ui, |ui| {
-                    Text::new("the quick brown fox jumps over the lazy dog")
-                        .id(WidgetId::from_hash("p"))
-                        .font_size(16.0)
-                        .text_wrap(TextWrap::WrapWithOverflow)
-                        .show(ui);
-                });
+            Panel::vstack().auto_id().width(slot_w).show(ui, |ui| {
+                Text::new("the quick brown fox jumps over the lazy dog")
+                    .id(WidgetId::from_hash("p"))
+                    .font_size(16.0)
+                    .text_wrap(TextWrap::WrapWithOverflow)
+                    .show(ui);
+            });
         }
     };
 

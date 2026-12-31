@@ -6,7 +6,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::{self, RadioGroup};
 use crate::widgets::switch::Switch;
 use palantir_core::internals::Ui;
-use palantir_core::{Configure, Layer, Sizing, Spacing, WidgetId};
+use palantir_core::{Configure, Layer, Spacing, WidgetId};
 use palantir_host::Harness;
 
 /// Each toggle lays its row out from its own slot: `padding`, `margin` and `gap` reach the row,
@@ -78,7 +78,7 @@ fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
 
 fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, explicit: bool) {
     fn spaced<C: Configure>(row: C, explicit: bool) -> C {
-        let row = row.size((Sizing::HUG, 120.0));
+        let row = row.height(120.0);
         if explicit {
             row.padding(Spacing::ZERO).margin(Spacing::ZERO)
         } else {
@@ -222,7 +222,7 @@ fn space_activates_a_focused_toggle() {
             frame(&mut h);
             if focused {
                 h.ui_mut()
-                    .set_focus(row_id(kind, WidgetId::from_hash("toggle")));
+                    .focus(row_id(kind, WidgetId::from_hash("toggle")));
             }
             h.key(key);
             let want = if acts {
@@ -254,7 +254,7 @@ fn a_held_space_flips_a_toggle_once() {
     };
     frame(&mut h);
     h.ui_mut()
-        .set_focus(row_id(kind, WidgetId::from_hash("toggle")));
+        .focus(row_id(kind, WidgetId::from_hash("toggle")));
     for (repeat, want) in [(false, &step(true)[..]), (true, &[]), (true, &[])] {
         h.on_input(InputEvent::KeyDown {
             key: Key::Char(' '),

@@ -50,7 +50,7 @@ pub fn run() -> ExitCode {
 /// What the integration tests reach.
 #[cfg(feature = "internals")]
 pub mod internals {
-    use palantir::{Assets, Configure, Panel, SizeSpec, WidgetId};
+    use palantir::{Assets, Configure, Panel, Sizing, WidgetId};
 
     use crate::app::{Showcase, Ui};
     use crate::job::Job;
@@ -76,7 +76,7 @@ pub mod internals {
             let page = &PAGES[self.app.page];
             Panel::vstack()
                 .auto_id()
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .gap(28.0)
                 .show(ui, |ui| (page.show)(ui, &self.app));
         }
@@ -87,7 +87,7 @@ pub mod internals {
         app.pages.windows.job.as_ref().is_some_and(Job::is_busy)
     }
 
-    pub fn materials_popup_button() -> WidgetId {
-        materials::popup_button()
+    pub const fn materials_popup_button() -> WidgetId {
+        materials::POPUP_BUTTON
     }
 }

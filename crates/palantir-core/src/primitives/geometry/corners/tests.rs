@@ -104,10 +104,10 @@ fn a_radius_past_its_lane_is_refused_where_it_is_built() {
         }
         let builds: [fn(f32) -> Corners; 5] = [
             Corners::all,
-            Corners::top,
-            Corners::bottom,
-            Corners::left,
-            Corners::right,
+            |radius| Corners::ZERO.with_top(radius),
+            |radius| Corners::ZERO.with_bottom(radius),
+            |radius| Corners::ZERO.with_left(radius),
+            |radius| Corners::ZERO.with_right(radius),
         ];
         for build in builds {
             panic_probe::assert_panics_with(rule, || build(bad));
@@ -185,11 +185,12 @@ fn as_u64_packs_the_four_lanes() {
 }
 
 #[test]
-fn convenience_constructors() {
-    assert_eq!(Corners::top(4.0).to_array(), [4.0, 4.0, 0.0, 0.0]);
-    assert_eq!(Corners::bottom(4.0).to_array(), [0.0, 0.0, 4.0, 4.0]);
-    assert_eq!(Corners::left(4.0).to_array(), [4.0, 0.0, 0.0, 4.0]);
-    assert_eq!(Corners::right(4.0).to_array(), [0.0, 4.0, 4.0, 0.0]);
+fn a_side_is_set_and_the_other_kept() {
+    let corners = Corners::new(1.0, 2.0, 3.0, 5.0);
+    assert_eq!(corners.with_top(4.0).to_array(), [4.0, 4.0, 3.0, 5.0]);
+    assert_eq!(corners.with_bottom(4.0).to_array(), [1.0, 2.0, 4.0, 4.0]);
+    assert_eq!(corners.with_left(4.0).to_array(), [4.0, 2.0, 3.0, 4.0]);
+    assert_eq!(corners.with_right(4.0).to_array(), [1.0, 4.0, 4.0, 5.0]);
 }
 
 /// A file radius is a non-negative f32 that rounds to a finite f16: 0 and 65519.99, which rounds to 65504, are the ends; -1, 65520, infinity and NaN fail with the rule.
@@ -222,7 +223,7 @@ fn deserialize_rejects_a_radius_f16_cannot_hold() {
 #[test]
 fn corners_write_no_pair_and_name_each_corner() {
     for (corners, text) in [
-        (Corners::top(4.0), "[4.0,4.0,0.0,0.0]"),
+        (Corners::ZERO.with_top(4.0), "[4.0,4.0,0.0,0.0]"),
         (Corners::new(1.0, 2.0, 1.0, 2.0), "[1.0,2.0,1.0,2.0]"),
     ] {
         assert_eq!(ron_text(&corners), text);
@@ -240,5 +241,8 @@ fn corners_write_no_pair_and_name_each_corner() {
         from_ron::<Corners>("(tl: 1.0, tr: 2.0, br: 3.0, bl: 4.0)"),
         Corners::new(1.0, 2.0, 3.0, 4.0)
     );
-    assert_eq!(from_ron::<Corners>("(tl: 4.0, tr: 4.0)"), Corners::top(4.0));
+    assert_eq!(
+        from_ron::<Corners>("(tl: 4.0, tr: 4.0)"),
+        Corners::ZERO.with_top(4.0)
+    );
 }

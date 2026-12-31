@@ -15,5 +15,5 @@ impl<T: Copy + Eq + Hash + Debug + 'static> DockTab for T {}
 
 /// The body of `tab` in the dock `dock`, whose widgets' state is the tab's own.
 pub(super) fn body_id(dock: WidgetId, tab: impl DockTab) -> WidgetId {
-    dock.with(("body", TabKey::of(tab)))
+    dock.with(("body", TabKey::from_hash(tab)))
 }

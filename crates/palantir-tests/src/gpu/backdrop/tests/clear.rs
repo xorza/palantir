@@ -5,8 +5,7 @@ use glam::{UVec2, Vec2};
 use crate::gpu::backdrop::tests::{CLEAR, Reference, SIZE, assert_within_a_step, window};
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Configure, EffectName, FramePaint, FrostedParams, Material, Paint, Rect, RgbaF32, Shape,
-    SizeSpec,
+    Configure, EffectName, FramePaint, FrostedParams, Material, Paint, Rect, RgbaF32, Shape, Sizing,
 };
 use palantir_render::internals::headless_test_gpu;
 use palantir_widgets::Canvas;
@@ -30,7 +29,7 @@ fn scene(bg: Option<RgbaF32>, before: Before, under: Option<RgbaF32>) -> impl Fn
     move |ui: &mut Ui| {
         Canvas::new()
             .id_salt("backdrop-clear")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 if let Some(bg) = bg {

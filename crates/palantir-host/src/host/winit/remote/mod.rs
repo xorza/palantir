@@ -113,7 +113,7 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// when the window is not open, [`PlayError::Blocked`] and [`PlayError::Hidden`] at once when no
     /// frame can run, and [`PlayError::NoFrame`] when no picture landed within the
     /// [wait](Self::with_wait).
-    fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError> {
+    fn screenshot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError> {
         let window = self.window;
         self.ask(Answer::InFrame, move |asked| {
             UserEvent::Shot(window, ShotAsk { region, asked })

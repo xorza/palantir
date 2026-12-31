@@ -103,7 +103,7 @@ fn a_field_gives_each_edit_commit_and_end_once() {
         let mut h = Harness::acting(SMALL);
         let mut text = String::from("a");
         assert_eq!(frame(&mut h, &mut text), [], "{label}: idle");
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         assert_eq!(frame(&mut h, &mut text), [], "{label}: the focus");
         for (step, want) in steps.iter().zip(want) {
             match *step {
@@ -130,7 +130,7 @@ fn the_edges_of_one_frame_act_in_order() {
     let mut h = Harness::acting(SMALL);
     let mut text = String::from("a");
     frame(&mut h, &mut text);
-    h.ui_mut().set_focus(WidgetId::from_hash(EDITOR));
+    h.ui_mut().focus(WidgetId::from_hash(EDITOR));
     frame(&mut h, &mut text);
     h.key(Key::Char('x'));
     h.key(Key::Enter);
@@ -159,7 +159,7 @@ fn disabling_a_focused_editor_drops_its_session() {
     let id = WidgetId::from_hash(EDITOR);
     let mut text = String::new();
     frame(&mut h, &mut text);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Char('x'));
     assert_eq!(frame(&mut h, &mut text), [changed("x")]);
     let got = h.frame_over(&mut text, |ui, text| field(ui, text, true));
@@ -212,7 +212,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
         let mut h = Harness::acting(SMALL);
         let mut buf = String::from("hello");
         h.frame(|ui| scene(ui, &mut buf, probe));
-        h.ui_mut().set_focus(field);
+        h.ui_mut().focus(field);
         // Settles the scope path, which resolves against the previous frame's cascade.
         h.frame(|ui| scene(ui, &mut buf, probe));
         h.hold_modifiers(mods);
@@ -367,7 +367,7 @@ fn a_field_holds_its_draft_from_an_app_that_takes_commits() {
             .iter()
             .map(|step| {
                 match *step {
-                    Focus => h.ui_mut().set_focus(id),
+                    Focus => h.ui_mut().focus(id),
                     Type(c) => {
                         h.key(Key::Char(c));
                     }
@@ -428,7 +428,10 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                                     let edit = TextEdit::new("x").id(field).multiline(multiline);
                                     edit.show(ui).on_change(ui, Some).on_commit(ui, Some);
                                 } else {
-                                    Button::new().id(button).show(ui).on_click(ui, |_| None);
+                                    Button::unlabeled()
+                                        .id(button)
+                                        .show(ui)
+                                        .on_click(ui, |_| None);
                                 }
                             }
                         });
@@ -436,7 +439,7 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                 );
                 let mut h = Harness::acting(UVec2::new(200, 200));
                 h.frame_app(&mut app);
-                h.ui_mut().set_focus(button);
+                h.ui_mut().focus(button);
                 h.frame_app(&mut app);
                 h.key(key);
                 for _ in 0..3 {

@@ -8,9 +8,8 @@ use palantir::{
     Align, App, Assets, BarMode, Block, Border, Button, Canvas, Checkbox, Chrome, ClipMode,
     ColorScheme, ComboBox, Configure, Corners, DockOperation, DockState, DockView, FontFamily,
     Frame, GpuView, Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel,
-    Preference, Rect, RgbaF32, Scroll, Shadow, Shape, Size, SizeSpec, Sizing, Slider, Stroke,
-    Switch, Text, TextEdit, TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig,
-    fmt,
+    Preference, Rect, RgbaF32, Scroll, Shadow, Shape, Size, Sizing, Slider, Stroke, Switch, Text,
+    TextEdit, TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
 use palantir::{Commands, Recording, WidgetsTheme, Window};
 
@@ -20,6 +19,9 @@ use crate::dock::{self, Panes, Tab};
 use crate::motion::{self, Point, View};
 use crate::script::Click;
 use crate::{code, cursor};
+
+/// The canvas scroll's id, which the recorder moves the camera through.
+pub(crate) const CANVAS_ID: WidgetId = WidgetId::named("reel.canvas");
 
 /// The logical size of a slide and of the window: 1280 × 720. The preview renders it at scale 1
 /// and the final at 3, integer scales that put each logical pixel on whole physical ones, so no
@@ -39,11 +41,6 @@ const RING: Duration = Duration::from_millis(400);
 
 /// The deck's blend choices.
 static BLENDS: [&str; 3] = ["Linear", "OKLab", "Okhsv"];
-
-/// The canvas scroll's id, which the recorder moves the camera through.
-pub(crate) fn canvas_id() -> WidgetId {
-    WidgetId::from_hash("reel.canvas")
-}
 
 fn slide_origin(k: usize) -> Vec2 {
     let (col, row) = (k % COLS, k / COLS);
@@ -164,12 +161,12 @@ impl App for Deck {
         let ui = frame.begin(self.settings.clone());
         let ground = ui.theme().window_bg;
         Scroll::both()
-            .id(canvas_id())
+            .id(CANVAS_ID)
             .bar_mode(BarMode::Hidden)
             .zoom_config(ZoomConfig::new(0.05..=8.0, 1.1))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
-                Canvas::new().id_salt("reel.board").show(ui, |canvas| {
+                Canvas::new().show(ui, |canvas| {
                     for k in 0..SLIDES {
                         canvas.at(slide_origin(k), |ui| {
                             Panel::zstack()
@@ -204,7 +201,7 @@ impl Deck {
             assets,
             settings: WindowSettings {
                 preferences: UiPreferences {
-                    scheme: Preference::Fixed(ColorScheme::Dark),
+                    color_scheme: Preference::Fixed(ColorScheme::Dark),
                     ..UiPreferences::default()
                 },
                 ..WindowSettings::default()
@@ -252,7 +249,7 @@ impl Deck {
         let color = ink(ui);
         Panel::vstack()
             .id(id(k, "page"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(56.0)
             .gap(28.0)
             .justify(Justify::Center)
@@ -270,7 +267,7 @@ impl Deck {
         let (ink, muted) = (ink(ui), muted(ui));
         Panel::vstack()
             .id(id(0, "title"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .gap(18.0)
             .child_align(Align::CENTER)
             .justify(Justify::Center)
@@ -306,9 +303,8 @@ impl Deck {
                         Text::new(fmt!(ui, "clicks: {}", counter))
                             .font_size(24.0)
                             .show(ui);
-                        Button::new()
+                        Button::new("click me")
                             .id(id(1, "button"))
-                            .label("click me")
                             .show(ui)
                             .on_click(ui, |_| Action::Count);
                     });
@@ -347,7 +343,7 @@ impl Deck {
             Panel::vstack()
                 .id(id(3, "column"))
                 .gap(24.0)
-                .size((520.0, Sizing::HUG))
+                .width(520.0)
                 .show(ui, |ui| {
                     Switch::new(switch)
                         .id(id(3, "switch"))
@@ -356,17 +352,17 @@ impl Deck {
                         .on_change(ui, Action::Switch);
                     Slider::new(slider, 0.0..=1.0)
                         .id(id(3, "slider"))
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui)
                         .on_change(ui, Action::Slide);
                     ComboBox::new(combo, BLENDS, |text| *text)
                         .id(id(3, "combo"))
-                        .size((220.0, Sizing::HUG))
+                        .width(220.0)
                         .show(ui)
                         .on_change(ui, Action::Blend);
                     TextEdit::new(name)
                         .id(id(3, "edit"))
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui)
                         .on_change(ui, Action::Rename);
                 });
@@ -387,7 +383,7 @@ impl Deck {
                 .id(id(4, "card"))
                 .gap(14.0)
                 .padding(24.0)
-                .size((560.0, Sizing::HUG))
+                .width(560.0)
                 .chrome(window_chrome(ui))
                 .show(ui, |ui| {
                     Text::new("Export").bold().show(ui);
@@ -400,8 +396,8 @@ impl Deck {
                         .id(id(4, "buttons"))
                         .gap(10.0)
                         .show(ui, |ui| {
-                            Button::new().id(id(4, "cancel")).label("Cancel").show(ui);
-                            Button::new().id(id(4, "export")).label("Export").show(ui);
+                            Button::new("Cancel").id(id(4, "cancel")).show(ui);
+                            Button::new("Export").id(id(4, "export")).show(ui);
                         });
                 });
         });
@@ -423,7 +419,7 @@ impl Deck {
             |ui| {
                 Canvas::new()
                     .id(id(5, "stage"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         for (i, hex) in [0xf97316_u32, 0xec4899, 0x3b82f6, 0x22c55e, 0xfacc15]
                             .into_iter()
@@ -475,7 +471,7 @@ impl Deck {
                 .zoom_config(ZoomConfig::new(1.0..=8.0, 1.1))
                 .held_at(Vec2::new(300.0, 150.0) * (zoom - 1.0), zoom)
                 .bar_mode(BarMode::Hidden)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Canvas::new().id(id(6, "art")).show(ui, |canvas| {
                         canvas.at((40.0, 20.0), |ui| {
@@ -516,7 +512,7 @@ impl Deck {
         Self::page(ui, 7, "Dock and windows", |ui| {
             Panel::vstack()
                 .id(id(7, "host"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     DockView::new(&self.dock)
                         .id(id(7, "dock"))
@@ -540,7 +536,7 @@ impl Deck {
                 .show(ui, |ui| {
                     GpuView::new(&cube)
                         .id(id(8, "view"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui);
                     Panel::vstack()
                         .id(id(8, "label"))
@@ -629,7 +625,7 @@ impl Deck {
         let (ink, muted) = (ink(ui), muted(ui));
         Panel::vstack()
             .id(id(12, "outro"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .gap(22.0)
             .child_align(Align::CENTER)
             .justify(Justify::Center)
@@ -663,22 +659,18 @@ impl Deck {
             },
         );
         ui.layer(Layer::Pointer).show(|ui| {
-            Canvas::new()
-                .id_salt("reel.pointer")
-                .size(SizeSpec::FILL)
-                .show(ui, |canvas| {
-                    let ui = canvas.ui();
-                    if let Some((place, t)) = ring {
-                        let grown = motion::min_jerk(f64::from(t)) as f32;
-                        let radius = 6.0 + 20.0 * grown;
-                        ui.add_shape(
-                            Shape::circle()
-                                .at(Rect::from_center_size(place, Size::from(2.0 * radius))),
-                            Stroke::new(ACCENT.with_alpha(0.7 * (1.0 - t)), 2.5),
-                        );
-                    }
-                    cursor::draw(ui, at);
-                });
+            Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
+                let ui = canvas.ui();
+                if let Some((place, t)) = ring {
+                    let grown = motion::min_jerk(f64::from(t)) as f32;
+                    let radius = 6.0 + 20.0 * grown;
+                    ui.add_shape(
+                        Shape::circle().at(Rect::from_center_size(place, Size::from(2.0 * radius))),
+                        Stroke::new(ACCENT.with_alpha(0.7 * (1.0 - t)), 2.5),
+                    );
+                }
+                cursor::draw(ui, at);
+            });
         });
     }
 }

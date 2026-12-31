@@ -298,7 +298,7 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
         let mut h = Harness::mono(SMALL);
         let mut buf = String::new();
         h.frame(|ui| record(ui, &mut buf, cap));
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         for c in FAMILY.chars() {
             h.key(Key::Char(c));
         }
@@ -309,7 +309,7 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
     let mut h = Harness::mono(SMALL);
     let mut buf = String::new();
     h.frame(|ui| record(ui, &mut buf, 20));
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     for c in "ab cd".chars() {
         h.key(Key::Char(c));
     }
@@ -609,7 +609,7 @@ fn the_arrows_go_by_the_direction_of_the_line() {
             TextEdit::live(ui, id, &mut buf).multiline(true).show(ui);
         };
         h.frame(&mut record);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.frame(&mut record);
         h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
             state.edit.caret = TextPos::downstream(caret);

@@ -27,7 +27,7 @@ pub struct ColorSwatch<'a> {
 }
 
 impl<'a> ColorSwatch<'a> {
-    /// A chip showing `color`.
+    /// A chip showing `color`, by default a square of its theme's swatch size.
     ///
     /// # Panics
     ///

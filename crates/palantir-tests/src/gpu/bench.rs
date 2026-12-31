@@ -31,7 +31,7 @@ use crate::bench::fixture;
 use palantir_core::internals::Ui;
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, Fit, FramePaint, Image, ImageHandle, ImagePaint,
-    Rect, RgbaF32, Shape, SizeSpec, TextStyle,
+    Rect, RgbaF32, Shape, Sizing, TextStyle,
 };
 use palantir_host::Harness;
 use palantir_render::GpuWait;
@@ -170,7 +170,7 @@ impl Scene<'_> {
         let style = TextStyle::stock(ColorScheme::Dark).with_color(color);
         Canvas::new()
             .id_salt("record-bench-root")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for i in 0..ITEMS {
                     let cell = Panel::zstack()

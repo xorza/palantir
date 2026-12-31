@@ -131,48 +131,52 @@ impl Corners {
         Self::checked([top_left, top_right, bottom_right, bottom_left])
     }
 
-    /// Rounds the top edge only.
+    /// These radii with both top corners set to `radius`.
     ///
     /// # Panics
     ///
-    /// As [`Self::new`].
+    /// Panics on a radius [`Self::new`] refuses.
     #[inline]
     #[track_caller]
-    pub fn top(r: f32) -> Self {
-        Self::checked([r, r, 0.0, 0.0])
+    pub fn with_top(self, radius: f32) -> Self {
+        let [_, _, bottom_right, bottom_left] = self.to_array();
+        Self::checked([radius, radius, bottom_right, bottom_left])
     }
 
-    /// Rounds the bottom edge only.
+    /// These radii with both bottom corners set to `radius`.
     ///
     /// # Panics
     ///
-    /// As [`Self::new`].
+    /// Panics on a radius [`Self::new`] refuses.
     #[inline]
     #[track_caller]
-    pub fn bottom(r: f32) -> Self {
-        Self::checked([0.0, 0.0, r, r])
+    pub fn with_bottom(self, radius: f32) -> Self {
+        let [top_left, top_right, _, _] = self.to_array();
+        Self::checked([top_left, top_right, radius, radius])
     }
 
-    /// Rounds the left edge only.
+    /// These radii with both left corners set to `radius`.
     ///
     /// # Panics
     ///
-    /// As [`Self::new`].
+    /// Panics on a radius [`Self::new`] refuses.
     #[inline]
     #[track_caller]
-    pub fn left(r: f32) -> Self {
-        Self::checked([r, 0.0, 0.0, r])
+    pub fn with_left(self, radius: f32) -> Self {
+        let [_, top_right, bottom_right, _] = self.to_array();
+        Self::checked([radius, top_right, bottom_right, radius])
     }
 
-    /// Rounds the right edge only.
+    /// These radii with both right corners set to `radius`.
     ///
     /// # Panics
     ///
-    /// As [`Self::new`].
+    /// Panics on a radius [`Self::new`] refuses.
     #[inline]
     #[track_caller]
-    pub fn right(r: f32) -> Self {
-        Self::checked([0.0, r, r, 0.0])
+    pub fn with_right(self, radius: f32) -> Self {
+        let [top_left, _, _, bottom_left] = self.to_array();
+        Self::checked([top_left, radius, radius, bottom_left])
     }
 
     /// Every radius multiplied by `factor`, each product saturating at 65504 rather than packing to

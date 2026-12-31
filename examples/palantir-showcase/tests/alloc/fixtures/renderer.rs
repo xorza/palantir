@@ -8,7 +8,7 @@
 use palantir::glam::Vec2;
 use palantir::internals::Ui;
 use palantir::{
-    Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, SizeSpec,
+    Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, Sizing,
     Stroke, Track, TranslateScale,
 };
 
@@ -41,7 +41,7 @@ fn frontend_audit(mut scene: impl FnMut(&mut Ui)) {
             let report = frontend.frame(|ui| {
                 Panel::zstack()
                     .auto_id()
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .transform(TranslateScale::from_translation(Vec2::new(
                         step as f32,
                         0.0,
@@ -62,7 +62,7 @@ fn many_rects_compose_alloc_free() {
             .auto_id()
             .cols(&[Track::FILL; 16])
             .rows(&[Track::FILL; 16])
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |grid| {
                 for r in 0..16u16 {
                     for c in 0..16u16 {
@@ -87,12 +87,9 @@ fn polyline_static_alloc_free() {
         .map(|i| Vec2::new(i as f32 * 20.0, 100.0 + (i as f32).sin() * 30.0))
         .collect();
     frontend_audit(move |ui| {
-        Panel::vstack()
-            .auto_id()
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                ui.add_shape(Shape::polyline(&points), Stroke::new(RgbaF32::WHITE, 2.0));
-            });
+        Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            ui.add_shape(Shape::polyline(&points), Stroke::new(RgbaF32::WHITE, 2.0));
+        });
     });
 }
 
@@ -110,12 +107,9 @@ fn mesh_static_alloc_free() {
         m
     };
     frontend_audit(move |ui| {
-        Panel::vstack()
-            .auto_id()
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
-            });
+        Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
+        });
     });
 }
 
@@ -134,7 +128,7 @@ fn many_icons_compose_alloc_free() {
             .auto_id()
             .cols(&[Track::FILL; 20])
             .rows(&[Track::FILL; 10])
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |grid| {
                 for r in 0..10u16 {
                     for c in 0..20u16 {

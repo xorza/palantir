@@ -22,7 +22,7 @@ fn hit_at_reports_what_the_pointer_would_reach() {
 
     assert_eq!(
         harness.hit_at(INSIDE),
-        Some(support::target()),
+        Some(support::TARGET),
         "the button senses hover at its own center",
     );
     assert_eq!(
@@ -37,19 +37,17 @@ fn center_of_matches_the_arranged_rect() {
     let mut harness = Harness::acting(SURFACE);
     harness.prime(2, support::heard);
 
-    let rect = harness
-        .rect(support::target())
-        .expect("the button arranged");
+    let rect = harness.rect(support::TARGET).expect("the button arranged");
     assert_eq!(rect.size.w, 100.0);
     assert_eq!(rect.size.h, 40.0);
-    assert_eq!(harness.center_of(support::target()), rect.center());
+    assert_eq!(harness.center_of(support::TARGET), rect.center());
     assert_eq!(
-        harness.hit_at(harness.center_of(support::target())),
-        Some(support::target())
+        harness.hit_at(harness.center_of(support::TARGET)),
+        Some(support::TARGET)
     );
 
     // Addressing the widget lands the same click as the hand-computed `INSIDE`.
-    harness.click(support::target());
+    harness.click(support::TARGET);
     assert_eq!(
         harness.acts(support::heard),
         [
@@ -68,9 +66,8 @@ fn addressing_a_widget_refuses_to_click_through_something_on_top() {
     let stacked = |ui: &mut Ui<WidgetId>| {
         Panel::zstack().auto_id().show(ui, |ui| {
             for (id, label) in [(under, "under"), (over, "over")] {
-                Button::new()
+                Button::new(label)
                     .id(id)
-                    .label(label)
                     .size((100.0, 40.0))
                     .show(ui)
                     .on_click(ui, move |_| id);
@@ -106,9 +103,8 @@ fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
             .size((200.0, 100.0))
             .transform(TranslateScale::from_scale(2.0))
             .show(ui, |canvas| {
-                Button::new()
+                Button::new("x")
                     .id(inner)
-                    .label("x")
                     .size((40.0, 20.0))
                     .show(canvas.ui());
             });
@@ -141,7 +137,7 @@ fn layout_rect_is_pre_transform_and_rect_is_what_the_pointer_hits() {
     let mut plain = Harness::mono(SURFACE);
     plain.prime(2, support::button);
     assert_eq!(
-        plain.layout_rect(support::target()),
-        plain.rect(support::target())
+        plain.layout_rect(support::TARGET),
+        plain.rect(support::TARGET)
     );
 }

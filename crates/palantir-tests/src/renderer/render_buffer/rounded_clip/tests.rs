@@ -8,7 +8,7 @@ use palantir_core::internals::Ui;
 use palantir_core::suite_internals::ONE_COLOR;
 use palantir_core::{
     Chrome, ClipMode, Configure, Corners, Fit, IconHandle, IconPaint, IconTable, Image,
-    ImageHandle, ImagePaint, Mesh, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stroke,
+    ImageHandle, ImagePaint, Mesh, Rect, RgbaF32, Shape, Sizing, SrgbaU8, Stroke,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{QuadPipeline, RoundedClip, headless_test_gpu};
@@ -128,7 +128,7 @@ fn clipped(
 fn on_canvas(ui: &mut Ui, body: impl FnOnce(&mut CanvasScope<'_, Ui>)) {
     Canvas::new()
         .id_salt("canvas")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, body);
 }
 
@@ -251,7 +251,7 @@ fn a_clips_distance_is_its_rounded_rects() {
 fn an_arc_past_half_a_side_counts_past_the_middle() {
     let half_disk = RoundedClip {
         mask_rect: Rect::new(0.0, 0.0, 40.0, 20.0),
-        corners: Corners::top(20.0),
+        corners: Corners::ZERO.with_top(20.0),
     };
     let past = Vec2::new(19.5, 9.5).length() - 20.0;
     assert_eq!(half_disk.distance(Vec2::new(0.5, 10.5)), past);
@@ -343,7 +343,10 @@ fn the_cpu_distance_follows_the_shader() {
             clip((20.0, 24.0), Corners::new(8.0, 2.0, 0.0, 5.0)),
             on_edges,
         ),
-        (clip((40.0, 20.0), Corners::top(20.0)), grid((40.0, 20.0))),
+        (
+            clip((40.0, 20.0), Corners::ZERO.with_top(20.0)),
+            grid((40.0, 20.0)),
+        ),
         (
             clip((20.0, 20.0), Corners::new(20.0, 0.0, 20.0, 0.0)),
             grid((20.0, 20.0)),

@@ -3,7 +3,6 @@
 pub(crate) mod activation;
 pub(crate) mod click_outside;
 pub(crate) mod configure;
-pub(crate) mod inner_response;
 pub(crate) mod overlay_scope;
 pub(crate) mod press_list;
 pub(crate) mod widget;

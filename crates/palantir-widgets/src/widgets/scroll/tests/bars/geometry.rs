@@ -13,7 +13,7 @@ use crate::widgets::scroll::scrollbars_def::{BarGeometry, ScrollbarsDef};
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::Ui;
-use palantir_core::{Axis, Configure, Rect, Size, SizeSpec, Sizing, Spacing, WheelDelta, WidgetId};
+use palantir_core::{Axis, Configure, Rect, Size, Sizing, Spacing, WheelDelta, WidgetId};
 use palantir_host::Harness;
 
 fn vertical_def(offset: f32) -> ScrollbarsDef {
@@ -337,7 +337,7 @@ fn a_traveling_thumb_keeps_its_snapped_length() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(WidgetId::from_hash("scroll"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .bar_mode(BarMode::Overlay)
                     .gap(12.0)
                     .show(ui, |ui| {

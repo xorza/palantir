@@ -27,13 +27,13 @@ fn claiming<W: Configure>(mut widget: W) -> W {
 const BUTTON_SURFACE: UVec2 = UVec2::new(200, 80);
 
 fn fixed_button<'a>(id: WidgetId) -> Button<'a> {
-    Button::new().id(id).size((100.0, 40.0))
+    Button::new("hi").id(id).size((100.0, 40.0))
 }
 
 fn build_button(id: WidgetId) -> impl Fn(&mut Ui<Heard>) + Copy {
     move |ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let button = fixed_button(id).label("hi").show(ui);
+            let button = fixed_button(id).show(ui);
             listen(button, ui);
         });
     }
@@ -49,6 +49,4 @@ fn in_each_layer(ui: &mut Ui<Layer>, row: fn(&mut Ui<Layer>, Layer)) {
 
 /// A focus holder no widget records, standing in for a prior grant such as a text editor clicked
 /// last frame.
-fn forged_focus() -> WidgetId {
-    WidgetId::from_hash("forged-focus")
-}
+const FORGED_FOCUS: WidgetId = WidgetId::named("forged-focus");

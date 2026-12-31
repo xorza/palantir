@@ -2,7 +2,7 @@
 
 use palantir_core::{Metrics, Palette, RgbaF32, Spacing};
 
-/// Visuals for `Separator`. Builder overrides (`.color`, `.thickness`, `.margin`) win.
+/// Visuals for `Separator`. The setters `color` and `margin` win over it.
 ///
 /// Also the bundle for `MenuSeparator` via [`crate::MenuTheme::separator`].
 #[derive(

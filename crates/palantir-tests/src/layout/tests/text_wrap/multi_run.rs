@@ -7,8 +7,8 @@ use palantir_core::internals::{PROBATION_KEEP_FRAMES, Ui};
 use palantir_core::parts::NodeId;
 use palantir_core::widget::{Leaf, Widget};
 use palantir_core::{
-    Align, Border, Configure, Corners, GlyphFont, Layer, Paint, Rect, RgbaF32, Shape, Size,
-    SizeSpec, TextWrap, WidgetId,
+    Align, Border, Configure, Corners, GlyphFont, Layer, Paint, Rect, RgbaF32, Shape, Size, Sizing,
+    TextWrap, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
@@ -159,7 +159,7 @@ fn chat_message(ui: &mut Ui, avatar_w: f32) -> NodeId {
         .show(ui, |ui| {
             Panel::hstack()
                 .auto_id()
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .show(ui, |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("avatar"))
@@ -168,7 +168,7 @@ fn chat_message(ui: &mut Ui, avatar_w: f32) -> NodeId {
                     Text::new(PARAGRAPH)
                         .auto_id()
                         .font_size(14.0)
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .text_wrap(TextWrap::WrapWithOverflow)
                         .show(ui)
                         .node(ui)

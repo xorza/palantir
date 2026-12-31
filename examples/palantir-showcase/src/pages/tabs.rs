@@ -3,8 +3,8 @@
 use std::array;
 
 use palantir::{
-    Block, Button, Chrome, Configure, FontWeight, Panel, SizeSpec, Sizing, TabItem, TabKey,
-    TabOperation, TabOverflow, TabStrip, TabbedView, Text,
+    Block, Button, Chrome, Configure, FontWeight, Panel, Sizing, TabItem, TabKey, TabOperation,
+    TabOverflow, TabStrip, TabbedView, Text,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -81,10 +81,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         |ui| view(ui, state),
         |ui| {
             let next = POOL.into_iter().find(|page| !state.pages.contains(page));
-            let add = Button::new()
-                .label("Add a page")
-                .disabled(next.is_none())
-                .show(ui);
+            let add = Button::new("Add a page").disabled(next.is_none()).show(ui);
             if let Some(page) = next {
                 add.on_click(ui, move |_| Action::Tabs(Edit::Add(page)));
             }
@@ -109,7 +106,7 @@ fn view(ui: &mut Ui, state: &State) {
             .closable(true)
             .show(ui, |ui, page| {
                 Panel::vstack()
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .padding(16.0)
                     .gap(8.0)
                     .show(ui, |ui| {
@@ -122,18 +119,17 @@ fn view(ui: &mut Ui, state: &State) {
                         );
                     });
             })
-            .response
             .on_event(ui, |operation| Action::Tabs(Edit::Operate(operation)));
     });
 }
 
 fn strip(ui: &mut Ui, state: &State) {
     let items: [TabItem; MANY.len()] =
-        array::from_fn(|idx| TabItem::new(TabKey::of(idx), ui.intern(MANY[idx])));
+        array::from_fn(|idx| TabItem::new(TabKey::from_hash(idx), ui.intern(MANY[idx])));
     TabStrip::new(&items)
         .selected_idx(state.tool)
         .overflow(TabOverflow::Menu)
-        .size((state.width, Sizing::HUG))
+        .width(state.width)
         .show(ui, |ui, chip| {
             chip.show_label(ui);
             if chip.idx % 2 == 0 {

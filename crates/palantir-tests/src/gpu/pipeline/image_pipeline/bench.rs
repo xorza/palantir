@@ -17,7 +17,7 @@ use crate::bench::fixture;
 use palantir_core::internals::Ui;
 use palantir_core::{
     BatchKind, Configure, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint,
-    RgbaF32, Shape, SizeSpec,
+    RgbaF32, Shape, Sizing,
 };
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backends;
@@ -129,7 +129,7 @@ impl Scene<'_> {
         let filter = workload.filter();
         Canvas::new()
             .id_salt("image-pipeline-bench-root")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for layer in 0..LAYERS {
                     canvas.at(Vec2::ZERO, |ui| {

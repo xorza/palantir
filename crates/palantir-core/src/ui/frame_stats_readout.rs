@@ -10,7 +10,7 @@ use crate::primitives::color::RgbaF32;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::node_layout::NodeLayout;
-use crate::primitives::layout::sizing::{SizeSpec, Sizing};
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::paint::chrome::Chrome;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::layer::Layer;
@@ -58,12 +58,9 @@ pub(crate) fn record(ui: &mut Recorder) {
         ..ui.theme().text
     };
     let chrome = Chrome::new(RgbaF32::new(0.0, 0.0, 0.0, 0.75));
-    let row = Node {
-        size: Some(SizeSpec::new(Sizing::FILL, Sizing::HUG)),
-        ..Node::new()
-    };
+    let mut row = Node::new();
+    row.width.fill_size(Sizing::FILL);
     let chip = Node {
-        size: Some(SizeSpec::new(Sizing::HUG, Sizing::HUG)),
         padding: Some(Spacing::xy(4.0, 2.0)),
         align: Align::TOP_RIGHT,
         ..Node::new()

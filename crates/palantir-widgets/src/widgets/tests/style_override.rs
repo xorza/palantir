@@ -39,7 +39,7 @@ fn style_takes_an_option_and_none_falls_back_to_the_slot() {
     h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(|ui| {
         for (id, style) in [(styled_id, Some(&wide)), (plain_id, None)] {
-            Button::new().id(id).label("x").style(style).show(ui);
+            Button::new("x").id(id).style(style).show(ui);
         }
     });
 

@@ -14,7 +14,7 @@ use crate::widgets::tabs::tab_chip::TabChip;
 use crate::widgets::text::Text;
 use palantir_core::internals::Ui;
 use palantir_core::widget::Recorder;
-use palantir_core::{Chrome, Configure, InternedStr, Size, SizeSpec, WidgetId};
+use palantir_core::{Chrome, Configure, InternedStr, Size, Sizing, WidgetId};
 
 /// Three panes and two dividers (canvas beside a console, an output pane under it) and five tabs across three strips; each body is one line of its title. Shared by the allocation gates and visual suite.
 #[derive(Debug)]
@@ -75,14 +75,12 @@ impl Default for DockFixture {
 
 impl DockFixture {
     /// The id the fixture's dock records under.
-    fn id() -> WidgetId {
-        WidgetId::from_hash("dock_fixture.dock")
-    }
+    const ID: WidgetId = WidgetId::named("dock_fixture.dock");
 
     /// Record the dock.
     pub fn record(&mut self, ui: &mut Ui) {
         DockView::new(&self.dock)
-            .id(Self::id())
+            .id(Self::ID)
             .show(ui, &mut self.panes);
     }
 }
@@ -101,7 +99,7 @@ impl DockTabs for Panes {
     fn body(&mut self, ui: &mut Ui, tab: Tab, _size: Option<Size>) {
         Panel::vstack()
             .id_salt(("pane", tab.title()))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(14.0)
             .show(ui, |ui| {
                 Text::new(tab.title()).id_salt("body").show(ui);

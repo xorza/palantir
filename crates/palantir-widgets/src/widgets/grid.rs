@@ -1,5 +1,7 @@
 //! The WPF-style grid: explicit row and column tracks, children recorded into named cells.
 
+use std::convert::Infallible;
+
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::track::Track;
@@ -7,7 +9,7 @@ use crate::layouts::track::Track;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{Align, Chrome, Configure, InnerResponse, Recording};
+use palantir_core::{Align, Chrome, Configure, Recording, Response};
 
 /// WPF-style grid: row + column tracks with `Pixel`/`Auto`/`Star` sizing
 /// (`Fixed`/`Hug`/`Fill(weight)`) and optional `[min, max]` clamps, children in the cells their
@@ -150,7 +152,7 @@ impl<'a> Grid<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut GridScope<'_, U>) -> R,
-    ) -> InnerResponse<R> {
+    ) -> Response<Infallible, R> {
         // A handle, not a borrow: the record reborrows `ui` mutably.
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let widget = self.widget.default_clip(theme.panel_clip);

@@ -5,8 +5,7 @@ use palantir::glam::Vec2;
 use palantir::{
     Align, Axis, Border, Button, Canvas, Chrome, Click, ClipMode, Configure, Drag, DragPhase, Fit,
     ImageHandle, ImagePaint, Key, KeyFilter, Lens, Material, Paint, Panel, PointerButton,
-    RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Sense, Shape, SizeSpec, Sizing, Slider, Text,
-    WidgetId, fmt,
+    RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Shape, Sizing, Slider, Text, WidgetId, fmt,
 };
 
 use crate::app::{Action, Ui};
@@ -15,6 +14,8 @@ use crate::curve::{self, Plane};
 use crate::look::{self, GOLD, INK};
 use crate::pictures::{Picture, Pictures, Subject};
 use crate::recipe::{Channel, Preset, Recipe, Setting};
+
+pub(crate) const SPLIT_ID: WidgetId = WidgetId::named("first_light::develop::split");
 
 #[derive(Debug)]
 pub(crate) struct Develop {
@@ -100,22 +101,20 @@ impl Develop {
         let mut recipe = self.recipe;
         look::glass(ui, "adjust", (Sizing::fixed(PANEL_W), Sizing::HUG), |ui| {
             Scroll::vertical()
-                .size((Sizing::FILL, Sizing::HUG))
+                .width(Sizing::FILL)
                 .gap(12.0)
                 .show(ui, |ui| {
                     self.channels(ui);
                     let curve = &recipe.curves[self.channel as usize];
                     Panel::zstack()
-                        .id_salt("curve")
                         .size((Sizing::FILL, Sizing::fixed(150.0)))
                         .show(ui, |ui| {
                             curve::show(ui, curve, self.channel, pictures.tones());
                         });
                     settings(ui, &mut recipe);
                     presets(ui, &recipe, pictures);
-                    Button::new()
-                        .label("Reset all")
-                        .size(SizeSpec::FILL_W)
+                    Button::new("Reset all")
+                        .width(Sizing::FILL)
                         .disabled(recipe == Recipe::default())
                         .show(ui)
                         .on_click(ui, |_| develop(Preset::Plain));
@@ -142,25 +141,22 @@ impl Develop {
     pub(crate) fn after(&self, ui: &mut Ui, after: ImageHandle) {
         let id = WidgetId::from_hash("first_light::develop::after");
         let Some(size) = ui.tracked_size(id) else {
-            Panel::zstack().id(id).size(SizeSpec::FILL).show(ui, |_| {});
+            Panel::zstack().id(id).size(Sizing::FILL).show(ui, |_| {});
             return;
         };
         let from = self.handle_x(size.w);
-        Canvas::new()
-            .id(id)
-            .size(SizeSpec::FILL)
-            .show(ui, |canvas| {
-                canvas.at(Vec2::new(from, 0.0), |ui| {
-                    Panel::zstack()
-                        .size((size.w - from, size.h))
-                        .clip(ClipMode::Rect)
-                        .show(ui, |ui| {
-                            let window = Rect::new(-from, 0.0, size.w, size.h);
-                            let picture = ImagePaint::new(after).fit(Fit::Cover);
-                            ui.add_shape(Shape::rect().at(window), picture);
-                        });
-                });
+        Canvas::new().id(id).size(Sizing::FILL).show(ui, |canvas| {
+            canvas.at(Vec2::new(from, 0.0), |ui| {
+                Panel::zstack()
+                    .size((size.w - from, size.h))
+                    .clip(ClipMode::Rect)
+                    .show(ui, |ui| {
+                        let window = Rect::new(-from, 0.0, size.w, size.h);
+                        let picture = ImagePaint::new(after).fit(Fit::Cover);
+                        ui.add_shape(Shape::rect().at(window), picture);
+                    });
             });
+        });
     }
 
     /// The handle on the line where before meets after: it goes where it is dragged, and an arrow key
@@ -168,27 +164,24 @@ impl Develop {
     pub(crate) fn handle(&self, ui: &mut Ui) {
         let id = WidgetId::from_hash("first_light::develop::handle");
         let Some(size) = ui.tracked_size(id) else {
-            Panel::zstack().id(id).size(SizeSpec::FILL).show(ui, |_| {});
+            Panel::zstack().id(id).size(Sizing::FILL).show(ui, |_| {});
             return;
         };
         let middle = Vec2::new(self.handle_x(size.w), 0.5 * size.h);
-        Canvas::new()
-            .id(id)
-            .size(SizeSpec::FILL)
-            .show(ui, |canvas| {
-                let ui = canvas.ui();
-                // Between the bar and the strip. The glass bends it.
-                let ends = [84.0, size.h - 124.0].map(|y| Vec2::new(middle.x, y));
-                chart::line(ui, &ends, INK.with_alpha(0.7), 1.5);
-                let under = middle.y + 0.5 * HANDLE + 14.0;
-                for (name, x) in [("Before", -56.0), ("After", 14.0)] {
-                    let at = Vec2::new(middle.x + x, under);
-                    ui.add_shape(Shape::text(name, look::SMALL.font()).at_origin(at), INK);
-                }
-                canvas.at(middle - Vec2::splat(0.5 * HANDLE), |ui| {
-                    knob(ui, way(size.w));
-                });
+        Canvas::new().id(id).size(Sizing::FILL).show(ui, |canvas| {
+            let ui = canvas.ui();
+            // Between the bar and the strip. The glass bends it.
+            let ends = [84.0, size.h - 124.0].map(|y| Vec2::new(middle.x, y));
+            chart::line(ui, &ends, INK.with_alpha(0.7), 1.5);
+            let under = middle.y + 0.5 * HANDLE + 14.0;
+            for (name, x) in [("Before", -56.0), ("After", 14.0)] {
+                let at = Vec2::new(middle.x + x, under);
+                ui.add_shape(Shape::text(name, look::SMALL.font()).at_origin(at), INK);
+            }
+            canvas.at(middle - Vec2::splat(0.5 * HANDLE), |ui| {
+                knob(ui, way(size.w));
             });
+        });
     }
 
     /// The handle's middle in a window `width` wide.
@@ -220,11 +213,10 @@ fn knob(ui: &mut Ui, way: f32) {
         .with_border(Border::new(INK.with_alpha(0.6), 1.5))
         .with_material(Material::glass(LENS));
     Canvas::new()
-        .id(split_id())
+        .id(SPLIT_ID)
         .size(HANDLE)
         // Round, for the ring the keyboard's focus draws along it.
         .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 0.5 * HANDLE))
-        .sense(Sense::DRAG)
         .focusable(true)
         .input_scope(KeyFilter::CARET)
         .show(ui, |canvas| {
@@ -239,14 +231,9 @@ fn knob(ui: &mut Ui, way: f32) {
                 ui.on_key(key, move |_| Action::Develop(DevelopAction::Nudge(by)));
             }
         })
-        .response
         .on_drag(ui, PointerButton::Left, move |drag| {
             Action::Develop(DevelopAction::Slide { drag, way })
         });
-}
-
-pub(crate) fn split_id() -> WidgetId {
-    WidgetId::from_hash("first_light::develop::split")
 }
 
 const fn develop(preset: Preset) -> Action {
@@ -277,17 +264,15 @@ fn settings(ui: &mut Ui, now: &mut Recipe) {
 /// Each preset as it makes the picture, the one that stands ringed.
 fn presets(ui: &mut Ui, now: &Recipe, pictures: &Pictures) {
     Panel::hstack()
-        .id_salt("presets")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(10.0)
         .show(ui, |ui| {
             for preset in Preset::ALL {
                 Panel::vstack()
                     .id_salt(preset)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .gap(5.0)
                     .child_align(Align::TOP)
-                    .sense(Sense::CLICK)
                     .show(ui, |ui| {
                         Canvas::new()
                             .size((Sizing::FILL, Sizing::fixed(46.0)))
@@ -305,7 +290,6 @@ fn presets(ui: &mut Ui, now: &Recipe, pictures: &Pictures) {
                             });
                         Text::new(preset.label()).style(&look::SMALL).show(ui);
                     })
-                    .response
                     .on_click(ui, move |_| develop(preset));
             }
         });
@@ -321,7 +305,7 @@ mod tests {
 
     use crate::app::{FirstLight, View};
     use crate::curve::{self, Curve, Plane};
-    use crate::develop::{Develop, DevelopAction, split_id};
+    use crate::develop::{Develop, DevelopAction, SPLIT_ID};
     use crate::night::NightAction;
     use crate::pictures::Subject;
     use crate::recipe::{Channel, Preset, Recipe};
@@ -340,7 +324,7 @@ mod tests {
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());
         h.session(&mut app).settle().unwrap();
-        let area = h.layout_rect(curve::id()).unwrap();
+        let area = h.layout_rect(curve::ID).unwrap();
         let up = area.center() - Vec2::new(0.0, 30.0);
         h.press(area.center(), PointerButton::Left);
         h.frame_app(&mut app);
@@ -435,7 +419,7 @@ mod tests {
         h.click("Silver");
         app.rest(&mut h);
         for edge in [500_u16, 300] {
-            let handle = h.layout_rect(split_id()).unwrap();
+            let handle = h.layout_rect(SPLIT_ID).unwrap();
             // Off its middle, which keeps its way from the pointer.
             let (held, to) = (Vec2::splat(10.0), Vec2::new(f32::from(edge), 340.0));
             h.press(handle.center() + held, PointerButton::Left);
@@ -443,7 +427,7 @@ mod tests {
             h.drag_to(to + held);
             h.frame_app(&mut app);
             h.release(PointerButton::Left);
-            let shot = h.session(&mut app).shot(None).unwrap();
+            let shot = h.session(&mut app).screenshot(None).unwrap();
             let row = &shot.image().texels()[200 * 1000..][..600];
             let gray = |texel: &SrgbaU8| texel.r.abs_diff(texel.b) <= 2;
             let edge = usize::from(edge);
@@ -460,13 +444,13 @@ mod tests {
 
         // Pulled as far as it goes it stops at the panel: 1000 less 344, 20 at the edge and its half.
         for (to, x) in [(990.0, 604.0), (0.0, 32.0)] {
-            h.press(split_id(), PointerButton::Left);
+            h.press(SPLIT_ID, PointerButton::Left);
             h.frame_app(&mut app);
             h.drag_to(Vec2::new(to, 340.0));
             h.session(&mut app).settle().unwrap();
             h.release(PointerButton::Left);
             h.session(&mut app).settle().unwrap();
-            assert_eq!(h.layout_rect(split_id()).unwrap().center().x, x);
+            assert_eq!(h.layout_rect(SPLIT_ID).unwrap().center().x, x);
         }
     }
 

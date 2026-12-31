@@ -121,11 +121,10 @@ impl Demo {
         controls: impl FnOnce(&mut Ui),
     ) {
         self.frame(ui, app, |ui| {
-            Panel::hstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+            Panel::hstack().width(Sizing::FILL).show(ui, |ui| {
                 self.stage(ui, true, body);
                 Panel::vstack()
-                    .id_salt("controls")
-                    .size((CONTROLS_WIDTH, Sizing::HUG))
+                    .width(CONTROLS_WIDTH)
                     .padding(PADDING)
                     .gap(18.0)
                     .show(ui, controls);
@@ -143,14 +142,14 @@ impl Demo {
     fn titled(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
         Panel::vstack()
             .id_salt(self.title)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .gap(12.0)
             .show(ui, |ui| {
                 heading(ui, self.title);
                 if !self.about.is_empty() {
                     note(ui, self.about);
                 }
-                style::card(ui, "card", SizeSpec::FILL_W, CORNER, body);
+                style::card(ui, "card", (Sizing::FILL, Sizing::HUG), CORNER, body);
             });
     }
 
@@ -164,17 +163,15 @@ impl Demo {
         match self.stage {
             Stage::Card => {
                 Panel::vstack()
-                    .id_salt("stage")
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .padding(PADDING)
                     .gap(14.0)
                     .show(ui, body);
             }
             Stage::Drawing { width, height } => {
                 Panel::zstack()
-                    .id_salt("stage")
-                    .size(SizeSpec::FILL)
-                    .min_size((0.0, height + 2.0 * PADDING))
+                    .size(Sizing::FILL)
+                    .min_height(height + 2.0 * PADDING)
                     .child_align(Align::CENTER)
                     .chrome(ground)
                     .show(ui, |ui| {
@@ -183,8 +180,7 @@ impl Demo {
             }
             Stage::Figures => {
                 Panel::wrap_hstack()
-                    .id_salt("stage")
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .padding(PADDING)
                     .gap(32.0)
                     .line_gap(PADDING)
@@ -194,9 +190,8 @@ impl Demo {
             }
             Stage::Whole { height } => {
                 Panel::zstack()
-                    .id_salt("stage")
-                    .size(SizeSpec::FILL)
-                    .min_size((0.0, height))
+                    .size(Sizing::FILL)
+                    .min_height(height)
                     .chrome(ground)
                     .clip(ClipMode::Rounded)
                     .show(ui, body);
@@ -211,8 +206,7 @@ impl Demo {
         let is_whole = !is_long || app.unfolded == Some(self.title);
         let code = self.code;
         Panel::vstack()
-            .id_salt("code")
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .padding((20.0, 12.0, 14.0, 4.0))
             .gap(8.0)
             .chrome(Chrome::rounded(
@@ -221,14 +215,14 @@ impl Demo {
             ))
             .show(ui, |ui| {
                 Panel::hstack()
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .gap(8.0)
                     .child_align(VAlign::Center)
                     .show(ui, |ui| {
                         Text::new(self.file)
                             .font_size(13.0)
                             .color(colors.dim)
-                            .size(SizeSpec::FILL_W)
+                            .width(Sizing::FILL)
                             .show(ui);
                         let flat = style::flat_button(
                             ui,
@@ -241,24 +235,19 @@ impl Demo {
                             } else {
                                 fmt!(ui, "Show all {} lines", self.line_count)
                             };
-                            Button::new()
-                                .id_salt("fold")
-                                .label(label)
+                            Button::new(label)
                                 .style(&flat)
                                 .show(ui)
                                 .on_click(ui, move |_| Action::Unfold(self.title));
                         }
-                        Button::new()
-                            .id_salt("copy")
-                            .label("Copy")
+                        Button::new("Copy")
                             .style(&flat)
                             .show(ui)
                             .on_click(ui, move |_| Action::Copy(code));
                     });
                 let shown = if is_whole { code } else { &code[..self.fold] };
                 Scroll::horizontal()
-                    .id_salt("lines")
-                    .size((Sizing::FILL, Sizing::HUG))
+                    .width(Sizing::FILL)
                     .bar_mode(BarMode::Overlay)
                     .show(ui, |ui| {
                         Text::new(shown)
@@ -354,8 +343,8 @@ pub(crate) fn note(ui: &mut Ui, text: &'static str) {
     Text::new(text)
         .id_salt(text)
         .color(style::colors(ui).dim)
-        .size(SizeSpec::FILL_W)
-        .max_size((860.0, f32::INFINITY))
+        .width(Sizing::FILL)
+        .max_width(860.0)
         .text_wrap(TextWrap::WrapWithOverflow)
         .show(ui);
 }
@@ -364,12 +353,12 @@ pub(crate) fn note(ui: &mut Ui, text: &'static str) {
 pub(crate) fn readout<'a>(ui: &mut Ui, name: &'static str, value: impl Into<TextInput<'a>>) {
     Panel::hstack()
         .id_salt((name, "readout"))
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(12.0)
         .show(ui, |ui| {
             Text::new(name)
                 .color(style::colors(ui).dim)
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .show(ui);
             Text::new(value).show(ui);
         });
@@ -388,7 +377,7 @@ pub(crate) fn knob<T: Numeric + Display>(
     let is_wide = range.end() - range.start() >= 10.0;
     Panel::vstack()
         .id_salt((name, "knob"))
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(6.0)
         .show(ui, |ui| {
             let shown = if is_wide {
@@ -399,7 +388,7 @@ pub(crate) fn knob<T: Numeric + Display>(
             readout(ui, name, shown);
             Slider::new(value, range)
                 .step(if is_wide { 1.0 } else { 0.01 })
-                .size((Sizing::FILL, Sizing::HUG))
+                .width(Sizing::FILL)
                 .show(ui)
                 .on_change(ui, edit);
         });
@@ -416,7 +405,7 @@ pub(crate) fn choice<T: Copy + PartialEq + 'static, const N: usize>(
 ) {
     Panel::vstack()
         .id_salt((name, "choice"))
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(8.0)
         .show(ui, |ui| {
             Text::new(name).color(style::colors(ui).dim).show(ui);
@@ -427,7 +416,7 @@ pub(crate) fn choice<T: Copy + PartialEq + 'static, const N: usize>(
             let picked = options.iter().find(|option| option.0 == picked);
             let picked = picked.expect("the options hold the pick");
             ComboBox::new(picked, *options, |option| option.1)
-                .size((Sizing::FILL, Sizing::HUG))
+                .width(Sizing::FILL)
                 .show(ui)
                 .on_change(ui, move |option| edit(option.0));
         });
@@ -445,7 +434,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
         .auto_id()
         .look(RadioLook::Segment(None))
         .axis(Axis::X)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui, |ui, group| {
             for &(value, label) in options {
                 group
@@ -463,7 +452,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
 pub(crate) fn row(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     Panel::wrap_hstack()
         .auto_id()
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(12.0)
         .line_gap(10.0)
         .child_align(VAlign::Center)

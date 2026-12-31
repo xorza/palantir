@@ -20,6 +20,7 @@ use std::{array, fmt, ops};
 /// node every frame.
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default, bytemuck::Pod, bytemuck::Zeroable)]
+#[must_use]
 pub struct Spacing(F16x4);
 
 impl Spacing {
@@ -114,6 +115,54 @@ impl Spacing {
     #[inline]
     #[track_caller]
     pub fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
+        Self::checked([left, top, right, bottom])
+    }
+
+    /// This spacing with the left edge set to `left`.
+    ///
+    /// # Panics
+    ///
+    /// Panics on an edge [`Self::new`] refuses.
+    #[inline]
+    #[track_caller]
+    pub fn with_left(self, left: f32) -> Self {
+        let [_, top, right, bottom] = self.to_array();
+        Self::checked([left, top, right, bottom])
+    }
+
+    /// This spacing with the top edge set to `top`.
+    ///
+    /// # Panics
+    ///
+    /// Panics on an edge [`Self::new`] refuses.
+    #[inline]
+    #[track_caller]
+    pub fn with_top(self, top: f32) -> Self {
+        let [left, _, right, bottom] = self.to_array();
+        Self::checked([left, top, right, bottom])
+    }
+
+    /// This spacing with the right edge set to `right`.
+    ///
+    /// # Panics
+    ///
+    /// Panics on an edge [`Self::new`] refuses.
+    #[inline]
+    #[track_caller]
+    pub fn with_right(self, right: f32) -> Self {
+        let [left, top, _, bottom] = self.to_array();
+        Self::checked([left, top, right, bottom])
+    }
+
+    /// This spacing with the bottom edge set to `bottom`.
+    ///
+    /// # Panics
+    ///
+    /// Panics on an edge [`Self::new`] refuses.
+    #[inline]
+    #[track_caller]
+    pub fn with_bottom(self, bottom: f32) -> Self {
+        let [left, top, right, _] = self.to_array();
         Self::checked([left, top, right, bottom])
     }
 

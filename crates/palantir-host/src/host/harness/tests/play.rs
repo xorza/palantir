@@ -23,8 +23,8 @@ use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     AnimationRequest, AnimationSpec, App, Chrome, ClipMode, Commands, Configure, Frame, FramePaint,
     Gradient, Key, Modifiers, PointerButton, Recording, Rect, Reductions, Response, RgbaF32, Shape,
-    Shortcut, ShortcutMods, SizeSpec, SrgbaU8, SystemScale, UiCommands, WheelDelta, WidgetId,
-    Window, WindowCommand, WindowConfig, WindowToken,
+    Shortcut, ShortcutMods, Sizing, SrgbaU8, SystemScale, UiCommands, WheelDelta, WidgetId, Window,
+    WindowCommand, WindowConfig, WindowToken,
 };
 use palantir_render::GpuWait;
 use palantir_render::internals::{SOFT_ROWS, headless_test_gpu, isolated_headless_test_gpu};
@@ -232,7 +232,7 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
             commands.close_window(window.token());
         },
         |ui, ()| {
-            let quit = Button::new().id(WidgetId::from_hash("quit")).label("Quit");
+            let quit = Button::new("Quit").id(WidgetId::from_hash("quit"));
             quit.show(ui).on_click(ui, |_| ());
         },
     );
@@ -276,7 +276,7 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
         |ui, ()| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 for (label, token) in windows {
-                    let button = Button::new().id(WidgetId::from_hash(label)).label(label);
+                    let button = Button::new(label).id(WidgetId::from_hash(label));
                     button.show(ui).on_click(ui, move |_| (label, token));
                 }
             });
@@ -327,7 +327,7 @@ fn a_timer_fires_between_two_clicks_of_a_play() {
             let now = ui.now();
             Canvas::new()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     button(canvas, "a", "A", Vec2::new(10.0, 10.0)).on_click(canvas.ui(), |_| "A");
                     let b = Vec2::new(10.0, 40.0);
@@ -362,9 +362,7 @@ struct Board {
     committed: Option<String>,
 }
 
-fn edit() -> WidgetId {
-    WidgetId::from_hash("edit")
-}
+const EDIT: WidgetId = WidgetId::named("edit");
 
 fn button<U: Recording>(
     canvas: &mut CanvasScope<'_, U>,
@@ -373,9 +371,8 @@ fn button<U: Recording>(
     pos: Vec2,
 ) -> Response {
     canvas.at(pos, |ui| {
-        Button::new()
+        Button::new(label)
             .id(WidgetId::from_hash(id))
-            .label(label)
             .size((80.0, 24.0))
             .show(ui.recorder())
     })
@@ -410,15 +407,14 @@ impl App for Board {
         let ui = UiParts::of_frame(frame);
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 button(canvas, "one", "One", Vec2::new(10.0, 10.0))
                     .on_click(canvas.ui(), |_| Played::One)
                     .on_double_click(canvas.ui(), |_| Played::Double);
                 canvas.at(Vec2::new(200.0, 40.0), |ui| {
-                    Button::new()
+                    Button::new("Off")
                         .id(WidgetId::from_hash("off"))
-                        .label("Off")
                         .size((80.0, 24.0))
                         .disabled(true)
                         .show(ui)
@@ -428,7 +424,7 @@ impl App for Board {
                     .on_click(canvas.ui(), |_| Played::TwinB);
                 canvas.at(Vec2::new(10.0, 100.0), |ui| {
                     TextEdit::new(self.text.as_str())
-                        .id(edit())
+                        .id(EDIT)
                         .size((120.0, 24.0))
                         .show(ui)
                         .on_change(ui, Played::Text)
@@ -475,7 +471,7 @@ fn play_acts_as_a_person() {
     };
     assert_eq!(matches.len(), 2);
     h.session(&mut app)
-        .play(&[PlayStep::click(twin.nth(1))])
+        .play(&[PlayStep::click(twin.with_nth(1))])
         .unwrap();
     assert_eq!(app.twin_b, 1);
 
@@ -507,7 +503,7 @@ fn play_acts_as_a_person() {
     };
     for step in [
         PlayStep::click(Locator::point(nowhere)),
-        PlayStep::click(Locator::from("One").offset(nowhere)),
+        PlayStep::click(Locator::from("One").with_offset(nowhere)),
         to_nowhere,
     ] {
         assert!(
@@ -535,7 +531,7 @@ fn play_acts_as_a_person() {
     assert_eq!(app.one, 1, "no refused step clicked");
     let short = PlayStep::<Infallible>::Drag {
         from: "One".into(),
-        to: Locator::from("One").offset(Vec2::new(2.0, 0.0)),
+        to: Locator::from("One").with_offset(Vec2::new(2.0, 0.0)),
         button: PointerButton::Left,
         mods: ShortcutMods::NONE,
         steps: PlayStep::DRAG_STEPS,
@@ -588,11 +584,9 @@ fn play_acts_as_a_person() {
 
     // Input the harness holds plays before a shot asks for its picture: `b` waits a frame behind
     // Enter, and shows.
-    h.session(&mut app)
-        .play(&[PlayStep::click(edit())])
-        .unwrap();
+    h.session(&mut app).play(&[PlayStep::click(EDIT)]).unwrap();
     h.type_text("a\nb");
-    let shot = h.session(&mut app).shot(None).unwrap();
+    let shot = h.session(&mut app).screenshot(None).unwrap();
     assert_eq!(app.text, "ab");
     h.session(&mut app).settle().unwrap();
     assert_eq!(shot.image().as_srgba8(), h.read_back().as_srgba8());
@@ -601,10 +595,8 @@ fn play_acts_as_a_person() {
     // A newline types Enter, which commits; another control character refuses the whole step,
     // typing none of it.
     assert_eq!(
-        h.session(&mut app).play(&[
-            PlayStep::click(edit()),
-            PlayStep::Type("x\u{1b}".to_owned()),
-        ]),
+        h.session(&mut app)
+            .play(&[PlayStep::click(EDIT), PlayStep::Type("x\u{1b}".to_owned()),]),
         Err(StepError {
             step: 1,
             source: PlayError::Untypable { found: '\u{1b}' },
@@ -625,7 +617,7 @@ fn play_acts_as_a_person() {
     let typed = "b".repeat(600);
     h.session(&mut app)
         .play(&[
-            PlayStep::click(edit()),
+            PlayStep::click(EDIT),
             PlayStep::Type(format!("a\n{typed}\n")),
         ])
         .unwrap();
@@ -664,13 +656,11 @@ fn a_long_text_after_a_tab_goes_to_the_next_field() {
 fn a_step_waits_for_the_input_held_before_it() {
     let text = RefCell::new(String::new());
     let mut app = recorded_app(|ui: &mut Ui| {
-        TextEdit::live(ui, edit(), &mut text.borrow_mut()).show(ui);
+        TextEdit::live(ui, EDIT, &mut text.borrow_mut()).show(ui);
     });
     let mut h = Harness::mono(UVec2::new(200, 100));
     h.session(&mut app).settle().unwrap();
-    h.session(&mut app)
-        .play(&[PlayStep::click(edit())])
-        .unwrap();
+    h.session(&mut app).play(&[PlayStep::click(EDIT)]).unwrap();
     h.type_text(&format!("a\n{}", "b".repeat(500)));
     h.session(&mut app)
         .play(&[PlayStep::<Infallible>::Type("c".repeat(100))])
@@ -952,7 +942,10 @@ fn a_lost_device_fails_a_shot_and_a_settle_on_one() {
     assert!(gpu.is_lost());
     // One past the asks a window owes at most, as a shot of a lost device leaves none behind.
     for _ in 0..=MAX_PENDING_SCREENSHOTS {
-        assert_eq!(h.session(&mut app).shot(None), Err(PlayError::DeviceLost));
+        assert_eq!(
+            h.session(&mut app).screenshot(None),
+            Err(PlayError::DeviceLost)
+        );
     }
     assert_eq!(h.wait_for_gpu(), GpuWait::DeviceLost);
     h.frames_mut().ask_screenshot(None).unwrap();
@@ -965,7 +958,7 @@ fn a_lost_device_fails_a_shot_and_a_settle_on_one() {
     h.session(&mut app).settle().unwrap();
     let shot = h
         .session(&mut app)
-        .shot(None)
+        .screenshot(None)
         .expect("the recovered harness paints");
     assert_eq!(shot.image().size(), UVec2::new(64, 32));
 }
@@ -997,22 +990,25 @@ fn a_shot_is_the_painted_window() {
         .build();
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
-    let whole = h.session(&mut app).shot(None).unwrap();
+    let whole = h.session(&mut app).screenshot(None).unwrap();
     assert_eq!(whole.image().size(), UVec2::new(600, 300));
     assert_eq!(whole.scale_factor(), 1.5);
     let region = h
         .session(&mut app)
-        .shot(Some(Rect::new(10.0, 10.0, 20.0, 10.0)))
+        .screenshot(Some(Rect::new(10.0, 10.0, 20.0, 10.0)))
         .unwrap();
     assert_eq!(region.image().size(), UVec2::new(30, 15));
     assert_eq!(
         h.session(&mut app)
-            .shot(Some(Rect::new(900.0, 900.0, 5.0, 5.0))),
+            .screenshot(Some(Rect::new(900.0, 900.0, 5.0, 5.0))),
         Err(PlayError::EmptyRegion)
     );
 
     let mut cpu = Harness::acting(UVec2::new(64, 32));
-    assert_eq!(cpu.session(&mut app).shot(None), Err(PlayError::NoPixels));
+    assert_eq!(
+        cpu.session(&mut app).screenshot(None),
+        Err(PlayError::NoPixels)
+    );
 }
 
 /// A window that owes eight images already refuses a shot.
@@ -1029,7 +1025,7 @@ fn a_shot_past_the_bound_is_refused() {
         let region = Rect::new(f32::from(x), 0.0, 1.0, 1.0);
         h.frames_mut().ask_screenshot(Some(region)).unwrap();
     }
-    let refused = h.session(&mut app).shot(None);
+    let refused = h.session(&mut app).screenshot(None);
     assert_eq!(refused, Err(PlayError::ScreenshotsFull));
 }
 
@@ -1054,7 +1050,7 @@ fn a_capture_is_one_frame_at_the_parked_clock() {
     assert_eq!(h.ui().render_frame_idx(), frames + 1, "one frame");
     assert_eq!(h.time, at, "the clock stays");
     assert_eq!(pixels.len(), 120 * 80 * 4);
-    let shot = h.session(&mut app).shot(None).unwrap();
+    let shot = h.session(&mut app).screenshot(None).unwrap();
     assert_eq!(pixels, shot.image().as_srgba8());
     let mut again = Vec::new();
     h.capture(&mut app, &mut again).unwrap();
@@ -1149,9 +1145,7 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
     let mut h = Harness::builder(UVec2::new(320, 200)).actions().build();
     let mut app = Board::default();
     h.session(&mut app).settle().unwrap();
-    h.session(&mut app)
-        .play(&[PlayStep::click(edit())])
-        .unwrap();
+    h.session(&mut app).play(&[PlayStep::click(EDIT)]).unwrap();
     let recorded = h.ui().record_frame_idx();
     let (frames, time) = (h.ui().render_frame_idx(), h.time);
 
@@ -1159,10 +1153,9 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
         .session(&mut app)
         .read(|app, ui| (app.text.clone(), ui.record_frame_idx()));
     assert_eq!(read, Ok((String::new(), recorded)));
-    let field = h.rect(edit()).unwrap();
+    let field = h.rect(EDIT).unwrap();
     assert_eq!(
-        h.session(&mut app)
-            .find(&Locator::<Infallible>::from(edit())),
+        h.session(&mut app).find(&Locator::<Infallible>::from(EDIT)),
         Ok(Found::center_of(field))
     );
     assert!(matches!(
@@ -1204,7 +1197,7 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
         commands.commit_edit();
         window.focused()
     };
-    assert_eq!(session.query(commit), Ok(Some(edit())));
+    assert_eq!(session.query(commit), Ok(Some(EDIT)));
     session.settle().unwrap();
     let committed = session.read(|app, _| app.committed.clone());
     assert_eq!(committed, Ok(Some("xtyped".to_owned())));

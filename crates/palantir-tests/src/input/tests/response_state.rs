@@ -13,9 +13,7 @@ use palantir_core::{
 use palantir_host::Harness;
 use palantir_widgets::{Block, Canvas, Panel};
 
-fn focusable_id() -> WidgetId {
-    WidgetId::from_hash("focusable")
-}
+const FOCUSABLE_ID: WidgetId = WidgetId::named("focusable");
 
 fn build_focusable_leaf(ui: &mut Ui) {
     Block::new()
@@ -29,16 +27,16 @@ fn build_focusable_leaf(ui: &mut Ui) {
 fn focused_reflects_focused_id_synchronously() {
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(build_focusable_leaf);
-    assert!(!h.ui().response_for(focusable_id()).focused);
+    assert!(!h.ui().response_for(FOCUSABLE_ID).focused);
 
-    h.ui_mut().set_focus(focusable_id());
+    h.ui_mut().focus(FOCUSABLE_ID);
     assert!(
-        h.ui().response_for(focusable_id()).focused,
-        "focused must be true the same frame as set_focus",
+        h.ui().response_for(FOCUSABLE_ID).focused,
+        "focused must be true the same frame as focus",
     );
 
     h.ui_mut().clear_focus();
-    assert!(!h.ui().response_for(focusable_id()).focused);
+    assert!(!h.ui().response_for(FOCUSABLE_ID).focused);
 }
 
 #[test]
@@ -460,13 +458,13 @@ fn quiescent_and_full_paths_agree_on_geometry() {
 
     // Drives the window's `Input` against its frozen cascade, flipping only the quiescent bit.
     let s = h.ui_mut().input_mut();
-    s.set_focus(focusable_id());
+    s.set_focus(FOCUSABLE_ID);
 
     // A position no pass resolved it at, so the endpoint comes from the index.
     s.frame_quiescent = true;
-    let quiet = s.response(focusable_id(), usize::MAX);
+    let quiet = s.response(FOCUSABLE_ID, usize::MAX);
     s.frame_quiescent = false;
-    let full = s.response(focusable_id(), usize::MAX);
+    let full = s.response(FOCUSABLE_ID, usize::MAX);
 
     assert_eq!(quiet.rect, full.rect);
     assert_eq!(quiet.layout_rect, full.layout_rect);

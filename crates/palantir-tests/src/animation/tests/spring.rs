@@ -575,7 +575,7 @@ fn a_row_moved_in_its_first_frame_starts_there() {
     let id = support::widget_id("first-frame-key");
     for (render_frame_idx, key, target) in [(1, 1_u8, 0.0), (1, 2, 1.0), (2, 2, 5.0)] {
         let got = map.ticked(
-            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::of(key)),
+            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::from_hash(key)),
             AnimationSpec::FAST,
             AnimationClock {
                 dt: 0.016,

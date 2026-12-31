@@ -12,7 +12,7 @@ use crate::widgets::text::Text;
 use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
 use palantir_core::{
     AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response, Sense,
-    SizeSpec, TextInput, TextWrap, VAlign, WidgetLook,
+    Sizing, TextInput, TextWrap, VAlign, WidgetLook,
 };
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -43,7 +43,7 @@ impl<'o> SegmentOption<'o> {
     #[track_caller]
     pub(super) fn new(slot: &'o SegmentedTheme, place: SegmentPlace) -> Self {
         let mut widget = Widget::new().sense(Sense::CLICK).focusable(true);
-        widget.configure().default_size(SizeSpec::FILL);
+        widget.configure().default_size(Sizing::FILL);
         Self {
             widget,
             label: TextInput::default(),

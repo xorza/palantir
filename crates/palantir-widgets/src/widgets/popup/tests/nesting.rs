@@ -10,18 +10,14 @@ use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use palantir_core::internals::Ui;
-use palantir_core::{Anchor, Configure, SizeSpec, WidgetId};
+use palantir_core::{Anchor, Configure, Sizing, WidgetId};
 use palantir_host::Harness;
 
 static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
 
-fn combo() -> WidgetId {
-    WidgetId::from_hash("nested-combo")
-}
+const COMBO: WidgetId = WidgetId::named("nested-combo");
 
-fn menu_trigger() -> WidgetId {
-    WidgetId::from_hash("menu-trigger")
-}
+const MENU_TRIGGER: WidgetId = WidgetId::named("menu-trigger");
 
 #[derive(Clone, Copy, Debug)]
 enum Opener {
@@ -35,15 +31,15 @@ type Picking = Edit<&'static str>;
 
 fn dropdown(ui: &mut Ui<Picking>, selected: &&'static str) {
     ComboBox::new(selected, OPTIONS, |text| *text)
-        .id(combo())
+        .id(COMBO)
         .show(ui)
         .on_event(ui, |edit| edit);
 }
 
 fn record(ui: &mut Ui<Picking>, opener: Opener, selected: &&'static str) {
     Panel::vstack()
-        .id(menu_trigger())
-        .size(SizeSpec::FILL)
+        .id(MENU_TRIGGER)
+        .size(Sizing::FILL)
         .show(ui, |ui| match opener {
             Opener::Modal => {
                 Modal::new().auto_id().show(ui, |ui| dropdown(ui, selected));
@@ -55,7 +51,7 @@ fn record(ui: &mut Ui<Picking>, opener: Opener, selected: &&'static str) {
                     .show(ui, |ui| dropdown(ui, selected));
             }
             Opener::Menu => {
-                Menu::for_id(menu_trigger()).show(ui, |ui| dropdown(ui, selected));
+                Menu::for_id(MENU_TRIGGER).show(ui, |ui| dropdown(ui, selected));
             }
             Opener::ModalInModal => {
                 Modal::new().auto_id().show(ui, |ui| {
@@ -79,20 +75,20 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
         let mut selected = OPTIONS[0];
         let mut h = Harness::acting(UVec2::new(400, 300));
         if matches!(opener, Opener::Menu) {
-            h.command(|commands| Menu::open_at(commands, menu_trigger(), Vec2::new(20.0, 20.0)));
+            h.command(|commands| Menu::open_at(commands, MENU_TRIGGER, Vec2::new(20.0, 20.0)));
         }
         h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
         h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
-        h.click(combo());
+        h.click(COMBO);
         h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
 
-        let list = ComboBox::menu_id(combo());
+        let list = ComboBox::menu_id(COMBO);
         let rows = h
             .rect(list)
             .unwrap_or_else(|| panic!("{opener:?}: the list opened"));
         let cascade = h.ui().cascade();
         let (trigger_at, list_at) = (
-            cascade.endpoint(combo()).expect("the trigger recorded"),
+            cascade.endpoint(COMBO).expect("the trigger recorded"),
             cascade.endpoint(list).expect("the list recorded"),
         );
         assert!(
@@ -113,9 +109,6 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
             h.rect(list).is_none(),
             "{opener:?}: the pick closed the list"
         );
-        assert!(
-            h.rect(combo()).is_some(),
-            "{opener:?}: the opener stays open"
-        );
+        assert!(h.rect(COMBO).is_some(), "{opener:?}: the opener stays open");
     }
 }

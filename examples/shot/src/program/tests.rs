@@ -9,7 +9,7 @@ use palantir::glam::UVec2;
 use palantir::internals::headless_test_gpu;
 use palantir::{
     App, Button, Commands, Configure, ErrorChain, Frame, Image, Menu, MenuItem, Palette, Panel,
-    SizeSpec, SrgbaU8, Text, Window, WindowSettings, WindowToken, WinitHost,
+    Sizing, SrgbaU8, Text, Window, WindowSettings, WindowToken, WinitHost,
 };
 
 use crate::error::{RunError, ShotError};
@@ -31,11 +31,11 @@ impl App for Sample {
     fn record(&self, frame: Frame<'_, ()>) {
         let ui = frame.begin(WindowSettings::default());
         Panel::vstack()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(8.0)
             .show(ui, |ui| {
                 if self.page == 0 {
-                    let edit = Button::new().label("Edit ▾").show(ui);
+                    let edit = Button::new("Edit ▾").show(ui);
                     Menu::below(&edit).show(ui, |ui| {
                         for item in ["Copy", "Paste", "Delete"] {
                             MenuItem::new(item).id_salt(item).show(ui);
@@ -88,7 +88,7 @@ impl App for Late {
     fn record(&self, frame: Frame<'_, ()>) {
         let ui = frame.begin(WindowSettings::default());
         if !self.is_busy() {
-            Button::new().label("Done").show(ui);
+            Button::new("Done").show(ui);
         }
     }
 }

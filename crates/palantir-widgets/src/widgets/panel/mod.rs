@@ -1,5 +1,7 @@
 //! The container widget of a stack, a wrapping stack or layers.
 
+use std::convert::Infallible;
+
 use crate::layouts::justify::Justify;
 use crate::layouts::stack::Stack;
 use crate::layouts::wrap_stack::WrapStack;
@@ -7,10 +9,10 @@ use crate::layouts::wrap_stack::WrapStack;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget, WidgetLayout};
-use palantir_core::{Align, Axis, Chrome, Configure, InnerResponse, Layers, Recording};
+use palantir_core::{Align, Axis, Chrome, Configure, Layers, Recording, Response};
 
-/// The container widget: a stack, a wrapping stack or layers `L`, chosen by constructor,
-/// with optional chrome ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome`
+/// The container widget: a stack, a wrapping stack, layers or a [layout](WidgetLayout) of your own,
+/// chosen by constructor, with optional chrome ([`Self::chrome`]) and clip. Both default to `None`; `theme.panel_chrome`
 /// and `theme.panel_clip` supply fallbacks.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
@@ -24,19 +26,19 @@ impl Panel<Stack> {
     /// Children left to right on one line.
     #[track_caller]
     pub fn hstack() -> Self {
-        Self::by(Stack::row())
+        Self::new(Stack::row())
     }
 
     /// Children top to bottom in one column.
     #[track_caller]
     pub fn vstack() -> Self {
-        Self::by(Stack::col())
+        Self::new(Stack::col())
     }
 
     /// Children in one line along `axis`, for a direction picked at run time.
     #[track_caller]
-    pub fn stack(axis: Axis) -> Self {
-        Self::by(Stack::along(axis))
+    pub fn along(axis: Axis) -> Self {
+        Self::new(Stack::along(axis))
     }
 
     /// Space between siblings.
@@ -71,19 +73,19 @@ impl Panel<WrapStack> {
     /// siblings, [`line_gap`](Self::line_gap) rows. Main-axis `Sizing::fill` is treated as `Hug`.
     #[track_caller]
     pub fn wrap_hstack() -> Self {
-        Self::by(WrapStack::row())
+        Self::new(WrapStack::row())
     }
 
     /// VStack that wraps into new columns; `wrap_hstack` with axes swapped.
     #[track_caller]
     pub fn wrap_vstack() -> Self {
-        Self::by(WrapStack::col())
+        Self::new(WrapStack::col())
     }
 
     /// A wrapping stack along `axis`, for a direction picked at run time.
     #[track_caller]
-    pub fn wrap_stack(axis: Axis) -> Self {
-        Self::by(WrapStack::along(axis))
+    pub fn wrap_along(axis: Axis) -> Self {
+        Self::new(WrapStack::along(axis))
     }
 
     /// Space between siblings in a line.
@@ -127,7 +129,7 @@ impl Panel<Layers> {
     /// Layered children at the parent's inner top-left; the last paints on top.
     #[track_caller]
     pub fn zstack() -> Self {
-        Self::by(Layers::new())
+        Self::new(Layers::new())
     }
 
     /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
@@ -140,8 +142,9 @@ impl Panel<Layers> {
 }
 
 impl<L: WidgetLayout> Panel<L> {
+    /// A panel whose children `layout` places: one of your own, or a stack set up by hand.
     #[track_caller]
-    fn by(layout: L) -> Self {
+    pub fn new(layout: L) -> Self {
         Self {
             widget: Widget::new(),
             layout,
@@ -154,7 +157,7 @@ impl<L: WidgetLayout> Panel<L> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R> {
+    ) -> Response<Infallible, R> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let widget = self.widget.default_clip(theme.panel_clip);
         let chrome = self.chrome.as_ref().or(theme.panel_chrome.as_ref());

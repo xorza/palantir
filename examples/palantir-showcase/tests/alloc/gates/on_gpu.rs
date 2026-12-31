@@ -12,7 +12,7 @@ use first_light::{FirstLight, View};
 use palantir::glam::UVec2;
 use palantir::internals::BENCH_DPR;
 use palantir::internals::{TEXT_SCALE_STEP, TestGpu, isolated_headless_test_gpu};
-use palantir::{Configure, Grid, IconPaint, Panel, Shape, SizeSpec, Track, TranslateScale, Ui};
+use palantir::{Configure, Grid, IconPaint, Panel, Shape, Sizing, Track, TranslateScale, Ui};
 
 use crate::fixtures::parked_icons::ParkedIcons;
 use crate::gates::{MEASURE_FRAMES, WARMUP_FRAMES};
@@ -141,7 +141,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
                     let chip = icons.chip(ui);
                     Panel::vstack()
                         .auto_id()
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .transform(TranslateScale::from_scale(zoom))
                         .show(ui, |ui| {
                             Grid::new()

@@ -12,7 +12,7 @@ use crate::widgets::scroll::tests::support::{
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::{Ui, widget_id};
 use palantir_core::{
-    Axis, ClipMode, Configure, Drag, DragPhase, Layer, Modifiers, Recording, Size, SizeSpec,
+    Axis, ClipMode, Configure, Drag, DragPhase, Layer, Modifiers, Recording, Size, Sizing,
     TranslateScale, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
@@ -186,7 +186,7 @@ fn scroll_records_content_extent() {
         let scroll_node = h.frame_value(|ui| {
             Panel::hstack()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| match axis {
                     Axis::V => Scroll::vertical()
                         .id(WidgetId::from_hash("scroll"))
@@ -200,7 +200,6 @@ fn scroll_records_content_extent() {
                                     .show(ui);
                             }
                         })
-                        .response
                         .node(ui),
                     Axis::H => Scroll::horizontal()
                         .id(WidgetId::from_hash("scroll"))
@@ -214,7 +213,6 @@ fn scroll_records_content_extent() {
                                     .show(ui);
                             }
                         })
-                        .response
                         .node(ui),
                     Axis::XY => Scroll::both()
                         .id(WidgetId::from_hash("scroll"))
@@ -229,13 +227,11 @@ fn scroll_records_content_extent() {
                                 .size((80.0, 250.0))
                                 .show(ui);
                         })
-                        .response
                         .node(ui),
                     Axis::Empty => Scroll::vertical()
                         .id(WidgetId::from_hash("empty"))
                         .size(100.0)
                         .show(ui, |_| {})
-                        .response
                         .node(ui),
                 })
                 .inner

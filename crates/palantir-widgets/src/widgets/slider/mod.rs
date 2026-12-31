@@ -52,7 +52,8 @@ pub struct Slider<'a, T> {
 
 impl<'a, T: Numeric> Slider<'a, T> {
     /// `range` is required (a slider maps a track position onto its bounds);
-    /// [`DragValue::range`](crate::DragValue::range) is a builder step.
+    /// [`DragValue::range`](crate::DragValue::range) is a builder step. By default it fills the
+    /// width and is as high as its theme's knob.
     ///
     /// # Panics
     ///

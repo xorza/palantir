@@ -27,9 +27,9 @@ impl MenuLanding {
             return;
         }
         match self {
-            Self::First => ui.set_focus_within(menu, TabEnd::First),
-            Self::Last => ui.set_focus_within(menu, TabEnd::Last),
-            Self::Row(row) => ui.set_focus(row),
+            Self::First => ui.focus_within(menu, TabEnd::First),
+            Self::Last => ui.focus_within(menu, TabEnd::Last),
+            Self::Row(row) => ui.focus(row),
         }
     }
 

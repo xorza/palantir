@@ -155,8 +155,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 Some(_) => "on its way",
             };
             readout(ui, "The large image", now);
-            Button::new()
-                .label("Send it")
+            Button::new("Send it")
                 .show(ui)
                 .on_click(ui, |_| Action::Images(Edit::Stream));
         },

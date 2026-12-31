@@ -4,10 +4,9 @@ use std::convert::Infallible;
 
 use glam::{UVec2, Vec2};
 
-use crate::input::tests::forged_focus;
+use crate::input::tests::FORGED_FOCUS;
 use palantir_core::{
-    Configure, InputEvent, Key, Modifiers, PointerButton, PointerKind, Sense, SizeSpec, Ui,
-    WidgetId,
+    Configure, InputEvent, Key, Modifiers, PointerButton, PointerKind, Sense, Sizing, Ui, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Button, Panel, TextEdit};
@@ -23,7 +22,7 @@ fn build_hover_target(ui: &mut Ui<Infallible>) {
 fn build_two_hover_targets(ui: &mut Ui<Infallible>) {
     Panel::hstack()
         .id(WidgetId::from_hash("outer"))
-        .size(SizeSpec::HUG)
+        .size(Sizing::HUG)
         .show(ui, |ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("a"))
@@ -123,7 +122,7 @@ fn pointer_left_with_nothing_active_does_not_request_repaint() {
 fn modifiers_wake_only_a_reader() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(build_hover_target);
-    h.ui_mut().set_focus(forged_focus());
+    h.ui_mut().focus(FORGED_FOCUS);
     let shift = InputEvent::ModifiersChanged(Modifiers::SHIFT);
     assert!(!h.on_input(shift).repaint_requested);
 
@@ -148,7 +147,7 @@ fn a_key_wakes_only_what_takes_it() {
     );
     let scene = |ui: &mut Ui<()>| {
         Panel::vstack().auto_id().show(ui, |ui| {
-            Button::new().id(button).focusable(true).show(ui);
+            Button::unlabeled().id(button).focusable(true).show(ui);
             TextEdit::new("").id(field).show(ui);
             Block::new().id(plain).focusable(true).size(10.0).show(ui);
         });
@@ -165,7 +164,7 @@ fn a_key_wakes_only_what_takes_it() {
             let mut h = Harness::acting(UVec2::new(400, 400));
             h.frame(scene);
             if let Some(id) = focus {
-                h.ui_mut().set_focus(id);
+                h.ui_mut().focus(id);
             }
             h.frame(scene);
             assert_eq!(
@@ -204,7 +203,7 @@ fn press_release_on_inert_with_no_focus_does_not_request_repaint() {
 fn press_on_inert_clears_focus_and_requests_repaint() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(build_hover_target);
-    h.ui_mut().set_focus(forged_focus());
+    h.ui_mut().focus(FORGED_FOCUS);
     h.hover(Vec2::new(200.0, 200.0));
     let delta = h.on_input(InputEvent::PointerPressed {
         button: PointerButton::Left,

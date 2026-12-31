@@ -20,31 +20,36 @@ use palantir_widgets::Block;
 /// white rect and a text run paint; the same rect in a transparent fill, a rect of no width and
 /// empty text do not. With no node open, either kind panics.
 #[test]
-fn add_shape_returns_none_where_the_pair_paints_nothing() {
+fn a_shape_that_paints_nothing_is_not_recorded() {
     let mut h = Harness::new(SURFACE);
     let _ = h.frame(|ui| {
         let rect = Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0));
         let thin = Shape::rect().at(Rect::new(0.0, 0.0, 0.0, 8.0));
         let font = GlyphFont::new(12.0);
-        assert!(ui.add_shape(rect, RgbaF32::WHITE).is_some(), "a white rect");
+        assert!(
+            ui.add_shape(rect, RgbaF32::WHITE).is_recorded(),
+            "a white rect"
+        );
         assert!(
             ui.add_shape(Shape::text("label", font), RgbaF32::WHITE)
-                .is_some(),
+                .is_recorded(),
             "a text run"
         );
         assert!(
-            ui.add_shape(rect, RgbaF32::TRANSPARENT).is_none(),
+            !ui.add_shape(rect, RgbaF32::TRANSPARENT).is_recorded(),
             "a transparent fill"
         );
         assert!(
-            ui.add_shape(thin, RgbaF32::WHITE).is_none(),
+            !ui.add_shape(thin, RgbaF32::WHITE).is_recorded(),
             "a rect of no width"
         );
         assert!(
-            ui.add_shape(Shape::text("", font), RgbaF32::WHITE)
-                .is_none(),
+            !ui.add_shape(Shape::text("", font), RgbaF32::WHITE)
+                .is_recorded(),
             "empty text"
         );
+        ui.add_shape(thin, RgbaF32::WHITE)
+            .animate(PaintAnimation::alpha(0.0, 1.0));
     });
     // An overlay opens no node of its own: a shape drawn straight in its body is refused before it
     // records, the one that paints nothing as the one that paints.
@@ -53,7 +58,7 @@ fn add_shape_returns_none_where_the_pair_paints_nothing() {
         panic_probe::assert_panics_with(Forest::NO_OPEN_NODE, || {
             h.frame(|ui| {
                 ui.layer(Layer::Popup).at(Vec2::ZERO).show(|ui| {
-                    let _ = ui.add_shape(Shape::rect(), color);
+                    ui.add_shape(Shape::rect(), color);
                 });
             });
         });
@@ -70,12 +75,11 @@ fn a_fractional_alpha_reaches_the_encoded_fill() {
             .id(WidgetId::from_hash("faded"))
             .size(20.0)
             .show(ui);
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(
             Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
             RgbaF32::srgb(1.0, 0.0, 0.0),
-        ) {
-            shape.animate(PaintAnimation::alpha(0.0, 1.0).with_period(Duration::from_secs(1)));
-        }
+        )
+        .animate(PaintAnimation::alpha(0.0, 1.0).with_period(Duration::from_secs(1)));
     };
 
     let mut h = Harness::mono(SURFACE);
@@ -113,12 +117,11 @@ fn an_animation_repaints_where_its_value_changed() {
     ] {
         let mut h = Harness::mono(SURFACE);
         h.frame(|ui| {
-            if let Some(shape) = ui.add_shape(
+            ui.add_shape(
                 Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
                 RgbaF32::WHITE,
-            ) {
-                shape.animate(animation);
-            }
+            )
+            .animate(animation);
         });
         let painted = [100, 400, 600, 900].map(|at| {
             h.set_time(Duration::from_millis(at))
@@ -141,26 +144,20 @@ fn a_turn_records_on_every_kind() {
             .id(WidgetId::from_hash("spun"))
             .size(20.0)
             .show(ui);
-        if let Some(shape) = ui.add_shape(Shape::line(Vec2::ZERO, Vec2::X * 8.0), stroke) {
-            shape.animate(quarter);
-        }
-        if let Some(shape) = ui.add_shape(
+        ui.add_shape(Shape::line(Vec2::ZERO, Vec2::X * 8.0), stroke)
+            .animate(quarter);
+        ui.add_shape(
             Shape::line(Vec2::ONE, Vec2::ONE),
             stroke.with_cap(LineCap::Round),
-        ) {
-            shape.animate(quarter);
-        }
-        if let Some(shape) = ui.add_shape(
+        )
+        .animate(quarter);
+        ui.add_shape(
             Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0)),
             RgbaF32::WHITE,
-        ) {
-            shape.animate(quarter);
-        }
-        if let Some(shape) =
-            ui.add_shape(Shape::text("turned", GlyphFont::new(14.0)), RgbaF32::WHITE)
-        {
-            shape.animate(quarter);
-        }
+        )
+        .animate(quarter);
+        ui.add_shape(Shape::text("turned", GlyphFont::new(14.0)), RgbaF32::WHITE)
+            .animate(quarter);
     });
     let cmds = h.encode_paint();
     let turns: Vec<bool> = cmds
@@ -202,18 +199,16 @@ fn a_turn_reaches_a_triangle_and_a_mesh() {
             .id(WidgetId::from_hash("spun"))
             .size(20.0)
             .show(ui, |ui| {
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::triangle(Vec2::ZERO, Vec2::new(10.0, 0.0), Vec2::new(0.0, 10.0)),
                     RgbaF32::WHITE,
-                ) {
-                    shape.animate(quarter);
-                }
-                if let Some(shape) = ui.add_shape(
+                )
+                .animate(quarter);
+                ui.add_shape(
                     Shape::mesh(&mesh).at(Rect::new(4.0, 4.0, 8.0, 8.0)),
                     RgbaF32::WHITE,
-                ) {
-                    shape.animate(quarter);
-                }
+                )
+                .animate(quarter);
             });
     });
     let cmds = h.encode_paint();

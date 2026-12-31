@@ -192,11 +192,11 @@ where
             .id(list)
             .style(self.menu_style)
             .landing(landing)
-            .min_size((trigger_w, 0.0))
+            .min_width(trigger_w)
             .show_as(ui, TriggerOwner::ComboBox, |ui: &mut Recorder| {
                 Scroll::vertical()
                     .id(list.with("rows"))
-                    .size((Sizing::FILL, Sizing::HUG))
+                    .width(Sizing::FILL)
                     .gap(menu_gap)
                     .bar_mode(BarMode::Overlay)
                     .reveal_first(pick)

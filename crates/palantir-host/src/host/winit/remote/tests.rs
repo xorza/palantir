@@ -30,7 +30,7 @@ use palantir_core::Key;
 use palantir_core::parts::UiParts;
 use palantir_core::parts::thread as threads;
 use palantir_core::{
-    App, Commands, Configure, Drag, DragPhase, Frame, Modifiers, PointerButton, Rect, ScrollDelta,
+    App, Commands, Configure, Drag, DragPhase, Frame, Modifiers, PointerButton, Rect, ScrollInput,
     Sense, Shortcut, ShortcutMods, WheelDelta, WidgetId, Window, WindowToken, ZoomFactor,
 };
 use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
@@ -73,16 +73,14 @@ struct Gestures {
 
 const CHORD: &str = "ctrl+shift+k";
 
-fn pad_id() -> WidgetId {
-    WidgetId::from_hash("pad")
-}
+const PAD_ID: WidgetId = WidgetId::named("pad");
 
 /// What a person did on the [`Counter`].
 #[derive(Clone, Copy, Debug)]
 enum Did {
     Click,
     Drag(Drag),
-    Turn(ScrollDelta),
+    Turn(ScrollInput),
     Chord,
 }
 
@@ -98,10 +96,10 @@ impl App for Counter {
                     gestures.travel = drag.travel;
                     gestures.drags += u32::from(drag.phase == DragPhase::Stopped);
                 }
-                Did::Turn(delta) => {
-                    gestures.scroll += delta.wheel.pixels;
-                    if delta.zoom != ZoomFactor::ONE {
-                        gestures.pinches.push(delta.zoom.get());
+                Did::Turn(turned) => {
+                    gestures.scroll += turned.wheel.pixels;
+                    if turned.zoom != ZoomFactor::ONE {
+                        gestures.pinches.push(turned.zoom.get());
                     }
                 }
                 Did::Chord => gestures.chords += 1,
@@ -115,25 +113,22 @@ impl App for Counter {
             ui.request_repaint();
         }
         Panel::vstack().auto_id().show(ui, |ui| {
-            Button::new()
+            Button::new("Press me")
                 .id(WidgetId::from_hash("press"))
-                .label("Press me")
                 .show(ui)
                 .on_click(ui, |_| Did::Click);
             if self.extra {
-                Button::new()
+                Button::new("Extra")
                     .id(WidgetId::from_hash("extra"))
-                    .label("Extra")
                     .show(ui);
             }
             Panel::hstack()
-                .id(pad_id())
+                .id(PAD_ID)
                 .size((200.0, 100.0))
                 .sense(Sense::DRAG | Sense::SCROLL | Sense::PINCH)
                 .show(ui, |_| {})
-                .response
                 .on_drag(ui, PointerButton::Left, Did::Drag)
-                .on_scroll(ui, |scroll| Did::Turn(scroll.delta));
+                .on_scroll(ui, Did::Turn);
         });
         if self.held.get().is_some() {
             let held = (ui.is_key_held(Key::Char('O')), ui.modifiers());
@@ -283,10 +278,10 @@ fn a_remote_plays_and_reads_a_live_window() {
         Err(PlayError::Locate(LocateError::NotFound { .. }))
     ));
 
-    let shot = remote.shot(None).unwrap();
+    let shot = remote.screenshot(None).unwrap();
     assert_eq!(shot.image().size(), SIZE);
     assert_eq!(
-        remote.shot(Some(Rect::new(900.0, 900.0, 4.0, 4.0))),
+        remote.screenshot(Some(Rect::new(900.0, 900.0, 4.0, 4.0))),
         Err(PlayError::EmptyRegion)
     );
 
@@ -548,9 +543,9 @@ fn a_remote_answers_a_hidden_window() {
     assert_eq!(remote.sent, sent + 1);
     // A frame's answer does not come from a hidden window, and that says so at once. A held thread
     // is the cause first, as no frame runs when the window shows either.
-    assert_eq!(remote.shot(None).err(), Some(PlayError::Hidden));
+    assert_eq!(remote.screenshot(None).err(), Some(PlayError::Hidden));
     let mut held = handle.remote(WINDOW).with_tick(TICK).with_blocked(|| true);
-    assert_eq!(held.shot(None).err(), Some(PlayError::Blocked));
+    assert_eq!(held.screenshot(None).err(), Some(PlayError::Blocked));
     handle.frame_log.set_hidden(WINDOW, false);
 
     remote.settle().unwrap();
@@ -629,12 +624,12 @@ fn gestures_of(window: &mut impl AgentWindow<Counter>) -> Gestures {
 /// host paints only what changes.
 #[test]
 fn both_players_play_each_gesture_alike() {
-    let pad = || Locator::from(pad_id());
+    let pad = || Locator::from(PAD_ID);
     let steps: [(PlayStep, Result<Gestures, PlayError>); 5] = [
         (
             PlayStep::Drag {
                 from: pad(),
-                to: pad().offset(Vec2::new(40.0, 0.0)),
+                to: pad().with_offset(Vec2::new(40.0, 0.0)),
                 button: PointerButton::Left,
                 mods: ShortcutMods::NONE,
                 steps: PlayStep::DRAG_STEPS,

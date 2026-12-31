@@ -2,7 +2,7 @@
 
 use palantir::{
     Assets, Block, Button, Chrome, Configure, FontFamily, FontWeight, Grid, Panel, Rect, RgbaF32,
-    Shape, SizeSpec, Sizing, Text, TextRun, TextWrap, Track,
+    Shape, Sizing, Text, TextRun, TextWrap, Track,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -121,31 +121,25 @@ fn faces(ui: &mut Ui) {
 
 fn wrapped(ui: &mut Ui, state: &State) {
     Panel::vstack()
-        .size((state.width, Sizing::HUG))
+        .width(state.width)
         .padding(12.0)
         .chrome(tray(ui))
         .show(ui, |ui| {
             Text::new(PARAGRAPH)
                 .font_size(state.size)
                 .text_wrap(state.wrap)
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .show(ui);
         });
 }
 
 fn label(ui: &mut Ui) {
     const NAME: &str = "Andromeda 2026-10-28 at 01.21.25.fits";
-    Button::new().label(NAME).show(ui);
-    Button::new()
-        .id_salt("end")
-        .label(NAME)
-        .size((200.0, Sizing::HUG))
-        .show(ui);
-    Button::new()
-        .id_salt("middle")
-        .label(NAME)
+    Button::new(NAME).show(ui);
+    Button::new(NAME).width(200.0).show(ui);
+    Button::new(NAME)
         .text_wrap(TextWrap::EllipsisMiddle)
-        .size((200.0, Sizing::HUG))
+        .width(200.0)
         .show(ui);
 }
 
@@ -160,11 +154,11 @@ fn loaded(ui: &mut Ui, state: &State) {
 fn caret(ui: &mut Ui) {
     let font = ui.theme().text.with_font_size(18.0);
     let accent = ui.theme().focus_ring.color;
-    Panel::zstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+    Panel::zstack().width(Sizing::FILL).show(ui, |ui| {
         let text = Text::new(PARAGRAPH)
             .style(&font)
             .text_wrap(TextWrap::Wrap)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui);
         // Asked for its watch: without it a move over a text brings no frame.
         if ui.pointer_pos().is_none() {
@@ -200,7 +194,7 @@ fn table(ui: &mut Ui) {
         .rows(&[Track::HUG; ROWS.len()])
         .gap(24.0)
         .line_gap(8.0)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui, |grid| {
             for (row, (name, value)) in (0..).zip(ROWS) {
                 grid.cell((row, 0), |ui| {
@@ -210,7 +204,7 @@ fn table(ui: &mut Ui) {
                     Text::new(value)
                         .id_salt(value)
                         .text_wrap(TextWrap::Wrap)
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui)
                 });
             }
@@ -231,7 +225,7 @@ fn chat(ui: &mut Ui) {
 fn message(ui: &mut Ui, who: RgbaF32, text: &'static str) {
     Panel::hstack()
         .id_salt(text)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(12.0)
         .show(ui, |ui| {
             Block::new()
@@ -240,7 +234,7 @@ fn message(ui: &mut Ui, who: RgbaF32, text: &'static str) {
                 .show(ui);
             Text::new(text)
                 .text_wrap(TextWrap::Wrap)
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .margin((0.0, 6.0, 0.0, 0.0))
                 .show(ui);
         });

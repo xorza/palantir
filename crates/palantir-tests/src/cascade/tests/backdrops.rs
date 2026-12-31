@@ -5,7 +5,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::parts::{BlurPlan, PlaneBackdrop, URect};
 use palantir_core::{
-    ClipMode, Configure, Lens, Material, Paint, Rect, RgbaF32, Shadow, Shape, SizeSpec, SystemScale,
+    ClipMode, Configure, Lens, Material, Paint, Rect, RgbaF32, Shadow, Shape, Sizing, SystemScale,
 };
 use palantir_host::Harness;
 use palantir_render::parts::FrameScene;
@@ -42,7 +42,7 @@ fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed
         let canvas = Canvas::new().id_salt("backdrops");
         let canvas = match clip {
             Some(side) => canvas.size(side).clip(ClipMode::Rect),
-            None => canvas.size(SizeSpec::FILL),
+            None => canvas.size(Sizing::FILL),
         };
         canvas.show(ui, |canvas| draw(canvas.ui()));
     });

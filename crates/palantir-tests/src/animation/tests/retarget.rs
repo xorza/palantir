@@ -184,14 +184,14 @@ fn a_reversal_runs_over_the_share_it_covered() {
 /// - 1 s in it lands on 16. Every value is a binary fraction, so exact.
 #[test]
 fn a_target_moving_under_its_key_is_followed() {
-    assert_eq!(AnimationKey::of(1_u8), AnimationKey::of(1_u8));
-    assert_ne!(AnimationKey::of(1_u8), AnimationKey::of(2_u8));
+    assert_eq!(AnimationKey::from_hash(1_u8), AnimationKey::from_hash(1_u8));
+    assert_ne!(AnimationKey::from_hash(1_u8), AnimationKey::from_hash(2_u8));
     let mut map = AnimationMapTyped::<f32>::default();
     let id = support::widget_id("keyed");
     let spec = AnimationSpec::duration(Duration::from_secs(1), Easing::Linear);
     let mut step = |target: f32, key: u8, dt: f32| {
         map.step(
-            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::of(key)),
+            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::from_hash(key)),
             spec,
             dt,
         )
@@ -227,7 +227,7 @@ fn a_reversal_by_key_holds_while_the_target_moves() {
     let spec = AnimationSpec::duration(Duration::from_secs(1), Easing::Linear);
     let mut step = |target: f32, key: u8, dt: f32| {
         map.step(
-            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::of(key)),
+            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::from_hash(key)),
             spec,
             dt,
         )
@@ -249,7 +249,7 @@ fn a_spring_rides_a_target_moving_under_its_key() {
     let id = support::widget_id("keyed-spring");
     let mut step = |target: f32, key: u8, dt: f32| {
         map.step(
-            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::of(key)),
+            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::from_hash(key)),
             AnimationSpec::SPRING,
             dt,
         )
@@ -282,7 +282,7 @@ fn a_change_too_small_to_animate_does_not_shorten_the_next() {
     let spec = AnimationSpec::duration(Duration::from_secs(1), Easing::Linear);
     let mut step = |target: f32, key: u8, dt: f32| {
         map.step(
-            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::of(key)),
+            AnimationRequest::new(id, SLOT, target).with_key(AnimationKey::from_hash(key)),
             spec,
             dt,
         )

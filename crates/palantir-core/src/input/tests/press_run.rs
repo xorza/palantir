@@ -11,9 +11,7 @@ use crate::primitives::input::sense::Sense;
 use glam::Vec2;
 use std::time::Duration;
 
-fn target() -> WidgetId {
-    WidgetId::from_hash("target")
-}
+const TARGET: WidgetId = WidgetId::named("target");
 
 const fn sensing(id: WidgetId, sense: Sense) -> PressTarget {
     PressTarget { id, sense }
@@ -38,7 +36,7 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
     let row = |label, count, pos, now, want| Row {
         label,
         count,
-        on: target(),
+        on: TARGET,
         pos,
         now,
         interval: DOUBLE_CLICK_INTERVAL,
@@ -125,7 +123,7 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
     {
         let mut cap = Capture::after(PressRun::new(
             Duration::ZERO,
-            target(),
+            TARGET,
             Vec2::ZERO,
             PointerKind::Mouse,
             count,
@@ -150,7 +148,7 @@ fn a_press_chains_inside_the_window_and_radius_on_the_same_target() {
 fn a_first_press_starts_a_run_at_one() {
     let mut cap = Capture::default();
     cap.begin_press(
-        sensing(target(), Sense::CLICK),
+        sensing(TARGET, Sense::CLICK),
         Vec2::ONE,
         PointerKind::Mouse,
         Duration::from_secs(3),
@@ -165,7 +163,7 @@ fn a_first_press_starts_a_run_at_one() {
 fn a_finger_and_a_mouse_keep_their_own_limits() {
     let at = |x: f32| Vec2::new(x, 0.0);
     let press = |cap: &mut Capture, kind, x| {
-        let on = sensing(target(), Sense::DRAG);
+        let on = sensing(TARGET, Sense::DRAG);
         cap.begin_press(on, at(x), kind, Duration::ZERO, DOUBLE_CLICK_INTERVAL);
         cap.press_count()
     };

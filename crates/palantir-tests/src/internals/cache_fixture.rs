@@ -2,7 +2,7 @@
 //! fan-out, one leaf of which a variant changes.
 
 use palantir_core::internals::Ui;
-use palantir_core::{Configure, SizeSpec, Sizing};
+use palantir_core::{Configure, Sizing};
 use palantir_widgets::{Block, Panel};
 
 /// Nested panels in the deep chain, above its one leaf.
@@ -27,7 +27,7 @@ fn build_deep_level(ui: &mut Ui, depth: usize) {
 
     Panel::vstack()
         .id_salt(("deep", depth))
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui, |ui| build_deep_level(ui, depth + 1));
 }
 
@@ -68,7 +68,7 @@ impl BroadLevel {
         let Self { depth, key, change } = self;
         Panel::vstack()
             .id_salt(("broad", depth, key))
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 if depth == BROAD_DEPTH {
                     let changed = |to| key == 0 && change == Some(to);

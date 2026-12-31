@@ -19,9 +19,7 @@ use palantir_core::internals::{BackdropWalk, Ui};
 use palantir_core::parts::{
     BackdropKey, BackdropKeys, Damage, DamageRegion, DirtyBackdrops, Libm, PlaneBackdrop,
 };
-use palantir_core::{
-    Chrome, Configure, Rect, RgbaF32, Shape, SizeSpec, Sizing, SystemScale, WidgetId,
-};
+use palantir_core::{Chrome, Configure, Rect, RgbaF32, Shape, Sizing, SystemScale, WidgetId};
 use palantir_host::Harness;
 use palantir_render::bench::backends::{Backend, Backends};
 use palantir_render::bench::case_group::CaseGroup;
@@ -48,7 +46,7 @@ fn build_grid(ui: &mut Ui, row_bg: Option<RgbaF32>, fill: impl Fn(usize) -> Rgba
         .id_salt("root")
         .gap(2.0)
         .padding(4.0)
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             for r in 0..ROWS {
                 let mut row = Panel::hstack()
@@ -287,7 +285,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         const CANVAS_ROWS: usize = 16;
         Panel::vstack()
             .id_salt("root")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 for r in 0..CANVAS_ROWS {
                     Panel::hstack()
@@ -450,7 +448,7 @@ const ORDER_FANOUT: [usize; 2] = [128, 512];
 fn build_ordered_siblings(ui: &mut Ui, order: &[usize]) {
     Panel::zstack()
         .id_salt("order-root")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             for &i in order {
                 Block::new()

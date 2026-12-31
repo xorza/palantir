@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use palantir::{
     Align, Anchor, AnchorAlign, Button, ButtonTheme, Configure, FontWeight, Justify, Key, Menu,
-    MenuBar, MenuItem, MenuSeparator, Modal, Panel, Popup, Shortcut, SizeSpec, Sizing, Switch,
-    Text, TextWrap, Tooltip,
+    MenuBar, MenuItem, MenuSeparator, Modal, Panel, Popup, Shortcut, Sizing, Switch, Text,
+    TextWrap, Tooltip,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -130,8 +130,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         app,
         |ui| {
-            Button::new()
-                .label("Delete all…")
+            Button::new("Delete all…")
                 .show(ui)
                 .on_click(ui, |_| Action::Overlays(Edit::Ask));
             if state.is_asking {
@@ -158,7 +157,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 fn menus(ui: &mut Ui) {
     let pick = |name| move |_| Action::Overlays(Edit::Pick(name));
     row(ui, |ui| {
-        let button = Button::new().label("Edit ▾").show(ui);
+        let button = Button::new("Edit ▾").show(ui);
         Menu::below(&button).show(ui, |ui| {
             MenuItem::new("Copy")
                 .shortcut(Shortcut::ctrl('C'))
@@ -171,10 +170,10 @@ fn menus(ui: &mut Ui) {
                 .show(ui)
                 .on_click(ui, pick("Delete"));
         });
-        let area = Panel::zstack().id_salt("area").show(ui, |ui| {
+        let area = Panel::zstack().show(ui, |ui| {
             tile(ui, "Right-click me", BLUE, (180.0, 64.0));
         });
-        Menu::context(&area.response).show(ui, |ui| {
+        Menu::context(&area).show(ui, |ui| {
             for name in ["Cut", "Copy", "Duplicate"] {
                 MenuItem::new(name)
                     .id_salt(name)
@@ -216,7 +215,7 @@ fn beside(ui: &mut Ui, state: &State) {
             Side::Right => Anchor::right_of,
         };
         Popup::new()
-            .beside(&target.response, |rect| {
+            .beside(&target, |rect| {
                 side(rect).with_align(state.along).with_gap(8.0)
             })
             // Stays open while a press lands elsewhere, on the controls here.
@@ -230,40 +229,33 @@ fn beside(ui: &mut Ui, state: &State) {
 
 fn dialog(ui: &mut Ui, accent: &ButtonTheme) {
     let modal = Modal::new().show(ui, |ui| {
-        Panel::vstack()
-            .size((360.0, Sizing::HUG))
-            .gap(12.0)
-            .show(ui, |ui| {
-                Text::new("Delete everything?")
-                    .font_size(18.0)
-                    .weight(FontWeight::SEMI_BOLD)
-                    .show(ui);
-                Text::new("All of it goes, and nothing brings it back.")
-                    .size(SizeSpec::FILL_W)
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .show(ui);
-                Panel::hstack()
-                    .size(SizeSpec::FILL_W)
-                    .gap(8.0)
-                    .justify(Justify::End)
-                    .show(ui, |ui| {
-                        Button::new()
-                            .label("Cancel")
-                            .show(ui)
-                            .on_click(ui, |_| Action::Overlays(Edit::Answer("Cancel")))
-                            .closes_overlay(ui);
-                        Button::new()
-                            .label("Delete")
-                            .style(accent)
-                            .show(ui)
-                            .on_click(ui, |_| Action::Overlays(Edit::Answer("Delete")))
-                            .closes_overlay(ui);
-                    });
-            });
+        Panel::vstack().width(360.0).gap(12.0).show(ui, |ui| {
+            Text::new("Delete everything?")
+                .font_size(18.0)
+                .weight(FontWeight::SEMI_BOLD)
+                .show(ui);
+            Text::new("All of it goes, and nothing brings it back.")
+                .width(Sizing::FILL)
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+            Panel::hstack()
+                .width(Sizing::FILL)
+                .gap(8.0)
+                .justify(Justify::End)
+                .show(ui, |ui| {
+                    Button::new("Cancel")
+                        .show(ui)
+                        .on_click(ui, |_| Action::Overlays(Edit::Answer("Cancel")))
+                        .closes_overlay(ui);
+                    Button::new("Delete")
+                        .style(accent)
+                        .show(ui)
+                        .on_click(ui, |_| Action::Overlays(Edit::Answer("Delete")))
+                        .closes_overlay(ui);
+                });
+        });
     });
-    modal
-        .response
-        .on_close(ui, |_| Action::Overlays(Edit::CloseQuestion));
+    modal.on_close(ui, |_| Action::Overlays(Edit::CloseQuestion));
 }
 
 fn tips(ui: &mut Ui, state: &State) {
@@ -280,13 +272,13 @@ fn tips(ui: &mut Ui, state: &State) {
                 "Leave the row for a second, and the next one waits again.",
             ),
         ] {
-            let button = Button::new().id_salt(name).label(name).show(ui);
+            let button = Button::new(name).id_salt(name).show(ui);
             Tooltip::on(&button, tip)
                 .delay(delay)
-                .max_size((state.tip_width, f32::INFINITY))
+                .max_width(state.tip_width)
                 .show(ui);
         }
-        let off = Button::new().label("Disabled").disabled(true).show(ui);
+        let off = Button::new("Disabled").disabled(true).show(ui);
         Tooltip::on(&off, "A disabled button can say why it is.")
             .when_disabled(true)
             .show(ui);

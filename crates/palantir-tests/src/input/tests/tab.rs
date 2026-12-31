@@ -252,7 +252,7 @@ fn tab_walks_the_stops_of_its_domain_in_order() {
         let mut record = scene(walk.overlays);
         h.frame(&mut record);
         if let Some(from) = walk.from {
-            h.ui_mut().set_focus(id(from));
+            h.ui_mut().focus(id(from));
         }
         h.frame(&mut record);
         for (step, &press_once) in walk.presses.iter().enumerate() {
@@ -305,14 +305,13 @@ fn tab_enters_the_popup_that_blocks_and_escape_gives_focus_back() {
                         stop(ui, "p1");
                         stop(ui, "p2");
                     })
-                    .response
                     .on_close(ui, |_| false);
             }
         });
         let mut h = Harness::acting(SURFACE);
         h.frame_app(&mut app);
         if let Some(from) = from {
-            h.ui_mut().set_focus(id(from));
+            h.ui_mut().focus(id(from));
         }
         h.frame_app(&mut app);
         for (step, &(back, want)) in presses.iter().enumerate() {
@@ -346,7 +345,7 @@ fn a_click_focuses_a_control_out_of_the_tab_order() {
     };
     let mut h = Harness::mono(SURFACE);
     h.frame(&mut record);
-    h.ui_mut().set_focus(id("a"));
+    h.ui_mut().focus(id("a"));
     h.frame(&mut record);
     press(&mut h, false, &mut record);
     assert_eq!(h.ui().focused(), Some(id("b")), "Tab passes the control by");
@@ -405,7 +404,7 @@ fn a_press_focuses_its_target_or_an_ancestor_alone() {
         let label = format!("cover {cover}, dialog {dialog}");
         let mut h = Harness::mono(SURFACE);
         h.frame(record(cover, dialog));
-        h.ui_mut().set_focus(id("holder"));
+        h.ui_mut().focus(id("holder"));
         h.frame(record(cover, dialog));
         assert_eq!(h.ui().focused(), Some(id("holder")), "{label}: premise");
         h.click(Vec2::new(10.0, 10.0));
@@ -458,7 +457,7 @@ fn the_key_that_focuses_a_button_does_not_click_it() {
                     if ui.focused().is_none() {
                         ui.on_key(key, |_| Act::Focus);
                     }
-                    Button::new()
+                    Button::unlabeled()
                         .id(id("button"))
                         .show(ui)
                         .on_click(ui, |_| Act::Click);
@@ -496,7 +495,7 @@ fn a_scope_that_takes_focus_keeps_tab() {
         };
         let mut h = Harness::acting(SURFACE);
         h.frame(record);
-        h.ui_mut().set_focus(id("a"));
+        h.ui_mut().focus(id("a"));
         h.frame(record);
         h.key(Key::Tab);
         let taken = !h.acts(record).is_empty();
@@ -569,13 +568,9 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
 
     press(&mut h, false, &mut record);
     assert_eq!(rings(&h), [true, false], "Tab brings it back");
-    h.ui_mut().set_focus(id("b"));
+    h.ui_mut().focus(id("b"));
     h.frame(&mut record);
-    assert_eq!(
-        rings(&h),
-        [false, true],
-        "set_focus keeps the keyboard's ring"
-    );
+    assert_eq!(rings(&h), [false, true], "focus keeps the keyboard's ring");
 }
 
 fn dialog_scene(open: bool, stops: bool) -> impl FnMut(&mut Ui) {
@@ -602,7 +597,7 @@ fn dialog_scene(open: bool, stops: bool) -> impl FnMut(&mut Ui) {
 fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
     let mut h = Harness::mono(SURFACE);
     h.frame(dialog_scene(false, true));
-    h.ui_mut().set_focus(id("a"));
+    h.ui_mut().focus(id("a"));
     h.frame(dialog_scene(false, true));
 
     h.frame(dialog_scene(true, true));
@@ -621,7 +616,7 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
     assert_eq!(h.ui().focused(), Some(id("a")), "closing gives it back");
 
     h.frame(dialog_scene(true, true));
-    h.ui_mut().set_focus(id("b"));
+    h.ui_mut().focus(id("b"));
     h.frame(dialog_scene(true, true));
     press(&mut h, false, &mut dialog_scene(true, true));
     assert_eq!(h.ui().focused(), Some(id("m1")));
@@ -632,10 +627,10 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
         "back to the widget it opened from"
     );
 
-    h.ui_mut().set_focus(id("a"));
+    h.ui_mut().focus(id("a"));
     h.frame(dialog_scene(true, true));
     assert_eq!(h.ui().focused(), Some(id("m1")));
-    h.ui_mut().set_focus(id("b"));
+    h.ui_mut().focus(id("b"));
     h.frame(dialog_scene(true, true));
     h.frame(dialog_scene(false, true));
     assert_eq!(
@@ -644,7 +639,7 @@ fn a_dialog_takes_focus_as_it_opens_and_gives_it_back() {
         "a focus moved away is not overridden"
     );
 
-    h.ui_mut().set_focus(id("a"));
+    h.ui_mut().focus(id("a"));
     h.frame(dialog_scene(true, false));
     assert_eq!(
         h.ui().focused(),
@@ -681,7 +676,7 @@ fn a_hidden_dialog_is_not_open() {
         };
         let mut h = Harness::mono(SURFACE);
         h.frame(record(hidden));
-        h.ui_mut().set_focus(id("a"));
+        h.ui_mut().focus(id("a"));
         h.frame(record(hidden));
         h.frame(record(Visibility::Visible));
         assert_eq!(
@@ -734,13 +729,13 @@ fn focus_entering_an_overlay_by_any_path_returns_as_it_closes() {
     for entry in [Entry::Pointer, Entry::Program] {
         let mut h = Harness::mono(SURFACE);
         h.frame(popup_scene(false));
-        h.ui_mut().set_focus(id("a"));
+        h.ui_mut().focus(id("a"));
         h.frame(popup_scene(true));
         match entry {
             Entry::Pointer => {
                 h.click(id("p1"));
             }
-            Entry::Program => h.ui_mut().set_focus(id("p1")),
+            Entry::Program => h.ui_mut().focus(id("p1")),
         }
         h.frame(popup_scene(true));
         assert_eq!(h.ui().focused(), Some(id("p1")), "{entry:?}: focus entered");
@@ -782,7 +777,7 @@ fn arrows_walk_an_arrow_group() {
         let mut record = group(own);
         let mut h = Harness::mono(SURFACE);
         h.frame(&mut record);
-        h.ui_mut().set_focus(id("a"));
+        h.ui_mut().focus(id("a"));
         h.frame(&mut record);
         for (mods, key, want) in [
             (Modifiers::NONE, Key::ArrowDown, "b"),
@@ -804,7 +799,7 @@ fn arrows_walk_an_arrow_group() {
                 "{own:?}: {mods:?} {key:?}"
             );
         }
-        h.ui_mut().set_focus(id("a"));
+        h.ui_mut().focus(id("a"));
         h.frame(&mut record);
         for (mods, key, want) in [
             (Modifiers::NONE, Key::ArrowUp, "field"),
@@ -832,7 +827,7 @@ fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
             .arrow_focus(Axis::Y)
             .show(ui, |ui| {
                 for name in ["a", "b"] {
-                    Button::new()
+                    Button::unlabeled()
                         .id(id(name))
                         .show(ui)
                         .on_click(ui, move |_| name);
@@ -846,7 +841,7 @@ fn a_key_that_moves_focus_behind_space_leaves_the_press_with_its_button() {
     ] {
         let mut h = Harness::acting(SURFACE);
         h.frame(record);
-        h.ui_mut().set_focus(id(from));
+        h.ui_mut().focus(id(from));
         h.frame(record);
         h.type_text(" ");
         h.key(key);
@@ -871,7 +866,7 @@ fn a_popup_nested_in_a_dialog_holds_tab() {
     };
     let mut h = Harness::mono(SURFACE);
     h.frame(record);
-    h.ui_mut().set_focus(id("p1"));
+    h.ui_mut().focus(id("p1"));
     h.frame(record);
     for want in ["p2", "p1"] {
         press(&mut h, false, &mut { record });
@@ -943,7 +938,7 @@ fn two_dialogs_opened_at_once_hand_the_focus_down() {
     };
     let mut h = Harness::mono(SURFACE);
     h.frame(record(0));
-    h.ui_mut().set_focus(id("a"));
+    h.ui_mut().focus(id("a"));
     for (dialogs, want) in [(0, "a"), (2, "i1"), (1, "m1"), (0, "a")] {
         h.frame(record(dialogs));
         assert_eq!(h.ui().focused(), Some(id(want)), "{dialogs} open");
@@ -965,14 +960,14 @@ fn a_bare_layer_takes_no_focus() {
         stop(ui, "a");
         stop(ui, "b");
     });
-    h.ui_mut().set_focus(id("a"));
+    h.ui_mut().focus(id("a"));
     h.frame(record);
     assert_eq!(h.ui().focused(), Some(id("a")));
     press(&mut h, false, &mut { record });
     assert_eq!(h.ui().focused(), Some(id("b")));
 }
 
-/// `set_focus_within` enters a subtree at either end of its Tab order, as a list opened by Home or End
+/// `focus_within` enters a subtree at either end of its Tab order, as a list opened by Home or End
 /// lands: the first stop or the last, at the end of the frame that asks.
 #[test]
 fn focus_within_lands_on_either_end_of_a_subtree() {
@@ -988,7 +983,7 @@ fn focus_within_lands_on_either_end_of_a_subtree() {
     };
     h.frame(&mut record);
     for (end, lands) in [(TabEnd::Last, "z"), (TabEnd::First, "x")] {
-        h.ui_mut().set_focus_within(id("group"), end);
+        h.ui_mut().focus_within(id("group"), end);
         h.frame(&mut record);
         assert_eq!(h.ui().focused(), Some(id(lands)), "{end:?}");
     }

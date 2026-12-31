@@ -16,9 +16,7 @@ use palantir_widgets::internals::TextEditState;
 
 const SIZE: Vec2 = Vec2::new(480.0, 160.0);
 
-fn editor_id() -> WidgetId {
-    WidgetId::from_hash("text-edit-bench")
-}
+const EDITOR_ID: WidgetId = WidgetId::named("text-edit-bench");
 
 /// One bench case: the editor's mode and what is selected once it settles.
 #[derive(Debug)]
@@ -38,7 +36,7 @@ enum Selection {
 fn run_frame(h: &mut Harness, text: &str, case: &Case, size: Vec2) {
     black_box(h.frame(|ui| {
         TextEdit::new(text)
-            .id(editor_id())
+            .id(EDITOR_ID)
             .multiline(case.multiline)
             .size((size.x, size.y))
             .show(ui);
@@ -53,16 +51,16 @@ fn settled(text: &str, case: &Case) -> Harness {
     match case.selection {
         Selection::Nothing => {}
         Selection::All => {
-            h.ui_mut().set_focus(editor_id());
+            h.ui_mut().focus(EDITOR_ID);
             h.ui_mut()
-                .with_state::<TextEditState, _>(editor_id(), |_, state| {
+                .with_state::<TextEditState, _>(EDITOR_ID, |_, state| {
                     state.edit.selection = Some(0);
                     state.edit.caret = TextPos::downstream(text.len());
                 });
             run_frame(&mut h, text, case, SIZE);
             let lines = h
                 .ui_mut()
-                .with_state::<TextEditState, _>(editor_id(), |_, state| {
+                .with_state::<TextEditState, _>(EDITOR_ID, |_, state| {
                     assert_eq!(state.edit.selection_range(), Some(0..text.len()));
                     state.selection_rects.len()
                 });

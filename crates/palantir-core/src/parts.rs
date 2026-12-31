@@ -67,7 +67,6 @@ pub use crate::primitives::identity::effect_id::EffectId;
 pub use crate::primitives::identity::icon_ref::IconRef;
 pub use crate::primitives::identity::texture_id::TextureId;
 pub use crate::primitives::identity::widget_id::WidgetIdSet;
-pub use crate::primitives::input::interaction::scroll_delta::page_step;
 pub use crate::primitives::math::libm_ext::{Libm, LibmVec2};
 pub use crate::primitives::math::num::F32Px;
 pub use crate::primitives::packed::half_simd::F16x4;

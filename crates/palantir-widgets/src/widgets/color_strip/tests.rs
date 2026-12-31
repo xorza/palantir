@@ -128,7 +128,7 @@ fn the_hue_bar_keeps_both_ends() {
     hue_frame(&mut h, id, &mut coords);
     assert_eq!(coords.hue(), 1.0, "past the right edge");
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     for (key, hue) in [(Key::Home, 0.0), (Key::End, 1.0)] {
         h.key(key);
         hue_frame(&mut h, id, &mut coords);
@@ -157,7 +157,7 @@ fn page_and_arrow_keys_step_the_alpha_bar() {
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.5);
     alpha_frame(&mut h, id, &mut color);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     let steps = [
         (Key::PageUp, 0.5 + 0.1),
         (Key::PageDown, 0.5 + 0.1 - 0.1),

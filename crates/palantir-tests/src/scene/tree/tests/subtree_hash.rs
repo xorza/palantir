@@ -27,7 +27,6 @@ fn subtree_hash_stable_across_frames() {
                     .chrome(Chrome::new(RgbaF32::srgb(0.9, 0.1, 0.1)))
                     .show(ui);
             })
-            .response
             .node(ui)
     };
     assert_eq!(
@@ -48,7 +47,6 @@ fn subtree_hash_changes_when_descendant_changes() {
                     .chrome(Chrome::new(fill))
                     .show(ui);
             })
-            .response
             .node(ui)
     }
     let h1 = support::record(|ui| build(ui, RgbaF32::srgb(0.2, 0.4, 0.8)));
@@ -166,7 +164,6 @@ fn subtree_hash_changes_on_sibling_reorder() {
                     b(ui);
                 }
             })
-            .response
             .node(ui)
     }
     let h_ab = support::record(|ui| build(ui, false)).subtree;
@@ -186,7 +183,6 @@ fn self_transform_change_flips_node_hash() {
             .id(WidgetId::from_hash("root"))
             .transform(t)
             .show(ui, |_| {})
-            .response
             .node(ui)
     }
     // Both transforms are non-identity: identity is the noop sentinel and
@@ -231,7 +227,7 @@ fn a_tab_key_leaves_the_layout_half() {
         support::record(|ui| {
             Block::new()
                 .id(WidgetId::from_hash("root"))
-                .min_size((x, 0.0))
+                .min_width(x)
                 .tab_idx(tab_idx)
                 .show(ui)
                 .node(ui)
@@ -266,7 +262,6 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                         .cols(&cols)
                         .rows(&rows)
                         .show(ui, |_| {})
-                        .response
                         .node(ui),
                 );
                 Grid::new()
@@ -293,7 +288,6 @@ fn grid_per_node_hash_independent_of_arena_slot() {
                         .cols(&cols)
                         .rows(&rows)
                         .show(ui, |_| {})
-                        .response
                         .node(ui),
                 );
             });
@@ -332,7 +326,6 @@ fn subtree_end_rolls_up_during_recording() {
                     .size(10.0)
                     .show(ui);
             })
-            .response
             .node(ui)
     });
     // Pre-order: 0=viewport 1=root 2=a 3=inner 4=b 5=c 6=d

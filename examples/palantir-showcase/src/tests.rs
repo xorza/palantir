@@ -43,7 +43,7 @@ fn every_page_fits_its_window() {
             let mut h = Harness::builder(UVec2::new(width, 800)).actions().build();
             let mut app = Showcase::open(page, h.assets());
             settle(&mut h, &mut app);
-            let shown = h.layout_rect(app::page_id()).expect("the page shows");
+            let shown = h.layout_rect(app::PAGE_ID).expect("the page shows");
             assert_eq!(shown.max().x, width as f32, "{name} at {width}");
             assert_eq!(h.shown().explicit_id_collision_count(), 0, "{name}");
         }
@@ -70,7 +70,7 @@ fn text_grows_as_far_as_the_window_has_room() {
         }
         let scale = app.window.user_scale;
         assert_eq!(scale.percent(), percent, "{size}");
-        let edge = h.layout_rect(app::page_id()).unwrap().max().x * scale.get();
+        let edge = h.layout_rect(app::PAGE_ID).unwrap().max().x * scale.get();
         assert!((edge - size.x as f32).abs() < 1.0, "{size}: {edge}");
         h.click("Look");
         settle(&mut h, &mut app);
@@ -101,7 +101,7 @@ fn the_keyboard_searches_and_steps_through_the_pages() {
 
     h.key(Shortcut::ctrl('K'));
     settle(&mut h, &mut app);
-    assert_eq!(h.window().focused(), Some(bar::search_id()));
+    assert_eq!(h.window().focused(), Some(bar::SEARCH_ID));
     h.type_text("draw");
     h.key(Key::Enter);
     settle(&mut h, &mut app);
@@ -119,7 +119,7 @@ fn the_keyboard_searches_and_steps_through_the_pages() {
 
     h.key(Shortcut::ctrl('K'));
     settle(&mut h, &mut app);
-    assert_eq!(h.window().focused(), Some(bar::search_id()));
+    assert_eq!(h.window().focused(), Some(bar::SEARCH_ID));
     assert_eq!(app.search, "", "a new search");
     h.type_text("grad");
     settle(&mut h, &mut app);
@@ -150,7 +150,7 @@ fn a_page_opened_from_the_keyboard_scrolls_into_view() {
     h.key(Shortcut::new(ShortcutMods::ALT, Key::ArrowDown));
     settle(&mut h, &mut app);
     assert_eq!(app.page, last);
-    assert!(Scroll::offset(h.window(), rail::list_id()).y > 0.0);
+    assert!(Scroll::offset(h.window(), rail::LIST_ID).y > 0.0);
     assert_eq!(shown(&mut h), Some(27.0), "the whole name shows");
 }
 
@@ -176,9 +176,9 @@ fn a_pressed_segment_sets_its_rows_preference() {
         settle(&mut h, &mut app);
         assert_eq!(app.window.preferences, want);
     };
-    want.scheme = Preference::Fixed(ColorScheme::Dark);
+    want.color_scheme = Preference::Fixed(ColorScheme::Dark);
     click(Locator::from("Dark"), want);
-    let row = |row| Locator::from("Less").nth(row);
+    let row = |row| Locator::from("Less").with_nth(row);
     want.transparency = less;
     click(row(1), want);
     want.frame_rate = less;
@@ -188,7 +188,7 @@ fn a_pressed_segment_sets_its_rows_preference() {
     want.motion = less;
     click(row(0), want);
     want.motion = Preference::Fixed(Reduction::Unreduced);
-    click(Locator::from("Full").nth(0), want);
+    click(Locator::from("Full").with_nth(0), want);
 }
 
 /// A click on an accent builds the theme: the ring around the focus takes its color.
@@ -240,7 +240,7 @@ fn every_page_draws_in_both_schemes() {
         for (page, name) in Showcase::page_names().enumerate() {
             let mut app = Showcase::open(page, h.assets());
             settle(&mut h, &mut app);
-            let shot = h.session(&mut app).shot(None).unwrap();
+            let shot = h.session(&mut app).screenshot(None).unwrap();
             let corner = shot.image().texels()[0].g;
             let (least, most) = match scheme {
                 ColorScheme::Dark => (0x20, 0x40),

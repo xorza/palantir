@@ -54,7 +54,7 @@ fn with_state_lends_a_row_across_widget_calls() {
         ui.with_state::<Page, _>(id, |ui, page| {
             Panel::vstack().show(ui, |ui| {
                 page.clicks += 1;
-                Button::new().label("a").show(ui);
+                Button::new("a").show(ui);
                 page.note.push('x');
                 Text::new(&page.note).show(ui);
                 page.clicks += 10;
@@ -137,7 +137,7 @@ fn a_singleton_is_lent_across_widget_calls_and_kept() {
         assert_eq!(ui.singleton::<Shared>(), None, "nothing stored yet");
         ui.with_singleton::<Shared, _>(|ui, shared| {
             shared.0 += 1;
-            Button::new().label("a").show(ui);
+            Button::new("a").show(ui);
             shared.0 += 10;
         });
     });

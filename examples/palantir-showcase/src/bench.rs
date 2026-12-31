@@ -40,11 +40,11 @@ impl Scene for ControlsScene {
     }
 
     fn hover_targets(&self) -> [WidgetId; 2] {
-        [controls::ask_id(), controls::never_id()]
+        [controls::ASK_ID, controls::NEVER_ID]
     }
 
     fn field(&self) -> WidgetId {
-        controls::name_id()
+        controls::NAME_ID
     }
 }
 

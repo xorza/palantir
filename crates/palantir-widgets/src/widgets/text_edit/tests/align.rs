@@ -3,7 +3,7 @@
 //! 1 px stroke folded in: effective (9, 5), inner rect 262×30.
 
 use crate::widgets::canvas::Canvas;
-use palantir_core::{Recording, Size, SizeSpec};
+use palantir_core::{Recording, Size};
 
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::text_edit::tests::*;
@@ -39,7 +39,7 @@ fn frame(
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let mut e = TextEdit::live(ui, edit_id(), buf).size((EDIT_W, EDIT_H));
+            let mut e = TextEdit::live(ui, EDIT_ID, buf).size((EDIT_W, EDIT_H));
             if let Some(a) = text_align {
                 e = e.text_align(a);
             }
@@ -65,9 +65,7 @@ fn warmup_then(
 }
 
 /// The id every field below is recorded under.
-fn edit_id() -> WidgetId {
-    WidgetId::from_hash("align-ed")
-}
+const EDIT_ID: WidgetId = WidgetId::named("align-ed");
 
 /// Where the block child (see [`PaintInput::record`](crate::widgets::text_edit::paint_input::PaintInput::record))
 /// was arranged, relative to its field's corner.
@@ -302,7 +300,7 @@ fn a_click_lands_in_aligned_text() {
         h.press(Vec2::new(start + 10.0, 20.0), PointerButton::Left);
         frame(&mut h, &mut buf, Some(align), None);
         h.release(PointerButton::Left);
-        let caret = h.state::<TextEditState>(edit_id()).unwrap().edit.caret.byte;
+        let caret = h.state::<TextEditState>(EDIT_ID).unwrap().edit.caret.byte;
         assert_eq!(caret, 1, "{align:?}");
     }
 }
@@ -317,13 +315,13 @@ fn a_resized_field_records_again_only_where_its_text_pans() {
         let mut passes = 0;
         let node = h.frame_value(|ui| {
             passes += 1;
-            TextEdit::live(ui, edit_id(), &mut String::from("abcd"))
+            TextEdit::live(ui, EDIT_ID, &mut String::from("abcd"))
                 .text_align(align)
                 .size((Sizing::FILL, Sizing::fixed(EDIT_H)))
                 .show(ui)
                 .node(ui)
         });
-        let state = h.state::<TextEditState>(edit_id()).unwrap();
+        let state = h.state::<TextEditState>(EDIT_ID).unwrap();
         let look = (
             block_at(h.ui(), node).x,
             state.view.scroll.offset().x,
@@ -335,7 +333,7 @@ fn a_resized_field_records_again_only_where_its_text_pans() {
         for focused in [false, true] {
             let mut h = Harness::mono(UVec2::new(200, 100));
             if focused {
-                h.ui_mut().set_focus(edit_id());
+                h.ui_mut().focus(EDIT_ID);
             }
             shown(&mut h, align);
             if focused {
@@ -448,7 +446,7 @@ fn multiline_default_is_top_left() {
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
             node = Some(
-                TextEdit::live(ui, edit_id(), &mut buf)
+                TextEdit::live(ui, EDIT_ID, &mut buf)
                     .multiline(true)
                     .size((EDIT_W, 80.0))
                     .show(ui)
@@ -477,12 +475,12 @@ fn a_multiline_block_aligns_in_the_field() {
         for text in ["ab\nabcd", ""] {
             let mut h = Harness::mono(NARROW);
             let mut buf = String::from(text);
-            h.ui_mut().set_focus(edit_id());
+            h.ui_mut().focus(EDIT_ID);
             let mut record = |ui: &mut Ui| {
                 Panel::hstack()
                     .auto_id()
                     .show(ui, |ui| {
-                        TextEdit::live(ui, edit_id(), &mut buf)
+                        TextEdit::live(ui, EDIT_ID, &mut buf)
                             .multiline(true)
                             .text_align(align)
                             .size((EDIT_W, 80.0))
@@ -505,7 +503,7 @@ fn a_multiline_block_aligns_in_the_field() {
                 let at = Vec2::new(PAD_L + text_x + 10.0, PAD_T + 9.0);
                 h.press(at, PointerButton::Left);
                 h.frame_value(&mut record);
-                let caret = h.state::<TextEditState>(edit_id()).unwrap().edit.caret;
+                let caret = h.state::<TextEditState>(EDIT_ID).unwrap().edit.caret;
                 assert_eq!(caret.byte, 1, "{align:?}: hit tests");
             }
         }
@@ -527,7 +525,7 @@ fn a_full_row_keeps_room_for_its_caret() {
             Panel::hstack()
                 .auto_id()
                 .show(ui, |ui| {
-                    TextEdit::live(ui, edit_id(), buf)
+                    TextEdit::live(ui, EDIT_ID, buf)
                         .multiline(true)
                         .style(&style)
                         .size((width, 80.0))
@@ -539,11 +537,11 @@ fn a_full_row_keeps_room_for_its_caret() {
     };
 
     let mut h = Harness::new(NARROW);
-    h.ui_mut().set_focus(edit_id());
+    h.ui_mut().focus(EDIT_ID);
     let mut end_of_row = |count: usize, inner: f32| {
         let mut buf = "w".repeat(count);
         h.ui_mut()
-            .with_state::<TextEditState, _>(edit_id(), |_, state| {
+            .with_state::<TextEditState, _>(EDIT_ID, |_, state| {
                 state.edit.caret = TextPos::downstream(0);
             });
         field(&mut h, &mut buf, 2.0 * PAD_L + inner, CARET_W);
@@ -639,9 +637,9 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
         Canvas::new().auto_id().show(ui, |canvas| {
             node = canvas.at(corner, |ui| {
                 Some(
-                    TextEdit::live(ui, edit_id(), &mut buf)
+                    TextEdit::live(ui, EDIT_ID, &mut buf)
                         .text_align(Align::CENTER)
-                        .size(SizeSpec::HUG)
+                        .size(Sizing::HUG)
                         .show(ui)
                         .node(ui),
                 )
@@ -650,7 +648,7 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
     };
     h.prime(2, &mut record);
 
-    let field = h.layout_rect(edit_id());
+    let field = h.layout_rect(EDIT_ID);
     assert_eq!(
         field.unwrap().min,
         corner,

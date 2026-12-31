@@ -30,21 +30,20 @@ pub(super) fn blue_frame(ui: &mut Ui, salt: &'static str) -> NodeId {
 pub(super) fn add_blink_shape(ui: &mut Recorder, half: Duration) {
     use palantir_core::{PaintAnimation, PaintCurve, PaintRepeat, Shape};
 
-    if let Some(shape) = ui.add_shape(
+    ui.add_shape(
         Shape::rect().at(Rect::new(0.0, 0.0, 4.0, 12.0)),
         RgbaF32::srgb(1.0, 0.0, 0.0),
-    ) {
-        shape.animate(
-            PaintAnimation::alpha(0.0, 1.0)
-                .with_period(half * 2)
-                .with_steps(NonZeroU32::new(2).unwrap())
-                .with_repeat(PaintRepeat::Settle {
-                    started_at: Duration::ZERO,
-                    after: Duration::MAX,
-                })
-                .with_curve(PaintCurve::SQUARE),
-        );
-    }
+    )
+    .animate(
+        PaintAnimation::alpha(0.0, 1.0)
+            .with_period(half * 2)
+            .with_steps(NonZeroU32::new(2).unwrap())
+            .with_repeat(PaintRepeat::Settle {
+                started_at: Duration::ZERO,
+                after: Duration::MAX,
+            })
+            .with_curve(PaintCurve::SQUARE),
+    );
 }
 
 pub(super) fn cold_ui() -> Harness {

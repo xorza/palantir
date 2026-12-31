@@ -20,7 +20,7 @@ pub struct ModalTheme {
     /// The material the panel wears under its fill, drawn as a shape under it
     /// ([`MaterialPaint`](palantir_core::MaterialPaint)); `None` keeps the panel opaque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub panel_material: Option<Material>,
+    pub material: Option<Material>,
     /// The box the modal lays over the window behind its panel: a fill that dims it, as Fluent's
     /// ContentDialog smoke layer, Material 3's scrim and libadwaita's `AdwDialog` do.
     pub scrim: Chrome,
@@ -55,7 +55,7 @@ impl ModalTheme {
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let mut theme = Self {
             panel: p.popup_panel(m),
-            panel_material: None,
+            material: None,
             scrim: Chrome::new(RgbaF32::BLACK.with_alpha8(128)),
             scrim_material: None,
             padding: Spacing::all(m.space.xl),
@@ -64,7 +64,7 @@ impl ModalTheme {
         if let Some(float) = &m.float_material {
             let ink = TextStyle::from_parts(p, m).color;
             float
-                .try_dress(&mut theme.panel, &mut theme.panel_material, ink)
+                .try_dress(&mut theme.panel, &mut theme.material, ink)
                 .ok();
         }
         theme

@@ -748,18 +748,16 @@ fn a_quarter_turned_shadow_takes_its_tables() {
                             .id_salt(("turned", at))
                             .size((60.0, 240.0))
                             .show(ui, |canvas| {
-                                if let Some(shape) = canvas.ui().add_shape(
-                                    Shape::rect()
-                                        .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
-                                        .corners(8.0),
-                                    Shadow::drop(INK, Vec2::ZERO, 4.0),
-                                ) {
-                                    // Held, so no damage of its own.
-                                    shape.animate(
-                                        PaintAnimation::turn(0.25, 0.25)
-                                            .with_repeat(PaintRepeat::Held),
-                                    );
-                                }
+                                // Held, so no damage of its own.
+                                let turned =
+                                    PaintAnimation::turn(0.25, 0.25).with_repeat(PaintRepeat::Held);
+                                let shape = Shape::rect()
+                                    .at(Rect::new(-70.0, 110.0, 200.0, 20.0))
+                                    .corners(8.0);
+                                canvas
+                                    .ui()
+                                    .add_shape(shape, Shadow::drop(INK, Vec2::ZERO, 4.0))
+                                    .animate(turned);
                             })
                     });
                 }

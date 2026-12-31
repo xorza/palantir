@@ -14,7 +14,7 @@ pub enum IconTableError {
         /// The icon whose source failed.
         name: Cow<'static, str>,
         /// What the SVG parser reported.
-        source: SvgParseError,
+        source: ParseSvgError,
     },
     /// More than 65 536 sources, the most one set indexes.
     TooMany {
@@ -64,21 +64,21 @@ impl error::Error for IconTableError {
 
 /// An SVG parser failure kept whole but unnamed, so no parser type reaches the published surface.
 #[derive(Debug)]
-pub struct SvgParseError(usvg::Error);
+pub struct ParseSvgError(usvg::Error);
 
-impl SvgParseError {
+impl ParseSvgError {
     pub(crate) const fn new(error: usvg::Error) -> Self {
         Self(error)
     }
 }
 
-impl Display for SvgParseError {
+impl Display for ParseSvgError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }
 }
 
-impl error::Error for SvgParseError {
+impl error::Error for ParseSvgError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         self.0.source()
     }

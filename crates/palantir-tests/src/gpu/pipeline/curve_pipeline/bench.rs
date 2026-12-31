@@ -9,9 +9,7 @@ use glam::Vec2;
 
 use crate::bench::fixture;
 use palantir_core::internals::Ui;
-use palantir_core::{
-    BatchKind, Configure, CubicBezier, LineJoin, RgbaF32, Shape, SizeSpec, Stroke,
-};
+use palantir_core::{BatchKind, Configure, CubicBezier, LineJoin, RgbaF32, Shape, Sizing, Stroke};
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backends;
 use palantir_render::bench::kind::{Kind, Scale};
@@ -51,7 +49,7 @@ const TIMING: Timing = Timing::Instrumented;
 fn record(ui: &mut Ui, workload: Workload, phase: bool) {
     Panel::zstack()
         .id_salt("curve-pipeline-bench-root")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| match workload {
             Workload::CubicStrips => record_cubics(ui, phase),
             Workload::Join => record_joins(ui, phase),

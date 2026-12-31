@@ -19,8 +19,8 @@ use palantir_core::parts::{Damage, FrameProcessing, URect, assets};
 use palantir_core::suite_internals::{ONE_COLOR, Under, image_handle};
 use palantir_core::{
     Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, IconPaint, IconSet,
-    IconTable, Image, ImagePaint, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape,
-    SizeSpec, SrgbaU8, TextShaper, Waker, WindowSettings, WindowToken,
+    IconTable, Image, ImagePaint, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape, Sizing,
+    SrgbaU8, TextShaper, Waker, WindowSettings, WindowToken,
 };
 use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
 use palantir_render::parts::{AheadBuilds, FrameTiming, OwnedTarget, PresentDamage, Route};
@@ -185,7 +185,7 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
         let mut app = recorded_app(|ui: &mut Ui| {
             Canvas::new()
                 .id_salt("canvas")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     canvas.at((10.0, 20.0), |ui| {
                         Block::new()
@@ -237,7 +237,7 @@ fn a_debug_mark_goes_with_its_flag() {
     let tile = |ui: &mut Ui, lit: bool| {
         Canvas::new()
             .id_salt("canvas")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
             .show(ui, |canvas| {
                 canvas.at((10.0, 20.0), |ui| {
@@ -362,7 +362,7 @@ fn a_closing_window_gives_back_its_cutout_tables() {
     let mut app = recorded_app(|ui: &mut Ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.ui().add_shape(
                     Shape::rect()
@@ -433,7 +433,7 @@ fn attaching_a_new_device_reaches_every_window() {
             let mut app = recorded_app(|ui: &mut Ui| {
                 Block::new()
                     .id_salt("fill")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .chrome(Chrome::new(RgbaF32::hex(fill)))
                     .show(ui);
             });
@@ -516,7 +516,7 @@ fn two_windows_take_turns_on_one_backend() {
             let mut app = recorded_app(|ui: &mut Ui| {
                 Canvas::new()
                     .id_salt("fill")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .chrome(Chrome::new(RgbaF32::hex(FILLS[i])))
                     .show(ui, |canvas| {
                         if let Some(block) = block {
@@ -631,7 +631,6 @@ fn a_replaced_icon_set_stops_no_window_that_turns_it() {
         let mark = icons.by_name("mark").unwrap();
         move |ui: &mut Ui| {
             ui.add_shape(Shape::rect(), IconPaint::new(mark))
-                .unwrap()
                 .animate(PaintAnimation::turn(0.0, 1.0).with_motion(MotionRole::Essential));
         }
     };
@@ -675,7 +674,6 @@ fn an_updated_image_changes_in_a_window_that_only_blinks() {
             Shape::rect().at(Rect::new(4.0, 4.0, 2.0, 8.0)),
             RgbaF32::WHITE,
         )
-        .unwrap()
         .animate(
             PaintAnimation::alpha(0.0, 1.0)
                 .with_period(half * 2)

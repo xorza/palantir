@@ -58,7 +58,7 @@ fn the_arrows_step_a_focused_chip() {
         live_frame(h, id, value, |d| d.range(0.0..=5.15)).committed()
     };
     frame(&mut h, &mut value);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     frame(&mut h, &mut value);
     for (mods, key, want) in [
         (Modifiers::NONE, Key::ArrowUp, 5.01),
@@ -85,7 +85,7 @@ fn the_arrows_step_a_focused_chip() {
         });
     };
     record(&mut h, &mut count);
-    h.ui_mut().set_focus(int_id);
+    h.ui_mut().focus(int_id);
     record(&mut h, &mut count);
     h.key(Key::ArrowUp);
     record(&mut h, &mut count);
@@ -106,7 +106,7 @@ fn the_arrows_step_a_focused_chip() {
         live_frame(h, fine_id, fine, |d| d.decimals(usize::MAX));
     };
     record(&mut h, &mut fine);
-    h.ui_mut().set_focus(fine_id);
+    h.ui_mut().focus(fine_id);
     record(&mut h, &mut fine);
     h.key(Key::ArrowUp);
     record(&mut h, &mut fine);
@@ -123,7 +123,7 @@ fn typing_into_the_focused_chip_replaces_the_value() {
     let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.key(Key::Char('7'));
     deferred_frame(&mut h, id, &mut canonical, TYPED);
@@ -147,7 +147,7 @@ fn a_press_lands_in_an_editor_opened_in_its_frame() {
     let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     let edge = h.point_in(id, Vec2::new(2.0, 20.0));
     h.key(Key::Char('7'));
@@ -201,7 +201,7 @@ fn erasing_on_the_focused_chip_opens_an_empty_editor() {
             (heard, value)
         };
         frame(&mut h);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         frame(&mut h);
 
         h.key(Shortcut::ctrl('Z'));
@@ -226,7 +226,7 @@ fn a_held_enter_opens_the_editor_and_leaves_it_open() {
     let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.key_down(Key::Enter);
     for repeat in 0..4 {
@@ -285,7 +285,7 @@ fn an_editor_reopened_on_the_next_frame_starts_afresh() {
     let mut h = Harness::acting(SURFACE);
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     for key in [Key::Char('7'), Key::Char('2'), Key::Enter] {
         h.key(key);
@@ -319,7 +319,7 @@ fn a_step_snaps_every_write_and_unbounded_ends_do_nothing() {
         live_frame(h, id, value, set).committed()
     };
     frame(&mut h, &mut value, true);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     frame(&mut h, &mut value, true);
     h.key(Key::ArrowUp);
     assert!(frame(&mut h, &mut value, true));
@@ -339,7 +339,7 @@ fn a_step_snaps_every_write_and_unbounded_ends_do_nothing() {
 
     value = 1.0;
     frame(&mut h, &mut value, false);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     frame(&mut h, &mut value, false);
     for key in [Key::Home, Key::End] {
         h.key(key);
@@ -371,7 +371,7 @@ fn an_arrow_moves_by_a_step_finer_than_the_decimals() {
             (value, given.committed())
         };
         frame(&mut h);
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         frame(&mut h);
         h.hold_modifiers(mods);
         h.key(Key::ArrowUp);

@@ -14,7 +14,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::FrameProcessing;
 use palantir_core::{
     Anchor, Chrome, ColorScheme, Configure, Key, KeyFilter, Layer, PointerButton, Rect, Response,
-    Size, SizeSpec, Spacing, WidgetId,
+    Size, Sizing, Spacing, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -282,7 +282,7 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
     let root_id = WidgetId::from_hash("root");
     let record = |ui: &mut Ui| {
         Panel::vstack().id(root_id).show(ui, |ui| {
-            let trigger = Button::new().id(trigger_id).label("hi").show(ui);
+            let trigger = Button::new("hi").id(trigger_id).show(ui);
             Tooltip::on(&trigger, "tip").show(ui);
         });
     };
@@ -334,12 +334,9 @@ fn delay_gates_visibility() {
         h.set_time(Duration::from_secs_f32(secs)).frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
-                    let r = Button::new()
-                        .id(WidgetId::from_hash("trig"))
-                        .label("hi")
-                        .show(ui);
+                    let r = Button::new("hi").id(WidgetId::from_hash("trig")).show(ui);
                     *captured = Some(r.id);
                     Tooltip::on(&r, "tip")
                         .delay(Duration::from_millis(300))
@@ -429,7 +426,7 @@ fn tooltip_inside_popup_records_without_panic() {
         h.set_time(Duration::from_secs_f32(secs)).frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Popup::new()
                         .anchor(Anchor::at_point(popup_anchor))
@@ -437,10 +434,7 @@ fn tooltip_inside_popup_records_without_panic() {
                         .click_outside(ClickOutside::Dismiss)
                         .padding(4.0)
                         .show(ui, |ui| {
-                            let r = Button::new()
-                                .id(WidgetId::from_hash("trig"))
-                                .label("hi")
-                                .show(ui);
+                            let r = Button::new("hi").id(WidgetId::from_hash("trig")).show(ui);
                             *captured = Some(r.id);
                             Tooltip::on(&r, "tip")
                                 .delay(Duration::from_millis(300))
@@ -487,13 +481,9 @@ fn when_disabled_reaches_a_disabled_trigger() {
             h.set_time(Duration::from_secs_f32(secs)).frame_value(|ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("root"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |ui| {
-                        let r = Button::new()
-                            .id(trigger_id)
-                            .label("save")
-                            .disabled(true)
-                            .show(ui);
+                        let r = Button::new("save").id(trigger_id).disabled(true).show(ui);
                         Tooltip::on(&r, "nothing to save yet")
                             .when_disabled(allow)
                             .delay(Duration::from_millis(300))
@@ -538,7 +528,7 @@ fn an_authored_min_above_the_themed_max_width_wins() {
     h.prime(2, |ui| {
         Tooltip::on(&snapshot, "wide")
             .delay(Duration::ZERO)
-            .min_size((300.0, 0.0))
+            .min_width(300.0)
             .show(ui);
     });
     let bubble = h.rect(Tooltip::bubble_id(trigger_id)).unwrap();
@@ -560,10 +550,8 @@ fn a_press_or_escape_dismisses_until_the_pointer_leaves() {
         let shown = snapshot(pointer_over);
         let mut visible = false;
         h.frame(|ui| {
-            visible = Tooltip::on(&shown, "tip")
-                .delay(Duration::ZERO)
-                .show(ui)
-                .visible;
+            Tooltip::on(&shown, "tip").delay(Duration::ZERO).show(ui);
+            visible = Tooltip::is_open(ui, trigger_id);
         });
         visible
     };
@@ -600,7 +588,7 @@ fn escape_hides_a_tooltip_over_any_scope() {
                     }
                     panel.show(ui, |ui| {
                         for id in ids {
-                            let trigger = Button::new().id(id).label("x").show(ui);
+                            let trigger = Button::new("x").id(id).show(ui);
                             Tooltip::on(&trigger, "tip").delay(Duration::ZERO).show(ui);
                         }
                     });
@@ -609,7 +597,7 @@ fn escape_hides_a_tooltip_over_any_scope() {
                 let mut h = Harness::mono(SURFACE);
                 h.frame(record);
                 if let Some(focus) = focus {
-                    h.ui_mut().set_focus(focus);
+                    h.ui_mut().focus(focus);
                 }
                 h.hover(hovered);
                 h.prime(2, record);
@@ -636,7 +624,8 @@ fn a_held_trigger_shows_no_tooltip() {
                 .id(id)
                 .size((200.0, 18.0))
                 .show(ui);
-            Tooltip::on(&slider, "tip").delay(delay).show(ui).visible
+            Tooltip::on(&slider, "tip").delay(delay).show(ui);
+            Tooltip::is_open(ui, id)
         })
     };
     let zero = Duration::ZERO;
@@ -679,7 +668,7 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
     let record_some = |ui: &mut Ui, ids: &[WidgetId], attached: &[WidgetId]| {
         Panel::hstack().auto_id().gap(20.0).show(ui, |ui| {
             for &id in ids {
-                let trigger = Button::new().id(id).label("x").show(ui);
+                let trigger = Button::new("x").id(id).show(ui);
                 if attached.contains(&id) {
                     Tooltip::on(&trigger, "tip").show(ui);
                 }

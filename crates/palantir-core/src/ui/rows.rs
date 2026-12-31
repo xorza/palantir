@@ -57,13 +57,16 @@ use crate::ui::window::Window;
 /// }
 /// ```
 ///
+/// A row has its widget sense what it waits for, a plain `Block` too: a click, a drag, the wheel. The
+/// widget then takes that input from what is beneath it.
+///
 /// Several rows for one edge all run, in record order. A disabled widget's run for the end of what
 /// it had begun alone: a hover or a focus that goes, and a drag cut off.
 #[expect(
     clippy::return_self_not_must_use,
     reason = "the call makes the row, whatever becomes of the response"
 )]
-impl<E> Response<E> {
+impl<E, R> Response<E, R> {
     /// A row of `edge`, which reads what it waits for off what came.
     fn edge_row<A: 'static>(
         self,
@@ -71,6 +74,7 @@ impl<E> Response<E> {
         edge: WidgetEdge,
         row: impl Fn(Came<'_>) -> A + 'static,
     ) -> Self {
+        ui.ask_sense(self.id, edge.sense());
         ui.row(Awaited::Edge(self.id, edge), move |came, _| Some(row(came)));
         self
     }
@@ -115,8 +119,7 @@ impl<E> Response<E> {
         self.edge_row(ui, WidgetEdge::Press(button), move |came| map(came.click()))
     }
 
-    /// A step of a drag by `button` that began on the widget, which senses
-    /// [`Sense::DRAG`](crate::Sense::DRAG).
+    /// A step of a drag by `button` that began on the widget.
     pub fn on_drag<A: 'static>(
         self,
         ui: &mut Ui<A>,
@@ -126,8 +129,10 @@ impl<E> Response<E> {
         self.edge_row(ui, WidgetEdge::Drag(button), move |came| map(came.drag()))
     }
 
-    /// The frame's scroll and pinch over the widget, which senses
-    /// [`Sense::SCROLL`](crate::Sense::SCROLL) or [`Sense::PINCH`](crate::Sense::PINCH).
+    /// The frame's scroll and pinch over the widget: both, or the part its own
+    /// [`sense`](crate::Configure::sense) names, as [`Sense::SCROLL_Y`](crate::Sense::SCROLL_Y),
+    /// which leaves the rest to what is beneath it. A `Scroll`'s row hears what the scroll itself
+    /// takes: nothing along an axis its content fits.
     pub fn on_scroll<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<ScrollInput, A>) -> Self {
         self.edge_row(ui, WidgetEdge::Scroll, move |came| map(came.scroll()))
     }
@@ -169,7 +174,7 @@ impl<E> Response<E> {
     clippy::return_self_not_must_use,
     reason = "the call makes the row, whatever becomes of the response"
 )]
-impl Response<OverlayClose> {
+impl<R> Response<OverlayClose, R> {
     /// The overlay closes: whoever shows it while a flag of its own is up lowers the flag. One a
     /// trigger opens closes by itself.
     pub fn on_close<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<OverlayClose, A>) -> Self {
@@ -191,7 +196,7 @@ impl Response<OverlayClose> {
     clippy::return_self_not_must_use,
     reason = "the call makes the row, whatever becomes of the response"
 )]
-impl<E: ValueEvent> Response<E> {
+impl<E: ValueEvent, R> Response<E, R> {
     /// The value moved, at each step of a gesture: a drag's, a key typed, a tab picked.
     pub fn on_change<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<E::Value, A>) -> Self {
         let id = self.id;
@@ -213,7 +218,7 @@ impl<E: ValueEvent> Response<E> {
     clippy::return_self_not_must_use,
     reason = "the call makes the row, whatever becomes of the response"
 )]
-impl<E: EndEvent> Response<E> {
+impl<E: EndEvent, R> Response<E, R> {
     /// The end of an edit, whether it changed the value or not: a search field's Enter runs what it
     /// found, its Escape closes it.
     pub fn on_end<A: 'static>(self, ui: &mut Ui<A>, map: impl ToAction<EditEnd, A>) -> Self {
@@ -271,7 +276,8 @@ impl<A: 'static> Ui<A> {
     }
 
     /// The pointer events of `wake`, wherever they land, but one an overlay cuts off from the layer
-    /// this is recorded in. A frame's moves come as one, the last.
+    /// this is recorded in, and [`PointerEvent::Left`] with any `wake`. A frame's moves come as one,
+    /// the last.
     pub fn on_pointer(&mut self, wake: PointerWake, map: impl ToAction<PointerEvent, A>) {
         self.row(Awaited::Pointer(wake), move |came, _| {
             Some(map(came.pointer()))

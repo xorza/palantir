@@ -114,10 +114,7 @@ fn removed_widget_contributes_prev_rect_to_damage() {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
-                Button::new()
-                    .id(WidgetId::from_hash("gone"))
-                    .label("X")
-                    .show(ui);
+                Button::new("X").id(WidgetId::from_hash("gone")).show(ui);
             });
     });
     let prev_button_rect = rig
@@ -184,14 +181,12 @@ fn button_hover_and_unhover_damage_cover_only_the_button() {
             let shown = Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |ui| {
-                    let hot = Button::new()
+                    let hot = Button::new("Hover me")
                         .id(WidgetId::from_hash("hot"))
-                        .label("Hover me")
                         .show(ui)
                         .node(ui);
-                    Button::new()
+                    Button::new("Quiet")
                         .id(WidgetId::from_hash("cold"))
-                        .label("Quiet")
                         .show(ui);
                     hot
                 });
@@ -306,42 +301,27 @@ fn a_turning_shape_is_damaged_against_the_square_it_sweeps() {
                                 .with_period(Duration::from_secs_f32(TAU / 1.0));
                             match kind {
                                 Kind::Line => {
-                                    if let Some(shape) = ui.add_shape(
-                                        Shape::polyline(&[lo, hi]),
-                                        Stroke::new(RED, 1.0),
-                                    ) {
-                                        shape.animate(turn);
-                                    }
+                                    ui.add_shape(Shape::polyline(&[lo, hi]), Stroke::new(RED, 1.0))
+                                        .animate(turn);
                                 }
                                 Kind::Triangle => {
-                                    if let Some(shape) =
-                                        ui.add_shape(Shape::triangle(lo, hi, corner), RED)
-                                    {
-                                        shape.animate(turn);
-                                    }
+                                    ui.add_shape(Shape::triangle(lo, hi, corner), RED)
+                                        .animate(turn);
                                 }
                                 Kind::Mesh => {
-                                    if let Some(shape) =
-                                        ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE)
-                                    {
-                                        shape.animate(turn);
-                                    }
+                                    ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE)
+                                        .animate(turn);
                                 }
                                 Kind::Rect => {
-                                    if let Some(shape) = ui.add_shape(
-                                        Shape::rect().at(Rect::from_min_max(lo, hi)),
-                                        RED,
-                                    ) {
-                                        shape.animate(turn);
-                                    }
+                                    ui.add_shape(Shape::rect().at(Rect::from_min_max(lo, hi)), RED)
+                                        .animate(turn);
                                 }
                                 Kind::Text => {
-                                    if let Some(shape) = ui.add_shape(
+                                    ui.add_shape(
                                         Shape::text("abcdef", GlyphFont::new(20.0)).at_origin(lo),
                                         RgbaF32::WHITE,
-                                    ) {
-                                        shape.animate(turn);
-                                    }
+                                    )
+                                    .animate(turn);
                                 }
                             }
                         });

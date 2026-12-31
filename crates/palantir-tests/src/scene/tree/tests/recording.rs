@@ -14,7 +14,7 @@ fn shapes_attached_to_button_node() {
     let mut button_node = None;
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            button_node = Some(Button::new().auto_id().label("X").show(ui).node(ui));
+            button_node = Some(Button::new("X").auto_id().show(ui).node(ui));
         });
     });
 
@@ -61,7 +61,6 @@ fn interleaved_shapes_record_correct_order() {
                     .show(ui);
                 ui.add_shape(pos_rect(2), RgbaF32::srgb(1.0, 0.0, 0.0));
             })
-            .response
             .node(ui)
     });
     let p_idx = p.idx();
@@ -134,7 +133,6 @@ fn parent_post_child_shapes_dont_inflate_child_subtree_count() {
                     ui.add_shape(pos_rect(), RgbaF32::srgb(1.0, 0.0, 0.0));
                     ui.add_shape(pos_rect(), RgbaF32::srgb(1.0, 0.0, 0.0));
                 })
-                .response
                 .node(ui),
         );
     });
@@ -208,7 +206,6 @@ fn child_iter_traverses_correctly_after_finalize() {
                     .size(10.0)
                     .show(ui);
             })
-            .response
             .node(ui)
     });
     let kids: Vec<u32> = h

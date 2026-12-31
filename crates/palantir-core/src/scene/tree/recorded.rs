@@ -122,7 +122,7 @@ impl Recorded {
             .chords
             .binary_search_by_key(&id.0, |row| row.node.0)
             .expect("a node flagged with chords has a row of them");
-        keys.chords(self.chords[row].chords)
+        keys.with_chords(self.chords[row].chords)
     }
 
     /// Folds `animation` into shape `idx`'s hash, so starting, stopping or changing an animation

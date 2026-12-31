@@ -4,7 +4,7 @@ use glam::{UVec2, Vec2};
 
 use palantir_core::internals::{Plane, ScrollTargets};
 use palantir_core::parts::sense;
-use palantir_core::{Configure, Layer, Recording, Rect, Sense, SizeSpec, Visibility, WidgetId};
+use palantir_core::{Configure, Layer, Recording, Rect, Sense, Sizing, Visibility, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::Panel;
 
@@ -104,20 +104,20 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     let mut h = Harness::mono(UVec2::splat(100));
     h.frame(|ui| {
         Panel::zstack().auto_id().size(100.0).show(ui, |ui| {
-            Block::new().id(inert).size(SizeSpec::FILL).show(ui);
+            Block::new().id(inert).size(Sizing::FILL).show(ui);
             Block::new()
                 .id(hover)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .sense(Sense::HOVER)
                 .show(ui);
             Block::new()
                 .id(focus)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .focusable(true)
                 .show(ui);
             Block::new()
                 .id(disabled)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .sense(Sense::CLICK)
                 .focusable(true)
                 .disabled(true)
@@ -126,7 +126,7 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
         ui.layer(Layer::Popup).show(|ui| {
             Block::new()
                 .id(popup_scroll)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .sense(Sense::SCROLL)
                 .show(ui);
         });
@@ -179,7 +179,7 @@ fn hits_track_only_sensing_or_focusable_rows_in_paint_order() {
     assert_eq!(targets.pinch, None);
 
     h.frame(|ui| {
-        Block::new().id(inert).size(SizeSpec::FILL).show(ui);
+        Block::new().id(inert).size(Sizing::FILL).show(ui);
     });
     assert_eq!(h.ui().cascade().hits.len(), 0);
     assert_eq!(

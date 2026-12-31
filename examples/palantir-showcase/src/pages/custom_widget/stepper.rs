@@ -142,7 +142,7 @@ impl Stepper {
             Text::new(label)
                 .id(id.with("value"))
                 .text_align(Align::CENTER)
-                .min_size((VALUE_W, 0.0))
+                .min_width(VALUE_W)
                 .show(ui);
             button(ui, "plus", Glyph::Plus, keys.step);
         });

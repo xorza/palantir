@@ -319,7 +319,7 @@ mod output_validity_tests {
         let mut commands = WindowCommands::default();
 
         frames.command(|commands| commands.open_window(opened, WindowConfig::new("inspector")));
-        frames.ui.request_cursor(CursorIcon::Pointer);
+        frames.ui.set_cursor(CursorIcon::Pointer);
         frames.request_close();
 
         assert!(!frames.drain_window_output(&mut commands), "it closes");
@@ -936,7 +936,7 @@ mod cutout_census_tests {
     use palantir_core::internals::Ui;
     use palantir_core::parts::{Damage, DamageBase, HostFacts, UiResources};
     use palantir_core::{
-        Chrome, Configure, Rect, RgbaF32, Shadow, Shape, SizeSpec, Waker, WindowToken,
+        Chrome, Configure, Rect, RgbaF32, Shadow, Shape, Sizing, Waker, WindowToken,
     };
     use palantir_render::internals::{AtlasPool, CutoutPlacements};
     use palantir_render::parts::{CutoutPlacing, Frontend, RenderOwners, Route};
@@ -966,7 +966,7 @@ mod cutout_census_tests {
         let mut app = recorded_app(|ui: &mut Ui| {
             Canvas::new()
                 .id_salt("cards")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     for card in 0..cards.get() {
                         canvas.ui().add_shape(
@@ -1049,7 +1049,7 @@ mod screenshot_tests {
     use palantir_core::internals::Ui;
     use palantir_core::parts::ScreenshotId;
     use palantir_core::{
-        Chrome, Configure, Rect, RgbaF32, Screenshot, ScreenshotError, Size, SizeSpec,
+        Chrome, Configure, Rect, RgbaF32, Screenshot, ScreenshotError, Size, Sizing,
     };
     use palantir_render::TargetFormat;
     use palantir_render::internals::headless_test_gpu;
@@ -1108,7 +1108,7 @@ mod screenshot_tests {
                 records += 1;
                 Canvas::new()
                     .auto_id()
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         canvas.at((2.0, 2.0), |ui| {
                             Block::new()
@@ -1316,7 +1316,7 @@ mod escalation_tests {
     use glam::UVec2;
     use palantir_core::internals::{MergePolicy, Ui};
     use palantir_core::parts::{BackdropKey, Damage, DamageRegion, RenderPlan, UiResources};
-    use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, SizeSpec, WindowToken};
+    use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, Sizing, WindowToken};
     use palantir_render::internals::{AtlasPool, BackdropSource, CutoutPlacements};
     use palantir_render::parts::{CutoutPlacing, FrameScene, Frontend, Route, RowTable};
     use palantir_widgets::Canvas;
@@ -1356,7 +1356,7 @@ mod escalation_tests {
     fn bars(ui: &mut Ui, count: u32) {
         Canvas::new()
             .id_salt("backdrops")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for i in 0..count {
                     canvas.ui().add_shape(
@@ -1628,7 +1628,7 @@ mod capture_path_tests {
     use glam::UVec2;
     use palantir_core::internals::Ui;
     use palantir_core::parts::UiResources;
-    use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, SizeSpec, WindowToken};
+    use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, Sizing, WindowToken};
     use palantir_render::parts::{Frontend, Route};
     use palantir_widgets::Canvas;
 
@@ -1654,7 +1654,7 @@ mod capture_path_tests {
         let mut app = recorded_app(|ui: &mut Ui| {
             Canvas::new()
                 .id_salt("backdrops")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     ui.add_shape(

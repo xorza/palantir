@@ -58,10 +58,10 @@ impl Layout for Row {
 /// 8 px a char.
 fn wrapping_row(rig: &mut LayoutRig, text: &str) {
     rig.run(SURFACE, |rec| {
-        rec.node("row", Widget::new().size(SizeSpec::FILL_W), Row, |rec| {
+        rec.node("row", Widget::new().width(Sizing::FILL), Row, |rec| {
             rec.text_leaf(
                 "message",
-                Widget::new().size(SizeSpec::FILL_W),
+                Widget::new().width(Sizing::FILL),
                 TextRun::new(text, 16.0, TextWrap::WrapWithOverflow),
             );
         });
@@ -239,7 +239,7 @@ fn a_leaf_intrinsic_walk_records_the_axis_it_was_not_asked_about() {
 
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
-        rec.node("row", Widget::new().size(SizeSpec::FILL_W), Row, |rec| {
+        rec.node("row", Widget::new().width(Sizing::FILL), Row, |rec| {
             let leaf = Widget::new().padding((3.0, 5.0)).margin((1.0, 2.0));
             rec.text_leaf(
                 "message",
@@ -312,7 +312,7 @@ fn a_leaf_answers_a_query_of_unlike_sizes() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
-        let leaf = Widget::new().size((50.0, Sizing::HUG));
+        let leaf = Widget::new().width(50.0);
         rec.text_leaf("leaf", leaf, run);
     });
     let node = rig.node("leaf");

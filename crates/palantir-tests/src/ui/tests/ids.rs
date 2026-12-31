@@ -52,8 +52,8 @@ fn record_duplicate_ids(h: &mut Harness) -> DuplicateIds {
     let duplicate_id = WidgetId::from_hash("dup");
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let a_node = Button::new().id(duplicate_id).show(ui).node(ui);
-            Button::new().id(duplicate_id).show(ui);
+            let a_node = Button::unlabeled().id(duplicate_id).show(ui).node(ui);
+            Button::unlabeled().id(duplicate_id).show(ui);
             button_node.set(a_node);
         });
     });
@@ -67,10 +67,10 @@ fn record_duplicate_ids(h: &mut Harness) -> DuplicateIds {
 fn record_cross_layer_duplicate_ids(h: &mut Harness) {
     h.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
-            Button::new().id(WidgetId::from_hash("dup")).show(ui);
+            Button::unlabeled().id(WidgetId::from_hash("dup")).show(ui);
         });
         ui.layer(Layer::Popup).show(|ui| {
-            Button::new().id(WidgetId::from_hash("dup")).show(ui);
+            Button::unlabeled().id(WidgetId::from_hash("dup")).show(ui);
         });
     });
 }
@@ -129,9 +129,9 @@ fn collision_outlines_repaint_whole_until_they_clear() {
                     .size(10.0)
                     .chrome(Chrome::new(RgbaF32::srgb(red, 0.0, 0.0)))
                     .show(ui);
-                Button::new().id(WidgetId::from_hash("dup")).show(ui);
+                Button::unlabeled().id(WidgetId::from_hash("dup")).show(ui);
                 if duplicate {
-                    Button::new().id(WidgetId::from_hash("dup")).show(ui);
+                    Button::unlabeled().id(WidgetId::from_hash("dup")).show(ui);
                 }
             });
         });
@@ -157,13 +157,13 @@ fn collision_outlines_repaint_whole_until_they_clear() {
 /// square.
 #[test]
 fn a_collision_under_a_transform_is_outlined_where_it_paints() {
-    use palantir_core::{SizeSpec, TranslateScale};
+    use palantir_core::{Sizing, TranslateScale};
 
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(|ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .transform(TranslateScale::new(Vec2::new(30.0, 20.0), 0.5))
             .show(ui, |canvas| {
                 for x in [10.0, 60.0] {
@@ -238,16 +238,14 @@ fn layout_outputs_stay_isolated_per_layer_across_cache_hits() {
         Panel::vstack()
             .id(WidgetId::from_hash("layer-output-main-root"))
             .show(ui, |ui| {
-                Button::new()
+                Button::new("main layer")
                     .id(main_id)
-                    .label("main layer")
                     .size((40.0, 20.0))
                     .show(ui);
             });
         ui.layer(Layer::Popup).at(Vec2::new(80.0, 60.0)).show(|ui| {
-            Button::new()
+            Button::new("popup layer")
                 .id(popup_id)
-                .label("popup layer")
                 .size((70.0, 30.0))
                 .show(ui);
         });
@@ -310,8 +308,8 @@ fn collisions_do_not_record_into_debug_layer() {
     );
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            Button::new().id(WidgetId::from_hash("dup")).show(ui);
-            Button::new().id(WidgetId::from_hash("dup")).show(ui);
+            Button::unlabeled().id(WidgetId::from_hash("dup")).show(ui);
+            Button::unlabeled().id(WidgetId::from_hash("dup")).show(ui);
         });
     });
     assert_eq!(h.shown().explicit_id_collision_count(), 1);

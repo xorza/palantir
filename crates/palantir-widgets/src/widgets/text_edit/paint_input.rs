@@ -93,9 +93,8 @@ impl PaintInput<'_> {
                         caret.pos.line_height,
                     );
                     let shape = Shape::rect().at(rect);
-                    if let Some(added) = ui.add_shape(shape, caret.color)
-                        && let Some(animation) = caret.animation
-                    {
+                    let added = ui.add_shape(shape, caret.color);
+                    if let Some(animation) = caret.animation {
                         added.animate(animation);
                     }
                 }
@@ -128,8 +127,8 @@ impl PaintInput<'_> {
         Widget::new()
             .id(self.block_id)
             .size((size.w - lead, size.h))
-            .margin(Spacing::new(lead, 0.0, 0.0, 0.0))
-            .padding(Spacing::new(0.0, 0.0, trail, 0.0))
+            .margin(Spacing::ZERO.with_left(lead))
+            .padding(Spacing::ZERO.with_right(trail))
             .align(layout.text_align)
             .transform(self.scroll.transform(Vec2::ZERO, display))
     }

@@ -483,7 +483,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     };
 
     h.frame(|ui| render(ui, &mut on, &mut off));
-    h.ui_mut().set_focus(on_id);
+    h.ui_mut().focus(on_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     {
         let state = h.state::<TextEditState>(on_id);
@@ -499,7 +499,7 @@ fn select_all_on_focus_gates_on_the_flag() {
         );
     }
 
-    h.ui_mut().set_focus(off_id);
+    h.ui_mut().focus(off_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     assert_eq!(
         h.state::<TextEditState>(off_id).unwrap().edit.selection,
@@ -524,7 +524,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     assert_eq!(selection(&h), (Some(0), 5), "the release selects all");
 
     // A drag from the end to the start keeps its anchor at 5, where select-all's is 0.
-    h.ui_mut().set_focus(off_id);
+    h.ui_mut().focus(off_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     h.advance_past_double_click();
     h.press(
@@ -543,7 +543,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     );
 
     // A key taken mid-press acts on the press's caret, and the release keeps the result.
-    h.ui_mut().set_focus(off_id);
+    h.ui_mut().focus(off_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     h.advance_past_double_click();
     h.press(
@@ -559,7 +559,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     assert_eq!(selection(&h), (None, 6), "the release selected nothing");
 
     // Focus moved away mid-press: the release selects nothing in the field it left.
-    h.ui_mut().set_focus(off_id);
+    h.ui_mut().focus(off_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     h.advance_past_double_click();
     h.press(
@@ -567,7 +567,7 @@ fn select_all_on_focus_gates_on_the_flag() {
         PointerButton::Left,
     );
     h.frame(|ui| render(ui, &mut on, &mut off));
-    h.ui_mut().set_focus(off_id);
+    h.ui_mut().focus(off_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     h.release(PointerButton::Left);
     h.frame(|ui| render(ui, &mut on, &mut off));
@@ -578,7 +578,7 @@ fn select_all_on_focus_gates_on_the_flag() {
     );
 
     // The flag off: the same click leaves the bare caret the press placed.
-    h.ui_mut().set_focus(on_id);
+    h.ui_mut().focus(on_id);
     h.frame(|ui| render(ui, &mut on, &mut off));
     h.advance_past_double_click();
     h.click(h.point_in(off_id, Vec2::new(110.0, 20.0)));
@@ -686,7 +686,7 @@ fn a_tap_places_the_caret() {
     let mut buf = String::from("hello");
     let edit_id = WidgetId::from_hash("ed");
     h.prime(2, Field::PADDED.scene(&mut buf));
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     h.key(Key::End);
     h.frame(Field::PADDED.scene(&mut buf));
     assert_eq!(

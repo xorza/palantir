@@ -2,7 +2,7 @@
 
 use first_light::{Action, FirstLight, View};
 use palantir::{
-    Canvas, Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, SizeSpec,
+    Canvas, Configure, Lens, Material, MaterialPaint, Paint, Panel, Rect, RgbaF32, Shape, Sizing,
     Ui,
 };
 
@@ -20,12 +20,12 @@ enum Look {
 fn backdrops(ui: &mut Ui<Action>, app: &FirstLight, look: Look, under: RgbaF32) {
     Panel::zstack()
         .id_salt("alloc-backdrop")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             app.show(ui);
             Canvas::new()
                 .id_salt("alloc-backdrops")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     ui.add_shape(Shape::rect().at(Rect::new(300.0, 20.0, 12.0, 12.0)), under);

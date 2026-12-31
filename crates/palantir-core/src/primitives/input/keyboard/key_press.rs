@@ -29,7 +29,7 @@ pub struct KeyPress {
     pub text: KeyText,
     /// Where the pointer was when the event was pushed, in the window's logical pixels, for a
     /// command that acts there; `None` with no pointer over the window.
-    pub pointer: Option<Vec2>,
+    pub pointer_pos: Option<Vec2>,
 }
 
 impl KeyPress {
@@ -46,7 +46,7 @@ impl KeyPress {
             repeat: false,
             physical: Key::Other,
             text,
-            pointer: None,
+            pointer_pos: None,
         }
     }
 
@@ -85,7 +85,7 @@ pub(crate) mod suite_internals {
                 repeat: false,
                 physical: Key::Other,
                 text: KeyText::of_key(key),
-                pointer: None,
+                pointer_pos: None,
             }
         }
     }

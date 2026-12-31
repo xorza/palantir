@@ -6,9 +6,7 @@ use glam::UVec2;
 use palantir_core::suite_internals::{LayoutRig, TextRun};
 use palantir_core::widget::LenReq;
 use palantir_core::widget::Widget;
-use palantir_core::{
-    Axis, Configure, FontFamily, Layers, Size, SizeSpec, Sizing, TextWrap, WidgetId,
-};
+use palantir_core::{Axis, Configure, FontFamily, Layers, Size, Sizing, TextWrap, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Grid, GridCell, GridLayout, Stack, Text, Track};
 
@@ -35,7 +33,7 @@ fn two_hug_cols_nonwrapping_label_floors_at_full_width() {
                         Layers::new(),
                         |rec| {
                             rec.node("body", Widget::new().size(FILL), Stack::col(), |rec| {
-                                let section = Widget::new().size(SizeSpec::FILL_W);
+                                let section = Widget::new().width(Sizing::FILL);
                                 rec.node("section", section, Stack::col().gap(6.0), |rec| {
                             let title = TextRun::new(
                                 "two Hug columns: paragraph wraps to fit, label stays natural",
@@ -110,7 +108,7 @@ fn two_hug_cols_label_cell_never_shrinks_below_label_full_width() {
         for surface_w in surface_widths {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(surface_w, 400.0), |rec| {
-                let grid = Widget::new().size(SizeSpec::FILL_W);
+                let grid = Widget::new().width(Sizing::FILL);
                 rec.node(
                     "grid",
                     grid,

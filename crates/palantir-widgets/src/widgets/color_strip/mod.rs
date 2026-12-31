@@ -29,7 +29,7 @@ pub struct ColorStrip<'a, T> {
 }
 
 impl ColorStrip<'_, ColorCoords> {
-    /// A strip over the hue of `coords`.
+    /// A strip over the hue of `coords`, by default of its theme's strip size.
     #[track_caller]
     pub fn hue(coords: ColorCoords) -> Self {
         Self {
@@ -45,7 +45,7 @@ impl ColorStrip<'_, ColorCoords> {
 }
 
 impl ColorStrip<'_, RgbaF32> {
-    /// An alpha bar over `color`.
+    /// An alpha bar over `color`, by default of its theme's strip size.
     ///
     /// # Panics
     ///

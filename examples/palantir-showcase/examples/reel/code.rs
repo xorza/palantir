@@ -2,7 +2,7 @@
 //! colors it. Refused for now: a rich-text widget with colored spans, a library feature for one
 //! slide.
 
-use palantir::{Chrome, Configure, FontFamily, Panel, RgbaF32, SizeSpec, Sizing, Text};
+use palantir::{Chrome, Configure, FontFamily, Panel, RgbaF32, Sizing, Text};
 
 use crate::Ui;
 use crate::deck::{id, id_at};
@@ -101,7 +101,7 @@ const CLICK_LINE: usize = 1;
 pub(crate) fn listing(ui: &mut Ui, flash: f32) {
     Panel::vstack()
         .id(id(1, "code"))
-        .size((720.0, Sizing::HUG))
+        .width(720.0)
         .padding(24.0)
         .gap(6.0)
         .chrome(Chrome::rounded(RgbaF32::hex(0x0b1020), 14.0))
@@ -110,7 +110,7 @@ pub(crate) fn listing(ui: &mut Ui, flash: f32) {
                 let lit = if n == CLICK_LINE { flash } else { 0.0 };
                 Panel::hstack()
                     .id(id_at(1, "line", n))
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .chrome(Chrome::rounded(
                         RgbaF32::hex(0x6d8cff).with_alpha(0.35 * lit),
                         6.0,

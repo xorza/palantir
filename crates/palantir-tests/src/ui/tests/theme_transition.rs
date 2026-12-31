@@ -24,7 +24,7 @@ const SPEC: AnimationSpec = AnimationSpec::duration(Duration::from_millis(125), 
 const QUARTER: Duration = Duration::from_micros(31_250);
 
 fn record(ui: &mut Ui) {
-    Button::new().id_salt("apply").label("Apply").show(ui);
+    Button::new("Apply").id_salt("apply").show(ui);
 }
 
 fn under(scheme: ColorScheme, transition: AnimationSpec) -> ThemeSet {
@@ -329,7 +329,7 @@ fn a_scheme_change_blends_from_the_next_frame() {
 #[test]
 fn a_scheme_picked_in_the_first_frame_lands() {
     let pick = |settings: &mut WindowSettings| {
-        settings.preferences.scheme = Preference::Fixed(Light);
+        settings.preferences.color_scheme = Preference::Fixed(Light);
     };
     for by_system in [false, true] {
         let mut h = fresh();

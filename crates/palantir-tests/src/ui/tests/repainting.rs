@@ -17,7 +17,7 @@ use palantir_core::parts::{
 use palantir_core::suite_internals::{Under, image_handle};
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, FramePaint, Gradient, Image,
-    InputEvent, Key, Layer, Preference, Recording, Rect, Reduction, RgbaF32, Shape, Size, SizeSpec,
+    InputEvent, Key, Layer, Preference, Recording, Rect, Reduction, RgbaF32, Shape, Size, Sizing,
     SrgbaU8, UserScale, WidgetId, WindowSettings,
 };
 use palantir_host::Harness;
@@ -635,7 +635,7 @@ fn a_changed_setting_shows_in_its_own_frame_and_a_held_one_idles() {
             settings.debug_overlay.damage_rect = true;
         }),
         ("scheme", |settings| {
-            settings.preferences.scheme = Preference::Fixed(ColorScheme::Light);
+            settings.preferences.color_scheme = Preference::Fixed(ColorScheme::Light);
         }),
         ("motion", |settings| {
             settings.preferences.motion = Preference::Fixed(Reduction::Reduced);
@@ -679,7 +679,7 @@ fn a_changed_scale_lays_out_in_its_own_frame() {
         settings: WindowSettings::default(),
         record: |ui: &mut Ui| {
             seen.borrow_mut().push(ui.display().logical_size());
-            Block::new().id(fill).size(SizeSpec::FILL).show(ui);
+            Block::new().id(fill).size(Sizing::FILL).show(ui);
         },
     };
     h.frame_app(&mut app);

@@ -9,7 +9,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::{
     Assets, Chrome, ClipMode, Configure, Corners, Fit, Gradient, Image, ImageHandle, ImagePaint,
-    Layer, Material, PaintAnimation, Recording, Rect, RgbaF32, Shadow, ShadowKind, Shape, SizeSpec,
+    Layer, Material, PaintAnimation, Recording, Rect, RgbaF32, Shadow, ShadowKind, Shape, Sizing,
     SrgbaU8, Stroke, TranslateScale, Visibility, WidgetId,
 };
 use palantir_widgets::{Block, Canvas, CanvasScope, Panel, Text};
@@ -332,7 +332,7 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
     ]);
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::new(veil))
         .gap(4.0)
         .show(ui, |ui| {
@@ -361,11 +361,9 @@ pub fn record(ui: &mut Ui, k: Knobs, picture: &ImageHandle) {
                     let line = Shape::line(Vec2::new(10.0, 15.0), Vec2::new(70.0, 15.0));
                     let stroke = Stroke::new(RgbaF32::WHITE, 2.0);
                     if k.spin {
-                        if let Some(shape) = ui.add_shape(line, stroke) {
-                            shape.animate(
-                                PaintAnimation::turn(0.0, 1.0).with_period(Duration::from_secs(4)),
-                            );
-                        }
+                        ui.add_shape(line, stroke).animate(
+                            PaintAnimation::turn(0.0, 1.0).with_period(Duration::from_secs(4)),
+                        );
                     } else {
                         ui.add_shape(line, stroke);
                     }

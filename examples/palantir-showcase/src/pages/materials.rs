@@ -3,14 +3,16 @@
 use palantir::glam::Vec2;
 use palantir::{
     Align, Border, Button, Configure, FontWeight, Gradient, Lens, Material, Menu, MenuItem, Paint,
-    Panel, PopupTrigger, Preference, Reduction, RgbaF32, Shape, SizeSpec, Sizing, Switch, Text,
-    TextWrap, WidgetId,
+    Panel, PopupTrigger, Preference, Reduction, RgbaF32, Shape, Sizing, Switch, Text, TextWrap,
+    WidgetId,
 };
 
 use crate::app::{self, Action, Showcase, Ui};
 use crate::demo::{CONTROLS_WIDTH, Demo, Source, choice, knob, note};
 use crate::look;
 use crate::style::{BLUE, GREEN, INK_ON_COLOR, ORANGE, RED, VIOLET};
+
+pub(crate) const POPUP_BUTTON: WidgetId = WidgetId::named("showcase::materials::popup");
 
 const SOURCE: Source = Source {
     file: "pages/materials.rs",
@@ -67,10 +69,6 @@ impl State {
             Edit::Held(on) => self.is_held = on,
         }
     }
-}
-
-pub(crate) fn popup_button() -> WidgetId {
-    WidgetId::from_hash("showcase::materials::popup")
 }
 
 /// The word in the picture of `demo`.
@@ -218,23 +216,22 @@ fn words(ui: &mut Ui, title: &'static str, text: &'static str) {
         .show(ui);
     Text::new(text)
         .color(RgbaF32::WHITE)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .text_wrap(TextWrap::WrapWithOverflow)
         .show(ui);
 }
 
 fn floats(ui: &mut Ui) {
-    let area = Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
-        let button = Button::new()
-            .id(popup_button())
-            .label("Open a popup")
+    let area = Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
+        let button = Button::new("Open a popup")
+            .id(POPUP_BUTTON)
             .align(Align::CENTER)
             .show(ui);
         PopupTrigger::on(&button).padding(16.0).show(ui, |ui| {
             Text::new("Frosted, by the theme").show(ui);
         });
     });
-    Menu::context(&area.response).show(ui, |ui| {
+    Menu::context(&area).show(ui, |ui| {
         for name in ["Copy", "Paste", "Delete"] {
             MenuItem::new(name).id_salt(name).show(ui);
         }

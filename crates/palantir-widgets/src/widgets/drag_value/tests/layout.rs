@@ -9,7 +9,7 @@ use crate::widgets::panel::Panel;
 use palantir_core::internals::Ui;
 use palantir_core::parts::ShapeRecord;
 use palantir_core::{
-    Align, Configure, Key, Layer, Rect, Size, SizeSpec, Sizing, Spacing, TranslateScale, WidgetId,
+    Align, Configure, Key, Layer, Rect, Size, Sizing, Spacing, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -24,12 +24,12 @@ fn editing_a_long_value_holds_the_field_width() {
     let render = |ui: &mut Ui, v: f64| {
         Panel::hstack()
             .id(WidgetId::from_hash("dv-row"))
-            .size(SizeSpec::HUG)
+            .size(Sizing::HUG)
             .show(ui, |ui| {
                 DragValue::new(v)
                     .decimals(3)
-                    .size((Sizing::fill(1.0), Sizing::HUG))
-                    .min_size((40.0, 0.0))
+                    .width(Sizing::fill(1.0))
+                    .min_width(40.0)
                     .id(id)
                     .show(ui);
             });
@@ -39,7 +39,7 @@ fn editing_a_long_value_holds_the_field_width() {
     h.frame(|ui| render(ui, v));
     let display_w = h.layout_rect(id).unwrap().size.w;
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     h.frame(|ui| render(ui, v));
     let edit_w = h.layout_rect(id).unwrap().size.w;
@@ -71,14 +71,14 @@ fn editing_under_a_scaled_canvas_does_not_panic() {
             .show(ui, |ui| {
                 DragValue::new(v)
                     .decimals(3)
-                    .size((Sizing::fill(1.0), Sizing::HUG))
-                    .min_size((100.0, 0.0))
+                    .width(Sizing::fill(1.0))
+                    .min_width(100.0)
                     .id(id)
                     .show(ui);
             });
     };
     h.frame(|ui| draw(ui, v));
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     h.frame(|ui| draw(ui, v));
 }
@@ -119,7 +119,7 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
         let v = 1.5_f64;
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at(POS, |ui| {
                     DragValue::new(v)
@@ -138,7 +138,7 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
     h.frame(scene);
     let chip = placement(h.ui(), id);
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     h.frame(scene);
     let editor = placement(h.ui(), id);
@@ -175,7 +175,7 @@ fn entering_edit_mode_keeps_the_chips_box() {
                     .range(24.0..=240.0)
                     .decimals(0)
                     .suffix(" fps")
-                    .size((110.0, Sizing::HUG))
+                    .width(110.0)
                     .id(id)
                     .show(ui);
             });
@@ -185,7 +185,7 @@ fn entering_edit_mode_keeps_the_chips_box() {
     h.frame(|ui| render(ui, fps));
     let chip = h.layout_rect(id).unwrap().size;
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
 
     h.key(Key::Enter);
     h.frame(|ui| render(ui, fps));
@@ -223,7 +223,7 @@ fn every_text_form_labels_the_same_suffix() {
                     let suffix = form(ui);
                     DragValue::new(fps)
                         .suffix(suffix)
-                        .size(SizeSpec::HUG)
+                        .size(Sizing::HUG)
                         .id(id)
                         .show(ui);
                 });
@@ -268,7 +268,7 @@ fn text_align_places_the_value_in_the_chip() {
         let mut h = Harness::mono(UVec2::new(200, 60));
         let v = 0.5_f64;
         h.frame(|ui| {
-            let chip = DragValue::new(v).id(id).size((100.0, Sizing::HUG));
+            let chip = DragValue::new(v).id(id).width(100.0);
             match align {
                 Some(align) => chip.text_align(align),
                 None => chip,
@@ -319,10 +319,7 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
             let v = 189_i64;
             let render = |ui: &mut Ui, v: i64| {
                 Panel::hstack().auto_id().show(ui, |ui| {
-                    let chip = DragValue::new(v)
-                        .text_align(align)
-                        .size((100.0, Sizing::HUG))
-                        .id(id);
+                    let chip = DragValue::new(v).text_align(align).width(100.0).id(id);
                     match padding {
                         Some(padding) => chip.padding(padding),
                         None => chip,
@@ -333,7 +330,7 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
             let mut h = Harness::new(UVec2::new(200, 60));
             h.prime(2, |ui| render(ui, v));
             let chip = glyphs(&h);
-            h.ui_mut().set_focus(id);
+            h.ui_mut().focus(id);
             h.key(Key::Enter);
             h.prime(2, |ui| render(ui, v));
             assert!(

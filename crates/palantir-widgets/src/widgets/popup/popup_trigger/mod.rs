@@ -6,8 +6,7 @@ use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{
-    Align, Chrome, Configure, InnerResponse, OverlayClose, Recording, Response, UiCommands,
-    WidgetId, Window,
+    Align, Chrome, Configure, OverlayClose, Recording, Response, UiCommands, WidgetId, Window,
 };
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
@@ -19,7 +18,7 @@ use palantir_core::{
 /// # use palantir_core::{Configure, Ui};
 /// # use palantir_widgets::{Button, PopupTrigger, Text};
 /// # fn demo<A>(ui: &mut Ui<A>) {
-/// let trigger = Button::new().label("Filters").show(ui);
+/// let trigger = Button::new("Filters").show(ui);
 /// PopupTrigger::on(&trigger).show(ui, |ui| {
 ///     Text::new("…").show(ui);
 /// });
@@ -41,7 +40,7 @@ pub struct PopupTrigger<'a> {
 
 impl<'a> PopupTrigger<'a> {
     /// Attach a popup to the trigger whose response is `trigger`.
-    pub fn on<E>(trigger: &Response<E>) -> Self {
+    pub fn on<E, R>(trigger: &Response<E, R>) -> Self {
         Self {
             trigger: Trigger::of(trigger),
             popup: Popup::new()
@@ -87,8 +86,8 @@ impl<'a> PopupTrigger<'a> {
         self
     }
 
-    /// Have a click of the trigger open the popup, and record it below the trigger while it is open;
-    /// `None` while it is closed.
+    /// Have a click of the trigger open the popup, and record it below the trigger while it is open:
+    /// `inner` is what the body returned, `None` while the popup is closed.
     ///
     /// A popup opened from the keyboard (Space or Enter on the focused trigger, or
     /// [`Self::open`] with keyboard focus) takes focus on its first stop, as WAI-ARIA's menu
@@ -102,7 +101,7 @@ impl<'a> PopupTrigger<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Response<OverlayClose, Option<R>> {
         self.show_as(ui, TriggerOwner::Popup, body)
     }
 
@@ -110,13 +109,16 @@ impl<'a> PopupTrigger<'a> {
     /// reached through that widget's own `open`, `close` and `is_open` alone.
     #[track_caller]
     pub(crate) fn show_as<U: Recording, R>(
-        self,
+        mut self,
         ui: &mut U,
         owner: TriggerOwner,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Response<OverlayClose, Option<R>> {
+        let closed = self.popup.configure().idle(ui.recorder());
+        let body = |ui: &mut U| Some(body(ui));
         self.trigger
             .show(ui, owner, Some(OpensOn::Click), || self.popup, body)
+            .unwrap_or_else(|| closed.making().with_inner(None))
     }
 }
 

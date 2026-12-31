@@ -2,13 +2,16 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Button, Chrome, Commands, Configure, Panel, Scroll, SizeSpec, Sizing, SplitHalf,
-    SplitSize, Splitter, Text, VAlign, WidgetId, ZoomConfig, fmt,
+    Block, Button, Chrome, Commands, Configure, Panel, Scroll, Sizing, SplitHalf, SplitSize,
+    Splitter, Text, VAlign, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, knob, note, readout, tray};
 use crate::style::BLUE;
+
+const LIST_ID: WidgetId = WidgetId::named("showcase::scroll::list");
+const BOARD_ID: WidgetId = WidgetId::named("showcase::scroll::board");
 
 const SOURCE: Source = Source {
     file: "pages/scroll.rs",
@@ -54,11 +57,11 @@ impl State {
     pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
         match edit {
             Edit::Sought(item) => self.sought = item,
-            Edit::Reveal => Scroll::reveal(commands, list_id(), item_id(self.sought)),
+            Edit::Reveal => Scroll::reveal(commands, LIST_ID, item_id(self.sought)),
             Edit::Click(cell) => self.clicked = Some(cell),
             Edit::ResetBoard => {
-                Scroll::set_zoom(commands, board_id(), 1.0);
-                Scroll::set_offset(commands, board_id(), Vec2::ZERO);
+                Scroll::set_zoom(commands, BOARD_ID, 1.0);
+                Scroll::set_offset(commands, BOARD_ID, Vec2::ZERO);
             }
             Edit::Split(split) => self.split = split,
         }
@@ -67,16 +70,8 @@ impl State {
 
 const ITEMS: i32 = 40;
 
-fn list_id() -> WidgetId {
-    WidgetId::from_hash("showcase::scroll::list")
-}
-
 fn item_id(item: i32) -> WidgetId {
-    list_id().with(item)
-}
-
-fn board_id() -> WidgetId {
-    WidgetId::from_hash("showcase::scroll::board")
+    LIST_ID.with(item)
 }
 
 const LIST: Demo = Demo::new("A list", SOURCE, "fn list")
@@ -95,21 +90,19 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         knob(ui, "Item", state.sought, 0.0..=last, "", |v| {
             Action::Scroll(Edit::Sought(v))
         });
-        Button::new()
-            .label("Bring it into sight")
+        Button::new("Bring it into sight")
             .show(ui)
             .on_click(ui, |_| Action::Scroll(Edit::Reveal));
     });
     BOARD.show_with(ui, app, board, |ui| {
-        let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, board_id()));
+        let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, BOARD_ID));
         readout(ui, "Zoom", zoom);
         let clicked = match state.clicked {
             Some(Cell { row, col }) => fmt!(ui, "{row}, {col}"),
             None => ui.intern("none yet"),
         };
         readout(ui, "Last click", clicked);
-        Button::new()
-            .label("Back to the corner")
+        Button::new("Back to the corner")
             .show(ui)
             .on_click(ui, |_| Action::Scroll(Edit::ResetBoard));
     });
@@ -118,7 +111,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 
 fn list(ui: &mut Ui) {
     Scroll::vertical()
-        .id(list_id())
+        .id(LIST_ID)
         .size((Sizing::FILL, 240.0))
         .gap(4.0)
         .show(ui, |ui| {
@@ -138,18 +131,17 @@ fn list(ui: &mut Ui) {
 
 fn board(ui: &mut Ui) {
     Scroll::both()
-        .id(board_id())
+        .id(BOARD_ID)
         .zoom_config(ZoomConfig::default())
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             Panel::vstack().gap(6.0).padding(16.0).show(ui, |ui| {
                 for row in 0..24 {
                     Panel::hstack().id_salt(row).gap(6.0).show(ui, |ui| {
                         for col in 0..24 {
                             let label = fmt!(ui, "{row}, {col}");
-                            Button::new()
+                            Button::new(label)
                                 .id_salt(col)
-                                .label(label)
                                 .size((72.0, 34.0))
                                 .show(ui)
                                 .on_click(ui, move |_| {
@@ -168,7 +160,7 @@ fn halves(ui: &mut Ui, state: &State) {
         .show(ui, |ui, half| match half {
             SplitHalf::First => {
                 Scroll::horizontal()
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .gap(8.0)
                     .padding(16.0)
                     .show(ui, |ui| {
@@ -183,7 +175,7 @@ fn halves(ui: &mut Ui, state: &State) {
             }
             SplitHalf::Second => {
                 Panel::vstack()
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .padding(16.0)
                     .show(ui, |ui| {
                         note(ui, "The app keeps the split, so it can save it and set it.");
@@ -200,7 +192,7 @@ mod tests {
 
     use crate::app::{Action, Showcase};
     use crate::pages;
-    use crate::pages::scroll::list_id;
+    use crate::pages::scroll::LIST_ID;
 
     /// The button moves the list the least that shows item 20: its end, at 20 × (28 + 4) + 28 = 668
     /// px down, meets the end of the 240 px in view. Item 0, above them after that, comes back to the
@@ -218,7 +210,7 @@ mod tests {
             h.frame_app(&mut app);
             h.click("Bring it into sight");
             h.frame_app(&mut app);
-            Scroll::offset(h.window(), list_id()).y
+            Scroll::offset(h.window(), LIST_ID).y
         };
         assert_eq!(offset_after(&mut h, 20), 668.0 - 240.0);
         assert_eq!(offset_after(&mut h, 0), 0.0);

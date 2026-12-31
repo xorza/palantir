@@ -12,7 +12,7 @@ use crate::widgets::panel::Panel;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{FrameProcessing, LoweredBrush, RgbaF16};
 use palantir_core::{
-    ClipMode, ColorScheme, Configure, Layer, RgbaF32, Size, SizeSpec, Spacing, TranslateScale,
+    ClipMode, ColorScheme, Configure, Layer, RgbaF32, Size, Sizing, Spacing, TranslateScale,
     WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
@@ -35,7 +35,7 @@ fn a_value_no_option_equals_shows_its_own_label() {
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 for (selected, id) in picks.iter().zip(ids) {
                     ComboBox::new(selected, OPTIONS, |text| *text)
@@ -82,7 +82,7 @@ fn a_labeled_dropdown_reads_the_projected_field() {
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 ComboBox::new(&rows[0], rows, |r| r.display)
                     .id(projected)
@@ -152,7 +152,7 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     let build = |ui: &mut Ui, selected: &mut &'static str| {
         Canvas::new()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at(Vec2::new(120.0, 250.0), |ui| {
                     ComboBox::new(selected, OPTIONS, |text| *text)
@@ -251,7 +251,7 @@ fn trigger_geometry_follows_the_combo_box_theme() {
                     ComboBox::new(&selected, options, |text| *text)
                         .id(id)
                         .style(instance)
-                        .size(SizeSpec::HUG)
+                        .size(Sizing::HUG)
                         .show(ui);
                 });
         });
@@ -368,7 +368,7 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
         let mut build = |ui: &mut Ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("root"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     canvas.at(Vec2::new(40.0, 40.0), |ui| {
                         ComboBox::new(&selected, options, |text| *text)
@@ -455,7 +455,7 @@ fn a_click_that_closes_the_list_gives_focus_back() {
                 ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
                     .id(combo)
                     .show(ui);
-                Button::new().id(other).label("other").show(ui);
+                Button::new("other").id(other).show(ui);
             });
         };
         let mut h = Harness::mono(SURFACE);
@@ -676,7 +676,7 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
     let record = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 let combo = ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
                     .id(id)

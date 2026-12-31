@@ -63,7 +63,7 @@ impl SegmentTrack<'_> {
                     };
                     Widget::new()
                         .id(id.with("pill_row"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .record(ui, None, Stack::along(axis), |ui| {
                             Widget::new()
                                 .id(id.with("pill_before"))
@@ -89,7 +89,7 @@ impl SegmentTrack<'_> {
                 memory.tracks.resize(count.max(1), Track::FILL);
                 let [rows, cols] =
                     axis::rows_cols(axis, memory.tracks.as_slice(), &[Track::FILL][..]);
-                let row = Widget::new().id(id.with("options")).size(SizeSpec::FILL);
+                let row = Widget::new().id(id.with("options")).size(Sizing::FILL);
                 row.record(ui, None, GridLayout::new().tracks(rows, cols), |ui| {
                     options(ui, pill.as_ref().map(|pill| pill.at));
                 });

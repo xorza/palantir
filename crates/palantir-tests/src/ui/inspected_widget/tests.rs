@@ -21,11 +21,11 @@ fn interactive_widgets_are_listed_with_their_own_text() {
     let mut draft = String::from("draft");
     let mut scene = |ui: &mut Ui| {
         Panel::vstack().id_salt("inspect.root").show(ui, |ui| {
-            Button::new().id(save).label("Save").show(ui);
-            Button::new().id(off).label("Off").disabled(true).show(ui);
+            Button::new("Save").id(save).show(ui);
+            Button::new("Off").id(off).disabled(true).show(ui);
             Panel::hstack().id(row).sense(Sense::CLICK).show(ui, |ui| {
                 Text::new("Open").show(ui);
-                Button::new().id(inner).label("Inner").show(ui);
+                Button::new("Inner").id(inner).show(ui);
                 Text::new("Unpainted")
                     .visibility(Visibility::Hidden)
                     .show(ui);
@@ -52,7 +52,7 @@ fn interactive_widgets_are_listed_with_their_own_text() {
                         .id_salt("inspect.spacer")
                         .size((100.0, 200.0))
                         .show(ui, |_| {});
-                    Button::new().id(hidden).label("Hidden").show(ui);
+                    Button::new("Hidden").id(hidden).show(ui);
                 });
         });
     };

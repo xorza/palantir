@@ -62,7 +62,7 @@ fn a_turned_strokes_payload_carries_its_pivot_in_the_logical_frame() {
                                 Stroke::new(RgbaF32::WHITE, 2.0),
                             ),
                         };
-                        shape.expect("the stroke paints").animate(turn);
+                        shape.animate(turn);
                     });
             });
         });

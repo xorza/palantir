@@ -3,8 +3,8 @@
 use palantir::glam::Vec2;
 use palantir::{
     Align, Border, Button, ButtonTheme, Canvas, Chrome, Configure, Corners, FontWeight, GlyphFont,
-    Gradient, Material, Paint, Panel, Rect, RgbaF32, Sense, Shadow, Shape, SizeSpec, Sizing, Text,
-    TextWrap, WidgetId, WidgetsTheme,
+    Gradient, Material, Paint, Panel, Rect, RgbaF32, Shadow, Shape, Sizing, Text, TextWrap,
+    WidgetId, WidgetsTheme,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -12,29 +12,25 @@ use crate::pages::{self, gpu_view, materials};
 use crate::style::{self, GREY, INK_ON_COLOR, ORANGE, RED, VIOLET};
 
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    Panel::zstack()
-        .id_salt("hero")
-        .size((Sizing::FILL, 480.0))
-        .show(ui, |ui| {
-            Panel::zstack()
-                .size(SizeSpec::FILL)
-                .max_size((640.0, f32::INFINITY))
-                .align(Align::RIGHT)
-                .show(ui, |ui| gpu_view::view(ui, &app.pages.gpu_view));
-            let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
-            greeting(ui, &accent);
-        });
+    Panel::zstack().size((Sizing::FILL, 480.0)).show(ui, |ui| {
+        Panel::zstack()
+            .size(Sizing::FILL)
+            .max_width(640.0)
+            .align(Align::RIGHT)
+            .show(ui, |ui| gpu_view::view(ui, &app.pages.gpu_view));
+        let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
+        greeting(ui, &accent);
+    });
     // Four in a line, or two over two where the window is too narrow.
     let is_wide = ui.display().logical_size().w >= 1360.0;
     Panel::vstack()
-        .id_salt("tiles")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(20.0)
         .show(ui, |ui| {
             for tiles in TILES.chunks(if is_wide { 4 } else { 2 }) {
                 Panel::hstack()
                     .id_salt(tiles[0].page)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .gap(20.0)
                     .show(ui, |ui| {
                         for tile in tiles {
@@ -48,13 +44,13 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 fn greeting(ui: &mut Ui, accent: &ButtonTheme) {
     let colors = style::colors(ui);
     Panel::vstack()
-        .size(SizeSpec::FILL)
-        .max_size((560.0, f32::INFINITY))
+        .size(Sizing::FILL)
+        .max_width(560.0)
         .padding((0.0, 76.0, 0.0, 0.0))
         .show(ui, |ui| {
             style::glass(ui, "greeting", (Sizing::FILL, Sizing::HUG), 28.0, |ui| {
                 Panel::vstack()
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .padding(38.0)
                     .gap(14.0)
                     .show(ui, |ui| {
@@ -69,20 +65,18 @@ fn greeting(ui: &mut Ui, accent: &ButtonTheme) {
                         )
                         .font_size(20.0)
                         .color(colors.dim)
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .text_wrap(TextWrap::WrapWithOverflow)
                         .show(ui);
                         Panel::hstack()
                             .gap(12.0)
                             .margin((0.0, 10.0, 0.0, 0.0))
                             .show(ui, |ui| {
-                                Button::new()
-                                    .label("Start with controls")
+                                Button::new("Start with controls")
                                     .style(accent)
                                     .show(ui)
                                     .on_click(ui, |_| Action::Open(pages::named("Controls")));
-                                Button::new()
-                                    .label("See this cube's code")
+                                Button::new("See this cube's code")
                                     .show(ui)
                                     .on_click(ui, |_| Action::Open(pages::named("GPU view")));
                             });
@@ -135,11 +129,10 @@ impl Tile {
         let page = self.page;
         Panel::vstack()
             .id(id)
-            .size(SizeSpec::FILL_W)
-            .sense(Sense::CLICK)
+            .width(Sizing::FILL)
             .focusable(true)
             .show(ui, |ui| {
-                style::card(ui, "card", SizeSpec::FILL_W, 14.0, |ui| {
+                style::card(ui, "card", (Sizing::FILL, Sizing::HUG), 14.0, |ui| {
                     let glow = RgbaF32::WHITE.with_alpha(0.03 * lift);
                     ui.add_shape(Shape::rect().corners(14.0), glow);
                     Panel::zstack()
@@ -147,8 +140,7 @@ impl Tile {
                         .child_align(Align::CENTER)
                         .show(ui, self.draw);
                     Panel::vstack()
-                        .id_salt("words")
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .padding((18.0, 14.0, 18.0, 16.0))
                         .gap(2.0)
                         .show(ui, |ui| {
@@ -163,7 +155,6 @@ impl Tile {
                         });
                 });
             })
-            .response
             .on_click(ui, move |_| Action::Open(pages::named(page)));
     }
 }

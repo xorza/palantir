@@ -11,6 +11,5 @@ pub(crate) mod input_delta;
 pub(crate) mod press_edge;
 pub(crate) mod press_state;
 pub(crate) mod response;
-pub(crate) mod scroll_delta;
 pub(crate) mod scroll_input;
 pub(crate) mod wheel_delta;

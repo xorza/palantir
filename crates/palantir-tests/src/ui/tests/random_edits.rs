@@ -9,7 +9,7 @@ use crate::internals::oracle::Oracle;
 use palantir_core::internals::{SeededRng, Ui};
 use palantir_core::widget::Widget;
 use palantir_core::{
-    Align, Chrome, ClipMode, Configure, GlyphFont, HAlign, Layer, Recording, RgbaF32, Shape, Size,
+    Align, Chrome, ClipMode, Configure, GlyphFont, HAlign, Layer, Recording, RgbaF32, Shape,
     SizeSpec, Sizing, TextWrap, TranslateScale, VAlign, Visibility, WidgetId,
 };
 use palantir_host::Harness;
@@ -93,7 +93,7 @@ fn configured(setting: impl Fn(Setting) -> SeededRng) -> Widget {
     }
     let mut rng = setting(Setting::MaxSize);
     if one_in(&mut rng, 4) {
-        widget = widget.max_size(Size::new(px(&mut rng, 100, 200), f32::INFINITY));
+        widget = widget.max_width(px(&mut rng, 100, 200));
     }
     let mut rng = setting(Setting::Padding);
     if one_in(&mut rng, 3) {
@@ -143,7 +143,7 @@ impl Scene<'_> {
 
         let title = |ui: &mut Ui| {
             let text = Shape::text(words.as_str(), GlyphFont::new(14.0)).wrap(wrap);
-            ui.add_shape(text, RgbaF32::WHITE).expect("a title paints");
+            ui.add_shape(text, RgbaF32::WHITE);
         };
         let mut body = |ui: &mut Ui| {
             if titled && !flip {
@@ -233,7 +233,7 @@ fn random_edits_hold_after_each_frame() {
                     seeds: &seeds,
                     next: 0,
                 };
-                let root = Panel::vstack().auto_id().size(SizeSpec::FILL);
+                let root = Panel::vstack().auto_id().size(Sizing::FILL);
                 root.show(ui, |ui| {
                     while scene.next < NODES {
                         scene.node(ui, 4);

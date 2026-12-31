@@ -1,6 +1,8 @@
 //! Rules the bundled widgets keep alike, as no trait holds them in step: chrome checks here,
 //! `style` setters, and what a hostile theme file renders as.
 
+use std::time::Duration;
+
 use crate::layouts::track::Track;
 use palantir_core::{Recording, Response};
 mod caller_line;
@@ -16,20 +18,94 @@ use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
+use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tooltip::Tooltip;
 use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::widget::Lerp;
-use palantir_core::{Chrome, Configure, Rect, RgbaF32, WidgetId};
+use palantir_core::{Chrome, Configure, Rect, RgbaF32, Sense, WidgetId};
 use palantir_host::Harness;
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 const ID: &str = "chrome-default";
 
-fn own_id() -> WidgetId {
-    WidgetId::from_hash(ID)
+const OWN_ID: WidgetId = WidgetId::named(ID);
+
+/// A tooltip, a menu and a popup have their trigger sense what they wait for, a plain block too, as
+/// a widget of an overlay's body does that a click closes it from.
+#[test]
+fn an_overlay_asks_its_trigger_for_its_sense() {
+    type Overlay = fn(&Response, &mut Ui);
+    type Input = fn(&mut Harness, Vec2);
+    type Open = fn(&Ui) -> bool;
+    let cases: [(&str, Overlay, Sense, Input, Open); 5] = [
+        (
+            "tooltip",
+            |block, ui| Tooltip::on(block, "tip").delay(Duration::ZERO).show(ui),
+            Sense::HOVER,
+            |h, at| _ = h.hover(at),
+            |ui| Tooltip::is_open(ui, OWN_ID),
+        ),
+        (
+            "empty tooltip",
+            |block, ui| Tooltip::on(block, "").delay(Duration::ZERO).show(ui),
+            Sense::NONE,
+            |h, at| _ = h.hover(at),
+            |ui| Tooltip::is_open(ui, OWN_ID),
+        ),
+        (
+            "menu below",
+            |block, ui| _ = Menu::below(block).show(ui, |_| ()),
+            Sense::CLICK,
+            |h, at| _ = h.click(at),
+            |ui| Menu::is_open(ui, OWN_ID),
+        ),
+        (
+            "context menu",
+            |block, ui| _ = Menu::context(block).show(ui, |_| ()),
+            Sense::CLICK,
+            |h, at| _ = h.right_click(at),
+            |ui| Menu::is_open(ui, OWN_ID),
+        ),
+        (
+            "popup",
+            |block, ui| _ = PopupTrigger::on(block).show(ui, |_| ()),
+            Sense::CLICK,
+            |h, at| _ = h.click(at),
+            |ui| PopupTrigger::is_open(ui, OWN_ID),
+        ),
+    ];
+    for (name, overlay, sense, input, open) in cases {
+        let mut h = Harness::mono(SURFACE);
+        let record = |ui: &mut Ui| {
+            let block = Block::new().id(OWN_ID).size(40.0).show(ui);
+            overlay(&block, ui);
+        };
+        h.frame(record);
+        let sensed = h.widgets(None).first().map(|widget| widget.sense);
+        assert_eq!(sensed, (sense != Sense::NONE).then_some(sense), "{name}");
+        assert!(!open(h.ui()), "{name}: closed at first");
+        input(&mut h, Vec2::splat(20.0));
+        h.frame(record);
+        assert_eq!(open(h.ui()), sense != Sense::NONE, "{name}");
+    }
+
+    let mut h = Harness::mono(SURFACE);
+    let close = |ui: &mut Ui| {
+        Modal::new().show(ui, |ui| {
+            Block::new()
+                .id(OWN_ID)
+                .size(40.0)
+                .show(ui)
+                .closes_overlay(ui);
+        });
+    };
+    h.frame(close);
+    let widgets = h.widgets(None);
+    let block = widgets.iter().find(|widget| widget.id == OWN_ID);
+    assert_eq!(block.map(|widget| widget.sense), Some(Sense::CLICK));
 }
 
 /// Chrome values are checked where they enter a widget: NaN fill, negative border
@@ -311,7 +387,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     use crate::widgets::tabs::tabbed_view::TabbedView;
     use crate::widgets::text::Text;
     use palantir_core::suite_internals::layer;
-    use palantir_core::{ColorCoords, ColorModel, Gradient, Shape, SizeSpec, Stop};
+    use palantir_core::{ColorCoords, ColorModel, Gradient, Shape, Sizing, Stop};
 
     const OPTIONS: [&str; 2] = ["a", "b"];
     let mut h = Harness::mono(UVec2::new(800, 1200));
@@ -325,7 +401,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
     let mut scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("worst"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 ProgressBar::new(f32::NAN).show(ui);
                 ProgressBar::new(f32::INFINITY).show(ui);
@@ -343,7 +419,7 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
                 TabbedView::new(0, &no_tabs, |name| name)
                     .size((200.0, 60.0))
                     .show(ui, |_, _| {});
-                let items = [TabItem::new(TabKey::of(1), ui.intern("one"))];
+                let items = [TabItem::new(TabKey::from_hash(1), ui.intern("one"))];
                 TabStrip::new(&items)
                     .selected_idx(5)
                     .show(ui, |ui, chip| chip.show_label(ui));
@@ -421,18 +497,18 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     fn press<A: 'static>(focus: WidgetId, key: Key, mut record: impl FnMut(&mut Ui<A>)) -> Vec<A> {
         let mut h = Harness::acting(SURFACE);
         h.frame(&mut record);
-        h.ui_mut().set_focus(focus);
+        h.ui_mut().focus(focus);
         h.frame(&mut record);
         h.key(key);
         h.frame(&mut record);
         h.frame(&mut record);
         h.take_actions()
     }
-    let id = own_id();
+    let id = OWN_ID;
 
     let clicked = press(id, Key::Char(' '), |ui| {
         under_root(ui, |ui| {
-            Button::new()
+            Button::unlabeled()
                 .id(id)
                 .size(40.0)
                 .show(ui)

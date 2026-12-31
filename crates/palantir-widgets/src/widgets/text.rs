@@ -154,16 +154,14 @@ impl<'a> Text<'a> {
             .apply(self.style.unwrap_or_else(|| &ui.theme().text));
         let color = style.color;
         let font = style.font();
-        self.widget
-            .show(ui, None, Leaf, |ui| {
-                ui.add_shape(
-                    Shape::text(self.text, font)
-                        .wrap(self.wrap)
-                        .align(self.align),
-                    color,
-                );
-            })
-            .response
+        self.widget.show(ui, None, Leaf, |ui| {
+            ui.add_shape(
+                Shape::text(self.text, font)
+                    .wrap(self.wrap)
+                    .align(self.align),
+                color,
+            );
+        })
     }
 }
 

@@ -3,7 +3,7 @@
 use glam::Vec2;
 use palantir_core::suite_internals::{LayoutRig, TextRun};
 use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::{Axis, Configure, Size, Sizing, TextWrap};
 use palantir_widgets::{CanvasLayout, Stack};
 
 /// "Hi" at 16 px, 2 × 8 = 16 wide.
@@ -15,7 +15,7 @@ fn hug_parent_with_fill_children_hugs_to_content() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
         rec.node("hug-parent", Widget::new(), Stack::col(), |rec| {
-            rec.text_leaf("label", Widget::new().size(SizeSpec::FILL_W), HI);
+            rec.text_leaf("label", Widget::new().width(Sizing::FILL), HI);
         });
     });
     let content = rig.intrinsic("label", Axis::X, LenReq::MaxContent);
@@ -37,7 +37,7 @@ fn hug_parent_with_fill_children_hugs_to_content() {
 fn fill_child_stretches_to_fixed_parent() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let col = Widget::new().size((400.0, Sizing::HUG));
+        let col = Widget::new().width(400.0);
         rec.node("column", col, Stack::col(), |rec| {
             rec.leaf("child", Widget::new().size((Sizing::FILL, 20.0)));
         });
@@ -50,7 +50,7 @@ fn fill_child_stretches_to_fixed_parent() {
 fn equal_weight_fill_siblings_split_fixed_parent_equally() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let row = Widget::new().size((400.0, Sizing::HUG));
+        let row = Widget::new().width(400.0);
         rec.node("row", row, Stack::row(), |rec| {
             for id in ["a", "b"] {
                 rec.leaf(id, Widget::new().size((Sizing::FILL, 20.0)));
@@ -67,14 +67,14 @@ fn hug_node_in_canvas_fill_children_arrange_to_hug_width() {
     rig.run(Size::new(1600.0, 800.0), |rec| {
         rec.node(
             "canvas",
-            Widget::new().size(SizeSpec::FILL),
+            Widget::new().size(Sizing::FILL),
             CanvasLayout,
             |rec| {
                 rec.with_child_data(Vec2::new(40.0, 40.0), |rec| {
                     rec.node("node", Widget::new(), Stack::col(), |rec| {
                         rec.node(
                             "row",
-                            Widget::new().size(SizeSpec::FILL_W),
+                            Widget::new().width(Sizing::FILL),
                             Stack::row(),
                             |rec| {
                                 rec.leaf("block", Widget::new().size((50.0, 20.0)));
@@ -100,7 +100,7 @@ fn hug_hstack_with_fill_spacer_hugs_to_label() {
     rig.run(Size::new(400.0, 100.0), |rec| {
         rec.node("root", Widget::new(), Stack::row(), |rec| {
             rec.text_leaf("label", Widget::new(), HI);
-            rec.leaf("spacer", Widget::new().size(SizeSpec::FILL_W));
+            rec.leaf("spacer", Widget::new().width(Sizing::FILL));
         });
     });
     assert_eq!(rig.rect("root").size.w, 16.0);

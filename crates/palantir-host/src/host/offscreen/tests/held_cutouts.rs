@@ -6,7 +6,7 @@ use glam::{UVec2, Vec2};
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
-use palantir_core::{Chrome, Configure, Corners, Paint, RgbaF32, Shadow, SizeSpec, TextShaper};
+use palantir_core::{Chrome, Configure, Corners, Paint, RgbaF32, Shadow, Sizing, TextShaper};
 use palantir_render::internals::headless_test_gpu;
 use palantir_widgets::{Block, Canvas};
 
@@ -22,7 +22,7 @@ fn scene(ui: &mut Ui, x: f32) {
 fn blocks_at(ui: &mut Ui, x: f32, blocks: impl IntoIterator<Item = (u32, f32, f32, f32, f32)>) {
     Canvas::new()
         .auto_id()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             for (i, r, sigma, at_x, at_y) in blocks {
                 canvas.at((x + 12.0 + at_x, 12.0 + at_y), |ui| {

@@ -3,31 +3,20 @@
 use palantir::Recording;
 use palantir::glam::Vec2;
 use palantir::{
-    Canvas, Configure, LineJoin, Mesh, Response, RgbaF32, Sense, Shape, Size, SizeSpec, Stroke,
-    WidgetId,
+    Canvas, Configure, LineJoin, Mesh, Response, RgbaF32, Shape, Size, Sizing, Stroke, WidgetId,
 };
 
 use crate::app::Ui;
 
 /// Record a box under `id` that fills what its parent has left, and draw in it. The size is the one
 /// it is shown at: a resize records once more, so no frame draws for another size.
-pub(crate) fn show(
-    ui: &mut Ui,
-    id: WidgetId,
-    sense: Sense,
-    draw: impl FnOnce(&mut Ui, Size),
-) -> Response {
+pub(crate) fn show(ui: &mut Ui, id: WidgetId, draw: impl FnOnce(&mut Ui, Size)) -> Response {
     let size = ui.tracked_size(id);
-    Canvas::new()
-        .id(id)
-        .size(SizeSpec::FILL)
-        .sense(sense)
-        .show(ui, |canvas| {
-            if let Some(size) = size {
-                draw(canvas.ui(), size);
-            }
-        })
-        .response
+    Canvas::new().id(id).size(Sizing::FILL).show(ui, |canvas| {
+        if let Some(size) = size {
+            draw(canvas.ui(), size);
+        }
+    })
 }
 
 pub(crate) fn line(ui: &mut Ui, points: &[Vec2], color: RgbaF32, width: f32) {

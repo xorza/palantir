@@ -2,6 +2,7 @@ use crate::internals::panic_probe;
 use crate::primitives::input::claim::Claim;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::node_layout::LayoutId;
 use crate::scene::node::*;
 use crate::widget_core::configure::Configure;
@@ -104,12 +105,59 @@ fn flag_setters_round_trip_each_field_independently() {
     }
 }
 
+/// What is asked joins what is sensed, but a widget that takes a part of the wheel, or limited its
+/// scroll, keeps to that.
+#[test]
+fn an_ask_adds_to_a_sense_and_leaves_a_chosen_wheel() {
+    for (sense, limit, ask, sum) in [
+        (Sense::NONE, None, Sense::CLICK, Sense::CLICK),
+        (Sense::HOVER, None, Sense::DRAG, Sense::HOVER | Sense::DRAG),
+        (Sense::CLICK, None, Sense::NONE, Sense::CLICK),
+        (Sense::NONE, None, Sense::WHEEL, Sense::WHEEL),
+        (Sense::SCROLL_Y, None, Sense::WHEEL, Sense::SCROLL_Y),
+        (Sense::PINCH, None, Sense::WHEEL, Sense::PINCH),
+        (
+            Sense::PINCH,
+            None,
+            Sense::CLICK,
+            Sense::PINCH | Sense::CLICK,
+        ),
+        (
+            Sense::SCROLL,
+            Some(Sense::SCROLL_X),
+            Sense::WHEEL,
+            Sense::SCROLL_X,
+        ),
+        (
+            Sense::SCROLL | Sense::DRAG,
+            Some(Sense::NONE),
+            Sense::WHEEL,
+            Sense::DRAG,
+        ),
+        (Sense::SCROLL, Some(Sense::NONE), Sense::CLICK, Sense::CLICK),
+        // A limit takes away alone: it adds no axis, and leaves the pinch.
+        (
+            Sense::SCROLL_Y | Sense::PINCH,
+            Some(Sense::SCROLL_X),
+            Sense::NONE,
+            Sense::PINCH,
+        ),
+    ] {
+        let mut flags = NodeFlags::default();
+        flags.set_sense(sense);
+        if let Some(to) = limit {
+            flags.limit_scroll(to);
+        }
+        flags.ask_sense(ask);
+        assert_eq!(flags.sense(), sum, "{sense:?} to {limit:?}, asked {ask:?}");
+    }
+}
+
 #[test]
 fn unconfigured_and_explicit_default_values_remain_distinct() {
     let inherited = Widget::new();
-    assert_eq!(inherited.node.size, None);
-    assert_eq!(inherited.node.min_size, None);
-    assert_eq!(inherited.node.max_size, None);
+    assert_eq!(inherited.node.width, AxisSizing::default());
+    assert_eq!(inherited.node.height, AxisSizing::default());
     assert_eq!(inherited.node.padding, None);
     assert_eq!(inherited.node.margin, None);
     assert_eq!(inherited.node.clip, None);
@@ -124,9 +172,11 @@ fn unconfigured_and_explicit_default_values_remain_distinct() {
         .focusable(false)
         .visibility(Visibility::Visible)
         .clip(ClipMode::None);
-    assert_eq!(explicit.node.size, Some(SizeSpec::default()));
-    assert_eq!(explicit.node.min_size, Some(Size::ZERO));
-    assert_eq!(explicit.node.max_size, Some(Size::INF));
+    for axis in [explicit.node.width, explicit.node.height] {
+        assert_eq!(axis.size, Some(Sizing::HUG));
+        assert_eq!(axis.min(), Some(0.0));
+        assert_eq!(axis.max(), Some(f32::INFINITY));
+    }
     assert_eq!(explicit.node.padding, Some(Spacing::ZERO));
     assert_eq!(explicit.node.margin, Some(Spacing::ZERO));
     assert_eq!(explicit.node.clip, Some(ClipMode::None));
@@ -155,7 +205,7 @@ fn layout_core_carries_layout_pans_align_visibility() {
     assert_eq!(core.meta.layout(), layout);
     assert_eq!(
         core.meta.pans(),
-        ScrollAxes::VERTICAL.fit_content(SizeSpec::HUG)
+        ScrollAxes::VERTICAL.fit_content(SizeSpec::default())
     );
     assert_eq!(core.meta.align(), align);
     assert_eq!(core.meta.visibility(), Visibility::Collapsed);
@@ -173,66 +223,13 @@ fn an_authored_value_wins_over_the_theme_default() {
     let mut untouched = Node::new();
     untouched.fill_padding(Spacing::all(9.0));
     assert_eq!(untouched.padding, Some(Spacing::all(9.0)), "theme fills in");
-}
-
-/// A themed default never contradicts the caller: a default min above an authored max is clamped
-/// to it, a default max below an authored min is raised to it, per axis. Conflicting authored
-/// bounds resolve as in CSS (min wins), and a NaN default still reaches the check.
-#[test]
-fn themed_bounds_yield_to_authored_ones() {
-    let leaf = Node::new;
-
-    // Modal: stock min width 280 under an authored max of 240.
-    let mut node = leaf();
-    node.set_max_size(Size::new(240.0, 400.0));
-    node.fill_min_size(Size::new(280.0, 0.0));
-    assert_eq!(node.min_size, Some(Size::new(240.0, 0.0)));
-
-    // Tooltip: stock max 280×∞ under an authored min width of 300.
-    let mut node = leaf();
-    node.set_min_size(Size::new(300.0, 0.0));
-    node.fill_max_size(Size::new(280.0, f32::INFINITY));
-    assert_eq!(node.max_size, Some(Size::new(300.0, f32::INFINITY)));
-
-    // A default inside the authored bound is taken as it is.
-    let mut node = leaf();
-    node.set_max_size(Size::new(500.0, 500.0));
-    node.fill_min_size(Size::new(280.0, 10.0));
-    assert_eq!(node.min_size, Some(Size::new(280.0, 10.0)));
-
-    let mut node = leaf();
-    node.set_max_size(Size::new(240.0, 400.0));
-    node.set_min_size(Size::new(280.0, 0.0));
-    assert_eq!(
-        node.max_size,
-        Some(Size::new(280.0, 400.0)),
-        "the minimum wins"
-    );
-
-    panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
-        let mut node = leaf();
-        node.set_max_size(Size::new(240.0, 400.0));
-        node.fill_min_size(Size::new(f32::NAN, 0.0));
-    });
 
     // A bad default panics where the caller set the field too, so a theme's error shows on the
     // first frame, not on the first widget that leaves the field to it.
-    let set = || {
-        let mut node = leaf();
-        node.set_min_size(Size::new(1.0, 1.0));
-        node.set_max_size(Size::new(9.0, 9.0));
-        node.set_padding(Spacing::all(1.0));
-        node.set_margin(Spacing::all(1.0));
-        node
-    };
     panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
-        set().fill_min_size(Size::new(-1.0, 0.0));
-    });
-    panic_probe::assert_panics_with(domain::EXTENT_RULE, || {
-        set().fill_max_size(Size::new(f32::NAN, 0.0));
-    });
-    panic_probe::assert_panics_with(domain::LENGTH_RULE, || {
-        set().fill_padding(Spacing::all(-1.0));
+        let mut set = Node::new();
+        set.set_padding(Spacing::all(1.0));
+        set.fill_padding(Spacing::all(-1.0));
     });
 }
 

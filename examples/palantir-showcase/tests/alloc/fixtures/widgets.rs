@@ -10,8 +10,8 @@ use palantir::{
     Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal,
     Panel, Popup, ProgressBar, RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Separator, Shortcut,
-    Size, SizeSpec, Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit,
-    Theme, Tooltip, WidgetId,
+    Size, Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip,
+    WidgetId,
 };
 use palantir::{Harness, Recording};
 use palantir::{Stack, ThemeSet, UiCommands};
@@ -71,7 +71,7 @@ fn nested_vstack_64_alloc_free() {
             }
             Panel::vstack()
                 .id_salt(depth)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| rec(ui, depth - 1));
         }
         rec(ui, 64);
@@ -173,7 +173,7 @@ fn open_context_menu_shortcuts_alloc_free() {
         Menu::open_at(commands, trigger_id, Vec2::new(40.0, 40.0));
     };
     Audit::new().run_after(open, move |ui| {
-        let trigger = Button::new().id(trigger_id).label("Actions").show(ui);
+        let trigger = Button::new("Actions").id(trigger_id).show(ui);
         Menu::context(&trigger).show(ui, |ui| {
             MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
             MenuItem::new("Select all")
@@ -191,9 +191,8 @@ fn rows_alloc_free() {
     }
     Audit::new().run(|ui| {
         for idx in 0..32_usize {
-            Button::new()
+            Button::new("row")
                 .id_salt(idx)
-                .label("row")
                 .show(ui)
                 .on_click(ui, move |_| none(&format!("click {idx}")))
                 .on_hover(ui, |on| none(&format!("hover {on}")));
@@ -246,7 +245,7 @@ fn scroll_alloc_free() {
         Audit::new().run(move |ui| {
             Scroll::vertical()
                 .id_salt("scroll")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Block::new()
                         .id_salt("content")
@@ -370,29 +369,26 @@ fn placed_alloc_free() {
 fn value_and_toggle_widgets_alloc_free() {
     Audit::new().text().run(|ui| {
         ui.request_repaint();
-        Panel::vstack()
-            .auto_id()
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Spinner::new().id_salt("spin").show(ui);
-                Separator::horizontal().id_salt("sep").show(ui);
-                ProgressBar::new(0.42).id_salt("bar").show(ui);
-                Slider::new(0.5, 0.0..=1.0).id_salt("slide").show(ui);
-                Switch::new(true).id_salt("switch").show(ui);
-                Checkbox::new(true).id_salt("check").show(ui);
-                for (name, look) in [
-                    ("radio", RadioLook::Pip(None)),
-                    ("segments", RadioLook::Segment(None)),
-                ] {
-                    RadioGroup::new(&1u8)
-                        .id_salt(name)
-                        .look(look)
-                        .show(ui, |ui, options| {
-                            options.option(1u8).show(ui);
-                            options.option(2u8).show(ui);
-                        });
-                }
-            });
+        Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            Spinner::new().id_salt("spin").show(ui);
+            Separator::horizontal().id_salt("sep").show(ui);
+            ProgressBar::new(0.42).id_salt("bar").show(ui);
+            Slider::new(0.5, 0.0..=1.0).id_salt("slide").show(ui);
+            Switch::new(true).id_salt("switch").show(ui);
+            Checkbox::new(true).id_salt("check").show(ui);
+            for (name, look) in [
+                ("radio", RadioLook::Pip(None)),
+                ("segments", RadioLook::Segment(None)),
+            ] {
+                RadioGroup::new(&1u8)
+                    .id_salt(name)
+                    .look(look)
+                    .show(ui, |ui, options| {
+                        options.option(1u8).show(ui);
+                        options.option(2u8).show(ui);
+                    });
+            }
+        });
     });
 }
 
@@ -401,10 +397,11 @@ fn value_and_toggle_widgets_alloc_free() {
 fn tooltip_bubble_alloc_free() {
     let host = WidgetId::from_hash("tip-host");
     let scene = |ui: &mut Ui| {
-        let trigger = Button::new().id(host).label("hover").show(ui);
+        let trigger = Button::new("hover").id(host).show(ui);
         Tooltip::on(&trigger, "a tooltip body")
             .delay(Duration::ZERO)
-            .show(ui)
+            .show(ui);
+        Tooltip::is_open(ui, host)
     };
     let mut h = harness::new_ui();
     let _ = h.frame(|ui| {
@@ -413,7 +410,7 @@ fn tooltip_bubble_alloc_free() {
     h.hover(host);
     Audit::new().run_frames(|| {
         let mut visible = false;
-        let _ = h.frame(|ui| visible = scene(ui).visible);
+        let _ = h.frame(|ui| visible = scene(ui));
         assert!(visible, "the bubble is up");
     });
 }
@@ -440,7 +437,7 @@ fn theme_transition_alloc_free() {
         .map(|theme| assets.load_theme(theme.clone()).unwrap());
     h.edit_settings(|settings| settings.dark = loaded[0].clone());
     let mut scene = |ui: &mut Ui| {
-        Button::new().id_salt("apply").label("Apply").show(ui);
+        Button::new("Apply").id_salt("apply").show(ui);
         Checkbox::new(true).label("Check").id_salt("check").show(ui);
         Text::new("label").id_salt("label").show(ui);
     };
@@ -482,19 +479,16 @@ fn spinner_paint_only_alloc_free() {
 #[test]
 fn overlays_alloc_free() {
     Audit::new().text().run(|ui| {
-        Panel::vstack()
-            .auto_id()
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Popup::new()
-                    .anchor(Anchor::at_point(Vec2::new(40.0, 40.0)))
-                    .id_salt("pop")
-                    .show(ui, |ui| {
-                        Text::new("popup body").id_salt("pop-text").show(ui);
-                    });
-                Modal::new().id_salt("modal").show(ui, |ui| {
-                    Text::new("modal body").id_salt("modal-text").show(ui);
+        Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            Popup::new()
+                .anchor(Anchor::at_point(Vec2::new(40.0, 40.0)))
+                .id_salt("pop")
+                .show(ui, |ui| {
+                    Text::new("popup body").id_salt("pop-text").show(ui);
                 });
+            Modal::new().id_salt("modal").show(ui, |ui| {
+                Text::new("modal body").id_salt("modal-text").show(ui);
             });
+        });
     });
 }

@@ -8,7 +8,7 @@ use glam::{UVec2, Vec2};
 
 use palantir_core::internals::DRAG_THRESHOLD;
 use palantir_core::parts::MAX_HELD;
-use palantir_core::suite_internals::{Heard, listen};
+use palantir_core::suite_internals::{Heard, listen_drags};
 use palantir_core::{
     Commands, Configure, DragPhase, EditEnd, InputEvent, Key, KeyText, Modifiers, PointerButton,
     PointerEvent, PointerKind, PointerWake, PressState, Sense, Shortcut, Ui, WidgetId, Window,
@@ -22,19 +22,17 @@ const TARGET: Vec2 = Vec2::new(50.0, 50.0);
 
 const LEFT: PointerButton = PointerButton::Left;
 
-fn target() -> WidgetId {
-    WidgetId::from_hash("target")
-}
+const TARGET_ID: WidgetId = WidgetId::named("target");
 
 fn draggable(ui: &mut Ui<Heard>, id: WidgetId) {
     Panel::hstack().auto_id().show(ui, |ui| {
         let block = Block::new().id(id).size(100.0).sense(Sense::DRAG).show(ui);
-        listen(block, ui);
+        listen_drags(block, ui);
     });
 }
 
 fn scene(ui: &mut Ui<Heard>) {
-    draggable(ui, target());
+    draggable(ui, TARGET_ID);
 }
 
 fn warm() -> Harness<Heard> {
@@ -270,13 +268,11 @@ fn a_press_elsewhere_or_of_another_button_breaks_the_click_run() {
     }
 }
 
-fn field() -> WidgetId {
-    WidgetId::from_hash("field")
-}
+const FIELD: WidgetId = WidgetId::named("field");
 
 fn record_field(ui: &mut Ui<Infallible>, buffer: &mut String) {
     Panel::hstack().auto_id().show(ui, |ui| {
-        TextEdit::live(ui, field(), buffer)
+        TextEdit::live(ui, FIELD, buffer)
             .size((200.0, 30.0))
             .show(ui);
     });
@@ -290,7 +286,7 @@ fn a_key_after_escape_reaches_the_next_focus_owner() {
     h.prime(2, |ui| {
         record_field(ui, &mut buffer);
     });
-    h.ui_mut().set_focus(field());
+    h.ui_mut().focus(FIELD);
     h.frame(|ui| {
         record_field(ui, &mut buffer);
     });
@@ -319,11 +315,11 @@ fn a_key_after_enter_is_typed_after_the_submit() {
         let mut buffer = String::from("hello");
         let mut frame = |h: &mut Harness<Typed>| {
             h.frame_over(&mut buffer, |ui, text| {
-                suite_internals::typed_rows(TextEdit::new(text.as_str()).id(field()).show(ui), ui);
+                suite_internals::typed_rows(TextEdit::new(text.as_str()).id(FIELD).show(ui), ui);
             })
         };
         frame(&mut h);
-        h.ui_mut().set_focus(field());
+        h.ui_mut().focus(FIELD);
         h.key(Key::End);
         h.key(Key::Char('!'));
         assert_eq!(frame(&mut h), [Typed::Changed("hello!".to_owned())]);
@@ -366,16 +362,12 @@ fn a_key_after_a_chord_that_carries_text_waits() {
     );
 }
 
-fn field_b() -> WidgetId {
-    WidgetId::from_hash("field-b")
-}
+const FIELD_B: WidgetId = WidgetId::named("field-b");
 
 fn record_two_fields(ui: &mut Ui<Infallible>, a: &mut String, b: &mut String) {
     Panel::hstack().auto_id().show(ui, |ui| {
-        TextEdit::live(ui, field(), a).size((120.0, 30.0)).show(ui);
-        TextEdit::live(ui, field_b(), b)
-            .size((120.0, 30.0))
-            .show(ui);
+        TextEdit::live(ui, FIELD, a).size((120.0, 30.0)).show(ui);
+        TextEdit::live(ui, FIELD_B, b).size((120.0, 30.0)).show(ui);
     });
 }
 
@@ -393,7 +385,7 @@ fn keys_typed_before_a_focus_move_stay_with_their_field() {
         let mut h = Harness::mono(UVec2::new(300, 100));
         let (mut a, mut b) = (String::new(), String::new());
         h.prime(2, |ui| record_two_fields(ui, &mut a, &mut b));
-        h.ui_mut().set_focus(field());
+        h.ui_mut().focus(FIELD);
         h.frame(|ui| record_two_fields(ui, &mut a, &mut b));
         h.key(Key::Char('a'));
         match mover {
@@ -401,12 +393,12 @@ fn keys_typed_before_a_focus_move_stay_with_their_field() {
                 h.key(Key::Tab);
             }
             FocusMover::PressOnB => {
-                h.click(field_b());
+                h.click(FIELD_B);
             }
         }
         h.frame(|ui| record_two_fields(ui, &mut a, &mut b));
         assert_eq!((a.as_str(), b.as_str()), ("a", ""), "{mover:?}");
-        assert_eq!(h.ui().focused(), Some(field_b()), "{mover:?}");
+        assert_eq!(h.ui().focused(), Some(FIELD_B), "{mover:?}");
     }
 }
 
@@ -427,13 +419,13 @@ fn a_typing_key_that_acts_holds_the_keys_behind_it() {
     let mut frame = |h: &mut Harness<Edit<bool>>| {
         h.frame_over(&mut checked, |ui, &checked| {
             Checkbox::new(checked)
-                .id(target())
+                .id(TARGET_ID)
                 .show(ui)
                 .on_event(ui, |edit| edit);
         })
     };
     frame(&mut h);
-    h.ui_mut().set_focus(target());
+    h.ui_mut().focus(TARGET_ID);
     frame(&mut h);
     h.type_text("  ");
     let step = |on: bool| [Edit::Changed(on), Edit::Committed(on)];
@@ -443,30 +435,30 @@ fn a_typing_key_that_acts_holds_the_keys_behind_it() {
     let mut app = Taking::new(
         (),
         |(), act, _: &Window, commands: &mut Commands<Act>| match act {
-            Act::Focus => commands.focus(field()),
+            Act::Focus => commands.focus(FIELD),
             Act::Text(typed) => *text.borrow_mut() = typed,
         },
         |ui, ()| {
             ui.on_key(Key::Char('n'), |_| Act::Focus);
             ui.on_shortcut(Shortcut::key(Key::Char('m')), |_| Act::Focus);
             Panel::vstack().auto_id().show(ui, |ui| {
-                Button::new()
-                    .id(target())
+                Button::unlabeled()
+                    .id(TARGET_ID)
                     .show(ui)
                     .on_click(ui, |_| Act::Focus);
                 TextEdit::new(text.borrow().as_str())
-                    .id(field())
+                    .id(FIELD)
                     .show(ui)
                     .on_change(ui, Act::Text);
             });
         },
     );
-    for (focused, keys) in [(Some(target()), " abnm"), (None, "nabnm"), (None, "mabnm")] {
+    for (focused, keys) in [(Some(TARGET_ID), " abnm"), (None, "nabnm"), (None, "mabnm")] {
         text.borrow_mut().clear();
         let mut h = Harness::acting(UVec2::new(200, 200));
         h.frame_app(&mut app);
         if let Some(id) = focused {
-            h.ui_mut().set_focus(id);
+            h.ui_mut().focus(id);
         }
         h.frame_app(&mut app);
         h.type_text(keys);
@@ -560,7 +552,7 @@ fn focus_loss_after_a_press_ends_it_the_frame_after() {
     h.on_input(InputEvent::SurfaceFocusLost);
     let frames = read_until_idle(&mut h, |ui| {
         scene(ui);
-        ui.response_for(target()).left
+        ui.response_for(TARGET_ID).left
     });
     assert_eq!(
         frames,

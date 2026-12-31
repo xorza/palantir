@@ -8,12 +8,13 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::common::span::Span;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::drag::DragPhase;
-use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
+use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::{self, KeyText};
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
+use crate::primitives::input::zoom_factor::ZoomFactor;
 
 /// The frame's edges, each kept in the order the [`InputQueue`] admitted it, so a chord ahead of a
 /// click reads ahead of it, and a queue that flushes into one frame hides none behind another.
@@ -77,7 +78,8 @@ pub enum StepKind {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollStep {
     pub id: WidgetId,
-    pub delta: ScrollDelta,
+    pub wheel: WheelDelta,
+    pub zoom: ZoomFactor,
     pub(crate) around: PointerAround,
 }
 
@@ -123,21 +125,26 @@ impl FrameEdges {
         self.order.push(Edge::Pointer(step));
     }
 
-    /// Add `delta` to what turned over `id` this frame.
-    pub(super) fn add_scroll(&mut self, id: WidgetId, delta: ScrollDelta, around: PointerAround) {
+    /// Add `wheel` and `zoom` to what turned over `id` this frame.
+    pub(super) fn add_scroll(
+        &mut self,
+        id: WidgetId,
+        wheel: WheelDelta,
+        zoom: ZoomFactor,
+        around: PointerAround,
+    ) {
         let held = self.take(|edge| matches!(edge, Edge::Scroll(held) if held.id == id));
-        let sum = match held {
-            Some(Edge::Scroll(held)) => ScrollDelta {
-                wheel: held.delta.wheel + delta.wheel,
-                zoom: held.delta.zoom.combine(delta.zoom),
-            },
-            _ => delta,
-        };
-        self.order.push(Edge::Scroll(ScrollStep {
+        let mut step = ScrollStep {
             id,
-            delta: sum,
+            wheel,
+            zoom,
             around,
-        }));
+        };
+        if let Some(Edge::Scroll(held)) = held {
+            step.wheel = held.wheel + wheel;
+            step.zoom = held.zoom.compose(zoom);
+        }
+        self.order.push(Edge::Scroll(step));
     }
 
     pub(super) fn push_watched(&mut self, event: PointerEvent) {

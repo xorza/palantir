@@ -17,7 +17,7 @@ use palantir_core::parts::{Damage, HostFacts, UiResources, WindowCommands};
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     Chrome, Configure, CursorIcon, DebugOverlayConfig, Material, Rect, RgbaF32, Screenshot,
-    ScreenshotError, Shape, SizeSpec, SrgbaU8, TextShaper, Waker, WindowConfig,
+    ScreenshotError, Shape, Sizing, SrgbaU8, TextShaper, Waker, WindowConfig,
 };
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::parts::{RenderOwners, Route};
@@ -94,7 +94,7 @@ fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames<Infallible> 
 fn a_quiet_frame_records_no_command_and_keeps_the_cursor() {
     let shared = UiResources::isolated_mono();
     let mut quiet = frames(WindowToken(1), &shared);
-    quiet.ui_mut().request_cursor(CursorIcon::Text);
+    quiet.ui_mut().set_cursor(CursorIcon::Text);
     let mut commands = WindowCommands::default();
 
     record_window_commands(&mut quiet, &mut commands);
@@ -337,7 +337,7 @@ fn a_retained_target_without_copies_captures_through_the_backbuffer() {
         move |ui: &mut Ui| {
             Canvas::new()
                 .id_salt("uncopied")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     ui.add_shape(
@@ -425,7 +425,7 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
     let mut scene = recorded_app(|ui: &mut Ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((18.0, 8.0), |ui| {
                     Block::new()
@@ -483,7 +483,7 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
     let mut app = recorded_app(|ui: &mut Ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((18.0, 8.0), |ui| {
                     Block::new()

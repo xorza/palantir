@@ -22,7 +22,7 @@ use palantir_core::suite_internals::{ONE_COLOR, TWO_COLORS, image_handle};
 use palantir_core::{
     App, Assets, Chrome, ClipMode, Commands, Configure, Corners, FontScope, Frame, FramePaint,
     GpuFrameCtx, GpuInitCtx, GpuPaint, Gradient, IconPaint, IconSet, IconTable, Image, ImageHandle,
-    ImagePaint, ImageSizeError, Material, Mesh, Paint, Rect, RgbaF32, Shadow, Shape, SizeSpec,
+    ImagePaint, ImageSizeError, Material, Mesh, Paint, Rect, RgbaF32, Shadow, Shape, Sizing,
     SrgbaU8, Stroke, TextShaper, Window,
 };
 use palantir_render::internals::{
@@ -125,7 +125,7 @@ impl App for Scene {
         let image = self.handle.clone();
         Canvas::new()
             .id_salt("scene")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 ui.add_shape(Shape::rect().at(Rect::new(4.0, 4.0, 12.0, 12.0)), self.tile);
@@ -378,7 +378,7 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
     let mut app = recorded_app(|ui: &mut Ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((4.0, 4.0), |ui| {
                     Block::new()

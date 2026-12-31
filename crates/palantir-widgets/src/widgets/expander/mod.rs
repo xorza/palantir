@@ -13,9 +13,9 @@ use palantir_core::widget::{
     Activation, ConfigureDefaults, HandlerCtx, Leaf, Lerp, On, Widget, WidgetInput,
 };
 use palantir_core::{
-    AnimationRequest, AnimationSlot, AnimationSpec, ClipMode, Configure, InnerResponse,
-    PointerButton, Recording, Response, Sense, Shape, Size, SizeSpec, Spacing, TextInput,
-    UiCommands, VAlign, Visibility, WidgetId, Window,
+    AnimationRequest, AnimationSlot, AnimationSpec, ClipMode, Configure, PointerButton, Recording,
+    Response, Sense, Shape, Sizing, Spacing, TextInput, UiCommands, VAlign, Visibility, WidgetId,
+    Window,
 };
 
 /// A header that reveals or hides a body, like HTML `<details>`.
@@ -58,6 +58,7 @@ const SLOT_OPEN: AnimationSlot = AnimationSlot::new("open");
 
 impl<'a> Expander<'a> {
     /// A header labeled `label`, closed on its first frame unless [`Self::start_open`] says so.
+    /// Fills the width by default.
     #[track_caller]
     pub fn new(label: impl Into<TextInput<'a>>) -> Self {
         Self {
@@ -96,7 +97,7 @@ impl<'a> Expander<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<Option<R>, Edit<bool>> {
+    ) -> Response<Edit<bool>, Option<R>> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let t = self.style.unwrap_or(&theme.expander);
         let ambient = ui.recorder().theme().text;
@@ -108,7 +109,7 @@ impl<'a> Expander<'a> {
             style: _,
         } = self;
 
-        widget.configure().default_size(SizeSpec::FILL_W);
+        widget.configure().default_width(Sizing::FILL);
         let id = widget.resolve(ui.recorder());
         let header_id = id.with("header");
         let body_id = id.with("body");
@@ -119,7 +120,7 @@ impl<'a> Expander<'a> {
         let pass = widget.record(ui, None, Stack::col(), |ui| {
             let mut header = Widget::new()
                 .id(header_id)
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .sense(Sense::CLICK)
                 .focusable(true);
             let state = header.activation_response(ui.recorder(), Activation::Button);
@@ -174,18 +175,16 @@ impl<'a> Expander<'a> {
                 // could measure the height the next clips against.
                 let mut reveal = Widget::new()
                     .id(body_id.with("reveal"))
-                    .size(SizeSpec::FILL_W)
-                    .margin(Spacing::new(t.indent, 0.0, 0.0, 0.0));
+                    .width(Sizing::FILL)
+                    .margin(Spacing::ZERO.with_left(t.indent));
                 let mut body_panel = Widget::new()
                     .id(body_id)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .padding(t.body_padding);
                 if !showing {
                     reveal = reveal.visibility(Visibility::Collapsed);
                 } else if let Some(full) = height.filter(|_| openness < 1.0) {
-                    reveal = reveal
-                        .max_size(Size::new(f32::INFINITY, openness * full))
-                        .clip(ClipMode::Rect);
+                    reveal = reveal.max_height(openness * full).clip(ClipMode::Rect);
                     // A body that gives way, as a scroll does, would shrink to the clip and store
                     // that as its height. The cost: a body that shrank while the section was closed
                     // opens toward the height it had, and drops to its own as the tween ends.
@@ -193,7 +192,7 @@ impl<'a> Expander<'a> {
                     // share of the height taken by layout, as Flutter's `Expansible` does
                     // (https://github.com/flutter/flutter/blob/master/packages/flutter/lib/src/widgets/expansible.dart),
                     // which is exact and puts a factor into the layout tree.
-                    body_panel = body_panel.min_size((0.0, full));
+                    body_panel = body_panel.min_height(full);
                 }
                 reveal.record(ui, None, Stack::col(), |ui| {
                     body_panel.record(ui, None, Stack::col(), body)
@@ -230,10 +229,7 @@ impl<'a> Expander<'a> {
             ui.with_state::<ExpanderState, _>(header_id, |_, s| *s = row);
         }
 
-        InnerResponse {
-            response: pass.header,
-            inner: pass.inner,
-        }
+        pass.header.with_inner(pass.inner)
     }
 }
 

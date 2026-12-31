@@ -12,8 +12,7 @@ use palantir_core::internals::Plane;
 use palantir_core::parts::UiParts;
 use palantir_core::widget::Recorder;
 use palantir_core::{
-    App, Assets, Commands, Configure, Frame, SizeSpec, Sizing, TranslateScale, Ui, WidgetId,
-    Window, fmt,
+    App, Assets, Commands, Configure, Frame, Sizing, TranslateScale, Ui, WidgetId, Window, fmt,
 };
 use palantir_widgets::{Canvas, Panel, Text};
 
@@ -75,21 +74,21 @@ impl<S: Scene> SceneFrame<S> {
     pub(crate) fn record(&self, ui: &mut Ui<S::Action>) {
         Panel::zstack()
             .id_salt("bench-frame")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Panel::zstack()
                     .id_salt("bench-scene")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .transform(TranslateScale::from_translation(self.scroll))
                     .show(ui, |ui| self.scene.record(ui));
                 Canvas::new()
                     .id_salt("bench-counter")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         // Fixed width, so a digit that changes moves nothing else.
                         let counter = Text::new(fmt!(canvas.ui(), "Frame {:08}", self.tick))
                             .id_salt("bench-counter-text")
-                            .size((120.0, Sizing::HUG));
+                            .width(120.0);
                         canvas.at(COUNTER_POS, |ui| counter.show(ui));
                     });
             });

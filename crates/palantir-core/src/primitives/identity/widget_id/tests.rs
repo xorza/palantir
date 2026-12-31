@@ -26,6 +26,22 @@ fn auto_hashes_its_location() {
     assert_ne!(repeated[0], id);
 }
 
+/// A name's id is the hash of its text, for a text of each length: past 16 bytes the hash takes
+/// blocks, so 200 bytes see each length of a tail, after an odd count of blocks and an even one.
+#[test]
+fn a_name_is_the_hash_of_its_text() {
+    const FIXED: WidgetId = WidgetId::named("first_light::process::view");
+    assert_eq!(FIXED, WidgetId::from_hash("first_light::process::view"));
+    let text: String = ('!'..='~').cycle().take(200).collect();
+    for len in 0..=text.len() {
+        let name = &text[..len];
+        assert_eq!(WidgetId::named(name), WidgetId::from_hash(name), "{len}");
+    }
+    for name in ["é", "名前", "a longer name, with an é past the first block"] {
+        assert_eq!(WidgetId::named(name), WidgetId::from_hash(name), "{name}");
+    }
+}
+
 /// `as_hash` carries the id's exact bits, so an order by it is the order of the bits, and `Hash` feeds
 /// a hasher the word that `write_u64` feeds it, which a tree hash and a child id both read.
 #[test]

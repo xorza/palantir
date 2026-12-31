@@ -12,7 +12,7 @@ pub struct AnimationKey(ContentHash);
 
 impl AnimationKey {
     /// The key of `cause`, by its hash: equal causes give equal keys.
-    pub fn of(cause: impl Hash) -> Self {
+    pub fn from_hash(cause: impl Hash) -> Self {
         Self(ContentHash::of(cause))
     }
 }

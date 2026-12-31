@@ -12,7 +12,7 @@ pub struct TabKey(WidgetId);
 
 impl TabKey {
     /// The key of `value`, by its hash: equal values give equal keys.
-    pub fn of(value: impl Hash) -> Self {
+    pub fn from_hash(value: impl Hash) -> Self {
         Self(WidgetId::from_hash(value))
     }
 }

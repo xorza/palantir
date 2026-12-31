@@ -14,16 +14,14 @@ use palantir_core::{
 };
 use palantir_host::Harness;
 
-fn field() -> WidgetId {
-    WidgetId::from_hash("ime-edit")
-}
+const FIELD: WidgetId = WidgetId::named("ime-edit");
 
 fn record(ui: &mut Ui, buf: &mut String) {
-    TextEdit::live(ui, field(), buf).show(ui);
+    TextEdit::live(ui, FIELD, buf).show(ui);
 }
 
 fn painted(h: &Harness, caret_width: f32) -> (String, usize) {
-    let node = h.node_of(field()).expect("recorded").node;
+    let node = h.node_of(FIELD).expect("recorded").node;
     let block = block_of(h.ui(), node);
     let text = h.ui().record_store().text.interned();
     let mut shown = String::new();
@@ -52,7 +50,7 @@ fn focused_at(text: &str, back: usize) -> (Harness, String) {
 fn focused_in(mut h: Harness, text: &str, back: usize) -> (Harness, String) {
     let mut buf = String::from(text);
     h.frame(|ui| record(ui, &mut buf));
-    h.ui_mut().set_focus(field());
+    h.ui_mut().focus(FIELD);
     h.frame(|ui| record(ui, &mut buf));
     h.key(Key::End);
     h.frame(|ui| record(ui, &mut buf));
@@ -112,13 +110,11 @@ fn a_composition_shows_what_its_commit_types() {
         for (multiline, want) in [(false, single), (true, multi)] {
             let at = format!("{text:?}, multiline {multiline}");
             let record = |ui: &mut Ui, buf: &mut String| {
-                TextEdit::live(ui, field(), buf)
-                    .multiline(multiline)
-                    .show(ui);
+                TextEdit::live(ui, FIELD, buf).multiline(multiline).show(ui);
             };
             let (mut h, mut buf) = focused_in(Harness::mono(SMALL), "abcd", 2);
             h.frame(|ui| record(ui, &mut buf));
-            let height = h.rect(field()).unwrap().size.h;
+            let height = h.rect(FIELD).unwrap().size.h;
             let caret_x = |h: &Harness| h.ui().ime_area().expect("focused").min.x;
             let rest = caret_x(&h);
             h.on_input(InputEvent::ImePreedit(ImePreedit {
@@ -128,7 +124,7 @@ fn a_composition_shows_what_its_commit_types() {
             h.frame(|ui| record(ui, &mut buf));
             assert_eq!(painted(&h, caret_width).0, want, "{at}");
             if !multiline {
-                assert_eq!(h.rect(field()).unwrap().size.h, height, "{at}");
+                assert_eq!(h.rect(FIELD).unwrap().size.h, height, "{at}");
                 assert_eq!(caret_x(&h), rest + caret_chars * 8.0, "{at}");
             }
             h.insert_text(text);
@@ -162,10 +158,10 @@ fn a_click_while_composing_lands_in_the_buffer() {
         if let Some(text) = committed {
             h.insert_text(text);
         }
-        let at = h.point_in(field(), Vec2::new(8.0 + chars * 8.0, 10.0));
+        let at = h.point_in(FIELD, Vec2::new(8.0 + chars * 8.0, 10.0));
         h.press(at, PointerButton::Left);
         h.frame(|ui| record(ui, &mut buf));
-        let edit = &h.state::<TextEditState>(field()).unwrap().edit;
+        let edit = &h.state::<TextEditState>(FIELD).unwrap().edit;
         assert_eq!(
             edit.caret.byte, caret,
             "{chars} characters in, {committed:?}"
@@ -185,14 +181,11 @@ fn a_drag_while_composing_selects_nothing() {
     }));
     // The second frame has the width the composition grew the field to.
     h.prime(2, |ui| record(ui, &mut buf));
-    h.press(
-        h.point_in(field(), Vec2::new(8.0, 10.0)),
-        PointerButton::Left,
-    );
+    h.press(h.point_in(FIELD, Vec2::new(8.0, 10.0)), PointerButton::Left);
     h.frame(|ui| record(ui, &mut buf));
-    h.drag_to(h.point_in(field(), Vec2::new(8.0 + 4.0 * 8.0, 10.0)));
+    h.drag_to(h.point_in(FIELD, Vec2::new(8.0 + 4.0 * 8.0, 10.0)));
     h.frame(|ui| record(ui, &mut buf));
-    let edit = &h.state::<TextEditState>(field()).unwrap().edit;
+    let edit = &h.state::<TextEditState>(FIELD).unwrap().edit;
     assert_eq!((edit.caret.byte, edit.selection), (0, None));
     h.release(PointerButton::Left);
     h.frame(|ui| record(ui, &mut buf));
@@ -227,7 +220,7 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
     let (mut h, mut buf) = focused_at("abcd", 0);
     h.frame(|ui| record(ui, &mut buf));
     let area = h.ui().ime_area().expect("a focused field asks");
-    let field_rect: Rect = h.ui().response_for(field()).rect.expect("arranged");
+    let field_rect: Rect = h.ui().response_for(FIELD).rect.expect("arranged");
     assert!(
         field_rect.contains_rect(area),
         "{area:?} inside {field_rect:?}"
@@ -237,9 +230,7 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
     // A caller that shortens the buffer moves the caret with no input, so one record pass both
     // follows it back and asks for the area where the caret paints after the follow.
     let narrow = |ui: &mut Ui, buf: &mut String| {
-        TextEdit::live(ui, field(), buf)
-            .size((60.0, Sizing::HUG))
-            .show(ui);
+        TextEdit::live(ui, FIELD, buf).width(60.0).show(ui);
     };
     h.frame(|ui| narrow(ui, &mut buf));
     h.type_text("efghijklmnop");
@@ -247,7 +238,7 @@ fn a_focused_field_asks_for_ime_at_its_caret() {
     buf.truncate(2);
     h.frame(|ui| narrow(ui, &mut buf));
     let area = h.ui().ime_area().expect("a focused field asks");
-    let field_rect: Rect = h.ui().response_for(field()).rect.expect("arranged");
+    let field_rect: Rect = h.ui().response_for(FIELD).rect.expect("arranged");
     assert!(
         field_rect.contains_rect(area),
         "{area:?} inside {field_rect:?}"
@@ -279,7 +270,7 @@ fn the_ime_area_follows_the_field_in_the_frame_that_moves_it() {
                 .padding((0.0, gap, 0.0, 0.0))
                 .transform(TranslateScale::from_scale(zoom))
                 .show(ui, |ui| {
-                    TextEdit::live(ui, field(), &mut buf)
+                    TextEdit::live(ui, FIELD, &mut buf)
                         .size((100.0, 30.0))
                         .align(Align::RIGHT)
                         .show(ui);

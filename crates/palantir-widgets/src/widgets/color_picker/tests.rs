@@ -340,7 +340,7 @@ fn keyboard_nudges_leave_the_history_alone() {
 
     // The same in a channel's value: each Up on the R chip commits a shade, none a pick.
     let red = id.with("R").with("value");
-    h.ui_mut().set_focus(red);
+    h.ui_mut().focus(red);
     frame(&mut h, &mut color);
     let before = color;
     let mut committed = 0;
@@ -373,13 +373,13 @@ fn the_hex_field_commits_a_typed_color_and_nothing_else() {
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff);
     frame(&mut h, id, &mut color);
-    h.ui_mut().set_focus(hex);
+    h.ui_mut().focus(hex);
     frame(&mut h, id, &mut color);
     h.ui_mut().clear_focus();
     frame(&mut h, id, &mut color).assert_signals(false, false, "an unchanged blur");
 
     let retype = |h: &mut PickerHarness, color: &mut RgbaF32, text: &str, end: Key| {
-        h.ui_mut().set_focus(hex);
+        h.ui_mut().focus(hex);
         frame(h, id, color);
         h.key(Key::End);
         for _ in 0..7 {
@@ -552,7 +552,7 @@ fn a_field_drag_commits_once_and_black_keeps_a_given_hue() {
         frame(&mut h, &mut color);
         let hue = hue_of(&h);
         assert!(hue > 0.0, "premise: the bar moved the hue");
-        h.ui_mut().set_focus(id.with("R").with("value"));
+        h.ui_mut().focus(id.with("R").with("value"));
         h.key(Key::Char('9'));
         frame(&mut h, &mut color);
         assert_ne!(hue_of(&h), hue, "premise: the typed red has its own hue");
@@ -624,7 +624,7 @@ fn escape_in_a_channel_restores_the_exact_color() {
         frame(&mut h, &mut color);
         let start = color;
         let coords = h.state::<PickerState>(id).unwrap().shown.coords;
-        h.ui_mut().set_focus(id.with(channel).with("value"));
+        h.ui_mut().focus(id.with(channel).with("value"));
         h.key(Key::Char('9'));
         frame(&mut h, &mut color);
         assert_ne!(color, start, "{channel}: premise: 9 moved it");
@@ -669,7 +669,7 @@ fn a_channel_edit_keeps_the_others_exact() {
     let mut h = harness();
     let mut color = RgbaF32::new(2.0, 0.5, 0.25, 1.0);
     frame(&mut h, id, &mut color);
-    h.ui_mut().set_focus(id.with("B").with("value"));
+    h.ui_mut().focus(id.with("B").with("value"));
     h.key(Key::ArrowUp);
     frame(&mut h, id, &mut color).assert_signals(true, true, "the step");
     let byte = RgbaF32::from_srgba8(SrgbaU8::rgb(0, 0, 138)).b;
@@ -745,7 +745,7 @@ fn a_press_that_ends_a_value_edit_commits_after_it() {
                 }
             };
             frame(&mut h);
-            h.ui_mut().set_focus(id.with(chip).with("value"));
+            h.ui_mut().focus(id.with(chip).with("value"));
             for digit in ['1', '2'] {
                 h.key(Key::Char(digit));
                 frame(&mut h);

@@ -7,7 +7,7 @@ use glam::UVec2;
 use palantir_core::internals::Ui;
 use palantir_core::parts::NodeId;
 use palantir_core::{
-    Align, Configure, GlyphFont, Layer, RgbaF32, Shape, Size, SizeSpec, TextWrap, Visibility,
+    Align, Configure, GlyphFont, Layer, RgbaF32, Shape, Size, Sizing, TextWrap, Visibility,
 };
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
@@ -52,7 +52,7 @@ fn container_text_replays_at_its_width_and_reshapes_at_another() {
     let build = |ui: &mut Ui| {
         Panel::vstack()
             .id_salt("fill-container-text")
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .padding(10.0)
             .show(ui, |ui| {
                 DirectText::PARAGRAPH.add(ui);
@@ -61,7 +61,6 @@ fn container_text_replays_at_its_width_and_reshapes_at_another() {
                     .size(20.0)
                     .show(ui);
             })
-            .response
             .node(ui)
     };
     let run_of = |h: &Harness, node: NodeId| {
@@ -119,7 +118,6 @@ fn container_text_under_a_shown_ancestor_shapes_what_it_did_not_replay() {
                                 DirectText::PARAGRAPH.add(ui);
                                 Block::new().id_salt("shown-child").size(20.0).show(ui);
                             })
-                            .response
                             .node(ui),
                     );
                 });
@@ -150,17 +148,16 @@ fn container_text_hidden_through_a_resize_is_shaped_when_shown() {
         move |ui: &mut Ui| {
             Panel::vstack()
                 .id_salt("hiding-ancestor")
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .visibility(visibility)
                 .show(ui, |ui| {
                     Panel::vstack()
                         .id_salt("resized-container")
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui, |ui| {
                             DirectText::PARAGRAPH.add(ui);
                             Block::new().id_salt("resized-child").size(20.0).show(ui);
                         })
-                        .response
                         .node(ui)
                 })
                 .inner
@@ -306,7 +303,7 @@ fn build_wrapping_container_text(ui: &mut Ui) -> ContainerTextScene {
     let mut child = None;
     let container = Panel::vstack()
         .id_salt("wrapping-container-text")
-        .size(SizeSpec::HUG)
+        .size(Sizing::HUG)
         .padding(10.0)
         .show(ui, |ui| {
             DirectText::PARAGRAPH.add(ui);
@@ -318,7 +315,6 @@ fn build_wrapping_container_text(ui: &mut Ui) -> ContainerTextScene {
                     .node(ui),
             );
         })
-        .response
         .node(ui);
     ContainerTextScene {
         container,
@@ -356,7 +352,6 @@ fn build_interleaved_container_text(ui: &mut Ui) -> ContainerTextScene {
             }
             .add(ui);
         })
-        .response
         .node(ui);
     ContainerTextScene {
         container,
@@ -373,7 +368,6 @@ fn build_container_text_with_visibility(ui: &mut Ui, visibility: Visibility) -> 
         .show(ui, |ui| {
             DirectText::PARAGRAPH.add(ui);
         })
-        .response
         .node(ui)
 }
 

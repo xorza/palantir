@@ -5,7 +5,7 @@
 //! [`close_window`](UiCommands::close_window) of the app leaves the command in
 //! [`OffscreenHost::window_commands`] for the caller.
 //! Window *settings*
-//! ([`Recorder::request_cursor`](palantir_core::widget::Recorder::request_cursor),
+//! ([`Recorder::set_cursor`](palantir_core::widget::Recorder::set_cursor),
 //! [`WindowSettings::vsync`](palantir_core::WindowSettings::vsync)) are accepted but inert.
 //!
 //! Every rejection is a caller mistake, so `frame` panics rather than returning a `Result`.

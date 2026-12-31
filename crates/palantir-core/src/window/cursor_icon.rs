@@ -1,7 +1,7 @@
 //! The pointer shape a widget asks the host to show.
 
 /// The mouse cursor a widget wants shown this frame, requested via
-/// [`Recorder::request_cursor`](crate::widget::Recorder::request_cursor). A backend-agnostic subset that grows as
+/// [`Recorder::set_cursor`](crate::widget::Recorder::set_cursor). A backend-agnostic subset that grows as
 /// widgets need.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CursorIcon {

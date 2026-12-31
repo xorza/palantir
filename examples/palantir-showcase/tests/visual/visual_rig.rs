@@ -99,7 +99,7 @@ impl<A: 'static> VisualRig<A> {
             .build();
         // Pinned, so neither the system's report nor `ColorScheme::FALLBACK` picks the scheme.
         host.edit_settings(|settings| {
-            settings.preferences.scheme = Preference::Fixed(ColorScheme::Dark);
+            settings.preferences.color_scheme = Preference::Fixed(ColorScheme::Dark);
         });
         for scheme in [ColorScheme::Dark, ColorScheme::Light] {
             host.set_scheme_theme(scheme, theme::fixture(scheme))
@@ -146,8 +146,9 @@ impl<A: 'static> VisualRig<A> {
 
     /// The scheme every following frame shows, [`ColorScheme::Dark`] until set.
     pub(crate) fn color_scheme(&mut self, scheme: ColorScheme) -> &mut Self {
-        self.host
-            .edit_settings(|settings| settings.preferences.scheme = Preference::Fixed(scheme));
+        self.host.edit_settings(|settings| {
+            settings.preferences.color_scheme = Preference::Fixed(scheme);
+        });
         self
     }
 

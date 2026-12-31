@@ -4,8 +4,7 @@ use std::array;
 
 use palantir::glam::Vec2;
 use palantir::{
-    BarMode, Configure, Panel, RgbaF32, Scroll, Sense, Shape, Size, SizeSpec, Sizing, Text,
-    TextWrap, WidgetId, fmt,
+    BarMode, Configure, Panel, RgbaF32, Scroll, Shape, Size, Sizing, Text, TextWrap, WidgetId, fmt,
 };
 
 use crate::app::Ui;
@@ -19,14 +18,13 @@ pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
     let taken = night::taken(settings, at);
     let minutes = night::gathered(settings, at).seconds_all() / 60;
     Panel::vstack()
-        .id_salt("title")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .padding((8.0, 4.0))
         .gap(8.0)
         .show(ui, |ui| {
             Text::new("Andromeda Galaxy")
                 .style(&look::TITLE)
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .text_wrap(TextWrap::WrapWithOverflow)
                 .show(ui);
             let light = fmt!(
@@ -37,7 +35,7 @@ pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
             );
             Text::new(light).style(&look::BODY).show(ui);
             Panel::wrap_hstack()
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .gap(20.0)
                 .line_gap(6.0)
                 .show(ui, |ui| {
@@ -58,9 +56,8 @@ pub(crate) fn title(ui: &mut Ui, at: f32, settings: &Settings) {
 /// How well the telescope does: the air over it, and its own hold on the target.
 pub(crate) fn cards(ui: &mut Ui, at: f32, settings: &Settings) {
     Scroll::vertical()
-        .id_salt("cards")
         .bar_mode(BarMode::Overlay)
-        .size((300.0, Sizing::HUG))
+        .width(300.0)
         .gap(14.0)
         .show(ui, |ui| {
             seeing(ui, at);
@@ -79,7 +76,7 @@ fn seeing(ui: &mut Ui, at: f32) {
         let now = fmt!(ui, "{:.2}″", night::seeing(at));
         look::heading(ui, "Seeing", now);
         let id = WidgetId::from_hash("first_light::tonight::seeing");
-        chart::show(ui, id, Sense::NONE, |ui, size| {
+        chart::show(ui, id, |ui, size| {
             let place = |hour: f32, arcseconds: f32| {
                 Vec2::new(hour / HOURS * size.w, (2.2 - arcseconds) / 1.2 * size.h)
             };
@@ -113,7 +110,7 @@ fn guiding(ui: &mut Ui, at: f32, settings: &Settings) {
         };
         look::heading(ui, "Guiding", now);
         let id = WidgetId::from_hash("first_light::tonight::guiding");
-        chart::show(ui, id, Sense::NONE, |ui, size| {
+        chart::show(ui, id, |ui, size| {
             let still = [0.0, size.w].map(|x| Vec2::new(x, 0.5 * size.h));
             chart::line(ui, &still, DIM.with_alpha(0.25), 1.0);
             let mut lines = [[Vec2::ZERO; GUIDE_POINTS as usize + 1]; 2];
@@ -133,7 +130,7 @@ fn guiding(ui: &mut Ui, at: f32, settings: &Settings) {
                 chart::line(ui, &line[..count], color, 1.75);
             }
         });
-        Panel::hstack().id_salt("axes").gap(14.0).show(ui, |ui| {
+        Panel::hstack().gap(14.0).show(ui, |ui| {
             for (name, color) in [
                 ("right ascension", RIGHT_ASCENSION),
                 ("declination", DECLINATION),

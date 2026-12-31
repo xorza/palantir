@@ -18,8 +18,8 @@ use palantir_core::widget::{
     Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Recorder, Widget,
 };
 use palantir_core::{
-    Align, Anchor, Chrome, ClickOutside, Configure, InnerResponse, Layer, OverlayClose, Recording,
-    Rect, Response, Sense, WidgetId,
+    Align, Anchor, Chrome, ClickOutside, Configure, Layer, OverlayClose, Recording, Rect, Response,
+    Sense, WidgetId,
 };
 
 /// A side-layer container placed relative to a screen-space anchor, drawn above `Main`, escaping
@@ -46,10 +46,9 @@ use palantir_core::{
 ///     if open {
 ///         Popup::new()
 ///             .show(ui, |ui| {
-///                 let pick = Button::new().label("Pick").show(ui);
+///                 let pick = Button::new("Pick").show(ui);
 ///                 pick.on_click(ui, |_| Action::Pick).closes_overlay(ui);
 ///             })
-///             .response
 ///             .on_close(ui, |_| Action::Close);
 ///     }
 /// }
@@ -195,7 +194,11 @@ impl<'a> Popup<'a> {
     /// ```
     ///
     /// A [`PopupTrigger`](crate::PopupTrigger)'s popup follows its trigger by itself.
-    pub fn beside<E>(mut self, target: &Response<E>, anchor: impl FnOnce(Rect) -> Anchor) -> Self {
+    pub fn beside<E, R>(
+        mut self,
+        target: &Response<E, R>,
+        anchor: impl FnOnce(Rect) -> Anchor,
+    ) -> Self {
         self.place = Some(Place {
             anchor: anchor(target.rect.unwrap_or_default()),
             widget: Some(target.id),
@@ -213,7 +216,7 @@ impl<'a> Popup<'a> {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R, OverlayClose> {
+    ) -> Response<OverlayClose, R> {
         let Self {
             place,
             click_outside,
@@ -269,7 +272,7 @@ impl<'a> Popup<'a> {
         });
         if let Some(landing) = landing {
             if arrow_entry {
-                landing.enter_by_arrow(ui.recorder(), shown.response.making());
+                landing.enter_by_arrow(ui.recorder(), shown.making());
             }
             if opened {
                 landing.land(ui.recorder(), id);

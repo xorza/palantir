@@ -77,7 +77,7 @@ pub(crate) fn glass(
     Panel::zstack().id_salt(id).size(size).show(ui, |ui| {
         ui.add_shape(Shape::rect().corners(18.0), paint);
         Panel::vstack()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(16.0)
             .gap(10.0)
             .show(ui, body);
@@ -86,23 +86,20 @@ pub(crate) fn glass(
 
 /// The head of a pane: what it is about, and how that stands.
 pub(crate) fn heading(ui: &mut Ui, title: &'static str, value: InternedStr) {
-    Panel::hstack()
-        .id_salt("heading")
-        .size(SizeSpec::FILL_W)
-        .show(ui, |ui| {
-            Text::new(title)
-                .style(&BODY.with_color(DIM))
-                .size(SizeSpec::FILL_W)
-                .show(ui);
-            Text::new(value).style(&HEAD).show(ui);
-        });
+    Panel::hstack().width(Sizing::FILL).show(ui, |ui| {
+        Text::new(title)
+            .style(&BODY.with_color(DIM))
+            .width(Sizing::FILL)
+            .show(ui);
+        Text::new(value).style(&HEAD).show(ui);
+    });
 }
 
 /// `text` after a dot of the filter's color.
 pub(crate) fn filter_name(ui: &mut Ui, of: Filter, text: InternedStr, width: Sizing) {
     Panel::hstack()
         .id_salt((of, "name"))
-        .size((width, Sizing::HUG))
+        .width(width)
         .gap(8.0)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
@@ -121,18 +118,15 @@ pub(crate) fn row(
 ) {
     Panel::hstack()
         .id_salt(name)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(12.0)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            Text::new(name)
-                .style(&SMALL)
-                .size((84.0, Sizing::HUG))
-                .show(ui);
+            Text::new(name).style(&SMALL).width(84.0).show(ui);
             control(ui);
             Text::new(value)
                 .style(&SMALL.with_color(INK))
-                .size((44.0, Sizing::HUG))
+                .width(44.0)
                 .text_align(Align::RIGHT)
                 .show(ui);
         });

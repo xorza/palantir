@@ -11,8 +11,8 @@ use crate::widgets::modal::modal_theme::ModalTheme;
 use crate::widgets::valid;
 use palantir_core::widget::{Barrier, ConfigureDefaults, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    Align, Chrome, ClickOutside, Configure, InnerResponse, Layer, Layers, OverlayClose, Recording,
-    Sense, Size, SizeSpec,
+    Align, Chrome, ClickOutside, Configure, Layer, Layers, OverlayClose, Recording, Response,
+    Sense, Sizing,
 };
 
 /// A centered dialog over a dimming, input-blocking barrier in [`Layer::Modal`].
@@ -132,7 +132,7 @@ impl<'a> Modal<'a> {
         mut self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R, OverlayClose> {
+    ) -> Response<OverlayClose, R> {
         let root_id = self.widget.resolve(ui.recorder());
 
         // `theme.panel` is still borrowed at `scope.record`, which owns `ui` mutably.
@@ -145,7 +145,7 @@ impl<'a> Modal<'a> {
         .unless(self.scrim.as_ref());
         let panel_box = MaterialBox {
             chrome: &theme.panel,
-            material: theme.panel_material.as_ref(),
+            material: theme.material.as_ref(),
         }
         .unless(self.chrome.as_ref());
         dim.assert_valid();
@@ -157,10 +157,10 @@ impl<'a> Modal<'a> {
             .widget
             .id(root_id.with("panel"))
             .default_padding(theme_padding)
-            .default_min_size(Size::new(theme_min_width, 0.0));
+            .default_min_width(theme_min_width);
 
         // The root dims the surface and takes the press outside the panel.
-        let mut root = Widget::new().id(root_id).size(SizeSpec::FILL);
+        let mut root = Widget::new().id(root_id).size(Sizing::FILL);
         let spec = OverlaySpec {
             layer: Layer::Modal,
             anchor: None,

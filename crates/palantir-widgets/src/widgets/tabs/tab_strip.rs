@@ -28,7 +28,7 @@ use palantir_core::widget::{
 use palantir_core::{
     Align, Chrome, ClipMode, Configure, Engagement, Key, KeyFilter, KeyPress, Layer, Layers,
     LineCap, PointerButton, Recording, Rect, Response, RgbaF32, Sense, Shape, Shortcut,
-    ShortcutMods, Size, SizeSpec, Sizing, Spacing, Stroke, TextStyle, VAlign, WidgetId, Window,
+    ShortcutMods, Sizing, Spacing, Stroke, TextStyle, VAlign, WidgetId, Window,
 };
 
 /// What a strip does with more chips than fit.
@@ -93,7 +93,7 @@ pub struct TabStrip<'a> {
 }
 
 impl<'a> TabStrip<'a> {
-    /// A strip over `items`.
+    /// A strip over `items`. Fills the width by default.
     #[track_caller]
     pub fn new(items: &'a [TabItem]) -> Self {
         Self {
@@ -218,7 +218,7 @@ impl<'a> TabStrip<'a> {
             menu_style,
         } = self;
         let selected = selected.and_then(|i| domain::idx(i, items.len()));
-        widget.configure().default_size(SizeSpec::FILL_W);
+        widget.configure().default_width(Sizing::FILL);
         let response = widget.response(ui.recorder());
         let id = response.id;
         let keys = || items.iter().map(|item| item.key);
@@ -303,13 +303,13 @@ impl<'a> TabStrip<'a> {
             drag,
         };
         widget.record(ui, Some(&strip_chrome), Stack::col(), |ui| {
-            let row = Widget::new().id(id.with("row")).size(SizeSpec::FILL_W);
+            let row = Widget::new().id(id.with("row")).width(Sizing::FILL);
             let layout = Stack::row().gap(t.gap).child_align(VAlign::Bottom);
             row.record(ui, None, layout, |ui| {
                 Scroll::horizontal()
                     .id(Self::band_id(id))
                     .revealing(reveal)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .bar_mode(BarMode::Hidden)
                     .padding(t.strip_padding)
                     .gap(t.gap)
@@ -599,9 +599,8 @@ impl StripPass<'_> {
         let cap = if selected { t.cap_thickness } else { 0.0 };
         let mut widget = Widget::new()
             .id(chip_id)
-            .size(SizeSpec::HUG)
-            .min_size(Size::new(t.min_width, 0.0))
-            .max_size(Size::new(t.max_width, f32::INFINITY))
+            .min_width(t.min_width)
+            .max_width(t.max_width)
             .sense(sense);
         if selected {
             widget = widget.clip(ClipMode::Rounded);
@@ -645,8 +644,7 @@ impl StripPass<'_> {
         // its height as a closable tab comes and goes beside a pinned one.
         let inner = Widget::new()
             .id(chip_id.with("content"))
-            .size(SizeSpec::HUG)
-            .min_size(Size::new(0.0, t.close_size + padding.sums().h))
+            .min_height(t.close_size + padding.sums().h)
             .padding(padding);
         widget.record(ui, Some(&chip_chrome), Stack::col(), |ui| {
             if selected {
@@ -729,7 +727,7 @@ impl StripPass<'_> {
             .show(|ui| {
                 Widget::new()
                     .id(strip.with("caret"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .record(ui, Some(&fill), Leaf, |_| {});
             });
     }
@@ -764,7 +762,6 @@ impl StripPass<'_> {
         Menu::below(&chevron.response)
             .style(self.menu_style)
             .landing(landing)
-            .size(SizeSpec::HUG)
             .show(ui, |ui| {
                 for (i, item) in items.iter().enumerate() {
                     let row = button_id.with(item.key);

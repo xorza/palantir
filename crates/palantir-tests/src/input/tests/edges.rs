@@ -8,15 +8,13 @@ use palantir_core::{
 use palantir_host::Harness;
 use palantir_widgets::Button;
 
-fn button() -> WidgetId {
-    WidgetId::from_hash("edged")
-}
+const BUTTON: WidgetId = WidgetId::named("edged");
 
 const ON_BUTTON: Vec2 = Vec2::new(10.0, 10.0);
 
 /// A button that has the focus, under the pointer, and a row for Escape.
 fn build(ui: &mut Ui<()>) {
-    Button::new().id(button()).size(40.0).show(ui);
+    Button::unlabeled().id(BUTTON).size(40.0).show(ui);
     ui.on_key(Key::Escape, |_| ());
 }
 
@@ -24,7 +22,7 @@ fn shown() -> Harness<()> {
     let mut h = Harness::acting(UVec2::new(100, 100));
     h.frame(build);
     h.hover(ON_BUTTON);
-    h.ui_mut().set_focus(button());
+    h.ui_mut().focus(BUTTON);
     h.frame(build);
     h
 }
@@ -101,10 +99,10 @@ fn a_flush_of_two_clicks_gives_both() {
     assert_eq!(
         edges,
         [
-            left(button(), StepKind::Pressed { count: 1 }),
-            left(button(), StepKind::Clicked { count: 1 }),
-            left(button(), StepKind::Pressed { count: 2 }),
-            left(button(), StepKind::Clicked { count: 2 }),
+            left(BUTTON, StepKind::Pressed { count: 1 }),
+            left(BUTTON, StepKind::Clicked { count: 1 }),
+            left(BUTTON, StepKind::Pressed { count: 2 }),
+            left(BUTTON, StepKind::Clicked { count: 2 }),
         ]
     );
 }

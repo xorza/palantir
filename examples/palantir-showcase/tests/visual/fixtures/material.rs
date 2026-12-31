@@ -4,7 +4,7 @@ use palantir::glam::{UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
     Border, Canvas, Configure, Lens, Material, Paint, PaintAnimation, PaintRepeat, Panel,
-    PopupTrigger, Rect, RgbaF32, Shape, SizeSpec, Text, WidgetId,
+    PopupTrigger, Rect, RgbaF32, Shape, Sizing, Text, WidgetId,
 };
 use palantir_showcase::internals::{self, PageScene};
 
@@ -39,7 +39,7 @@ fn materials_match_golden() {
     GoldenName::Materials.assert_scene(size, |ui| {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 backdrop_scene(ui, size);
@@ -86,7 +86,7 @@ fn triangle_materials_match_golden() {
     GoldenName::TriangleMaterials.assert_scene(size, |ui| {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-triangles"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 backdrop_scene(ui, size);
@@ -116,7 +116,7 @@ fn triangle_materials_match_golden() {
                     .id(WidgetId::from_hash("backdrop-triangle-turned"))
                     .size(100.0)
                     .show(ui, |ui| {
-                        if let Some(shape) = ui.add_shape(
+                        ui.add_shape(
                             Shape::triangle(
                                 Vec2::new(5.0, 95.0),
                                 Vec2::new(95.0, 95.0),
@@ -124,12 +124,10 @@ fn triangle_materials_match_golden() {
                             )
                             .radius(8.0_f32),
                             Material::blur(8.0),
-                        ) {
-                            shape.animate(
+                        ).animate(
                                 PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
                                     .with_repeat(PaintRepeat::Held),
                             );
-                        }
                     }),
                 );
             });
@@ -145,22 +143,21 @@ fn a_turned_material_matches_golden() {
     GoldenName::MaterialTurned.assert_scene(size, |ui| {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-turned"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 backdrop_scene(ui, size);
-                if let Some(shape) = ui.add_shape(
+                ui.add_shape(
                     Shape::rect()
                         .at(Rect::new(40.0, 40.0, 120.0, 80.0))
                         .corners(12.0),
                     Paint::from(RgbaF32::new(1.0, 1.0, 1.0, 0.15))
                         .with_border(Border::new(RgbaF32::WHITE, 2.0))
                         .with_material(Material::blur(8.0)),
-                ) {
-                    shape.animate(
-                        PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0).with_repeat(PaintRepeat::Held),
-                    );
-                }
+                )
+                .animate(
+                    PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0).with_repeat(PaintRepeat::Held),
+                );
             });
     });
 }
@@ -175,7 +172,7 @@ fn glass_matches_golden() {
     GoldenName::MaterialGlass.assert_scene(size, |ui| {
         Canvas::new()
             .id(WidgetId::from_hash("backdrop-glass"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 backdrop_scene(ui, size);

@@ -1,8 +1,8 @@
 //! The identity a widget's cross-frame state hangs off, and the hasher a map of them skips hashing with.
 
 use crate::common::content_hash::ContentHash;
-use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
+use crate::common::hash::{Hasher, const_str};
 use std::collections::{HashMap, HashSet};
 use std::hash;
 use std::hash::BuildHasherDefault;
@@ -61,6 +61,18 @@ impl WidgetId {
     #[inline]
     pub(crate) const fn as_hash(self) -> ContentHash {
         ContentHash::from_u64(self.0.get())
+    }
+
+    /// The id of a name: [`Self::from_hash`] of the same text, for a constant.
+    ///
+    /// ```
+    /// use palantir_core::WidgetId;
+    ///
+    /// const SEARCH: WidgetId = WidgetId::named("my_app::search");
+    /// assert_eq!(SEARCH, WidgetId::from_hash("my_app::search"));
+    /// ```
+    pub const fn named(name: &str) -> Self {
+        Self::finalize(const_str::finish(name))
     }
 
     /// An id from anything hashable, with no parent mixed in; [`Self::with`] derives a child.

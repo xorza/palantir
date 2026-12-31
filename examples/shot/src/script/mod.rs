@@ -704,7 +704,7 @@ fn locator(word: &str) -> Option<Locator> {
         if let Some(rest) = rest.strip_prefix('#') {
             let end = rest.find('+').unwrap_or(rest.len());
             let nth = rest[..end].parse::<usize>().ok()?;
-            (text.nth(nth), &rest[end..])
+            (text.with_nth(nth), &rest[end..])
         } else {
             (text, rest)
         }
@@ -718,7 +718,7 @@ fn locator(word: &str) -> Option<Locator> {
         return Some(base);
     }
     let by = pair(offset.strip_prefix('+')?)?;
-    Some(base.offset(by))
+    Some(base.with_offset(by))
 }
 
 #[cfg(test)]

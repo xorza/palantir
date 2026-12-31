@@ -85,14 +85,11 @@ fn draws_at_a_clip_edge() -> Image {
                         });
                         let ui = canvas.ui();
                         ui.add_shape(Shape::mesh(&mesh), RgbaF32::WHITE);
-                        if let Some(shape) =
-                            ui.add_shape(Shape::rect().at(Rect::new(110.0, -8.0, 40.0, 20.0)), INK)
-                        {
-                            shape.animate(
+                        ui.add_shape(Shape::rect().at(Rect::new(110.0, -8.0, 40.0, 20.0)), INK)
+                            .animate(
                                 PaintAnimation::turn(1.0 / 12.0, 1.0 / 12.0)
                                     .with_repeat(PaintRepeat::Held),
                             );
-                        }
                     })
             });
         });

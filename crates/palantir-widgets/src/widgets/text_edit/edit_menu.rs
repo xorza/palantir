@@ -45,9 +45,9 @@ impl EditMenu {
                 editor.handle(ui, On::Input(row.id), act, run_on_click);
             }
         });
-        if let Some(menu) = menu {
+        if menu.inner.is_some() {
             let menu = Self {
-                menu: menu.response.id,
+                menu: menu.id,
                 field,
             };
             editor.handle(ui, On::Input(menu.menu), menu, Self::update);

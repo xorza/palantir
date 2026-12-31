@@ -61,10 +61,7 @@ fn prev_frame_drops_disappeared_widgets() {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .show(ui, |ui| {
-                Button::new()
-                    .id(WidgetId::from_hash("gone"))
-                    .label("X")
-                    .show(ui);
+                Button::new("X").id(WidgetId::from_hash("gone")).show(ui);
             });
     });
     assert!(

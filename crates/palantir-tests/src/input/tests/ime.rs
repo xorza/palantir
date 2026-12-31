@@ -12,9 +12,7 @@ use palantir_widgets::{Block, Panel, TextEdit};
 
 const SURFACE: UVec2 = UVec2::new(300, 80);
 
-fn field() -> WidgetId {
-    WidgetId::from_hash("ime-field")
-}
+const FIELD: WidgetId = WidgetId::named("ime-field");
 
 /// A focused, empty field, settled: the harness and the field's bound text.
 #[derive(Debug)]
@@ -27,18 +25,16 @@ fn focused_field() -> FocusedField {
     let mut h = Harness::new(SURFACE);
     let mut buf = String::new();
     h.frame(|ui| record(ui, &mut buf));
-    h.ui_mut().set_focus(field());
+    h.ui_mut().focus(FIELD);
     h.frame(|ui| record(ui, &mut buf));
     FocusedField { h, buf }
 }
 
 fn record(ui: &mut Ui<Infallible>, buf: &mut String) {
-    TextEdit::live(ui, field(), buf).show(ui);
+    TextEdit::live(ui, FIELD, buf).show(ui);
 }
 
-fn next_field() -> WidgetId {
-    WidgetId::from_hash("ime-next")
-}
+const NEXT_FIELD: WidgetId = WidgetId::named("ime-next");
 
 /// Two empty fields in a column, the first focused, settled.
 #[derive(Debug)]
@@ -54,7 +50,7 @@ impl TwoFields {
             bufs: Default::default(),
         };
         fields.frame();
-        fields.h.ui_mut().set_focus(field());
+        fields.h.ui_mut().focus(FIELD);
         fields.frame();
         fields
     }
@@ -63,7 +59,7 @@ impl TwoFields {
         let Self { h, bufs } = self;
         h.frame(|ui| {
             Panel::vstack().auto_id().show(ui, |ui| {
-                for (id, buf) in [field(), next_field()].into_iter().zip(&mut *bufs) {
+                for (id, buf) in [FIELD, NEXT_FIELD].into_iter().zip(&mut *bufs) {
                     TextEdit::live(ui, id, buf).show(ui);
                 }
             });
@@ -102,7 +98,7 @@ fn a_composition_behind_tab_goes_to_the_next_field() {
     fields.h.key(Key::Tab);
     fields.compose("n");
     fields.frame();
-    assert_eq!(fields.h.ui().focused(), Some(next_field()));
+    assert_eq!(fields.h.ui().focused(), Some(NEXT_FIELD));
     assert_eq!(fields.composing(), Some("n"));
 }
 
@@ -120,10 +116,10 @@ fn a_commit_ahead_of_a_move_stays_in_its_field() {
         fields.h.insert_text("한");
         match key {
             Some(key) => fields.h.key(key),
-            None => fields.h.click(fields.h.center_of(next_field())),
+            None => fields.h.click(fields.h.center_of(NEXT_FIELD)),
         };
         fields.frame();
-        assert_eq!(fields.h.ui().focused(), Some(next_field()), "{name}");
+        assert_eq!(fields.h.ui().focused(), Some(NEXT_FIELD), "{name}");
         assert_eq!(fields.bufs, ["한", ""], "{name}");
         assert_eq!(fields.composing(), None, "{name}");
 
@@ -153,21 +149,21 @@ fn the_focus_moves_until_a_frame_records_its_holder() {
         (
             "a pointer over the other field",
             |f| {
-                f.h.hover(f.h.center_of(next_field()));
+                f.h.hover(f.h.center_of(NEXT_FIELD));
             },
             false,
         ),
         (
             "a press on the other field",
             |f| {
-                f.h.press(f.h.center_of(next_field()), PointerButton::Left);
+                f.h.press(f.h.center_of(NEXT_FIELD), PointerButton::Left);
             },
             true,
         ),
         (
             "a click on its own field",
             |f| {
-                f.h.click(f.h.center_of(field()));
+                f.h.click(f.h.center_of(FIELD));
             },
             true,
         ),
@@ -178,7 +174,7 @@ fn the_focus_moves_until_a_frame_records_its_holder() {
             },
             true,
         ),
-        ("the app", |f| f.h.ui_mut().set_focus(next_field()), true),
+        ("the app", |f| f.h.ui_mut().focus(NEXT_FIELD), true),
     ];
     for (name, step, moving) in steps {
         let mut fields = TwoFields::new();
@@ -207,11 +203,11 @@ fn a_commit_splits_between_characters_and_types_whole() {
 
     let mut h = Harness::acting::<String>(SURFACE);
     let rows = |ui: &mut Ui<String>| {
-        Block::new().id(field()).focusable(true).size(10.0).show(ui);
+        Block::new().id(FIELD).focusable(true).size(10.0).show(ui);
         ui.on_keys(|press| press.text.as_str().to_owned());
     };
     h.frame(rows);
-    h.ui_mut().set_focus(field());
+    h.ui_mut().focus(FIELD);
     h.insert_text("日本語の文章を入力する\tz\n");
     // 11 three-byte characters and `z`: 4 + 4 + 3 characters, the third piece taking `z`.
     assert_eq!(h.acts(rows), ["日本語の", "文章を入", "力するz"]);
@@ -227,7 +223,7 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
         cursor: Some(Span::new(3, 3)),
     }));
     h.frame(|ui| record(ui, &mut buf));
-    let preedit = h.ui().ime_preedit(field()).expect("a live composition");
+    let preedit = h.ui().ime_preedit(FIELD).expect("a live composition");
     assert_eq!(
         (preedit.text, preedit.cursor),
         ("かな", Some(Span::new(3, 3)))
@@ -250,13 +246,13 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
             cursor: Some(cursor),
         }));
         h.frame(|ui| record(ui, &mut buf));
-        let shown = h.ui().ime_preedit(field()).map(|p| (p.text, p.cursor));
+        let shown = h.ui().ime_preedit(FIELD).map(|p| (p.text, p.cursor));
         assert_eq!(shown, want.map(|(text, at)| (text, Some(at))), "{text:?}");
     }
 
     h.insert_text("仮名");
     h.frame(|ui| record(ui, &mut buf));
-    assert_eq!(h.ui().ime_preedit(field()), None, "a commit ends it");
+    assert_eq!(h.ui().ime_preedit(FIELD), None, "a commit ends it");
     assert_eq!(buf, "仮名");
 
     h.on_input(InputEvent::ImePreedit(ImePreedit {
@@ -264,18 +260,18 @@ fn the_preedit_is_a_level_for_the_focused_widget() {
         cursor: None,
     }));
     h.frame(|ui| record(ui, &mut buf));
-    assert!(h.ui().ime_preedit(field()).is_some());
+    assert!(h.ui().ime_preedit(FIELD).is_some());
     h.ui_mut().clear_focus();
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(
-        h.ui().ime_preedit(field()),
+        h.ui().ime_preedit(FIELD),
         None,
         "it is the focused widget's alone"
     );
-    h.ui_mut().set_focus(field());
+    h.ui_mut().focus(FIELD);
     h.frame(|ui| record(ui, &mut buf));
     assert_eq!(
-        h.ui().ime_preedit(field()),
+        h.ui().ime_preedit(FIELD),
         None,
         "focus that left retired it"
     );

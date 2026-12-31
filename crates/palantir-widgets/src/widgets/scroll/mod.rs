@@ -16,6 +16,8 @@ pub(crate) mod scrollbars_def;
 mod viewports;
 pub(crate) mod zoom_config;
 
+use std::convert::Infallible;
+
 use crate::layouts::stack::Stack;
 use glam::{BVec2, Vec2};
 
@@ -33,8 +35,8 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Widget, WidgetLayout};
 use palantir_core::{
-    Align, Axis, Chrome, ClipMode, Configure, InnerResponse, Layers, Recording, Rect, Sense, Size,
-    SizeSpec, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
+    Align, Axis, Chrome, ClipMode, Configure, Layers, Recording, Rect, Response, Sense, Size,
+    Sizing, Spacing, TranslateScale, UiCommands, WidgetId, Window, ZoomFactor,
 };
 
 /// What a scroll authored that its geometry needs, and nothing measured.
@@ -425,7 +427,7 @@ impl<'a> Scroll<'a> {
         mut self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R> {
+    ) -> Response<Infallible, R> {
         assert!(
             self.widget.authored().transform() == TranslateScale::IDENTITY,
             "a `Scroll` owns its descendants' transform: transform a parent instead",
@@ -524,10 +526,7 @@ impl<'a> Scroll<'a> {
             }
             declared
         };
-        let sense = self.widget.authored().sense();
-        self.widget
-            .configure()
-            .sense(sense.difference(Sense::SCROLL.difference(pans)));
+        self.widget.limit_scroll(pans);
 
         // The frame takes the wheel and holds the viewport beside the bars. The bars' room is the
         // viewport's margin and not the frame's padding, so the bars reach into it.
@@ -557,10 +556,7 @@ impl<'a> Scroll<'a> {
 
         // Eager: the caller usually reads a field, and only `focused` can change in the body.
         response.focused = ui.recorder().focused() == Some(id);
-        InnerResponse {
-            response,
-            inner: inner_value,
-        }
+        response.with_inner(inner_value)
     }
 }
 
@@ -577,7 +573,7 @@ fn record_past<U: Recording, R>(
         return view.record(ui, chrome, layout, body);
     }
     view.record(ui, chrome, Layers::new(), |ui| {
-        let content = Widget::new().id_salt("inset").size(SizeSpec::FILL);
+        let content = Widget::new().id_salt("inset").size(Sizing::FILL);
         content.margin(inset).record(ui, None, layout, body)
     })
 }
@@ -674,7 +670,7 @@ impl Scroll<'_> {
     /// does not zoom takes none.
     pub fn zoom_by(commands: &mut UiCommands, id: WidgetId, factor: ZoomFactor) {
         commands.change_state::<ScrollState>(id, move |state| {
-            state.asked.zoom = state.asked.zoom.combine(factor);
+            state.asked.zoom = state.asked.zoom.compose(factor);
         });
     }
 }

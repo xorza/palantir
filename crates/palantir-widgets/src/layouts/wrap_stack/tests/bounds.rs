@@ -6,7 +6,7 @@ use crate::layouts::wrap_stack::tests::support::cell;
 use glam::Vec2;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Size, SizeSpec, TextWrap};
+use palantir_core::{Configure, Size, Sizing, TextWrap};
 
 /// Pin: a `Sizing::FILL` WrapHStack of Hug padded labels under a padded FILL column keeps every
 /// label within the arranged width, wrapping instead of passing the edge.
@@ -34,9 +34,9 @@ fn wrap_hstack_labels_never_overflow_parent_at_narrow_widths() {
     ] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(surface_w, 600.0), |rec| {
-            let col = Widget::new().padding(12.0).size(SizeSpec::FILL);
+            let col = Widget::new().padding(12.0).size(Sizing::FILL);
             rec.node("column", col, Stack::col(), |rec| {
-                let wrap = Widget::new().size(SizeSpec::FILL_W);
+                let wrap = Widget::new().width(Sizing::FILL);
                 rec.node(
                     "wrap",
                     wrap,
@@ -70,7 +70,7 @@ fn wrap_hstack_labels_never_overflow_parent_at_narrow_widths() {
 fn bounded_wrap(rec: &mut NodeRecorder<'_>, cap: Option<f32>) {
     let mut wrap = Widget::new();
     if let Some(cap) = cap {
-        wrap = wrap.max_size((f32::INFINITY, cap));
+        wrap = wrap.max_height(cap);
     }
     rec.node(
         "wrap",
@@ -114,7 +114,7 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
         Case {
             name: "cap on the parent vstack",
             build: |rec| {
-                let col = Widget::new().max_size((f32::INFINITY, 100.0));
+                let col = Widget::new().max_height(100.0);
                 rec.node("col", col, Stack::col(), |rec| bounded_wrap(rec, None));
             },
             header: 0.0,
@@ -122,7 +122,7 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
         Case {
             name: "cap on an hstack of columns",
             build: |rec| {
-                let cols = Widget::new().max_size((f32::INFINITY, 100.0));
+                let cols = Widget::new().max_height(100.0);
                 rec.node("cols", cols, Stack::row(), |rec| {
                     rec.node("cat", Widget::new(), Stack::col(), |rec| {
                         header(rec);
@@ -135,7 +135,7 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
         Case {
             name: "cap on a vstack above the hstack",
             build: |rec| {
-                let popup = Widget::new().max_size((f32::INFINITY, 100.0));
+                let popup = Widget::new().max_height(100.0);
                 rec.node("popup", popup, Stack::col(), |rec| {
                     rec.node("cols", Widget::new(), Stack::row(), |rec| {
                         rec.node("cat", Widget::new(), Stack::col(), |rec| {
@@ -174,11 +174,11 @@ fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
 fn a_fill_wrap_under_a_header_wraps_against_what_is_left() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let cols = Widget::new().max_size((f32::INFINITY, 100.0));
+        let cols = Widget::new().max_height(100.0);
         rec.node("cols", cols, Stack::row(), |rec| {
             rec.node("cat", Widget::new(), Stack::col(), |rec| {
                 header(rec);
-                let wrap = Widget::new().size(SizeSpec::FILL_H);
+                let wrap = Widget::new().height(Sizing::FILL);
                 rec.node(
                     "wrap",
                     wrap,
@@ -209,7 +209,7 @@ fn a_hug_wrap_stack_keeps_its_lines_under_a_short_parent() {
     rig.run(Size::new(400.0, 400.0), |rec| {
         let col = Widget::new().size((100.0, 30.0));
         rec.node("column", col, Stack::col(), |rec| {
-            let wrap = Widget::new().size(SizeSpec::FILL_W);
+            let wrap = Widget::new().width(Sizing::FILL);
             rec.node(
                 "wrap",
                 wrap,

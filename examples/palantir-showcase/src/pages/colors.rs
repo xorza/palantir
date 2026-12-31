@@ -112,16 +112,13 @@ fn parts(ui: &mut Ui, state: &State) {
             .size((200.0, 160.0))
             .show(ui)
             .on_change(ui, |parts| Action::Colors(Edit::Parts(parts)));
-        Panel::vstack()
-            .gap(16.0)
-            .size((150.0, Sizing::HUG))
-            .show(ui, |ui| {
-                ColorStrip::hue(state.parts)
-                    .size((Sizing::FILL, 16.0))
-                    .show(ui)
-                    .on_change(ui, |parts| Action::Colors(Edit::Parts(parts)));
-                ColorSwatch::new(state.parts.to_color()).size(48.0).show(ui);
-            });
+        Panel::vstack().gap(16.0).width(150.0).show(ui, |ui| {
+            ColorStrip::hue(state.parts)
+                .size((Sizing::FILL, 16.0))
+                .show(ui)
+                .on_change(ui, |parts| Action::Colors(Edit::Parts(parts)));
+            ColorSwatch::new(state.parts.to_color()).size(48.0).show(ui);
+        });
     });
 }
 

@@ -19,9 +19,9 @@ use palantir_core::widget::{
     WidgetInput,
 };
 use palantir_core::{
-    Axis, Configure, InnerResponse, Key, OpenEdit, OverlayClose, PointerButton, PointerEvent,
-    PointerWake, Recording, Response, Sense, Shape, Shortcut, SizeSpec, TextInput, UiCommands,
-    VAlign, WidgetId, Window,
+    Axis, Configure, Key, OpenEdit, OverlayClose, PointerButton, PointerEvent, PointerWake,
+    Recording, Response, Sense, Shape, Shortcut, Sizing, TextInput, UiCommands, VAlign, WidgetId,
+    Window,
 };
 
 /// A row of menu titles, each opening its [`MenuItem`](crate::MenuItem) rows below it, one menu
@@ -236,7 +236,7 @@ impl BarPart {
 }
 
 impl<'a> MenuBar<'a> {
-    /// A menu bar.
+    /// A menu bar. Fills the width by default.
     #[track_caller]
     pub fn new() -> Self {
         Self {
@@ -265,13 +265,13 @@ impl<'a> MenuBar<'a> {
         mut self,
         ui: &mut U,
         body: impl FnOnce(&mut MenuBarMenus<'_, U>) -> R,
-    ) -> InnerResponse<R> {
+    ) -> Response<Infallible, R> {
         let response = self.widget.response(ui.recorder());
         let bar = response.id;
         let mut titles = ui.with_state::<MenuBarRow, _>(bar, |ui, row| {
             let ui = ui.recorder();
             if let Some(title) = row.open_asked(ui) {
-                ui.set_focus(title);
+                ui.focus(title);
             }
             mem::take(&mut row.titles)
         });
@@ -279,7 +279,7 @@ impl<'a> MenuBar<'a> {
 
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let style = self.style.unwrap_or(&theme.menu_bar);
-        self.widget = self.widget.default_size(SizeSpec::FILL_W);
+        self.widget = self.widget.default_width(Sizing::FILL);
         self.widget.configure().default_padding(style.bar_padding);
         let row = Stack::row().gap(style.gap).child_align(VAlign::Center);
         let inner = self.widget.record(ui, Some(&style.bar), row, |ui| {
@@ -304,10 +304,7 @@ impl<'a> MenuBar<'a> {
             row.open = row.open.filter(|open| titles.contains(&open.title));
             row.titles = titles;
         });
-        InnerResponse {
-            response: ui.recorder().response_for(bar),
-            inner,
-        }
+        ui.recorder().response_for(bar).with_inner(inner)
     }
 }
 
@@ -322,13 +319,13 @@ pub struct MenuBarMenus<'u, U> {
 }
 
 impl<U: Recording> MenuBarMenus<'_, U> {
-    /// Add a title reading `label`, and while its menu is open record `body` in it; `None` while it
-    /// is closed. The label names the menu, so it is one of a kind in its bar.
+    /// Add a title reading `label`, and while its menu is open record `body` in it: `inner` is what
+    /// the body returned, `None` while the menu is closed. The label names the menu, so it is one of a kind in its bar.
     pub fn menu<'l, R>(
         &mut self,
         label: impl Into<TextInput<'l>>,
         body: impl FnOnce(&mut U) -> R,
-    ) -> Option<InnerResponse<R, OverlayClose>> {
+    ) -> Response<OverlayClose, Option<R>> {
         let ui = &mut *self.ui;
         let whole = self.bar;
         let bar = whole.id;
@@ -358,10 +355,13 @@ impl<U: Recording> MenuBarMenus<'_, U> {
                 .add_shape(Shape::text(label, look.text.font()), look.text.color);
         });
 
-        let open = open?;
+        let closed = Response::idle(menu).making().with_inner(None);
+        let Some(open) = open else {
+            return closed;
+        };
         if response.disabled {
             ui.with_state::<MenuBarRow, _>(bar, |_, row| row.open = None);
-            return None;
+            return closed;
         }
         let barrier = BarPart::Barrier(Popup::barrier_id(menu));
         let shown = Menu::below(&response)
@@ -378,13 +378,13 @@ impl<U: Recording> MenuBarMenus<'_, U> {
                     BarPart::update,
                 );
                 inner
-            })?;
+            });
         let ui = ui.recorder();
         let on_barrier = On::Input(Popup::barrier_id(menu));
         whole
             .handle(ui, On::Input(menu), BarPart::Menu(title), BarPart::update)
             .handle(ui, on_barrier, barrier, BarPart::update);
-        Some(shown)
+        shown
     }
 }
 

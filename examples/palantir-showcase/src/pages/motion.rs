@@ -7,8 +7,8 @@ use palantir::glam::Vec2;
 use palantir::{
     AnimationRequest, AnimationSpec, Block, Border, Button, Canvas, Chrome, Configure, Drag,
     DragPhase, Easing, FontWeight, GlyphFont, LineJoin, MotionRole, Paint, PaintAnimation,
-    PaintRepeat, Panel, PointerButton, Sense, Shape, SizeSpec, Sizing, Spinner, Stroke, Text,
-    TranslateScale, WidgetId,
+    PaintRepeat, Panel, PointerButton, Shape, Sizing, Spinner, Stroke, Text, TranslateScale,
+    WidgetId,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -116,8 +116,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         app,
         |ui| eased(ui, state),
         |ui| {
-            Button::new()
-                .label("Send them over")
+            Button::new("Send them over")
                 .show(ui)
                 .on_click(ui, |_| Action::Motion(Edit::Send));
             knob(
@@ -143,8 +142,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         app,
         |ui| repeats(ui, state),
         |ui| {
-            Button::new()
-                .label("Play again")
+            Button::new("Play again")
                 .show(ui)
                 .on_click(ui, |_| Action::Motion(Edit::Replay));
         },
@@ -168,7 +166,7 @@ fn eased(ui: &mut Ui, state: &State) {
         let request = AnimationRequest::new(id, "x", to).with_motion(MotionRole::Essential);
         let x = ui.animate(request, spec).value;
         row(ui, |ui| {
-            Text::new(name).size((80.0, Sizing::HUG)).show(ui);
+            Text::new(name).width(80.0).show(ui);
             Panel::zstack()
                 .id(id)
                 .size((280.0, 32.0))
@@ -198,7 +196,7 @@ fn curve(ui: &mut Ui, easing: Easing) {
 }
 
 fn cards(ui: &mut Ui, state: &State) {
-    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
+    Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
         let held = state.held.map(|held| held.card);
         let others = (0..state.cards.len()).filter(|&card| Some(card) != held);
         for card in others.chain(held) {
@@ -206,7 +204,6 @@ fn cards(ui: &mut Ui, state: &State) {
                 Block::new()
                     .id_salt(card)
                     .size((150.0, 90.0))
-                    .sense(Sense::DRAG)
                     .chrome(Chrome::rounded(DEMO_COLORS[card], 14.0))
                     .show(ui)
                     .on_drag(ui, PointerButton::Left, move |drag| {
@@ -225,9 +222,8 @@ fn turning(ui: &mut Ui) {
     let size = (110.0, 110.0);
     figure(ui, "A box", size, |ui| {
         let paint = Paint::from(BLUE).with_border(Border::new(ink, 3.0));
-        if let Some(shape) = ui.add_shape(Shape::rect().corners(20.0), paint) {
-            shape.animate(turn);
-        }
+        ui.add_shape(Shape::rect().corners(20.0), paint)
+            .animate(turn);
     });
     figure(ui, "A triangle", size, |ui| {
         let (a, b, c) = (
@@ -235,16 +231,13 @@ fn turning(ui: &mut Ui) {
             Vec2::new(55.0, 5.0),
             Vec2::new(105.0, 95.0),
         );
-        if let Some(shape) = ui.add_shape(Shape::triangle(a, b, c).radius(8.0), VIOLET) {
-            shape.animate(turn);
-        }
+        ui.add_shape(Shape::triangle(a, b, c).radius(8.0), VIOLET)
+            .animate(turn);
     });
     figure(ui, "A text", size, |ui| {
         let font = GlyphFont::new(26.0).with_weight(FontWeight::BOLD);
         let text = Shape::text("Turning", font).at_origin(Vec2::new(8.0, 40.0));
-        if let Some(shape) = ui.add_shape(text, ink) {
-            shape.animate(turn);
-        }
+        ui.add_shape(text, ink).animate(turn);
     });
 }
 
@@ -261,9 +254,8 @@ fn repeats(ui: &mut Ui, state: &State) {
             .with_repeat(repeat)
             .with_motion(MotionRole::Essential);
         figure(ui, name, (90.0, 90.0), |ui| {
-            if let Some(shape) = ui.add_shape(Shape::rect().corners(12.0), GREEN) {
-                shape.animate(turn);
-            }
+            ui.add_shape(Shape::rect().corners(12.0), GREEN)
+                .animate(turn);
         });
     }
 }

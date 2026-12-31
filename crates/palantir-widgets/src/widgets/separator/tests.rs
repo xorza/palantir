@@ -8,7 +8,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::separator::Separator;
 use crate::widgets::separator::separator_theme::SeparatorTheme;
 use glam::UVec2;
-use palantir_core::{Configure, HAlign, Layer, SizeSpec, Sizing, Spacing, VAlign};
+use palantir_core::{Configure, HAlign, Layer, Sizing, Spacing, VAlign};
 
 /// `Separator` takes a per-instance `.style(&SeparatorTheme)` so `MenuSeparator` can hand its slot
 /// down whole. `margin` fills in where the builder is silent and loses where it isn't: the menu
@@ -29,7 +29,7 @@ fn instance_style_beats_the_global_slot_and_explicit_margin_beats_both() {
     h.ui_mut().theme_part_mut::<WidgetsTheme>().separator.margin = Spacing::all(9.0);
 
     let [inherited, explicit, global, thick] = h.frame_value(|ui| {
-        let col = Panel::vstack().auto_id().size(SizeSpec::FILL);
+        let col = Panel::vstack().auto_id().size(Sizing::FILL);
         col.show(ui, |ui| {
             [
                 Separator::horizontal().style(&styled).show(ui).node(ui),
@@ -41,7 +41,7 @@ fn instance_style_beats_the_global_slot_and_explicit_margin_beats_both() {
                 Separator::horizontal().show(ui).node(ui),
                 Separator::horizontal()
                     .style(&styled)
-                    .size((Sizing::HUG, 7.0))
+                    .height(7.0)
                     .show(ui)
                     .node(ui),
             ]
@@ -108,7 +108,7 @@ fn explicit_size_overrides_stretch_default() {
 fn a_callers_alignment_survives_the_stretch_default_axis_by_axis() {
     let mut h = Harness::mono(UVec2::new(400, 300));
     let [default, centered, bottom] = h.frame_value(|ui| {
-        let layers = Panel::zstack().auto_id().size(SizeSpec::FILL);
+        let layers = Panel::zstack().auto_id().size(Sizing::FILL);
         layers
             .show(ui, |ui| {
                 [

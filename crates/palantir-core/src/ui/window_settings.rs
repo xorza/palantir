@@ -18,7 +18,7 @@ use crate::window::vsync::Vsync;
 /// // An app with one look pins its scheme.
 /// let settings = WindowSettings {
 ///     preferences: UiPreferences {
-///         scheme: Preference::Fixed(ColorScheme::Dark),
+///         color_scheme: Preference::Fixed(ColorScheme::Dark),
 ///         ..UiPreferences::default()
 ///     },
 ///     ..WindowSettings::default()

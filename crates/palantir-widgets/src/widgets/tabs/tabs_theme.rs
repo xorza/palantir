@@ -111,7 +111,7 @@ impl TabsTheme {
     /// strips show theirs.
     pub fn from_parts(p: &Palette, m: &Metrics) -> Self {
         let radius = m.radius.card;
-        let top = Corners::top(radius);
+        let top = Corners::ZERO.with_top(radius);
         let inactive_text = TextStyleOverrides::NONE.with_color(p.text_muted);
         let disabled_text = TextStyleOverrides::NONE.with_color(p.text_disabled);
         // Rounded at rest too, as the hover fades out in the corners.

@@ -11,7 +11,7 @@ use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{scroll_content, scroll_viewport};
 use palantir_core::internals::Ui;
 use palantir_core::parts::FrameProcessing;
-use palantir_core::{Chrome, ClipMode, Configure, RgbaF32, Size, SizeSpec, WidgetId};
+use palantir_core::{Chrome, ClipMode, Configure, RgbaF32, Size, Sizing, WidgetId};
 use palantir_host::{Harness, HarnessDepth};
 
 /// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
@@ -181,13 +181,13 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
         Panel::hstack()
             .id(WidgetId::from_hash("root"))
             .gap(12.0)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 for tag in ["v", "h", "xy"] {
                     Panel::vstack()
                         .id(WidgetId::from_hash(("card", tag)))
                         .padding(8.0)
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .chrome(Chrome::new(RgbaF32::srgb(0.16, 0.20, 0.28)))
                         .clip(ClipMode::Rect)
                         .show(ui, |ui| {
@@ -198,7 +198,7 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                                 }
                                 _ => Scroll::both().id(WidgetId::from_hash(("scroll", tag))),
                             };
-                            s.size(SizeSpec::FILL).show(ui, |ui| {
+                            s.size(Sizing::FILL).show(ui, |ui| {
                                 for i in 0..40u32 {
                                     Block::new()
                                         .id(WidgetId::from_hash((tag, "item", i)))

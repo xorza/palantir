@@ -344,7 +344,7 @@ const LIGHTS: [Light; 3] = [
 pub(crate) fn card(
     ui: &mut Ui,
     id: &'static str,
-    size: SizeSpec,
+    size: impl Into<SizeSpec>,
     corners: f32,
     body: impl FnOnce(&mut Ui),
 ) {

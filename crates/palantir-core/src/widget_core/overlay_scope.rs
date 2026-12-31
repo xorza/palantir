@@ -5,10 +5,11 @@ use glam::Vec2;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::claim::Claim;
+use crate::primitives::input::interaction::response::Response;
 use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::anchor::Anchor;
-use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::layer::Layer;
 use crate::ui::overlay_close::OverlayClose;
@@ -18,7 +19,6 @@ use crate::ui::routing::on::On;
 use crate::ui::routing::widget_input::WidgetInput;
 use crate::widget_core::click_outside::ClickOutside;
 use crate::widget_core::configure::Configure;
-use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::widget::Widget;
 use crate::widget_core::widget_layout::Leaf;
 
@@ -186,7 +186,7 @@ impl OverlayScope {
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R, OverlayClose> {
+    ) -> Response<OverlayClose, R> {
         let OverlaySpec {
             layer,
             anchor,
@@ -198,7 +198,7 @@ impl OverlayScope {
             ui.layer(layer).show(|ui| {
                 Widget::new()
                     .id(id)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .sense(Barrier::SENSE)
                     .record(ui, None, Leaf, |_| {});
             });
@@ -222,10 +222,9 @@ impl OverlayScope {
             }
         }
         let owner = ui.response_for(self.owner).making();
-        InnerResponse {
-            response: owner.handle(ui, On::Input(self.owner), (), hand_over_close),
-            inner,
-        }
+        owner
+            .handle(ui, On::Input(self.owner), (), hand_over_close)
+            .with_inner(inner)
     }
 }
 

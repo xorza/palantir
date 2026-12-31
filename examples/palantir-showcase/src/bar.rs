@@ -2,26 +2,25 @@
 
 use palantir::{
     Assets, Button, ColorScheme, Configure, Corners, Fit, FontWeight, IconHandle, IconPaint,
-    IconSet, IconTable, Panel, Preference, Rect, RgbaF32, Shape, SizeSpec, Sizing, Spacing, Text,
-    TextEdit, TextStyleOverrides, Tooltip, VAlign, WidgetId, WidgetsTheme,
+    IconSet, IconTable, Panel, Preference, Rect, RgbaF32, Shape, Sizing, Spacing, Text, TextEdit,
+    TextStyleOverrides, Tooltip, VAlign, WidgetId, WidgetsTheme,
 };
 
 use crate::app::{Action, Showcase, Ui};
 use crate::look::{self, Edit};
 use crate::pages::PAGES;
 use crate::style;
+use palantir::widget::Recorder;
+
+pub(crate) const SEARCH_ID: WidgetId = WidgetId::named("showcase::bar::search");
 
 pub(crate) const HEIGHT: f32 = 52.0;
 const CONTROL: f32 = 36.0;
 
-pub(crate) fn search_id() -> WidgetId {
-    WidgetId::from_hash("showcase::bar::search")
-}
-
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     style::glass(ui, "bar", (Sizing::FILL, HEIGHT), HEIGHT / 2.0, |ui| {
         Panel::hstack()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding((20.0, 0.0, 8.0, 0.0))
             .gap(12.0)
             .child_align(VAlign::Center)
@@ -30,8 +29,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 search(ui, app);
                 scheme_button(ui, &app.icons);
                 let label = style::flat_button(ui, CONTROL / 2.0, TextStyleOverrides::NONE);
-                let look = Button::new()
-                    .label("Look")
+                let look = Button::new("Look")
                     .style(&label)
                     .size((64.0, CONTROL))
                     .show(ui);
@@ -43,19 +41,16 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 /// The group and the name of the page.
 fn place(ui: &mut Ui, page: usize) {
     let page = &PAGES[page];
-    Panel::hstack()
-        .id_salt("place")
-        .size(SizeSpec::FILL_W)
-        .show(ui, |ui| {
-            if let Some(group) = page.group {
-                Text::new(group.name()).font_size(15.0).show(ui);
-                Text::new("  /  ").font_size(15.0).show(ui);
-            }
-            Text::new(page.name)
-                .font_size(15.0)
-                .weight(FontWeight::SEMI_BOLD)
-                .show(ui);
-        });
+    Panel::hstack().width(Sizing::FILL).show(ui, |ui| {
+        if let Some(group) = page.group {
+            Text::new(group.name()).font_size(15.0).show(ui);
+            Text::new("  /  ").font_size(15.0).show(ui);
+        }
+        Text::new(page.name)
+            .font_size(15.0)
+            .weight(FontWeight::SEMI_BOLD)
+            .show(ui);
+    });
 }
 
 /// Enter opens the first page it finds; Escape empties it.
@@ -66,21 +61,18 @@ fn search(ui: &mut Ui, app: &Showcase) {
         look.chrome.corners = Corners::all(CONTROL / 2.0);
     }
     let ink = style::colors(ui).dim;
-    Panel::zstack()
-        .id_salt("search")
-        .size((280.0, CONTROL))
-        .show(ui, |ui| {
-            TextEdit::new(&app.search)
-                .id(search_id())
-                .placeholder("Find a page  (Ctrl K)")
-                .style(&style)
-                .padding(Spacing::new(36.0, 8.0, 14.0, 8.0))
-                .size(SizeSpec::FILL)
-                .show(ui)
-                .on_change(ui, Action::Search)
-                .on_end(ui, Action::EndSearch);
-            icon(ui, app.icons.find, Rect::new(12.0, 10.0, 16.0, 16.0), ink);
-        });
+    Panel::zstack().size((280.0, CONTROL)).show(ui, |ui| {
+        TextEdit::new(&app.search)
+            .id(SEARCH_ID)
+            .placeholder("Find a page  (Ctrl K)")
+            .style(&style)
+            .padding(Spacing::new(36.0, 8.0, 14.0, 8.0))
+            .size(Sizing::FILL)
+            .show(ui)
+            .on_change(ui, Action::Search)
+            .on_end(ui, Action::EndSearch);
+        icon(ui, app.icons.find, Rect::new(12.0, 10.0, 16.0, 16.0), ink);
+    });
 }
 
 /// Turn to the other scheme.
@@ -91,22 +83,20 @@ fn scheme_button(ui: &mut Ui, icons: &Icons) {
     };
     let ink = style::colors(ui).ink;
     let round = style::flat_button(ui, CONTROL / 2.0, TextStyleOverrides::NONE);
-    let button = Button::new()
-        .id_salt("scheme")
+    let button = Button::unlabeled()
         .style(&round)
         .padding(0.0)
         .size(CONTROL)
         .show_with(ui, |ui, _| {
             icon(ui, sign, Rect::new(9.0, 9.0, 18.0, 18.0), ink);
-        })
-        .response;
+        });
     button.on_click(ui, move |_| {
         Action::Look(Edit::Scheme(Preference::Fixed(other)))
     });
     Tooltip::on(&button, about).show(ui);
 }
 
-fn icon(ui: &mut Ui, icon: IconHandle, at: Rect, ink: RgbaF32) {
+fn icon(ui: &mut Recorder, icon: IconHandle, at: Rect, ink: RgbaF32) {
     ui.add_shape(
         Shape::rect().at(at),
         IconPaint::new(icon).fit(Fit::Fill).tint(ink),

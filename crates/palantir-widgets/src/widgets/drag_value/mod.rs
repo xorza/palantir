@@ -23,8 +23,7 @@ use crate::widgets::text_edit::text_layout;
 use palantir_core::widget::{Leaf, On, Recorder, Widget};
 use palantir_core::{
     Align, Border, Chrome, ClipMode, Configure, EditEnd, KeyFilter, Layers, Recording, Response,
-    RgbaF32, Sense, Shape, Size, SizeSpec, Sizing, TextInput, TextWrap, UiCommands, WidgetId,
-    Window,
+    RgbaF32, Sense, Shape, Sizing, TextInput, TextWrap, UiCommands, WidgetId, Window,
 };
 
 /// A numeric field over a number the app keeps, which you scrub by dragging horizontally: each pixel of
@@ -321,14 +320,14 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         let theme = ui.theme_part::<WidgetsTheme>();
         let editor = self.style.unwrap_or(&theme.drag_value).editor();
         // Hold the editor at the chip's last width, so the field keeps its box on the click that
-        // opens it rather than hugging the draft. `Fixed` (floored at `min_size.w`) makes long
+        // opens it rather than hugging the draft. `Fixed` (floored at the minimum width) makes long
         // values scroll. Before the first chip frame, use the field's own sizing.
-        let min_size = self.widget.authored().min_size().unwrap_or(Size::ZERO);
-        let sizes = self.widget.authored().size().unwrap_or_default();
-        let held_w = field
-            .layout_rect
-            .map(|r| Sizing::fixed(r.size.w.max(min_size.w)));
-        let width = held_w.unwrap_or_else(|| sizes.w());
+        let authored = self.widget.authored();
+        let width = match field.layout_rect {
+            Some(held) => Sizing::fixed(held.size.w.max(authored.min_width().unwrap_or(0.0))),
+            None => authored.width().unwrap_or_default(),
+        };
+        let height = authored.height().unwrap_or_default();
         self.show_reached(ui, id);
         let text = ui.intern_fmt(format_args!("{}", self.value.bind().edit_text()));
         let edit = TextEdit::new(text)
@@ -343,9 +342,8 @@ impl<'a, T: Numeric> DragValue<'a, T> {
                     .padding()
                     .unwrap_or(editor.defaults.padding),
             )
-            .size((width, sizes.h()))
-            .min_size(min_size)
-            .max_size(self.widget.authored().max_size().unwrap_or(Size::INF));
+            .width(width)
+            .height(height);
         edit.adopt_placement(&self.widget).show(ui).making()
     }
 
@@ -383,7 +381,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         outer.record(ui, Some(&field), Layers::new(), |ui| {
             Widget::new()
                 .id(id.with("track"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .clip(ClipMode::Rounded)
                 .record(ui, Some(&track), Stack::row(), |ui| {
                     Widget::new()

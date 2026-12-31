@@ -5,7 +5,7 @@ use glam::{UVec2, Vec2};
 use crate::internals::oracle::Oracle;
 use palantir_core::internals::Ui;
 use palantir_core::suite_internals::{layer, panic_probe};
-use palantir_core::{Anchor, Configure, Layer, OverlayClose, Recording, Rect, SizeSpec, WidgetId};
+use palantir_core::{Anchor, Configure, Layer, OverlayClose, Recording, Rect, Sizing, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel, Popup};
 
@@ -25,7 +25,7 @@ fn placed(mut place: impl FnMut(&mut Ui)) -> Rect {
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, &mut place);
     });
     let root = h.ui().tree(Layer::Popup).roots[0].first_node.idx();
@@ -93,13 +93,12 @@ fn a_layer_raised_from_a_disabled_scope_is_disabled() {
                 let mut read = false;
                 Panel::vstack()
                     .id(WidgetId::from_hash("owner"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .disabled(disabled)
                     .show(ui, |ui| {
                         ui.layer(Layer::Popup).at(Vec2::new(40.0, 40.0)).show(|ui| {
-                            let response = Button::new()
+                            let response = Button::new("go")
                                 .id(WidgetId::from_hash("in-popup"))
-                                .label("go")
                                 .show(ui);
                             read = response.disabled;
                         });
@@ -134,7 +133,7 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
         let mut h = Harness::acting(SURFACE);
         let record = |ui: &mut palantir_core::Ui<&'static str>| {
             Panel::zstack().auto_id().show(ui, |ui| {
-                Button::new()
+                Button::unlabeled()
                     .id(below)
                     .size(80.0)
                     .show(ui)
@@ -148,7 +147,7 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
                             .id(WidgetId::from_hash("popup"))
                             .click_outside(ClickOutside::Block)
                             .show(ui, |ui| {
-                                Button::new().id(inside).size(40.0).show(ui);
+                                Button::unlabeled().id(inside).size(40.0).show(ui);
                             });
                     });
             });
@@ -177,7 +176,6 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
                     Popup::new()
                         .id(WidgetId::from_hash("popup"))
                         .show(ui, |_| {})
-                        .response
                         .on_close(ui, |how| how);
                 });
         };
@@ -194,7 +192,6 @@ fn a_layer_raised_from_an_unseen_scope_is_gone() {
             Popup::new()
                 .id(WidgetId::from_hash("open-before"))
                 .show(ui, |_| {})
-                .response
                 .on_close(ui, |how| how);
             Panel::vstack()
                 .id(WidgetId::from_hash("owner"))
@@ -230,7 +227,6 @@ fn an_overlay_opens_as_its_hidden_owner_turns_visible() {
                     .id(WidgetId::from_hash("menu"))
                     .on_layer(Layer::Menu)
                     .show(ui, |_| {})
-                    .response
                     .on_close(ui, |how| how);
                 Panel::vstack()
                     .id(WidgetId::from_hash("owner"))
@@ -288,21 +284,15 @@ fn a_moved_overlay_keeps_the_content_floors_of_the_rest() {
     let mut oracle = Oracle::default();
     for x in [10.0, 10.0, 40.0, 40.0, 70.0] {
         let report = h.frame_recorded(|ui: &mut Ui| {
-            Panel::vstack()
-                .auto_id()
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Panel::zstack()
-                        .id(pane)
-                        .size(SizeSpec::FILL)
-                        .show(ui, |ui| {
-                            Panel::wrap_hstack().auto_id().show(ui, |ui| {
-                                for idx in 0..6 {
-                                    Block::new().id_salt(idx).size((40.0, 20.0)).show(ui);
-                                }
-                            });
-                        });
+            Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+                Panel::zstack().id(pane).size(Sizing::FILL).show(ui, |ui| {
+                    Panel::wrap_hstack().auto_id().show(ui, |ui| {
+                        for idx in 0..6 {
+                            Block::new().id_salt(idx).size((40.0, 20.0)).show(ui);
+                        }
+                    });
                 });
+            });
             ui.layer(Layer::Popup)
                 .at(Vec2::new(x, 10.0))
                 .max_size((150.0, 120.0))

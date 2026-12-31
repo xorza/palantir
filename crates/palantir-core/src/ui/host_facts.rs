@@ -55,7 +55,7 @@ impl HostFacts {
             None => ColorScheme::FALLBACK,
         };
         ResolvedPreferences {
-            scheme: preferences.scheme.resolve(scheme),
+            scheme: preferences.color_scheme.resolve(scheme),
             reductions: Reductions {
                 transparency: preferences.transparency.resolve(reduction::of(
                     power.is_reduced() || system.transparency.is_reduced(),
@@ -93,7 +93,7 @@ mod tests {
             ..HostFacts::default()
         };
         let picks = UiPreferences {
-            scheme: Preference::Fixed(ColorScheme::Light),
+            color_scheme: Preference::Fixed(ColorScheme::Light),
             motion: Preference::Fixed(Reduction::Unreduced),
             transparency: Preference::System,
             power: Preference::Fixed(Reduction::Unreduced),
@@ -216,7 +216,7 @@ mod tests {
                 ..HostFacts::default()
             };
             let resolved = facts.resolve(UiPreferences {
-                scheme: System,
+                color_scheme: System,
                 motion,
                 transparency,
                 power,

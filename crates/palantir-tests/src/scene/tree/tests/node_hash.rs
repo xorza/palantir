@@ -37,7 +37,6 @@ fn same_authoring_produces_same_hash() {
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
                     .show(ui);
             })
-            .response
             .node(ui)
     };
     assert_eq!(support::record(build).node, support::record(build).node);
@@ -52,7 +51,6 @@ fn same_authoring_produces_same_hash() {
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.4, 0.8)))
                     .show(ui);
             })
-            .response
             .node(ui)
     };
     assert_ne!(
@@ -72,7 +70,6 @@ fn polyline_hash_uses_exact_points_and_lowered_colors() {
                     .ui()
                     .add_shape(Shape::polyline(points), Stroke::new(color, 2.0));
             })
-            .response
             .node(ui)
     }
 
@@ -145,7 +142,6 @@ fn widget_id_only_affects_cascade_static_hash() {
             Panel::hstack()
                 .id(WidgetId::from_hash(id))
                 .show(ui, |_| {})
-                .response
                 .node(ui)
         })
     };
@@ -179,7 +175,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .size((100.0, 50.0))
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -187,7 +182,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .size((101.0, 50.0))
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -199,7 +193,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .padding(8.0)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -207,7 +200,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .padding(12.0)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -219,7 +211,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .visibility(Visibility::Visible)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -227,7 +218,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .visibility(Visibility::Hidden)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -239,7 +229,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .justify(Justify::Start)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -247,7 +236,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .justify(Justify::Center)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -259,7 +247,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .focusable(false)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -267,7 +254,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .focusable(true)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -279,7 +265,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .disabled(false)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -287,7 +272,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .disabled(true)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -299,7 +283,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .clip(ClipMode::None)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
             |ui| {
@@ -307,7 +290,6 @@ fn each_setting_of_a_node_moves_the_hashes_of_its_readers() {
                     .id(WidgetId::from_hash("root"))
                     .clip(ClipMode::Rect)
                     .show(ui, |_| {})
-                    .response
                     .node(ui)
             },
         ),
@@ -335,7 +317,7 @@ fn every_layout_hashes_apart() {
     fn hash<L: WidgetLayout>(layout: impl Fn() -> L) -> ContentHash {
         let hashes = support::record(|ui| {
             let root = Widget::new().id(WidgetId::from_hash("root"));
-            root.show(ui, None, layout(), |_| {}).response.node(ui)
+            root.show(ui, None, layout(), |_| {}).node(ui)
         });
         hashes.layout_subtree
     }
@@ -524,7 +506,6 @@ fn nesting_alone_changes_cascade_static() {
         Panel::hstack()
             .id(WidgetId::from_hash(name))
             .show(ui, |_| {})
-            .response
             .node(ui)
     };
 
@@ -535,7 +516,6 @@ fn nesting_alone_changes_cascade_static() {
                 leaf(ui, "a");
                 leaf(ui, "b");
             })
-            .response
             .node(ui)
     })
     .cascade_static;
@@ -547,7 +527,6 @@ fn nesting_alone_changes_cascade_static() {
                     leaf(ui, "b");
                 });
             })
-            .response
             .node(ui)
     })
     .cascade_static;
@@ -575,16 +554,13 @@ fn a_paint_animation_moves_the_node_hash() {
                 let ui = canvas.ui();
                 match animation {
                     Some(animation) => {
-                        if let Some(shape) = ui.add_shape(line, stroke) {
-                            shape.animate(animation);
-                        }
+                        ui.add_shape(line, stroke).animate(animation);
                     }
                     None => {
                         ui.add_shape(line, stroke);
                     }
                 }
             })
-            .response
             .node(ui)
     }
     let turn = PaintAnimation::turn(0.0, 1.0).with_period(Duration::from_secs(2));
@@ -630,7 +606,6 @@ fn each_edit_moves_the_half_it_belongs_to() {
                         .id(WidgetId::from_hash("label"))
                         .show(ui);
                 })
-                .response
                 .node(ui)
         });
         let rollups = &h.ui().tree(Layer::Main).rollups;

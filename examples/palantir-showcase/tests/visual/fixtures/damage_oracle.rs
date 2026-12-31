@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use palantir::internals::Ui;
 use palantir::{
-    Block, Canvas, Chrome, Configure, FramePaint, ImageHandle, RgbaF32, SizeSpec, TranslateScale,
+    Block, Canvas, Chrome, Configure, FramePaint, ImageHandle, RgbaF32, Sizing, TranslateScale,
 };
 use palantir_tests::internals::oracle_scene::{self, Knobs, SCRIPTS, SURFACE};
 
@@ -92,7 +92,7 @@ fn a_zoomed_block_changes() {
         |ui, fill, _| {
             Canvas::new()
                 .id_salt("zoomed")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .transform(TranslateScale::from_scale(8.0))
                 .show(ui, |canvas| {
                     canvas.at((2.45, 1.45), |ui| block("block", fill).show(ui));

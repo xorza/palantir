@@ -215,7 +215,7 @@ fn keeps_to_the_press<T: Clone + 'static>(
     want: Vec2,
 ) {
     let mut bench = Bench::new(subject);
-    bench.h.ui_mut().set_focus(WidgetId::from_hash(ID));
+    bench.h.ui_mut().focus(WidgetId::from_hash(ID));
     bench.frame();
     bench.h.press(press, PointerButton::Left);
     if travel > 0.0 {
@@ -260,7 +260,7 @@ fn a_gesture_that_moves_nothing_commits_nothing() {
 }
 
 fn stays_at_the_bound<T: Clone + 'static>(bench: &mut Bench<'_, T>) {
-    bench.h.ui_mut().set_focus(WidgetId::from_hash(ID));
+    bench.h.ui_mut().focus(WidgetId::from_hash(ID));
     bench.h.key(Key::ArrowRight);
     bench.expect(&[], &[], "a key at the bound");
 }

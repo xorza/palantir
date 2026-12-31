@@ -11,7 +11,7 @@ use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::{
     Chrome, ClipMode, Configure, Corners, FramePaint, Mesh, Paint, Rect, RgbaF32, Shadow, Shape,
-    SizeSpec, Stroke, TextShaper,
+    Sizing, Stroke, TextShaper,
 };
 use palantir_render::internals::{BackbufferOut, EXPIRY_FRAMES, PassTraffic, headless_test_gpu};
 use palantir_widgets::{Block, Canvas, Text};
@@ -22,7 +22,7 @@ use palantir_widgets::{Block, Canvas, Text};
 fn scene(ui: &mut Ui, tile: RgbaF32, mesh: &Mesh) {
     Canvas::new()
         .id_salt("canvas")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             canvas.at((30.0, 40.0), |ui| {
                 Block::new()

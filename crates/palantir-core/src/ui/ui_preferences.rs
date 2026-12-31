@@ -15,7 +15,7 @@ use crate::theme::color_scheme::ColorScheme;
 pub struct UiPreferences {
     /// The scheme the window shows, in the whole frame that says it. The system's is [`ColorScheme::FALLBACK`] where nothing
     /// reports one.
-    pub scheme: Preference<ColorScheme>,
+    pub color_scheme: Preference<ColorScheme>,
     /// Whether motion is reduced
     /// ([`Reductions::motion`](crate::Reductions::motion)); under reduced [`Self::power`],
     /// `System` also snaps value transitions.

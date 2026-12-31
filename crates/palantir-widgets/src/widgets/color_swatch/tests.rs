@@ -157,7 +157,7 @@ fn a_chip_with_no_click_sense_leaves_its_keys_to_the_scope_around() {
                     });
             };
             h.frame(record);
-            h.ui_mut().set_focus(id);
+            h.ui_mut().focus(id);
             h.frame(record);
             h.key(key);
             assert_eq!(h.acts(record), [takes], "{sense:?}, {key:?}");

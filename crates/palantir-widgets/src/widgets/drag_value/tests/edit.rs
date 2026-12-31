@@ -50,7 +50,7 @@ fn escape_reverts_the_draft_without_a_commit() {
     let mut h = Harness::acting(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     for c in ['4', '2'] {
@@ -72,7 +72,7 @@ fn escape_reverts_the_draft_without_a_commit() {
         (given.changed(), given.committed())
     };
     live(&mut h, &mut value);
-    h.ui_mut().set_focus(live_id);
+    h.ui_mut().focus(live_id);
     h.key(Key::Enter);
     live(&mut h, &mut value);
     for c in ['4', '2'] {
@@ -95,7 +95,7 @@ fn a_new_edit_seeds_a_fresh_buffer() {
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.key(Key::Char('4'));
@@ -107,7 +107,7 @@ fn a_new_edit_seeds_a_fresh_buffer() {
     assert_eq!(canonical, 42.0);
 
     canonical = 99.0;
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(draft(&h, id), "99.0");
@@ -128,7 +128,7 @@ fn focusing_mid_scrub_cannot_overwrite_the_typed_commit() {
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
     h.drag_to(Vec2::new(70.0, 20.0));
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert!(matches!(
@@ -164,7 +164,7 @@ fn unparseable_and_non_finite_drafts_write_and_commit_nothing() {
 
     // A hand-set garbage buffer must not clobber the value on blur; non-finite parses are rejected.
     for bad in ["junk", "nan", "inf", "-inf"] {
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.key(Key::Enter);
         deferred_frame(&mut h, id, &mut canonical, TYPED);
         retype(&mut h, bad);
@@ -186,7 +186,7 @@ fn disabling_mid_edit_discards_the_draft() {
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
 
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
@@ -216,7 +216,7 @@ fn toggling_editable_off_mid_edit_cannot_replay_the_draft() {
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
 
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
@@ -337,7 +337,7 @@ fn a_caller_starts_and_stops_the_edit() {
     // commit: no blur would come to close it.
     let mut value = 5.0_f64;
     h.command(|commands| DragValue::start_editing(commands, id));
-    h.ui_mut().set_focus(WidgetId::from_hash("dv-elsewhere"));
+    h.ui_mut().focus(WidgetId::from_hash("dv-elsewhere"));
     assert_eq!(frame(&mut h, &mut value), []);
     assert!(
         !DragValue::is_editing(h.ui(), id),

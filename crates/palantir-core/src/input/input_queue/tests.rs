@@ -62,7 +62,7 @@ fn admit(queue: &mut InputQueue, event: &InputEvent<'_>) -> bool {
                 repeat,
                 physical,
                 text,
-                pointer: None,
+                pointer_pos: None,
             };
             let role = if press.types_text() {
                 KeyRole::Types
@@ -384,7 +384,7 @@ fn a_key_that_commands_holds_the_keys_behind_it() {
         repeat: false,
         physical: Key::Other,
         text: KeyText::from_char(' '),
-        pointer: None,
+        pointer_pos: None,
     };
     let bare = KeyPress {
         key: Key::Other,

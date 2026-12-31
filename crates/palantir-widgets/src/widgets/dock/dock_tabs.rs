@@ -1,4 +1,4 @@
-//! What the application answers about each tab, and the menu bundle handed to one answer.
+//! What the application answers about each tab.
 
 use crate::widgets::dock::dock_tab::DockTab;
 use crate::widgets::dock::tab_group::TabGroupId;
@@ -45,17 +45,8 @@ pub trait DockTabs {
     }
 
     /// The chip's right-click menu: records [`MenuItem`](crate::MenuItem)s into the open menu.
-    /// Opens only for a tab [`Self::has_tab_menu`] answers `true` for.
-    fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _menu: DockTabMenu<Self::Tab>) {}
-}
-
-/// What [`DockTabs::tab_menu`] is handed: the right-clicked chip and its pane. An item's row gives the
-/// app an action of its own, which applies a [`DockOperation`](crate::DockOperation) to the
-/// [`DockState`](crate::DockState).
-#[derive(Clone, Copy, Debug)]
-pub struct DockTabMenu<T> {
-    /// The right-clicked tab.
-    pub tab: T,
-    /// Its pane.
-    pub group: TabGroupId,
+    /// Opens only for a tab [`Self::has_tab_menu`] answers `true` for. `group` is the tab's pane. An
+    /// item's row gives the app an action of its own, which applies a
+    /// [`DockOperation`](crate::DockOperation) to the [`DockState`](crate::DockState).
+    fn tab_menu(&mut self, _ui: &mut Ui<Self::Action>, _tab: Self::Tab, _group: TabGroupId) {}
 }

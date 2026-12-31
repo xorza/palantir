@@ -18,8 +18,8 @@ struct OpenPanel(Option<WidgetId>);
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
 /// The picker is configured as usual and handed over whole. Click outside or Esc closes it;
-/// there is no revert, since every gesture inside already committed. The popup is the trigger's
-/// [`PopupTrigger::popup_id`], and the picker defaults to `id.with("picker")`.
+/// there is no revert, since every gesture inside already committed. The popup is
+/// [`ColorButton::panel_id`], and the picker defaults to `id.with("picker")`.
 ///
 /// ```
 /// # use palantir_core::{RgbaF32, Ui};
@@ -41,7 +41,7 @@ pub struct ColorButton<'a> {
 
 impl<'a> ColorButton<'a> {
     /// A chip that opens `picker`. The picker's id defaults to `id.with("picker")`; one set on
-    /// the picker wins.
+    /// the picker wins. The chip is by default a square of its theme's swatch size.
     #[track_caller]
     pub fn new(picker: ColorPicker<'a>) -> Self {
         Self {
@@ -77,21 +77,25 @@ impl<'a> ColorButton<'a> {
         };
         let response = swatch.color(shown).style(slot).default_size(side).show(ui);
         let response = response.making();
-        PopupTrigger::on(&response).style(&slot.popup).show_as(
-            ui,
-            TriggerOwner::ColorButton,
-            |ui: &mut Recorder| {
+        PopupTrigger::on(&response)
+            .id(ColorButton::panel_id(id))
+            .style(&slot.popup)
+            .show_as(ui, TriggerOwner::ColorButton, |ui: &mut Recorder| {
                 let panel = picker.show(ui);
                 ui.with_state::<OpenPanel, _>(id, |_, open| open.0 = Some(panel.id));
                 response.pass_events(ui, &panel);
-            },
-        );
+            });
         response
     }
 }
 
 /// Driving a color button's panel from outside, by the button's id.
 impl ColorButton<'static> {
+    /// The popup of the color button `id`, apart from one a [`PopupTrigger`] hangs on the button.
+    pub fn panel_id(id: WidgetId) -> WidgetId {
+        id.with("panel")
+    }
+
     /// Open the panel of the color button `id`, e.g. from a keyboard shortcut.
     pub fn open(commands: &mut UiCommands, id: WidgetId) {
         TriggerOwner::ColorButton.open(commands, id, Opening::Below);

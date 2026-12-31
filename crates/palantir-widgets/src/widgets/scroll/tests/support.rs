@@ -42,7 +42,7 @@ pub(super) fn driven(ui: &mut Ui, viewport_h: f32, content_h: f32, pan: Vec2) {
 pub(super) fn zoom_driven(ui: &mut Ui, factors: &[f32]) {
     for factor in factors {
         let factor = ZoomFactor::new(*factor).expect("a test factor is a zoom factor");
-        ask(ui, |asked| asked.zoom = asked.zoom.combine(factor));
+        ask(ui, |asked| asked.zoom = asked.zoom.compose(factor));
     }
     Scroll::both()
         .id(WidgetId::from_hash("scroll"))

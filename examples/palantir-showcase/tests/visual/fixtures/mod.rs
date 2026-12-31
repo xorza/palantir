@@ -32,7 +32,7 @@ use std::fmt;
 use palantir::internals::Ui;
 use palantir::{
     Canvas, CanvasScope, Configure, Image, PaintedBy, Panel, Rect, RectShape, RgbaF32, Shape,
-    SizeSpec, SrgbaU8,
+    Sizing, SrgbaU8,
 };
 
 use crate::visual_rig::VisualRig;
@@ -83,6 +83,6 @@ pub(crate) fn render(
 pub(crate) fn canvas(ui: &mut Ui, body: impl FnOnce(&mut CanvasScope<'_, Ui>)) {
     Canvas::new()
         .id_salt("canvas")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, body);
 }

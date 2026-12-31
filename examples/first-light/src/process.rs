@@ -4,8 +4,8 @@ use palantir::glam::Vec2;
 use palantir::{
     Align, BarMode, Border, Button, Canvas, CanvasScope, Chrome, Configure, Corners, CubicBezier,
     Drag, DragPhase, FontWeight, ImagePaint, Justify, Key, LineCap, Menu, MenuItem, Panel,
-    PointerButton, Rect, Response, RgbaF32, Scroll, Sense, Shape, Shortcut, Size, SizeSpec, Sizing,
-    Slider, Stroke, Text, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
+    PointerButton, Rect, Response, RgbaF32, Scroll, Shape, Shortcut, Size, Sizing, Slider, Stroke,
+    Text, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
 use crate::app::{Action, Ui};
@@ -13,6 +13,9 @@ use crate::graph::{BOARD, CARD_W, Graph, Input, Kind, Knob, Node, NodeId, PICTUR
 use crate::look::{self, DIM, GLASS, GLASS_EDGE, GOLD, INK, NIGHT};
 use crate::night::Gathered;
 use crate::pictures::{Picture, Pictures, Subject};
+
+const VIEW_ID: WidgetId = WidgetId::named("first_light::process::view");
+const BOARD_ID: WidgetId = WidgetId::named("first_light::process::board");
 
 const CARD_RADIUS: f32 = 14.0;
 /// The side of the square a port is caught in, larger than the dot it shows.
@@ -81,14 +84,6 @@ pub enum ProcessAction {
     /// Show the whole graph.
     ShowAll,
     Deselect,
-}
-
-fn view_id() -> WidgetId {
-    WidgetId::from_hash("first_light::process::view")
-}
-
-fn board_id() -> WidgetId {
-    WidgetId::from_hash("first_light::process::board")
 }
 
 fn node_id(node: NodeId) -> WidgetId {
@@ -243,7 +238,7 @@ impl Board {
                     self.panned = from;
                     self.settled = true;
                 }
-                Scroll::set_offset(commands, view_id(), self.panned - zoom * drag.travel);
+                Scroll::set_offset(commands, VIEW_ID, self.panned - zoom * drag.travel);
             }
             ProcessAction::Scroll => self.settled = true,
             ProcessAction::ShowAll => self.settled = false,
@@ -257,8 +252,8 @@ impl Board {
                 ui.on_key(key, move |_| Action::Process(ProcessAction::Remove(id)));
             }
         }
-        Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
-            let viewport = ui.tracked_size(view_id());
+        Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
+            let viewport = ui.tracked_size(VIEW_ID);
             self.board(ui, viewport, pictures, gathered);
             Panel::hstack()
                 .align(Align::BOTTOM_RIGHT)
@@ -269,8 +264,8 @@ impl Board {
 
     fn board(&self, ui: &mut Ui, viewport: Option<Size>, pictures: &Pictures, gathered: Gathered) {
         let mut view = Scroll::both()
-            .id(view_id())
-            .size(SizeSpec::FILL)
+            .id(VIEW_ID)
+            .size(Sizing::FILL)
             .bar_mode(BarMode::Hidden)
             .zoom_config(ZOOM);
         if let Some(viewport) = viewport.filter(|_| !self.settled) {
@@ -278,23 +273,17 @@ impl Board {
             view = view.held_at(offset, zoom);
         }
         view.show(ui, |ui| {
-            let board = Canvas::new()
-                .id(board_id())
-                .size(BOARD)
-                .sense(Sense::DRAG)
-                .show(ui, |canvas| {
-                    self.wires(canvas.ui());
-                    for node in self.graph.nodes() {
-                        let picture = pictures.of(Subject::Node(node.step.id));
-                        self.node(canvas, node, picture, gathered);
-                    }
-                    self.pluses(canvas);
-                    self.loose_wire(canvas.ui());
-                })
-                .response;
+            let board = Canvas::new().id(BOARD_ID).size(BOARD).show(ui, |canvas| {
+                self.wires(canvas.ui());
+                for node in self.graph.nodes() {
+                    let picture = pictures.of(Subject::Node(node.step.id));
+                    self.node(canvas, node, picture, gathered);
+                }
+                self.pluses(canvas);
+                self.loose_wire(canvas.ui());
+            });
             pan(ui, board);
         })
-        .response
         .on_scroll(ui, |_| Action::Process(ProcessAction::Scroll));
     }
 
@@ -318,13 +307,10 @@ impl Board {
 
     /// The ways to what lies on no wire: any node, in the middle of the view, and the whole graph.
     fn buttons(&self, ui: &mut Ui, viewport: Option<Size>) {
-        let add = Button::new()
-            .label("Add ▾")
-            .disabled(self.is_full())
-            .show(ui);
+        let add = Button::new("Add ▾").disabled(self.is_full()).show(ui);
         Menu::below(&add).show(ui, |ui| {
             let half = viewport.map_or(Vec2::ZERO, |size| 0.5 * Vec2::new(size.w, size.h));
-            let middle = (Scroll::offset(ui, view_id()) + half) / Scroll::zoom(ui, view_id());
+            let middle = (Scroll::offset(ui, VIEW_ID) + half) / Scroll::zoom(ui, VIEW_ID);
             for kind in Kind::ADDABLE {
                 let card = kind.card();
                 let at = middle - 0.5 * Vec2::new(card.w, card.h);
@@ -334,8 +320,7 @@ impl Board {
                     .on_click(ui, move |_| Action::Process(ProcessAction::Add(kind, at)));
             }
         });
-        Button::new()
-            .label("Show all")
+        Button::new("Show all")
             .disabled(!self.settled)
             .show(ui)
             .on_click(ui, |_| Action::Process(ProcessAction::ShowAll));
@@ -413,10 +398,8 @@ impl Board {
             Panel::vstack()
                 .id(node_id(id))
                 .size(kind.card())
-                .sense(Sense::DRAG)
                 .chrome(card)
                 .show(ui, |ui| face(ui, node, picture, gathered))
-                .response
                 .on_press(ui, PointerButton::Left, move |_| {
                     Action::Process(ProcessAction::Pick(id))
                 })
@@ -457,7 +440,6 @@ fn face(ui: &mut Ui, node: &Node, shown: Picture, gathered: Gathered) {
         .with_weight(FontWeight::BOLD);
     let Step { id, kind, knob, .. } = node.step;
     Panel::zstack()
-        .id_salt("picture")
         .size((Sizing::FILL, Sizing::fixed(PICTURE_H)))
         .child_align(Align::CENTER)
         .show(ui, |ui| match (shown, kind) {
@@ -473,14 +455,13 @@ fn face(ui: &mut Ui, node: &Node, shown: Picture, gathered: Gathered) {
             (Picture::Nothing, _) => say(ui, "Nothing comes in"),
         });
     Panel::vstack()
-        .id_salt("foot")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .padding((12.0, 8.0))
         .gap(7.0)
         .show(ui, |ui| {
-            Panel::hstack().size(SizeSpec::FILL_W).show(ui, |ui| {
+            Panel::hstack().width(Sizing::FILL).show(ui, |ui| {
                 let name = Text::new(kind.label()).style(&NAME);
-                name.size(SizeSpec::FILL_W).show(ui);
+                name.width(Sizing::FILL).show(ui);
                 if let Kind::Stack(filter) = kind {
                     let light = fmt!(ui, "{} min", gathered.seconds(filter) / 60);
                     Text::new(light).style(&look::SMALL).show(ui);
@@ -491,8 +472,7 @@ fn face(ui: &mut Ui, node: &Node, shown: Picture, gathered: Gathered) {
             }
             if let Some(Knob { name, .. }) = kind.knob() {
                 Panel::hstack()
-                    .id_salt("knob")
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .justify(Justify::SpaceBetween)
                     .show(ui, |ui| {
                         say(ui, name);
@@ -515,7 +495,7 @@ fn say(ui: &mut Ui, text: &'static str) {
 
 /// A press of the board lets go of the selection, and a drag of it moves the view over it.
 fn pan(ui: &mut Ui, board: Response) {
-    let (from, zoom) = (Scroll::offset(ui, view_id()), Scroll::zoom(ui, view_id()));
+    let (from, zoom) = (Scroll::offset(ui, VIEW_ID), Scroll::zoom(ui, VIEW_ID));
     board
         .on_press(ui, PointerButton::Left, |_| {
             Action::Process(ProcessAction::Deselect)
@@ -540,20 +520,15 @@ fn wire(ui: &mut Ui, from: Vec2, to: Vec2, color: RgbaF32) {
 
 fn plus(ui: &mut Ui, id: WidgetId) -> Response {
     let hot = ui.response_for(id).pointer_over;
-    Canvas::new()
-        .id(id)
-        .size(PLUS)
-        .sense(Sense::CLICK)
-        .show(ui, |canvas| {
-            let ui = canvas.ui();
-            ui.add_shape(Shape::circle(), if hot { INK } else { DIM });
-            let (middle, arm) = (Vec2::splat(0.5 * PLUS), 0.22 * PLUS);
-            for arm in [Vec2::new(arm, 0.0), Vec2::new(0.0, arm)] {
-                let stroke = Stroke::new(NIGHT, 2.0).with_cap(LineCap::Round);
-                ui.add_shape(Shape::line(middle - arm, middle + arm), stroke);
-            }
-        })
-        .response
+    Canvas::new().id(id).size(PLUS).show(ui, |canvas| {
+        let ui = canvas.ui();
+        ui.add_shape(Shape::circle(), if hot { INK } else { DIM });
+        let (middle, arm) = (Vec2::splat(0.5 * PLUS), 0.22 * PLUS);
+        for arm in [Vec2::new(arm, 0.0), Vec2::new(0.0, arm)] {
+            let stroke = Stroke::new(NIGHT, 2.0).with_cap(LineCap::Round);
+            ui.add_shape(Shape::line(middle - arm, middle + arm), stroke);
+        }
+    })
 }
 
 /// A dot on a node's edge, filled where a wire ends in it.
@@ -569,7 +544,6 @@ fn port(canvas: &mut CanvasScope<'_, Ui>, end: End, at: Vec2, color: Option<Rgba
         Canvas::new()
             .id(id)
             .size(PORT)
-            .sense(Sense::DRAG)
             .show(ui, |canvas| {
                 let middle = Vec2::splat(0.5 * PORT);
                 let dot = Rect::from_center_size(middle, Size::new(width, width));
@@ -579,7 +553,6 @@ fn port(canvas: &mut CanvasScope<'_, Ui>, end: End, at: Vec2, color: Option<Rgba
                     ui.add_shape(Shape::circle().at(dot), Stroke::new(DIM, 2.0));
                 }
             })
-            .response
             .on_drag(ui, PointerButton::Left, move |drag| {
                 Action::Process(ProcessAction::Pull { end, corner, drag })
             })

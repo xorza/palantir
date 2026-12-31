@@ -25,7 +25,7 @@ impl Block {
     /// Records the block.
     pub fn show(self, ui: &mut Recorder) -> Response {
         let chrome = self.chrome;
-        self.widget.show(ui, chrome.as_ref(), Leaf, |_| {}).response
+        self.widget.show(ui, chrome.as_ref(), Leaf, |_| {})
     }
 
     /// Paint `chrome`. `Block` is unthemed, so unset paints nothing.

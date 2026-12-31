@@ -80,7 +80,7 @@ fn an_offer_moves_what_is_inside_an_unmoved_box() {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::vstack().id(column).show(ui, |ui| {
                     Block::new().auto_id().size((250.0, 10.0)).show(ui);
-                    let row = Panel::hstack().auto_id().size(SizeSpec::FILL_W);
+                    let row = Panel::hstack().auto_id().width(Sizing::FILL);
                     row.show(ui, |ui| {
                         let text = |text| Text::new(text).text_wrap(TextWrap::Wrap);
                         text("aaaaaaaa bbbbbbbbb ccc").auto_id().show(ui);
@@ -132,7 +132,7 @@ fn a_page_put_nowhere_is_gone_with_all_in_it() {
     let mut h = Harness::mono(UVec2::new(400, 300));
     let mut oracle = Oracle::default();
     let record = |ui: &mut Ui, header: f32| {
-        let root = Panel::vstack().auto_id().size(SizeSpec::FILL);
+        let root = Panel::vstack().auto_id().size(Sizing::FILL);
         root.show(ui, |ui| {
             Block::new().auto_id().size((10.0, header)).show(ui);
             let pager = Widget::new().auto_id().size((Sizing::FILL, 100.0));
@@ -140,19 +140,17 @@ fn a_page_put_nowhere_is_gone_with_all_in_it() {
                 for page in PAGES {
                     Panel::zstack().id(id(page, "page")).show(ui, |ui| {
                         let line = Shape::line(Vec2::ZERO, Vec2::splat(20.0));
-                        let line = ui.add_shape(line, Stroke::new(RgbaF32::WHITE, 2.0));
-                        line.expect("a line paints")
+                        ui.add_shape(line, Stroke::new(RgbaF32::WHITE, 2.0))
                             .animate(PaintAnimation::turn(0.0, 1.0));
                         let title = Shape::text("title", GlyphFont::new(16.0));
-                        ui.add_shape(title, RgbaF32::WHITE).expect("a title paints");
+                        ui.add_shape(title, RgbaF32::WHITE);
                         Text::new("words").id(id(page, "text")).show(ui);
                         let button = Block::new().id(id(page, "button")).size(10.0);
                         button.focusable(true).show(ui);
                         let empty = Panel::zstack().id(id(page, "empty")).size(0.0);
                         empty.show(ui, |ui| {
                             let caption = Shape::text("caption", GlyphFont::new(16.0));
-                            ui.add_shape(caption, RgbaF32::WHITE)
-                                .expect("a caption paints");
+                            ui.add_shape(caption, RgbaF32::WHITE);
                             let block = Block::new().id(id(page, "block")).size((40.0, 20.0));
                             block.chrome(fill(RgbaF32::WHITE)).show(ui);
                         });
@@ -221,7 +219,7 @@ fn a_new_label_repaints_itself_alone() {
     let mut h = Harness::mono(UVec2::new(400, 200));
     let mut frame = |text: &'static str| {
         let report = h.frame_recorded(|ui| {
-            let around = Panel::vstack().auto_id().padding(12.0).size(SizeSpec::FILL);
+            let around = Panel::vstack().auto_id().padding(12.0).size(Sizing::FILL);
             around.chrome(fill(RgbaF32::BLACK)).show(ui, |ui| {
                 let hug = Panel::vstack().auto_id().min_size((80.0, 40.0));
                 hug.chrome(fill(RgbaF32::WHITE)).show(ui, |ui| {
@@ -346,7 +344,7 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
     for side in (150..=210).rev() {
         let report = h.frame_recorded(|ui| {
             let row = Panel::hstack().auto_id();
-            row.size((300.0, Sizing::HUG)).show(ui, |ui| {
+            row.width(300.0).show(ui, |ui| {
                 let text = Text::new("integration_300s_L.xisf").id(label);
                 text.text_wrap(TextWrap::EllipsisMiddle).show(ui);
                 let block = Block::new().auto_id().chrome(fill(RgbaF32::WHITE));
@@ -390,7 +388,7 @@ fn a_hair_of_zoom_moves_far_content() {
             &mut recorded_app(|ui: &mut Ui| {
                 Canvas::new()
                     .id(WidgetId::from_hash("far"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .transform(TranslateScale::new(Vec2::new(-50_000.0, 0.0), zoom))
                     .show(ui, |canvas| {
                         canvas.at((50_000.0, 0.0), |ui| {
@@ -422,7 +420,7 @@ fn a_huge_scale_holds_the_frame() {
             &mut h,
             &format!("scale {scale}"),
             &mut recorded_app(|ui: &mut Ui| {
-                let canvas = Canvas::new().auto_id().size(SizeSpec::FILL);
+                let canvas = Canvas::new().auto_id().size(Sizing::FILL);
                 canvas
                     .padding(10.0)
                     .transform(TranslateScale::from_scale(scale))

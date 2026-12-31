@@ -500,9 +500,15 @@ fn step_input(input: &Input, step: PointerStep) -> WidgetInput<'static> {
 }
 
 fn scroll_input(input: &Input, step: ScrollStep) -> WidgetInput<'static> {
-    let ScrollStep { id, delta, around } = step;
+    let ScrollStep {
+        id,
+        wheel,
+        zoom,
+        around,
+    } = step;
     WidgetInput::Scroll(ScrollInput {
-        delta,
+        wheel,
+        zoom,
         at: around.at,
         local: input.local_point(id, around.at),
         mods: around.mods,

@@ -25,8 +25,9 @@
 //!   and describes the whole UI from scratch.
 //! - [`WinitHost`] owns the event loop, windows and GPU device; [`OffscreenHost`]
 //!   renders into a `wgpu::Texture` you supply.
-//! - [`Ui`] is the recorder handed to `record`; [`Ui::layer`] switches which
-//!   [`Layer`] arena (main / popup / modal / menu / tooltip / debug / pointer) receives records.
+//! - [`Ui`] records the widgets, and [`Frame::begin`] gives it as it opens the window;
+//!   [`Ui::layer`] switches which [`Layer`] arena (main / popup / modal / menu / tooltip / debug /
+//!   pointer) receives records.
 //! - Widgets are builders ended by `show(ui)`: [`Button`], [`Text`], [`TextEdit`],
 //!   [`Slider`], [`Checkbox`], [`ComboBox`], [`Scroll`], [`Popup`], [`Modal`] and
 //!   more. Containers are [`Panel`] (stacks, wrapping stacks and layers), [`Grid`] and
@@ -58,7 +59,7 @@
 //! Three doors, widest first.
 //!
 //! - **[`Theme`]** is the whole style tree, one per [`ColorScheme`]
-//!   ([`Assets::load_theme`] makes one for [`WindowSettings`]; [`UiPreferences::scheme`]
+//!   ([`Assets::load_theme`] makes one for [`WindowSettings`]; [`UiPreferences::color_scheme`]
 //!   picks which shows; [`BaseTheme::transition`] blends a change), with per-widget bundles
 //!   ([`WidgetsTheme::button`], [`WidgetsTheme::slider`]). Your own widgets' looks join it as a
 //!   [`widget::ThemePart`] of a [`ThemeSet`].
@@ -70,7 +71,7 @@
 //! The third door exists only where an axis has one meaning: [`Separator`] draws one rule, but
 //! [`Slider`] has a track, fill and knob and [`Button`] a color per state, so those take the
 //! bundle. [`Chrome`] follows the same rule: widgets with one panel behind them have `chrome()`
-//! ([`Panel`], [`Grid`], [`Block`], [`Scroll`], [`Popup`],
+//! ([`Panel`], [`Grid`], [`Canvas`], [`Block`], [`Scroll`], [`Popup`],
 //! [`PopupTrigger`], [`Modal`], [`Tooltip`], [`Menu`]).
 //!
 //! # Feature flags
@@ -107,25 +108,25 @@ pub use palantir_core::{
     GlassParams, GlyphFont, GlyphLine, GlyphRasterKey, GpuFrameCtx, GpuInitCtx, GpuPaint,
     GpuPassStats, Gradient, GradientGeometry, GradientStops, HAlign, IconHandle, IconPaint,
     IconSet, IconTable, IconTableError, Image, ImageDataError, ImageDownsample, ImageFilter,
-    ImageHandle, ImagePaint, ImageSizeError, ImePreedit, InkError, InnerResponse, InputDelta,
-    InputEvent, InspectedWidget, InternedStr, Interpolation, Key, KeyClass, KeyFilter, KeyPress,
-    KeyScope, KeyText, Layer, LayerScope, Layers, Lens, LineCap, LineJoin, LinearGeometry,
-    LoadedTheme, LoopPolicy, Material, MaterialEffect, MaterialPaint, Mesh, MeshShape, Metrics,
-    Modifiers, MotionRole, Number, OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation,
-    PaintCurve, PaintError, PaintRepeat, PaintedBy, Palette, ParamMismatch, ParamType, ParamValue,
-    ParseColorError, ParseShortcutError, PipelineStats, PlacedGlyph, Platform, PointerButton,
-    PointerEvent, PointerKind, PointerWake, PolylineShape, Preference, PressEffect, PressParams,
-    PressState, QuadraticBezier, RadialGeometry, RadiusSteps, RasterImage, Recording, Rect,
-    RectShape, ReducedEffect, Reduction, Reductions, Response, RgbaF32, Screenshot,
-    ScreenshotError, ScrollDelta, ScrollInput, Sense, Shadow, ShadowGeometry, ShadowKind, Shape,
-    Shortcut, ShortcutMods, ShownFrame, Size, SizeSpec, Sizing, SlotDefaults, SpaceSteps, Spacing,
-    Span, SpanRangeError, Spread, SrgbaU8, StatefulLook, Stop, Stroke, StrokeSteps, SvgParseError,
-    SystemScale, TabEnd, TextAffinity, TextGlyphs, TextInput, TextPos, TextProbe, TextRun,
-    TextShape, TextShaper, TextSteps, TextStyle, TextStyleOverrides, TextWrap, ThemeError,
-    ThemeSet, ToAction, TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences, UserScale,
-    VAlign, Visibility, Vsync, Waker, WgslError, WheelDelta, WidgetId, WidgetLook, Window,
-    WindowCommand, WindowConfig, WindowGeometry, WindowPlacement, WindowSettings, WindowToken,
-    ZoomFactor, bytemuck, fmt, glam, wgpu, widget,
+    ImageHandle, ImagePaint, ImageSizeError, ImePreedit, InkError, InputDelta, InputEvent,
+    InspectedWidget, InternedStr, Interpolation, Key, KeyClass, KeyFilter, KeyPress, KeyScope,
+    KeyText, Layer, LayerScope, Layers, Lens, LineCap, LineJoin, LinearGeometry, LoadedTheme,
+    LoopPolicy, Material, MaterialEffect, MaterialPaint, Mesh, MeshShape, Metrics, Modifiers,
+    MotionRole, Number, OpenEdit, OverlayClose, PLATFORM, Paint, PaintAnimation, PaintCurve,
+    PaintError, PaintRepeat, PaintedBy, Palette, ParamMismatch, ParamType, ParamValue,
+    ParseColorError, ParseShortcutError, ParseSvgError, PipelineStats, PlacedGlyph, Platform,
+    PointerButton, PointerEvent, PointerKind, PointerWake, PolylineShape, Preference, PressEffect,
+    PressParams, PressState, QuadraticBezier, RadialGeometry, RadiusSteps, RasterImage, Recording,
+    Rect, RectShape, ReducedEffect, Reduction, Reductions, Response, RgbaF32, Screenshot,
+    ScreenshotError, ScrollInput, Sense, Shadow, ShadowGeometry, ShadowKind, Shape, Shortcut,
+    ShortcutMods, ShownFrame, Size, SizeSpec, Sizing, SlotDefaults, SpaceSteps, Spacing, Span,
+    SpanRangeError, Spread, SrgbaU8, StatefulLook, Stop, Stroke, StrokeSteps, SystemScale, TabEnd,
+    TextAffinity, TextGlyphs, TextInput, TextPos, TextProbe, TextRun, TextShape, TextShaper,
+    TextSteps, TextStyle, TextStyleOverrides, TextWrap, ThemeError, ThemeSet, ToAction,
+    TranslateScale, TriangleShape, Ui, UiCommands, UiPreferences, UserScale, VAlign, Visibility,
+    Vsync, Waker, WgslError, WheelDelta, WidgetId, WidgetLook, Window, WindowCommand, WindowConfig,
+    WindowGeometry, WindowPlacement, WindowSettings, WindowToken, ZoomFactor, bytemuck, fmt, glam,
+    wgpu, widget,
 };
 pub use palantir_host::{
     AgentWindow, AppQuery, AppRead, Found, Harness, HarnessBuilder, HarnessDepth, HarnessSession,
@@ -145,14 +146,14 @@ pub use palantir_render::{
 pub use palantir_widgets::{
     AllowedSplits, BarMode, Block, Button, Canvas, CanvasLayout, CanvasScope, Checkbox,
     ColorButton, ColorField, ColorPicker, ColorStrip, ColorSwatch, ComboBox, DockDrop, DockError,
-    DockLayout, DockOperation, DockPath, DockState, DockTab, DockTabMenu, DockTabs, DockView,
-    DragValue, Edit, EditableLabel, Expander, GlyphPaint, GpuView, Grid, GridCell, GridLayout,
-    GridScope, Justify, Menu, MenuBar, MenuBarMenus, MenuItem, MenuLanding, MenuSeparator, Modal,
-    Numeric, Panel, Popup, PopupTrigger, ProgressBar, RadioGroup, RadioLook, RadioOption,
-    RadioOptions, Scroll, Separator, Slider, Spinner, SplitHalf, SplitSide, SplitSize, Splitter,
-    Stack, SwatchRow, Switch, TabAddress, TabChip, TabGroup, TabGroupId, TabItem, TabKey, TabMove,
-    TabOperation, TabOverflow, TabStrip, TabbedView, Text, TextEdit, TextEvent, Tooltip,
-    TooltipResponse, Track, WrapStack, ZoomConfig, ZoomModifier, ZoomPivot,
+    DockLayout, DockOperation, DockPath, DockState, DockTab, DockTabs, DockView, DragValue, Edit,
+    EditableLabel, Expander, GlyphPaint, GpuView, Grid, GridCell, GridLayout, GridScope, Justify,
+    Menu, MenuBar, MenuBarMenus, MenuItem, MenuLanding, MenuSeparator, Modal, Numeric, Panel,
+    Popup, PopupTrigger, ProgressBar, RadioGroup, RadioLook, RadioOption, RadioOptions, Scroll,
+    Separator, Slider, Spinner, SplitHalf, SplitSide, SplitSize, Splitter, Stack, SwatchRow,
+    Switch, TabAddress, TabChip, TabGroup, TabGroupId, TabItem, TabKey, TabMove, TabOperation,
+    TabOverflow, TabStrip, TabbedView, Text, TextEdit, TextEvent, Tooltip, Track, WrapStack,
+    ZoomConfig, ZoomModifier, ZoomPivot,
 };
 pub use palantir_widgets::{
     ButtonTheme, CheckboxTheme, CloseShown, ColorPickerTheme, ComboBoxTheme, DockTheme,

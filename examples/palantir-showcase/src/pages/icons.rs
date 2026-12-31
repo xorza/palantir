@@ -168,8 +168,8 @@ fn pointers(ui: &mut Ui) {
                 .show(ui, |ui| {
                     Text::new(name).show(ui);
                 });
-            if area.response.is_hovered() {
-                ui.request_cursor(cursor);
+            if area.is_hovered() {
+                ui.set_cursor(cursor);
             }
         }
     });

@@ -4,6 +4,7 @@
 use crate::widgets::dock::dock_operation::DockOperation;
 use crate::widgets::dock::dock_state::DockState;
 use crate::widgets::dock::dock_tab::{self, DockTab};
+use crate::widgets::dock::dock_view::DockView;
 use crate::widgets::dock::tab_group::TabGroupId;
 use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
 use palantir_core::{Recording, Response, WidgetId};
@@ -35,27 +36,28 @@ impl DockFocus {
         if body.is_none()
             && let Some(group) = state
                 .groups()
-                .find(|group| ui.is_focus_within(group.id.content_id(dock)))
+                .find(|group| ui.is_focus_within(DockView::content_id(dock, group.id)))
         {
-            ui.set_focus(group.id.pane_id(dock));
+            ui.focus(DockView::pane_id(dock, group.id));
         }
         let held = body.or_else(|| {
             state
                 .groups()
                 .map(|group| group.id)
-                .find(|group| ui.is_focus_within(group.pane_id(dock)))
+                .find(|&group| ui.is_focus_within(DockView::pane_id(dock, group)))
         });
         let closed = last
             .held
             .filter(|&group| held.is_none() && state.group(group).is_none());
-        let left_behind = closed
-            .is_some_and(|group| ui.focused().is_none() || ui.is_focus_within(group.pane_id(dock)));
+        let left_behind = closed.is_some_and(|group| {
+            ui.focused().is_none() || ui.is_focus_within(DockView::pane_id(dock, group))
+        });
         // One an operation moved, and not the focus, which tells its group itself.
         let moved = last.focused != Some(focused);
         let elsewhere = held.is_some_and(|group| group != focused);
         let away = ui.is_focus_lent(dock);
         let held = if left_behind || (moved && elsewhere) {
-            ui.set_focus(focused.pane_id(dock));
+            ui.focus(DockView::pane_id(dock, focused));
             Some(focused)
         } else if !elsewhere && !away {
             held
@@ -76,7 +78,7 @@ pub(super) fn follow_into_pane<T: DockTab>(
 ) {
     dock.handle(
         ui,
-        On::FocusIn(group.pane_id(dock.id)),
+        On::FocusIn(DockView::pane_id(dock.id, group)),
         group,
         focus_group::<T>,
     );

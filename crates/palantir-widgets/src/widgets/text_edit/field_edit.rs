@@ -300,7 +300,7 @@ impl FieldEdit {
             let view = window
                 .layout_rect(self.id)
                 .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size);
-            state.view.wheel += turned.delta.pan(layout.font.line_height, view);
+            state.view.wheel += turned.wheel.pan(layout.font.line_height, view);
         }
         if !state.held {
             return;

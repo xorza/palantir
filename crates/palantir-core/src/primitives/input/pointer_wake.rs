@@ -5,7 +5,8 @@ use crate::primitives::input::pointer::PointerEvent;
 
 flag_set! {
     /// Which pointer events an [`on_pointer`](crate::Ui::on_pointer) row takes: granular, so one
-    /// after clicks wakes the window on no move.
+    /// after clicks wakes the window on no move. [`PointerEvent::Left`] comes with any of them, as it
+    /// ends what each follows.
     pub struct PointerWake: u8 {
         /// [`PointerEvent::Pressed`] and [`PointerEvent::Released`].
         const BUTTONS = 1 << 0;

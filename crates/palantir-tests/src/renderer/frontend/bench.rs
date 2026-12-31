@@ -12,7 +12,7 @@ use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::parts::{Damage, DamageRegion, RenderPlan};
 use palantir_core::{
-    Brush, Chrome, Configure, CubicBezier, FramePaint, Gradient, Rect, RgbaF32, Shape, SizeSpec,
+    Brush, Chrome, Configure, CubicBezier, FramePaint, Gradient, Rect, RgbaF32, Shape, Sizing,
     Stroke,
 };
 use palantir_host::{Harness, HarnessDepth};
@@ -78,7 +78,7 @@ impl ChromeBench {
         let report = self.h.frame(|ui| {
             Canvas::new()
                 .id_salt("sheet")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     for idx in 0..ROWS {
                         let cell = Vec2::new((idx % SHEET_COLS) as f32, (idx / SHEET_COLS) as f32);
@@ -205,7 +205,7 @@ fn partial_nodes(group: &mut CaseGroup<'_>) {
 fn node_of_cubics(ui: &mut Ui, count: u32) {
     Canvas::new()
         .id_salt("node-of-cubics")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             for i in 0..count {
                 let cell = UVec2::new(i % NODE_COLS, i / NODE_COLS).as_vec2() * NODE_CELL;

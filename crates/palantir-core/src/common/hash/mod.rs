@@ -10,6 +10,7 @@
     reason = "the one wrapper of FxHasher, which `clippy.toml` refuses everywhere else"
 )]
 
+pub(crate) mod const_str;
 pub(crate) mod word;
 
 use crate::common::content_hash::ContentHash;

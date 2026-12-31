@@ -5,9 +5,7 @@ use crate::layouts::track::Track;
 use glam::Vec2;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{
-    Axis, Configure, HAlign, Layer, Layers, Rect, Size, SizeSpec, Sizing, TextWrap, VAlign,
-};
+use palantir_core::{Axis, Configure, HAlign, Layer, Layers, Rect, Size, Sizing, TextWrap, VAlign};
 
 const SURFACE: Size = Size::new(400.0, 400.0);
 
@@ -52,7 +50,7 @@ fn canvas_fill_canvas_positioned_overflow_does_not_grow_bbox() {
     rig.run(Size::new(200.0, 200.0), |rec| {
         rec.node(
             "panel",
-            Widget::new().size(SizeSpec::FILL),
+            Widget::new().size(Sizing::FILL),
             CanvasLayout,
             |rec| {
                 rec.with_child_data(Vec2::new(700.0, 100.0), |rec| {
@@ -82,14 +80,14 @@ fn canvas_fill_axis_has_no_floor() {
         rig.run(Size::new(200.0, 200.0), |rec| {
             rec.node(
                 "column",
-                Widget::new().size(SizeSpec::FILL),
+                Widget::new().size(Sizing::FILL),
                 Stack::col(),
                 |rec| {
                     rec.leaf("header", Widget::new().size((Sizing::FILL, 50.0)));
                     let canvas = |rec: &mut NodeRecorder<'_>| {
                         rec.node(
                             "canvas",
-                            Widget::new().size(SizeSpec::FILL),
+                            Widget::new().size(Sizing::FILL),
                             CanvasLayout,
                             |rec| {
                                 rec.with_child_data(Vec2::new(10.0, 20.0), |rec| {
@@ -101,7 +99,7 @@ fn canvas_fill_axis_has_no_floor() {
                     if nested {
                         rec.node(
                             "stack",
-                            Widget::new().size(SizeSpec::FILL_W),
+                            Widget::new().width(Sizing::FILL),
                             Stack::col(),
                             canvas,
                         );
@@ -137,7 +135,7 @@ fn a_bounded_canvas_holds_while_its_largest_child_fits() {
                         |rec| {
                             rec.node(
                                 "canvas",
-                                Widget::new().size(SizeSpec::FILL),
+                                Widget::new().size(Sizing::FILL),
                                 CanvasLayout,
                                 |rec| {
                                     let child = axis.compose_size(60.0, 20.0);
@@ -169,12 +167,12 @@ fn a_wide_child_does_not_widen_a_fill_canvas() {
             let mut rig = LayoutRig::new();
             for row in [200.0, 400.0, 200.0] {
                 rig.run(SURFACE, |rec| {
-                    let sized = Widget::new().size((row, Sizing::HUG));
+                    let sized = Widget::new().width(row);
                     rec.node("row", sized, Stack::row(), |rec| {
                         let canvas = |rec: &mut NodeRecorder<'_>| {
                             rec.node(
                                 "canvas",
-                                Widget::new().size(SizeSpec::FILL_W),
+                                Widget::new().width(Sizing::FILL),
                                 CanvasLayout,
                                 |rec| {
                                     rec.leaf("wide", Widget::new().size((child, 20.0)));
@@ -184,7 +182,7 @@ fn a_wide_child_does_not_widen_a_fill_canvas() {
                         if nested {
                             rec.node(
                                 "stack",
-                                Widget::new().size(SizeSpec::FILL_W),
+                                Widget::new().width(Sizing::FILL),
                                 Stack::col(),
                                 canvas,
                             );
@@ -236,7 +234,7 @@ fn canvas_fill_child_fills_the_room_past_its_position() {
             rec.node("panel", canvas, CanvasLayout, |rec| {
                 rec.leaf("box", Widget::new().size(100.0));
                 rec.with_child_data(Vec2::new(10.0, 10.0), |rec| {
-                    rec.leaf("filler", Widget::new().size(SizeSpec::FILL));
+                    rec.leaf("filler", Widget::new().size(Sizing::FILL));
                 });
             });
         });
@@ -371,7 +369,7 @@ fn canvas_ignores_align() {
                 rec.leaf(
                     "filler",
                     Widget::new()
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .max_size((60.0, 70.0))
                         .align((HAlign::Right, VAlign::Bottom)),
                 );
@@ -390,7 +388,7 @@ fn a_child_above_a_canvas_holds_the_offer_it_was_measured_at() {
     rig.run(Size::new(200.0, 979.0), |rec| {
         rec.node(
             "canvas",
-            Widget::new().size(SizeSpec::FILL),
+            Widget::new().size(Sizing::FILL),
             CanvasLayout,
             |rec| {
                 let grid = Widget::new().size((20.0, Sizing::FILL));

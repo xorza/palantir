@@ -17,7 +17,7 @@ use std::hint;
 use std::ops::Range;
 
 use palantir::internals::Ui;
-use palantir::{Configure, Panel, SizeSpec, Sizing, Text, TextWrap};
+use palantir::{Configure, Panel, Sizing, Text, TextWrap};
 
 use crate::harness::Audit;
 
@@ -151,7 +151,7 @@ fn changing_label_text_stays_flat() {
         step += 1;
         Panel::vstack()
             .id_salt("ticker-root")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 for row in 0..ROWS {
                     buf.clear();
@@ -178,7 +178,7 @@ fn reinterned_text_alloc_free() {
         hint::black_box(label);
         Panel::vstack()
             .id_salt("intern-per-frame")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |_ui| {});
     });
 }

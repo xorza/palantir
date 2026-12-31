@@ -14,7 +14,7 @@ use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::internals::Ui;
 use palantir_core::parts::FrameProcessing;
 use palantir_core::{
-    Configure, InputEvent, Layer, Rect, Size, SizeSpec, Sizing, WheelDelta, WidgetId, ZoomFactor,
+    Configure, InputEvent, Layer, Rect, Size, Sizing, WheelDelta, WidgetId, ZoomFactor,
 };
 use palantir_host::Harness;
 
@@ -99,7 +99,7 @@ fn content_that_stops_overflowing_retires_its_bar() {
                 .show(ui, |ui| {
                     Scroll::vertical()
                         .id(WidgetId::from_hash("scroll"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .bar_mode(BarMode::Overlay)
                         .show(ui, |ui| {
                             Block::new()

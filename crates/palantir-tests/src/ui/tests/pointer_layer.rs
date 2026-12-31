@@ -46,10 +46,10 @@ fn a_click_under_the_cursor_reaches_the_widget() {
     let button = WidgetId::from_hash("under");
     let cursor = WidgetId::from_hash("cursor");
     let record = |ui: &mut palantir_core::Ui<WidgetId>| {
-        let below = Button::new().id(button).label("Apply").size(80.0);
+        let below = Button::new("Apply").id(button).size(80.0);
         below.show(ui).on_click(ui, move |_| button);
         ui.layer(Layer::Pointer).show(|ui| {
-            let drawn = Button::new().id(cursor).label("").size(80.0);
+            let drawn = Button::new("").id(cursor).size(80.0);
             drawn.show(ui).on_click(ui, move |_| cursor);
         });
     };

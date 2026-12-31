@@ -2,9 +2,9 @@
 
 use palantir::widget::Recorder;
 use palantir::{
-    Block, Button, Chrome, ColorPicker, Configure, DockDrop, DockOperation, DockState, DockTabMenu,
-    DockTabs, DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, SizeSpec, SplitHalf,
-    SplitSide, SplitSize, fmt,
+    Block, Button, Chrome, ColorPicker, Configure, DockDrop, DockOperation, DockState, DockTabs,
+    DockView, InternedStr, MenuItem, Panel, RgbaF32, Size, Sizing, SplitHalf, SplitSide, SplitSize,
+    TabGroupId, fmt,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -110,15 +110,13 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         );
         Panel::hstack().gap(12.0).show(ui, |ui| {
             for tab in Tab::CLOSABLE {
-                Button::new()
+                Button::new(tab.name())
                     .id_salt(tab)
-                    .label(tab.name())
                     .disabled(state.dock.find_tab(tab).is_some())
                     .show(ui)
                     .on_click(ui, move |_| operate(DockOperation::OpenTab { tab }));
             }
-            Button::new()
-                .label("Lay them out again")
+            Button::new("Lay them out again")
                 .show(ui)
                 .on_click(ui, |_| Action::Dock(Edit::Reset));
         });
@@ -153,12 +151,12 @@ impl DockTabs for Panes {
     fn body(&mut self, ui: &mut Ui, tab: Tab, size: Option<Size>) {
         let color = self.color;
         Panel::vstack()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(12.0)
             .show(ui, |ui| match tab {
                 Tab::Canvas => {
                     Block::new()
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .chrome(Chrome::rounded(color, 9.0))
                         .show(ui);
                 }
@@ -180,17 +178,17 @@ impl DockTabs for Panes {
         true
     }
 
-    fn tab_menu(&mut self, ui: &mut Ui, menu: DockTabMenu<Tab>) {
+    fn tab_menu(&mut self, ui: &mut Ui, tab: Tab, group: TabGroupId) {
         for (name, side) in [
             ("Split right", SplitSide::Right),
             ("Split down", SplitSide::Bottom),
         ] {
             let to = DockDrop::Split {
-                group: menu.group,
+                group,
                 side,
                 size: SplitSize::HALF,
             };
-            let operation = DockOperation::MoveTab { tab: menu.tab, to };
+            let operation = DockOperation::MoveTab { tab, to };
             MenuItem::new(name)
                 .id_salt(name)
                 .show(ui)

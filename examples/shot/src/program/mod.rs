@@ -148,7 +148,7 @@ impl<A: App + 'static> Program<A> {
                         Some(Region::Rect(rect)) => Some(*rect),
                         Some(Region::At(at)) => Some(window.find(at).map_err(failed(line))?.rect),
                     };
-                    let shot = window.shot(region).map_err(failed(line))?;
+                    let shot = window.screenshot(region).map_err(failed(line))?;
                     let picture = if zoom.get() > 1 {
                         let side =
                             u64::from(shot.image().size().max_element()) * u64::from(zoom.get());
@@ -180,7 +180,7 @@ impl<A: App + 'static> Program<A> {
                 }
                 StepKind::Probe(point) => {
                     let pixel = Rect::new(point.x, point.y, 1.0, 1.0);
-                    let shot = window.shot(Some(pixel)).map_err(failed(line))?;
+                    let shot = window.screenshot(Some(pixel)).map_err(failed(line))?;
                     let image = shot.image();
                     let center = image.size() / 2;
                     let texel = image.texel(center);

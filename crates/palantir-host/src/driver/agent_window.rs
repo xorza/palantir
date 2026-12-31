@@ -62,7 +62,7 @@ pub trait AgentWindow<A> {
     /// # Errors
     ///
     /// The [`PlayError`] that kept the picture from landing.
-    fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>;
+    fn screenshot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError>;
 
     /// What `f` returns, run with the app and the last frame. It asks no frame
     /// and counts as no event, so the next settle waits for nothing on its account, and a hidden

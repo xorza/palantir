@@ -1,23 +1,19 @@
 use glam::{UVec2, Vec2};
 
-use palantir_core::{
-    Configure, InputEvent, ScrollDelta, Sense, Ui, WheelDelta, WidgetId, ZoomFactor,
-};
+use palantir_core::{Configure, InputEvent, Sense, Ui, WheelDelta, WidgetId, ZoomFactor};
 use palantir_host::Harness;
 use palantir_widgets::Panel;
 
 /// What turned over the panel of a name.
-type Turned = (&'static str, ScrollDelta);
+type Turned = (&'static str, WheelDelta, ZoomFactor);
 
 fn turned(name: &'static str, wheel: WheelDelta) -> Turned {
-    let zoom = ZoomFactor::ONE;
-    (name, ScrollDelta { wheel, zoom })
+    (name, wheel, ZoomFactor::ONE)
 }
 
 fn pinched(name: &'static str, factor: f32) -> Turned {
     let zoom = ZoomFactor::new(factor).unwrap();
-    let wheel = WheelDelta::ZERO;
-    (name, ScrollDelta { wheel, zoom })
+    (name, WheelDelta::ZERO, zoom)
 }
 
 /// A square of `size` that tells what turns over it, around `inner`.
@@ -33,8 +29,7 @@ fn panel(
         .size(size)
         .sense(sense)
         .show(ui, inner)
-        .response
-        .on_scroll(ui, move |scroll| (name, scroll.delta));
+        .on_scroll(ui, move |scroll| (name, scroll.wheel, scroll.zoom));
 }
 
 /// Two 100 px squares side by side.
@@ -129,26 +124,18 @@ fn a_turn_over_nothing_is_gone() {
 #[test]
 fn scroll_and_pinch_route_apart() {
     let by = Vec2::new(0.0, 9.0);
-    let wheel = turned("lone", WheelDelta::pixels(by));
+    let wheel = WheelDelta::pixels(by);
+    let zoom = ZoomFactor::new(1.5).unwrap();
     for (sense, want) in [
-        (Sense::SCROLL, wheel),
+        (Sense::SCROLL, turned("lone", wheel)),
         (Sense::PINCH, pinched("lone", 1.5)),
-        (
-            Sense::SCROLL | Sense::PINCH,
-            (
-                "lone",
-                ScrollDelta {
-                    zoom: ZoomFactor::new(1.5).unwrap(),
-                    ..wheel.1
-                },
-            ),
-        ),
+        (Sense::SCROLL | Sense::PINCH, ("lone", wheel, zoom)),
     ] {
         let lone = |ui: &mut Ui<Turned>| panel(ui, "lone", 200.0, sense, |_| {});
         let mut h = Harness::acting(UVec2::new(200, 200));
         h.frame(lone);
-        h.scroll(ON_A, WheelDelta::pixels(by));
-        h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
+        h.scroll(ON_A, wheel);
+        h.on_input(InputEvent::Pinch(zoom));
         assert_eq!(h.acts(lone), [want], "{sense:?}");
     }
 }

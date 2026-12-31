@@ -1,4 +1,4 @@
-//! [`Response`]: how a widget stands this frame, with its id.
+//! [`Response`]: how a widget stands this frame, with its id and what its body returned.
 
 use std::convert::Infallible;
 use std::fmt;
@@ -29,12 +29,15 @@ use crate::primitives::input::pointer::PointerButton;
 /// inherent reads, not an id beside a state it derefs to, which the Rust API Guidelines keep for
 /// smart pointers (C-DEREF).
 ///
-/// # Reaching one out of a richer result
+/// # What the body gave
 ///
-/// Wrappers ([`InnerResponse`](crate::InnerResponse), ...) hold a `response` field and **none
-/// derefs to it**: `r.response.hovered`, not `r.hovered`, as deref would blur whether the body's
-/// result or the pointer state is read. Pinned by a test.
-pub struct Response<E = Infallible> {
+/// A widget that takes a body returns what the body did in [`inner`](Self::inner), `()` for one that
+/// takes none, and an `Option` where the body may not run, as a closed menu's. Refused: a wrapper
+/// that holds the two, as egui's `InnerResponse`, on which each row and overlay asks for the
+/// response first; one that derefs to it, which blurs whose field is read.
+pub struct Response<E = Infallible, R = ()> {
+    /// What the body returned.
+    pub inner: R,
     /// Widget id of the originating widget.
     pub id: WidgetId,
     /// Last frame's *visible* rect in surface space, after ancestor transforms and clipping; `None` on the first frame. See [`Self::layout_rect`] for untrimmed geometry.
@@ -73,17 +76,18 @@ pub struct Response<E = Infallible> {
     pub(crate) event: PhantomData<fn() -> E>,
 }
 
-impl<E> Clone for Response<E> {
+impl<E, R: Clone> Clone for Response<E, R> {
     fn clone(&self) -> Self {
-        *self
+        self.recast(self.inner.clone())
     }
 }
 
-impl<E> Copy for Response<E> {}
+impl<E, R: Copy> Copy for Response<E, R> {}
 
-impl<E> fmt::Debug for Response<E> {
+impl<E, R: fmt::Debug> fmt::Debug for Response<E, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
+            inner,
             id,
             rect,
             layout_rect,
@@ -99,6 +103,7 @@ impl<E> fmt::Debug for Response<E> {
             event: _,
         } = self;
         f.debug_struct("Response")
+            .field("inner", inner)
             .field("id", id)
             .field("rect", rect)
             .field("layout_rect", layout_rect)
@@ -115,9 +120,10 @@ impl<E> fmt::Debug for Response<E> {
     }
 }
 
-impl<E> PartialEq for Response<E> {
+impl<E, R: PartialEq> PartialEq for Response<E, R> {
     fn eq(&self, other: &Self) -> bool {
         let Self {
+            inner,
             id,
             rect,
             layout_rect,
@@ -132,7 +138,8 @@ impl<E> PartialEq for Response<E> {
             press,
             event: _,
         } = other;
-        self.id == *id
+        self.inner == *inner
+            && self.id == *id
             && self.rect == *rect
             && self.layout_rect == *layout_rect
             && self.transform == *transform
@@ -153,6 +160,7 @@ impl Response {
     /// `Default`, as a response names its widget.
     pub const fn idle(id: WidgetId) -> Self {
         Self {
+            inner: (),
             id,
             rect: None,
             layout_rect: None,
@@ -170,11 +178,23 @@ impl Response {
     }
 }
 
-impl<E> Response<E> {
+impl<E, R> Response<E, R> {
     /// This response, of a widget that makes the events `M`: the rows it takes are those of an `M`,
-    /// and its handlers give one. A widget that makes events of two types has one of each.
-    pub const fn making<M>(self) -> Response<M> {
+    /// and its handlers give one. A widget that makes events of two types has one of each. What the
+    /// body returned stays behind.
+    pub const fn making<M>(&self) -> Response<M> {
+        self.recast(())
+    }
+
+    /// This response with `inner` for what the body returned, for a widget of your own that takes
+    /// one.
+    pub fn with_inner<T>(self, inner: T) -> Response<E, T> {
+        self.recast(inner)
+    }
+
+    const fn recast<M, T>(&self, inner: T) -> Response<M, T> {
         Response {
+            inner,
             id: self.id,
             rect: self.rect,
             layout_rect: self.layout_rect,
@@ -245,8 +265,15 @@ pub(crate) mod suite_internals {
     use crate::primitives::input::interaction::press_state::PressState;
     use crate::primitives::input::interaction::response::Response;
     use crate::primitives::input::pointer::PointerButton;
+    use crate::scene::layer::Layer;
+    use crate::scene::tree::node_id::NodeId;
+    use crate::ui::internals::Ui;
 
-    impl<E> Response<E> {
+    impl<E, R> Response<E, R> {
+        pub fn node(&self, ui: &Ui) -> NodeId {
+            ui.forest().node_for_widget_id(Layer::Main, self.id)
+        }
+
         /// How a **runtime** `button` stands; for a known button read its field.
         pub const fn button(&self, button: PointerButton) -> PressState {
             match button {
@@ -257,7 +284,7 @@ pub(crate) mod suite_internals {
         }
     }
 
-    pub const fn press<E>(response: &Response<E>) -> PressEdge {
+    pub const fn press<E, R>(response: &Response<E, R>) -> PressEdge {
         response.press
     }
 }

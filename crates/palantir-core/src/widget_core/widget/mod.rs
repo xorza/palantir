@@ -2,6 +2,7 @@
 //! configures, reads its last-frame state through, and records. Identity resolves
 //! on first contact with [`Ui`](crate::Ui) and stays put unless an identity setter replaces it.
 
+use std::convert::Infallible;
 use std::mem;
 use std::panic::Location;
 
@@ -11,7 +12,6 @@ use crate::panels::layers::Layers;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::geometry::corners::Corners;
-use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -23,7 +23,7 @@ use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
-use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
@@ -45,7 +45,6 @@ use crate::ui::routing::on::On;
 use crate::widget_core::activation::Activation;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
-use crate::widget_core::inner_response::InnerResponse;
 use crate::widget_core::press_list::PressList;
 use crate::widget_core::widget_layout::WidgetLayout;
 
@@ -148,6 +147,24 @@ impl Widget {
         ui.response_here(id, self.node.flags.is_disabled())
     }
 
+    /// The [idle](Response::idle) response of a widget this frame does not record, as a menu that is
+    /// closed, under the id it would record by. One with an [`id`](Configure::id) of its own takes
+    /// no row of the id table.
+    pub fn idle(&mut self, ui: &mut Recorder) -> Response {
+        let id = match self.ident {
+            Ident::Recipe(IdRecipe::Verbatim(id)) => id,
+            _ => self.resolve(ui),
+        };
+        Response::idle(id)
+    }
+
+    /// Of the scroll this widget senses, take the part in `to` alone, [`Sense::NONE`] for none of it,
+    /// so the rest reaches what is beneath. A row of its scroll adds nothing back: it hears what the
+    /// widget takes. For a viewport, which leaves an axis it cannot pan to the one around it.
+    pub const fn limit_scroll(&mut self, to: Sense) {
+        self.node.flags.limit_scroll(to);
+    }
+
     /// [`Self::response`], with `handler` to take the widget's input from here on: what it does with
     /// it, ahead of the record that shows it. The events `E` it makes are what the response's
     /// [rows](Response::on_event) hand the app.
@@ -210,7 +227,8 @@ impl Widget {
     ///
     /// A widget whose caller took the click sense away takes no activation key either, so the key
     /// and the pointer agree and an enclosing scope reads the key; it may stay a Tab stop.
-    /// Refused: a key that clicks where the pointer does not.
+    /// Refused: a key that clicks where the pointer does not. A row of the widget's click gives the
+    /// pointer's back, and no key.
     pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response {
         if !self.authored().sense().contains(Sense::CLICK) {
             return self.response(ui);
@@ -416,10 +434,10 @@ impl Widget {
         chrome: Option<&Chrome>,
         layout: impl WidgetLayout,
         body: impl FnOnce(&mut U) -> R,
-    ) -> InnerResponse<R> {
+    ) -> Response<Infallible, R> {
         let response = self.response(ui.recorder());
         let inner = self.record(ui, chrome, layout, body);
-        InnerResponse { response, inner }
+        response.with_inner(inner)
     }
 
     /// What the caller authored on this widget, for a widget whose default depends on whether
@@ -445,22 +463,40 @@ pub struct Authored<'a> {
 }
 
 impl Authored<'_> {
-    /// The size the caller set, or `None`.
+    /// The width the caller set, or `None`.
     #[inline]
-    pub const fn size(self) -> Option<SizeSpec> {
-        self.node.size
+    pub const fn width(self) -> Option<Sizing> {
+        self.node.width.size
     }
 
-    /// The lower size bound the caller set, or `None`.
+    /// The height the caller set, or `None`.
     #[inline]
-    pub const fn min_size(self) -> Option<Size> {
-        self.node.min_size
+    pub const fn height(self) -> Option<Sizing> {
+        self.node.height.size
     }
 
-    /// The upper size bound the caller set, or `None`.
+    /// The smallest width the caller set, or `None`.
     #[inline]
-    pub const fn max_size(self) -> Option<Size> {
-        self.node.max_size
+    pub const fn min_width(self) -> Option<f32> {
+        self.node.width.min()
+    }
+
+    /// The smallest height the caller set, or `None`.
+    #[inline]
+    pub const fn min_height(self) -> Option<f32> {
+        self.node.height.min()
+    }
+
+    /// The largest width the caller set, or `None`.
+    #[inline]
+    pub const fn max_width(self) -> Option<f32> {
+        self.node.width.max()
+    }
+
+    /// The largest height the caller set, or `None`.
+    #[inline]
+    pub const fn max_height(self) -> Option<f32> {
+        self.node.height.max()
     }
 
     /// The padding the caller set, or `None`.
@@ -576,16 +612,17 @@ impl WornPresses {
                 pad0: 0.0,
                 pad1: 0.0,
             };
-            if let Some(shape) = ui.add_shape(
+            ui.add_shape(
                 Shape::rect().corners(corners),
                 EffectPaint::new(press.effect, input),
-            ) {
-                shape.animate(PaintAnimation::clock().with_period(period).with_repeat(
-                    PaintRepeat::Once {
+            )
+            .animate(
+                PaintAnimation::clock()
+                    .with_period(period)
+                    .with_repeat(PaintRepeat::Once {
                         started_at: live.pressed_at,
-                    },
-                ));
-            }
+                    }),
+            );
         }
         ui.set_state(id, presses);
     }

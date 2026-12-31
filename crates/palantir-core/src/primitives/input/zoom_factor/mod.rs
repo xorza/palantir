@@ -5,12 +5,12 @@ use crate::primitives::math::libm_ext::Libm;
 /// A view zoom as a factor. [`Self::ONE`] is identity and factors compose by multiplication;
 /// every product is clamped to stay invertible, as a naive `f32` running product underflows or
 /// overflows and never recovers. An **unbounded** view zoom should fold each frame's
-/// [`ScrollDelta::zoom`](crate::ScrollDelta) in with [`Self::combine`].
+/// [`ScrollInput::zoom`](crate::ScrollInput) in with [`Self::compose`].
 ///
 /// ```
-/// # use palantir_core::{ScrollDelta, ZoomFactor};
-/// # fn on_frame(view: &mut ZoomFactor, scroll: ScrollDelta) {
-/// *view = view.combine(scroll.zoom);
+/// # use palantir_core::{ScrollInput, ZoomFactor};
+/// # fn on_frame(view: &mut ZoomFactor, scroll: ScrollInput) {
+/// *view = view.compose(scroll.zoom);
 /// # }
 /// ```
 ///
@@ -27,7 +27,7 @@ impl Default for ZoomFactor {
 }
 
 impl ZoomFactor {
-    /// No zoom; the identity of [`Self::combine`].
+    /// No zoom; the identity of [`Self::compose`].
     pub const ONE: Self = Self(1.0);
 
     /// `factor` as a zoom, or `None` unless it is finite and at least [`f32::MIN_POSITIVE`], the
@@ -57,7 +57,7 @@ impl ZoomFactor {
 
     /// Composes with `rhs`, in `f64` so the clamp sees an overshoot; total.
     #[inline]
-    pub fn combine(self, rhs: Self) -> Self {
+    pub fn compose(self, rhs: Self) -> Self {
         Self(clamp(f64::from(self.0) * f64::from(rhs.0)))
     }
 

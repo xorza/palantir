@@ -1,7 +1,7 @@
 //! Custom widget: a widget and two panels of our own, over the API any app has.
 
 use palantir::widget::{Layout, Widget};
-use palantir::{Chrome, Configure, Panel, SizeSpec, Text, TextWrap, WidgetId};
+use palantir::{Chrome, Configure, Panel, Sizing, Text, TextWrap, WidgetId};
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, row, tile};
@@ -9,6 +9,10 @@ use crate::pages::custom_widget::gallery::Gallery;
 use crate::pages::custom_widget::stepper::{Stepper, Turn};
 use crate::pages::custom_widget::waterfall::Waterfall;
 use crate::style::{DEMO_COLORS, INK_ON_COLOR};
+
+const VOLUME_ID: WidgetId = WidgetId::named("showcase::custom_widget::volume");
+const WATERFALL_ID: WidgetId = WidgetId::named("showcase::custom_widget::waterfall");
+const GALLERY_ID: WidgetId = WidgetId::named("showcase::custom_widget::gallery");
 
 pub(crate) mod gallery;
 pub(crate) mod stepper;
@@ -133,15 +137,11 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
 }
 
-fn volume_id() -> WidgetId {
-    WidgetId::from_hash("showcase::custom_widget::volume")
-}
-
 fn stepper(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         Text::new("Volume").show(ui);
         Stepper::new(state.volume)
-            .id(volume_id())
+            .id(VOLUME_ID)
             .range(0, 100)
             .step(state.step)
             .show(ui)
@@ -160,10 +160,6 @@ const NOTES: [&str; 7] = [
     "All of it by the trait the stock stacks use.",
 ];
 
-fn waterfall_id() -> WidgetId {
-    WidgetId::from_hash("showcase::custom_widget::waterfall")
-}
-
 fn note_id(idx: usize) -> WidgetId {
     WidgetId::from_hash(("showcase::custom_widget::note", idx))
 }
@@ -173,12 +169,12 @@ fn notes(ui: &mut Ui, state: &State) {
         columns: state.columns,
         gap: state.note_gap,
     };
-    let panel = Widget::new().id(waterfall_id()).size(SizeSpec::FILL_W);
+    let panel = Widget::new().id(WATERFALL_ID).width(Sizing::FILL);
     panel.record(ui, None, layout, |ui| {
         for (idx, note) in NOTES.into_iter().enumerate() {
             Panel::zstack()
                 .id(note_id(idx))
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .padding(12.0)
                 .chrome(Chrome::rounded(DEMO_COLORS[idx % 5], 8.0))
                 .show(ui, |ui| {
@@ -216,10 +212,6 @@ const PICTURES: [Picture; 9] = [
     Picture::new("2:1", 2.0),
 ];
 
-fn gallery_id() -> WidgetId {
-    WidgetId::from_hash("showcase::custom_widget::gallery")
-}
-
 fn picture_id(idx: usize) -> WidgetId {
     WidgetId::from_hash(("showcase::custom_widget::picture", idx))
 }
@@ -230,14 +222,14 @@ fn pictures(ui: &mut Ui, state: &State) {
         gap: state.picture_gap,
     };
     let aspects = PICTURES.map(|picture| picture.aspect);
-    let panel = Widget::new().id(gallery_id()).size(SizeSpec::FILL_W);
+    let panel = Widget::new().id(GALLERY_ID).width(Sizing::FILL);
     panel.record(ui, None, layout.with_list(aspects), |ui| {
         for (idx, picture) in PICTURES.into_iter().enumerate() {
             Panel::zstack()
                 .id(picture_id(idx))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
-                    tile(ui, picture.label, DEMO_COLORS[idx % 5], SizeSpec::FILL);
+                    tile(ui, picture.label, DEMO_COLORS[idx % 5], Sizing::FILL);
                 });
         }
     });
@@ -251,7 +243,7 @@ mod tests {
     use crate::app::Showcase;
     use crate::pages;
     use crate::pages::custom_widget::{
-        NOTES, PICTURES, gallery_id, note_id, picture_id, volume_id, waterfall_id,
+        GALLERY_ID, NOTES, PICTURES, VOLUME_ID, WATERFALL_ID, note_id, picture_id,
     };
 
     /// The volume opens at 50 with a step of 5: "+" twice and "−" once make 55, and with the focus
@@ -266,11 +258,11 @@ mod tests {
         h.session(&mut app).settle().unwrap();
         let volume = |app: &Showcase| app.pages.custom_widget.volume;
         for (sign, to) in [("plus", 55), ("plus", 60), ("minus", 55)] {
-            h.click(volume_id().with(sign));
+            h.click(VOLUME_ID.with(sign));
             h.frame_app(&mut app);
             assert_eq!(volume(&app), to, "{sign}");
         }
-        h.command(|commands| commands.focus(volume_id()));
+        h.command(|commands| commands.focus(VOLUME_ID));
         h.frame_app(&mut app);
         for key in [Key::End, Key::ArrowUp, Key::ArrowDown] {
             h.key(key);
@@ -291,7 +283,7 @@ mod tests {
             state.note_gap = gap.into();
             h.session(&mut app).settle().unwrap();
             let rect = |id| h.shown().response_for(id).layout_rect.unwrap();
-            let panel = rect(waterfall_id());
+            let panel = rect(WATERFALL_ID);
             let (count, gap) = (f32::from(columns), f32::from(gap));
             let width = (panel.size.w - gap * (count - 1.0)) / count;
             let mut ends = vec![0.0_f32; columns.into()];
@@ -377,7 +369,7 @@ mod tests {
             state.picture_gap = gap.into();
             h.session(&mut app).settle().unwrap();
             let rect = |id| h.shown().response_for(id).layout_rect.unwrap();
-            let panel = rect(gallery_id());
+            let panel = rect(GALLERY_ID);
             assert_eq!(panel.size.w, 320.0);
             let gap = f32::from(gap);
             let (mut idx, mut top) = (0, 0.0);

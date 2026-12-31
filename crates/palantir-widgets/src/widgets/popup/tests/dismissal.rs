@@ -9,7 +9,7 @@ use crate::widgets::popup::tests::support::{
     ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
 };
 use palantir_core::{
-    Anchor, ClickOutside, Configure, Key, Layer, OverlayClose, PointerButton, Sense, SizeSpec, Ui,
+    Anchor, ClickOutside, Configure, Key, Layer, OverlayClose, PointerButton, Sense, Sizing, Ui,
     WidgetId,
 };
 use palantir_host::Harness;
@@ -72,7 +72,7 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
         move |ui, &scene| {
             Panel::vstack()
                 .id(main)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .sense(Sense::CLICK)
                 .show(ui, |ui| {
                     ui.on_shortcut(Key::Escape, move |_| Scene {
@@ -89,14 +89,12 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
                                     .size((BODY_W, BODY_H))
                                     .show(ui, |_| {});
                             })
-                            .response
                             .on_close(ui, move |_| Scene {
                                 open: false,
                                 ..scene
                             });
                     }
                 })
-                .response
                 .on_click(ui, move |_| Scene {
                     main_clicks: scene.main_clicks + 1,
                     ..scene
@@ -147,18 +145,16 @@ fn a_click_that_closes_and_the_one_after_it_both_land() {
     let mut app = Taking::replacing((true, false), |ui, &(open, clicked)| {
         Panel::vstack()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .sense(Sense::CLICK)
             .show(ui, |ui| {
                 if open {
                     Popup::new()
                         .id(WidgetId::from_hash("test-popup"))
                         .show(ui, |_| {})
-                        .response
                         .on_close(ui, move |_| (false, clicked));
                 }
             })
-            .response
             .on_click(ui, move |_| (open, true));
     });
     let mut h = Harness::acting(SURFACE);
@@ -186,10 +182,8 @@ fn a_clicked_row_closes_the_overlay_it_sits_in() {
                     .show(ui, |ui| {
                         MenuItem::new("Row").id(row).show(ui);
                     })
-                    .response
                     .on_close(ui, |_| "inner");
             })
-            .response
             .on_close(ui, |_| "outer");
     };
     h.frame(&mut record);
@@ -241,7 +235,7 @@ fn a_press_outside_that_slips_still_dismisses() {
             let record = |ui: &mut Ui<Option<OverlayClose>>| {
                 let under = Block::new()
                     .id(under)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .sense(Sense::CLICK.union(Sense::DRAG))
                     .show(ui)
                     .on_click(ui, |_| None);
@@ -255,7 +249,7 @@ fn a_press_outside_that_slips_still_dismisses() {
                         .anchor(Anchor::at_point(Vec2::new(150.0, 150.0)))
                         .show(ui, body)
                 };
-                shown.response.on_close(ui, Some);
+                shown.on_close(ui, Some);
                 under.left.is_held()
             };
             let mut h = Harness::acting(SURFACE);

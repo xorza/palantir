@@ -20,8 +20,7 @@ use palantir_core::{
     EffectPaint, EffectParam, EffectParams, EffectSource, EntryMismatch, FramePaint, FrostedParams,
     GlassParams, Image, ImageHandle, Lens, Material, MaterialEffect, MotionRole, Paint,
     PaintAnimation, PaintRepeat, ParamMismatch, ParamType, Preference, PressEffect, PressParams,
-    Rect, ReducedEffect, Reduction, Reductions, RgbaF32, Shape, SizeSpec, SrgbaU8, ThemeError,
-    UiPreferences,
+    Rect, ReducedEffect, Reduction, Reductions, RgbaF32, Shape, SrgbaU8, ThemeError, UiPreferences,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::Gpu;

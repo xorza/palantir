@@ -18,7 +18,7 @@ use palantir_core::suite_internals::{ONE_COLOR, Under};
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, EffectName, EffectPaint,
     EffectSource, Gradient, IconPaint, IconTable, Image, ImagePaint, Material, Mesh, MotionRole,
-    PaintAnimation, Rect, RgbaF32, Shadow, Shape, SizeSpec, SrgbaU8, Stroke, TextShaper,
+    PaintAnimation, Rect, RgbaF32, Shadow, Shape, Sizing, SrgbaU8, Stroke, TextShaper,
     WindowSettings, WindowToken,
 };
 use palantir_render::internals::{
@@ -135,7 +135,7 @@ impl Rig {
             let gradient = || Gradient::horizontal([RgbaF32::WHITE, RgbaF32::BLACK]);
             Canvas::new()
                 .id_salt("clip")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |canvas| {
@@ -176,7 +176,6 @@ impl Rig {
                         Shape::rect().at(Rect::new(28.0, 60.0, 12.0, 12.0)),
                         IconPaint::new(mark),
                     )
-                    .unwrap()
                     .animate(PaintAnimation::turn(0.1, 1.0).with_motion(MotionRole::Essential));
                 });
         })
@@ -377,7 +376,7 @@ fn a_partial_frame_builds_the_quad_it_dims_by() {
         rig.frame(settings.clone(), |ui: &mut Ui| {
             Canvas::new()
                 .id_salt("clip")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .chrome(Chrome::rounded(RgbaF32::hex(0x4c_d3ff), 12.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |canvas| {

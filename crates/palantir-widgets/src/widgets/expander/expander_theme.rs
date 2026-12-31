@@ -73,7 +73,7 @@ impl ExpanderTheme {
             arrow_open_angle: 0.0,
             gap,
             indent: arrow_size.w + gap,
-            body_padding: Spacing::new(0.0, m.space.xs, 0.0, m.space.xs),
+            body_padding: Spacing::xy(0.0, m.space.xs),
             defaults: SlotDefaults {
                 padding: Spacing::all(m.space.xs),
                 margin: Spacing::ZERO,

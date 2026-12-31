@@ -8,7 +8,7 @@ use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Chrome, Configure, Gradient, Image, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8,
+    Chrome, Configure, Gradient, Image, Material, Paint, Rect, RgbaF32, Shape, Sizing, SrgbaU8,
     TextShaper,
 };
 use palantir_render::GpuWait;
@@ -18,7 +18,7 @@ use palantir_widgets::{Block, Canvas, Panel, Text};
 fn scene(ui: &mut Ui, text: &str) {
     Canvas::new()
         .auto_id()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             canvas.at((4.0, 4.0), |ui| Text::new(text).id_salt("purged").show(ui));
         });
@@ -118,7 +118,7 @@ fn a_purge_takes_the_undrawn_gradient_rows() {
 fn glass_scene(ui: &mut Ui, tile: RgbaF32, glass: Rect, chip: RgbaF32) {
     Panel::zstack()
         .id_salt("purged-glass-scene")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::new(RgbaF32::hex(0x202830)))
         .show(ui, |ui| {
             Block::new()
@@ -128,7 +128,7 @@ fn glass_scene(ui: &mut Ui, tile: RgbaF32, glass: Rect, chip: RgbaF32) {
                 .show(ui);
             Canvas::new()
                 .id_salt("purged-glass")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     for i in 0..8 {

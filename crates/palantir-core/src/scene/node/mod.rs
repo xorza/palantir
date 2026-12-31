@@ -2,6 +2,7 @@
 //!
 //! [`Widget`]: crate::widget_core::widget::Widget
 
+pub(crate) mod axis_sizing;
 pub(crate) mod inherited;
 pub(crate) mod node_cols;
 pub(crate) mod node_flags;
@@ -13,7 +14,6 @@ use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_scope::KeyScope;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
-use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::bounds_extras::BoundsExtras;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::layout_core::LayoutCore;
@@ -23,6 +23,7 @@ use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
 use crate::primitives::math::domain;
+use crate::scene::node::axis_sizing::AxisSizing;
 use crate::scene::node::node_cols::NodeCols;
 use crate::scene::node::node_flags::NodeFlags;
 
@@ -34,9 +35,8 @@ use crate::scene::node::node_flags::NodeFlags;
 pub struct Node {
     /// Themable fields are `None` until set, so widgets layer theme defaults under user intent;
     /// `cols` resolves `None` to layout defaults.
-    pub size: Option<SizeSpec>,
-    pub min_size: Option<Size>,
-    pub max_size: Option<Size>,
+    pub width: AxisSizing,
+    pub height: AxisSizing,
     pub padding: Option<Spacing>,
     pub margin: Option<Spacing>,
     /// Clip mode, `None` until set; folded into the recorded flags by `cols`.
@@ -62,40 +62,6 @@ pub struct Node {
 }
 
 impl Node {
-    /// Sets the lower size bound. A smaller maximum is raised to it, as in CSS and WPF.
-    ///
-    /// The four `set_*` writers own every check an authored field owes; the setter, theme
-    /// fallback and `&mut Node` holders all go through them.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless both axes are *lengths*.
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn set_min_size(&mut self, value: Size) {
-        check_min_size(value);
-        self.min_size = Some(value);
-        if let Some(max) = self.max_size {
-            self.max_size = Some(Size::new(max.w.max(value.w), max.h.max(value.h)));
-        }
-    }
-
-    /// Sets the upper size bound; one below an already-set minimum is raised to it.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless both axes are *extents*; positive infinity is unbounded.
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn set_max_size(&mut self, value: Size) {
-        check_max_size(value);
-        let min = match self.min_size {
-            Some(min) => min,
-            None => Size::ZERO,
-        };
-        self.max_size = Some(Size::new(value.w.max(min.w), value.h.max(min.h)));
-    }
-
     /// Sets the padding: every edge a *length*. Checked in release: a NaN edge poisons extents.
     ///
     /// # Panics
@@ -120,42 +86,9 @@ impl Node {
         self.margin = Some(value);
     }
 
-    /// Fills a field only where the caller stayed silent, through the checked writer above. Named
-    /// `fill_`, not `default_`, which [`ConfigureDefaults`](crate::widget_core::configure::ConfigureDefaults)
-    /// owns. A default also yields to the *other* bound the caller set: a themed minimum above an
-    /// authored maximum is clamped down. A bad default panics at its call site whether or not the
-    /// caller set the field.
+    /// Fills the padding where the caller stayed silent. A bad default panics at its call site
+    /// whether or not the caller set one.
     ///
-    /// # Panics
-    ///
-    /// As [`Self::set_min_size`].
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn fill_min_size(&mut self, value: Size) {
-        check_min_size(value);
-        if self.min_size.is_none() {
-            let value = match self.max_size {
-                Some(max) => value.min(max),
-                None => value,
-            };
-            self.set_min_size(value);
-        }
-    }
-
-    /// Mirror of [`Self::fill_min_size`]: a themed maximum below an authored minimum is raised.
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::set_max_size`].
-    #[inline]
-    #[track_caller]
-    pub(crate) const fn fill_max_size(&mut self, value: Size) {
-        check_max_size(value);
-        if self.max_size.is_none() {
-            self.set_max_size(value);
-        }
-    }
-
     /// # Panics
     ///
     /// As [`Self::set_padding`].
@@ -188,18 +121,17 @@ impl Node {
 
     /// The synthetic root of `Layer::Main`, which fills the surface on both axes.
     pub(crate) fn viewport() -> Self {
-        Self {
-            size: Some(SizeSpec::FILL),
-            ..Self::new()
-        }
+        let mut node = Self::new();
+        node.width.size = Some(Sizing::FILL);
+        node.height.size = Some(Sizing::FILL);
+        node
     }
 
     /// With nothing set.
     pub(crate) fn new() -> Self {
         Self {
-            size: None,
-            min_size: None,
-            max_size: None,
+            width: AxisSizing::default(),
+            height: AxisSizing::default(),
             padding: None,
             margin: None,
             clip: None,
@@ -242,15 +174,12 @@ impl Node {
     }
 
     /// The destructure is exhaustive, so a new field must be given a side.
-    ///
-    /// The body is sized as the frame is, so its layout reads the size the widget was set to: it
-    /// hugs where the frame does and stretches over what that gets, fills it elsewhere, and is no
-    /// larger than the frame may be, which it would else overflow at its floor.
+    /// The body is sized as the frame is ([`AxisSizing::behind`]), so its layout reads the size the
+    /// widget was set to.
     fn split(&self) -> NodeSplit {
         let Self {
-            size,
-            min_size,
-            max_size,
+            width,
+            height,
             padding,
             margin,
             clip,
@@ -264,35 +193,18 @@ impl Node {
             visibility,
             transform,
         } = *self;
-        let sized = size.unwrap_or_default();
-        let max = max_size.unwrap_or(Size::INF);
-        let along = |axis: Axis| {
-            let sizing = axis.main_sizing(sized);
-            let max = axis.main(max);
-            match sizing.fixed_value() {
-                Some(fixed) => {
-                    let min = axis.main(min_size.unwrap_or(Size::ZERO));
-                    (Sizing::FILL, fixed.clamp(min, max))
-                }
-                None if sizing.is_hug() => (Sizing::HUG, max),
-                None => (Sizing::FILL, max),
-            }
-        };
-        let ((w, w_max), (h, h_max)) = (along(Axis::X), along(Axis::Y));
-        let body_max = Size::new(w_max, h_max);
         NodeSplit {
             frame: Self {
-                size,
-                min_size,
-                max_size,
+                width,
+                height,
                 margin,
                 align,
                 visibility,
                 ..Self::new()
             },
             body: Self {
-                size: Some(SizeSpec::new(w, h)),
-                max_size: (body_max != Size::INF).then_some(body_max),
+                width: width.behind(),
+                height: height.behind(),
                 align: Align::STRETCH,
                 padding,
                 clip,
@@ -305,7 +217,10 @@ impl Node {
 
     #[inline]
     fn layout_core(&self, layout: NodeLayout) -> LayoutCore {
-        let size = self.size.unwrap_or_default();
+        let size = SizeSpec::new(
+            self.width.size.unwrap_or_default(),
+            self.height.size.unwrap_or_default(),
+        );
         let pans = self.pans.fit_content(size);
         LayoutCore {
             size,
@@ -323,7 +238,7 @@ impl Node {
 
     #[inline]
     pub(crate) const fn key_scope(&self) -> KeyScope {
-        KeyScope::new(self.flags.key_filter()).chords(self.chords)
+        KeyScope::new(self.flags.key_filter()).with_chords(self.chords)
     }
 
     /// Fans this `Node` out into the per-`NodeId` columns `Tree` stores, resolving `None` fields to
@@ -337,8 +252,8 @@ impl Node {
             layout: self.layout_core(layout),
             attrs,
             bounds: BoundsExtras {
-                min_size: self.min_size.unwrap_or(Size::ZERO),
-                max_size: self.max_size.unwrap_or(Size::INF),
+                min_size: Size::new(self.width.min_or_zero(), self.height.min_or_zero()),
+                max_size: Size::new(self.width.max_or_inf(), self.height.max_or_inf()),
                 tab_idx: self.tab_idx,
             },
             transform: self.transform,
@@ -354,20 +269,6 @@ struct NodeSplit {
     frame: Node,
     /// Covers the frame, and lays out, clips and transforms the children.
     body: Node,
-}
-
-#[inline]
-#[track_caller]
-const fn check_min_size(value: Size) {
-    domain::length(value.w);
-    domain::length(value.h);
-}
-
-#[inline]
-#[track_caller]
-const fn check_max_size(value: Size) {
-    domain::extent(value.w);
-    domain::extent(value.h);
 }
 
 #[inline]

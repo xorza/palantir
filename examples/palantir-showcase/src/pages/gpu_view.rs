@@ -6,13 +6,15 @@ use std::time::Duration;
 
 use palantir::glam::Mat4;
 use palantir::{
-    Configure, Drag, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sense,
-    SizeSpec, Switch, WidgetId,
+    Configure, Drag, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sizing,
+    Switch, WidgetId,
 };
 
 use crate::app::{Action, Showcase, Ui};
 use crate::cube_renderer::CubeRenderer;
 use crate::demo::{Demo, Source};
+
+const VIEW_ID: WidgetId = WidgetId::named("showcase::gpu_view::view");
 
 const SOURCE: Source = Source {
     file: "pages/gpu_view.rs",
@@ -67,10 +69,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     PAINT.show_code(ui, app);
 }
 
-fn view_id() -> WidgetId {
-    WidgetId::from_hash("showcase::gpu_view::view")
-}
-
 pub(crate) fn view(ui: &mut Ui, state: &State) {
     let (is_turning, is_turned) = {
         let cube = state.cube.borrow();
@@ -80,11 +78,10 @@ pub(crate) fn view(ui: &mut Ui, state: &State) {
         ui.request_repaint();
     }
     GpuView::new(&state.cube)
-        .id(view_id())
+        .id(VIEW_ID)
         // A cube at rest keeps its texture through a frame that something else brings.
         .repaint(is_turning || is_turned)
-        .sense(Sense::DRAG)
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui)
         .on_drag(ui, PointerButton::Left, |drag| {
             Action::GpuView(Edit::Orbit(drag))
@@ -214,7 +211,7 @@ mod tests {
 
     use crate::app::{Action, Showcase};
     use crate::pages;
-    use crate::pages::gpu_view::{Spin, Turn, view_id};
+    use crate::pages::gpu_view::{Spin, Turn, VIEW_ID};
 
     /// Turned on after a rest of 60 s the cube goes on from the angle it had, 0.6 rad a second:
     /// 1.2 rad 2 s later, the same after a rest at that angle, and 0.6 more a second after that.
@@ -250,7 +247,7 @@ mod tests {
             let mut drag = |h: &mut Harness<Action>| {
                 let start = h
                     .shown()
-                    .response_for(view_id())
+                    .response_for(VIEW_ID)
                     .layout_rect
                     .unwrap()
                     .center();

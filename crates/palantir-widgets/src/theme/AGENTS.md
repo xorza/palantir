@@ -17,7 +17,7 @@ What a theme is, and how a window shows one, is core's: `crates/palantir-core/sr
   well as the stock one: `widget::file` checks a file's numbers and `FloatMaterial::try_dress`
   frosts a surface.
 - **The stock themes frost their floats**: one `Material` under each float's fill, held in the
-  float's slot beside its panel (`material`, the modal's `panel_material` and `scrim_material`),
+  float's slot beside its panel (`material`, and the modal's `scrim_material`),
   which the float draws as a shape under the panel. Refused: opaque defaults, which make an app
   build its themes again to frost them; a token per look, three spellings of a choice one material
   holds; a material on a look, which every themed widget would carry for the floats alone.

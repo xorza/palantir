@@ -9,7 +9,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{DamageRegion, RgbaF16};
 use palantir_core::{
     Chrome, ClipMode, Configure, GlyphFont, Layer, PaintAnimation, PaintRepeat, Rect, RgbaF32,
-    Shape, SizeSpec, TranslateScale, WidgetId,
+    Shape, Sizing, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::internals::{PaintCall, PaintCapture};
@@ -121,7 +121,7 @@ fn damage_filter_paints_leaves_in_any_rect() {
     h.frame(|ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for (key, at, fill) in corners {
                     canvas.at(at, |ui| {
@@ -169,7 +169,7 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
         h.set_time(HALF).frame(|ui| {
             Canvas::new()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     for (key, pos, started_at) in [
                         (
@@ -187,21 +187,20 @@ fn viewport_and_damage_culls_advance_the_sparse_paint_animation_cursor() {
                                 .id(WidgetId::from_hash(key))
                                 .size(20.0)
                                 .show(ui, |ui| {
-                                    if let Some(shape) = ui.add_shape(
+                                    ui.add_shape(
                                         Shape::rect().at(Rect::new(0.0, 0.0, 20.0, 20.0)),
                                         RgbaF32::WHITE,
-                                    ) {
-                                        shape.animate(
-                                            PaintAnimation::alpha(0.0, 1.0)
-                                                .with_period(HALF * 2)
-                                                .with_steps(NonZeroU32::new(2).unwrap())
-                                                .with_repeat(PaintRepeat::Settle {
-                                                    started_at,
-                                                    after: Duration::MAX,
-                                                })
-                                                .with_curve(PaintCurve::SQUARE),
-                                        );
-                                    }
+                                    )
+                                    .animate(
+                                        PaintAnimation::alpha(0.0, 1.0)
+                                            .with_period(HALF * 2)
+                                            .with_steps(NonZeroU32::new(2).unwrap())
+                                            .with_repeat(PaintRepeat::Settle {
+                                                started_at,
+                                                after: Duration::MAX,
+                                            })
+                                            .with_curve(PaintCurve::SQUARE),
+                                    );
                                 })
                         });
                     }
@@ -308,7 +307,7 @@ fn damage_filter_repaints_neighbor_in_aa_pad_ring() {
         h.frame(|ui| {
             Canvas::new()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     canvas.at(Vec2::new(100.0, 100.0), |ui| {
                         Block::new()
@@ -345,7 +344,7 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
     h.frame(|ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::new(chrome))
             .show(ui, |canvas| {
                 let label = |ui: &mut Ui, text: &'static str, y: f32| {
@@ -365,9 +364,8 @@ fn a_partial_frame_skips_a_nodes_shapes_outside_its_damage() {
                         .show(ui)
                 });
                 let ui = canvas.ui();
-                if let Some(shape) = ui.add_shape(square(40.0), b) {
-                    shape.animate(PaintAnimation::alpha(0.5, 0.5).with_repeat(PaintRepeat::Held));
-                }
+                ui.add_shape(square(40.0), b)
+                    .animate(PaintAnimation::alpha(0.5, 0.5).with_repeat(PaintRepeat::Held));
                 ui.add_shape(square(80.0), c);
                 label(ui, "three", 50.0);
             });

@@ -14,7 +14,7 @@ use crate::widgets::text_edit::unicode;
 use palantir_core::widget::{HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter, Layers,
-    OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, Sizing, TextInput,
+    OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, TextInput,
     TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
 };
 
@@ -240,16 +240,15 @@ impl<'a> EditableLabel<'a> {
             slot.caret_width,
             self.text_align.halign(),
         );
-        let size = self.extent();
         let label = Self::single_line(ui, self.text);
         let layers = Layers::new().child_align(self.text_align);
-        let shown = self.widget.size(size).padding(padding);
+        let shown = self.widget.padding(padding);
         shown.record(ui, Some(&slot.looks.normal.chrome), layers, |ui| {
             Text::new(label)
                 .id(id.with("label"))
                 .style(&text)
                 .text_wrap(TextWrap::Ellipsis)
-                .min_size((0.0, text.block_height(1)))
+                .min_height(text.block_height(1))
                 .show(ui);
         });
         response.making()
@@ -283,33 +282,23 @@ impl<'a> EditableLabel<'a> {
         );
         let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.text_edit);
-        let extent = self.extent();
+        let authored = self.widget.authored();
         let mut edit = TextEdit::new(self.text)
             .while_editing()
             .id(id)
             .style(slot)
             .select_all_on_focus(true)
             .text_align(self.text_align)
-            .size(extent);
+            .width(authored.width().unwrap_or_default())
+            .height(authored.height().unwrap_or_default());
         if let Some(n) = self.max_chars {
             edit = edit.max_chars(n);
         }
         edit = edit.overrides(self.overrides);
-        if let Some(min) = self.widget.authored().min_size() {
-            edit = edit.min_size(min);
-        }
-        if let Some(max) = self.widget.authored().max_size() {
-            edit = edit.max_size(max);
-        }
-        if let Some(padding) = self.widget.authored().padding() {
+        if let Some(padding) = authored.padding() {
             edit = edit.padding(padding);
         }
         edit.adopt_placement(&self.widget).show(ui)
-    }
-
-    fn extent(&self) -> (Sizing, Sizing) {
-        let size = self.widget.authored().size().unwrap_or_default();
-        (size.w(), size.h())
     }
 }
 

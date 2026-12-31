@@ -85,6 +85,6 @@ pub enum PointerEvent {
         /// Multiplicative zoom delta; [`ZoomFactor::ONE`] is no change.
         factor: ZoomFactor,
     },
-    /// Pointer left the surface; no position.
+    /// Pointer left the surface; no position. It comes with every flag.
     Left,
 }

@@ -28,6 +28,7 @@ use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::PointerButton;
+use crate::primitives::input::sense::Sense;
 use crate::primitives::input::tab_end::TabEnd;
 use crate::primitives::layout::node_layout::NodeLayout;
 use crate::primitives::math::animatable::Animatable;
@@ -125,8 +126,17 @@ impl Recorder {
         if let Some(overlay) = self.parts.overlays.innermost() {
             let click = WidgetEdge::Click(PointerButton::Left);
             let close = Taker::Close(overlay, OverlayClose::Requested);
+            self.ask_sense(id, click.sense());
             self.route(Awaited::Edge(id, click), close);
         }
+    }
+
+    /// Have the widget `id` sense `sense` beside what it does, for an overlay of your own that its
+    /// clicks open or its hover shows, as `Menu` and `Tooltip` ask. A [row](crate::Response::on_click)
+    /// asks by itself. The widget may record before the call or after it. One that takes a part of the
+    /// wheel, or [limited its scroll](crate::widget::Widget::limit_scroll), gets no more of it.
+    pub fn ask_sense(&mut self, id: WidgetId, sense: Sense) {
+        self.parts.forest.ask_sense(id, sense);
     }
 
     /// Have a strike of `keys` click the widget `id` while the focus is in it, where its scope is
@@ -150,10 +160,10 @@ impl Recorder {
         self.parts.routes.push(on, at, to);
     }
 
-    /// Request the mouse cursor for this frame. Last writer wins; reset to
+    /// Set the mouse cursor for this frame. Last writer wins; reset to
     /// [`CursorIcon::Default`] each record pass. Ignored headless.
     #[inline]
-    pub const fn request_cursor(&mut self, cursor: CursorIcon) {
+    pub const fn set_cursor(&mut self, cursor: CursorIcon) {
         self.parts.window.parts.levels.cursor = cursor;
     }
 
@@ -189,8 +199,7 @@ impl Recorder {
     /// Attach `shape` to the active node, covered by `paint`: each shape takes the paints its
     /// pipeline draws, listed as [`PaintedBy`]'s implementors. Direct text counts toward layout
     /// only on a leaf; container-owned text is an overlay shaped against the container's padded
-    /// width. The added shape, `None` where the pair paints nothing, can still be animated at paint
-    /// time ([`AddedShape::animate`]).
+    /// width. The added shape can still be animated at paint time ([`AddedShape::animate`]).
     ///
     /// The shape checks `paint` and records into the node, or drops it where it paints nothing: a
     /// transparent paint, a rect of no size that casts no shadow, empty text.
@@ -209,13 +218,11 @@ impl Recorder {
     /// # use std::time::Duration;
     /// # fn demo<A>(ui: &mut Ui<A>) {
     /// let rect = Shape::rect().at(Rect::new(0.0, 0.0, 8.0, 8.0));
-    /// if let Some(shape) = ui.add_shape(rect, RgbaF32::WHITE) {
-    ///     shape.animate(
-    ///         PaintAnimation::alpha(0.4, 1.0)
-    ///             .with_period(Duration::from_secs(2))
-    ///             .with_curve(PaintCurve::SINE),
-    ///     );
-    /// }
+    /// ui.add_shape(rect, RgbaF32::WHITE).animate(
+    ///     PaintAnimation::alpha(0.4, 1.0)
+    ///         .with_period(Duration::from_secs(2))
+    ///         .with_curve(PaintCurve::SINE),
+    /// );
     /// # }
     /// ```
     #[track_caller]
@@ -223,7 +230,7 @@ impl Recorder {
         clippy::needless_pass_by_value,
         reason = "a shape and a paint are builder values, taken by value as a builder is; the draw borrows them for the call"
     )]
-    pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> Option<AddedShape<'_>> {
+    pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> AddedShape<'_> {
         let paint = shape.prepare(paint);
         let draw = shape.draw(&paint);
         let reads_time = draw.reads_time();
@@ -232,10 +239,8 @@ impl Recorder {
             reductions: self.parts.window.parts.look.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
-        if !self.parts.forest.add_draw(draw, resolve) {
-            return None;
-        }
-        Some(AddedShape::new(self, reads_time))
+        let is_recorded = self.parts.forest.add_draw(draw, resolve);
+        AddedShape::new(self, is_recorded, reads_time)
     }
 
     /// Fill the node being recorded with raw `wgpu` content: `paint` draws into a texture of the
@@ -589,7 +594,7 @@ impl Recorder {
     /// For a widget that settles where the focus is as it records, as an overlay does as it opens;
     /// an app and a handler ask it by [`UiCommands::focus`](crate::UiCommands::focus).
     #[inline]
-    pub const fn set_focus(&mut self, id: WidgetId) {
+    pub const fn focus(&mut self, id: WidgetId) {
         self.parts.window.parts.input.set_focus(id);
     }
 
@@ -638,7 +643,7 @@ impl Recorder {
 
     /// Move focus at the end of this frame to the Tab stop at `end` under `ancestor`: the first, or
     /// the last, as a list End opens lands on its last row.
-    pub const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
+    pub const fn focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
         self.parts
             .window
             .parts

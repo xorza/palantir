@@ -24,7 +24,7 @@ pub struct TooltipTheme {
     /// keeps the bubble opaque.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<Material>,
-    /// Text axes the bubble sets over [`BaseTheme::text`](crate::Theme).
+    /// Text axes the bubble sets over [`BaseTheme::text`](palantir_core::BaseTheme::text).
     #[serde(default, skip_serializing_if = "TextStyleOverrides::is_empty")]
     pub text: TextStyleOverrides,
     /// Padding between chrome and the text.

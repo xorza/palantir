@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, ViewContent, Widget};
-use palantir_core::{Configure, GpuPaint, Response, SizeSpec};
+use palantir_core::{Configure, GpuPaint, Response, Sizing};
 
 /// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
 /// own renderer, keeps it in `Rc<RefCell<...>>`, and lends that handle to [`GpuView::new`] each
@@ -51,7 +51,7 @@ pub struct GpuView {
 impl GpuView {
     /// New view backed by `paint` (the app's renderer). The framework calls [`GpuPaint::init`]
     /// once when the device is first available and [`GpuPaint::paint`] each painted frame, into an
-    /// off-screen target at this widget's effective raster resolution.
+    /// off-screen target at this widget's effective raster resolution. Fills both axes by default.
     ///
     /// Generic over the renderer's type, so the caller never writes `dyn GpuPaint`.
     #[track_caller]
@@ -88,10 +88,8 @@ impl GpuView {
             paint,
             content,
         } = self;
-        widget.configure().default_size(SizeSpec::FILL);
-        widget
-            .show(ui, None, Leaf, |ui| ui.gpu_view(paint, content))
-            .response
+        widget.configure().default_size(Sizing::FILL);
+        widget.show(ui, None, Leaf, |ui| ui.gpu_view(paint, content))
     }
 }
 

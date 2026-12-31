@@ -192,11 +192,7 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
             &t.widgets.tooltip.panel,
             &t.widgets.tooltip.material,
         ),
-        (
-            "modal",
-            &t.widgets.modal.panel,
-            &t.widgets.modal.panel_material,
-        ),
+        ("modal", &t.widgets.modal.panel, &t.widgets.modal.material),
     ] {
         let material = material.as_ref().expect(slot);
         assert_eq!(material.backdrop_blur, 31.0, "{slot} blur");
@@ -274,7 +270,7 @@ fn every_recipe_reads_its_geometry_from_the_metrics() {
     );
     assert_eq!(
         t.widgets.tabs.selected.normal.chrome.corners,
-        Corners::top(15.0)
+        Corners::ZERO.with_top(15.0)
     );
     for (slot, animation) in [
         ("button", t.widgets.button.defaults.transition),

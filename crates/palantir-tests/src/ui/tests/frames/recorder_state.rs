@@ -27,7 +27,7 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
                 .disabled(disabled)
                 .show(ui, |ui| {
                     let response = ui.response_for(target);
-                    Button::new().label("hi").id(target).show(ui);
+                    Button::new("hi").id(target).show(ui);
                     response
                 })
                 .inner
@@ -51,9 +51,8 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
     let mut style = h.ui_mut().theme_part::<WidgetsTheme>().button.clone();
     style.unselected.disabled.chrome = Chrome::new(disabled_fill);
     let response = h.frame_value(|ui| {
-        Button::new()
+        Button::new("disabled")
             .id(self_id)
-            .label("disabled")
             .style(&style)
             .disabled(true)
             .show(ui)

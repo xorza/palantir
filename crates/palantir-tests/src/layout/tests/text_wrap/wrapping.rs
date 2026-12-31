@@ -5,9 +5,7 @@ use glam::BVec2;
 use palantir_core::internals::{TextRunSlot, TextSystem};
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TestShape, TextRun};
 use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{
-    Axis, Configure, GlyphFont, Layers, Size, SizeSpec, Sizing, TextWrap, WidgetId,
-};
+use palantir_core::{Axis, Configure, GlyphFont, Layers, Size, Sizing, TextWrap, WidgetId};
 use palantir_widgets::{GridLayout, Stack, Track, WrapStack};
 
 /// The paragraph at 16 px in a 60 px column: 7 chars a line, so each word takes a line of its
@@ -16,7 +14,7 @@ use palantir_widgets::{GridLayout, Stack, Track, WrapStack};
 fn wrapping_text_grows_height_in_narrow_frame() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 400.0), |rec| {
-        let col = Widget::new().size((60.0, Sizing::HUG));
+        let col = Widget::new().width(60.0);
         rec.node("column", col, Stack::col(), |rec| {
             let run = TextRun::new(PARAGRAPH, 16.0, TextWrap::WrapWithOverflow);
             rec.text_leaf("text", Widget::new(), run);
@@ -80,7 +78,7 @@ fn fill_panel_grows_to_contain_wrapped_content_on_y() {
         for surface_h in [800.0, 400.0, 300.0, 200.0, 150.0, 100.0, 50.0] {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(800.0, surface_h), |rec| {
-                let chrome = Widget::new().padding(16.0).size(SizeSpec::FILL);
+                let chrome = Widget::new().padding(16.0).size(Sizing::FILL);
                 rec.node("chrome", chrome, Layers::new(), |rec| {
                     let size = (Sizing::fixed(360.0), Sizing::HUG);
                     let paragraph = |rec: &mut NodeRecorder<'_>| {
@@ -131,11 +129,11 @@ fn a_hug_scroll_wraps_its_text_at_the_column_width() {
     let paragraph = [PARAGRAPH; 4].join(" ");
     let mut rig = LayoutRig::new();
     rig.run(Size::new(600.0, 400.0), |rec| {
-        let col = Widget::new().size((300.0, Sizing::HUG));
+        let col = Widget::new().width(300.0);
         rec.node("column", col, Stack::col(), |rec| {
             rec.node("scroll", Widget::new(), Layers::new(), |rec| {
                 let viewport = Widget::new()
-                    .size((Sizing::FILL, Sizing::HUG))
+                    .width(Sizing::FILL)
                     .pans(BVec2::new(false, true));
                 rec.node("viewport", viewport, Stack::col(), |rec| {
                     let run = TextRun::new(&paragraph, 16.0, TextWrap::WrapWithOverflow);
@@ -159,7 +157,7 @@ fn an_ellipsized_label_lays_out_as_cosmic_cuts_it() {
     const LABEL: &str = "Screenshot 2026-05-28 at 01.21.25.png";
     let lay_out = |mut rig: LayoutRig| {
         rig.run(Size::new(400.0, 400.0), |rec| {
-            let col = Widget::new().size((120.0, Sizing::HUG));
+            let col = Widget::new().width(120.0);
             rec.node("column", col, Stack::col(), |rec| {
                 let run = TextRun::new(LABEL, 16.0, TextWrap::Ellipsis);
                 rec.text_leaf("label", Widget::new(), run);

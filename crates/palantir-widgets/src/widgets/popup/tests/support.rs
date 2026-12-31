@@ -4,7 +4,7 @@ use glam::{UVec2, Vec2};
 
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use palantir_core::{Anchor, ClickOutside, Configure, OverlayClose, Sense, SizeSpec, Ui, WidgetId};
+use palantir_core::{Anchor, ClickOutside, Configure, OverlayClose, Sense, Sizing, Ui, WidgetId};
 use palantir_host::Harness;
 
 pub(super) const SURFACE: UVec2 = UVec2::new(400, 400);
@@ -28,7 +28,7 @@ pub(super) const DISMISSED: [Heard; 1] = [Heard::Closed(OverlayClose::Dismissed)
 pub(super) fn record_body(ui: &mut Ui<Heard>, config: Option<ClickOutside>) {
     Panel::vstack()
         .id(WidgetId::from_hash("main-bg"))
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .sense(Sense::CLICK)
         .show(ui, |ui| {
             Popup::new()
@@ -42,10 +42,8 @@ pub(super) fn record_body(ui: &mut Ui<Heard>, config: Option<ClickOutside>) {
                         .size((BODY_W, BODY_H))
                         .show(ui, |_| {});
                 })
-                .response
                 .on_close(ui, Heard::Closed);
         })
-        .response
         .on_click(ui, |_| Heard::Main);
 }
 

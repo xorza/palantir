@@ -3,7 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use palantir_core::parts::{DamageRegion, RgbaF16};
-use palantir_core::{Configure, ImagePaint, Rect, SizeSpec};
+use palantir_core::{Configure, ImagePaint, Rect, Sizing};
 use palantir_host::Harness;
 use palantir_render::internals::{DrawStrokePayload, StrokePath};
 use palantir_widgets::{Canvas, Panel};
@@ -31,7 +31,7 @@ fn downsample_modes_encode_to_distinct_tap_flags() {
     h.frame(|ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for (_, mode, _) in modes {
                     canvas.ui().add_shape(
@@ -79,7 +79,7 @@ fn an_image_carries_the_shape_that_clips_it() {
     h.frame(|ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 for corners in [Corners::all(6.0), Corners::ZERO] {
@@ -189,7 +189,7 @@ fn the_cascade_bounds_an_image_by_the_rect_the_encoder_draws() {
         h.frame(|ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("root"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     canvas.at((node.min.x, node.min.y), |ui| {
                         Panel::zstack()
@@ -328,7 +328,7 @@ fn the_cascade_bounds_a_triangles_image_as_its_triangle() {
     h.frame(|ui| {
         Canvas::new()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((40.0, 40.0), |ui| {
                     Panel::zstack()

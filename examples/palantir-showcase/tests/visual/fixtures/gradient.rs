@@ -3,7 +3,7 @@
 //! radial and conic shader paths on chrome.
 
 use palantir::glam::UVec2;
-use palantir::{Configure, Gradient, Panel, Rect, RgbaF32, Shape, SizeSpec, SrgbaU8, Stop};
+use palantir::{Configure, Gradient, Panel, Rect, RgbaF32, Shape, Sizing, SrgbaU8, Stop};
 use palantir_showcase::internals::PageScene;
 
 use crate::fixtures;
@@ -122,7 +122,7 @@ fn add_shape_rounded_rect_linear_gradient_matches_golden() {
         Panel::vstack()
             .auto_id()
             .padding(20.0)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 ui.add_shape(
                     Shape::rect()

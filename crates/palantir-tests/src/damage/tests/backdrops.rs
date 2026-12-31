@@ -10,7 +10,7 @@ use palantir_core::internals::{Plane, Ui};
 use palantir_core::parts::{BackdropKey, BlurPlan};
 use palantir_core::{
     ClipMode, Configure, Layer, Material, PaintAnimation, PaintCurve, Recording, Rect, RectShape,
-    RgbaF32, Shape, SizeSpec, WidgetId,
+    RgbaF32, Shape, Sizing, WidgetId,
 };
 use palantir_widgets::{Canvas, Panel};
 
@@ -42,11 +42,11 @@ impl Scene {
     fn record(self, ui: &mut Ui) {
         Panel::zstack()
             .id(WidgetId::from_hash("scene"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Canvas::new()
                     .id(WidgetId::from_hash("under"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         if let Some((rect, color)) = self.under {
                             canvas.ui().add_shape(Shape::rect().at(rect), color);
@@ -55,16 +55,14 @@ impl Scene {
                 for (i, &rect) in self.backdrops.iter().enumerate() {
                     Canvas::new()
                         .id(WidgetId::from_hash(("backdrop", i)))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| {
                             let ui = canvas.ui();
                             ui.add_shape(Shape::rect().at(rect), Material::blur(SIGMA));
                             if i == 0 {
                                 ui.add_shape(Shape::rect().at(OVER), self.over);
-                                if self.blink
-                                    && let Some(shape) = ui.add_shape(blink_shape(), RgbaF32::WHITE)
-                                {
-                                    shape.animate(blink());
+                                if self.blink {
+                                    ui.add_shape(blink_shape(), RgbaF32::WHITE).animate(blink());
                                 }
                             }
                         });
@@ -200,20 +198,21 @@ fn a_clipped_blink_before_a_backdrop_leaves_it() {
     let record = |ui: &mut Ui| {
         Panel::zstack()
             .id(WidgetId::from_hash("scene"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Canvas::new()
                     .id(WidgetId::from_hash("clip"))
                     .size(20.0)
                     .clip(ClipMode::Rect)
                     .show(ui, |canvas| {
-                        if let Some(shape) = canvas.ui().add_shape(blink_shape(), RgbaF32::WHITE) {
-                            shape.animate(blink());
-                        }
+                        canvas
+                            .ui()
+                            .add_shape(blink_shape(), RgbaF32::WHITE)
+                            .animate(blink());
                     });
                 Canvas::new()
                     .id(WidgetId::from_hash(("backdrop", 0)))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         canvas
                             .ui()
@@ -242,7 +241,7 @@ fn a_backdrop_whose_row_moves_is_stale() {
         move |ui: &mut Ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("moved"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     if lead {
@@ -284,12 +283,12 @@ fn a_child_canvas_change_under_a_later_ancestor_backdrop_stales_it() {
         move |ui: &mut Ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("outer"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     Canvas::new()
                         .id(WidgetId::from_hash("inner"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| {
                             let ui = canvas.ui();
                             ui.add_shape(Shape::rect().at(INNER), Material::blur(SIGMA));
@@ -327,12 +326,12 @@ fn backdrops_out_of_row_order_walk_quietly() {
     let record = |ui: &mut Ui| {
         Canvas::new()
             .id(WidgetId::from_hash("outer"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 Canvas::new()
                     .id(WidgetId::from_hash("inner"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         let ui = canvas.ui();
                         ui.add_shape(Shape::rect().at(INNER), Material::blur(SIGMA));
@@ -377,7 +376,7 @@ enum Item {
 
 impl Item {
     fn record(self, ui: &mut Ui) {
-        let canvas = |id| Canvas::new().id(id).size(SizeSpec::FILL);
+        let canvas = |id| Canvas::new().id(id).size(Sizing::FILL);
         match self {
             Self::Group(name, items) => {
                 canvas(WidgetId::from_hash(name)).show(ui, |canvas| {
@@ -415,7 +414,7 @@ fn restacked(stack: Stack, before: &[Item], after: &[Item]) -> (bool, Vec<Rect>)
         Stack::Siblings => {
             Canvas::new()
                 .id(WidgetId::from_hash("stack"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     for item in items {
                         item.record(canvas.ui());
@@ -496,7 +495,7 @@ fn a_row_moved_past_a_backdrop_of_its_node_makes_it_stale() {
         move |ui: &mut Ui| {
             Canvas::new()
                 .id(owner)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     if after {
@@ -567,7 +566,7 @@ fn a_backdrop_past_a_shifted_row_of_its_node_is_stale() {
             rig.frame(|ui| {
                 Canvas::new()
                     .id(owner)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         let ui = canvas.ui();
                         for &(at, glass) in rows {
@@ -619,11 +618,7 @@ fn a_stale_backdrop_stales_the_one_over_it_at_the_same_place() {
     const UPPER: Rect = Rect::new(70.0, 70.0, 30.0, 30.0);
     let near = Rect::new(25.0, 25.0, 5.0, 5.0);
     assert!(!footprint(UPPER).intersects(near));
-    let canvas = |id| {
-        Canvas::new()
-            .id(WidgetId::from_hash(id))
-            .size(SizeSpec::FILL)
-    };
+    let canvas = |id| Canvas::new().id(WidgetId::from_hash(id)).size(Sizing::FILL);
     for upper_beside in [false, true] {
         let mut rig = Rig::mono(DISPLAY.physical_size());
         for color in [BLUE, BLUE, RED] {

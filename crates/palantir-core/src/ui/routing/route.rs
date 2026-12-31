@@ -12,6 +12,7 @@ use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerButton;
 use crate::primitives::input::pointer_wake::PointerWake;
+use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::routing::handler_store::HandlerAt;
@@ -81,6 +82,19 @@ pub(crate) enum WidgetEdge {
     Scroll,
     Hover,
     Focus,
+}
+
+impl WidgetEdge {
+    /// What a widget senses for the edge to come to it.
+    pub(crate) const fn sense(self) -> Sense {
+        match self {
+            Self::Press(_) | Self::Click(_) | Self::DoubleClick => Sense::CLICK,
+            Self::Drag(_) => Sense::DRAG,
+            Self::Scroll => Sense::WHEEL,
+            Self::Hover => Sense::HOVER,
+            Self::Focus => Sense::NONE,
+        }
+    }
 }
 
 /// Who reads a press.

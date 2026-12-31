@@ -419,7 +419,7 @@ fn pan_by_composes_with_a_wheel_and_with_itself() {
 
 /// A viewport senses the wheel only on axes it can pan, so the other axis reaches the container
 /// behind. Before its first arrange it claims every axis it declares; a zoomable one always
-/// claims both (its wheel zooms).
+/// claims both (its wheel zooms). A row of its wheel hears what it takes and takes no more.
 #[test]
 fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
     type Case = (
@@ -480,25 +480,34 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
         ),
     ];
     for (label, scroll, (w, h_content), first, settled) in cases {
-        let build = |ui: &mut Ui| {
-            Panel::vstack()
-                .id(WidgetId::from_hash("root"))
-                .show(ui, |ui| {
-                    scroll().id(id).size(200.0).show(ui, |ui| {
-                        fixed_block(ui, WidgetId::from_hash("content"), w, h_content);
+        for has_row in [false, true] {
+            let build = |ui: &mut Ui| {
+                Panel::vstack()
+                    .id(WidgetId::from_hash("root"))
+                    .show(ui, |ui| {
+                        let shown = scroll().id(id).size(200.0).show(ui, |ui| {
+                            fixed_block(ui, WidgetId::from_hash("content"), w, h_content);
+                        });
+                        if has_row {
+                            shown.on_scroll(ui, |_| unreachable!("nothing turns the wheel"));
+                        }
                     });
-                });
-        };
-        let mut h = Harness::mono(SURFACE);
-        h.frame(build);
-        h.hover(Vec2::new(50.0, 50.0));
-        assert_eq!(
-            h.ui().input().scroll_targets(),
-            first,
-            "{label}: first frame"
-        );
-        h.frame(build);
-        assert_eq!(h.ui().input().scroll_targets(), settled, "{label}: settled");
+            };
+            let mut h = Harness::mono(SURFACE);
+            h.frame(build);
+            h.hover(Vec2::new(50.0, 50.0));
+            assert_eq!(
+                h.ui().input().scroll_targets(),
+                first,
+                "{label}, row {has_row}: first frame"
+            );
+            h.frame(build);
+            assert_eq!(
+                h.ui().input().scroll_targets(),
+                settled,
+                "{label}, row {has_row}: settled"
+            );
+        }
     }
 }
 
@@ -643,7 +652,7 @@ fn buttons_in(ui: &mut Ui, scroll: Scroll<'_>) {
                 .show(ui, |ui| {
                     Panel::vstack().id_salt("rows").show(ui, |ui| {
                         for i in 0..10 {
-                            Button::new()
+                            Button::unlabeled()
                                 .id(WidgetId::from_hash(("row", i)))
                                 .size((180.0, 30.0))
                                 .show(ui);
@@ -666,7 +675,7 @@ fn the_keys_scroll_a_viewport_with_focus_within() {
     ] {
         let mut h = Harness::mono(SURFACE);
         h.prime(2, focusable);
-        h.ui_mut().set_focus(focused);
+        h.ui_mut().focus(focused);
         h.prime(2, focusable);
         assert_eq!(h.ui().focused(), Some(focused), "premise");
         let line = h.ui().theme().text.font().line_height;
@@ -703,7 +712,7 @@ fn the_end_keys_reach_past_zoomed_margins() {
     };
     let mut h = Harness::mono(SURFACE);
     h.prime(2, scene);
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.command(|commands| Scroll::set_zoom(commands, id, 10.0));
     h.prime(2, scene);
     assert_eq!(read_state(&h).zoom(), 10.0, "premise");
@@ -905,7 +914,7 @@ fn the_innermost_scroll_around_focus_takes_the_keys() {
     };
     let mut h = Harness::mono(SURFACE);
     h.prime(2, nested);
-    h.ui_mut().set_focus(WidgetId::from_hash(("row", 0)));
+    h.ui_mut().focus(WidgetId::from_hash(("row", 0)));
     h.prime(2, nested);
     h.key(Key::ArrowDown);
     h.prime(2, nested);
@@ -978,7 +987,7 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
     ] {
         let mut h = Harness::mono(SURFACE);
         h.prime(2, |ui| scene(ui, wide, below));
-        h.ui_mut().set_focus(inside);
+        h.ui_mut().focus(inside);
         h.prime(2, |ui| scene(ui, wide, below));
         h.key(key);
         h.prime(2, |ui| scene(ui, wide, below));
@@ -1048,7 +1057,7 @@ fn an_inset_keeps_what_is_shown_clear() {
         assert_eq!(read_state(&h).offset().y, want, "a reveal of row {i}");
     }
 
-    h.ui_mut().set_focus(row(1));
+    h.ui_mut().focus(row(1));
     h.prime(2, scene);
     h.key(Key::Tab);
     h.prime(2, scene);
@@ -1175,7 +1184,7 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
         let mut h = Harness::mono(SURFACE);
         h.command(|commands| Scroll::set_zoom(commands, inner, zoom));
         h.prime(2, |ui| scene(ui, above, zoom, true));
-        h.ui_mut().set_focus(WidgetId::from_hash(("row", 6)));
+        h.ui_mut().focus(WidgetId::from_hash(("row", 6)));
         h.prime(1, |ui| scene(ui, above, zoom, true));
         h.command(|commands| Scroll::set_offset(commands, inner, Vec2::ZERO));
         h.command(|commands| Scroll::set_offset(commands, outer, Vec2::ZERO));
@@ -1244,7 +1253,7 @@ fn a_scroll_that_hugs_its_content_leaves_the_wheel_to_the_page() {
             .show(ui, |ui| {
                 Scroll::vertical()
                     .id(id)
-                    .size((180.0, Sizing::HUG))
+                    .width(180.0)
                     .padding(8.0)
                     .show(ui, |ui| {
                         fixed_block(ui, WidgetId::from_hash("content"), 100.0, 60.2);
@@ -1273,12 +1282,9 @@ fn a_scroll_that_hugs_its_content_leaves_the_wheel_to_the_page() {
 fn a_held_thumb_keeps_its_scroll_over_a_scale_change() {
     let id = WidgetId::from_hash("scroll");
     let build = |ui: &mut Ui| {
-        Scroll::vertical()
-            .id(id)
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                fixed_block(ui, WidgetId::from_hash("content"), 50.0, 800.0);
-            });
+        Scroll::vertical().id(id).size(Sizing::FILL).show(ui, |ui| {
+            fixed_block(ui, WidgetId::from_hash("content"), 50.0, 800.0);
+        });
     };
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(build);

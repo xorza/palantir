@@ -72,13 +72,13 @@ pub struct ColorPickerTheme {
     /// The popup a `ColorButton` drops its panel in: [`Palette::popup_panel`], padded
     /// wider than [`Self::gap`] so the panel reads as set in a card.
     pub popup: PopupTheme,
-    /// What the channel values wear: [`WidgetsTheme::drag_value`](crate::Theme) in the bundled
+    /// What the channel values wear: [`WidgetsTheme::drag_value`](crate::WidgetsTheme::drag_value) in the bundled
     /// monospace face, so digits don't shuffle as a number changes length.
     ///
     /// Built from the stock bundle at [`Self::from_parts`], so restyling
-    /// [`WidgetsTheme::drag_value`](crate::Theme) doesn't move these. Only face and size are named.
+    /// [`WidgetsTheme::drag_value`](crate::WidgetsTheme::drag_value) doesn't move these. Only face and size are named.
     pub value: DragValueTheme,
-    /// What the hex field wears: [`WidgetsTheme::text_edit`](crate::Theme) in the same face.
+    /// What the hex field wears: [`WidgetsTheme::text_edit`](crate::WidgetsTheme::text_edit) in the same face.
     pub hex: TextEditTheme,
     /// The caption over each channel value. Over rather than beside: a four-column row of a
     /// 208 px panel leaves about 35 px beside a label.

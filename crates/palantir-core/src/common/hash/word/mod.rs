@@ -48,8 +48,8 @@ impl Word {
     }
 
     #[inline]
-    pub(crate) const fn u25(self, value: u32) -> Self {
-        self.field(value as u64, 25)
+    pub(crate) const fn u26(self, value: u32) -> Self {
+        self.field(value as u64, 26)
     }
 
     #[inline]

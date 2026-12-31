@@ -385,10 +385,10 @@ fn a_collapsed_child_drops_its_fill_weight() {
     rig.run(Size::new(400.0, 100.0), |rec| {
         rec.node(
             "row",
-            Widget::new().size(SizeSpec::FILL_W),
+            Widget::new().width(Sizing::FILL),
             Stack::row(),
             |rec| {
-                let fill = |weight| Widget::new().size((Sizing::fill(weight), Sizing::HUG));
+                let fill = |weight| Widget::new().width(Sizing::fill(weight));
                 rec.leaf("a", fill(1.0));
                 rec.leaf("gone", fill(3.0).visibility(Visibility::Collapsed));
                 rec.leaf("b", fill(1.0));

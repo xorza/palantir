@@ -7,7 +7,7 @@ use crate::layouts::track::Track;
 use crate::layouts::wrap_stack::WrapStack;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::{Axis, Configure, Size, Sizing, TextWrap};
 use std::num::NonZeroU16;
 
 /// Rows and columns each measure against their own setter's gap (`line_gap` vs `gap`).
@@ -505,11 +505,11 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
             };
             let mut rig = LayoutRig::new();
             rig.run(Size::new(200.0, 200.0), |rec| {
-                let grid = Widget::new().size(SizeSpec::FILL);
+                let grid = Widget::new().size(Sizing::FILL);
                 rec.node("grid", grid, GridLayout::new().tracks(rows, cols), |rec| {
                     block(rec, "span", span, size);
                     for (i, cell) in cells.into_iter().enumerate() {
-                        let leaf = Widget::new().size(SizeSpec::FILL);
+                        let leaf = Widget::new().size(Sizing::FILL);
                         rec.with_child_data(GridCell::from(cell), |rec| {
                             rec.leaf(&format!("cell{i}"), leaf);
                         });
@@ -529,7 +529,7 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
         rig.run(Size::new(1000.0, 100.0), |rec| {
             rec.node(
                 "grid",
-                Widget::new().size(SizeSpec::HUG),
+                Widget::new().size(Sizing::HUG),
                 GridLayout::new().tracks(&[Track::FILL], &cols),
                 |rec| {
                     block(
@@ -594,7 +594,7 @@ fn a_hug_grid_holds_the_floor_a_span_gives_its_fill_column() {
 fn a_grid_takes_no_more_than_its_max_content() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 100.0), |rec| {
-        let row = Widget::new().size((Sizing::FILL, Sizing::HUG));
+        let row = Widget::new().width(Sizing::FILL);
         rec.node("row", row, Stack::row(), |rec| {
             rec.node(
                 "grid",
@@ -609,7 +609,7 @@ fn a_grid_takes_no_more_than_its_max_content() {
                     block(rec, "span", both, (100.0, 10.0));
                 },
             );
-            let rest = Widget::new().size((Sizing::FILL, Sizing::HUG));
+            let rest = Widget::new().width(Sizing::FILL);
             let text = "aaaa bbbb cccc dddd eeee ffff";
             rec.text_leaf("rest", rest, TextRun::new(text, 16.0, TextWrap::Wrap));
         });

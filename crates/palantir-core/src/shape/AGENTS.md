@@ -13,8 +13,9 @@ the top `AGENTS.md`, "A shape is geometry, a paint what covers it"; how the GPU 
   Refused: a `.paint(p)` setter on each shape; a bound on the `(shape, paint)` tuple, which
   rustdoc shows as one blanket impl; Vello's separate `fill` and `stroke` calls, which split a
   box's one draw.
-- **An animation goes on the added shape**: `add_shape` returns the `AddedShape`, or `None` where
-  the pair paints nothing. Refused: `add_shape_animated`, a second signature of one call; a
+- **An animation goes on the added shape**: `add_shape` returns the `AddedShape`, on which an
+  animation does nothing where the pair paints nothing. Refused: `add_shape_animated`, a second
+  signature of one call; an `Option`, which each caller unwraps for a case that needs no answer, or a
   `Result`, as painting nothing is no failure.
 - **A stroke breaks into dashes by its `Dash`**, two lengths along the path, as SVG's
   `stroke-dasharray` and Skia's dash path effect; each dash ends in the stroke's cap, as SVG

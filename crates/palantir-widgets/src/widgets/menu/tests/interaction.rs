@@ -8,12 +8,12 @@ use crate::widgets::button::Button;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::menu::tests::support::{SURFACE, menu_body, trigger_id};
+use crate::widgets::menu::tests::support::{SURFACE, TRIGGER_ID, menu_body};
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Anchor, Axis, Configure, Key, Layer, Modifiers, Rect, Sense, Shortcut, SizeSpec, Spacing,
+    Anchor, Axis, Configure, Key, Layer, Modifiers, Rect, Sense, Shortcut, Sizing, Spacing,
     WidgetId, Window,
 };
 use palantir_host::Harness;
@@ -47,11 +47,11 @@ fn outside_click_dismisses_menu() {
 fn item_click_dismisses_and_gives_its_action() {
     let mut h = Harness::acting(SURFACE);
     h.frame(build);
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(build);
     assert!(menu_open(h.ui()));
 
-    h.click(copy_row());
+    h.click(COPY_ROW);
     h.frame(build);
     assert_eq!(h.take_actions(), ["Copy"]);
     assert!(!menu_open(h.ui()), "item click auto-closes the menu");
@@ -64,11 +64,11 @@ fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
     for hint in [false, true] {
         let mut h = Harness::acting(SURFACE);
         h.frame(|ui| build_copy(ui, hint));
-        h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+        h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
         h.frame(|ui| build_copy(ui, hint));
         assert!(menu_open(h.ui()));
         assert!(
-            h.node_of(copy_row().with("shortcut")).is_some(),
+            h.node_of(COPY_ROW.with("shortcut")).is_some(),
             "hint {hint}: the chord shows on the row",
         );
 
@@ -87,7 +87,7 @@ fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
 fn escape_dismisses_menu() {
     let mut h = Harness::acting(SURFACE);
     h.frame(build);
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(build);
     assert!(menu_open(h.ui()));
 
@@ -102,10 +102,10 @@ fn escape_dismisses_menu() {
 fn menu_body_width_does_not_span_surface() {
     let mut h = Harness::acting(SURFACE);
     h.frame(build);
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(build);
 
-    let body_id = Menu::menu_id(trigger_id());
+    let body_id = Menu::menu_id(TRIGGER_ID);
     let rect = h
         .ui()
         .cascade()
@@ -121,9 +121,7 @@ fn menu_body_width_does_not_span_surface() {
     assert_eq!(rect.size.w, 208.0);
 }
 
-fn copy_row() -> WidgetId {
-    WidgetId::from_hash("copy-row")
-}
+const COPY_ROW: WidgetId = WidgetId::named("copy-row");
 
 fn build(ui: &mut palantir_core::Ui<&'static str>) {
     build_copy(ui, false);
@@ -132,16 +130,15 @@ fn build(ui: &mut palantir_core::Ui<&'static str>) {
 fn build_copy(ui: &mut palantir_core::Ui<&'static str>, hint: bool) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .sense(Sense::CLICK)
         .show(ui, |ui| {
-            let trigger = Button::new()
+            let trigger = Button::new("right click me")
                 .id(WidgetId::from_hash("trigger"))
-                .label("right click me")
                 .size((120.0, 40.0))
                 .show(ui);
             Menu::context(&trigger).show(ui, |ui| {
-                let item = MenuItem::new("Copy").id(copy_row());
+                let item = MenuItem::new("Copy").id(COPY_ROW);
                 let item = if hint {
                     item.shortcut_hint(Shortcut::ctrl('C'))
                 } else {
@@ -155,7 +152,7 @@ fn build_copy(ui: &mut palantir_core::Ui<&'static str>, hint: bool) {
 }
 
 fn menu_open(window: &Window) -> bool {
-    Menu::is_open(window, trigger_id())
+    Menu::is_open(window, TRIGGER_ID)
 }
 
 /// A menu raised from inside a popup records above it rather than panicking: the composition of
@@ -168,11 +165,11 @@ fn menu_open(window: &Window) -> bool {
 fn a_menu_raised_inside_a_popup_lands_above_it() {
     let mut h = Harness::mono(SURFACE);
     h.frame(nested);
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(nested);
 
     assert!(menu_open(h.ui()), "the menu did not open inside the popup");
-    let body = Menu::menu_id(trigger_id());
+    let body = Menu::menu_id(TRIGGER_ID);
     let held = |layer| h.ui().tree(layer).cur.nodes.widget_id().contains(&body);
     assert!(held(Layer::Menu), "the menu body is not on the menu layer");
     assert!(
@@ -184,15 +181,14 @@ fn a_menu_raised_inside_a_popup_lands_above_it() {
 fn nested(ui: &mut Ui) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             Popup::new()
                 .anchor(Anchor::below(Rect::new(10.0, 10.0, 100.0, 20.0)))
                 .id(WidgetId::from_hash("host"))
                 .show(ui, |ui| {
-                    let trigger = Button::new()
-                        .id(trigger_id())
-                        .label("right click me")
+                    let trigger = Button::new("right click me")
+                        .id(TRIGGER_ID)
                         .size((120.0, 40.0))
                         .show(ui);
                     Menu::context(&trigger).show(ui, |ui| {
@@ -208,9 +204,8 @@ fn nested(ui: &mut Ui) {
 fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     let copy = WidgetId::from_hash("copy");
     let scene = |ui: &mut Ui, disabled: bool| {
-        let trigger = Button::new()
-            .id(trigger_id())
-            .label("menu")
+        let trigger = Button::new("menu")
+            .id(TRIGGER_ID)
             .disabled(disabled)
             .show(ui);
         Menu::context(&trigger)
@@ -218,6 +213,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
                 MenuItem::new("Copy").id(copy).show(ui);
                 MenuItem::new("Paste").show(ui);
             })
+            .inner
             .is_some()
     };
     let mut h = Harness::mono(SURFACE);
@@ -230,11 +226,11 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     });
     assert_eq!(
         h.ui().focused(),
-        Some(trigger_id()),
+        Some(TRIGGER_ID),
         "premise: Tab focuses the trigger"
     );
 
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     assert!(h.frame_value(|ui| scene(ui, false)));
     assert_eq!(
         h.ui().focused(),
@@ -251,11 +247,11 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     assert!(!menu_open(h.ui()));
     assert_eq!(
         h.ui().focused(),
-        Some(trigger_id()),
+        Some(TRIGGER_ID),
         "closing gives focus back"
     );
 
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     assert!(
         !h.frame_value(|ui| scene(ui, true)),
         "the body does not run under a disabled trigger"
@@ -272,18 +268,18 @@ fn below_scene(top: f32) -> impl FnMut(&mut Ui) -> bool {
         let mut open = false;
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(Spacing::new(20.0, top, 0.0, 0.0))
             .show(ui, |ui| {
-                let trigger = Button::new()
-                    .id(trigger_id())
-                    .label("menu")
+                let trigger = Button::new("menu")
+                    .id(TRIGGER_ID)
                     .size((120.0, 40.0))
                     .show(ui);
                 open = Menu::below(&trigger)
                     .show(ui, |ui| {
                         MenuItem::new("Copy").show(ui);
                     })
+                    .inner
                     .is_some();
             });
         open
@@ -296,8 +292,7 @@ fn below_scene(top: f32) -> impl FnMut(&mut Ui) -> bool {
 /// opens nothing.
 #[test]
 fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
-    let body =
-        |h: &Harness| h.ui().plane_layout(Layer::Menu).rect[menu_body(h, trigger_id()).idx()];
+    let body = |h: &Harness| h.ui().plane_layout(Layer::Menu).rect[menu_body(h, TRIGGER_ID).idx()];
     for (top, flips) in [(40.0, false), (340.0, true)] {
         let mut scene = below_scene(top);
         let mut h = Harness::mono(SURFACE);
@@ -327,11 +322,11 @@ fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
 /// keyboard holds focus, and a clicked row closes it.
 #[test]
 fn a_menu_opened_at_a_point_stands_there_until_a_row_is_clicked() {
-    let menu = Menu::menu_id(trigger_id());
+    let menu = Menu::menu_id(TRIGGER_ID);
     let row = WidgetId::from_hash("row");
     let record = |ui: &mut Ui| {
-        Button::new().id(trigger_id()).label("focus").show(ui);
-        Menu::for_id(trigger_id()).show(ui, |ui| {
+        Button::new("focus").id(TRIGGER_ID).show(ui);
+        Menu::for_id(TRIGGER_ID).show(ui, |ui| {
             MenuItem::new("Copy").id(row).show(ui);
         });
     };
@@ -341,10 +336,10 @@ fn a_menu_opened_at_a_point_stands_there_until_a_row_is_clicked() {
     h.frame(record);
     assert_eq!(
         h.ui().focused(),
-        Some(trigger_id()),
+        Some(TRIGGER_ID),
         "premise: the keyboard holds focus"
     );
-    h.command(|commands| Menu::open_at(commands, trigger_id(), Vec2::new(60.0, 70.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 70.0)));
     h.prime(2, record);
     assert_eq!(h.node_of(menu).map(|at| at.plane.layer), Some(Layer::Menu));
     assert_eq!(
@@ -394,7 +389,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
     use crate::widgets::menu_bar::MenuBar;
 
     const LABELS: [&str; 3] = ["A", "B", "C"];
-    let id = trigger_id();
+    let id = TRIGGER_ID;
     let rows = |ui: &mut Ui| {
         for label in LABELS {
             MenuItem::new(label).id_salt(label).show(ui);
@@ -409,10 +404,10 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
         let mut record = |ui: &mut Ui| {
             Panel::vstack()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| match how {
                     PointerOpened::Below => {
-                        let trigger = Button::new().id(id).label("menu").show(ui);
+                        let trigger = Button::new("menu").id(id).show(ui);
                         Menu::below(&trigger).show(ui, rows);
                     }
                     PointerOpened::Context => {
@@ -420,8 +415,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
                             .id(id)
                             .size(60.0)
                             .sense(Sense::CLICK)
-                            .show(ui, |_| {})
-                            .response;
+                            .show(ui, |_| {});
                         Menu::context(&trigger).show(ui, rows);
                     }
                     PointerOpened::Combo => {
@@ -489,7 +483,7 @@ fn an_open_menu_stills_the_arrow_group_under_it() {
             .arrow_focus(Axis::Y)
             .show(ui, |ui| {
                 for id in [a, b] {
-                    Button::new().id(id).show(ui);
+                    Button::unlabeled().id(id).show(ui);
                 }
             });
         if open {
@@ -503,7 +497,7 @@ fn an_open_menu_stills_the_arrow_group_under_it() {
     for (open, want) in [(false, b), (true, a)] {
         let mut h = Harness::mono(SURFACE);
         h.frame(|ui| record(ui, open));
-        h.ui_mut().set_focus(a);
+        h.ui_mut().focus(a);
         h.frame(|ui| record(ui, open));
         h.key(Key::ArrowDown);
         h.frame(|ui| record(ui, open));
@@ -524,13 +518,13 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
     for shown in [Shown::ForId, Shown::Context, Shown::Below] {
         let record = |ui: &mut Ui, disabled: bool| {
             Panel::vstack().auto_id().padding(10.0).show(ui, |ui| {
-                let trigger = Button::new()
-                    .id(trigger_id())
+                let trigger = Button::unlabeled()
+                    .id(TRIGGER_ID)
                     .size((60.0, 20.0))
                     .disabled(disabled)
                     .show(ui);
                 let menu = match shown {
-                    Shown::ForId => Menu::for_id(trigger_id()),
+                    Shown::ForId => Menu::for_id(TRIGGER_ID),
                     Shown::Context => Menu::context(&trigger),
                     Shown::Below => Menu::below(&trigger),
                 };
@@ -541,9 +535,9 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
         };
         let mut h = Harness::mono(SURFACE);
         h.prime(2, |ui| record(ui, false));
-        h.command(|commands| Menu::open(commands, trigger_id()));
+        h.command(|commands| Menu::open(commands, TRIGGER_ID));
         h.frame(|ui| record(ui, false));
-        let menu = Menu::menu_id(trigger_id());
+        let menu = Menu::menu_id(TRIGGER_ID);
         assert_eq!(
             h.rect(menu).map(|rect| rect.min),
             Some(Vec2::new(10.0, 30.0)),
@@ -564,7 +558,7 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
 fn a_context_menu_after_a_tab_leaves_the_focus_where_it_is() {
     let [button, area] = ["tabbed", "context-area"].map(WidgetId::from_hash);
     let record = |ui: &mut Ui| {
-        Button::new().id(button).label("b").show(ui);
+        Button::new("b").id(button).show(ui);
         let trigger = Block::new()
             .id(area)
             .sense(Sense::CLICK)

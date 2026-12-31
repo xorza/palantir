@@ -3,7 +3,7 @@
 use palantir::glam::Vec2;
 use palantir::{
     Align, Block, Border, Button, Canvas, Chrome, ClipMode, Configure, CubicBezier, LineCap, Panel,
-    Rect, Shape, SizeSpec, Stroke, Text, TranslateScale, fmt,
+    Rect, Shape, Sizing, Stroke, Text, TranslateScale, fmt,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -120,7 +120,7 @@ fn cut(ui: &mut Ui, state: &State) {
         .clip(state.mode)
         .show(ui, |ui| {
             Block::new()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .margin(-18.0)
                 .chrome(Chrome::new(ORANGE))
                 .show(ui);
@@ -192,8 +192,7 @@ fn moved(ui: &mut Ui, state: &State) {
                 .chrome(tray(ui).with_border(Border::new(VIOLET, 2.0)))
                 .show(ui, |ui| {
                     Text::new(fmt!(ui, "Clicked {} times", state.clicks)).show(ui);
-                    Button::new()
-                        .label("Click me")
+                    Button::new("Click me")
                         .show(ui)
                         .on_click(ui, |_| Action::Clip(Edit::Click));
                 });

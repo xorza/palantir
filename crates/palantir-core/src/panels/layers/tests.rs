@@ -3,7 +3,7 @@ use crate::panels::layers::Layers;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::{Align, HAlign, VAlign};
-use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::Sizing;
 use crate::widget_core::configure::Configure;
 use crate::widget_core::widget::Widget;
 
@@ -98,7 +98,7 @@ fn zstack_fill_child_stretches_to_inner() {
             Widget::new().size(100.0).padding(10.0),
             Layers::new(),
             |rec| {
-                rec.leaf("filler", Widget::new().size(SizeSpec::FILL));
+                rec.leaf("filler", Widget::new().size(Sizing::FILL));
             },
         );
     });
@@ -111,7 +111,7 @@ fn hug_zstack_with_only_fill_children_collapses_to_zero() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         rec.node("panel", Widget::new(), Layers::new(), |rec| {
-            rec.leaf("filler", Widget::new().size(SizeSpec::FILL));
+            rec.leaf("filler", Widget::new().size(Sizing::FILL));
         });
     });
     assert_eq!(rig.rect("panel").size, Size::ZERO);

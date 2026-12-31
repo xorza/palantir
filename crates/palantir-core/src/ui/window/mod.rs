@@ -81,7 +81,7 @@ impl Window {
         self.parts.look.theme.shown().base()
     }
 
-    /// The scheme this frame shows: [`UiPreferences::scheme`](crate::UiPreferences::scheme) resolved against
+    /// The scheme this frame shows: [`UiPreferences::color_scheme`](crate::UiPreferences::color_scheme) resolved against
     /// [`Self::system_color_scheme`], or [`ColorScheme::FALLBACK`] where nothing reports one.
     #[inline]
     pub const fn color_scheme(&self) -> ColorScheme {

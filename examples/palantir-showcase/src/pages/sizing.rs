@@ -1,6 +1,6 @@
 //! Sizing and spacing: how wide a widget gets, and what is left around it.
 
-use palantir::{Block, Chrome, Configure, Justify, Panel, SizeSpec, Sizing, VAlign, Visibility};
+use palantir::{Block, Chrome, Configure, Justify, Panel, Sizing, VAlign, Visibility};
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, tile, tray};
@@ -191,7 +191,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 
 fn line(ui: &mut Ui, state: &State) {
     Panel::hstack()
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .padding(state.padding)
         .gap(state.gap)
         .justify(state.justify)
@@ -205,15 +205,15 @@ fn line(ui: &mut Ui, state: &State) {
 
 fn bounds(ui: &mut Ui, state: &State) {
     Panel::hstack()
-        .size((state.room, Sizing::HUG))
+        .width(state.room)
         .padding(12.0)
         .gap(12.0)
         .chrome(tray(ui))
         .show(ui, |ui| {
             Block::new()
                 .size((Sizing::FILL, 40.0))
-                .min_size((90.0, 0.0))
-                .max_size((200.0, f32::INFINITY))
+                .min_width(90.0)
+                .max_width(200.0)
                 .chrome(Chrome::rounded(BLUE, 8.0))
                 .show(ui);
             tile(ui, "The rest", GREEN, (Sizing::fill(2.0), 40.0));
@@ -240,7 +240,7 @@ fn align(ui: &mut Ui, state: &State) {
 
 fn margin(ui: &mut Ui, state: &State) {
     Panel::hstack()
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .padding(12.0)
         .chrome(tray(ui))
         .show(ui, |ui| {
@@ -255,7 +255,7 @@ fn margin(ui: &mut Ui, state: &State) {
 
 fn hidden(ui: &mut Ui, state: &State) {
     Panel::hstack()
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .padding(12.0)
         .gap(12.0)
         .chrome(tray(ui))

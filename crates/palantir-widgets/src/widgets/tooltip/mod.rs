@@ -19,7 +19,7 @@ use palantir_core::widget::{
 };
 use palantir_core::{
     Anchor, Chrome, Configure, Key, Layer, PointerEvent, PointerWake, Recording, Response, Sense,
-    Shortcut, TextInput, TextWrap, WidgetId,
+    Shortcut, TextInput, TextWrap, WidgetId, Window,
 };
 
 /// Per-trigger state; times are Ui-time, immune to the `MAX_ANIMATION_DT` clamp on idle wakes.
@@ -73,7 +73,7 @@ impl LastTooltip {
 /// # use palantir_core::Ui;
 /// # use palantir_widgets::{Button, Tooltip};
 /// # fn demo<A>(ui: &mut Ui<A>) {
-/// let r = Button::new().label("Save").show(ui);
+/// let r = Button::new("Save").show(ui);
 /// Tooltip::on(&r, "Persist changes (Ctrl+S)").show(ui);
 /// # }
 /// ```
@@ -95,7 +95,7 @@ pub struct Tooltip<'a> {
 impl<'a> Tooltip<'a> {
     /// Attach a tooltip showing `text` to `trigger`. An empty `text` records no bubble.
     #[track_caller]
-    pub fn on<E>(trigger: &Response<E>, text: impl Into<TextInput<'a>>) -> Self {
+    pub fn on<E, R>(trigger: &Response<E, R>, text: impl Into<TextInput<'a>>) -> Self {
         // The bubble must never claim hover, or it would shadow its trigger.
         let widget = Widget::new().sense(Sense::NONE);
         Self {
@@ -133,7 +133,7 @@ impl<'a> Tooltip<'a> {
     ///
     /// Unless the panel holds the kinds [`Chrome`] lists, shown or not.
     #[track_caller]
-    pub fn show(self, ui: &mut Recorder) -> TooltipResponse {
+    pub fn show(self, ui: &mut Recorder) {
         // A handle, not a borrow: recording below reborrows `ui` mutably.
         let ui_theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&ui_theme.tooltip);
@@ -155,6 +155,9 @@ impl<'a> Tooltip<'a> {
         let trigger_disabled = self.trigger.disabled;
         let trigger_rect = self.trigger.rect;
         let attached = !self.label.is_empty() && (!trigger_disabled || self.when_disabled);
+        if attached {
+            ui.ask_sense(trigger_id, Sense::HOVER);
+        }
         let active_trigger = attached && pointer_over;
         // A drag that leaves the trigger and comes back shows nothing over the value it drags.
         let held = attached
@@ -259,7 +262,6 @@ impl<'a> Tooltip<'a> {
         if state != prev {
             ui.with_state::<TooltipState, _>(trigger_id, |_, s| *s = state);
         }
-        TooltipResponse { visible }
     }
 }
 
@@ -300,8 +302,15 @@ impl Tooltip<'_> {
     }
 }
 
-/// The ids of a tooltip's parts.
+/// Reading a tooltip from outside, by its trigger's id.
 impl Tooltip<'static> {
+    /// Whether the tooltip on the trigger `trigger` shows. Allocates no row.
+    pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
+        window
+            .state::<TooltipState>(trigger)
+            .is_some_and(|state| *state == TooltipState::Visible)
+    }
+
     /// The bubble of the tooltip on the trigger `trigger`, unless its `Configure` names another.
     pub fn bubble_id(trigger: WidgetId) -> WidgetId {
         trigger.with("bubble")
@@ -313,13 +322,6 @@ impl Configure for Tooltip<'_> {
     fn configure(&mut self) -> &mut Widget {
         self.widget.configure()
     }
-}
-
-/// What one pass over a [`Tooltip`] produced. No [`Response`]: the bubble senses nothing.
-#[derive(Debug, Clone, Copy)]
-pub struct TooltipResponse {
-    /// The bubble recorded this frame.
-    pub visible: bool,
 }
 
 #[cfg(test)]

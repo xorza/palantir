@@ -189,7 +189,7 @@ impl Field {
                 field.show(ui);
                 if self.button {
                     // Not focusable: these tests press a widget a click doesn't focus.
-                    Button::new()
+                    Button::unlabeled()
                         .id(WidgetId::from_hash("plain"))
                         .size((100.0, 40.0))
                         .focusable(false)

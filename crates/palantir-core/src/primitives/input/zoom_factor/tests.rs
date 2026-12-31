@@ -55,13 +55,13 @@ fn a_long_one_way_gesture_stays_invertible() {
 
     let mut zoom = ZoomFactor::ONE;
     for _ in 0..1000 {
-        zoom = zoom.combine(half);
+        zoom = zoom.compose(half);
     }
     assert_eq!(zoom.get(), f32::MIN_POSITIVE, "clamped, not collapsed");
     assert!(ZoomFactor::new(zoom.get()).is_some());
 
     for _ in 0..1000 {
-        zoom = zoom.combine(double);
+        zoom = zoom.compose(double);
     }
     assert_eq!(zoom.get(), f32::MAX, "clamped at the other end");
     assert!(ZoomFactor::new(zoom.get()).is_some());

@@ -4,7 +4,7 @@
 //! its toolbar.
 use palantir_core::suite_internals::{LayoutRig, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Layers, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::{Configure, Layers, Size, Sizing, TextWrap};
 use palantir_widgets::{Stack, WrapStack};
 
 const FILL: (Sizing, Sizing) = (Sizing::FILL, Sizing::FILL);
@@ -92,7 +92,7 @@ fn second_pass_grow_then_overshoot_does_not_panic() {
             let col = Widget::new().padding(12.0).size(FILL);
             rec.node("column", col, Stack::col().gap(12.0), |rec| {
                 // Toolbar: a `wrap_hstack` wider than `w`, so row count varies with width.
-                let toolbar = Widget::new().size(SizeSpec::FILL_W);
+                let toolbar = Widget::new().width(Sizing::FILL);
                 rec.node(
                     "toolbar",
                     toolbar,

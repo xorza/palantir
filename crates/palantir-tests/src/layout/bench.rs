@@ -9,11 +9,11 @@ use std::hint::black_box;
 use criterion::Criterion;
 
 use crate::bench::scene::{Scene, SceneFrame};
+use palantir_core::Configure;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::internals::{Plane, Ui, Waterfall};
 use palantir_core::parts::FrameLayout;
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Sizing};
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::case_group::CaseGroup;
@@ -126,7 +126,7 @@ fn canvas(ui: &mut Ui) {
 /// A wrap stack of the blocks of [`grid`], [`SIDE`] on a line.
 fn wrap(ui: &mut Ui) {
     Panel::wrap_hstack()
-        .size((SIDE as f32 * 8.0, Sizing::HUG))
+        .width(SIDE as f32 * 8.0)
         .show(ui, |ui| {
             for idx in 0..SIDE * SIDE {
                 Block::new().id_salt(idx).size((8.0, 8.0)).show(ui);
@@ -137,7 +137,7 @@ fn wrap(ui: &mut Ui) {
 /// The blocks of [`wrap`] in a layout of an app's own. Four columns, as it looks through all of
 /// them for each block, which at 32 takes most of the time.
 fn waterfall(ui: &mut Ui) {
-    let panel = Widget::new().size((SIDE as f32 * 8.0, Sizing::HUG));
+    let panel = Widget::new().width(SIDE as f32 * 8.0);
     let columns = Waterfall {
         columns: 4,
         gap: 0.0,

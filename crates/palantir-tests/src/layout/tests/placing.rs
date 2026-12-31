@@ -81,7 +81,7 @@ impl Layout for Rows {
 fn three(rec: &mut NodeRecorder<'_>, x: f32, width: f32) {
     rec.node(
         "canvas",
-        Widget::new().size(SizeSpec::FILL),
+        Widget::new().size(Sizing::FILL),
         CanvasLayout,
         |rec| {
             rec.with_child_data(Vec2::new(x, 0.0), |rec| {
@@ -365,7 +365,7 @@ fn a_layout_places_by_what_its_last_measure_kept() {
                 Widget::new().size((width, 100.0)),
                 Layers::new(),
                 |rec| {
-                    let outer = Widget::new().size(SizeSpec::FILL);
+                    let outer = Widget::new().size(Sizing::FILL);
 
                     rec.node("outer", outer, Shares { gap }, |rec| {
                         rec.leaf("a", Widget::new().size(10.0));
@@ -597,7 +597,7 @@ fn each_plane_gets_back_what_it_kept() {
             Widget::new().size((width, 100.0)),
             Layers::new(),
             |rec| {
-                let widget = Widget::new().size(SizeSpec::FILL);
+                let widget = Widget::new().size(Sizing::FILL);
 
                 rec.node(panel, widget, Shares { gap: 0.0 }, |rec| {
                     rec.leaf(first, Widget::new().size(widths[0]));
@@ -686,11 +686,11 @@ fn beside_viewport(rec: &mut NodeRecorder<'_>, height: f32, beside: f32) {
         |rec| {
             let view = Widget::new()
                 .pans(BVec2::new(false, true))
-                .size(SizeSpec::FILL);
+                .size(Sizing::FILL);
             rec.node("view", view, Stack::col(), |rec| {
                 rec.leaf("content", Widget::new().size((50.0, height)));
             });
-            let placed = Widget::new().size(SizeSpec::FILL);
+            let placed = Widget::new().size(Sizing::FILL);
 
             rec.node(
                 "placed",
@@ -793,7 +793,7 @@ fn fitted() -> [(&'static str, Widget, Rect); 15] {
     let rect = Rect::new;
     let small = || Widget::new().size((30.0, 20.0));
     let hug = || Widget::new().min_size((40.0, 10.0));
-    let fill = || Widget::new().size(SizeSpec::FILL);
+    let fill = || Widget::new().size(Sizing::FILL);
     let whole = rect(10.0, 20.0, 100.0, 60.0);
     [
         ("fixed", small(), rect(10.0, 20.0, 30.0, 20.0)),
@@ -835,7 +835,7 @@ fn fitted() -> [(&'static str, Widget, Rect); 15] {
         ),
         (
             "fill along one axis",
-            Widget::new().size((SizeSpec::FILL.w(), 20.0)),
+            Widget::new().size((Sizing::FILL, 20.0)),
             rect(10.0, 20.0, 100.0, 20.0),
         ),
         ("hug at its minimum", hug(), rect(10.0, 20.0, 40.0, 10.0)),
@@ -1031,7 +1031,7 @@ impl Layout for Reads {
         };
         assert_eq!(children.child(0), set);
         let unset = LayoutChild {
-            size: SizeSpec::HUG,
+            size: SizeSpec::default(),
             max_size: Size::INF,
             margin: Spacing::ZERO,
             align: Align::default(),
@@ -1079,8 +1079,8 @@ fn words(rec: &mut NodeRecorder<'_>, id: &str) {
 fn a_panel_is_as_large_as_its_layout_measures() {
     let mut rig = LayoutRig::new();
     for (size, width, second) in [
-        (SizeSpec::HUG, 100.0, 55.0),
-        (SizeSpec::FILL_W, 400.0, 205.0),
+        (SizeSpec::default(), 100.0, 55.0),
+        (SizeSpec::new(Sizing::FILL, Sizing::HUG), 400.0, 205.0),
     ] {
         rig.run(SURFACE, |rec| {
             let panel = Widget::new().size(size).padding(5.0);
@@ -1137,11 +1137,11 @@ fn a_panel_takes_its_width_where_its_parent_asks_for_one() {
     rig.run(SURFACE, |rec| {
         rec.node(
             "grid",
-            Widget::new().size(SizeSpec::FILL_W),
+            Widget::new().width(Sizing::FILL),
             GridLayout::new().tracks(&[Track::HUG], &[Track::HUG, Track::FILL]),
             |rec| {
                 worded(rec, (0, 0));
-                let rest = Widget::new().size(SizeSpec::FILL);
+                let rest = Widget::new().size(Sizing::FILL);
                 rec.with_child_data(GridCell::at(0, 1), |rec| rec.leaf("rest", rest));
             },
         );
@@ -1308,11 +1308,9 @@ fn any_children(rec: &mut NodeRecorder<'_>, rng: &mut SeededRng) {
         let box_size = (px(60), px(60));
         rec.with_child_data(pos, |rec| match rng.within(0, 4) {
             0 => rec.leaf(&id, child.size(box_size)),
-            1 => rec.leaf(&id, child.size(SizeSpec::FILL).min_size(box_size)),
+            1 => rec.leaf(&id, child.size(Sizing::FILL).min_size(box_size)),
             2 => {
-                child = child
-                    .size((Sizing::FILL, Sizing::HUG))
-                    .max_size((50.0, 200.0));
+                child = child.width(Sizing::FILL).max_size((50.0, 200.0));
                 let run = TextRun::new("aaaa bbbb cc", 16.0, TextWrap::WrapWithOverflow);
                 rec.text_leaf(&id, child, run);
             }
@@ -1364,7 +1362,7 @@ fn a_panel_answers_the_content_size_it_measures() {
     }
 
     let mut rig = LayoutRig::new();
-    let free = (SizeSpec::HUG, Size::INF);
+    let free = (SizeSpec::default(), Size::INF);
     for seed in 1..=300 {
         for axis in [Axis::X, Axis::Y] {
             let stack = Stack::along(axis).gap(3.0);
@@ -1373,7 +1371,7 @@ fn a_panel_answers_the_content_size_it_measures() {
             for most in [Size::INF, Size::new(200.0, 200.0)] {
                 check(
                     &mut rig,
-                    (SizeSpec::HUG, most),
+                    (SizeSpec::default(), most),
                     wraps,
                     ByMeasure(wraps),
                     seed,
@@ -1381,7 +1379,11 @@ fn a_panel_answers_the_content_size_it_measures() {
             }
         }
         check(&mut rig, free, Layers::new(), OwnLayers, seed);
-        for size in [SizeSpec::HUG, SizeSpec::FILL, SizeSpec::FILL_W] {
+        for size in [
+            SizeSpec::default(),
+            SizeSpec::from(Sizing::FILL),
+            SizeSpec::new(Sizing::FILL, Sizing::HUG),
+        ] {
             check(
                 &mut rig,
                 (size, Size::INF),
@@ -1436,7 +1438,7 @@ fn a_grid_answers_the_content_size_it_measures() {
         let mut rng = SeededRng::new(seed);
         let tracks = [(); 5].map(|()| any_track(&mut rng));
         let (rows, cols) = tracks.split_at(2);
-        for size in [SizeSpec::HUG, SizeSpec::FILL] {
+        for size in [SizeSpec::default(), SizeSpec::from(Sizing::FILL)] {
             let grid = || GridLayout::new().gap(3.0).line_gap(5.0).tracks(rows, cols);
             rig.run(SURFACE, |rec| {
                 rec.node("root", Widget::new(), Layers::new(), |rec| {
@@ -1759,7 +1761,7 @@ fn a_measure_holds_as_far_as_what_the_layout_read() {
                     let room = axis.compose_size(extent_along, 100.0);
                     rec.node("room", Widget::new().size(room), Layers::new(), |rec| {
                         let reader = Reader::new(what, axis, extent);
-                        let panel = Widget::new().size(SizeSpec::FILL);
+                        let panel = Widget::new().size(Sizing::FILL);
 
                         let takes_child =
                             matches!(what, ReaderAct::TakesAllBut | ReaderAct::TakesExactly);

@@ -5,7 +5,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::MergePolicy;
 use palantir_core::parts::{Damage, DamageRegion, NodeId};
 use palantir_core::{
-    Chrome, ClipMode, Configure, Layer, Rect, RgbaF32, Shape, SizeSpec, TranslateScale, WidgetId,
+    Chrome, ClipMode, Configure, Layer, Rect, RgbaF32, Shape, Sizing, TranslateScale, WidgetId,
 };
 use palantir_widgets::{Block, Canvas, Panel};
 
@@ -120,12 +120,12 @@ fn a_panned_shape_wider_than_its_clip_damages_its_clipped_rect() {
             Panel::hstack()
                 .id(WidgetId::from_hash("clip"))
                 .clip(ClipMode::Rect)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Panel::hstack()
                         .id(WidgetId::from_hash("xform"))
                         .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |ui| {
                             Panel::hstack()
                                 .id(WidgetId::from_hash("inner"))
@@ -159,11 +159,11 @@ fn self_transform_shift_damages_direct_shapes() {
         rig.frame(|ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("root"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Canvas::new()
                         .id(WidgetId::from_hash("xpanel"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
                         .show(ui, |canvas| {
                             canvas.ui().add_shape(
@@ -205,12 +205,12 @@ fn self_transform_shift_with_invariant_clipped_paint_rect_contributes_damage() {
                 Panel::hstack()
                     .id(WidgetId::from_hash("clip"))
                     .clip(ClipMode::Rect)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |ui| {
                         Canvas::new()
                             .id(WidgetId::from_hash("xform"))
                             .transform(transform)
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .show(ui, |canvas| {
                                 canvas.ui().add_shape(
                                     Shape::rect().at(Rect::new(-200.0, -200.0, 500.0, 500.0)),
@@ -245,7 +245,7 @@ fn self_transform_shift_leaves_the_panels_own_chrome_alone() {
             Canvas::new()
                 .id(WidgetId::from_hash("xform"))
                 .transform(TranslateScale::from_translation(Vec2::new(dx, 0.0)))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .chrome(Chrome::new(RgbaF32::srgb(0.0, 0.0, 1.0)))
                 .show(ui, |canvas| {
                     canvas.ui().add_shape(

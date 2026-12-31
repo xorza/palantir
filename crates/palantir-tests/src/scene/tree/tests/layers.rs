@@ -11,7 +11,7 @@ use crate::scene::tree::tests::support::SURFACE;
 use palantir_core::internals::{BoxGeometry, ClosedGeometry, Origin, Placement, Plane, Ui};
 use palantir_core::parts::{ClosedPaint, LoweredPaint, ShapeRecord};
 use palantir_core::{
-    Chrome, Configure, Layer, Recording, Rect, RectShape, RgbaF32, Sense, Shape, SizeSpec, WidgetId,
+    Chrome, Configure, Layer, Recording, Rect, RectShape, RgbaF32, Sense, Shape, Sizing, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Button, Panel};
@@ -93,7 +93,7 @@ fn ui_layer_size_caps_overlay_available() {
         h.frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |_| {});
             let mut scope = ui.layer(Layer::Popup).at(anchor);
             if let Some(cap) = cap {
@@ -102,7 +102,7 @@ fn ui_layer_size_caps_overlay_available() {
             scope.show(|ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("overlay-root"))
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |_| {});
             });
         });
@@ -195,17 +195,15 @@ fn mid_recording_popup_with_text_renders_through_encoder() {
         Panel::vstack()
             .id(WidgetId::from_hash("outer-main"))
             .show(ui, |ui| {
-                Button::new()
+                Button::new("menu")
                     .id(WidgetId::from_hash("trigger"))
-                    .label("menu")
                     .show(ui);
                 ui.layer(Layer::Popup).at(popup_anchor).show(|ui| {
                     Panel::vstack()
                         .id(WidgetId::from_hash("popup-body"))
                         .show(ui, |ui| {
-                            Button::new()
+                            Button::new("copy")
                                 .id(WidgetId::from_hash("popup-item"))
-                                .label("copy")
                                 .show(ui);
                         });
                 });
@@ -306,7 +304,6 @@ fn mid_recording_popup_keeps_trees_independent() {
                     .show(ui);
                 ui.add_shape(marker(4), RgbaF32::srgb(1.0, 0.0, 0.0));
             })
-            .response
             .node(ui)
     });
     let main_tree = h.ui().tree(Layer::Main);

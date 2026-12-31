@@ -64,7 +64,7 @@ fn a_range_fill_covers_the_values_share() {
     assert_eq!(rest.size.w, 75.0);
     assert_eq!(rest.max(), chip_rect.max());
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     h.frame(|ui| {
         chip(ui, id, value, 0.0..=1.0);
@@ -139,7 +139,7 @@ fn a_transform_leaves_the_box_and_the_fill_in_place() {
             assert_eq!(fill.size.w, 25.0);
         }
 
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.key(Key::Enter);
         h.frame(show);
         assert!(
@@ -181,7 +181,7 @@ fn no_fill_shows_unbounded_off_or_typing() {
     assert!(!show(&mut h, false, 1.0), "off");
     assert!(!show(&mut h, true, f64::INFINITY), "no ceiling");
     assert!(show(&mut h, true, 1.0));
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::Enter);
     assert!(!show(&mut h, true, 1.0), "typing");
 }

@@ -6,7 +6,7 @@ use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use palantir_core::suite_internals::{Heard, listen};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
-    ClipMode, Configure, InputEvent, PointerButton, PointerKind, Sense, SizeSpec, Ui, WidgetId,
+    ClipMode, Configure, InputEvent, PointerButton, PointerKind, Sense, Sizing, Ui, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Button, Panel};
@@ -18,16 +18,14 @@ const _: () = assert!(IN_WINDOW.as_millis() < DOUBLE_CLICK_INTERVAL.as_millis())
 
 const INSIDE: Vec2 = Vec2::new(50.0, 20.0);
 
-fn target() -> WidgetId {
-    WidgetId::from_hash("target")
-}
+const TARGET: WidgetId = WidgetId::named("target");
 
 /// A press and a release on a widget are one press and one click of its button, for one frame.
 #[test]
 fn a_press_and_release_on_a_widget_is_one_click() {
     for button in [PointerButton::Left, PointerButton::Right] {
         let mut h = Harness::acting(BUTTON_SURFACE);
-        let build = build_button(target());
+        let build = build_button(TARGET);
         h.frame(build);
         h.press(INSIDE, button);
         h.release(button);
@@ -39,31 +37,33 @@ fn a_press_and_release_on_a_widget_is_one_click() {
     }
 }
 
-/// A click on a stack, off the button in it, is the stack's where it senses clicks, and it is
-/// hovered where it senses anything.
+/// A click on a stack, off the button in it, is the stack's where a row takes it, and it is hovered
+/// where it senses anything, of itself or for its row.
 #[test]
 fn stack_sense_routing() {
-    for (sense, clicked, hovered) in [
-        (Sense::NONE, &[][..], false),
-        (Sense::CLICK, &["stack"][..], true),
-        (Sense::HOVER, &[][..], true),
+    for (sense, row, clicked, hovered) in [
+        (Sense::NONE, false, &[][..], false),
+        (Sense::NONE, true, &["stack"][..], true),
+        (Sense::CLICK, false, &[][..], true),
+        (Sense::HOVER, false, &[][..], true),
     ] {
         let stack = WidgetId::from_hash("stack");
         let mut h = Harness::acting(UVec2::new(200, 100));
         let build = |ui: &mut Ui<&'static str>| {
-            Panel::hstack()
+            let shown = Panel::hstack()
                 .id(stack)
                 .padding(20.0)
                 .sense(sense)
                 .show(ui, |ui| {
-                    Button::new()
+                    Button::unlabeled()
                         .id(WidgetId::from_hash("inside"))
                         .size(40.0)
                         .show(ui)
                         .on_click(ui, |_| "inside");
-                })
-                .response
-                .on_click(ui, |_| "stack");
+                });
+            if row {
+                shown.on_click(ui, |_| "stack");
+            }
         };
         h.frame(build);
         h.click(Vec2::new(5.0, 5.0));
@@ -101,18 +101,17 @@ fn a_disabled_cover_absorbs_the_press_it_is_painted_over() {
             Panel::zstack().auto_id().size(100.0).show(ui, |ui| {
                 Block::new()
                     .id(under)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .sense(Sense::CLICK)
                     .focusable(true)
                     .show(ui)
                     .on_click(ui, |_| "under");
                 Block::new()
                     .id(cover)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .sense(sense)
                     .disabled(disabled)
-                    .show(ui)
-                    .on_click(ui, |_| "cover");
+                    .show(ui);
             });
         };
         h.frame(build);
@@ -125,11 +124,11 @@ fn a_disabled_cover_absorbs_the_press_it_is_painted_over() {
 #[test]
 fn a_release_outside_does_not_click() {
     let mut h = Harness::acting(UVec2::new(400, 80));
-    let build = build_button(target());
+    let build = build_button(TARGET);
     h.frame(build);
     let outside = Vec2::new(300.0, 20.0);
-    assert_eq!(h.hit_at(INSIDE), Some(target()), "the press lands on it");
-    assert_ne!(h.hit_at(outside), Some(target()), "the release is off it");
+    assert_eq!(h.hit_at(INSIDE), Some(TARGET), "the press lands on it");
+    assert_ne!(h.hit_at(outside), Some(TARGET), "the release is off it");
     h.press(INSIDE, PointerButton::Left);
     h.drag_to(outside);
     h.release(PointerButton::Left);
@@ -147,7 +146,7 @@ fn click_on_overflow_outside_clipped_parent_is_suppressed() {
                 .size(100.0)
                 .clip(ClipMode::Rect)
                 .show(ui, |ui| {
-                    Button::new()
+                    Button::unlabeled()
                         .id(inner)
                         .size(200.0)
                         .show(ui)
@@ -222,7 +221,7 @@ fn transformed_panels_route_clicks_by_composed_world_rect() {
                             .size(50.0)
                             .transform(child_transform)
                             .show(ui, |ui| {
-                                Button::new()
+                                Button::unlabeled()
                                     .id(WidgetId::from_hash("inner"))
                                     .size(50.0)
                                     .show(ui)
@@ -269,7 +268,7 @@ fn a_run_of_clicks_reaches_the_rows() {
             &[1, 2],
         ),
     ];
-    let build = build_button(target());
+    let build = build_button(TARGET);
     for &(label, idle, clicks, counts) in rows {
         let mut h = Harness::acting(BUTTON_SURFACE);
         h.frame(build);
@@ -293,7 +292,7 @@ fn a_run_of_clicks_reaches_the_rows() {
 fn left_and_right_click_are_independent() {
     let (left, right) = (PointerButton::Left, PointerButton::Right);
     let mut h = Harness::acting(BUTTON_SURFACE);
-    let build = build_button(target());
+    let build = build_button(TARGET);
     h.frame(build);
 
     h.press(INSIDE, left);
@@ -319,10 +318,10 @@ fn left_and_right_click_are_independent() {
 #[test]
 fn a_disabled_button_gives_no_edge() {
     let left = PointerButton::Left;
-    let enabled = build_button(target());
+    let enabled = build_button(TARGET);
     let disabled = |ui: &mut Ui<Heard>| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let button = fixed_button(target()).label("hi").disabled(true).show(ui);
+            let button = fixed_button(TARGET).disabled(true).show(ui);
             listen(button, ui);
         });
     };

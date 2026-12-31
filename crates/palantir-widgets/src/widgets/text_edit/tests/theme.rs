@@ -34,9 +34,8 @@ fn each_text_widget_reads_its_own_theme_path() {
             .auto_id()
             .show(ui, |ui| {
                 [
-                    Button::new()
+                    Button::new("hi")
                         .id(WidgetId::from_hash("btn"))
-                        .label("hi")
                         .size((80.0, 40.0))
                         .show(ui)
                         .node(ui),
@@ -514,7 +513,7 @@ fn a_field_focused_as_it_appears_wears_the_focused_look() {
         let focused = ui.focused() == Some(id);
         let response = TextEdit::live(ui, id, &mut buf).show(ui);
         if !focused {
-            ui.set_focus(id);
+            ui.focus(id);
         }
         (focused, response.node(ui))
     });

@@ -18,7 +18,7 @@ use palantir_core::{
     App, Click, Commands, Configure, DragPhase, Frame, InputEvent, Key, KeyFilter, KeyText,
     Modifiers, OpenEdit, PointerButton, PointerEvent, PointerWake, Rect, Response, Screenshot,
     ScreenshotError, Sense, Shortcut, Sizing, TabEnd, Ui, UserScale, WheelDelta, WidgetId, Window,
-    WindowCommand, WindowSettings, WindowToken,
+    WindowCommand, WindowSettings, WindowToken, ZoomFactor,
 };
 use palantir_host::internals::{MAX_CARRIED_FRAMES, MAX_ROUNDS};
 use palantir_host::{AgentWindow, Harness, HarnessDepth};
@@ -34,13 +34,9 @@ fn harness<A: 'static>() -> Harness<A> {
     Harness::builder(SURFACE).actions::<A>().mono().build()
 }
 
-fn a() -> WidgetId {
-    WidgetId::from_hash("a")
-}
+const A: WidgetId = WidgetId::named("a");
 
-fn b() -> WidgetId {
-    WidgetId::from_hash("b")
-}
+const B: WidgetId = WidgetId::named("b");
 
 type Update<A> = Box<dyn FnMut(&Window, A, &mut Commands<A>)>;
 
@@ -97,13 +93,12 @@ impl<A: 'static, R: Fn(&mut Ui<A>)> App for Scripted<A, R> {
     }
 }
 
-/// Every row of a widget that senses all and takes the focus, each naming itself and what it took.
+/// Every row of a widget that takes the focus, each naming itself and what it took.
 fn every_row(ui: &mut Ui<String>) {
     let at = |click: Click| format!("{}x{} {}", click.at.x, click.at.y, click.count);
     Block::new()
-        .id(a())
+        .id(A)
         .size(40.0)
-        .sense(Sense::CLICK | Sense::DRAG | Sense::SCROLL)
         .focusable(true)
         .show(ui)
         .on_hover(ui, |on| format!("hover {on}"))
@@ -115,10 +110,165 @@ fn every_row(ui: &mut Ui<String>) {
         .on_drag(ui, PointerButton::Left, |d| {
             format!("{:?} {}x{}", d.phase, d.travel.x, d.travel.y)
         })
-        .on_scroll(ui, |s| format!("scroll {}", s.delta.wheel.pixels.y));
+        .on_scroll(ui, |s| format!("scroll {}", s.wheel.pixels.y));
     ui.on_shortcut(Shortcut::ctrl('S'), |_| "save".to_owned());
     ui.on_key(Key::Home, |press| format!("home {}", press.repeat));
     ui.on_key_release(Key::Home, |()| "home up".to_owned());
+}
+
+/// A container's rows are its own response's, and what its body returned comes through a chain of
+/// them.
+#[test]
+fn a_container_takes_rows_and_keeps_what_its_body_gave() {
+    let mut h = harness::<char>();
+    let mut inner = None;
+    let mut acts = |h: &mut Harness<char>| {
+        h.acts(|ui| {
+            let shown = Panel::vstack()
+                .id(A)
+                .size(40.0)
+                .show(ui, |_| 7)
+                .on_click(ui, |_| 'c')
+                .on_press(ui, PointerButton::Left, |_| 'p');
+            assert_eq!(shown.id, A);
+            inner = Some(shown.inner);
+        })
+    };
+    assert_eq!(acts(&mut h), []);
+    h.click(INSIDE);
+    assert_eq!(acts(&mut h), ['p', 'c']);
+    assert_eq!(inner, Some(7));
+}
+
+/// Each row alone has a plain block sense what it waits for, whether it is recorded after the block
+/// or ahead of it. A `sense` of the block's own stays beside it, and narrows the wheel alone.
+#[test]
+fn a_row_asks_for_its_sense() {
+    type Row = fn(Response, &mut Ui<char>) -> Response;
+    type Input = fn(&mut Harness<char>);
+    struct Case {
+        name: &'static str,
+        /// The block's own sense.
+        own: Sense,
+        row: Row,
+        /// What the block senses with the row.
+        sense: Sense,
+        input: Input,
+        acts: &'static [char],
+    }
+    const WHEEL: Sense = Sense::SCROLL.union(Sense::PINCH);
+    let scroll: Row = |r, ui| r.on_scroll(ui, |_| 's');
+    let click: Input = |h| _ = h.click(INSIDE);
+    let wheel: Input = |h| _ = h.scroll(INSIDE, WheelDelta::pixels(Vec2::new(0.0, 12.0)));
+    let pinch: Input = |h| _ = h.pinch(INSIDE, ZoomFactor::new(2.0).unwrap());
+    let case = |name, own, row, sense, input, acts| Case {
+        name,
+        own,
+        row,
+        sense,
+        input,
+        acts,
+    };
+    let cases = [
+        case(
+            "hover",
+            Sense::NONE,
+            |r, ui| r.on_hover(ui, |_| 'h'),
+            Sense::HOVER,
+            |h| _ = h.hover(INSIDE),
+            &['h'],
+        ),
+        case(
+            "press",
+            Sense::NONE,
+            |r, ui| r.on_press(ui, PointerButton::Middle, |_| 'p'),
+            Sense::CLICK,
+            |h| _ = h.press(INSIDE, PointerButton::Middle),
+            &['p'],
+        ),
+        case(
+            "click",
+            Sense::NONE,
+            |r, ui| r.on_click(ui, |_| 'c'),
+            Sense::CLICK,
+            click,
+            &['c'],
+        ),
+        case(
+            "double click",
+            Sense::NONE,
+            |r, ui| r.on_double_click(ui, |_| 'd'),
+            Sense::CLICK,
+            |h| _ = h.double_click(INSIDE),
+            &['d'],
+        ),
+        case(
+            "right click",
+            Sense::NONE,
+            |r, ui| r.on_right_click(ui, |_| 'r'),
+            Sense::CLICK,
+            |h| _ = h.right_click(INSIDE),
+            &['r'],
+        ),
+        case(
+            "drag",
+            Sense::CLICK,
+            |r, ui| r.on_drag(ui, PointerButton::Left, |_| 'm'),
+            Sense::CLICK.union(Sense::DRAG),
+            |h| {
+                h.press(INSIDE, PointerButton::Left);
+                h.drag_to(OUTSIDE);
+            },
+            &['m'],
+        ),
+        case("wheel", Sense::NONE, scroll, WHEEL, wheel, &['s']),
+        case("pinch", Sense::NONE, scroll, WHEEL, pinch, &['s']),
+        case(
+            "a pinch alone",
+            Sense::PINCH,
+            scroll,
+            Sense::PINCH,
+            pinch,
+            &['s'],
+        ),
+        case(
+            "a wheel past it",
+            Sense::PINCH,
+            scroll,
+            Sense::PINCH,
+            wheel,
+            &[],
+        ),
+        case("none", Sense::NONE, |r, _| r, Sense::NONE, click, &[]),
+    ];
+    for Case {
+        name,
+        own,
+        row,
+        sense,
+        input,
+        acts,
+    } in cases
+    {
+        for ahead in [false, true] {
+            let mut h = harness::<char>();
+            let record = |ui: &mut Ui<char>| {
+                if ahead {
+                    row(ui.response_for(A), ui);
+                }
+                let shown = Block::new().id(A).size(40.0).sense(own).show(ui);
+                if !ahead {
+                    row(shown, ui);
+                }
+            };
+            h.frame(record);
+            let sensed = h.widgets(None).first().map(|widget| widget.sense);
+            let want = (sense != Sense::NONE).then_some(sense);
+            assert_eq!(sensed, want, "{name}, ahead {ahead}");
+            input(&mut h);
+            assert_eq!(h.acts(record), acts, "{name}, ahead {ahead}");
+        }
+    }
 }
 
 /// Each row runs for its own edge alone, in the frame of the edge, and each edge gives its rows in
@@ -193,15 +343,15 @@ fn a_drag_hears_of_a_target_the_layout_moved() {
             Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
                 let ui = canvas.ui();
                 Block::new()
-                    .id(a())
+                    .id(A)
                     .size(40.0)
                     .sense(Sense::DRAG)
                     .show(ui)
                     .on_drag(ui, PointerButton::Left, |d| {
-                        format!("{:?} {}", d.phase, d.over == Some(b()))
+                        format!("{:?} {}", d.phase, d.over == Some(B))
                     });
                 canvas.at((target_x, 0.0), |ui| {
-                    Block::new().id(b()).size(40.0).sense(Sense::HOVER).show(ui)
+                    Block::new().id(B).size(40.0).sense(Sense::HOVER).show(ui)
                 });
             });
         });
@@ -227,7 +377,7 @@ fn a_drag_hears_a_modifier_change() {
     let frame = |h: &mut Harness<String>| {
         h.frame(|ui| {
             Block::new()
-                .id(a())
+                .id(A)
                 .size(40.0)
                 .sense(Sense::DRAG)
                 .show(ui)
@@ -344,8 +494,8 @@ fn a_click_that_meets_a_row_records_once() {
     let mut app = Scripted::new(
         move |ui: &mut Ui<()>| {
             show.set(seen.get());
-            Button::new()
-                .id(a())
+            Button::unlabeled()
+                .id(A)
                 .size(40.0)
                 .show(ui)
                 .on_click(ui, |_| ());
@@ -367,8 +517,8 @@ fn a_click_that_meets_a_row_records_once() {
 #[test]
 fn a_key_that_acts_on_a_widget_is_its_click() {
     let record = |ui: &mut Ui<&'static str>| {
-        Button::new()
-            .id(a())
+        Button::unlabeled()
+            .id(A)
             .size(40.0)
             .show(ui)
             .on_click(ui, |_| "button");
@@ -384,7 +534,7 @@ fn a_key_that_acts_on_a_widget_is_its_click() {
     };
     let mut h = harness();
     h.frame(record);
-    h.ui_mut().set_focus(a());
+    h.ui_mut().focus(A);
     h.frame(record);
     for key in [
         Shortcut::from(Key::Enter),
@@ -446,7 +596,7 @@ fn a_modal_cuts_the_page_s_rows_off() {
 #[test]
 fn a_press_carries_the_place_of_the_pointer() {
     let record = |ui: &mut Ui<Option<Vec2>>| {
-        ui.on_shortcut(Shortcut::ctrl('V'), |press| press.pointer);
+        ui.on_shortcut(Shortcut::ctrl('V'), |press| press.pointer_pos);
     };
     let mut h = harness::<Option<Vec2>>();
     h.frame(record);
@@ -505,7 +655,7 @@ fn counter(ui: &mut Ui<String>, id: WidgetId, answers: Option<WidgetId>) {
 /// key; what the widget asks for is carried out before the next edge.
 #[test]
 fn a_handler_takes_the_edges_one_by_one() {
-    let record = |ui: &mut Ui<String>| counter(ui, a(), None);
+    let record = |ui: &mut Ui<String>| counter(ui, A, None);
     let mut h = harness::<String>();
     h.frame(record);
     h.click(INSIDE);
@@ -517,7 +667,7 @@ fn a_handler_takes_the_edges_one_by_one() {
     h.frame(record);
     h.frame(record);
     assert_eq!(h.take_actions(), ["count 1", "count 2", "focus false"]);
-    assert_eq!(h.state::<u32>(a()), Some(&2));
+    assert_eq!(h.state::<u32>(A), Some(&2));
 }
 
 /// The rows of an edge run ahead of the handler that takes the same edge, though a widget makes its
@@ -529,7 +679,7 @@ fn the_rows_of_an_edge_run_ahead_of_its_handler() {
         "clicked"
     }
     let record = |ui: &mut Ui<&'static str>| {
-        let mut widget = Widget::new().id(a()).size(40.0).sense(Sense::CLICK);
+        let mut widget = Widget::new().id(A).size(40.0).sense(Sense::CLICK);
         let response = widget.respond(ui, (), |(), (): &mut (), input, ctx| {
             if let WidgetInput::Click(PointerButton::Left, _) = input {
                 ctx.events.push("made");
@@ -555,17 +705,17 @@ fn the_rows_of_an_edge_run_ahead_of_its_handler() {
 /// to another widget, into one, or stays.
 #[test]
 fn a_focus_moved_for_a_key_shows_its_ring() {
-    let inner = b().with("inner");
-    for (to, lands) in [(a(), a()), (inner, inner), (b(), inner)] {
+    let inner = B.with("inner");
+    for (to, lands) in [(A, A), (inner, inner), (B, inner)] {
         let record = |ui: &mut Ui<String>| {
             let mut from = Widget::new()
-                .id(a())
+                .id(A)
                 .size(40.0)
                 .sense(Sense::CLICK)
                 .focusable(true);
             let _: Response<String> = from.respond(ui, to, |&mut to, (): &mut (), input, ctx| {
                 if let WidgetInput::Key(_) | WidgetInput::Click(..) = input {
-                    if to == b() {
+                    if to == B {
                         ctx.commands.focus_within(to, TabEnd::First);
                     } else {
                         ctx.commands.focus(to);
@@ -574,7 +724,7 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
             });
             from.input_scope(KeyFilter::TEXT)
                 .record(ui, None, Leaf, |_| ());
-            Panel::vstack().id(b()).show(ui, |ui| {
+            Panel::vstack().id(B).show(ui, |ui| {
                 Panel::vstack()
                     .id(inner)
                     .size(40.0)
@@ -589,7 +739,7 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
             h.frame(record);
             assert!(!h.ui().is_focus_visible(), "{to:?}: premise");
             if by_key {
-                h.ui_mut().set_focus(a());
+                h.ui_mut().focus(A);
                 h.key(Key::Char('x'));
                 h.frame(record);
             }
@@ -604,7 +754,7 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
 #[test]
 fn no_ring_shows_with_nothing_focused() {
     let record = |ui: &mut Ui<String>| {
-        let mut from = Widget::new().id(a()).size(40.0).focusable(true);
+        let mut from = Widget::new().id(A).size(40.0).focusable(true);
         let _: Response<String> = from.respond(ui, (), |(), (): &mut (), input, ctx| {
             if let WidgetInput::Key(_) = input {
                 ctx.commands.clear_focus();
@@ -634,7 +784,7 @@ fn a_click_by_command_goes_as_a_key_s_does() {
     for (disabled, held, clicks) in [(false, false, 1), (true, false, 0), (false, true, 1)] {
         let record = |ui: &mut Ui<String>| {
             let mut widget = Widget::new()
-                .id(a())
+                .id(A)
                 .size(40.0)
                 .sense(Sense::CLICK)
                 .disabled(disabled);
@@ -654,7 +804,7 @@ fn a_click_by_command_goes_as_a_key_s_does() {
             h.press(INSIDE, PointerButton::Left);
             h.frame(record);
         }
-        h.command(|commands| commands.click(a()));
+        h.command(|commands| commands.click(A));
         h.frame(record);
         if held {
             assert_eq!(h.take_actions(), [""; 0], "it waits for the button");
@@ -671,8 +821,8 @@ fn a_click_by_command_goes_as_a_key_s_does() {
 #[should_panic(expected = "widgets answer each other's commands without end")]
 fn handlers_that_answer_each_other_without_end_panic() {
     let record = |ui: &mut Ui<String>| {
-        counter(ui, a(), Some(b()));
-        counter(ui, b(), Some(a()));
+        counter(ui, A, Some(B));
+        counter(ui, B, Some(A));
     };
     let mut h = harness::<String>();
     h.frame(record);
@@ -687,9 +837,9 @@ fn handlers_that_answer_each_other_without_end_panic() {
 fn a_whole_gives_on_what_its_part_makes() {
     let (whole, outer) = (WidgetId::from_hash("whole"), WidgetId::from_hash("outer"));
     let record = |ui: &mut Ui<String>| {
-        counter(ui, a(), None);
+        counter(ui, A, None);
         let [part, inner, outermost] =
-            [a(), whole, outer].map(|id| ui.response_for(id).making::<u32>());
+            [A, whole, outer].map(|id| ui.response_for(id).making::<u32>());
         inner.pass_events(ui, &part);
         outermost.pass_events(ui, &inner);
         inner.handle_events(
@@ -816,7 +966,7 @@ fn widgets_that_take_each_other_s_events_panic() {
 fn a_chord_and_a_close_take_the_open_edit_first() {
     let record = |ui: &mut Ui<String>, asks: bool| {
         Panel::vstack().input_scope(KeyFilter::NONE).show(ui, |ui| {
-            let mut widget = Widget::new().id(a()).size(40.0).focusable(true);
+            let mut widget = Widget::new().id(A).size(40.0).focusable(true);
             let response = widget.respond(ui, None, count);
             widget.record(ui, None, Leaf, |_| ());
             response.on_event(ui, |count| format!("count {count}"));
@@ -829,7 +979,7 @@ fn a_chord_and_a_close_take_the_open_edit_first() {
     };
     let mut h = harness::<String>();
     h.frame(|ui| record(ui, true));
-    h.ui_mut().set_focus(a());
+    h.ui_mut().focus(A);
     h.frame(|ui| record(ui, true));
     h.key(Shortcut::ctrl('P'));
     h.key(Shortcut::ctrl('S'));
@@ -856,20 +1006,20 @@ fn commands_run_in_order_in_their_frame() {
     let mut app = Scripted::new(
         |ui: &mut Ui<String>| {
             ui.on_shortcut(Shortcut::ctrl('G'), |_| "go".to_owned());
-            counter(ui, a(), None);
-            counter(ui, b(), None);
+            counter(ui, A, None);
+            counter(ui, B, None);
         },
         move |window, action, commands| {
             if action == "go" {
-                assert_eq!(window.rect(a()).map(|rect| rect.size.w), Some(40.0));
+                assert_eq!(window.rect(A).map(|rect| rect.size.w), Some(40.0));
                 commands.send("first".to_owned());
-                commands.focus(a());
+                commands.focus(A);
                 commands.copy_text("four");
-                commands.paste_into(a());
+                commands.paste_into(A);
                 commands.paste_text(|text| format!("pasted {text}"));
                 commands.commit_edit();
-                commands.change_state(b(), |count: &mut u32| *count = 7);
-                commands.focus(b());
+                commands.change_state(B, |count: &mut u32| *count = 7);
+                commands.focus(B);
                 commands.close_window(WindowToken(3));
                 commands.send("last".to_owned());
             }
@@ -894,8 +1044,8 @@ fn commands_run_in_order_in_their_frame() {
             "last",
         ],
     );
-    assert_eq!(h.state::<u32>(b()), Some(&7));
-    assert_eq!(h.ui().focused(), Some(b()));
+    assert_eq!(h.state::<u32>(B), Some(&7));
+    assert_eq!(h.ui().focused(), Some(B));
     assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
 }
 
@@ -907,8 +1057,8 @@ fn a_command_enters_a_subtree_by_its_last_stop() {
         move |ui: &mut Ui<()>| {
             ui.on_shortcut(Shortcut::ctrl('G'), |_| ());
             Panel::hstack().id(panel).show(ui, |ui| {
-                for id in [a(), b()] {
-                    Button::new().id(id).size(40.0).show(ui);
+                for id in [A, B] {
+                    Button::unlabeled().id(id).size(40.0).show(ui);
                 }
             });
         },
@@ -918,7 +1068,7 @@ fn a_command_enters_a_subtree_by_its_last_stop() {
     app.frame(&mut h);
     h.key(Shortcut::ctrl('G'));
     app.frame(&mut h);
-    assert_eq!(h.ui().focused(), Some(b()));
+    assert_eq!(h.ui().focused(), Some(B));
     assert!(!h.ui().is_focus_visible());
 }
 
@@ -977,7 +1127,7 @@ impl App for Countdown {
 fn actions_left_over_in_a_first_frame_take_the_next() {
     for cold in [false, true] {
         let builder = Harness::builder(SURFACE).actions::<u32>().mono();
-        let mut h = if cold { builder.cold() } else { builder }.build();
+        let mut h = builder.cold(cold).build();
         let mut app = Countdown::default();
         assert!(h.frame_app(&mut app).repaint_requested, "cold: {cold}");
         assert_eq!(app.taken, [0, 1, 2, 3, 4, 5, 6], "cold: {cold}");
@@ -1006,8 +1156,8 @@ fn an_app_that_answers_itself_in_every_frame_is_a_loop() {
 fn skipping(ui: &mut Ui<bool>) {
     ui.on_shortcut(Shortcut::ctrl('K'), |_| true);
     ui.on_shortcut(Shortcut::ctrl('J'), |_| false);
-    Button::new()
-        .id(a())
+    Button::unlabeled()
+        .id(A)
         .size(40.0)
         .show(ui)
         .on_click(ui, |_| true);
@@ -1166,7 +1316,7 @@ fn a_cold_window_updates_before_it_records() {
     let mut h = Harness::builder(SURFACE)
         .actions::<()>()
         .mono()
-        .cold()
+        .cold(true)
         .build();
     assert_eq!(app.frame(&mut h), (vec![0], 2), "a warmup and a record");
 }
@@ -1189,11 +1339,11 @@ fn autofocus_takes_the_focus_as_the_widget_comes() {
     };
     let mut h = harness::<()>();
     h.frame(|_| ());
-    assert_eq!(h.frame_value(|ui| read(ui, &[a()])), [true]);
-    assert_eq!(h.ui().focused(), Some(a()));
+    assert_eq!(h.frame_value(|ui| read(ui, &[A])), [true]);
+    assert_eq!(h.ui().focused(), Some(A));
     h.ui_mut().clear_focus();
-    assert_eq!(h.frame_value(|ui| read(ui, &[a()])), [false]);
+    assert_eq!(h.frame_value(|ui| read(ui, &[A])), [false]);
     h.frame(|_| ());
-    h.frame(|ui| _ = read(ui, &[a(), b()]));
-    assert_eq!(h.ui().focused(), Some(b()));
+    h.frame(|ui| _ = read(ui, &[A, B]));
+    assert_eq!(h.ui().focused(), Some(B));
 }

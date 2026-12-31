@@ -70,7 +70,7 @@ fn the_focus_is_lent_to_an_overlay_alone() {
                 }
             });
             if let Some(focus) = focus {
-                h.ui_mut().set_focus(focus);
+                h.ui_mut().focus(focus);
             }
         }
         let window = h.window();

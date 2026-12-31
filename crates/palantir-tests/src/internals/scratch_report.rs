@@ -8,7 +8,7 @@ use glam::{UVec2, Vec2};
 
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
-use palantir_core::{Configure, SizeSpec, TranslateScale, fmt};
+use palantir_core::{Configure, Sizing, TranslateScale, fmt};
 use palantir_host::{Harness, HarnessDepth};
 use palantir_widgets::{Button, Checkbox, Panel, Text};
 
@@ -27,7 +27,7 @@ impl Screen {
     fn render(&self, scale: usize, ui: &mut Ui) {
         Panel::vstack()
             .id_salt("scratch-screen")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .transform(TranslateScale::from_translation(self.scroll_offset))
             .show(ui, |ui| {
                 Text::new(fmt!(ui, "Frame {:08}", self.tick))
@@ -38,7 +38,7 @@ impl Screen {
                         .id_salt(("scratch-row", row))
                         .show(ui, |ui| {
                             Text::new("label").id_salt("label").show(ui);
-                            Button::new().id_salt("button").label("go").show(ui);
+                            Button::new("go").id_salt("button").show(ui);
                             Checkbox::new(self.checked).id_salt("check").show(ui);
                         });
                 }

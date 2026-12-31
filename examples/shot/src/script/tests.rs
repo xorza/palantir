@@ -57,10 +57,10 @@ fn locators_read_each_form() {
     let by = Vec2::new(-3.0, 4.0);
     for (word, want) in [
         ("\"Open popup\"", text("Open popup")),
-        ("\"Twin\"#2", text("Twin").nth(2)),
+        ("\"Twin\"#2", text("Twin").with_nth(2)),
         ("10,20.5", Locator::point(point)),
-        ("\"Twin\"#1+-3,4", text("Twin").nth(1).offset(by)),
-        ("10,20.5+-3,4", Locator::point(point).offset(by)),
+        ("\"Twin\"#1+-3,4", text("Twin").with_nth(1).with_offset(by)),
+        ("10,20.5+-3,4", Locator::point(point).with_offset(by)),
         ("\"say \\\"hi\\\"\"", text("say \"hi\"")),
     ] {
         assert_eq!(

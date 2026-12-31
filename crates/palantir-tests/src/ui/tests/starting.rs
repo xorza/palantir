@@ -95,7 +95,12 @@ fn input_ahead_of_the_first_frame_lands_in_the_one_after() {
     h.press(at, PointerButton::Left);
     let mut seen = Vec::new();
     let mut record = |ui: &mut Ui| {
-        let held = Button::new().id(id).size(40.0).show(ui).left.is_held();
+        let held = Button::unlabeled()
+            .id(id)
+            .size(40.0)
+            .show(ui)
+            .left
+            .is_held();
         seen.push((ui.input().peek_pointer_pos(), held));
     };
     h.step(&mut record);
@@ -119,11 +124,7 @@ fn cold_start_routes_held_pointer_against_warmup_cascade() {
 
     let button_id = WidgetId::from_hash("btn");
     h.frame(|ui| {
-        Button::new()
-            .id(button_id)
-            .label("hi")
-            .size((60.0, 30.0))
-            .show(ui);
+        Button::new("hi").id(button_id).size((60.0, 30.0)).show(ui);
     });
 
     assert_eq!(
@@ -198,7 +199,7 @@ fn settings_said_at_every_record_show_from_the_first_frame() {
             "a scheme",
             WindowSettings {
                 preferences: UiPreferences {
-                    scheme: Preference::Fixed(other),
+                    color_scheme: Preference::Fixed(other),
                     ..UiPreferences::default()
                 },
                 ..stock()
@@ -264,14 +265,14 @@ fn warmup_keeps_focus_requests() {
     for (before, request) in cases {
         let mut h = support::cold_ui();
         if let Some(id) = before {
-            h.ui_mut().set_focus(id);
+            h.ui_mut().focus(id);
         }
         let mut records = 0_u32;
         let mut seen = Vec::new();
         h.frame(|ui| {
             if records == 0 {
                 match request {
-                    Some(id) => ui.set_focus(id),
+                    Some(id) => ui.focus(id),
                     None => ui.clear_focus(),
                 }
             }

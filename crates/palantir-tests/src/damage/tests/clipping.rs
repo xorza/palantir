@@ -344,7 +344,7 @@ fn a_clip_that_rounds_damages_its_mask() {
                 host(ui, mode, "clip-host", &mut |ui| {
                     Block::new()
                         .id(WidgetId::from_hash("inner"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .chrome(Chrome::new(BLUE))
                         .show(ui);
                 });
@@ -442,7 +442,11 @@ fn a_clip_whose_arcs_move_damages_the_children_it_cuts() {
         ..ClipHost::BASE
     };
     assert_eq!(
-        clip_change(radius(12.0), radius(24.0), child(SizeSpec::FILL)),
+        clip_change(
+            radius(12.0),
+            radius(24.0),
+            child(SizeSpec::from(Sizing::FILL))
+        ),
         [Rect::new(0.0, 0.0, 100.0, 100.0)]
     );
     let side = |side: f32| ClipHost {

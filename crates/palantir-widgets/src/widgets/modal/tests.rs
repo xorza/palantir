@@ -174,16 +174,14 @@ fn a_barrier_click_or_escape_dismisses_unless_blocked() {
         for by_escape in [false, true] {
             let under = WidgetId::from_hash("under-the-modal");
             let mut record = |ui: &mut Ui<&'static str>| {
-                Button::new()
+                Button::new("under")
                     .id(under)
-                    .label("under")
                     .show(ui)
                     .on_click(ui, |_| "under");
                 Modal::new()
                     .id(WidgetId::from_hash("modal"))
                     .click_outside(click_outside)
                     .show(ui, |_| {})
-                    .response
                     .on_close(ui, |how| match how {
                         OverlayClose::Dismissed => "Dismissed",
                         OverlayClose::Requested => "Requested",
@@ -215,13 +213,11 @@ fn escape_closes_only_the_topmost_overlay() {
                     .anchor(Anchor::at_point(Vec2::ZERO))
                     .id(WidgetId::from_hash("under-modal"))
                     .show(ui, |_| {})
-                    .response
                     .on_close(ui, |_| "popup");
             }
             Modal::new()
                 .id(WidgetId::from_hash("over-popup"))
                 .show(ui, |_| {})
-                .response
                 .on_close(ui, |_| "modal");
         };
         let mut h = Harness::acting(UVec2::new(400, 300));
@@ -273,19 +269,14 @@ impl Shown {
             Self::popup("menu", Vec2::new(300.0, 10.0))
                 .layer(Layer::Menu)
                 .show(ui, |ui| {
-                    Button::new()
-                        .id(WidgetId::from_hash("row"))
-                        .label("Row")
-                        .show(ui);
+                    Button::new("Row").id(WidgetId::from_hash("row")).show(ui);
                 })
-                .response
                 .on_close(ui, |_| "menu");
         }
         if self.blocking {
             Self::popup("blocking", Vec2::new(10.0, 260.0))
                 .click_outside(ClickOutside::Block)
                 .show(ui, |_| {})
-                .response
                 .on_close(ui, |_| "blocking");
         }
         if !self.modal_first {
@@ -306,16 +297,14 @@ impl Shown {
         Modal::new()
             .id(WidgetId::from_hash("modal"))
             .show(ui, |ui| {
-                let button = Button::new().id(WidgetId::from_hash("button"));
-                button.label("Save").show(ui).on_click(ui, |_| "button");
+                let button = Button::new("Save").id(WidgetId::from_hash("button"));
+                button.show(ui).on_click(ui, |_| "button");
                 if self.inner {
                     Self::popup("inner", Vec2::new(200.0, 200.0))
                         .show(ui, |_| {})
-                        .response
                         .on_close(ui, |_| "inner");
                 }
             })
-            .response
             .on_close(ui, |_| "modal");
     }
 }
@@ -407,7 +396,7 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
             ..Shown::default()
         };
         h.prime(2, |ui| before.record(ui));
-        h.ui_mut().set_focus(row);
+        h.ui_mut().focus(row);
         h.frame(|ui| before.record(ui));
         assert_eq!(h.ui().focused(), Some(row), "modal first: {modal_first}");
         let opening = Shown {
@@ -428,7 +417,6 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
         h.frame(|ui| {
             Shown::popup("container", Vec2::new(10.0, 10.0))
                 .show(ui, |ui| body.record(ui))
-                .response
                 .on_close(ui, |_| "container");
         });
     }
@@ -484,7 +472,7 @@ fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
     let [trigger, row, button] = ["trigger", "row", "button"].map(WidgetId::from_hash);
     let mut h = Harness::mono(UVec2::new(400, 300));
     let scene = |ui: &mut Ui<!>, dialog: bool| {
-        let shown = Button::new().id(trigger).label("menu").show(ui);
+        let shown = Button::new("menu").id(trigger).show(ui);
         Menu::below(&shown).show(ui, |ui| {
             MenuItem::new("Row").id(row).show(ui);
         });
@@ -492,7 +480,7 @@ fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
             Modal::new()
                 .id(WidgetId::from_hash("dialog"))
                 .show(ui, |ui| {
-                    Button::new().id(button).label("OK").show(ui);
+                    Button::new("OK").id(button).show(ui);
                 });
         }
     };

@@ -21,13 +21,13 @@ fn explicit_zero_spacing_overrides_theme_spacing() {
     let mut h = Harness::mono(UVec2::new(200, 120));
     let [explicit, inherited] = h.frame_value(|ui| {
         [
-            Button::new()
+            Button::unlabeled()
                 .style(&theme)
                 .padding(Spacing::ZERO)
                 .margin(Spacing::ZERO)
                 .show(ui)
                 .node(ui),
-            Button::new().style(&theme).show(ui).node(ui),
+            Button::unlabeled().style(&theme).show(ui).node(ui),
         ]
     });
 
@@ -51,7 +51,7 @@ fn space_and_enter_click_a_focused_button() {
     let id = WidgetId::from_hash("button");
     let record = |disabled: bool| {
         move |ui: &mut Ui<&'static str>| {
-            let button = Button::new().id(id).size((80.0, 30.0));
+            let button = Button::unlabeled().id(id).size((80.0, 30.0));
             button.disabled(disabled).show(ui).on_click(ui, |_| "click");
         }
     };
@@ -123,11 +123,11 @@ fn space_and_enter_click_a_focused_button() {
     );
 }
 
-/// `show_with`'s body gets the ink of the look the state resolved, in the resting pack or, for a
-/// selected button, the selected one, and its value comes back as `inner`. Each look carries a
+/// `show_with`'s paint gets the ink of the look the state resolved, in the resting pack or, for a
+/// selected button, the selected one. Each look carries a
 /// color of its own, so each case names its look; no transition, so a state change shows at once.
 #[test]
-fn show_with_hands_the_body_its_states_ink() {
+fn show_with_hands_its_paint_the_states_ink() {
     use palantir_core::internals::Ui;
     use palantir_core::{RgbaF32, StatefulLook, TextStyleOverrides, WidgetId, WidgetLook};
 
@@ -153,14 +153,15 @@ fn show_with_hands_the_body_its_states_ink() {
     let ink = |selected: bool, disabled: bool| {
         let theme = &theme;
         move |ui: &mut Ui| {
-            Button::new()
+            let mut ink = None;
+            Button::unlabeled()
                 .id(id)
                 .size((80.0, 30.0))
                 .style(theme)
                 .selected(selected)
                 .disabled(disabled)
-                .show_with(ui, |_, text| text.color)
-                .inner
+                .show_with(ui, |_, text| ink = Some(text.color));
+            ink.expect("the button paints")
         }
     };
     let mut h = Harness::mono(UVec2::new(200, 80));
@@ -180,17 +181,16 @@ fn show_with_hands_the_body_its_states_ink() {
 fn a_label_truncates_to_one_line_in_a_narrow_button() {
     use crate::widgets::panel::Panel;
     use palantir_core::parts::ShapeRecord;
-    use palantir_core::{Size, Sizing, TextWrap};
+    use palantir_core::{Size, TextWrap};
 
     let mut h = Harness::mono(UVec2::new(400, 400));
     let node = h.frame_value(|ui| {
         Panel::vstack()
             .auto_id()
-            .size((80.0, Sizing::HUG))
+            .width(80.0)
             .show(ui, |ui| {
-                Button::new()
+                Button::new("the quick brown fox")
                     .auto_id()
-                    .label("the quick brown fox")
                     .show(ui)
                     .node(ui)
             })
@@ -223,14 +223,14 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
 #[test]
 fn an_activation_key_under_a_held_press_keeps_the_gesture() {
     use glam::Vec2;
-    use palantir_core::suite_internals::{Heard, listen};
+    use palantir_core::suite_internals::{Heard, listen_drags};
     use palantir_core::{DragPhase, Key, PointerButton, PressState, Sense, Ui, WidgetId};
 
     let id = WidgetId::from_hash("button");
     let record = |ui: &mut Ui<Heard>| {
-        let button = Button::new().id(id).size((80.0, 30.0));
+        let button = Button::unlabeled().id(id).size((80.0, 30.0));
         let button = button.sense(Sense::CLICK | Sense::DRAG).show(ui);
-        listen(button, ui).left
+        listen_drags(button, ui).left
     };
     let mut h = Harness::acting(UVec2::new(200, 80));
     let _ = h.frame_value(record);
@@ -340,7 +340,7 @@ mod press {
         h.set_scheme_theme(scheme, theme).unwrap();
         let id = WidgetId::from_hash("button");
         let record = move |ui: &mut Ui| {
-            Button::new().id(id).size((80.0, 30.0)).show(ui);
+            Button::unlabeled().id(id).size((80.0, 30.0)).show(ui);
         };
         let mut record = record;
         h.frame(&mut record);
@@ -417,7 +417,7 @@ mod press {
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(&mut record);
         let mut disabled = |ui: &mut Ui| {
-            Button::new()
+            Button::unlabeled()
                 .id(id)
                 .size((80.0, 30.0))
                 .disabled(true)
@@ -463,7 +463,7 @@ mod press {
     fn an_activation_key_taps_the_center() {
         let (mut h, mut record) = pressing(EffectName::RIPPLE);
         let id = WidgetId::from_hash("button");
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         h.frame(&mut record);
         h.set_time(ms(1000));
         h.key(Key::Char(' '));

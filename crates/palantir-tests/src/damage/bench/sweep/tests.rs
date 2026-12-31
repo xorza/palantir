@@ -21,7 +21,7 @@ use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::internals::{MergePolicy, Ui};
 use palantir_core::parts::{DAMAGE_RECT_CAP, Damage, DamageRegion, RenderPlan};
 use palantir_core::{
-    Assets, Chrome, Commands, Configure, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, WidgetId,
+    Assets, Chrome, Commands, Configure, Material, Paint, Rect, RgbaF32, Shape, Sizing, WidgetId,
     Window,
 };
 use palantir_host::Harness;
@@ -589,7 +589,7 @@ fn a_scene_counts_the_rows_that_draw_on_the_surface() {
         h.frame(|ui| {
             Canvas::new()
                 .id_salt("visible-rows")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     block(canvas, 0, (10.0, 10.0));
                     for far in 0..far_blocks {
@@ -611,7 +611,7 @@ fn a_scene_reads_the_share_its_backdrops_hold() {
         let record = |ui: &mut Ui| {
             Canvas::new()
                 .id_salt("share-backdrops")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     for _ in 0..backdrop_count {
                         canvas.ui().add_shape(
@@ -809,10 +809,10 @@ impl Scene for SmallScene {
     fn record(&self, ui: &mut Ui<String>) {
         Panel::vstack()
             .id_salt("small-scene")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 for id in self.hover_targets() {
-                    Button::new().id(id).label("target").show(ui);
+                    Button::new("target").id(id).show(ui);
                 }
                 let field = self.field();
                 TextEdit::new(self.text.as_str())

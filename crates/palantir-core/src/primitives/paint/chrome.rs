@@ -469,8 +469,8 @@ mod tests {
         let refilled = bordered.clone().with_fill(gradient.clone());
         assert_eq!(refilled.paint.fill, Brush::Gradient(gradient));
         assert_eq!(refilled.with_fill(bordered.paint.fill.clone()), bordered);
-        let recornered = bordered.clone().with_corners(Corners::top(3.0));
-        assert_eq!(recornered.corners, Corners::top(3.0));
+        let recornered = bordered.clone().with_corners(Corners::ZERO.with_top(3.0));
+        assert_eq!(recornered.corners, Corners::ZERO.with_top(3.0));
         assert_eq!(
             Chrome {
                 corners: bordered.corners,

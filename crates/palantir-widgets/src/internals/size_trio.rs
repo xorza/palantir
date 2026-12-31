@@ -28,7 +28,7 @@ impl SizeTrio {
         let nodes = h.frame_value(|ui| {
             Panel::vstack()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     [
                         Some(explicit),

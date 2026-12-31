@@ -177,7 +177,7 @@ fn forms(ui: &mut Ui, f: &Forms) {
                 .id_salt("probe-slider")
                 .show(ui);
             DragValue::new(f.value).id_salt("probe-drag").show(ui);
-            Button::new().id_salt("probe-button").label("go").show(ui);
+            Button::new("go").id_salt("probe-button").show(ui);
             ProgressBar::new(0.5).id_salt("probe-progress").show(ui);
             Separator::horizontal().id_salt("probe-separator").show(ui);
             Expander::new("more")
@@ -223,7 +223,7 @@ fn forms(ui: &mut Ui, f: &Forms) {
 fn probe(ui: &mut Ui, scene: &mut Scene) {
     forms(ui, &scene.forms);
     scene.dock.record(ui);
-    Menu::for_id(menu_id()).show(ui, |ui| {
+    Menu::for_id(MENU_ID).show(ui, |ui| {
         MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
         MenuSeparator::new().show(ui);
         MenuItem::new("Paste").show(ui);
@@ -255,9 +255,7 @@ fn probe_modal(ui: &mut Ui) {
         .show(ui, |_| {});
 }
 
-fn menu_id() -> WidgetId {
-    WidgetId::from_hash("probe-menu")
-}
+const MENU_ID: WidgetId = WidgetId::named("probe-menu");
 
 #[derive(Debug, Default)]
 struct Scene {
@@ -275,7 +273,7 @@ fn render(theme: Theme, shaper: &TextShaper) -> Harness {
         .build();
     h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
     h.frame(probe_modal);
-    h.command(|commands| Menu::open_at(commands, menu_id(), Vec2::new(20.0, 20.0)));
+    h.command(|commands| Menu::open_at(commands, MENU_ID, Vec2::new(20.0, 20.0)));
     let mut scene = Scene {
         color: RgbaF32::srgb(0.2, 0.4, 0.6).with_alpha(0.5),
         ..Scene::default()

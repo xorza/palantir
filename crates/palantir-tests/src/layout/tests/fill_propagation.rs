@@ -4,7 +4,7 @@
 use crate::layout::tests::support::{PARAGRAPH, two_hug_cols_with_wrap};
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Layers, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::{Configure, Layers, Size, Sizing, TextWrap};
 use palantir_widgets::{CanvasLayout, GridCell, GridLayout, Stack, Track};
 
 /// The paragraph wrapped at a 200 px surface: of 200, its Hug column takes `40 + (200 − 136) =
@@ -38,7 +38,7 @@ fn fill_positioners_pass_finite_avail_so_nested_grid_constrains() {
     for label in ["layers", "canvas"] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 400.0), |rec| {
-            let outer = Widget::new().size(SizeSpec::FILL);
+            let outer = Widget::new().size(Sizing::FILL);
             let grid = |rec: &mut NodeRecorder<'_>| two_hug_cols_with_wrap(rec, PARAGRAPH);
             if label == "canvas" {
                 rec.node("positioner", outer, CanvasLayout, grid);
@@ -62,7 +62,7 @@ fn hug_zstack_does_not_recursively_size_to_fill_child() {
     rig.run(Size::new(800.0, 600.0), |rec| {
         rec.node("row", Widget::new(), Stack::row(), |rec| {
             rec.node("hug-z", Widget::new(), Layers::new(), |rec| {
-                rec.leaf("fill-child", Widget::new().size(SizeSpec::FILL));
+                rec.leaf("fill-child", Widget::new().size(Sizing::FILL));
                 rec.leaf("fixed-child", Widget::new().size((60.0, 40.0)));
             });
         });
@@ -104,7 +104,7 @@ fn fill_grid_fill_col_wraps_text_under_constrained_width() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 400.0), |rec| {
         rec.node("column", Widget::new(), Stack::col(), |rec| {
-            let grid = Widget::new().size(SizeSpec::FILL_W);
+            let grid = Widget::new().width(Sizing::FILL);
             label_value_rows(rec, grid, &[("Label:", PARAGRAPH)]);
         });
     });
@@ -122,9 +122,9 @@ fn fill_grid_fill_col_wraps_text_under_constrained_width() {
 fn vstack_section_with_hug_grid_and_fill_col_wrap_does_not_collapse() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 600.0), |rec| {
-        let section = Widget::new().size(SizeSpec::FILL_W);
+        let section = Widget::new().width(Sizing::FILL);
         rec.node("section", section, Stack::col(), |rec| {
-            let grid = Widget::new().size(SizeSpec::FILL_W);
+            let grid = Widget::new().width(Sizing::FILL);
             let rows = [
                 (
                     "Title:",
@@ -152,11 +152,11 @@ fn vstack_section_with_hug_grid_and_fill_col_wrap_does_not_collapse() {
 fn hug_zstack_with_nested_grid_wrap_does_not_collapse() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(400.0, 600.0), |rec| {
-        let col = Widget::new().size((400.0, Sizing::HUG));
+        let col = Widget::new().width(400.0);
         rec.node("column", col, Stack::col(), |rec| {
-            let hug_z = Widget::new().size(SizeSpec::FILL_W);
+            let hug_z = Widget::new().width(Sizing::FILL);
             rec.node("hug-z", hug_z, Layers::new(), |rec| {
-                let grid = Widget::new().size(SizeSpec::FILL_W);
+                let grid = Widget::new().width(Sizing::FILL);
                 let value = "the quick brown fox jumps over the lazy dog \
                              pack my box with five dozen liquor jugs";
                 label_value_rows(rec, grid, &[("Label:", value)]);

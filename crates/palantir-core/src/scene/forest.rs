@@ -7,6 +7,7 @@ use crate::panels::layout::Layout;
 use crate::panels::layout_store::EntryOf;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::node_layout::{LayoutId, NodeLayout};
 use crate::primitives::layout::placement::Placement;
 use crate::scene::endpoint::Endpoint;
@@ -30,6 +31,13 @@ use crate::text::family_keys::FamilyKeys;
 use bytemuck::NoUninit;
 use std::mem;
 
+/// A sense a row or an overlay asks of a widget.
+#[derive(Clone, Copy, Debug)]
+struct AskedSense {
+    id: WidgetId,
+    sense: Sense,
+}
+
 /// One arena per [`Plane`]; recording dispatches to `trees[cur_plane]`.
 #[derive(Debug, Default)]
 pub struct Forest {
@@ -38,6 +46,10 @@ pub struct Forest {
     pub record_store: RecordStore,
     /// What is open while a pass records.
     stack: RecordStack,
+    /// What rows and overlays ask their widgets to sense, one a row. Added once the record is done,
+    /// so a row recorded ahead of its widget counts as one after it, and ahead of the rollups, which
+    /// hash it.
+    asked: Vec<AskedSense>,
     /// Per-frame `WidgetId` tracker, here so every path to `open_node` gets the check.
     pub ids: SeenIds,
 }
@@ -122,6 +134,7 @@ impl Forest {
     pub(crate) fn pre_record(&mut self) {
         self.record_store.clear();
         self.stack.clear();
+        self.asked.clear();
         self.ids.pre_record();
         for tree in &mut self.trees {
             tree.pre_record();
@@ -131,8 +144,27 @@ impl Forest {
     pub(crate) fn post_record(&mut self) {
         tracy::zone!();
         self.stack.assert_closed();
+        self.add_asked();
         for tree in &mut self.trees {
             tree.post_record();
+        }
+    }
+
+    /// Have the widget `id` sense `sense` too, wherever in this pass it records; one that does not
+    /// record senses nothing.
+    #[inline]
+    pub(crate) fn ask_sense(&mut self, id: WidgetId, sense: Sense) {
+        if sense != Sense::NONE {
+            self.asked.push(AskedSense { id, sense });
+        }
+    }
+
+    fn add_asked(&mut self) {
+        for ask in &self.asked {
+            let Some(at) = self.ids.endpoint(ask.id) else {
+                continue;
+            };
+            self.trees[at.plane].cur.nodes.cols_mut().attrs[at.node.idx()].ask_sense(ask.sense);
         }
     }
 
@@ -340,20 +372,22 @@ pub(crate) mod internals {
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::scene::forest::Forest;
+    use crate::scene::forest::{AskedSense, Forest};
     use crate::scene::plane::Plane;
     use crate::scene::tree::node_id::NodeId;
 
     impl Forest {
-        /// The stack of what is open; the rest is what record hands later phases.
+        /// The stack of what is open and the senses asked; the rest is what record hands later
+        /// phases.
         pub const fn scratch_bytes(&self) -> usize {
             let Self {
                 trees: _,
                 record_store: _,
                 stack,
+                asked,
                 ids: _,
             } = self;
-            stack.scratch_bytes()
+            stack.scratch_bytes() + asked.capacity() * size_of::<AskedSense>()
         }
 
         pub fn node_for_widget_id(&self, plane: impl Into<Plane>, id: WidgetId) -> NodeId {

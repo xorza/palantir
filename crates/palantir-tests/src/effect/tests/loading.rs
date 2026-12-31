@@ -490,7 +490,7 @@ fn a_reload_keeps_the_image_count() {
     let mut painted = false;
     h.frame(|ui| {
         let glazed = Paint::NONE.with_material(Material::new(ours, FrostedParams::DEFAULT));
-        painted = ui.add_shape(Shape::rect(), glazed).is_some();
+        painted = ui.add_shape(Shape::rect(), glazed).is_recorded();
     });
     assert!(painted);
 }

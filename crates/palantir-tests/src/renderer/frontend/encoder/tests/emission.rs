@@ -12,7 +12,7 @@ use palantir_core::parts::{
 };
 use palantir_core::{
     Border, Chrome, ClipMode, ColorRamp, Configure, ContentHash, Corners, Key, Layer, Paint, Rect,
-    RgbaF32, ShadowKind, Size, SizeSpec, Stroke, TranslateScale, WidgetId,
+    RgbaF32, ShadowKind, Size, Sizing, Stroke, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::internals::{BrushSource, GradientResolver, StrokePath};
@@ -473,9 +473,8 @@ fn encoder_text_alignment_respects_leaf_padding() {
     let mut h = Harness::new(UVec2::new(400, 400)).with_fixture_font_size();
     h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            Button::new()
+            Button::new("ok")
                 .id(WidgetId::from_hash("padded"))
-                .label("ok")
                 .size((200.0, 80.0))
                 .padding(20.0)
                 .show(ui);
@@ -520,7 +519,7 @@ fn the_focus_ring_paints_last_in_two_bands() {
                 .show(ui, |ui| {
                     Block::new()
                         .auto_id()
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .chrome(Chrome::new(RgbaF32::WHITE))
                         .show(ui);
                 });

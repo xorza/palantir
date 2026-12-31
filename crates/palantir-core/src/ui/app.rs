@@ -20,7 +20,7 @@ pub trait App {
     type Action: 'static;
 
     /// Take what the person did in `window` since its last frame, each edge as the action its
-    /// [row](crate::Response#impl-Response<E>) gave for it, in the order it came, and change the
+    /// [row](crate::Response#impl-Response<E,+R>) gave for it, in the order it came, and change the
     /// app by it. The window reads as its last frame left it, with what its widgets made of their
     /// own input; what is wanted of it is asked for with `commands`.
     ///

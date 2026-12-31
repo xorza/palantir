@@ -3,10 +3,13 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use std::cell::Cell;
+
 use glam::{UVec2, Vec2};
 
 use crate::internals::given::Given;
 use crate::theme::Theme;
+use crate::widgets::block::Block;
 use crate::widgets::color_button::ColorButton;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
@@ -61,7 +64,7 @@ fn the_chip_toggles_its_panel() {
 
     click_chip(&mut h, frame);
     assert!(
-        h.rect(PopupTrigger::popup_id(id)).is_some(),
+        h.rect(ColorButton::panel_id(id)).is_some(),
         "the click opened this chip's panel"
     );
 
@@ -79,12 +82,41 @@ fn the_chip_toggles_its_panel() {
     h.command(|commands| ColorButton::open(commands, id));
     frame(&mut h);
     assert!(
-        h.rect(PopupTrigger::popup_id(id)).is_some(),
+        h.rect(ColorButton::panel_id(id)).is_some(),
         "open shows the panel"
     );
     h.command(|commands| ColorButton::close(commands, id));
     frame(&mut h);
     assert_eq!(panel_nodes(&h), 0, "close hides it");
+}
+
+/// A popup on the button's own chip and the button's panel are two floats, each under the id its
+/// widget names, when both show.
+#[test]
+fn a_popup_on_the_chip_is_apart_from_its_panel() {
+    let id = WidgetId::from_hash("color-button-with-popup");
+    let mut h = harness();
+    let shown = Cell::new(None);
+    let frame = |h: &mut ButtonHarness| {
+        h.frame(|ui| {
+            let button = ColorButton::new(ColorPicker::new(RgbaF32::WHITE))
+                .id(id)
+                .show(ui);
+            let popup = PopupTrigger::on(&button).show(ui, |ui| {
+                Block::new().size(10.0).show(ui);
+            });
+            shown.set(popup.inner.map(|()| popup.id));
+        });
+    };
+    frame(&mut h);
+    h.command(|commands| {
+        ColorButton::open(commands, id);
+        PopupTrigger::open(commands, id);
+    });
+    frame(&mut h);
+    assert!(ColorButton::is_open(h.ui(), id));
+    assert!(h.rect(ColorButton::panel_id(id)).is_some());
+    assert_eq!(shown.get(), Some(PopupTrigger::popup_id(id)));
 }
 
 /// The popup shows the picker as configured, under `id.with("picker")` unless the picker names
@@ -143,7 +175,7 @@ fn panel_settings_reach_the_picker() {
         frame(&mut h);
         click_chip(&mut h, frame);
         assert!(
-            h.rect(PopupTrigger::popup_id(id)).is_some(),
+            h.rect(ColorButton::panel_id(id)).is_some(),
             "{label}: premise"
         );
         assert_eq!(
@@ -203,7 +235,7 @@ fn open_with(button: Option<&ColorPickerTheme>, picker: Option<&ColorPickerTheme
     frame(&mut h);
     click_chip(&mut h, frame);
 
-    let body_id = PopupTrigger::popup_id(id);
+    let body_id = ColorButton::panel_id(id);
     let body = h.node_of(body_id).expect("popup body recorded");
     assert_eq!(body.plane.layer, Layer::Popup);
     // The panel paints as the body's chrome, or over its material as its frame's first shape.

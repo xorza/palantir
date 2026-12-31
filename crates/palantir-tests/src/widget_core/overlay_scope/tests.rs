@@ -1,7 +1,7 @@
 use glam::{UVec2, Vec2};
 use palantir_core::widget::{Barrier, Leaf, OverlayScope, OverlaySpec, Widget};
 use palantir_core::{
-    Anchor, ClickOutside, Configure, Key, Layer, Layers, OverlayClose, Rect, Sense, SizeSpec, Ui,
+    Anchor, ClickOutside, Configure, Key, Layer, Layers, OverlayClose, Rect, Sense, Sizing, Ui,
     WidgetId,
 };
 use palantir_host::Harness;
@@ -12,7 +12,7 @@ use palantir_widgets::{Button, Modal, Panel, Popup};
 fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
     let mut root = Widget::new()
         .id(WidgetId::from_hash("test.overlay"))
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .sense(Sense::CLICK);
     let spec = OverlaySpec {
         layer: Layer::Modal,
@@ -24,11 +24,12 @@ fn overlay(ui: &mut Ui<OverlayClose>, click_outside: ClickOutside) -> bool {
     scope
         .record(ui, |ui| {
             root.record(ui, None, Layers::new(), |ui| {
-                let button = Button::new().id(WidgetId::from_hash("close")).size(20.0);
+                let button = Button::unlabeled()
+                    .id(WidgetId::from_hash("close"))
+                    .size(20.0);
                 button.show(ui).closes_overlay(ui);
             });
         })
-        .response
         .on_close(ui, |how| how);
     opened
 }
@@ -84,7 +85,7 @@ fn the_escape_that_opens_an_overlay_does_not_close_it() {
                 } else {
                     Modal::new().id(id).show(ui, |_| {})
                 };
-                shown.response.on_close(ui, |_| false);
+                shown.on_close(ui, |_| false);
             }
         });
         let mut h = Harness::acting(UVec2::new(200, 100));
@@ -116,7 +117,7 @@ fn a_disabled_overlay_keeps_its_way_out() {
                     Panel::vstack().auto_id().disabled(true).show(ui, |ui| {
                         let root = Widget::new().id(root_id).sense(Sense::CLICK);
                         let mut root = match barrier {
-                            Barrier::Root(_) => root.size(SizeSpec::FILL),
+                            Barrier::Root(_) => root.size(Sizing::FILL),
                             _ => root.size(10.0),
                         };
                         let spec = OverlaySpec {
@@ -126,7 +127,6 @@ fn a_disabled_overlay_keeps_its_way_out() {
                         };
                         OverlayScope::claim(ui, spec, &mut root)
                             .record(ui, |ui| root.record(ui, None, Leaf, |_| {}))
-                            .response
                             .on_close(ui, |how| how);
                     });
                 };
@@ -159,10 +159,9 @@ fn a_root_that_is_the_barrier_covers_the_page_and_closes_what_stood_over_it() {
                 .id(popup_id)
                 .size(10.0)
                 .show(ui, |_| {})
-                .response
                 .on_close(ui, |how| how);
             if open {
-                let mut root = Widget::new().id(root_id).size(SizeSpec::FILL);
+                let mut root = Widget::new().id(root_id).size(Sizing::FILL);
                 let spec = OverlaySpec {
                     layer: Layer::Modal,
                     anchor: None,

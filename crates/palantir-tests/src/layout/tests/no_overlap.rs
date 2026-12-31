@@ -3,7 +3,7 @@
 use glam::UVec2;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Size, SizeSpec, Sizing, TextWrap, WidgetId};
+use palantir_core::{Configure, Size, Sizing, TextWrap, WidgetId};
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
 use palantir_widgets::{Grid, GridCell, GridLayout, Panel, Stack, Text, Track};
@@ -15,7 +15,7 @@ const PARAGRAPH: &str = "The quick brown fox jumps over the lazy dog. \
 /// A titled Fill section under the id `id`, inset 9 on each side as a padded, bordered chrome
 /// section is.
 fn section(rec: &mut NodeRecorder<'_>, id: &str, body: impl FnOnce(&mut NodeRecorder<'_>)) {
-    let section = Widget::new().size(SizeSpec::FILL_W).padding(9.0);
+    let section = Widget::new().width(Sizing::FILL).padding(9.0);
     rec.node(id, section, Stack::col().gap(6.0), |rec| {
         let title = TextRun::new("title", 12.0, TextWrap::SingleLine);
         rec.text_leaf(&format!("{id}-title"), Widget::new(), title);
@@ -46,12 +46,12 @@ fn grid_columns_with_wrapping_text_do_not_overlap() {
         rig.run(Size::new(800.0, 600.0), |rec| {
             rec.node(
                 "column",
-                Widget::new().size(SizeSpec::FILL),
+                Widget::new().size(Sizing::FILL),
                 Stack::col(),
                 |rec| {
                     let mut grid = Widget::new();
                     if let Some(s) = *grid_main {
-                        grid = grid.size((s, Sizing::HUG));
+                        grid = grid.width(s);
                     }
                     rec.node(
                         "grid",
@@ -93,7 +93,7 @@ fn grid_columns_with_wrapping_text_do_not_overlap() {
 fn text_layouts_two_sections_back_to_back_no_overlap() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1500.0, 900.0), |rec| {
-        let col = Widget::new().size(SizeSpec::FILL);
+        let col = Widget::new().size(Sizing::FILL);
         rec.node("column", col, Stack::col().gap(16.0), |rec| {
             section(rec, "two-hug-columns", |rec| {
                 rec.node(
@@ -116,7 +116,7 @@ fn text_layouts_two_sections_back_to_back_no_overlap() {
             });
 
             section(rec, "property-grid", |rec| {
-                let grid = Widget::new().size(SizeSpec::FILL_W);
+                let grid = Widget::new().width(Sizing::FILL);
                 rec.node(
                     "property-grid-inner",
                     grid,
@@ -171,11 +171,11 @@ fn property_grid_emits_distinct_drawtext_x_positions() {
         Panel::vstack()
             .auto_id()
             .gap(16.0)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Grid::new()
                     .id(WidgetId::from_hash("property-grid-inner"))
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .cols(&[Track::HUG, Track::FILL])
                     .rows(&[Track::HUG, Track::HUG, Track::HUG])
                     .line_gap(6.0)

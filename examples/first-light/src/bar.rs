@@ -1,7 +1,7 @@
 //! The bar over every view: the app's name, the three views, and the way to the settings.
 
 use palantir::{
-    Axis, Button, Configure, HAlign, Panel, RadioGroup, RadioLook, SizeSpec, Sizing, Text, VAlign,
+    Axis, Button, Configure, HAlign, Panel, RadioGroup, RadioLook, Sizing, Text, VAlign,
 };
 
 use crate::app::{Action, Ui, View};
@@ -9,13 +9,12 @@ use crate::look;
 
 pub(crate) fn show(ui: &mut Ui, shown: View, sheet_open: bool) {
     Panel::hstack()
-        .id_salt("bar")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
             Text::new("First Light")
                 .style(&look::HEAD)
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .margin((8.0, 0.0, 0.0, 0.0))
                 .show(ui);
             RadioGroup::new(&shown)
@@ -29,17 +28,13 @@ pub(crate) fn show(ui: &mut Ui, shown: View, sheet_open: bool) {
                 })
                 .on_change(ui, Action::Show);
             // As wide as the name, so the views stand in the middle.
-            Panel::vstack()
-                .id_salt("end")
-                .size(SizeSpec::FILL_W)
-                .show(ui, |ui| {
-                    Button::new()
-                        .label("Settings")
-                        .size((Sizing::HUG, 40.0))
-                        .selected(sheet_open)
-                        .align(HAlign::Right)
-                        .show(ui)
-                        .on_click(ui, |_| Action::ToggleSheet);
-                });
+            Panel::vstack().width(Sizing::FILL).show(ui, |ui| {
+                Button::new("Settings")
+                    .height(40.0)
+                    .selected(sheet_open)
+                    .align(HAlign::Right)
+                    .show(ui)
+                    .on_click(ui, |_| Action::ToggleSheet);
+            });
         });
 }

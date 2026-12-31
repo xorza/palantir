@@ -27,8 +27,8 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Axis, ColorModel, Configure, PointerButton, Recording, Response, RgbaF32, Sense, SizeSpec,
-    Sizing, WidgetId, Window,
+    Axis, ColorModel, Configure, PointerButton, Recording, Response, RgbaF32, Sense, Sizing,
+    WidgetId, Window,
 };
 
 mod history;
@@ -76,7 +76,7 @@ struct PickerBody<'a> {
 }
 
 impl<'a> ColorPicker<'a> {
-    /// A picker of `color`.
+    /// A picker of `color`, as wide as its theme's field by default.
     ///
     /// # Panics
     ///
@@ -148,8 +148,7 @@ impl<'a> ColorPicker<'a> {
         // As wide as the field; every row is `FILL` inside, keeping the value
         // grid's columns a fixed width.
         let Self { widget, body, .. } = self;
-        let mut widget =
-            widget.default_size((domain::length_at_least(slot.field_width, 1.0), Sizing::HUG));
+        let mut widget = widget.default_width(domain::length_at_least(slot.field_width, 1.0));
         let response = widget.response(ui).making();
         let id = response.id;
         let disabled = response.disabled;
@@ -269,7 +268,7 @@ impl PanelRecord<'_> {
         Panel::hstack()
             .id(id.with("bars"))
             .gap(gap)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 ColorSwatch::new(shown.color)
                     .style(theme)
@@ -281,7 +280,7 @@ impl PanelRecord<'_> {
                 Panel::vstack()
                     .id(id.with("bar-stack"))
                     .gap(gap)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .show(ui, |ui| {
                         let hue = id.with("hue");
                         self.watch_hand(ui, hue);
@@ -321,7 +320,7 @@ impl PanelRecord<'_> {
             .rows(&[Track::HUG; 2])
             .gap(gap)
             .line_gap(gap)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |grid| {
                 let hex = GridCell::at(0, 0)
                     .with_span(NonZeroU16::MIN, const { NonZeroU16::new(2).unwrap() });
@@ -350,7 +349,7 @@ impl PanelRecord<'_> {
         let field = Panel::vstack()
             .id(id.with("hex-cell"))
             .gap(LABEL_GAP)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 Text::new("HEX")
                     .style(&theme.label.apply(&ui.theme().text))
@@ -359,7 +358,7 @@ impl PanelRecord<'_> {
                 TextEdit::new(text)
                     .style(&theme.hex)
                     .id(hex)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .show(ui)
             })
             .inner;
@@ -378,7 +377,7 @@ impl PanelRecord<'_> {
         let number = Panel::vstack()
             .id(cell_id)
             .gap(LABEL_GAP)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 Text::new(caption)
                     .style(&theme.label.apply(&ui.theme().text))
@@ -389,7 +388,7 @@ impl PanelRecord<'_> {
                     .range(0.0..=f64::from(channel.top()))
                     .style(&theme.value)
                     .id(value)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .show(ui)
             })
             .inner;
@@ -409,7 +408,7 @@ impl PanelRecord<'_> {
             .axis(Axis::X)
             .id(id.with("models"))
             .gap(self.gap)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui, options| {
                 for choice in ColorModel::ALL {
                     options.option(choice).label(model_label(choice)).show(ui);
@@ -430,7 +429,7 @@ impl PanelRecord<'_> {
         Panel::wrap_hstack()
             .id(id.with("swatches"))
             .gap(self.gap)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 for (idx, color) in colors.iter().enumerate() {
                     let swatch = id.with("swatch").with(idx);

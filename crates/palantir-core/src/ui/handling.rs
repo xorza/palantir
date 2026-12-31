@@ -32,7 +32,7 @@ use crate::ui::routing::route::{Awaited, EventSource, Taker};
     clippy::return_self_not_must_use,
     reason = "the call makes the handler, whatever becomes of the response"
 )]
-impl<E: 'static> Response<E> {
+impl<E: 'static, R> Response<E, R> {
     /// Have `handler` take what `on` waits for, with `props`, what the widget was shown with.
     pub fn handle<P: 'static, S: Default + 'static>(
         self,
@@ -54,10 +54,10 @@ impl<E: 'static> Response<E> {
     ///
     /// The frame of the event, where a widget takes its own events or two take each other's, as
     /// they would go around without end.
-    pub fn handle_events<P: 'static, S: Default + 'static, V: 'static>(
+    pub fn handle_events<P: 'static, S: Default + 'static, V: 'static, Q>(
         self,
         ui: &mut Recorder,
-        part: &Response<V>,
+        part: &Response<V, Q>,
         props: P,
         handler: EventHandler<P, S, V, E>,
     ) -> Self {
@@ -79,7 +79,7 @@ impl<E: 'static> Response<E> {
     /// # Panics
     ///
     /// As [`Self::handle_events`] does.
-    pub fn pass_events(self, ui: &mut Recorder, part: &Self) -> Self {
+    pub fn pass_events<Q>(self, ui: &mut Recorder, part: &Response<E, Q>) -> Self {
         ui.route(
             Awaited::Event(EventSource::of::<E>(part.id)),
             Taker::Whole(self.id),

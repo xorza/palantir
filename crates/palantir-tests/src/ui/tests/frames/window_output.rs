@@ -195,7 +195,7 @@ fn request_ime_is_a_per_pass_level() {
             });
     };
     let mut h = Harness::mono(SURFACE);
-    h.ui_mut().set_focus(a);
+    h.ui_mut().focus(a);
     h.frame(|ui| {
         assert_eq!(ui.ime_area(), None, "each pass starts with it off");
         ui.request_ime_area(a, caret);
@@ -228,7 +228,7 @@ fn request_ime_is_a_per_pass_level() {
         (a, part(a), 7.0),
     ] {
         let other = if owner == a { b } else { a };
-        h.ui_mut().set_focus(owner);
+        h.ui_mut().focus(owner);
         for shown in [false, true] {
             h.frame(|ui| {
                 ui.request_ime_area(part(other), caret);

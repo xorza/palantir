@@ -1,7 +1,7 @@
 //! Shadows: under a widget, inside it, and several at once.
 
 use palantir::glam::Vec2;
-use palantir::{Block, Canvas, Chrome, Configure, Rect, RgbaF32, Shadow, Shape, SizeSpec};
+use palantir::{Block, Canvas, Chrome, Configure, Rect, RgbaF32, Shadow, Shape, Sizing};
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob};
@@ -118,7 +118,7 @@ fn drop(ui: &mut Ui, state: &State) {
     let color = state.color.with_alpha(state.darkness);
     let shadow = Shadow::drop(color, Vec2::new(0.0, state.offset), state.blur);
     Block::new()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::rounded(CARD, 18.0).with_shadow(shadow.with_spread(state.spread)))
         .show(ui);
 }
@@ -127,13 +127,13 @@ fn inset(ui: &mut Ui, state: &State) {
     let color = RgbaF32::BLACK.with_alpha(0.45);
     let shadow = Shadow::inset(color, Vec2::new(0.0, state.depth / 2.0), state.depth);
     Block::new()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::rounded(CARD, 18.0).with_shadow(shadow))
         .show(ui);
 }
 
 fn stacked(ui: &mut Ui) {
-    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
+    Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
         let ui = canvas.ui();
         let card = Shape::rect()
             .at(Rect::new(0.0, 0.0, 220.0, 140.0))

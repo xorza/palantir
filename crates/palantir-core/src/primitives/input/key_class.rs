@@ -30,7 +30,7 @@ pub enum KeyClass {
     /// (`TextEdit::escape_falls_through`) drops the class.
     Escape,
     /// Command chords and function keys. A scope takes one of them alone by naming it
-    /// ([`KeyScope::chords`](crate::KeyScope::chords)).
+    /// ([`KeyScope::with_chords`](crate::KeyScope::with_chords)).
     Accelerator,
 }
 
@@ -109,7 +109,7 @@ flag_set! {
 impl KeyFilter {
     /// What a focused text field types, moves by and ends on. `ACCELERATOR` is absent so application
     /// chords fall through while typing, and a field names those it binds
-    /// ([`KeyScope::chords`](crate::KeyScope::chords)); `PAGE`, `FOCUS` and `CYCLE` because a field
+    /// ([`KeyScope::with_chords`](crate::KeyScope::with_chords)); `PAGE`, `FOCUS` and `CYCLE` because a field
     /// acts on none of them.
     pub const TEXT_FIELD: Self = Self::TEXT
         .union(Self::SPACE)

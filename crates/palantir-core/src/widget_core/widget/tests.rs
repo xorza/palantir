@@ -1,4 +1,3 @@
-use crate::internals::panic_probe;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::geometry::spacing::Spacing;
 use crate::primitives::geometry::translate_scale::TranslateScale;
@@ -13,7 +12,6 @@ use crate::primitives::layout::scroll_axes::ScrollAxes;
 use crate::primitives::layout::sizing::SizeSpec;
 use crate::primitives::layout::sizing::Sizing;
 use crate::primitives::layout::visibility::Visibility;
-use crate::primitives::math::domain;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::scene::node::Node;
 use crate::widget_core::configure::Configure;
@@ -34,12 +32,12 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
     let filled = Widget::new()
         .default_id(fallback_id)
         .default_padding(fallback_padding)
-        .default_min_size(Size::new(10.0, 0.0))
+        .default_min_width(10.0)
         .default_max_size(Size::new(200.0, 300.0));
     assert!(matches!(filled.ident, Ident::Recipe(IdRecipe::Verbatim(v)) if v == fallback_id));
     assert_eq!(filled.node.padding, Some(fallback_padding));
-    assert_eq!(filled.node.min_size, Some(Size::new(10.0, 0.0)));
-    assert_eq!(filled.node.max_size, Some(Size::new(200.0, 300.0)));
+    assert_eq!(filled.authored().min_width(), Some(10.0));
+    assert_eq!(filled.authored().max_height(), Some(300.0));
 
     // Caller spoke first: every default is a no-op, including the deliberate zero.
     let kept = Widget::new()
@@ -49,16 +47,16 @@ fn default_setters_fill_only_where_the_caller_stayed_silent() {
         .max_size(Size::new(50.0, 60.0))
         .default_id(fallback_id)
         .default_padding(fallback_padding)
-        .default_min_size(Size::new(10.0, 0.0))
+        .default_min_width(10.0)
         .default_max_size(Size::new(200.0, 300.0));
     assert!(matches!(kept.ident, Ident::Recipe(IdRecipe::Verbatim(v)) if v == caller_id));
     assert_eq!(kept.node.padding, Some(caller_padding));
     assert_eq!(
-        kept.node.min_size,
-        Some(Size::ZERO),
+        kept.authored().min_width(),
+        Some(0.0),
         "an explicit zero survives"
     );
-    assert_eq!(kept.node.max_size, Some(Size::new(50.0, 60.0)));
+    assert_eq!(kept.authored().max_height(), Some(60.0));
 
     // The rest of the family: each fills a silent field as its setter would, and leaves a set one.
     let authored = |widget: Widget| {
@@ -126,9 +124,12 @@ fn builder_setters_cover_the_complete_external_node_surface() {
         .transform(transform);
 
     assert!(matches!(widget.ident, Ident::Recipe(IdRecipe::Verbatim(value)) if value == id));
-    assert_eq!(widget.authored().size(), Some(size));
-    assert_eq!(widget.authored().min_size(), Some(min_size));
-    assert_eq!(widget.authored().max_size(), Some(max_size));
+    assert_eq!(widget.authored().width(), Some(size.w()));
+    assert_eq!(widget.authored().height(), Some(size.h()));
+    assert_eq!(widget.authored().min_width(), Some(min_size.w));
+    assert_eq!(widget.authored().min_height(), Some(min_size.h));
+    assert_eq!(widget.authored().max_width(), Some(max_size.w));
+    assert_eq!(widget.authored().max_height(), Some(max_size.h));
     assert_eq!(widget.authored().padding(), Some(padding));
     assert_eq!(widget.authored().margin(), Some(margin));
     assert_eq!(widget.authored().align(), align);
@@ -152,9 +153,12 @@ fn builder_setters_cover_the_complete_external_node_surface() {
 fn authored_readers_answer_the_defaults_before_anything_is_set() {
     let widget = Widget::new();
 
-    assert_eq!(widget.authored().size(), None);
-    assert_eq!(widget.authored().min_size(), None);
-    assert_eq!(widget.authored().max_size(), None);
+    assert_eq!(widget.authored().width(), None);
+    assert_eq!(widget.authored().height(), None);
+    assert_eq!(widget.authored().min_width(), None);
+    assert_eq!(widget.authored().min_height(), None);
+    assert_eq!(widget.authored().max_width(), None);
+    assert_eq!(widget.authored().max_height(), None);
     assert_eq!(widget.authored().padding(), None);
     assert_eq!(widget.authored().margin(), None);
     assert_eq!(widget.authored().clip(), None);
@@ -170,53 +174,73 @@ fn authored_readers_answer_the_defaults_before_anything_is_set() {
     assert_eq!(widget.authored().transform(), TranslateScale::IDENTITY);
 }
 
+/// A setter of one axis writes that axis alone, one of both writes the two, and a default fills
+/// each axis the caller left unset.
 #[test]
-fn node_bounds_accept_ordered_ranges_and_equal_axis_boundaries() {
-    let min_then_max = Widget::new().min_size((10.0, 20.0)).max_size((10.0, 30.0));
-    assert_eq!(min_then_max.node.min_size, Some(Size::new(10.0, 20.0)));
-    assert_eq!(min_then_max.node.max_size, Some(Size::new(10.0, 30.0)));
-
-    let max_then_min = Widget::new().max_size((30.0, 20.0)).min_size((10.0, 20.0));
-    assert_eq!(max_then_min.node.min_size, Some(Size::new(10.0, 20.0)));
-    assert_eq!(max_then_min.node.max_size, Some(Size::new(30.0, 20.0)));
-
-    let unbounded = Widget::new().max_size(Size::INF);
-    assert_eq!(unbounded.node.max_size, Some(Size::INF));
-}
-
-/// A minimum above the maximum resolves as in CSS (minimum wins, per axis, either setter order); each bound panics only outside its own kind (minimum a length, maximum an extent).
-#[test]
-fn node_bounds_coerce_their_order_and_validate_their_kinds() {
-    type Case = (&'static str, fn() -> Widget);
-    let raised = Widget::new()
-        .max_size((10.0, f32::INFINITY))
-        .min_size((11.0, 0.0));
-    assert_eq!(raised.node.max_size, Some(Size::new(11.0, f32::INFINITY)));
-    let raised = Widget::new()
-        .min_size((0.0, 11.0))
-        .max_size((f32::INFINITY, 10.0));
-    assert_eq!(raised.node.max_size, Some(Size::new(f32::INFINITY, 11.0)));
-
-    let cases: &[Case] = &[
-        (domain::LENGTH_RULE, || {
-            Widget::new().min_size((f32::INFINITY, 0.0))
-        }),
-        (domain::LENGTH_RULE, || {
-            Widget::new().min_size((0.0, f32::INFINITY))
-        }),
-        (domain::LENGTH_RULE, || {
-            Widget::new().min_size((f32::NAN, 0.0))
-        }),
-        (domain::LENGTH_RULE, || Widget::new().min_size((-1.0, 0.0))),
-        (domain::EXTENT_RULE, || {
-            Widget::new().max_size((f32::NEG_INFINITY, f32::INFINITY))
-        }),
-        (domain::EXTENT_RULE, || {
-            Widget::new().max_size((f32::INFINITY, f32::NAN))
-        }),
+fn each_axis_is_sized_on_its_own() {
+    type Sized = [Option<f32>; 6];
+    fn sized(widget: &Widget) -> Sized {
+        let authored = widget.authored();
+        [
+            authored.width().and_then(Sizing::fixed_value),
+            authored.height().and_then(Sizing::fixed_value),
+            authored.min_width(),
+            authored.min_height(),
+            authored.max_width(),
+            authored.max_height(),
+        ]
+    }
+    let set = Some;
+    let cases: [(Widget, Sized); 9] = [
+        (
+            Widget::new().width(3.0),
+            [set(3.0), None, None, None, None, None],
+        ),
+        (
+            Widget::new().height(3.0),
+            [None, set(3.0), None, None, None, None],
+        ),
+        (
+            Widget::new().min_width(3.0),
+            [None, None, set(3.0), None, None, None],
+        ),
+        (
+            Widget::new().min_height(3.0),
+            [None, None, None, set(3.0), None, None],
+        ),
+        (
+            Widget::new().max_width(3.0),
+            [None, None, None, None, set(3.0), None],
+        ),
+        (
+            Widget::new().max_height(3.0),
+            [None, None, None, None, None, set(3.0)],
+        ),
+        (
+            Widget::new()
+                .size((3.0, 4.0))
+                .min_size((1.0, 2.0))
+                .max_size((5.0, 6.0)),
+            [set(3.0), set(4.0), set(1.0), set(2.0), set(5.0), set(6.0)],
+        ),
+        // The height the size set stays under a later width.
+        (
+            Widget::new().size((3.0, 4.0)).width(7.0),
+            [set(7.0), set(4.0), None, None, None, None],
+        ),
+        (
+            Widget::new()
+                .width(3.0)
+                .min_height(2.0)
+                .max_width(5.0)
+                .default_size((8.0, 9.0))
+                .default_min_size((1.0, 1.0))
+                .default_max_size((6.0, 7.0)),
+            [set(3.0), set(9.0), set(1.0), set(2.0), set(5.0), set(7.0)],
+        ),
     ];
-    for &(rule, build) in cases {
-        panic_probe::assert_panics_with(rule, build);
+    for (n, (widget, want)) in cases.iter().enumerate() {
+        assert_eq!(sized(widget), *want, "case {n}");
     }
 }
 
@@ -237,19 +261,24 @@ fn a_split_body_is_sized_as_its_frame() {
     let fixed = (Sizing::fixed(80.0), Sizing::HUG);
     let wide = (Sizing::FILL, Sizing::HUG);
     for (size, min, max, body_size, body_max) in [
-        (fixed, (0.0, 0.0), (INF, INF), wide, Some((80.0, INF))),
-        (fixed, (0.0, 0.0), (60.0, 50.0), wide, Some((60.0, 50.0))),
-        (fixed, (95.0, 10.0), (INF, INF), wide, Some((95.0, INF))),
-        (wide, (0.0, 0.0), (60.0, INF), wide, Some((60.0, INF))),
-        (wide, (0.0, 0.0), (INF, INF), wide, None),
+        (fixed, (0.0, 0.0), (INF, INF), wide, (80.0, INF)),
+        (fixed, (0.0, 0.0), (60.0, 50.0), wide, (60.0, 50.0)),
+        (fixed, (95.0, 10.0), (INF, INF), wide, (95.0, INF)),
+        (wide, (0.0, 0.0), (60.0, INF), wide, (60.0, INF)),
+        (wide, (0.0, 0.0), (INF, INF), wide, (INF, INF)),
     ] {
         let mut frame = Widget::new().size(size).min_size(min).max_size(max);
         let whole = frame.node;
         let body = frame.split_body(WidgetId::from_hash("body")).node;
         assert_eq!(frame.node, whole);
-        assert_eq!(body.size, Some(body_size.into()));
-        assert_eq!(body.max_size, body_max.map(Size::from));
-        assert_eq!((body.min_size, body.align), (None, Align::STRETCH));
+        for (body, size, max) in [
+            (body.width, body_size.0, body_max.0),
+            (body.height, body_size.1, body_max.1),
+        ] {
+            assert_eq!((body.size, body.min()), (Some(size), None));
+            assert_eq!(body.max().unwrap_or(INF), max);
+        }
+        assert_eq!(body.align, Align::STRETCH);
     }
 }
 
@@ -266,7 +295,10 @@ fn a_split_gives_each_setting_to_one_half() {
             "min_size",
             |w| w.min_size(Size::new(10.0, 20.0)),
             Half::Frame,
-            |n| n.min_size = Some(Size::new(10.0, 20.0)),
+            |n| {
+                n.width.set_min(10.0);
+                n.height.set_min(20.0);
+            },
         ),
         (
             "padding",
@@ -393,7 +425,7 @@ fn a_split_gives_each_setting_to_one_half() {
     for own in [Half::Frame, Half::Body] {
         let [frame, body] = split(bare(), own);
         assert_eq!(frame, Widget::new().node);
-        let covers = Widget::new().size(SizeSpec::HUG).align(Align::STRETCH);
+        let covers = Widget::new().size(Sizing::HUG).align(Align::STRETCH);
         assert_eq!(body, covers.node);
         for (setter, apply, half, expect) in rows {
             let [mut want_frame, mut want_body] = [frame, body];

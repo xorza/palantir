@@ -2,7 +2,7 @@
 
 use palantir::{
     Align, Button, Configure, DragValue, InternedStr, Justify, Key, OpenEdit, Panel, Scroll,
-    Shortcut, ShortcutMods, Size, SizeSpec, Sizing, Slider, Text, TextWrap, UserScale, VAlign, fmt,
+    Shortcut, ShortcutMods, Size, Sizing, Slider, Text, TextWrap, UserScale, VAlign, fmt,
 };
 
 use crate::app::{Action, Ui};
@@ -117,7 +117,7 @@ pub(crate) fn show(ui: &mut Ui, settings: &Settings, largest: UserScale, sheet: 
     ui.on_key(Key::Escape, |_| Action::ToggleSheet);
     look::glass(ui, "settings", (Sizing::fixed(400.0), Sizing::HUG), |ui| {
         Scroll::vertical()
-            .size((Sizing::FILL, Sizing::HUG))
+            .width(Sizing::FILL)
             .gap(10.0)
             .show(ui, |ui| {
                 plan(ui, settings);
@@ -133,16 +133,15 @@ const NUMBER_W: f32 = 104.0;
 /// The runs in the order they take turns, and whether the night has room for them.
 fn plan(ui: &mut Ui, settings: &Settings) {
     Panel::hstack()
-        .id_salt("head")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(12.0)
         .show(ui, |ui| {
             let plan = Text::new("Plan").style(&look::HEAD);
-            plan.size(SizeSpec::FILL_W).show(ui);
+            plan.width(Sizing::FILL).show(ui);
             for title in ["Frames", "Exposure"] {
                 Text::new(title)
                     .style(&look::SMALL)
-                    .size((NUMBER_W, Sizing::HUG))
+                    .width(NUMBER_W)
                     .text_align(Align::CENTER)
                     .show(ui);
             }
@@ -151,7 +150,7 @@ fn plan(ui: &mut Ui, settings: &Settings) {
         let run = settings.plan.run(filter);
         Panel::hstack()
             .id_salt(filter)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .gap(12.0)
             .child_align(VAlign::Center)
             .show(ui, |ui| {
@@ -160,7 +159,7 @@ fn plan(ui: &mut Ui, settings: &Settings) {
                 DragValue::new(i32::from(run.frames))
                     .range(0.0..=200.0)
                     .speed(0.25)
-                    .size((NUMBER_W, Sizing::HUG))
+                    .width(NUMBER_W)
                     .show(ui)
                     .on_change(ui, move |frames| {
                         Action::Settings(SettingsEdit::Frames(filter, in_range(frames)))
@@ -168,7 +167,7 @@ fn plan(ui: &mut Ui, settings: &Settings) {
                 DragValue::new(i32::from(run.exposure_s))
                     .range(10.0..=900.0)
                     .suffix(" s")
-                    .size((NUMBER_W, Sizing::HUG))
+                    .width(NUMBER_W)
                     .show(ui)
                     .on_change(ui, move |seconds| {
                         Action::Settings(SettingsEdit::Exposure(filter, in_range(seconds)))
@@ -178,7 +177,7 @@ fn plan(ui: &mut Ui, settings: &Settings) {
     let room = room(ui, settings);
     Text::new(room)
         .style(&look::SMALL)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .text_wrap(TextWrap::WrapWithOverflow)
         .show(ui);
 }
@@ -238,19 +237,17 @@ fn telescope(ui: &mut Ui, settings: &Settings) {
 fn size(ui: &mut Ui, settings: &Settings, largest: UserScale) {
     let shown = settings.fitted(largest);
     Panel::hstack()
-        .id_salt("size")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .margin((0.0, 12.0, 0.0, 0.0))
         .gap(8.0)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
             let size = Text::new("Text size").style(&look::HEAD);
-            size.size(SizeSpec::FILL_W).show(ui);
+            size.width(Sizing::FILL).show(ui);
             let step = |ui: &mut Ui, label: &'static str, edit: SettingsEdit, stops: UserScale| {
-                Button::new()
+                Button::new(label)
                     .id_salt(label)
-                    .label(label)
-                    .size((36.0, Sizing::HUG))
+                    .width(36.0)
                     .disabled(shown == stops)
                     .show(ui)
                     .on_click(ui, move |_| Action::Settings(edit));
@@ -259,7 +256,7 @@ fn size(ui: &mut Ui, settings: &Settings, largest: UserScale) {
             let percent = fmt!(ui, "{}%", shown.percent());
             Text::new(percent)
                 .style(&look::BODY)
-                .size((48.0, Sizing::HUG))
+                .width(48.0)
                 .text_align(Align::CENTER)
                 .show(ui);
             step(ui, "+", SettingsEdit::Larger, largest);
@@ -277,8 +274,7 @@ fn size(ui: &mut Ui, settings: &Settings, largest: UserScale) {
 /// Reset, which needs no question, as Undo stands in its place until the next change.
 fn footer(ui: &mut Ui, sheet: Sheet) {
     Panel::hstack()
-        .id_salt("footer")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .justify(Justify::SpaceBetween)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
@@ -289,10 +285,7 @@ fn footer(ui: &mut Ui, sheet: Sheet) {
                 Some(_) => ("All is as it was at first.", "Undo", || Action::UndoReset),
             };
             Text::new(says).style(&look::SMALL).show(ui);
-            Button::new()
-                .label(label)
-                .show(ui)
-                .on_click(ui, move |_| action());
+            Button::new(label).show(ui).on_click(ui, move |_| action());
         });
 }
 

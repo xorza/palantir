@@ -7,7 +7,7 @@ use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::{Axis, Configure, Size, Sizing, TextWrap};
 use std::num::NonZeroU16;
 
 #[test]
@@ -16,7 +16,7 @@ fn grid_hug_grid_collapses_empty_fill_tracks() {
     rig.run(Size::new(400.0, 200.0), |rec| {
         rec.node(
             "row",
-            Widget::new().size(SizeSpec::FILL),
+            Widget::new().size(Sizing::FILL),
             Stack::row(),
             |rec| {
                 rec.node(
@@ -48,7 +48,7 @@ fn hug_grid_fill_track_contributes_nested_rigid_floor() {
             Widget::new(),
             GridLayout::new().tracks(&[Track::fixed(20.0)], &[Track::FILL]),
             |rec| {
-                let cell = Widget::new().size(SizeSpec::FILL);
+                let cell = Widget::new().size(Sizing::FILL);
                 rec.with_child_data(GridCell::at(0, 0), |rec| {
                     rec.node("cell", cell, Stack::row(), |rec| {
                         rec.leaf("rigid", Widget::new().size((120.0, 20.0)));
@@ -68,16 +68,16 @@ fn stack_fill_sibling_yields_to_grid_fill_track_rigid_floor() {
     rig.run(Size::new(300.0, 40.0), |rec| {
         rec.node(
             "row",
-            Widget::new().size(SizeSpec::FILL),
+            Widget::new().size(Sizing::FILL),
             Stack::row(),
             |rec| {
-                let grid = Widget::new().size(SizeSpec::FILL);
+                let grid = Widget::new().size(Sizing::FILL);
                 rec.node(
                     "grid",
                     grid,
                     GridLayout::new().tracks(&[Track::FILL], &[Track::FILL]),
                     |rec| {
-                        let cell = Widget::new().size(SizeSpec::FILL);
+                        let cell = Widget::new().size(Sizing::FILL);
                         rec.with_child_data(GridCell::at(0, 0), |rec| {
                             rec.node("cell", cell, Stack::row(), |rec| {
                                 rec.leaf("rigid", Widget::new().size((200.0, Sizing::FILL)));
@@ -85,7 +85,7 @@ fn stack_fill_sibling_yields_to_grid_fill_track_rigid_floor() {
                         });
                     },
                 );
-                rec.leaf("shrinkable", Widget::new().size(SizeSpec::FILL));
+                rec.leaf("shrinkable", Widget::new().size(Sizing::FILL));
             },
         );
     });
@@ -217,7 +217,7 @@ fn a_fill_grid_under_a_hugging_parent_holds_the_cells_it_shaped() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(300.0, 200.0), |rec| {
         rec.node("popup", Widget::new(), Stack::col(), |rec| {
-            let grid = Widget::new().size(SizeSpec::FILL_W);
+            let grid = Widget::new().width(Sizing::FILL);
             rec.node(
                 "grid",
                 grid,
@@ -226,7 +226,7 @@ fn a_fill_grid_under_a_hugging_parent_holds_the_cells_it_shaped() {
                     rec.with_child_data(GridCell::at(0, 0), |rec| {
                         rec.text_leaf(
                             "label",
-                            Widget::new().size(SizeSpec::FILL_W),
+                            Widget::new().width(Sizing::FILL),
                             TextRun::new(
                                 "aaaa bbbb cccc dddd eeee ffff gggg hhhh",
                                 20.0,
@@ -252,7 +252,7 @@ fn a_fill_grid_under_a_hugging_parent_holds_the_cells_it_shaped() {
 fn a_fill_grid_height_capped_by_a_shorter_offer_is_measured_again() {
     let record = |rec: &mut NodeRecorder<'_>| {
         rec.node("popup", Widget::new(), Stack::col(), |rec| {
-            let grid = Widget::new().size(SizeSpec::FILL_H);
+            let grid = Widget::new().height(Sizing::FILL);
             rec.node(
                 "grid",
                 grid,

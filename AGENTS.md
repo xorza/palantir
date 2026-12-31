@@ -277,7 +277,10 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   keeps: `Menu::open_at` opens one under an id, and a `Popup` is the float an app holds open.
 - **Value**, stored, passed or compared: a chaining setter is `with_*`, and one without `self`
   constructs, as `Vec::with_capacity`; a shorthand with no argument keeps its adjective
-  (`TextStyle::bold`).
+  (`TextStyle::bold`). So one edge of a `Spacing` or side of a `Corners` is `with_top(8.0)`, and the
+  bare name only reads. Refused: a constructor for one edge, as iced's
+  [`padding::left`](https://github.com/iced-rs/iced/blob/0.14.0/core/src/padding.rs), which leaves the
+  reader no name and sets no second edge.
 - **Plain data**: public fields, no invariant, checked where it enters.
 - **Checked value**: private fields behind a checked constructor; a newtype unwraps through
   `get()`.
@@ -333,14 +336,19 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   reads; *material* a backdrop effect a box wears under its fill; *barrier* what stands between an
   overlay and the layers below. Refused: "pane" for any of them, the dock's word.
 - **Constructors**: `new` first; a named one names the kind (`Panel::hstack`); `from_*` converts;
-  `on(&snapshot)` attaches an overlay, `for_id(id)` by id. No widget constructor takes `ui`.
+  `on(&snapshot)` attaches an overlay, `for_id(id)` by id. No widget constructor takes `ui`. Refused:
+  `Panel::row` and `col` for `hstack` and `vstack`, a change of every call that makes none clearer.
 - **Setters** name the setting (`padding`, not `set_padding`). A boolean takes a `bool`; more
   values an enum, passed to that one setter (`visibility(Visibility::Hidden)`). Refused: a setter for
   one of its values beside it (`hidden()`), a second route a reader must compare. `default_*` is a
   fallback, `start_*` a first-frame state; placement alone is a preposition (`at`, `beside`).
+- **An axis is sized alone**, by `width`, `min_width` and the rest, which leave the other axis as it
+  is, and `size`, `min_size` and `max_size` are sugar that sets both. `Sizing` is the one vocabulary.
+  Refused: constants for a pair (`FILL_W`), a second one, which resets the axis it does not name.
 - **A widget over an app's own children has a `gap`** (`Panel`, `Popup`, `RadioGroup`); one that lays
-  out its own parts takes theirs from its theme slot, which `style` sets for one instance. Refused:
-  a `gap` on those too, a second route to the slot's.
+  out its own parts takes theirs from its theme slot, which `style` sets for one instance. The
+  exception is `Expander`: its body is one child as a rule, and an app with more puts them in a
+  `Panel`. Refused: a `gap` on the widgets that lay out their own parts, a second route to the slot's.
 - **Getters** are the noun, never `get_*`; a command is a verb (`focus`, `open_window`), and a
   setting `x()` / `set_x(v)`. A read of what the pointer or the modifiers hold wakes the frame its
   change lands in. One that wakes none is `peek_*` and palantir's own, as what an app draws from it
@@ -353,7 +361,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
   which reads as the thing hovered, as `Input::hovered` is, and stood beside `is_pressed`.
 - **Participles** for derived values (`scaled_by`). What happened is a row, `on_*` (`on_click`).
   Algebra is a verb, as std names it (`union`, `clamp_to`).
-- **Ids**: derived ids are `*_id` associated functions; a part's id is `id.with("part")`.
+- **Ids**: derived ids are `*_id` associated functions, the root's id first; a part's id is
+  `id.with("part")`, and a fixed id a constant, by `WidgetId::named`.
 - **Sentinels**: `NONE` holds nothing, `ZERO` is geometric, `TRANSPARENT` a color, `ONE` or
   `IDENTITY` multiplicative, `ALL` a full set, `EMPTY` empty text.
 - **Units**: lengths are logical pixels with no unit in the name, device pixels say `physical`;
@@ -373,7 +382,8 @@ A subsystem's decisions sit in an `AGENTS.md` beside it; read it before changing
 - **Required input goes in the constructor**, optional input through setters.
 - **A fact of a headless host** (system scale, refresh rate, color scheme, reductions) goes in its
   builder, as each other fact does, and has a setter, as a test changes it mid-run. Refused: the
-  setter alone, which costs each caller its one-line build.
+  setter alone, which costs each caller its one-line build; one struct of them all, as a call sets
+  one fact and would reset the others.
 - **Text** a widget reads during the frame takes `impl Into<TextInput<'a>>`.
 - **Many results** from a per-frame call go into `&mut Vec<T>` or a borrowing iterator.
 

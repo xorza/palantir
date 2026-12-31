@@ -3,7 +3,7 @@
 use palantir::glam::Vec2;
 use palantir::{
     Block, Chrome, ColorButton, ColorPicker, Configure, Gradient, GradientGeometry, Interpolation,
-    RadialGeometry, RgbaF32, SizeSpec, Spread, Stop, Text,
+    RadialGeometry, RgbaF32, Sizing, Spread, Stop, Text,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -104,12 +104,10 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             row(ui, |ui| {
                 Text::new("From").color(style::colors(ui).dim).show(ui);
                 ColorButton::new(ColorPicker::new(state.from))
-                    .id_salt("from")
                     .show(ui)
                     .on_change(ui, |color| Action::Gradients(Edit::From(color)));
                 Text::new("to").color(style::colors(ui).dim).show(ui);
                 ColorButton::new(ColorPicker::new(state.to))
-                    .id_salt("to")
                     .show(ui)
                     .on_change(ui, |color| Action::Gradients(Edit::To(color)));
             });
@@ -151,7 +149,7 @@ fn linear(ui: &mut Ui, state: &State) {
     let gradient = Gradient::linear(state.angle.to_radians(), [state.from, state.to])
         .with_interpolation(state.blend);
     Block::new()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::rounded(gradient, 14.0))
         .show(ui);
 }
@@ -164,7 +162,7 @@ fn radial(ui: &mut Ui, state: &State) {
         spread: state.beyond,
     });
     Block::new()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::rounded(
             Gradient::new(geometry, [YELLOW, RED, NAVY]),
             14.0,
@@ -177,7 +175,7 @@ fn conic(ui: &mut Ui, state: &State) {
     let wheel = [RED, YELLOW, GREEN, BLUE, SKY, PINK, RED];
     let gradient = Gradient::conic(Vec2::splat(0.5), state.start.to_radians(), wheel);
     Block::new()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::rounded(gradient, 110.0))
         .show(ui);
 }
@@ -187,7 +185,7 @@ fn stops(ui: &mut Ui) {
     let even = Gradient::vertical([NAVY, SKY, PINK, YELLOW]);
     figure(ui, "Evenly spaced", size, |ui| {
         Block::new()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::rounded(even, 14.0))
             .show(ui);
     });
@@ -198,7 +196,7 @@ fn stops(ui: &mut Ui) {
     ]);
     figure(ui, "Each at its place", size, |ui| {
         Block::new()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::rounded(placed, 14.0))
             .show(ui);
     });
@@ -209,7 +207,7 @@ fn stops(ui: &mut Ui) {
     );
     figure(ui, "An oval, off its center", size, |ui| {
         Block::new()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::rounded(oval, 14.0))
             .show(ui);
     });

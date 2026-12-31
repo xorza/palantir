@@ -4,20 +4,18 @@ pub(crate) mod button_theme;
 
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::button_theme::ButtonTheme;
+use crate::widgets::glyph::GlyphPaint;
 use palantir_core::widget::{Activation, Leaf, Recorder, Selection, Widget};
-use palantir_core::{
-    Align, Configure, InnerResponse, Recording, Response, Sense, Shape, TextInput, TextStyle,
-    TextWrap,
-};
+use palantir_core::{Align, Configure, Response, Sense, Shape, TextInput, TextWrap};
 
-/// A clickable, themed rectangle carrying an optional label.
+/// A clickable, themed rectangle under a label.
 ///
 /// ```
 /// # use palantir_core::Ui;
 /// # use palantir_widgets::Button;
 /// # enum Action { Save }
 /// # fn demo(ui: &mut Ui<Action>) {
-/// Button::new().label("Save").show(ui).on_click(ui, |_| Action::Save);
+/// Button::new("Save").show(ui).on_click(ui, |_| Action::Save);
 /// # }
 /// ```
 #[derive(Debug)]
@@ -32,28 +30,28 @@ pub struct Button<'a> {
 }
 
 impl<'a> Button<'a> {
+    /// A button that says `label`.
     #[track_caller]
-    /// A button.
-    pub fn new() -> Self {
+    pub fn new(label: impl Into<TextInput<'a>>) -> Self {
         Self {
             widget: Widget::new().sense(Sense::CLICK).focusable(true),
             style: None,
-            label: TextInput::default(),
+            label: label.into(),
             label_align: Align::CENTER,
             label_wrap: TextWrap::Truncate,
             selection: Selection::Unselected,
         }
     }
 
+    /// A button with no label, for one whose face [`Self::show_with`] paints.
+    #[track_caller]
+    pub fn unlabeled() -> Self {
+        Self::new(TextInput::default())
+    }
+
     /// Per-instance override of [`WidgetsTheme::button`].
     pub fn style(mut self, s: impl Into<Option<&'a ButtonTheme>>) -> Self {
         self.style = s.into();
-        self
-    }
-
-    /// Label text.
-    pub fn label(mut self, label: impl Into<TextInput<'a>>) -> Self {
-        self.label = label.into();
         self
     }
 
@@ -87,45 +85,40 @@ impl<'a> Button<'a> {
     /// [`on_click`](Response::on_click) row takes the keyboard too.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
-        self.show_with(ui, |_, _| {}).response
+        self.show_with(ui, |_, _| {})
     }
 
-    /// [`Self::show`], then `body` after the label: it adds shapes in the button's own space,
-    /// with the text style the button's state resolved, so an icon takes the label's ink.
+    /// Records the button, as [`Self::show`] does, with what `paint` draws over the label: in the
+    /// button's own space, from its top left, handed the style the button's state resolved, so an
+    /// icon takes the label's ink.
     ///
     /// # Panics
     ///
-    /// When `body` records a widget, as the button is a [`Leaf`].
+    /// When `paint` records a widget, as the button is a [`Leaf`].
     #[track_caller]
-    pub fn show_with<U: Recording, R>(
-        mut self,
-        ui: &mut U,
-        body: impl FnOnce(&mut U, &TextStyle) -> R,
-    ) -> InnerResponse<R> {
-        let response = self
-            .widget
-            .activation_response(ui.recorder(), Activation::Button);
-        let theme = ui.recorder().theme_part::<WidgetsTheme>();
+    pub fn show_with(mut self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response {
+        let response = self.widget.activation_response(ui, Activation::Button);
+        let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.button);
-        let ambient = ui.recorder().theme().text;
+        let ambient = ui.theme().text;
         let plan = slot.plan(&response, self.selection, ambient);
-        let look = self.widget.wear(ui.recorder(), plan);
+        let look = self.widget.wear(ui, plan);
         let label = self.label;
         let label_align = self.label_align;
         let label_wrap = self.label_wrap;
 
-        let inner = self.widget.record(ui, Some(&look.chrome), Leaf, |ui| {
+        self.widget.record(ui, Some(&look.chrome), Leaf, |ui| {
             if !label.is_empty() {
-                ui.recorder().add_shape(
+                ui.add_shape(
                     Shape::text(label, look.text.font())
                         .wrap(label_wrap)
                         .align(label_align),
                     look.text.color,
                 );
             }
-            body(ui, &look.text)
+            paint(ui, &look.text);
         });
-        InnerResponse { response, inner }
+        response
     }
 }
 

@@ -11,7 +11,7 @@ use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{
     ColorRamp, Configure, LineCap, MotionRole, PaintAnimation, Rect, Response, RgbaF32, Shape,
-    Size, Stroke,
+    Size, Sizing, Stroke,
 };
 
 /// Indeterminate activity spinner: a rounded arc rotating with the frame clock, its tail fading
@@ -33,7 +33,7 @@ pub struct Spinner<'a> {
 
 impl<'a> Spinner<'a> {
     #[track_caller]
-    /// A spinner.
+    /// A spinner, by default of its theme's diameter; one side set alone sizes the other.
     pub fn new() -> Self {
         Self {
             widget: Widget::new(),
@@ -77,14 +77,16 @@ impl<'a> Spinner<'a> {
     pub fn show(self, ui: &mut Recorder) -> Response {
         let theme = ui.theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&theme.spinner);
-        let fixed = self
-            .widget
-            .authored()
-            .size()
-            .and_then(|size| Some(Vec2::new(size.w().fixed_value()?, size.h().fixed_value()?)));
-        let diameter =
-            domain::length_at_least(fixed.map_or(theme.diameter, Vec2::min_element), 1.0);
-        let extent = fixed.unwrap_or_else(|| Vec2::splat(diameter));
+        let authored = self.widget.authored();
+        let w = authored.width().and_then(Sizing::fixed_value);
+        let h = authored.height().and_then(Sizing::fixed_value);
+        // One side set alone sizes the other, so the circle is as large as the room it is given.
+        let side = match (w, h) {
+            (Some(w), Some(h)) => w.min(h),
+            (one, other) => one.or(other).unwrap_or(theme.diameter),
+        };
+        let diameter = domain::length_at_least(side, 1.0);
+        let extent = Vec2::new(w.unwrap_or(diameter), h.unwrap_or(diameter));
         // The arc draws in a closure, where a panic loses the caller's line.
         let width = domain::length(
             self.width
@@ -105,15 +107,13 @@ impl<'a> Spinner<'a> {
                     return;
                 }
                 let circle = Rect::from_center_size(center, Size::from(2.0 * radius));
-                if let Some(shape) = ui.add_shape(Shape::arc(0.0, sweep).at(circle), stroke) {
-                    shape.animate(
+                ui.add_shape(Shape::arc(0.0, sweep).at(circle), stroke)
+                    .animate(
                         PaintAnimation::turn(0.0, 1.0)
                             .with_period(period)
                             .with_motion(MotionRole::Essential),
                     );
-                }
             })
-            .response
     }
 }
 

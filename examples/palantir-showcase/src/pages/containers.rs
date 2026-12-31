@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU16;
 
-use palantir::{Align, Canvas, Configure, Grid, GridCell, Panel, SizeSpec, Sizing, Track};
+use palantir::{Align, Canvas, Configure, Grid, GridCell, Panel, Sizing, Track};
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, figure, knob, tile, tray};
@@ -131,7 +131,7 @@ fn stacks(ui: &mut Ui) {
 }
 
 fn placed(ui: &mut Ui) {
-    Canvas::new().size(SizeSpec::FILL).show(ui, |canvas| {
+    Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
         canvas.at((0.0, 10.0), |ui| tile(ui, "0, 10", BLUE, (120.0, 60.0)));
         canvas.at((90.0, 50.0), |ui| tile(ui, "90, 50", ORANGE, (120.0, 60.0)));
         canvas.at((240.0, 90.0), |ui| {
@@ -153,14 +153,14 @@ fn wrapped(ui: &mut Ui, state: &State) {
         "Dark",
     ];
     Panel::wrap_hstack()
-        .size((state.width, Sizing::HUG))
+        .width(state.width)
         .padding(12.0)
         .gap(state.gap)
         .line_gap(state.line_gap)
         .chrome(tray(ui))
         .show(ui, |ui| {
             for name in FILTERS {
-                tile(ui, name, BLUE, SizeSpec::HUG);
+                tile(ui, name, BLUE, Sizing::HUG);
             }
         });
 }
@@ -176,12 +176,14 @@ fn grid(ui: &mut Ui, state: &State) {
         .rows(&[Track::HUG, Track::fixed(110.0)])
         .gap(8.0)
         .line_gap(8.0)
-        .size((state.grid_width, Sizing::HUG))
+        .width(state.grid_width)
         .show(ui, |grid| {
             let top = GridCell::at(0, 0).with_span(NonZeroU16::MIN, three);
-            grid.cell(top, |ui| tile(ui, "Top", ORANGE, SizeSpec::FILL_W));
-            grid.cell((1, 0), |ui| tile(ui, "Left", GREEN, SizeSpec::FILL));
-            grid.cell((1, 1), |ui| tile(ui, "Middle", BLUE, SizeSpec::FILL));
-            grid.cell((1, 2), |ui| tile(ui, "Right", VIOLET, SizeSpec::FILL));
+            grid.cell(top, |ui| {
+                tile(ui, "Top", ORANGE, (Sizing::FILL, Sizing::HUG));
+            });
+            grid.cell((1, 0), |ui| tile(ui, "Left", GREEN, Sizing::FILL));
+            grid.cell((1, 1), |ui| tile(ui, "Middle", BLUE, Sizing::FILL));
+            grid.cell((1, 2), |ui| tile(ui, "Right", VIOLET, Sizing::FILL));
         });
 }

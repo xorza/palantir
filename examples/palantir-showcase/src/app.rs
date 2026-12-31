@@ -6,7 +6,7 @@ use std::vec;
 
 use palantir::{
     App, Assets, BarMode, Commands, Configure, EditEnd, FocusPolicy, FontWeight, Frame, HAlign,
-    Key, Panel, Scroll, Shortcut, ShortcutMods, SizeSpec, Sizing, Text, TextWrap, WidgetId, Window,
+    Key, Panel, Scroll, Shortcut, ShortcutMods, Sizing, Text, TextWrap, WidgetId, Window,
     WindowSettings, WindowToken,
 };
 
@@ -20,6 +20,9 @@ use crate::pages::{
 };
 use crate::rail;
 use crate::style;
+
+/// All that is beside the rail.
+pub(crate) const PAGE_ID: WidgetId = WidgetId::named("showcase::page");
 
 /// What each part records into.
 pub(crate) type Ui = palantir::Ui<Action>;
@@ -95,11 +98,6 @@ pub struct Showcase {
     pub(crate) pages: Pages,
 }
 
-/// All that is beside the rail.
-pub(crate) fn page_id() -> WidgetId {
-    WidgetId::from_hash("showcase::page")
-}
-
 /// The widest a page gets, so that a line of it can still be read across.
 const PAGE_WIDTH: f32 = 1280.0;
 const MARGIN: f32 = 32.0;
@@ -154,7 +152,7 @@ impl Showcase {
             }
             Action::StartSearch => {
                 self.search.clear();
-                commands.focus(bar::search_id());
+                commands.focus(bar::SEARCH_ID);
             }
             Action::Search(text) => self.search = text,
             Action::EndSearch(EditEnd::Submitted) => {
@@ -212,18 +210,17 @@ impl Showcase {
     pub fn show(&self, ui: &mut Ui) {
         keys(ui);
         windows::close(ui, self);
-        Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
+        Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
             style::ground(ui);
-            Panel::hstack().size(SizeSpec::FILL).show(ui, |ui| {
+            Panel::hstack().size(Sizing::FILL).show(ui, |ui| {
                 rail::show(ui, self);
                 Panel::zstack()
-                    .id(page_id())
-                    .size(SizeSpec::FILL)
+                    .id(PAGE_ID)
+                    .size(Sizing::FILL)
                     .show(ui, |ui| {
                         self.page(ui);
                         Panel::vstack()
-                            .id_salt("over the page")
-                            .size((Sizing::FILL, Sizing::HUG))
+                            .width(Sizing::FILL)
                             .padding((MARGIN, BAR_TOP, MARGIN, 0.0))
                             .show(ui, |ui| bar::show(ui, self));
                     });
@@ -234,10 +231,10 @@ impl Showcase {
     /// The second window: the values of the windows page, once more.
     fn inspector(&self, ui: &mut Ui) {
         keys(ui);
-        Panel::zstack().size(SizeSpec::FILL).show(ui, |ui| {
+        Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
             style::ground(ui);
             Panel::vstack()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .padding(24.0)
                 .gap(16.0)
                 .show(ui, |ui| {
@@ -252,13 +249,13 @@ impl Showcase {
         let page = &PAGES[self.page];
         Scroll::vertical()
             .id_salt(page.name)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .bar_mode(BarMode::Overlay)
             .inset((0.0, PAGE_TOP, 0.0, 0.0))
             .show(ui, |ui| {
                 Panel::vstack()
-                    .size(SizeSpec::FILL_W)
-                    .max_size((PAGE_WIDTH + 2.0 * MARGIN, f32::INFINITY))
+                    .width(Sizing::FILL)
+                    .max_width(PAGE_WIDTH + 2.0 * MARGIN)
                     .align(HAlign::Center)
                     .padding((MARGIN, 0.0, MARGIN, 40.0))
                     .gap(28.0)
@@ -273,22 +270,18 @@ impl Showcase {
 }
 
 fn title(ui: &mut Ui, name: &'static str, sentence: &'static str) {
-    Panel::vstack()
-        .id_salt("title")
-        .size(SizeSpec::FILL_W)
-        .gap(6.0)
-        .show(ui, |ui| {
-            Text::new(name)
-                .font_size(40.0)
-                .weight(FontWeight::BOLD)
-                .show(ui);
-            Text::new(sentence)
-                .font_size(16.0)
-                .color(style::colors(ui).dim)
-                .size(SizeSpec::FILL_W)
-                .text_wrap(TextWrap::WrapWithOverflow)
-                .show(ui);
-        });
+    Panel::vstack().width(Sizing::FILL).gap(6.0).show(ui, |ui| {
+        Text::new(name)
+            .font_size(40.0)
+            .weight(FontWeight::BOLD)
+            .show(ui);
+        Text::new(sentence)
+            .font_size(16.0)
+            .color(style::colors(ui).dim)
+            .width(Sizing::FILL)
+            .text_wrap(TextWrap::WrapWithOverflow)
+            .show(ui);
+    });
 }
 
 fn keys(ui: &mut Ui) {
@@ -326,7 +319,7 @@ impl App for Showcase {
             self.look.fit(size, &mut self.window);
         }
         if mem::take(&mut self.is_name_sought) {
-            Scroll::reveal(commands, rail::list_id(), rail::item_id(self.page));
+            Scroll::reveal(commands, rail::LIST_ID, rail::item_id(self.page));
         }
         self.pages.gpu_view.show_at(window.now());
         self.pages.windows.follow_job();

@@ -7,15 +7,12 @@ use crate::input::frame_edges::Edge;
 use crate::input::listens::suite_internals::NoOne;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
-use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::zoom_factor::ZoomFactor;
 
-fn id() -> WidgetId {
-    WidgetId::from_hash("scroll")
-}
+const ID: WidgetId = WidgetId::named("scroll");
 
 /// The input of a pointer over `id`, which takes the wheel and the pinch.
 fn over(id: WidgetId) -> Input {
@@ -31,12 +28,12 @@ fn aim(state: &mut Input, id: WidgetId) {
 }
 
 /// What the frame turned over each widget, in order.
-fn turned(state: &Input) -> Vec<(WidgetId, ScrollDelta)> {
+fn turned(state: &Input) -> Vec<(WidgetId, WheelDelta, ZoomFactor)> {
     state
         .edges
         .order()
         .map(|edge| match edge {
-            Edge::Scroll(step) => (step.id, step.delta),
+            Edge::Scroll(step) => (step.id, step.wheel, step.zoom),
             edge => panic!("{edge:?} is no turn"),
         })
         .collect()
@@ -50,7 +47,7 @@ const fn pinch(factor: f32) -> InputEvent<'static> {
 /// multiply, in f64 and rounded once, back to f32.
 #[test]
 fn a_frames_turns_are_one_edge() {
-    let mut state = over(id());
+    let mut state = over(ID);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 40.0))));
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
         5.0, -10.0,
@@ -65,20 +62,18 @@ fn a_frames_turns_are_one_edge() {
     state.feed(pinch(1.1));
     state.feed(pinch(1.05));
     let product = (f64::from(1.1f32) * f64::from(1.05f32)) as f32;
-    let want = ScrollDelta {
-        wheel: WheelDelta {
-            pixels: Vec2::new(5.0, 30.0),
-            ..notched
-        },
-        zoom: ZoomFactor::new(product).unwrap(),
+    let wheel = WheelDelta {
+        pixels: Vec2::new(5.0, 30.0),
+        ..notched
     };
-    assert_eq!(turned(&state), [(id(), want)]);
+    let zoom = ZoomFactor::new(product).unwrap();
+    assert_eq!(turned(&state), [(ID, wheel, zoom)]);
 }
 
 /// The frame's end drops its edges and keeps their room and the modifiers held.
 #[test]
 fn a_frames_end_drops_its_edges_and_keeps_their_room() {
-    let mut state = over(id());
+    let mut state = over(ID);
     state.feed(InputEvent::ModifiersChanged(Modifiers::SHIFT));
     let fill = |state: &mut Input, name: &str| {
         for idx in 0..8 {
@@ -101,7 +96,7 @@ fn a_frames_end_drops_its_edges_and_keeps_their_room() {
 /// construction. A refused event mutates nothing and asks for no frame.
 #[test]
 fn an_invalid_payload_is_refused_and_mutates_nothing() {
-    let mut state = over(id());
+    let mut state = over(ID);
     state.feed(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 5.0))));
     state.feed(pinch(1.5));
     let good = turned(&state);
@@ -121,5 +116,5 @@ fn an_invalid_payload_is_refused_and_mutates_nothing() {
     }
     assert_eq!(turned(&state), good);
     assert_eq!(state.pointer.pos, Some(Vec2::new(7.0, 11.0)));
-    assert_eq!(state.pointer.targets.scroll, ScrollTargets::both(id()));
+    assert_eq!(state.pointer.targets.scroll, ScrollTargets::both(ID));
 }

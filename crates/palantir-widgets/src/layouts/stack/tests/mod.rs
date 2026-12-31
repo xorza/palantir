@@ -5,8 +5,7 @@ use glam::BVec2;
 use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
 use palantir_core::{
-    Align, Axis, Configure, Layer, Layers, Rect, Size, SizeSpec, Sizing, TextWrap, VAlign,
-    Visibility,
+    Align, Axis, Configure, Layer, Layers, Rect, Size, Sizing, TextWrap, VAlign, Visibility,
 };
 
 mod sharing;
@@ -20,15 +19,10 @@ fn label(rec: &mut NodeRecorder<'_>, id: &str, leaf: Widget, text: &str) {
 fn hstack_arranges_two_labels_side_by_side() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(800.0, 600.0), |rec| {
-        let fill = Widget::new().size(SizeSpec::FILL);
+        let fill = Widget::new().size(Sizing::FILL);
         rec.node("root", fill, Stack::row(), |rec| {
             label(rec, "hi", Widget::new(), "Hi");
-            label(
-                rec,
-                "world",
-                Widget::new().size((100.0, Sizing::HUG)),
-                "World",
-            );
+            label(rec, "world", Widget::new().width(100.0), "World");
         });
     });
     assert_eq!(rig.rect("root"), Rect::new(0.0, 0.0, 800.0, 600.0));
@@ -41,10 +35,10 @@ fn hstack_arranges_two_labels_side_by_side() {
 fn vstack_with_fill_distributes_remainder() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 300.0), |rec| {
-        let col = Widget::new().size(SizeSpec::FILL_H);
+        let col = Widget::new().height(Sizing::FILL);
         rec.node("root", col, Stack::col(), |rec| {
-            rec.leaf("a", Widget::new().size((Sizing::HUG, 50.0)));
-            rec.leaf("b", Widget::new().size(SizeSpec::FILL_H));
+            rec.leaf("a", Widget::new().height(50.0));
+            rec.leaf("b", Widget::new().height(Sizing::FILL));
         });
     });
     assert_eq!(rig.rect("a").size.h, 50.0);
@@ -76,11 +70,11 @@ fn hstack_fill_weights_split_remainder_proportionally() {
         rig.run(Size::new(400.0, 100.0), |rec| {
             rec.node(
                 "root",
-                Widget::new().size(SizeSpec::FILL_W),
+                Widget::new().width(Sizing::FILL),
                 Stack::row(),
                 |rec| {
                     for (id, weight) in ["a", "b"].into_iter().zip(case.weights) {
-                        rec.leaf(id, Widget::new().size((Sizing::fill(weight), Sizing::HUG)));
+                        rec.leaf(id, Widget::new().width(Sizing::fill(weight)));
                     }
                 },
             );
@@ -98,10 +92,10 @@ fn hstack_equal_fill_siblings_are_equal_width_regardless_of_content() {
     rig.run(Size::new(400.0, 100.0), |rec| {
         rec.node(
             "root",
-            Widget::new().size(SizeSpec::FILL_W),
+            Widget::new().width(Sizing::FILL),
             Stack::row(),
             |rec| {
-                let fill = || Widget::new().size(SizeSpec::FILL_W);
+                let fill = || Widget::new().width(Sizing::FILL);
                 label(rec, "wide", fill(), "wide label");
                 label(rec, "narrow", fill(), "x");
             },
@@ -124,7 +118,7 @@ fn hstack_justify_distributes_leftover() {
     for (label, justify, expected_xs) in cases {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 100.0), |rec| {
-            let row = Widget::new().size(SizeSpec::FILL_W);
+            let row = Widget::new().width(Sizing::FILL);
             rec.node("root", row, Stack::row().justify(*justify), |rec| {
                 for i in 0..expected_xs.len() {
                     rec.leaf(&format!("c{i}"), Widget::new().size(40.0));
@@ -142,10 +136,10 @@ fn hstack_justify_distributes_leftover() {
 fn hstack_justify_is_noop_when_fill_child_consumes_leftover() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 100.0), |rec| {
-        let row = Widget::new().size(SizeSpec::FILL_W);
+        let row = Widget::new().width(Sizing::FILL);
         rec.node("root", row, Stack::row().justify(Justify::Center), |rec| {
             rec.leaf("a", Widget::new().size(40.0));
-            rec.leaf("filler", Widget::new().size(SizeSpec::FILL_W));
+            rec.leaf("filler", Widget::new().width(Sizing::FILL));
             rec.leaf("c", Widget::new().size(40.0));
         });
     });
@@ -216,7 +210,7 @@ fn hug_hstack_pass2_does_not_double_count_non_fill_children() {
     rig.run(Size::new(200.0, 100.0), |rec| {
         rec.node("root", Widget::new(), Stack::row(), |rec| {
             label(rec, "hi", Widget::new(), "Hi");
-            rec.leaf("filler", Widget::new().size(SizeSpec::FILL_W));
+            rec.leaf("filler", Widget::new().width(Sizing::FILL));
         });
     });
     assert_eq!([rig.desired("hi").w, rig.desired("root").w], [16.0, 16.0]);
@@ -295,9 +289,7 @@ fn hstack_fill_max_size_caps_arranged_share() {
             rec.leaf("fixed", Widget::new().size((20.0, 20.0)));
             rec.leaf(
                 "fill",
-                Widget::new()
-                    .size((Sizing::FILL, 20.0))
-                    .max_size(Size::new(50.0, f32::INFINITY)),
+                Widget::new().size((Sizing::FILL, 20.0)).max_width(50.0),
             );
         });
     });
@@ -312,9 +304,7 @@ fn hstack_fill_max_size_caps_arranged_share() {
 fn parent_max_size_clamps_children_available() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1000.0, 200.0), |rec| {
-        let capped = Widget::new()
-            .size((Sizing::FILL, 40.0))
-            .max_size(Size::new(200.0, f32::INFINITY));
+        let capped = Widget::new().size((Sizing::FILL, 40.0)).max_width(200.0);
         rec.node("capped-parent", capped, Stack::col(), |rec| {
             rec.leaf("inner", Widget::new().size((Sizing::FILL, 20.0)));
         });
@@ -402,7 +392,7 @@ fn a_row_holds_while_its_children_fit() {
                     Widget::new().size((width, 50.0)),
                     Layers::new(),
                     |rec| {
-                        let row = Widget::new().size(SizeSpec::FILL);
+                        let row = Widget::new().size(Sizing::FILL);
                         rec.node("row", row, Stack::row().gap(10.0), |rec| {
                             let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::Ellipsis);
                             rec.text_leaf("text", Widget::new(), run);
@@ -456,11 +446,11 @@ fn an_unbounded_stack_takes_its_fill_children_at_their_content() {
                 .pans(BVec2::new(true, false))
                 .size((60.0, 50.0));
             rec.node("scroll", scroll, Stack::row(), |rec| {
-                let row = Widget::new().size(SizeSpec::HUG);
+                let row = Widget::new().size(Sizing::HUG);
                 rec.node("row", row, Stack::row().gap(10.0), |rec| {
                     for (id, weight, most) in [("a", weights[0], 40.0), ("b", weights[1], 400.0)] {
                         let leaf = Widget::new()
-                            .size((Sizing::fill(weight), Sizing::HUG))
+                            .width(Sizing::fill(weight))
                             .max_size((most, 100.0));
                         let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::WrapWithOverflow);
                         rec.text_leaf(id, leaf, run);

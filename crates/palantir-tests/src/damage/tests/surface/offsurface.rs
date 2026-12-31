@@ -5,7 +5,7 @@ use glam::Vec2;
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
 use palantir_core::internals::{MergePolicy, PaintRow, Ui, paint};
 use palantir_core::parts::{Damage, DamageRegion};
-use palantir_core::{Chrome, Configure, Rect, RgbaF32, SizeSpec, TranslateScale, WidgetId};
+use palantir_core::{Chrome, Configure, Rect, RgbaF32, Sizing, TranslateScale, WidgetId};
 use palantir_widgets::{Block, Canvas, Panel};
 
 /// `DamageRegion::collapse_from` clips each rect to the surface, so a huge rect with a tiny visible part doesn't force `Full`.
@@ -92,7 +92,7 @@ fn off_surface_first_seen_node_skips_prev_insert() {
         // `Panel::transform` applies to the body, so the chrome lands wholly off a 200×200 surface.
         Canvas::new()
             .id(WidgetId::from_hash("outer"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .transform(TranslateScale::from_translation(Vec2::new(500.0, 500.0)))
             .show(ui, |canvas| {
                 Panel::hstack()

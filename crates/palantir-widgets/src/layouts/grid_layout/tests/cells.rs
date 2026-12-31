@@ -5,7 +5,7 @@ use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::track::Track;
 use palantir_core::suite_internals::LayoutRig;
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, HAlign, Rect, Size, SizeSpec, VAlign};
+use palantir_core::{Configure, HAlign, Rect, Size, Sizing, VAlign};
 use std::num::NonZeroU16;
 
 const SURFACE: Size = Size::new(200.0, 200.0);
@@ -47,7 +47,7 @@ fn a_cell_past_the_tracks_is_held_inside_them() {
                 &[Track::fixed(50.0), Track::fixed(50.0)],
             ),
             |rec| {
-                let fill = || Widget::new().size(SizeSpec::FILL);
+                let fill = || Widget::new().size(Sizing::FILL);
                 rec.with_child_data(GridCell::at(5, 7), |rec| rec.leaf("far", fill()));
                 rec.with_child_data(
                     GridCell::at(0, 0).with_span(NonZeroU16::new(3).unwrap(), NonZeroU16::MIN),

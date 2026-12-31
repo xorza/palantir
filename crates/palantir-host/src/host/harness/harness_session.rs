@@ -80,7 +80,7 @@ impl<T: App> AgentWindow<T> for HarnessSession<'_, T> {
     /// the device is lost, [`PlayError::GpuTimedOut`] when it does not finish the frame in time,
     /// and [`PlayError::Unsettled`] when the picture has not landed after the builder's
     /// [`settle_frames`](crate::HarnessBuilder::settle_frames).
-    fn shot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError> {
+    fn screenshot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError> {
         let h = &mut *self.harness;
         if !h.paint.paints() {
             return Err(PlayError::NoPixels);

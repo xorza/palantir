@@ -8,7 +8,7 @@ use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::{
-    ColorScheme, Configure, Metrics, Palette, SizeSpec, SystemScale, TextShaper, TextSteps,
+    ColorScheme, Configure, Metrics, Palette, Sizing, SystemScale, TextShaper, TextSteps,
 };
 use palantir_render::internals::{AtlasFormat, headless_test_gpu};
 use palantir_widgets::{Canvas, Text, Theme};
@@ -16,7 +16,7 @@ use palantir_widgets::{Canvas, Text, Theme};
 fn scene(ui: &mut Ui) {
     Canvas::new()
         .auto_id()
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             for row in 0..40 {
                 canvas.at((8.0, 8.0 + 18.0 * row as f32), |ui| {

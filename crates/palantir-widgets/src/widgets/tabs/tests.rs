@@ -29,17 +29,15 @@ use palantir_core::parts::{
 };
 use palantir_core::suite_internals::Moves;
 use palantir_core::{
-    ColorScheme, Configure, InnerResponse, InputEvent, Key, Layer, LineCap, Modifiers,
-    OverlayClose, Palette, PointerButton, Recording, Rect, Sense, SizeSpec, Sizing, Spacing,
-    Visibility, WheelDelta, WidgetId,
+    ColorScheme, Configure, InputEvent, Key, Layer, LineCap, Modifiers, OverlayClose, Palette,
+    PointerButton, Recording, Rect, Response, Sense, Sizing, Spacing, Visibility, WheelDelta,
+    WidgetId,
 };
 use palantir_host::Harness;
 
 const SURFACE: UVec2 = UVec2::new(600, 200);
 
-fn strip_id() -> WidgetId {
-    WidgetId::from_hash("test.strip")
-}
+const STRIP_ID: WidgetId = WidgetId::named("test.strip");
 
 /// Three closable chips keyed 10 / 20 / 30 so a key can't be mistaken for a slot.
 fn items<A>(ui: &mut palantir_core::Ui<A>) -> Vec<TabItem> {
@@ -47,7 +45,7 @@ fn items<A>(ui: &mut palantir_core::Ui<A>) -> Vec<TabItem> {
         .into_iter()
         .map(|(key, label)| TabItem {
             closable: true,
-            ..TabItem::new(TabKey::of(key), ui.intern(label))
+            ..TabItem::new(TabKey::from_hash(key), ui.intern(label))
         })
         .collect()
 }
@@ -56,7 +54,7 @@ fn strip_frame(h: &mut Harness, selected: usize) {
     h.frame(|ui| {
         let items = items(ui);
         TabStrip::new(&items)
-            .id(strip_id())
+            .id(STRIP_ID)
             .selected_idx(selected)
             .show(ui, |ui, chip| chip.show_label(ui));
     });
@@ -68,7 +66,7 @@ type Strips = Harness<TabOperation>;
 fn strip_gives(h: &mut Strips, build: impl Fn(TabStrip<'_>) -> TabStrip<'_>) -> Vec<TabOperation> {
     h.frame(|ui| {
         let items = items(ui);
-        build(TabStrip::new(&items).id(strip_id()))
+        build(TabStrip::new(&items).id(STRIP_ID))
             .show(ui, |ui, chip| chip.show_label(ui))
             .on_event(ui, |operation| operation);
     });
@@ -82,11 +80,11 @@ fn chip_ids_follow_the_key_and_not_the_slot() {
     h.prime(2, |ui| {
         let items = items(ui);
         TabStrip::new(&items)
-            .id(strip_id())
+            .id(STRIP_ID)
             .selected_idx(0)
             .show(ui, |ui, chip| chip.show_label(ui));
     });
-    let alpha = TabStrip::chip_id(strip_id(), TabKey::of(10_u64));
+    let alpha = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(10_u64));
     let before = h.rect(alpha).expect("alpha arranged");
 
     // Reversed; alpha keeps its id.
@@ -94,7 +92,7 @@ fn chip_ids_follow_the_key_and_not_the_slot() {
         let mut items = items(ui);
         items.reverse();
         TabStrip::new(&items)
-            .id(strip_id())
+            .id(STRIP_ID)
             .selected_idx(0)
             .show(ui, |ui, chip| chip.show_label(ui));
     });
@@ -110,16 +108,16 @@ fn chip_ids_follow_the_key_and_not_the_slot() {
         "the reorder moved it: {before:?} then {after:?}"
     );
     assert_eq!(
-        TabStrip::chip_id(strip_id(), TabKey::of(10_u64)),
+        TabStrip::chip_id(STRIP_ID, TabKey::from_hash(10_u64)),
         alpha,
         "the derivation is a pure function of strip and key"
     );
     assert_ne!(
-        TabStrip::chip_id(strip_id(), TabKey::of(20_u64)),
-        TabStrip::chip_id(strip_id(), TabKey::of(30_u64))
+        TabStrip::chip_id(STRIP_ID, TabKey::from_hash(20_u64)),
+        TabStrip::chip_id(STRIP_ID, TabKey::from_hash(30_u64))
     );
-    assert_eq!(TabKey::of(10_u64), TabKey::of(10_u64));
-    assert_ne!(TabKey::of(10_u64), TabKey::of(20_u64));
+    assert_eq!(TabKey::from_hash(10_u64), TabKey::from_hash(10_u64));
+    assert_ne!(TabKey::from_hash(10_u64), TabKey::from_hash(20_u64));
 }
 
 /// The content records between the chip's padding and its close button, handed the chip it
@@ -127,19 +125,19 @@ fn chip_ids_follow_the_key_and_not_the_slot() {
 #[test]
 fn the_content_records_inside_the_chip_before_its_close_button() {
     let mut h = Harness::mono(SURFACE);
-    let alpha = TabStrip::chip_id(strip_id(), TabKey::of(10_u64));
+    let alpha = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(10_u64));
     let dot = alpha.with("dot");
     let mut handed = Vec::new();
     h.prime(2, |ui| {
         handed.clear();
         let items = items(ui);
         TabStrip::new(&items)
-            .id(strip_id())
+            .id(STRIP_ID)
             .selected_idx(0)
             .show(ui, |ui, chip| {
                 handed.push((chip.idx, chip.key, chip.selected, chip.id));
                 chip.show_label(ui);
-                if chip.key == TabKey::of(10_u64) {
+                if chip.key == TabKey::from_hash(10_u64) {
                     Block::new().id(chip.id.with("dot")).size(6.0).show(ui);
                 }
             });
@@ -147,25 +145,25 @@ fn the_content_records_inside_the_chip_before_its_close_button() {
     assert_eq!(
         handed,
         [
-            (0, TabKey::of(10_u64), true, alpha),
+            (0, TabKey::from_hash(10_u64), true, alpha),
             (
                 1,
-                TabKey::of(20_u64),
+                TabKey::from_hash(20_u64),
                 false,
-                TabStrip::chip_id(strip_id(), TabKey::of(20_u64))
+                TabStrip::chip_id(STRIP_ID, TabKey::from_hash(20_u64))
             ),
             (
                 2,
-                TabKey::of(30_u64),
+                TabKey::from_hash(30_u64),
                 false,
-                TabStrip::chip_id(strip_id(), TabKey::of(30_u64))
+                TabStrip::chip_id(STRIP_ID, TabKey::from_hash(30_u64))
             ),
         ],
     );
     let label = h.rect(alpha.with("label")).expect("the label recorded");
     let dot = h.rect(dot).expect("the content's own widget recorded");
     let close = h
-        .rect(TabStrip::close_id(strip_id(), TabKey::of(10_u64)))
+        .rect(TabStrip::close_id(STRIP_ID, TabKey::from_hash(10_u64)))
         .expect("the close button recorded");
     let chip = h.rect(alpha).expect("arranged");
     let gap = h.ui_mut().theme_part::<WidgetsTheme>().tabs.label_gap;
@@ -194,7 +192,7 @@ fn the_close_cross_is_two_drawn_lines_in_the_close_ink() {
     assert_eq!((t.close_size, t.close_glyph_span), (16.0, 8.0), "premise");
     let stroke = t.close_glyph_width;
     let ink = RgbaF16::of(t.close.normal.text.apply(&h.ui().theme().text).color);
-    let node = h.node_for_widget_id(TabStrip::close_id(strip_id(), TabKey::of(20_u64)));
+    let node = h.node_for_widget_id(TabStrip::close_id(STRIP_ID, TabKey::from_hash(20_u64)));
     let tree = h.ui().tree(Layer::Main);
     let mut lines = Vec::new();
     for shape in tree.shapes_of(node) {
@@ -227,8 +225,8 @@ fn the_close_cross_is_two_drawn_lines_in_the_close_ink() {
 /// chip shows the button in that box.
 #[test]
 fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
-    let beta = TabStrip::chip_id(strip_id(), TabKey::of(20_u64));
-    let close = TabStrip::close_id(strip_id(), TabKey::of(20_u64));
+    let beta = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(20_u64));
+    let close = TabStrip::close_id(STRIP_ID, TabKey::from_hash(20_u64));
     let slot = close.with("slot");
     let mut h = Harness::mono(SURFACE);
     h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
@@ -257,7 +255,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
         "the hidden button keeps the chip's width"
     );
     assert!(
-        h.rect(TabStrip::close_id(strip_id(), TabKey::of(10_u64)))
+        h.rect(TabStrip::close_id(STRIP_ID, TabKey::from_hash(10_u64)))
             .is_some(),
         "the selected chip shows its button",
     );
@@ -286,7 +284,7 @@ fn a_hidden_close_keeps_its_box_until_the_pointer_shows_it() {
         h.frame(|ui| {
             let items = items(ui);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .show(ui, |ui, chip| {
                     chip.show_label(ui);
@@ -326,10 +324,10 @@ fn the_selection_cap_is_a_band_across_the_chip_top() {
     h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.min_width = 160.0;
     strip_frame(&mut h, 0);
     strip_frame(&mut h, 0);
-    let chip = TabStrip::chip_id(strip_id(), TabKey::of(10_u64));
+    let chip = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(10_u64));
     let selected = h.rect(chip).expect("arranged");
     let plain = h
-        .rect(TabStrip::chip_id(strip_id(), TabKey::of(20_u64)))
+        .rect(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(20_u64)))
         .expect("arranged");
     assert_eq!(
         selected.size.h, plain.size.h,
@@ -363,7 +361,7 @@ fn the_selection_cap_is_a_band_across_the_chip_top() {
     h.frame(|ui| {
         let items = items(ui);
         TabStrip::new(&items)
-            .id(strip_id())
+            .id(STRIP_ID)
             .selected_idx(0)
             .focused(false)
             .show(ui, |ui, chip| chip.show_label(ui));
@@ -383,16 +381,16 @@ fn a_pinned_chip_is_as_tall_as_a_closable_one() {
             let mut items = items(ui);
             items[0].closable = false;
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
     }
     let pinned = h
-        .rect(TabStrip::chip_id(strip_id(), TabKey::of(10_u64)))
+        .rect(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(10_u64)))
         .expect("arranged");
     let closable = h
-        .rect(TabStrip::chip_id(strip_id(), TabKey::of(20_u64)))
+        .rect(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(20_u64)))
         .expect("arranged");
     let t = &h.ui_mut().theme_part::<WidgetsTheme>().tabs;
     let [_, pad_t, _, pad_b] = t.chip_padding.to_array();
@@ -407,13 +405,10 @@ fn a_pinned_chip_is_as_tall_as_a_closable_one() {
 /// A click gives its chip's slot, and one on the close button the close alone.
 #[test]
 fn a_click_gives_the_chip_or_its_close() {
-    let key = TabKey::of(20_u64);
+    let key = TabKey::from_hash(20_u64);
     for (part, want) in [
-        (
-            TabStrip::chip_id(strip_id(), key),
-            TabOperation::Activate(1),
-        ),
-        (TabStrip::close_id(strip_id(), key), TabOperation::Close(1)),
+        (TabStrip::chip_id(STRIP_ID, key), TabOperation::Activate(1)),
+        (TabStrip::close_id(STRIP_ID, key), TabOperation::Close(1)),
     ] {
         let mut h = Harness::acting(SURFACE);
         h.ui_mut().theme_part_mut::<WidgetsTheme>().tabs.close_shown = CloseShown::Always;
@@ -435,10 +430,10 @@ fn a_disabled_strip_gives_nothing() {
             strip_gives(h, |strip| strip.selected_idx(0).disabled(disabled))
         };
         frame(&mut h, false);
-        h.command(|commands| commands.focus(strip_id()));
+        h.command(|commands| commands.focus(STRIP_ID));
         frame(&mut h, disabled);
         h.key(Key::ArrowRight);
-        h.click(TabStrip::chip_id(strip_id(), TabKey::of(30_u64)));
+        h.click(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(30_u64)));
         assert_eq!(frame(&mut h, disabled), want, "disabled: {disabled}");
     }
 }
@@ -449,7 +444,7 @@ fn a_disabled_strip_gives_nothing() {
 fn arrows_home_and_end_travel_and_wrap() {
     let mut h = Harness::acting(SURFACE);
     strip_gives(&mut h, |strip| strip);
-    h.command(|commands| commands.focus(strip_id()));
+    h.command(|commands| commands.focus(STRIP_ID));
     let mut travel = |key: Key, mods: Modifiers, selected: Option<usize>| {
         let frame = |h: &mut Strips| strip_gives(h, |strip| strip.selected_idx(selected));
         assert_eq!(frame(&mut h), [], "the frame before the key");
@@ -488,9 +483,7 @@ fn arrows_home_and_end_travel_and_wrap() {
 #[test]
 fn a_keyboard_move_pans_the_band_to_the_chip() {
     let record = |h: &mut Strips, selected: usize| {
-        strip_gives(h, |strip| {
-            strip.selected_idx(selected).size((120.0, Sizing::HUG))
-        })
+        strip_gives(h, |strip| strip.selected_idx(selected).width(120.0))
     };
     let mut h = Harness::acting(SURFACE);
     record(&mut h, 0);
@@ -498,7 +491,7 @@ fn a_keyboard_move_pans_the_band_to_the_chip() {
         !in_sight(&mut h, 30),
         "premise: the last chip is out of sight"
     );
-    h.command(|commands| commands.focus(strip_id()));
+    h.command(|commands| commands.focus(STRIP_ID));
     record(&mut h, 0);
     h.key(Key::End);
     assert_eq!(record(&mut h, 0), [TabOperation::Activate(2)]);
@@ -522,12 +515,12 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
             passes += 1;
             let items: Vec<TabItem> = tabs
                 .iter()
-                .map(|&key| TabItem::new(TabKey::of(key), ui.intern(LABELS[key as usize])))
+                .map(|&key| TabItem::new(TabKey::from_hash(key), ui.intern(LABELS[key as usize])))
                 .collect();
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(selected)
-                .size((120.0, Sizing::HUG))
+                .width(120.0)
                 .visibility(visibility)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
@@ -544,7 +537,7 @@ fn a_selected_chip_pans_into_sight_whoever_selected_it() {
     assert_eq!(passes(&mut h, &[0, 1, 2], 2), 1, "every rect is known");
     assert!(in_sight(&mut h, 2), "selected from outside");
 
-    h.hover(h.center_of(TabStrip::chip_id(strip_id(), TabKey::of(2_u64))));
+    h.hover(h.center_of(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(2_u64))));
     h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
         -500.0, 0.0,
     ))));
@@ -601,11 +594,8 @@ fn in_sight<A: 'static>(h: &mut Harness<A>, key: u64) -> bool {
     use palantir_core::widget::domain::EPS;
 
     let padding = h.ui_mut().theme_part::<WidgetsTheme>().tabs.strip_padding;
-    let clip = h
-        .rect(strip_id().with("band"))
-        .unwrap()
-        .deflated_by(padding);
-    let chip = TabStrip::chip_id(strip_id(), TabKey::of(key));
+    let clip = h.rect(STRIP_ID.with("band")).unwrap().deflated_by(padding);
+    let chip = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(key));
     let full = h.transform(chip).apply_rect(h.layout_rect(chip).unwrap());
     full.min.x >= clip.min.x - EPS && full.max().x <= clip.max().x + EPS
 }
@@ -616,7 +606,7 @@ fn in_sight<A: 'static>(h: &mut Harness<A>, key: u64) -> bool {
 #[test]
 fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
     let page = WidgetId::from_hash("page");
-    let band = strip_id().with("band");
+    let band = STRIP_ID.with("band");
     // One line a notch.
     let line = 19.203125;
     // (case, page content height, page offset and band offset after a 25 px vertical swipe, and
@@ -641,9 +631,9 @@ fn an_overflowing_strip_pans_sideways_and_chains_a_vertical_wheel() {
                 .size((300.0, 150.0))
                 .show(ui, |ui| {
                     TabStrip::new(&items)
-                        .id(strip_id())
+                        .id(STRIP_ID)
                         .selected_idx(0)
-                        .size((90.0, Sizing::HUG))
+                        .width(90.0)
                         .show(ui, |ui, chip| chip.show_label(ui));
                     Block::new()
                         .id_salt("filler")
@@ -699,7 +689,7 @@ fn travel_needs_focus_inside_the_strip() {
         let frame = |h: &mut Strips| strip_gives(h, |strip| strip.selected_idx(0));
         frame(&mut h);
         if focused {
-            h.command(|commands| commands.focus(strip_id()));
+            h.command(|commands| commands.focus(STRIP_ID));
             frame(&mut h);
         }
         h.key(Key::ArrowRight);
@@ -737,7 +727,7 @@ fn a_focused_strip_cycles_on_ctrl_tab_and_yields_bare_tab() {
                         ui.on_shortcut(probe, |_| Heard::Root);
                         let items = items(ui);
                         TabStrip::new(&items)
-                            .id(strip_id())
+                            .id(STRIP_ID)
                             .selected_idx(0)
                             .show(ui, |ui, chip| chip.show_label(ui))
                             .on_event(ui, Heard::Strip);
@@ -746,7 +736,7 @@ fn a_focused_strip_cycles_on_ctrl_tab_and_yields_bare_tab() {
             h.take_actions()
         };
         frame(&mut h);
-        h.command(|commands| commands.focus(strip_id()));
+        h.command(|commands| commands.focus(STRIP_ID));
         assert_eq!(frame(&mut h), []);
         h.hold_modifiers(mods);
         h.key(Key::Tab);
@@ -783,27 +773,27 @@ fn the_insertion_slot_counts_the_centers_passed() {
 fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
     let theme = Theme::stock(ColorScheme::Dark).widgets.tabs;
     let (width, half_gap) = (theme.drop_mark_width, theme.gap * 0.5);
-    let caret = strip_id().with("caret");
+    let caret = STRIP_ID.with("caret");
     let build = |slot: usize| {
         move |ui: &mut Ui| {
             let items = items(ui);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .drag(ChipDrag::Dock {
                     caret: Some(slot),
                     carrying: false,
                 })
-                .size((120.0, Sizing::HUG))
+                .width(120.0)
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
     };
     let extent = |h: &Harness, key: u64| {
-        let chip = TabStrip::chip_id(strip_id(), TabKey::of(key));
+        let chip = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(key));
         h.transform(chip).apply_rect(h.layout_rect(chip).unwrap())
     };
     let clip = |h: &Harness| {
-        h.rect(strip_id().with("band"))
+        h.rect(STRIP_ID.with("band"))
             .expect("the band arranged")
             .deflated_by(theme.strip_padding)
     };
@@ -840,7 +830,7 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
     h.prime(2, build(0));
     let uncut = extent(&h, 10);
     let seen = h
-        .rect(TabStrip::chip_id(strip_id(), TabKey::of(10_u64)))
+        .rect(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(10_u64)))
         .expect("alpha shows in part");
     assert!(
         uncut.center().x < seen.center().x,
@@ -853,7 +843,7 @@ fn a_drop_slot_and_its_caret_read_uncut_chip_extents() {
         "the cut rect has not been passed"
     );
     assert_eq!(
-        TabStrip::drop_slot(h.ui(), strip_id(), [10_u64, 20, 30].map(TabKey::of), x),
+        TabStrip::drop_slot(h.ui(), STRIP_ID, [10_u64, 20, 30].map(TabKey::from_hash), x),
         1
     );
     assert_eq!(
@@ -892,16 +882,13 @@ impl Moves<Pages> for TabOperation {
 fn view_gives(
     h: &mut Strips,
     pages: &mut Pages,
-    show: impl Fn(
-        &mut palantir_core::Ui<TabOperation>,
-        &Pages,
-    ) -> InnerResponse<Option<usize>, TabOperation>,
+    show: impl Fn(&mut palantir_core::Ui<TabOperation>, &Pages) -> Response<TabOperation, Option<usize>>,
 ) -> (Vec<TabOperation>, Option<usize>) {
     let mut drawn = None;
     let given = h.frame_over(pages, |ui, pages| {
         let shown = show(ui, pages);
         drawn = shown.inner;
-        shown.response.on_event(ui, |operation| operation);
+        shown.on_event(ui, |operation| operation);
     });
     (given, drawn)
 }
@@ -921,10 +908,10 @@ fn a_tabbed_view_shows_the_page_a_click_picks_in_its_frame() {
         })
     };
     assert_eq!(frame(&mut h), (vec![], Some(0)));
-    h.click(TabStrip::chip_id(strip, TabKey::of(2_usize)));
+    h.click(TabStrip::chip_id(strip, TabKey::from_hash(2_usize)));
     assert_eq!(frame(&mut h), (vec![TabOperation::Activate(2)], Some(2)),);
     assert_eq!(
-        h.rect(TabStrip::close_id(strip, TabKey::of(2_usize))),
+        h.rect(TabStrip::close_id(strip, TabKey::from_hash(2_usize))),
         None,
         "no close button unless asked for",
     );
@@ -940,7 +927,7 @@ fn a_pick_is_the_change_and_the_commit() {
         h.frame(|ui| {
             let items = items(ui);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .show(ui, |ui, chip| chip.show_label(ui))
                 .on_change(ui, Edit::Changed)
@@ -949,10 +936,10 @@ fn a_pick_is_the_change_and_the_commit() {
         h.take_actions()
     };
     frame(&mut h);
-    let key = TabKey::of(20_u64);
-    h.click(TabStrip::close_id(strip_id(), key));
+    let key = TabKey::from_hash(20_u64);
+    h.click(TabStrip::close_id(STRIP_ID, key));
     assert_eq!(frame(&mut h), []);
-    h.click(TabStrip::chip_id(strip_id(), key));
+    h.click(TabStrip::chip_id(STRIP_ID, key));
     assert_eq!(frame(&mut h), [Edit::Changed(1), Edit::Committed(1)]);
 }
 
@@ -967,11 +954,11 @@ fn two_pages_share_no_widget_state() {
             TabbedView::new(page, &PAGES, |name| name)
                 .id(WidgetId::from_hash("test.state"))
                 .show(ui, |ui, idx| {
-                    let scroll = Scroll::vertical().id_salt("list").size(SizeSpec::FILL);
+                    let scroll = Scroll::vertical().id_salt("list").size(Sizing::FILL);
                     let shown = scroll.show(ui, |ui| {
                         Block::new().id_salt("tall").size((20.0, 2000.0)).show(ui);
                     });
-                    let id = shown.response.id;
+                    let id = shown.id;
                     if let Some(offset) = set {
                         ui.with_state::<ScrollState, _>(id, |_, state| {
                             state.set_offset(Vec2::new(0.0, offset));
@@ -1015,7 +1002,7 @@ fn a_stale_strip_selection_caps_the_last_chip() {
     strip_frame(&mut h, 9);
     let capped = |key: u64| {
         let node = h
-            .node_of(TabStrip::chip_id(strip_id(), TabKey::of(key)))
+            .node_of(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(key)))
             .expect("chip")
             .node;
         h.ui().tree(Layer::Main).chrome(node).is_some()
@@ -1081,7 +1068,7 @@ fn a_draggable_view_gives_the_slot_a_drag_lets_go_over() {
             })
         };
         frame(&mut h);
-        let chip = |slot: usize| TabStrip::chip_id(strip, TabKey::of(slot));
+        let chip = |slot: usize| TabStrip::chip_id(strip, TabKey::from_hash(slot));
         h.press(chip(0), PointerButton::Left);
         h.drag_to(h.center_of(chip(onto)) + off);
         assert_eq!(frame(&mut h), (vec![], Some(0)), "{label}");
@@ -1105,7 +1092,7 @@ fn carried<A: 'static>(h: &Harness<A>, strip: WidgetId, tabs: &[TabKey]) -> (Opt
 fn a_carried_tab_that_leaves_the_strip_ends_its_carry() {
     let view = WidgetId::from_hash("test.gone");
     let strip = TabbedView::strip_id(view);
-    let keys = [0_usize, 1, 2].map(TabKey::of);
+    let keys = [0_usize, 1, 2].map(TabKey::from_hash);
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Strips, pages: &[&str]| {
         h.frame(|ui| {
@@ -1113,7 +1100,6 @@ fn a_carried_tab_that_leaves_the_strip_ends_its_carry() {
                 .id(view)
                 .draggable(true)
                 .show(ui, |_, _| {})
-                .response
                 .on_event(ui, |operation| operation);
         });
         (h.take_actions(), carried(h, strip, &keys))
@@ -1133,7 +1119,7 @@ fn a_carried_tab_that_leaves_the_strip_ends_its_carry() {
 /// the next drag carries its own tab.
 #[test]
 fn a_release_over_a_disabled_strip_moves_nothing() {
-    let keys = [10_u64, 20, 30].map(TabKey::of);
+    let keys = [10_u64, 20, 30].map(TabKey::from_hash);
     let mut h = Harness::acting(SURFACE);
     let frame = |h: &mut Strips, disabled: bool| {
         h.frame(|ui| {
@@ -1142,16 +1128,16 @@ fn a_release_over_a_disabled_strip_moves_nothing() {
                 item.draggable = true;
             }
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .disabled(disabled)
                 .show(ui, |ui, chip| chip.show_label(ui))
                 .on_event(ui, |operation| operation);
         });
-        (h.take_actions(), carried(h, strip_id(), &keys))
+        (h.take_actions(), carried(h, STRIP_ID, &keys))
     };
     frame(&mut h, false);
-    let chip = |slot: usize| TabStrip::chip_id(strip_id(), keys[slot]);
+    let chip = |slot: usize| TabStrip::chip_id(STRIP_ID, keys[slot]);
     let onto = h.center_of(chip(0)) - Vec2::new(4.0, 0.0);
     h.press(chip(2), PointerButton::Left);
     h.drag_to(onto);
@@ -1175,7 +1161,7 @@ fn a_release_over_a_disabled_strip_moves_nothing() {
 #[test]
 fn an_escape_ends_a_drag_wherever_the_focus_is() {
     let other = WidgetId::from_hash("other");
-    let keys = [10_u64, 20, 30].map(TabKey::of);
+    let keys = [10_u64, 20, 30].map(TabKey::from_hash);
     for moved_out in [false, true] {
         let mut h = Harness::acting(SURFACE);
         let frame = |h: &mut Strips| {
@@ -1183,7 +1169,7 @@ fn an_escape_ends_a_drag_wherever_the_focus_is() {
                 let mut items = items(ui);
                 items[0].draggable = true;
                 TabStrip::new(&items)
-                    .id(strip_id())
+                    .id(STRIP_ID)
                     .show(ui, |ui, chip| chip.show_label(ui))
                     .on_event(ui, |operation| operation);
                 Block::new()
@@ -1193,11 +1179,11 @@ fn an_escape_ends_a_drag_wherever_the_focus_is() {
                     .focusable(true)
                     .show(ui);
             });
-            (h.take_actions(), carried(h, strip_id(), &keys))
+            (h.take_actions(), carried(h, STRIP_ID, &keys))
         };
         frame(&mut h);
-        h.press(TabStrip::chip_id(strip_id(), keys[0]), PointerButton::Left);
-        h.drag_to(h.center_of(TabStrip::chip_id(strip_id(), keys[2])) + Vec2::new(4.0, 0.0));
+        h.press(TabStrip::chip_id(STRIP_ID, keys[0]), PointerButton::Left);
+        h.drag_to(h.center_of(TabStrip::chip_id(STRIP_ID, keys[2])) + Vec2::new(4.0, 0.0));
         assert_eq!(frame(&mut h), (vec![], (Some(0), true)));
         if moved_out {
             h.command(|commands| commands.focus(other));
@@ -1205,7 +1191,7 @@ fn an_escape_ends_a_drag_wherever_the_focus_is() {
         }
         assert_eq!(
             h.ui().focused(),
-            Some(if moved_out { other } else { strip_id() })
+            Some(if moved_out { other } else { STRIP_ID })
         );
         h.key(Key::Escape);
         assert_eq!(frame(&mut h), (vec![], (None, false)), "{moved_out}");
@@ -1232,14 +1218,13 @@ fn an_escape_that_ends_a_drag_leaves_the_dialog_open() {
                         .draggable(true)
                         .show(ui, |_, _| {});
                 })
-                .response
                 .on_close(ui, |how| how);
         });
         let dragging = TabStrip::dragging(h.ui(), strip).is_some();
         (dragging, h.take_actions())
     };
     frame(&mut h);
-    let at = h.center_of(TabStrip::chip_id(strip, TabKey::of(0_usize)));
+    let at = h.center_of(TabStrip::chip_id(strip, TabKey::from_hash(0_usize)));
     h.press(at, PointerButton::Left);
     frame(&mut h);
     h.drag_to(at + Vec2::new(60.0, 0.0));
@@ -1270,7 +1255,7 @@ fn a_close_shows_the_pages_left_in_its_frame() {
         })
     };
     frame(&mut h);
-    h.click(TabStrip::close_id(strip, TabKey::of(0_usize)));
+    h.click(TabStrip::close_id(strip, TabKey::from_hash(0_usize)));
     assert_eq!(frame(&mut h), (vec![TabOperation::Close(0)], Some(1)));
     assert_eq!(frame(&mut h), (vec![], Some(1)));
     assert_eq!(pages.names, PAGES[1..]);
@@ -1281,7 +1266,7 @@ fn a_close_shows_the_pages_left_in_its_frame() {
 fn a_keyed_view_keeps_each_chip_with_its_page() {
     let view = WidgetId::from_hash("test.keyed");
     let strip = TabbedView::strip_id(view);
-    let chip = |name: &str| TabStrip::chip_id(strip, TabKey::of(name));
+    let chip = |name: &str| TabStrip::chip_id(strip, TabKey::from_hash(name));
     let mut pages = Pages::showing(0);
     let frame = |h: &mut Strips, pages: &mut Pages| {
         view_gives(h, pages, |ui, pages| {
@@ -1298,7 +1283,7 @@ fn a_keyed_view_keeps_each_chip_with_its_page() {
     let geometry_before = h.rect(chip("Geometry")).expect("Geometry's chip");
     let color = h.rect(chip("Color")).expect("Color's chip");
     assert!(
-        h.rect(TabStrip::chip_id(strip, TabKey::of(1_usize)))
+        h.rect(TabStrip::chip_id(strip, TabKey::from_hash(1_usize)))
             .is_none(),
         "no index keys"
     );
@@ -1367,21 +1352,21 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
         move |ui: &mut Ui| {
             let items = items(ui);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((width, Sizing::HUG))
+                .width(width)
                 .show(ui, |ui, chip| chip.show_label(ui));
         }
     };
-    let chevron = strip_id().with("overflow");
-    let last = TabStrip::chip_id(strip_id(), TabKey::of(30_u64));
+    let chevron = STRIP_ID.with("overflow");
+    let last = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(30_u64));
 
     // Wide enough for all three: no chip is cut, and no chevron.
     let mut h = Harness::mono(SURFACE);
     h.prime(2, build(SURFACE.x as f32));
     let whole = h.layout_rect(last);
-    let strip_left = h.layout_rect(strip_id()).unwrap().min.x;
+    let strip_left = h.layout_rect(STRIP_ID).unwrap().min.x;
     assert!(
         h.rect(chevron).is_none(),
         "premise: nothing is hidden, so nothing offers a menu",
@@ -1427,13 +1412,13 @@ fn a_partly_clipped_chip_raises_the_overflow_chevron() {
             strip
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((half_way, Sizing::HUG))
+                .width(half_way)
         })
     };
     picks(&mut h);
     h.click(chevron);
     assert_eq!(picks(&mut h), []);
-    h.click(chevron.with(TabKey::of(30_u64)));
+    h.click(chevron.with(TabKey::from_hash(30_u64)));
     assert_eq!(picks(&mut h), [TabOperation::Activate(2)]);
 
     let mut h = Harness::mono(SURFACE);
@@ -1460,18 +1445,18 @@ fn the_overflow_chevron_goes_where_the_chips_fit_without_it() {
         h.prime(frames, |ui| {
             let items = items(ui);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(0)
                 .overflow(TabOverflow::Menu)
-                .size((width, Sizing::HUG))
+                .width(width)
                 .visibility(visibility)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
-        h.rect(strip_id().with("overflow")).is_some()
+        h.rect(STRIP_ID.with("overflow")).is_some()
     };
     let frame = |h: &mut Harness, width: f32| recorded(h, 1, width, Visibility::Visible);
     let chip = |h: &Harness, key: u64| {
-        h.layout_rect(TabStrip::chip_id(strip_id(), TabKey::of(key)))
+        h.layout_rect(TabStrip::chip_id(STRIP_ID, TabKey::from_hash(key)))
             .unwrap()
     };
     let mut h = Harness::mono(SURFACE);
@@ -1505,17 +1490,20 @@ fn the_chip_that_brings_the_chevron_is_shown_whole() {
     let frame = |h: &mut Harness, width: f32, count: usize| {
         h.step(|ui| {
             let mut items = items(ui);
-            items.push(TabItem::new(TabKey::of(40_u64), ui.intern("delta delta")));
+            items.push(TabItem::new(
+                TabKey::from_hash(40_u64),
+                ui.intern("delta delta"),
+            ));
             items.truncate(count);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(count - 1)
                 .overflow(TabOverflow::Menu)
-                .size((width, Sizing::HUG))
+                .width(width)
                 .show(ui, |ui, chip| chip.show_label(ui));
         });
     };
-    let chip = |key: u64| TabStrip::chip_id(strip_id(), TabKey::of(key));
+    let chip = |key: u64| TabStrip::chip_id(STRIP_ID, TabKey::from_hash(key));
     let mut h = Harness::mono(SURFACE);
     for _ in 0..3 {
         frame(&mut h, SURFACE.x as f32, 3);
@@ -1532,7 +1520,7 @@ fn the_chip_that_brings_the_chevron_is_shown_whole() {
     for _ in 0..3 {
         frame(&mut h, exact, 3);
     }
-    let chevron = strip_id().with("overflow");
+    let chevron = STRIP_ID.with("overflow");
     assert!(h.rect(chevron).is_none(), "premise: three chips fit");
     for frames in 1..=4 {
         frame(&mut h, exact, 4);
@@ -1550,9 +1538,11 @@ fn a_new_strip_and_view_have_no_authored_size() {
     use crate::widgets::tabs::tab_strip::TabStrip;
     use crate::widgets::tabs::tabbed_view::TabbedView;
     let mut strip = TabStrip::new(&[]);
-    assert_eq!(strip.configure().authored().size(), None);
+    assert_eq!(strip.configure().authored().width(), None);
+    assert_eq!(strip.configure().authored().height(), None);
     let mut view = TabbedView::new(0, &["a"], |s: &&str| s);
-    assert_eq!(view.configure().authored().size(), None);
+    assert_eq!(view.configure().authored().width(), None);
+    assert_eq!(view.configure().authored().height(), None);
 }
 
 /// The overflow menu marks the selected chip and a keyboard open lands on its row; `menu_style`
@@ -1560,7 +1550,7 @@ fn a_new_strip_and_view_have_no_authored_size() {
 /// on each edge making each of the three 2 × 5 taller.
 #[test]
 fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
-    let chevron = strip_id().with("overflow");
+    let chevron = STRIP_ID.with("overflow");
     let open = |styled: bool| {
         let mut menu = Theme::stock(ColorScheme::Dark).widgets.menu;
         menu.padding = menu.padding + Spacing::all(9.0);
@@ -1568,11 +1558,11 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
         let mut build = |ui: &mut Ui| {
             let items = items(ui);
             TabStrip::new(&items)
-                .id(strip_id())
+                .id(STRIP_ID)
                 .selected_idx(1)
                 .overflow(TabOverflow::Menu)
                 .menu_style(styled.then_some(&menu))
-                .size((60.0, Sizing::HUG))
+                .width(60.0)
                 .show(ui, |ui, chip| chip.show_label(ui));
         };
         let mut h = Harness::mono(SURFACE);
@@ -1592,7 +1582,7 @@ fn the_overflow_menu_opens_on_the_selected_chip_in_its_menu_style() {
     let (focus, plain) = open(false);
     assert_eq!(
         focus,
-        Some(chevron.with(TabKey::of(20_u64))),
+        Some(chevron.with(TabKey::from_hash(20_u64))),
         "the selected chip's row"
     );
     let (_, styled) = open(true);
@@ -1651,7 +1641,7 @@ fn a_chip_wears_its_looks_corners() {
     strip_frame(&mut h, 0);
     strip_frame(&mut h, 0);
     for key in [10_u64, 20] {
-        let chip = TabStrip::chip_id(strip_id(), TabKey::of(key));
+        let chip = TabStrip::chip_id(STRIP_ID, TabKey::from_hash(key));
         let node = h.node_for_widget_id(chip);
         let worn = h
             .ui()

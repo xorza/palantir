@@ -23,7 +23,7 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::parts::Libm;
 use palantir_core::{
-    Configure, InputEvent, PointerButton, Sense, SizeSpec, SystemScale, WheelDelta, WidgetId,
+    Configure, InputEvent, PointerButton, Sense, Sizing, SystemScale, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
@@ -41,75 +41,66 @@ fn cell_id(cell: usize) -> WidgetId {
     WidgetId::from_hash(("input-bench-cell", cell))
 }
 
-fn scroll_id() -> WidgetId {
-    WidgetId::from_hash("input-bench-scroll")
-}
+const SCROLL_ID: WidgetId = WidgetId::named("input-bench-scroll");
 
 fn build_ui(ui: &mut Ui) {
-    Panel::zstack()
-        .auto_id()
-        .size(SizeSpec::FILL)
-        .show(ui, |ui| {
-            // Every pointer position hits the worst-case reverse scan, with each filter populated.
-            Panel::zstack()
-                .auto_id()
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    for i in 0..OVERLAP_LAYERS {
-                        let sense = match i % 4 {
-                            0 => Sense::HOVER,
-                            1 => Sense::CLICK,
-                            2 => Sense::CLICK | Sense::DRAG,
-                            _ => Sense::SCROLL,
-                        };
-                        Block::new()
-                            .id_salt(("ovl", i))
-                            .sense(sense)
-                            .size(SizeSpec::FILL)
-                            .show(ui);
-                    }
-                });
+    Panel::zstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+        // Every pointer position hits the worst-case reverse scan, with each filter populated.
+        Panel::zstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            for i in 0..OVERLAP_LAYERS {
+                let sense = match i % 4 {
+                    0 => Sense::HOVER,
+                    1 => Sense::CLICK,
+                    2 => Sense::CLICK | Sense::DRAG,
+                    _ => Sense::SCROLL,
+                };
+                Block::new()
+                    .id_salt(("ovl", i))
+                    .sense(sense)
+                    .size(Sizing::FILL)
+                    .show(ui);
+            }
+        });
 
-            Scroll::both()
-                .id(scroll_id())
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Panel::vstack()
-                        .auto_id()
+        Scroll::both()
+            .id(SCROLL_ID)
+            .size(Sizing::FILL)
+            .show(ui, |ui| {
+                Panel::vstack()
+                    .auto_id()
+                    .gap(0.0)
+                    .size(4000.0)
+                    .show(ui, |ui| {
+                        for i in 0..64 {
+                            Text::new("scroll content")
+                                .id_salt(("scrolltxt", i))
+                                .show(ui);
+                        }
+                        Block::new().auto_id().size(4000.0).show(ui);
+                    });
+            });
+
+        Panel::vstack()
+            .auto_id()
+            .gap(0.0)
+            .size(Sizing::FILL)
+            .show(ui, |ui| {
+                for r in 0..GRID_ROWS {
+                    Panel::hstack()
+                        .id_salt(("grid-row", r))
                         .gap(0.0)
-                        .size(4000.0)
+                        .size(Sizing::FILL)
                         .show(ui, |ui| {
-                            for i in 0..64 {
-                                Text::new("scroll content")
-                                    .id_salt(("scrolltxt", i))
+                            for c in 0..GRID_COLS {
+                                Button::new("·")
+                                    .id(cell_id(r * GRID_COLS + c))
+                                    .size(Sizing::FILL)
                                     .show(ui);
                             }
-                            Block::new().auto_id().size(4000.0).show(ui);
                         });
-                });
-
-            Panel::vstack()
-                .auto_id()
-                .gap(0.0)
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    for r in 0..GRID_ROWS {
-                        Panel::hstack()
-                            .id_salt(("grid-row", r))
-                            .gap(0.0)
-                            .size(SizeSpec::FILL)
-                            .show(ui, |ui| {
-                                for c in 0..GRID_COLS {
-                                    Button::new()
-                                        .id(cell_id(r * GRID_COLS + c))
-                                        .label("·")
-                                        .size(SizeSpec::FILL)
-                                        .show(ui);
-                                }
-                            });
-                    }
-                });
-        });
+                }
+            });
+    });
 }
 
 /// The grid warmed under a pointer, and where each button's center is.
@@ -132,7 +123,7 @@ impl Grid {
         h.frame(build_ui);
         let targets = h.ui().input().pointer.targets;
         assert_eq!(targets.hover, Some(cell_id(0)));
-        assert_eq!(targets.scroll.y, Some(scroll_id()));
+        assert_eq!(targets.scroll.y, Some(SCROLL_ID));
         Self { h, centers }
     }
 

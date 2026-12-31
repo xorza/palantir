@@ -50,7 +50,7 @@ fn a_chord_matches_by_its_modifiers_and_key() {
         repeat: false,
         physical,
         text: KeyText::from_char(text),
-        pointer: None,
+        pointer_pos: None,
     };
     let non_latin_z = |mods| press(Key::Char('ζ'), mods, Key::Char('z'), 'ζ');
     let shifted_one = |mods| press(Key::Char('!'), mods, Key::Char('1'), '!');

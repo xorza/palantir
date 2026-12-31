@@ -8,7 +8,7 @@ use palantir::internals::Ui;
 use palantir::wgpu::TextureFormat;
 use palantir::{
     Block, Border, Button, Chrome, Configure, Image, ImageHandle, ImagePaint, Panel, RgbaF32,
-    Shape, SizeSpec, Sizing, TargetFormat,
+    Shape, Sizing, TargetFormat,
 };
 
 use crate::goldens;
@@ -19,19 +19,18 @@ fn scene(ui: &mut Ui) {
     Panel::vstack()
         .auto_id()
         .padding(16.0)
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             Block::new()
                 .id_salt("card")
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .chrome(
                     Chrome::rounded(RgbaF32::srgb(0.20, 0.30, 0.55), 12.0)
                         .with_border(Border::new(RgbaF32::srgb(0.65, 0.80, 1.00), 2.0)),
                 )
                 .show(ui);
-            Button::new()
+            Button::new("format")
                 .id_salt("btn")
-                .label("format")
                 .size((Sizing::FILL, 32.0))
                 .show(ui);
         });
@@ -82,7 +81,7 @@ fn image_scene(ui: &mut Ui, image: &ImageHandle) {
     Panel::zstack()
         .auto_id()
         .padding(8.0)
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             ui.add_shape(Shape::rect(), ImagePaint::new(image.clone()));
         });

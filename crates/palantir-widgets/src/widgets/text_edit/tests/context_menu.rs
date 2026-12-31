@@ -32,9 +32,7 @@ const SELECT_ALL: usize = 4;
 /// and auto-closes.
 #[test]
 fn context_menu_cut_copy_paste_clear() {
-    fn editor_id() -> WidgetId {
-        WidgetId::from_hash("ctx-ed")
-    }
+    const EDITOR_ID: WidgetId = WidgetId::named("ctx-ed");
 
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
@@ -45,12 +43,12 @@ fn context_menu_cut_copy_paste_clear() {
     }
 
     fn open_menu_and_record(h: &mut Harness, buf: &mut String) {
-        h.command(|commands| Menu::open_at(commands, editor_id(), Vec2::new(20.0, 10.0)));
+        h.command(|commands| Menu::open_at(commands, EDITOR_ID, Vec2::new(20.0, 10.0)));
         h.frame(|ui| body(ui, buf));
     }
 
     fn click_menu_row(h: &mut Harness, buf: &mut String, row_idx: usize) {
-        let row = menu_row(h, editor_id(), row_idx);
+        let row = menu_row(h, EDITOR_ID, row_idx);
         h.click(row);
         h.frame(|ui| body(ui, buf));
     }
@@ -61,7 +59,7 @@ fn context_menu_cut_copy_paste_clear() {
     let mut buf = String::from("hello");
     h.frame(|ui| body(ui, &mut buf));
     h.ui_mut()
-        .with_state::<TextEditState, _>(editor_id(), |_, state| {
+        .with_state::<TextEditState, _>(EDITOR_ID, |_, state| {
             state.edit.caret = TextPos::downstream(4);
             state.edit.selection = Some(1);
         });
@@ -72,13 +70,13 @@ fn context_menu_cut_copy_paste_clear() {
     assert_eq!(buf, "hello", "copy doesn't mutate the buffer");
     assert_eq!(h.clipboard_text().as_deref(), Some("ell"));
     assert!(
-        !Menu::is_open(h.ui(), editor_id()),
+        !Menu::is_open(h.ui(), EDITOR_ID),
         "item click auto-closes menu",
     );
 
     // Cut → buffer drops "ell", caret collapses to selection start.
     h.ui_mut()
-        .with_state::<TextEditState, _>(editor_id(), |_, state| {
+        .with_state::<TextEditState, _>(EDITOR_ID, |_, state| {
             state.edit.caret = TextPos::downstream(4);
             state.edit.selection = Some(1);
         });
@@ -86,7 +84,7 @@ fn context_menu_cut_copy_paste_clear() {
     click_menu_row(&mut h, &mut buf, 0); // row 0 == Cut
     assert_eq!(buf, "ho", "cut removes the selection");
     assert_eq!(h.clipboard_text().as_deref(), Some("ell"));
-    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    let state = h.state::<TextEditState>(EDITOR_ID).unwrap().clone();
     assert_eq!(state.edit.caret.byte, 1);
     assert_eq!(state.edit.selection, None);
 
@@ -94,14 +92,14 @@ fn context_menu_cut_copy_paste_clear() {
     open_menu_and_record(&mut h, &mut buf);
     click_menu_row(&mut h, &mut buf, 2); // row 2 == Paste
     assert_eq!(buf, "hello", "paste inserts clipboard at caret");
-    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    let state = h.state::<TextEditState>(EDITOR_ID).unwrap().clone();
     assert_eq!(state.edit.caret.byte, 4, "caret advances past pasted text");
 
     // Clear: row 5 (3 is the separator, 4 Select All).
     open_menu_and_record(&mut h, &mut buf);
     click_menu_row(&mut h, &mut buf, 5);
     assert_eq!(buf, "");
-    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    let state = h.state::<TextEditState>(EDITOR_ID).unwrap().clone();
     assert_eq!(state.edit.caret.byte, 0);
 
     // Regression: a `\n`-bearing clipboard pasted via the menu is sanitized like Cmd+V.
@@ -118,10 +116,10 @@ fn context_menu_cut_copy_paste_clear() {
     h.hold_modifiers(Modifiers::CTRL);
     h.key(Key::Char('a'));
     h.frame(|ui| body(ui, &mut buf));
-    let state = h.state::<TextEditState>(editor_id()).unwrap().clone();
+    let state = h.state::<TextEditState>(EDITOR_ID).unwrap().clone();
     assert_eq!(state.edit.selection_range(), Some(0..buf.len()));
     assert!(
-        !Menu::is_open(h.ui(), editor_id()),
+        !Menu::is_open(h.ui(), EDITOR_ID),
         "Select All shortcut closes the menu",
     );
 }
@@ -321,7 +319,7 @@ fn open_menu_exclusively_owns_edit_shortcuts() {
             });
         };
         h.frame(|ui| body(ui, &mut a, &mut b));
-        h.ui_mut().set_focus(a_id);
+        h.ui_mut().focus(a_id);
         for (id, len) in [(a_id, a.len()), (b_id, b.len())] {
             h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
                 state.edit.caret = TextPos::downstream(len);
@@ -401,13 +399,9 @@ impl Fixture {
         fixture
     }
 
-    fn id() -> WidgetId {
-        WidgetId::from_hash("menu-session")
-    }
+    const ID: WidgetId = WidgetId::named("menu-session");
 
-    fn other_id() -> WidgetId {
-        WidgetId::from_hash("menu-session-other")
-    }
+    const OTHER_ID: WidgetId = WidgetId::named("menu-session-other");
 
     fn frame(&mut self) -> Vec<Typed> {
         let Self { h, kept, disabled } = self;
@@ -417,12 +411,12 @@ impl Fixture {
             Panel::vstack()
                 .auto_id()
                 .show(ui, |ui: &mut palantir_core::Ui<Typed>| {
-                    TextEdit::new("").id(Self::other_id()).size(size).show(ui);
+                    TextEdit::new("").id(Self::OTHER_ID).size(size).show(ui);
                     let text = kept.text.as_str();
                     match kept.holder {
                         Holder::Live | Holder::Committed => {
                             let field = TextEdit::new(text)
-                                .id(Self::id())
+                                .id(Self::ID)
                                 .size(size)
                                 .disabled(disabled)
                                 .select_all_on_focus(true);
@@ -430,14 +424,14 @@ impl Fixture {
                         }
                         Holder::Label => {
                             let label = EditableLabel::new(text)
-                                .id(Self::id())
+                                .id(Self::ID)
                                 .size(size)
                                 .disabled(disabled);
                             text_edit::suite_internals::typed_rows(label.show(ui), ui);
                         }
                         Holder::Drag => {
                             DragValue::new(text.parse::<f64>().unwrap())
-                                .id(Self::id())
+                                .id(Self::ID)
                                 .size(size)
                                 .disabled(disabled)
                                 .show(ui)
@@ -454,14 +448,14 @@ impl Fixture {
     /// Open the field's editor with its text selected, or focus the field that is always open.
     fn open(&mut self) {
         match self.kept.holder {
-            Holder::Live | Holder::Committed => self.h.ui_mut().set_focus(Self::id()),
+            Holder::Live | Holder::Committed => self.h.ui_mut().focus(Self::ID),
             Holder::Label => {
                 self.h
-                    .command(|commands| EditableLabel::start_editing(commands, Self::id()));
+                    .command(|commands| EditableLabel::start_editing(commands, Self::ID));
             }
             Holder::Drag => {
                 self.h
-                    .command(|commands| DragValue::start_editing(commands, Self::id()));
+                    .command(|commands| DragValue::start_editing(commands, Self::ID));
             }
         }
         self.frame();
@@ -470,9 +464,9 @@ impl Fixture {
 
     fn is_open(&self) -> bool {
         match self.kept.holder {
-            Holder::Live | Holder::Committed => TextEdit::in_session(self.h.ui(), Self::id()),
-            Holder::Label => EditableLabel::is_editing(self.h.ui(), Self::id()),
-            Holder::Drag => DragValue::is_editing(self.h.ui(), Self::id()),
+            Holder::Live | Holder::Committed => TextEdit::in_session(self.h.ui(), Self::ID),
+            Holder::Label => EditableLabel::is_editing(self.h.ui(), Self::ID),
+            Holder::Drag => DragValue::is_editing(self.h.ui(), Self::ID),
         }
     }
 
@@ -494,10 +488,10 @@ impl Fixture {
     }
 
     fn right_click(&mut self) {
-        self.h.right_click(Self::id());
+        self.h.right_click(Self::ID);
         self.frames_in_session("the right click");
         assert!(
-            Menu::is_open(self.h.ui(), Self::id()),
+            Menu::is_open(self.h.ui(), Self::ID),
             "{:?}: the menu opened",
             self.kept.holder
         );
@@ -505,7 +499,7 @@ impl Fixture {
 
     /// Press the menu's `row`, run frames, release over it and run frames.
     fn pick(&mut self, row: usize) {
-        let row = menu_row(&self.h, Self::id(), row);
+        let row = menu_row(&self.h, Self::ID, row);
         self.h.press(row, PointerButton::Left);
         self.frames_in_session("the press on a row");
         self.h.release(PointerButton::Left);
@@ -538,8 +532,8 @@ fn a_mouse_pick_keeps_the_session_of_every_field() {
         f.open();
         f.right_click();
         f.pick(PASTE);
-        assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
-        assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
+        assert!(!Menu::is_open(f.h.ui(), Fixture::ID), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::ID), "{holder:?}");
         f.h.key(Key::Enter);
         assert_eq!(f.commits(), ["9"], "{holder:?}: Enter commits once");
         assert_eq!(f.kept.text, "9", "{holder:?}");
@@ -554,7 +548,7 @@ fn a_right_click_starts_a_session_of_its_own() {
     f.right_click();
     assert_eq!(
         f.h.ui().focused(),
-        Some(Fixture::id()),
+        Some(Fixture::ID),
         "the click focused it"
     );
     f.pick(SELECT_ALL);
@@ -573,20 +567,20 @@ fn a_menu_that_takes_the_focus_keeps_the_session() {
         f.h.key(Key::Tab);
         f.frame();
     }
-    assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "premise: Tab");
+    assert_eq!(f.h.ui().focused(), Some(Fixture::ID), "premise: Tab");
     f.h.key(Key::Enter);
     f.frames_in_session("Enter opens the editor");
     f.right_click();
     f.h.key(Key::ArrowDown);
     f.frames_in_session("Down enters the menu");
     assert!(
-        f.h.ui().is_focus_within(Menu::menu_id(Fixture::id())),
+        f.h.ui().is_focus_within(Menu::menu_id(Fixture::ID)),
         "premise: the menu took the focus"
     );
     f.h.key(Key::Escape);
     f.frames_in_session("Escape in the menu");
-    assert!(!Menu::is_open(f.h.ui(), Fixture::id()));
-    assert_eq!(f.h.ui().focused(), Some(Fixture::id()));
+    assert!(!Menu::is_open(f.h.ui(), Fixture::ID));
+    assert_eq!(f.h.ui().focused(), Some(Fixture::ID));
 }
 
 /// A press on a row that is off, Cut with nothing selected, and an Escape that closes the menu keep
@@ -601,13 +595,13 @@ fn a_press_on_a_disabled_row_keeps_the_session() {
         f.right_click();
         f.pick(CUT);
         assert!(
-            Menu::is_open(f.h.ui(), Fixture::id()),
+            Menu::is_open(f.h.ui(), Fixture::ID),
             "{holder:?}: premise: the row is off"
         );
         f.h.key(Key::Escape);
         f.frames_in_session("Escape");
-        assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
-        assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
+        assert!(!Menu::is_open(f.h.ui(), Fixture::ID), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::ID), "{holder:?}");
     }
 }
 
@@ -625,15 +619,15 @@ fn a_press_outside_the_menu_closes_the_menu_alone() {
         let elsewhere = Vec2::new(50.0, 20.0);
         f.h.click(elsewhere);
         f.frames_in_session("the press that closes the menu");
-        assert!(!Menu::is_open(f.h.ui(), Fixture::id()), "{holder:?}");
-        assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{holder:?}");
+        assert!(!Menu::is_open(f.h.ui(), Fixture::ID), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::ID), "{holder:?}");
         f.h.press(elsewhere, PointerButton::Left);
         assert_eq!(f.commits(), ["7"], "{holder:?}");
         f.h.release(PointerButton::Left);
         assert_eq!(f.commits(), [""; 0], "{holder:?}: the press alone commits");
         assert_eq!(f.kept.text, "7", "{holder:?}");
         assert!(!f.is_open(), "{holder:?}: the session ended");
-        assert_eq!(f.h.ui().focused(), Some(Fixture::other_id()), "{holder:?}");
+        assert_eq!(f.h.ui().focused(), Some(Fixture::OTHER_ID), "{holder:?}");
     }
 }
 
@@ -647,15 +641,12 @@ fn a_field_disabled_under_its_menu_closes_it_for_good() {
         f.right_click();
         f.disabled = true;
         assert_eq!(f.commits(), [""; 0], "{holder:?}");
-        assert!(
-            !Menu::is_open(f.h.ui(), Fixture::id()),
-            "{holder:?}: closed"
-        );
+        assert!(!Menu::is_open(f.h.ui(), Fixture::ID), "{holder:?}: closed");
         assert_eq!(f.h.ui().focused(), None, "{holder:?}");
         f.disabled = false;
         assert_eq!(f.commits(), [""; 0], "{holder:?}");
         assert!(
-            f.h.node_of(Menu::menu_id(Fixture::id())).is_none(),
+            f.h.node_of(Menu::menu_id(Fixture::ID)).is_none(),
             "{holder:?}: no menu comes back"
         );
     }
@@ -683,9 +674,9 @@ fn an_asked_commit_leaves_the_edit_going() {
             assert_eq!(f.commits(), ["37"], "{label}");
             assert_eq!(f.kept.text, "37", "{label}");
             assert!(f.is_open(), "{label}: still editing");
-            assert_eq!(f.h.ui().focused(), Some(Fixture::id()), "{label}");
-            assert_eq!(Menu::is_open(f.h.ui(), Fixture::id()), menu, "{label}");
-            let edit = &f.h.state::<TextEditState>(Fixture::id()).unwrap().edit;
+            assert_eq!(f.h.ui().focused(), Some(Fixture::ID), "{label}");
+            assert_eq!(Menu::is_open(f.h.ui(), Fixture::ID), menu, "{label}");
+            let edit = &f.h.state::<TextEditState>(Fixture::ID).unwrap().edit;
             assert_eq!((edit.caret.byte, edit.selection), (2, None), "{label}");
 
             if menu {

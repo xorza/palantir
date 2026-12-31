@@ -1,7 +1,7 @@
 //! An icon set's data: an icon's definition, and the name-sorted table plus one SVG blob.
 
 use crate::common::span::Span;
-use crate::icons::error::{IconTableError, SvgParseError};
+use crate::icons::error::{IconTableError, ParseSvgError};
 use crate::icons::svg_facts::SvgFacts;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::icon_id::IconId;
@@ -81,7 +81,7 @@ impl IconTable {
                 Err(error) => {
                     return Err(IconTableError::Unreadable {
                         name,
-                        source: SvgParseError::new(error),
+                        source: ParseSvgError::new(error),
                     });
                 }
             };

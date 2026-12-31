@@ -56,8 +56,10 @@ fn a_broken_style_panics_where_its_widget_is_shown() {
     const WHITE: RgbaF32 = RgbaF32::WHITE;
     type Show = fn(&mut Ui);
     let shows: [(u32, Show); 13] = [
-        (line!(), |ui| _ = Button::new().show(ui)),
-        (line!(), |ui| _ = Button::new().show_with(ui, |_, _| {})),
+        (line!(), |ui| _ = Button::unlabeled().show(ui)),
+        (line!() + 1, |ui| {
+            _ = Button::unlabeled().show_with(ui, |_, _| {});
+        }),
         (line!(), |ui| _ = Checkbox::new(false).show(ui)),
         (line!(), |ui| _ = Switch::new(false).show(ui)),
         (line!(), |ui| _ = ColorSwatch::new(WHITE).show(ui)),
@@ -94,7 +96,7 @@ fn a_broken_float_panics_where_it_is_shown() {
     type Spoil = fn(&mut Chrome, &mut Option<Material>);
     fn trigger(ui: &mut Ui) -> Response {
         let id = WidgetId::from_hash("trigger");
-        Button::new().id(id).show(ui)
+        Button::unlabeled().id(id).show(ui)
     }
     let popup: Slot = |t| (&mut t.popup.panel, &mut t.popup.material);
     let menu: Slot = |t| (&mut t.menu.panel, &mut t.menu.material);
@@ -111,7 +113,7 @@ fn a_broken_float_panics_where_it_is_shown() {
         (
             "modal panel",
             line!() + 2,
-            |t| (&mut t.modal.panel, &mut t.modal.panel_material),
+            |t| (&mut t.modal.panel, &mut t.modal.material),
             |ui| _ = Modal::new().show(ui, |_| {}),
         ),
         (
@@ -124,7 +126,7 @@ fn a_broken_float_panics_where_it_is_shown() {
             "tooltip",
             line!() + 2,
             |t| (&mut t.tooltip.panel, &mut t.tooltip.material),
-            |ui| _ = Tooltip::on(&trigger(ui), "tip").show(ui),
+            |ui| Tooltip::on(&trigger(ui), "tip").show(ui),
         ),
         (
             "color button",

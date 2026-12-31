@@ -4,7 +4,7 @@ use crate::host::harness::tests::support::{self, INSIDE, OUTSIDE, SURFACE};
 use crate::host::harness::*;
 use palantir_core::internals::{DRAG_THRESHOLD, Ui};
 use palantir_core::suite_internals::{Heard, listen, panic_probe};
-use palantir_core::{Configure, DragPhase, Key, ScrollDelta, Sense};
+use palantir_core::{Configure, DragPhase, Key, Sense};
 use palantir_widgets::Panel;
 
 #[test]
@@ -195,13 +195,10 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
             .size((100.0, 40.0))
             .sense(Sense::SCROLL)
             .show(ui, |_| {});
-        listen(panel.response, ui);
+        listen(panel, ui);
     };
     let wheel = WheelDelta::notches(Vec2::new(0.0, 3.0));
-    let turned = [Heard::Scroll(ScrollDelta {
-        wheel,
-        zoom: ZoomFactor::ONE,
-    })];
+    let turned = [Heard::Scroll(wheel, ZoomFactor::ONE)];
 
     let mut harness = Harness::acting(SURFACE);
     harness.prime(2, build);
@@ -227,7 +224,7 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
             .size((100.0, 40.0))
             .sense(Sense::PINCH)
             .show(ui, |_| {});
-        listen(panel.response, ui);
+        listen(panel, ui);
     };
     let mut pinched = Harness::acting(SURFACE);
     pinched.prime(2, zoom_build);
@@ -239,10 +236,10 @@ fn scroll_routes_to_whatever_the_pointer_moved_over() {
     );
     assert_eq!(
         pinched.acts(zoom_build),
-        [Heard::Scroll(ScrollDelta {
-            wheel: WheelDelta::ZERO,
-            zoom: ZoomFactor::new(1.5).unwrap(),
-        })]
+        [Heard::Scroll(
+            WheelDelta::ZERO,
+            ZoomFactor::new(1.5).unwrap()
+        )]
     );
 }
 

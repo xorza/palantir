@@ -107,7 +107,7 @@ fn settle_counts_the_frames_a_motion_takes() {
     let to = cell::Cell::new(0.0_f32);
     let mut record = |ui: &mut Ui| {
         let _ = ui.animate(
-            AnimationRequest::new(support::target(), slot, to.get()),
+            AnimationRequest::new(support::TARGET, slot, to.get()),
             tween,
         );
         support::button(ui);

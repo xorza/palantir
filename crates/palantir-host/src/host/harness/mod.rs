@@ -98,7 +98,7 @@ use palantir_render::{Gpu, GpuWait, TargetFormat};
 /// enum Action { Add }
 ///
 /// let screen = |ui: &mut Ui<Action>| {
-///     Button::new().label("click me").show(ui).on_click(ui, |_| Action::Add);
+///     Button::new("click me").show(ui).on_click(ui, |_| Action::Add);
 /// };
 /// let mut h = Harness::builder(UVec2::new(200, 100)).actions::<Action>().build();
 /// h.frame(screen);
@@ -843,7 +843,7 @@ impl<A: 'static> Harness<A> {
     /// ([`HarnessDepth::Gpu`](crate::HarnessDepth::Gpu)'s `format`): rows top down, unpadded, 4
     /// bytes a pixel of 8-bit sRGB RGBA by default, 8 of `Rgba16Float`. That frame alone: no held
     /// input is delivered, the clock does not move, and no frame waits for the picture to land, as
-    /// [a session's shot](crate::AgentWindow::shot) does. For a recording, which sets each
+    /// [a session's shot](crate::AgentWindow::screenshot) does. For a recording, which sets each
     /// frame's time.
     ///
     /// # Errors
@@ -1245,7 +1245,7 @@ pub(crate) mod suite_internals {
         pub fn cold(size: UVec2) -> Self {
             Self::builder(size)
                 .mono()
-                .cold()
+                .cold(true)
                 .build()
                 .with_fixture_font_size()
         }

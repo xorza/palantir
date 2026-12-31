@@ -7,7 +7,7 @@ use half::f16;
 use palantir_core::internals::{LINE_D, LensOptics, Ui, contract, stock};
 use palantir_core::parts::{Libm, SPECTRUM_RED, SPECTRUM_VIOLET};
 use palantir_core::suite_internals::lens;
-use palantir_core::{Configure, Lens, Material, Rect, RgbaF32, Shape, SizeSpec};
+use palantir_core::{Configure, Lens, Material, Rect, RgbaF32, Shape, Sizing};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{ShaderBody, headless_test_gpu};
@@ -39,7 +39,7 @@ fn frame(under: &[(Rect, RgbaF32)], lens: Lens, blur: f32) -> Vec<[f32; 4]> {
     let mut app = recorded_app(|ui: &mut Ui| {
         Canvas::new()
             .id_salt("dispersion-scene")
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 for &(rect, color) in under {

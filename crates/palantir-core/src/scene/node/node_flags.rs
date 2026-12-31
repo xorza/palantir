@@ -30,6 +30,8 @@ impl NodeFlags {
     /// What the node's key scope claims from the planes below: a [`Claim`].
     const CLAIM_SHIFT: u32 = 23;
     const CLAIM_MASK: u32 = 0b11 << Self::CLAIM_SHIFT;
+    /// The widget settled which scroll it takes, so an ask adds no wheel.
+    const SCROLL_LIMITED: u32 = 1 << 25;
     const ALL: u32 = Self::SENSE_MASK
         | Self::DISABLED
         | Self::CLIP_MASK
@@ -38,7 +40,8 @@ impl NodeFlags {
         | Self::HAS_CHORDS
         | Self::NOT_TAB_STOP
         | Self::ARROW_MASK
-        | Self::CLAIM_MASK;
+        | Self::CLAIM_MASK
+        | Self::SCROLL_LIMITED;
     pub(crate) const WIDTH: u32 = Self::ALL.bit_width();
 
     #[inline]
@@ -111,6 +114,26 @@ impl NodeFlags {
     #[inline]
     pub const fn set_sense(&mut self, s: Sense) {
         self.bits = (self.bits & !Self::SENSE_MASK) | ((s.bits() as u32) & Self::SENSE_MASK);
+    }
+
+    /// Keep of the scroll sensed the part in `to` alone, whatever [`Self::ask_sense`] asks later.
+    pub(crate) const fn limit_scroll(&mut self, to: Sense) {
+        self.set_sense(self.sense().difference(Sense::SCROLL.difference(to)));
+        self.bits |= Self::SCROLL_LIMITED;
+    }
+
+    /// Sense what a row or an overlay asks of the widget too. One that senses some of
+    /// [`Sense::WHEEL`], or limited its scroll, already said which part it takes, and gets no more
+    /// of it.
+    pub(crate) const fn ask_sense(&mut self, ask: Sense) {
+        let chose_wheel =
+            self.bits & Self::SCROLL_LIMITED != 0 || self.sense().intersects(Sense::WHEEL);
+        let ask = if chose_wheel {
+            ask.difference(Sense::WHEEL)
+        } else {
+            ask
+        };
+        self.set_sense(self.sense().union(ask));
     }
 
     #[inline]

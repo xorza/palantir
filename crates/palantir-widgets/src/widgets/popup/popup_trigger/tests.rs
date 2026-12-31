@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::vec::Drain;
 
 use glam::{UVec2, Vec2};
@@ -8,27 +9,28 @@ use crate::widgets::panel::Panel;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use palantir_core::internals::Ui;
 use palantir_core::parts::UiParts;
-use palantir_core::{Configure, Key, Rect, Sizing, UiCommands, WidgetId, Window};
+use palantir_core::{Configure, Key, Rect, Response, Sizing, UiCommands, WidgetId, Window};
 use palantir_host::Harness;
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 
-fn trigger_id() -> WidgetId {
-    WidgetId::from_hash("popup-trigger")
-}
+const TRIGGER_ID: WidgetId = WidgetId::named("popup-trigger");
 
 fn scene(ui: &mut Ui, disabled: bool) -> Option<i32> {
-    let trigger = Button::new()
-        .id(trigger_id())
-        .label("open")
+    let trigger = Button::new("open")
+        .id(TRIGGER_ID)
         .disabled(disabled)
         .show(ui);
-    let shown = PopupTrigger::on(&trigger).show(ui, |_| 7)?;
-    Some(shown.inner)
+    let shown = PopupTrigger::on(&trigger).show(ui, |_| 7);
+    assert_eq!(shown.id, PopupTrigger::popup_id(TRIGGER_ID));
+    if shown.inner.is_none() {
+        assert_eq!(shown.making(), Response::<Infallible>::idle(shown.id));
+    }
+    shown.inner
 }
 
 fn trigger_center(h: &Harness) -> Vec2 {
-    h.rect(trigger_id()).expect("trigger arranged").center()
+    h.rect(TRIGGER_ID).expect("trigger arranged").center()
 }
 
 /// A click opens the popup; a second lands outside and dismisses it, each in the click's own frame.
@@ -36,13 +38,13 @@ fn trigger_center(h: &Harness) -> Vec2 {
 fn a_click_toggles_and_the_body_runs_only_while_open() {
     let mut h = Harness::mono(SURFACE);
     assert_eq!(h.frame_value(|ui| scene(ui, false)), None);
-    assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
 
     let at = trigger_center(&h);
     h.click(at);
     let opened = h.frame_value(|ui| scene(ui, false));
     assert_eq!(opened, Some(7), "the click opens it");
-    assert!(PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert!(PopupTrigger::is_open(h.ui(), TRIGGER_ID));
 
     let steady = h.frame_value(|ui| scene(ui, false));
     assert_eq!(steady, Some(7), "it stays open");
@@ -50,7 +52,7 @@ fn a_click_toggles_and_the_body_runs_only_while_open() {
     h.click(at);
     let closed = h.frame_value(|ui| scene(ui, false));
     assert_eq!(closed, None, "a second click closes it");
-    assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
 }
 
 /// A programmatic open shows in the next record; a disabled trigger closes an open popup without
@@ -62,20 +64,37 @@ fn open_close_and_a_disabled_trigger() {
         scene(ui, false);
     });
 
-    h.command(|commands| PopupTrigger::open(commands, trigger_id()));
+    h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     assert_eq!(h.frame_value(|ui| scene(ui, false)), Some(7));
 
     let disabled = h.frame_value(|ui| scene(ui, true));
     assert_eq!(disabled, None, "disabled closes it");
-    assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
     let enabled = h.frame_value(|ui| scene(ui, false));
     assert_eq!(enabled, None, "and it stays closed once enabled again");
 
     h.command(|commands| {
-        PopupTrigger::open(commands, trigger_id());
-        PopupTrigger::close(commands, trigger_id());
+        PopupTrigger::open(commands, TRIGGER_ID);
+        PopupTrigger::close(commands, TRIGGER_ID);
     });
     assert_eq!(h.frame_value(|ui| scene(ui, false)), None);
+}
+
+/// A closed popup answers under the id it opens by, one that its place in the record gives as well.
+#[test]
+fn a_closed_popup_has_the_id_it_opens_under() {
+    let scene = |ui: &mut Ui| {
+        let trigger = Button::new("open").id(TRIGGER_ID).show(ui);
+        let shown = PopupTrigger::on(&trigger).id_salt("panel").show(ui, |_| ());
+        (shown.id, shown.inner.is_some())
+    };
+    let mut h = Harness::mono(SURFACE);
+    let (closed, open) = h.frame_value(scene);
+    assert!(!open);
+    assert_ne!(closed, PopupTrigger::popup_id(TRIGGER_ID));
+    h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
+    assert_eq!(h.frame_value(scene), (closed, true));
+    assert!(h.ui().rect(closed).is_some());
 }
 
 /// A keyboard-opened popup takes focus and returns it to the trigger on Escape; a click-opened
@@ -87,7 +106,7 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
 
     let item = WidgetId::from_hash("popup-item");
     let record = |ui: &mut Ui| {
-        let trigger = Button::new().id(trigger_id()).label("open").show(ui);
+        let trigger = Button::new("open").id(TRIGGER_ID).show(ui);
         PopupTrigger::on(&trigger).show(ui, |ui| {
             Block::new().id(item).size(20.0).focusable(true).show(ui);
         });
@@ -97,10 +116,10 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     h.frame(record);
     h.key(Key::Tab);
     h.frame(record);
-    assert_eq!(h.ui().focused(), Some(trigger_id()));
+    assert_eq!(h.ui().focused(), Some(TRIGGER_ID));
     h.key(Key::Enter);
     h.frame(record);
-    assert!(PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert!(PopupTrigger::is_open(h.ui(), TRIGGER_ID));
     assert_eq!(
         h.ui().focused(),
         Some(item),
@@ -109,31 +128,27 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     h.key(Key::Escape);
     h.frame(record);
     h.frame(record);
-    assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
-    assert_eq!(
-        h.ui().focused(),
-        Some(trigger_id()),
-        "closing gives it back"
-    );
+    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    assert_eq!(h.ui().focused(), Some(TRIGGER_ID), "closing gives it back");
 
     let mut h = Harness::mono(SURFACE);
     h.frame(record);
     let at = trigger_center(&h);
     h.click(at);
     h.frame(record);
-    assert!(PopupTrigger::is_open(h.ui(), trigger_id()));
+    assert!(PopupTrigger::is_open(h.ui(), TRIGGER_ID));
     h.frame(record);
     assert_eq!(
         h.ui().focused(),
-        Some(trigger_id()),
+        Some(TRIGGER_ID),
         "a click's open leaves focus"
     );
     // The focus a click gave shows no ring; the key that then opens the popup makes it show.
     h.key(Key::Escape);
     h.frame(record);
     h.frame(record);
-    assert!(!PopupTrigger::is_open(h.ui(), trigger_id()));
-    assert_eq!(h.ui().focused(), Some(trigger_id()));
+    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    assert_eq!(h.ui().focused(), Some(TRIGGER_ID));
     assert!(!h.ui().is_focus_visible(), "a click shows no ring");
     h.key(Key::Enter);
     h.frame(record);
@@ -161,20 +176,20 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
     }
     let popup = Drive {
         name: "popup",
-        open: |commands| PopupTrigger::open(commands, trigger_id()),
-        close: |commands| PopupTrigger::close(commands, trigger_id()),
-        is_open: |window| PopupTrigger::is_open(window, trigger_id()),
+        open: |commands| PopupTrigger::open(commands, TRIGGER_ID),
+        close: |commands| PopupTrigger::close(commands, TRIGGER_ID),
+        is_open: |window| PopupTrigger::is_open(window, TRIGGER_ID),
     };
     let menu = Drive {
         name: "menu",
-        open: |commands| Menu::open_at(commands, trigger_id(), Vec2::new(200.0, 150.0)),
-        close: |commands| Menu::close(commands, trigger_id()),
-        is_open: |window| Menu::is_open(window, trigger_id()),
+        open: |commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(200.0, 150.0)),
+        close: |commands| Menu::close(commands, TRIGGER_ID),
+        is_open: |window| Menu::is_open(window, TRIGGER_ID),
     };
     let x = Shortcut::key(Key::Char('x'));
     let record = |ui: &mut palantir_core::Ui<()>| {
         ui.on_shortcut(x, |_| ());
-        let trigger = Button::new().id(trigger_id()).label("open").show(ui);
+        let trigger = Button::new("open").id(TRIGGER_ID).show(ui);
         PopupTrigger::on(&trigger).show(ui, |_| ());
         Menu::context(&trigger).show(ui, |_| ());
     };
@@ -238,12 +253,12 @@ fn a_menu_reopened_by_its_own_row_stands() {
         type Action = ();
         fn update(&mut self, _: &Window, moves: Drain<'_, ()>, commands: &mut Commands<()>) {
             for () in moves {
-                Menu::open_at(commands, trigger_id(), POINT);
+                Menu::open_at(commands, TRIGGER_ID, POINT);
             }
         }
         fn record(&self, frame: Frame<'_, ()>) {
             let ui = UiParts::of_frame(frame);
-            let trigger = Button::new().id(trigger_id()).label("open").show(ui);
+            let trigger = Button::new("open").id(TRIGGER_ID).show(ui);
             Menu::below(&trigger).show(ui, |ui| {
                 let row = MenuItem::new("Move").id(WidgetId::from_hash("move-row"));
                 row.show(ui).on_click(ui, |_| ());
@@ -251,7 +266,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
         }
     }
 
-    let id = trigger_id();
+    let id = TRIGGER_ID;
     let row = WidgetId::from_hash("move-row");
     for by_key in [false, true] {
         let mut h = Harness::acting(SURFACE);
@@ -294,7 +309,10 @@ fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
     let scene = |ui: &mut Ui| {
         Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
             Block::new().auto_id().size((Sizing::FILL, 10.0)).show(ui);
-            let trigger = Button::new().id(trigger_id()).size((40.0, 20.0)).show(ui);
+            let trigger = Button::unlabeled()
+                .id(TRIGGER_ID)
+                .size((40.0, 20.0))
+                .show(ui);
             PopupTrigger::on(&trigger).show(ui, |ui| {
                 Block::new().id(body).size((30.0, 30.0)).show(ui);
             });
@@ -311,7 +329,7 @@ fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
     };
     let narrow = UVec2::new(300, 300);
     let mut fresh = Harness::mono(narrow);
-    fresh.command(|commands| PopupTrigger::open(commands, trigger_id()));
+    fresh.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     assert_eq!(passes(&mut fresh), 2, "the trigger got its first rect");
     let want = fresh.rect(body).expect("the popup shows at once");
     assert_eq!(passes(&mut fresh), 1);
@@ -319,7 +337,7 @@ fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
 
     let mut h = Harness::mono(SURFACE);
     passes(&mut h);
-    h.command(|commands| PopupTrigger::open(commands, trigger_id()));
+    h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     assert_eq!(passes(&mut h), 1);
     assert_eq!(h.rect(body).unwrap().min.x, want.min.x + 100.0);
     h.resize(narrow);
@@ -334,14 +352,17 @@ fn a_trigger_rect_of_the_apps_own_asks_for_no_pass() {
     let mut passes = 0;
     let mut scene = |ui: &mut Ui| {
         passes += 1;
-        let mut trigger = Button::new().id(trigger_id()).size((40.0, 20.0)).show(ui);
+        let mut trigger = Button::unlabeled()
+            .id(TRIGGER_ID)
+            .size((40.0, 20.0))
+            .show(ui);
         trigger.rect = Some(Rect::new(200.0, 100.0, 10.0, 10.0));
         PopupTrigger::on(&trigger).show(ui, |ui| {
             Block::new().auto_id().size((30.0, 30.0)).show(ui);
         });
     };
     h.frame(&mut scene);
-    h.command(|commands| PopupTrigger::open(commands, trigger_id()));
+    h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     for _ in 0..3 {
         assert!(!h.step(&mut scene).repaint_requested);
     }

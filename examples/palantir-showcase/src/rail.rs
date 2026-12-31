@@ -9,11 +9,9 @@ use crate::app::{Action, Showcase, Ui};
 use crate::pages::{HOME, PAGES};
 use crate::style;
 
-pub(crate) const WIDTH: f32 = 232.0;
+pub(crate) const LIST_ID: WidgetId = WidgetId::named("showcase::rail::list");
 
-pub(crate) fn list_id() -> WidgetId {
-    WidgetId::from_hash("showcase::rail::list")
-}
+pub(crate) const WIDTH: f32 = 232.0;
 
 pub(crate) fn item_id(page: usize) -> WidgetId {
     WidgetId::from_hash(("showcase::rail", PAGES[page].name))
@@ -22,7 +20,6 @@ pub(crate) fn item_id(page: usize) -> WidgetId {
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let colors = style::colors(ui);
     Panel::vstack()
-        .id_salt("rail")
         .size((WIDTH, Sizing::FILL))
         .padding((12.0, 12.0, 0.0, 0.0))
         .gap(4.0)
@@ -31,9 +28,8 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             let bold = TextStyleOverrides::NONE
                 .with_font_size(19.0)
                 .with_weight(FontWeight::BOLD);
-            Button::new()
+            Button::new("palantir")
                 .id(item_id(HOME))
-                .label("palantir")
                 .style(&style::flat_button(ui, 8.0, bold))
                 .text_align(Align::LEFT)
                 .size((Sizing::FILL, 34.0))
@@ -42,8 +38,8 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 .on_click(ui, |_| Action::Open(HOME));
             let style = style::flat_button(ui, 8.0, TextStyleOverrides::NONE.with_font_size(14.0));
             Scroll::vertical()
-                .id(list_id())
-                .size((Sizing::FILL, Sizing::FILL))
+                .id(LIST_ID)
+                .size(Sizing::FILL)
                 .bar_mode(BarMode::Overlay)
                 .padding((0.0, 0.0, 12.0, 12.0))
                 .arrow_focus(Axis::Y)
@@ -74,9 +70,8 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 }
 
 fn item(ui: &mut Ui, app: &Showcase, page: usize, style: &ButtonTheme) {
-    Button::new()
+    Button::new(PAGES[page].name)
         .id(item_id(page))
-        .label(PAGES[page].name)
         .style(style)
         .selected(page == app.page)
         .text_align(Align::LEFT)

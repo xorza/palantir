@@ -44,6 +44,9 @@ impl Sense {
         .union(Self::SCROLL)
         .union(Self::PINCH);
 
+    /// The wheel and the pinch.
+    pub(crate) const WHEEL: Self = Self::SCROLL.union(Self::PINCH);
+
     /// Whether this sense captures pinch zoom factors.
     pub(crate) const fn pinches(self) -> bool {
         self.contains(Self::PINCH)

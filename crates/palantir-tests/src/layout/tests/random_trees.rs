@@ -143,7 +143,7 @@ impl Trees<'_> {
             _ => {}
         }
         if self.rng.below(5) == 0 {
-            widget = widget.max_size((self.length(150), f32::INFINITY));
+            widget = widget.max_width(self.length(150));
         }
         if self.rng.below(5) == 0 {
             widget = widget.min_size((self.length(20), self.length(20)));
@@ -151,7 +151,7 @@ impl Trees<'_> {
         let seen = &mut self.seen[me];
         seen.margin = widget.authored().margin().unwrap_or_default();
         seen.collapsed = widget.authored().visibility() == Visibility::Collapsed;
-        seen.hugs = size.w().is_hug() && widget.authored().max_size().is_none();
+        seen.hugs = size.w().is_hug() && widget.authored().max_width().is_none();
         widget
     }
 
@@ -323,11 +323,17 @@ impl Trees<'_> {
                 let authored = widget.authored();
                 self.seen[me].lines = main
                     .filter(|&main| {
-                        let size = authored.size().expect("a boxed widget is sized");
+                        let across = match main {
+                            Axis::X => authored.height(),
+                            Axis::Y => authored.width(),
+                        };
                         justify == Justify::Start
-                            && axis::other(main).main_sizing(size).fixed_value().is_none()
-                            && authored.min_size().is_none()
-                            && authored.max_size().is_none()
+                            && across
+                                .expect("a boxed widget is sized")
+                                .fixed_value()
+                                .is_none()
+                            && authored.min_width().is_none()
+                            && authored.max_width().is_none()
                     })
                     .map(|main| Lines {
                         main,
@@ -337,12 +343,11 @@ impl Trees<'_> {
                     });
                 self.seen[me].free_row = kind == 6
                     && authored
-                        .size()
+                        .width()
                         .expect("a boxed widget is sized")
-                        .w()
                         .fixed_value()
                         .is_none()
-                    && authored.max_size().is_none();
+                    && authored.max_width().is_none();
                 let body = |rec: &mut NodeRecorder<'_>| {
                     for i in 0..children {
                         self.node(rec, depth - 1, child(i));

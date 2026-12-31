@@ -27,11 +27,11 @@ pub enum LocateError {
         nearest: Vec<String>,
     },
     /// Several match and none is picked; `matches` lists each with its index for
-    /// [`Locator::nth`](crate::Locator::nth).
+    /// [`Locator::with_nth`](crate::Locator::with_nth).
     Ambiguous {
         /// The locator, as its `Debug` writes it.
         locator: String,
-        /// Each match, in the order [`Locator::nth`](crate::Locator::nth) counts them.
+        /// Each match, in the order [`Locator::with_nth`](crate::Locator::with_nth) counts them.
         matches: Vec<Found>,
     },
     /// It matches only what the ancestors' clips hide, so no pointer reaches it.
@@ -51,7 +51,7 @@ pub enum LocateError {
         /// The locator, as its `Debug` writes it.
         locator: String,
     },
-    /// [`Locator::nth`](crate::Locator::nth) picks past the matches there are.
+    /// [`Locator::with_nth`](crate::Locator::with_nth) picks past the matches there are.
     NoNth {
         /// The locator, as its `Debug` writes it.
         locator: String,

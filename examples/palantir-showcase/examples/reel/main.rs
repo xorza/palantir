@@ -261,7 +261,7 @@ fn place_camera(h: &mut Harness<Action>, view: View) {
     let zoom = (f64::from(SLIDE.x) / view.width) as f32;
     let size = Vec2::new(view.width as f32, view.width as f32 * SLIDE.y / SLIDE.x);
     let corner = Vec2::new(view.center.x as f32, view.center.y as f32) - size / 2.0;
-    let id = deck::canvas_id();
+    let id = deck::CANVAS_ID;
     h.command(|commands| {
         Scroll::set_zoom(commands, id, zoom);
         Scroll::set_offset(commands, id, corner * zoom);

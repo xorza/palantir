@@ -10,8 +10,7 @@ use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scrollbars_def::{BarGeometry, PanBand, ScrollBounds};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::{
-    Axis, Display, Drag, DragPhase, ScrollDelta, Sense, Size, TranslateScale, WheelDelta, WidgetId,
-    ZoomFactor,
+    Axis, Display, Drag, DragPhase, Sense, Size, TranslateScale, WheelDelta, WidgetId, ZoomFactor,
 };
 
 /// The farthest an offset no box clamps is held, px: past any content, and finite at any zoom and
@@ -24,12 +23,9 @@ const HELD_ZOOM: RangeInclusive<f32> = 1e-9..=1e9;
 
 /// One page along a viewport `view` long, as far as a wheel turns it.
 pub(super) const fn page_step(view: f32) -> f32 {
-    let page = ScrollDelta {
-        wheel: WheelDelta {
-            pages: Vec2::X,
-            ..WheelDelta::ZERO
-        },
-        ..ScrollDelta::NONE
+    let page = WheelDelta {
+        pages: Vec2::X,
+        ..WheelDelta::ZERO
     };
     page.pan(0.0, Size::new(view, 0.0)).x
 }

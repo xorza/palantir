@@ -10,7 +10,7 @@ use crate::primitives::input::shortcut::Shortcut;
 ///
 /// ```
 /// # use palantir_core::{KeyFilter, KeyScope, Shortcut};
-/// const KEYS: KeyScope = KeyScope::new(KeyFilter::TEXT_FIELD).chords(&[Shortcut::ctrl('D')]);
+/// const KEYS: KeyScope = KeyScope::new(KeyFilter::TEXT_FIELD).with_chords(&[Shortcut::ctrl('D')]);
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[must_use]
@@ -37,7 +37,7 @@ impl KeyScope {
     }
 
     /// Takes each of `chords` too, in place of those named before.
-    pub const fn chords(self, chords: &'static [Shortcut]) -> Self {
+    pub const fn with_chords(self, chords: &'static [Shortcut]) -> Self {
         Self { chords, ..self }
     }
 
@@ -118,7 +118,7 @@ mod tests {
         // AltGr off macOS, which types the key.
         let with_alt = platform::option_composes(PLATFORM);
         let bare = KeyScope::new(KeyFilter::NONE);
-        let chords = bare.chords(&CHORDS);
+        let chords = bare.with_chords(&CHORDS);
         for (key, physical, mods, takes) in [
             (Key::Char('z'), Key::Char('z'), ctrl, true),
             (Key::Char('я'), Key::Char('z'), ctrl, true),
@@ -157,7 +157,7 @@ mod tests {
         const CHORDS: [Shortcut; 1] = [Shortcut::ctrl('D')];
         for (scope, types, is_scope) in [
             (KeyScope::default(), false, false),
-            (KeyScope::default().chords(&CHORDS), false, true),
+            (KeyScope::default().with_chords(&CHORDS), false, true),
             (KeyScope::from(KeyFilter::ENTER), false, true),
             (KeyScope::from(KeyFilter::TEXT), true, true),
         ] {

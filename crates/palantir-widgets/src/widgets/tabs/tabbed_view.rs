@@ -13,7 +13,7 @@ use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{TabOverflow, TabStrip};
 use crate::widgets::tabs::tabs_theme::TabsTheme;
 use palantir_core::widget::{ConfigureDefaults, Widget};
-use palantir_core::{Configure, InnerResponse, Recording, SizeSpec, WidgetId};
+use palantir_core::{Configure, Recording, Response, Sizing, WidgetId};
 
 /// A tab strip over a content area, which shows the page at the index the app keeps. It takes
 /// its options and a label for each as [`ComboBox`](crate::ComboBox) does, but names a page by its
@@ -35,7 +35,6 @@ use palantir_core::{Configure, InnerResponse, Recording, SizeSpec, WidgetId};
 ///             1 => geometry(ui),
 ///             _ => metadata(ui),
 ///         })
-///         .response
 ///         .on_change(ui, Action::Page);
 /// }
 /// ```
@@ -64,7 +63,8 @@ pub struct TabbedView<'a, S, L, K = fn(usize, &S) -> TabKey> {
 }
 
 impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
-    /// A tabbed view over `options`, page `selected` shown; `label` reads each page's text.
+    /// A tabbed view over `options`, page `selected` shown; `label` reads each page's text. Fills
+    /// both axes by default.
     #[track_caller]
     pub fn new(selected: usize, options: &'a [S], label: L) -> Self {
         Self {
@@ -92,7 +92,7 @@ impl<'a, S, L: Fn(&S) -> &str> TabbedView<'a, S, L> {
             selected: self.selected,
             options: self.options,
             label: self.label,
-            key: move |_: usize, page: &S| TabKey::of(key(page)),
+            key: move |_: usize, page: &S| TabKey::from_hash(key(page)),
             closable: self.closable,
             draggable: self.draggable,
             overflow: self.overflow,
@@ -138,13 +138,13 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
 
     /// Record the strip and the page under it; `body` runs once with the visible page's index
     /// into `options`, or not at all with no pages, and what it returns comes back as
-    /// [`InnerResponse::inner`].
+    /// [`Response::inner`].
     #[track_caller]
     pub fn show<U: Recording, R>(
         self,
         ui: &mut U,
         body: impl FnOnce(&mut U, usize) -> R,
-    ) -> InnerResponse<Option<R>, TabOperation> {
+    ) -> Response<TabOperation, Option<R>> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let t = self.style.unwrap_or(&theme.tabs);
         let Self {
@@ -160,7 +160,7 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
             menu_style,
         } = self;
         let shown = domain::idx(selected, options.len());
-        widget.configure().default_size(SizeSpec::FILL);
+        widget.configure().default_size(Sizing::FILL);
         let response = widget.response(ui.recorder()).making();
         let strip_id = TabbedView::strip_id(response.id);
         let inner = widget.record(ui, None, Stack::col(), |ui| {
@@ -187,19 +187,19 @@ impl<'a, S, L: Fn(&S) -> &str, K: Fn(usize, &S) -> TabKey> TabbedView<'a, S, L, 
             response.pass_events(ui.recorder(), &strip);
             Panel::vstack()
                 .id(response.id.with("content"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     let page = shown?;
                     let key = key(page, &options[page]);
                     let body = Panel::vstack()
                         .id(response.id.with(("body", key)))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |ui| body(ui, page));
                     Some(body.inner)
                 })
                 .inner
         });
-        InnerResponse { response, inner }
+        response.with_inner(inner)
     }
 }
 
@@ -219,5 +219,5 @@ impl<S, L, K> Configure for TabbedView<'_, S, L, K> {
 }
 
 fn idx_key<S>(idx: usize, _: &S) -> TabKey {
-    TabKey::of(idx)
+    TabKey::from_hash(idx)
 }

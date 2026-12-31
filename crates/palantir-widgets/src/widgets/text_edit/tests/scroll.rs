@@ -76,7 +76,7 @@ fn hug_width_editor_shows_full_text_after_growth() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, WidgetId::from_hash("hug-ed"), buf)
-                .size((Sizing::HUG, 40.0))
+                .height(40.0)
                 .show(ui);
         });
     }
@@ -332,10 +332,23 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
 
 /// With no row under the pointer that pans y, a single-line field takes a plain
 /// vertical wheel turn as horizontal movement (done by routing; the field reads
-/// only x). A field whose text fits senses no wheel axis.
+/// only x). A field whose text fits senses no wheel axis, with a row of its wheel too.
 #[test]
 fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
     let edit_id = WidgetId::from_hash("lone-ed");
+    let mut with_row = Harness::mono(NARROW);
+    with_row.prime(2, |ui| {
+        TextEdit::live(ui, edit_id, &mut String::from("hello"))
+            .size((280.0, 40.0))
+            .show(ui)
+            .on_scroll(ui, |_| unreachable!("nothing turns the wheel"));
+    });
+    with_row.hover(Vec2::new(50.0, 20.0));
+    assert_eq!(
+        with_row.ui().input().scroll_targets(),
+        ScrollTargets::default()
+    );
+
     let body = |ui: &mut Ui, buf: &mut String| {
         Panel::vstack().auto_id().show(ui, |ui| {
             TextEdit::live(ui, edit_id, buf)
@@ -383,24 +396,21 @@ fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
 fn a_caret_stays_in_sight_as_the_box_narrows() {
     let id = WidgetId::from_hash("narrowing");
     let body = |ui: &mut Ui, buf: &mut String, wide: bool| {
-        Panel::hstack()
-            .auto_id()
-            .size((280.0, Sizing::HUG))
-            .show(ui, |ui| {
-                TextEdit::live(ui, id, buf)
-                    .size((Sizing::FILL, 40.0))
-                    .show(ui);
-                if !wide {
-                    Block::new().auto_id().size((40.0, 40.0)).show(ui);
-                }
-            });
+        Panel::hstack().auto_id().width(280.0).show(ui, |ui| {
+            TextEdit::live(ui, id, buf)
+                .size((Sizing::FILL, 40.0))
+                .show(ui);
+            if !wide {
+                Block::new().auto_id().size((40.0, 40.0)).show(ui);
+            }
+        });
     };
     let offset = |h: &Harness| h.state::<TextEditState>(id).unwrap().view.scroll.offset().x;
 
     let mut h = Harness::mono(NARROW);
     let mut buf = "a".repeat(100);
     h.frame(|ui| body(ui, &mut buf, true));
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     h.key(Key::End);
     h.frame(|ui| body(ui, &mut buf, true));
     assert_eq!(offset(&h), 541.0, "premise");

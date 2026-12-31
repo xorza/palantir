@@ -253,9 +253,19 @@ fn a_layout_reads_the_size_its_widget_was_set_to() {
     let chrome = Chrome::NONE.with_border(Border::new(RgbaF32::WHITE, 2.0));
     let unbounded = Size::new(f32::INFINITY, f32::INFINITY);
     for (size, max, own, inside) in [
-        (SizeSpec::HUG, Size::new(100.0, 80.0), (57.0, 47.0), 21.5),
-        (SizeSpec::HUG, unbounded, (24.0, 24.0), 5.0),
-        (SizeSpec::FILL_W, unbounded, (200.0, 24.0), 186.0),
+        (
+            SizeSpec::default(),
+            Size::new(100.0, 80.0),
+            (57.0, 47.0),
+            21.5,
+        ),
+        (SizeSpec::default(), unbounded, (24.0, 24.0), 5.0),
+        (
+            SizeSpec::new(Sizing::FILL, Sizing::HUG),
+            unbounded,
+            (200.0, 24.0),
+            186.0,
+        ),
     ] {
         let mut h = Harness::mono(UVec2::new(200, 100));
         h.frame(|ui: &mut Ui| {
@@ -282,7 +292,7 @@ fn child_data_reaches_the_children_of_its_closure_alone() {
     let canvas = |id| Widget::new().id(id).size(20.0);
     let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(|ui: &mut Ui| {
-        let root = Widget::new().auto_id().size(SizeSpec::FILL);
+        let root = Widget::new().auto_id().size(Sizing::FILL);
         root.record(ui, None, CanvasLayout, |ui| {
             ui.with_child_data(Vec2::new(30.0, 40.0), |ui| {
                 canvas(child).record(ui, None, CanvasLayout, |ui| {
@@ -329,7 +339,7 @@ fn a_leaf_refuses_a_child_and_takes_an_overlay() {
     });
     panic_probe::assert_panics_with(refused, || {
         Harness::mono(UVec2::splat(100)).frame(|ui: &mut Ui| {
-            Button::new().show_with(ui, |ui, _| _ = Text::new("child").show(ui));
+            Button::unlabeled().show_with(ui, |ui, _| _ = Text::new("child").show(ui));
         });
     });
     let mut h = Harness::mono(UVec2::splat(100));

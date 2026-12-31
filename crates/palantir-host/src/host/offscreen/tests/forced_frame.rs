@@ -7,7 +7,7 @@ use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{Damage, DamageRegion, DirtyBackdrops};
 use palantir_core::{
-    Chrome, Configure, FramePaint, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, TextShaper,
+    Chrome, Configure, FramePaint, Material, Paint, Rect, RgbaF32, Shape, Sizing, TextShaper,
 };
 use palantir_render::internals::headless_test_gpu;
 use palantir_widgets::{Block, Canvas, Panel};
@@ -18,7 +18,7 @@ const BACKDROP: Rect = Rect::new(100.0, 70.0, 40.0, 30.0);
 fn scene(ui: &mut Ui, backdrop: bool) {
     Panel::zstack()
         .id_salt("forced-scene")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .chrome(Chrome::new(RgbaF32::hex(0x202830)))
         .show(ui, |ui| {
             Block::new()
@@ -29,7 +29,7 @@ fn scene(ui: &mut Ui, backdrop: bool) {
             if backdrop {
                 Canvas::new()
                     .id_salt("forced-backdrops")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |canvas| {
                         canvas.ui().add_shape(
                             Shape::rect().at(BACKDROP),

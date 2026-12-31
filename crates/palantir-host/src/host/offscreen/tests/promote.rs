@@ -10,9 +10,7 @@ use crate::host::window_frames::presenter::present_facts::PaintPath;
 use crate::internals::recorded_app;
 use palantir_core::internals::Ui;
 use palantir_core::parts::Damage;
-use palantir_core::{
-    Chrome, Configure, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, TextShaper,
-};
+use palantir_core::{Chrome, Configure, Material, Paint, Rect, RgbaF32, Shape, Sizing, TextShaper};
 use palantir_render::internals::headless_test_gpu;
 use palantir_render::parts::Route;
 use palantir_widgets::{Block, Canvas, CanvasScope};
@@ -43,7 +41,7 @@ fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
     };
     Canvas::new()
         .id_salt("promote-scene")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             block(canvas, ("big", 0), Vec2::ZERO, Vec2::new(100.0, 80.0), big);
             block(

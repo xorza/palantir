@@ -13,11 +13,12 @@ use crate::widgets::{
     popup::popup_trigger::PopupTrigger,
     scroll::Scroll,
 };
-use palantir_core::internals::{Ui, domain};
+use palantir_core::internals::{Ui, Waterfall, domain};
 use palantir_core::parts::NodeId;
 use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
-    Align, Anchor, Chrome, ClipMode, Configure, HAlign, Layer, RgbaF32, SizeSpec, VAlign, WidgetId,
+    Align, Anchor, Chrome, ClipMode, Configure, HAlign, Layer, Rect, RgbaF32, Sizing, VAlign,
+    WidgetId,
 };
 use palantir_host::Harness;
 
@@ -34,7 +35,6 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .id(WidgetId::from_hash("none"))
                 .size(50.0)
                 .show(ui, |_| {})
-                .response
                 .node(ui);
             cases.push(("none", n, ClipMode::None, false));
 
@@ -43,7 +43,6 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .size(50.0)
                 .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
                 .show(ui, |_| {})
-                .response
                 .node(ui);
             cases.push(("paint-only", n, ClipMode::None, true));
 
@@ -54,7 +53,6 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .size(50.0)
                 .clip(ClipMode::Rect)
                 .show(ui, |_| {})
-                .response
                 .node(ui);
             cases.push(("scissor", n, ClipMode::Rect, false));
 
@@ -64,7 +62,6 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
                 .clip(ClipMode::Rect)
                 .show(ui, |_| {})
-                .response
                 .node(ui);
             cases.push(("clipped", n, ClipMode::Rect, true));
 
@@ -78,7 +75,6 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 )
                 .clip(ClipMode::Rounded)
                 .show(ui, |_| {})
-                .response
                 .node(ui);
             cases.push(("rounded", n, ClipMode::Rounded, true));
 
@@ -89,7 +85,6 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
                 .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
                 .clip(ClipMode::Rounded)
                 .show(ui, |_| {})
-                .response
                 .node(ui);
             cases.push(("rounded-zero", n, ClipMode::Rect, true));
         });
@@ -106,6 +101,48 @@ fn surface_apply_to_sets_clip_bit_and_chrome() {
     }
 }
 
+/// A layout of the app's own places the children, under the theme's chrome and clip as a built-in
+/// one. Two columns 50 wide, 10 apart, in 110: the third child goes under the first, at 20 + 10, as
+/// the second ends at 40.
+#[test]
+fn a_panel_takes_a_layout_of_its_own() {
+    let mut h = Harness::mono(UVec2::new(200, 120));
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_chrome = Some(Chrome::new(RgbaF32::WHITE));
+    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_clip = ClipMode::Rect;
+    let own = WidgetId::named("own");
+    let columns = Waterfall {
+        columns: 2,
+        gap: 10.0,
+    };
+    let panel = h.frame_value(|ui| {
+        Panel::new(columns)
+            .id(own)
+            .size((110.0, 100.0))
+            .show(ui, |ui| {
+                for (idx, height) in [20.0, 40.0, 15.0].into_iter().enumerate() {
+                    let block = Block::new().id(own.with(idx));
+                    block.size((Sizing::FILL, height)).show(ui);
+                }
+            })
+            .node(ui)
+    });
+    let rects = [0_usize, 1, 2].map(|idx| h.rect(own.with(idx)).unwrap());
+    assert_eq!(
+        rects,
+        [
+            Rect::new(0.0, 0.0, 50.0, 20.0),
+            Rect::new(60.0, 0.0, 50.0, 40.0),
+            Rect::new(0.0, 30.0, 50.0, 15.0),
+        ]
+    );
+    let tree = h.ui().tree(Layer::Main);
+    assert_eq!(
+        tree.cur.nodes.attrs()[panel.idx()].clip_mode(),
+        ClipMode::Rect
+    );
+    assert!(tree.chrome(panel).is_some());
+}
+
 #[test]
 fn explicit_no_chrome_and_no_clip_override_panel_theme() {
     let mut h = Harness::mono(UVec2::new(200, 120));
@@ -117,9 +154,8 @@ fn explicit_no_chrome_and_no_clip_override_panel_theme() {
                 .chrome(Chrome::NONE)
                 .clip(ClipMode::None)
                 .show(ui, |_| {})
-                .response
                 .node(ui),
-            Panel::vstack().show(ui, |_| {}).response.node(ui),
+            Panel::vstack().show(ui, |_| {}).node(ui),
         ]
     });
 
@@ -153,19 +189,19 @@ fn panel_hugs_largest_child_and_layers_them() {
                     )
                     .show(ui, |ui| {
                         [
-                            Button::new()
+                            Button::unlabeled()
                                 .id(WidgetId::from_hash("a"))
                                 .size((80.0, 30.0))
                                 .show(ui)
                                 .node(ui),
-                            Button::new()
+                            Button::unlabeled()
                                 .id(WidgetId::from_hash("b"))
                                 .size((60.0, 50.0))
                                 .show(ui)
                                 .node(ui),
                         ]
                     });
-                [panel.response.node(ui), panel.inner[0], panel.inner[1]]
+                [panel.node(ui), panel.inner[0], panel.inner[1]]
             })
             .inner
     });
@@ -209,7 +245,7 @@ fn panel_with_fill_child_grows_to_panel_inner() {
                     .show(ui, |ui| {
                         Block::new()
                             .id(WidgetId::from_hash("filler"))
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
                             .show(ui)
                             .node(ui)
@@ -268,7 +304,7 @@ fn disabled_panel_suppresses_clicks_on_descendants() {
                     .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
                     .disabled(disabled)
                     .show(ui, |ui| {
-                        Button::new()
+                        Button::unlabeled()
                             .id(WidgetId::from_hash("inside"))
                             .size((100.0, 40.0))
                             .show(ui)
@@ -318,7 +354,7 @@ fn canvas_places_children_at_absolute_positions_and_hugs_bbox() {
                             block("b", (80.0, 40.0), (30.0, 60.0)),
                         ]
                     });
-                [canvas.response.node(ui), canvas.inner[0], canvas.inner[1]]
+                [canvas.node(ui), canvas.inner[0], canvas.inner[1]]
             })
             .inner
     });
@@ -353,14 +389,14 @@ fn zstack_layers_children_without_painting_chrome() {
                                 .chrome(Chrome::new(RgbaF32::srgb(0.1, 0.1, 0.2)))
                                 .show(ui)
                                 .node(ui),
-                            Button::new()
+                            Button::unlabeled()
                                 .id(WidgetId::from_hash("fg"))
                                 .size((60.0, 30.0))
                                 .show(ui)
                                 .node(ui),
                         ]
                     });
-                [zstack.response.node(ui), zstack.inner[0], zstack.inner[1]]
+                [zstack.node(ui), zstack.inner[0], zstack.inner[1]]
             })
             .inner
     });
@@ -473,7 +509,9 @@ fn a_container_spaces_the_children_it_is_given() {
             popup.gap(gap).show(ui, pair);
         }),
         ("popup trigger", Vec2::Y, |ui, gap| {
-            let trigger = Button::new().id(WidgetId::from_hash("trigger")).show(ui);
+            let trigger = Button::unlabeled()
+                .id(WidgetId::from_hash("trigger"))
+                .show(ui);
             PopupTrigger::on(&trigger).gap(gap).show(ui, pair);
         }),
         ("modal", Vec2::Y, |ui, gap| {
@@ -549,12 +587,14 @@ fn a_container_aligns_the_children_it_is_given() {
             popup.child_align(align).show(ui, pair);
         }),
         ("popup trigger", Vec2::X, |ui, align| {
-            let trigger = Button::new().id(WidgetId::from_hash("trigger")).show(ui);
+            let trigger = Button::unlabeled()
+                .id(WidgetId::from_hash("trigger"))
+                .show(ui);
             PopupTrigger::on(&trigger).child_align(align).show(ui, pair);
         }),
         ("modal", Vec2::X, |ui, align| {
             Modal::new()
-                .size(SizeSpec::HUG)
+                .size(Sizing::HUG)
                 .child_align(align)
                 .show(ui, pair);
         }),

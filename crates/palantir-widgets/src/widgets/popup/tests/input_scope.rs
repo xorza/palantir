@@ -10,7 +10,7 @@ use crate::widgets::popup::tests::support::{
 };
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Anchor, ClickOutside, Configure, InputEvent, Key, OverlayClose, PointerButton, Sense, SizeSpec,
+    Anchor, ClickOutside, Configure, InputEvent, Key, OverlayClose, PointerButton, Sense, Sizing,
     Ui as Acting, WheelDelta, WidgetId, ZoomFactor,
 };
 use palantir_host::Harness;
@@ -25,7 +25,7 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
         let scene = |ui: &mut Acting<&'static str>| {
             Panel::vstack()
                 .id(bg_id)
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .sense(Sense::DRAG | Sense::SCROLL | Sense::PINCH)
                 .show(ui, |ui| {
                     Popup::new()
@@ -40,7 +40,6 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
                                 .show(ui, |_| {});
                         });
                 })
-                .response
                 .on_scroll(ui, |_| "scroll")
                 .on_drag(ui, PointerButton::Middle, |_| "drag");
         };
@@ -97,7 +96,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
         let scene = |ui: &mut Acting<()>| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     // Taken on `Main`; `F5`, not Esc, which the popup itself consumes.
                     ui.on_shortcut(Key::F5, |_| ());
@@ -111,10 +110,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
                                 .id(WidgetId::from_hash("popup-content"))
                                 .size((BODY_W, BODY_H))
                                 .show(ui, |ui| {
-                                    Button::new()
-                                        .id(WidgetId::from_hash("undo"))
-                                        .label("Undo")
-                                        .show(ui);
+                                    Button::new("Undo").id(WidgetId::from_hash("undo")).show(ui);
                                 });
                         });
                 });
@@ -149,7 +145,7 @@ fn text_edit_inside_a_popup_receives_typing() {
 
     let mut h = Harness::mono(SURFACE);
     h.frame(|ui| scene(ui, &mut buf));
-    h.ui_mut().set_focus(field);
+    h.ui_mut().focus(field);
     h.frame(|ui| scene(ui, &mut buf));
 
     h.type_text("x");
@@ -180,7 +176,7 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
         let scene = |ui: &mut Acting<OverlayClose>, buf: &mut String| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Popup::new()
                         .anchor(Anchor::at_point(ANCHOR))
@@ -191,7 +187,6 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
                                 .escape_falls_through(falls_through)
                                 .show(ui);
                         })
-                        .response
                         .on_close(ui, |how| how);
                 });
         };
@@ -200,7 +195,7 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
         h.frame(|ui| {
             scene(ui, &mut buf);
         });
-        h.ui_mut().set_focus(field);
+        h.ui_mut().focus(field);
         // Two settling frames: the scope resolves from the previous cascade.
         h.frame(|ui| {
             scene(ui, &mut buf);

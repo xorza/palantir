@@ -15,7 +15,7 @@ use palantir_core::parts::{
     UiParts, UiResources, WindowParts,
 };
 use palantir_core::suite_internals::{
-    Heard, NoopPaint, captured, image_handle, listen, panic_probe,
+    Heard, NoopPaint, captured, image_handle, listen_drags, panic_probe,
 };
 use palantir_core::{
     App, Chrome, ClipMode, ColorScheme, Commands, Configure, Frame, Image, Key, LoopPolicy,
@@ -113,7 +113,7 @@ fn an_edge_takes_one_record() {
             .size(80.0)
             .sense(Sense::CLICK | Sense::DRAG | Sense::SCROLL)
             .show(ui);
-        listen(block, ui);
+        listen_drags(block, ui);
         ui.on_key(Key::Enter, |_| Heard::Double);
         ui.on_pointer(PointerWake::BUTTONS, |_| Heard::Double);
     };
@@ -566,11 +566,10 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     }
                     if does == Does::Turns {
                         let at = Rect::new(40.0, 40.0, 8.0, 8.0);
-                        if let Some(shape) =
-                            canvas.ui().add_shape(Shape::rect().at(at), RgbaF32::WHITE)
-                        {
-                            shape.animate(PaintAnimation::alpha(0.0, 1.0));
-                        }
+                        canvas
+                            .ui()
+                            .add_shape(Shape::rect().at(at), RgbaF32::WHITE)
+                            .animate(PaintAnimation::alpha(0.0, 1.0));
                     }
                 });
                 if does == Does::RefillsImage {
@@ -756,7 +755,7 @@ fn a_first_pass_sees_input_that_arrived_after_a_quiescent_pass() {
     let mut probe = |ui: &mut Ui| {
         let response = ui.response_for(id);
         seen.push(response.is_pressed() && response.pointer_over);
-        Button::new().id(id).size(40.0).show(ui);
+        Button::unlabeled().id(id).size(40.0).show(ui);
     };
     let mut h = Harness::mono(SURFACE);
     h.frame(&mut probe);
@@ -848,7 +847,7 @@ fn app_lifecycle_follows_frame_plan_and_each_pass_names_itself() {
 }
 
 fn probe_button(ui: &mut Ui, id: WidgetId) {
-    Button::new().id(id).size(40.0).show(ui);
+    Button::unlabeled().id(id).size(40.0).show(ui);
 }
 
 /// A first pass reads the focus its own frame's Tab moved: from `first` onto `second`.
@@ -866,7 +865,7 @@ fn a_first_pass_reads_the_moved_focus() {
     };
     let mut h = Harness::mono(SURFACE);
     h.frame_value(&mut record);
-    h.ui_mut().set_focus(first);
+    h.ui_mut().focus(first);
     assert_eq!(h.frame_value(&mut record), Some(first));
     h.key(Key::Tab);
     assert_eq!(h.frame_value(&mut record), Some(second));
@@ -922,7 +921,7 @@ fn a_tab_before_the_first_frame_moves_the_focus_in_the_one_after() {
     ] {
         let mut h = Harness::cold(SURFACE);
         if let Some(held) = held {
-            h.ui_mut().set_focus(held);
+            h.ui_mut().focus(held);
         }
         h.key(Key::Tab);
         let mut in_record = Vec::new();
@@ -949,10 +948,7 @@ fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
     let mut h = Harness::from_resources(resources.clone(), SURFACE);
     let mut other = Harness::from_resources(resources, SURFACE);
     let record = |ui: &mut Ui| {
-        Button::new()
-            .id(WidgetId::from_hash("b"))
-            .label("label")
-            .show(ui);
+        Button::new("label").id(WidgetId::from_hash("b")).show(ui);
     };
     h.prime(2, record);
     other.prime(2, record);

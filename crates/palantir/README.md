@@ -132,8 +132,7 @@ impl App for Counter {
             .show(ui, |ui| {
                 // `fmt!` formats into the frame's text arena — no `String`.
                 Text::new(fmt!(ui, "clicks: {}", self.clicks)).show(ui);
-                Button::new()
-                    .label("click me")
+                Button::new("click me")
                     .show(ui)
                     .on_click(ui, |_| Action::Count);
             });
@@ -283,7 +282,7 @@ use palantir::{Button, Harness, Shortcut, Ui};
 enum Action { Count, Undo }
 
 let screen = |ui: &mut Ui<Action>| {
-    Button::new().label("click me").show(ui).on_click(ui, |_| Action::Count);
+    Button::new("click me").show(ui).on_click(ui, |_| Action::Count);
     ui.on_shortcut(Shortcut::ctrl('z'), |_| Action::Undo);
 };
 

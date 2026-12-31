@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use glam::{UVec2, Vec2};
 
+use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::color_button::ColorButton;
 use crate::widgets::color_field::ColorField;
@@ -45,8 +46,8 @@ use palantir_core::internals::{IdRecipe, ScopedRecipe, Ui, domain};
 use palantir_core::suite_internals::{NoopPaint, id_recipe, panic_probe, spacing};
 use palantir_core::widget::ConfigureDefaults;
 use palantir_core::{
-    Axis, Border, Chrome, ColorCoords, ColorModel, Configure, RgbaF32, Sense, Spacing,
-    TranslateScale, WidgetId,
+    Axis, Border, Chrome, ColorCoords, ColorModel, Configure, Layer, RgbaF32, Sense, Size, Sizing,
+    Spacing, TranslateScale, WidgetId,
 };
 use palantir_host::{Harness, HarnessDepth};
 
@@ -94,7 +95,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
     let rows = [
         ("Block", site(Block::new())),
         ("DockView", site(DockView::new(&dock))),
-        ("Button", site(Button::new())),
+        ("Button", site(Button::unlabeled())),
         ("Checkbox", site(Checkbox::new(false))),
         (
             "ColorButton",
@@ -117,10 +118,10 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("Modal", site(Modal::new())),
         ("Panel::hstack", site(Panel::hstack())),
         ("Panel::vstack", site(Panel::vstack())),
-        ("Panel::stack", site(Panel::stack(Axis::X))),
+        ("Panel::along", site(Panel::along(Axis::X))),
         ("Panel::wrap_hstack", site(Panel::wrap_hstack())),
         ("Panel::wrap_vstack", site(Panel::wrap_vstack())),
-        ("Panel::wrap_stack", site(Panel::wrap_stack(Axis::X))),
+        ("Panel::wrap_along", site(Panel::wrap_along(Axis::X))),
         ("Panel::zstack", site(Panel::zstack())),
         ("Canvas", site(Canvas::new())),
         ("Popup", site(Popup::new())),
@@ -152,10 +153,10 @@ fn every_constructor_takes_its_call_site_for_an_id() {
 /// another key another.
 #[test]
 fn id_salt_overrides_auto_id() {
-    let first = id_of(Button::new().id_salt("k"));
-    let again = id_of(Button::new().id_salt("k"));
+    let first = id_of(Button::unlabeled().id_salt("k"));
+    let again = id_of(Button::unlabeled().id_salt("k"));
     assert_eq!(first, again);
-    assert_ne!(first, id_of(Button::new().id_salt("j")));
+    assert_ne!(first, id_of(Button::unlabeled().id_salt("j")));
 }
 
 /// [`Configure::auto_id`] takes the id again from its own call site: two buttons of one helper
@@ -163,7 +164,7 @@ fn id_salt_overrides_auto_id() {
 #[test]
 fn auto_id_redirects_to_call_site() {
     fn helper() -> Button<'static> {
-        Button::new().auto_id()
+        Button::unlabeled().auto_id()
     }
     assert_eq!(id_of(helper()), id_of(helper()));
     let a = id_of(helper().auto_id());
@@ -237,8 +238,8 @@ fn a_widget_reads_this_frames_disabled() {
             .id(id)
             .sense(Sense::CLICK)
             .disabled(disabled);
-        let shown = panel.show(ui, |ui| Button::new().auto_id().show(ui).disabled);
-        [shown.response.disabled, shown.inner]
+        let shown = panel.show(ui, |ui| Button::unlabeled().auto_id().show(ui).disabled);
+        [shown.disabled, shown.inner]
     };
     for disabled in [false, true, false] {
         assert_eq!(
@@ -246,4 +247,58 @@ fn a_widget_reads_this_frames_disabled() {
             [disabled; 2]
         );
     }
+}
+
+/// One axis set leaves the other at the widget's own default, in a 400 × 300 column. A spinner is
+/// round, so the side that is set sizes the other.
+#[test]
+fn an_axis_set_alone_keeps_the_default_of_the_other() {
+    let mut h = Harness::mono(UVec2::new(400, 300));
+    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
+    theme.slider.knob_diameter = 20.0;
+    theme.progress_bar.thickness = 6.0;
+    theme.separator.thickness = 2.0;
+    theme.color_picker.swatch_size = 22.0;
+    theme.spinner.diameter = 24.0;
+    let red = RgbaF32::srgb(1.0, 0.0, 0.0);
+    let nodes = h.frame_value(|ui| {
+        let column = Panel::vstack().auto_id().size(Sizing::FILL);
+        column
+            .show(ui, |ui| {
+                [
+                    Slider::new(0.5, 0.0..=1.0).width(50.0).show(ui).node(ui),
+                    Slider::new(0.5, 0.0..=1.0).height(30.0).show(ui).node(ui),
+                    ProgressBar::new(0.5).width(50.0).show(ui).node(ui),
+                    ProgressBar::new(0.5).height(9.0).show(ui).node(ui),
+                    Separator::horizontal().width(50.0).show(ui).node(ui),
+                    Separator::horizontal().height(9.0).show(ui).node(ui),
+                    ColorSwatch::new(red).width(50.0).show(ui).node(ui),
+                    ColorSwatch::new(red).height(9.0).show(ui).node(ui),
+                    Spinner::new().width(50.0).show(ui).node(ui),
+                    Spinner::new().height(9.0).show(ui).node(ui),
+                    Spinner::new().size((50.0, 9.0)).show(ui).node(ui),
+                ]
+            })
+            .inner
+    });
+    let sizes = nodes.map(|node| {
+        let Size { w, h } = h.ui().arranged_rect(Layer::Main, node).size;
+        (w, h)
+    });
+    assert_eq!(
+        sizes,
+        [
+            (50.0, 20.0),
+            (400.0, 30.0),
+            (50.0, 6.0),
+            (400.0, 9.0),
+            (50.0, 2.0),
+            (400.0, 9.0),
+            (50.0, 22.0),
+            (22.0, 9.0),
+            (50.0, 50.0),
+            (9.0, 9.0),
+            (50.0, 9.0),
+        ]
+    );
 }

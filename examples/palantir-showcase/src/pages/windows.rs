@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use palantir::{
     BatchKind, Button, Checkbox, ColorButton, ColorPicker, Commands, Configure, FontWeight,
-    Justify, Modal, Panel, ProgressBar, RgbaF32, SizeSpec, Sizing, Text, TextEdit, TextWrap, Waker,
+    Justify, Modal, Panel, ProgressBar, RgbaF32, Sizing, Text, TextEdit, TextWrap, Waker,
     WindowConfig, fmt,
 };
 
@@ -118,14 +118,13 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         |ui| shared(ui, state),
         |ui| {
             let is_open = ui.is_window_open(INSPECTOR_WINDOW);
-            Button::new()
-                .label(if is_open {
-                    "Close the other window"
-                } else {
-                    "Open the other window"
-                })
-                .show(ui)
-                .on_click(ui, move |_| toggle_inspector(is_open));
+            Button::new(if is_open {
+                "Close the other window"
+            } else {
+                "Open the other window"
+            })
+            .show(ui)
+            .on_click(ui, move |_| toggle_inspector(is_open));
             note(ui, "Or press F8.");
         },
     );
@@ -151,18 +150,17 @@ pub(crate) const fn toggle_inspector(is_open: bool) -> Action {
 pub(crate) fn shared(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         for (label, by) in [("−", -1), ("+", 1)] {
-            Button::new()
+            Button::new(label)
                 .id_salt(label)
-                .label(label)
                 .show(ui)
                 .on_click(ui, move |_| Action::Windows(Edit::Count(by)));
         }
         Text::new(fmt!(ui, "{}", state.count))
             .font_size(20.0)
-            .min_size((44.0, 0.0))
+            .min_width(44.0)
             .show(ui);
         TextEdit::new(&state.note)
-            .size((220.0, Sizing::HUG))
+            .width(220.0)
             .show(ui)
             .on_change(ui, |note| Action::Windows(Edit::Note(note)));
         ColorButton::new(ColorPicker::new(state.color))
@@ -176,8 +174,7 @@ fn job(ui: &mut Ui, state: &State) {
     let done = state.job.as_ref().map_or(0, Job::done);
     row(ui, |ui| {
         let waker = ui.waker();
-        Button::new()
-            .label("Start")
+        Button::new("Start")
             .disabled(is_running)
             .show(ui)
             .on_click(ui, move |_| Action::Windows(Edit::Start(waker.clone())));
@@ -194,36 +191,30 @@ pub(crate) fn close(ui: &mut Ui, app: &Showcase) {
     }
     let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
     let modal = Modal::new().show(ui, |ui| {
-        Panel::vstack()
-            .size((380.0, Sizing::HUG))
-            .gap(12.0)
-            .show(ui, |ui| {
-                Text::new("Close and lose the changes?")
-                    .font_size(18.0)
-                    .weight(FontWeight::SEMI_BOLD)
-                    .show(ui);
-                Text::new("There is nothing to lose here but the tick in the box.")
-                    .size(SizeSpec::FILL_W)
-                    .text_wrap(TextWrap::WrapWithOverflow)
-                    .show(ui);
-                Panel::hstack()
-                    .size(SizeSpec::FILL_W)
-                    .gap(8.0)
-                    .justify(Justify::End)
-                    .show(ui, |ui| {
-                        Button::new().label("Stay").show(ui).closes_overlay(ui);
-                        Button::new()
-                            .label("Close")
-                            .style(&accent)
-                            .show(ui)
-                            .on_click(ui, |_| Action::Windows(Edit::CloseAnyway))
-                            .closes_overlay(ui);
-                    });
-            });
+        Panel::vstack().width(380.0).gap(12.0).show(ui, |ui| {
+            Text::new("Close and lose the changes?")
+                .font_size(18.0)
+                .weight(FontWeight::SEMI_BOLD)
+                .show(ui);
+            Text::new("There is nothing to lose here but the tick in the box.")
+                .width(Sizing::FILL)
+                .text_wrap(TextWrap::WrapWithOverflow)
+                .show(ui);
+            Panel::hstack()
+                .width(Sizing::FILL)
+                .gap(8.0)
+                .justify(Justify::End)
+                .show(ui, |ui| {
+                    Button::new("Stay").show(ui).closes_overlay(ui);
+                    Button::new("Close")
+                        .style(&accent)
+                        .show(ui)
+                        .on_click(ui, |_| Action::Windows(Edit::CloseAnyway))
+                        .closes_overlay(ui);
+                });
+        });
     });
-    modal
-        .response
-        .on_close(ui, |_| Action::Windows(Edit::CloseQuestion));
+    modal.on_close(ui, |_| Action::Windows(Edit::CloseQuestion));
 }
 
 fn cost(ui: &mut Ui) {

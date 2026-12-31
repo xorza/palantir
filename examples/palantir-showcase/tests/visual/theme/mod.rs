@@ -572,7 +572,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                 arrow_width: 1.5,
             },
             modal: ModalTheme {
-                panel_material: None,
+                material: None,
                 scrim_material: None,
                 panel: Chrome::rounded(p.element_mid, 10.0)
                     .with_border(Border::new(alpha(p.text_muted, 0x38), 1.0))
@@ -813,16 +813,28 @@ fn theme(scheme: &FixtureScheme) -> Theme {
             tabs: TabsTheme {
                 unselected: StatefulLook {
                     normal: WidgetLook {
-                        chrome: Chrome::rounded(RgbaF32::hexa(0x00000000), Corners::top(6.0)),
+                        chrome: Chrome::rounded(
+                            RgbaF32::hexa(0x00000000),
+                            Corners::ZERO.with_top(6.0),
+                        ),
                         text: TextStyleOverrides {
                             color: Some(p.text_muted),
                             ..TextStyleOverrides::NONE
                         },
                     },
-                    hovered: WidgetLook::new(Chrome::rounded(p.element_mid, Corners::top(6.0))),
-                    active: WidgetLook::new(Chrome::rounded(p.element_strong, Corners::top(6.0))),
+                    hovered: WidgetLook::new(Chrome::rounded(
+                        p.element_mid,
+                        Corners::ZERO.with_top(6.0),
+                    )),
+                    active: WidgetLook::new(Chrome::rounded(
+                        p.element_strong,
+                        Corners::ZERO.with_top(6.0),
+                    )),
                     disabled: WidgetLook {
-                        chrome: Chrome::rounded(RgbaF32::hexa(0x00000000), Corners::top(6.0)),
+                        chrome: Chrome::rounded(
+                            RgbaF32::hexa(0x00000000),
+                            Corners::ZERO.with_top(6.0),
+                        ),
                         text: TextStyleOverrides {
                             color: Some(p.text_disabled),
                             ..TextStyleOverrides::NONE
@@ -830,11 +842,20 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                     },
                 },
                 selected: StatefulLook {
-                    normal: WidgetLook::new(Chrome::rounded(p.window_bg, Corners::top(6.0))),
-                    hovered: WidgetLook::new(Chrome::rounded(p.window_bg, Corners::top(6.0))),
-                    active: WidgetLook::new(Chrome::rounded(p.window_bg, Corners::top(6.0))),
+                    normal: WidgetLook::new(Chrome::rounded(
+                        p.window_bg,
+                        Corners::ZERO.with_top(6.0),
+                    )),
+                    hovered: WidgetLook::new(Chrome::rounded(
+                        p.window_bg,
+                        Corners::ZERO.with_top(6.0),
+                    )),
+                    active: WidgetLook::new(Chrome::rounded(
+                        p.window_bg,
+                        Corners::ZERO.with_top(6.0),
+                    )),
                     disabled: WidgetLook {
-                        chrome: Chrome::rounded(p.window_bg, Corners::top(6.0)),
+                        chrome: Chrome::rounded(p.window_bg, Corners::ZERO.with_top(6.0)),
                         text: TextStyleOverrides {
                             color: Some(p.text_disabled),
                             ..TextStyleOverrides::NONE

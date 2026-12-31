@@ -6,7 +6,7 @@ use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
 use palantir_core::suite_internals::LayoutRig;
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Rect, Size, SizeSpec};
+use palantir_core::{Configure, Rect, Size, Sizing};
 use std::array;
 
 const SURFACE: Size = Size::new(400.0, 400.0);
@@ -19,7 +19,7 @@ fn grid_empty_dim_measures_to_zero_and_zeros_children() {
     for (label, cols, rows) in [("no rows", one, empty), ("no cols", empty, one)] {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
-            let row = Widget::new().size(SizeSpec::FILL);
+            let row = Widget::new().size(Sizing::FILL);
             rec.node("row", row, Stack::row(), |rec| {
                 rec.node(
                     "empty-grid",

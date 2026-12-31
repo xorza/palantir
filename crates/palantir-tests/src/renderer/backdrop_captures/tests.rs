@@ -2,7 +2,7 @@ use glam::UVec2;
 
 use palantir_core::internals::Ui;
 use palantir_core::parts::{BackdropKey, BlurPlan, DirtyBackdrops, PlaneBackdrop, URect};
-use palantir_core::{Configure, Display, Material, Rect, RgbaF32, Shape, SizeSpec, WidgetId};
+use palantir_core::{Configure, Display, Material, Rect, RgbaF32, Shape, Sizing, WidgetId};
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::BackdropSource::{Capture, Clear, Held, Hidden};
 use palantir_render::internals::{BackdropRow, BackdropSource, BackdropTicket, TicketResult};
@@ -358,11 +358,11 @@ fn a_backdrop_whose_key_moves_takes_a_new_result() {
         move |ui: &mut Ui| {
             Panel::zstack()
                 .id(WidgetId::from_hash("scene"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |ui| {
                     Canvas::new()
                         .id(WidgetId::from_hash("under"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| {
                             let square = Rect::new(42.0, 42.0, 4.0, 4.0);
                             canvas
@@ -371,7 +371,7 @@ fn a_backdrop_whose_key_moves_takes_a_new_result() {
                         });
                     Canvas::new()
                         .id(WidgetId::from_hash("moved"))
-                        .size(SizeSpec::FILL)
+                        .size(Sizing::FILL)
                         .show(ui, |canvas| {
                             let ui = canvas.ui();
                             if lead {
@@ -436,7 +436,7 @@ fn canvas_sources(frames: &[&[(Rect, Fill)]]) -> Vec<(u32, BackdropSource)> {
         h.frame(|ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("canvas"))
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
                     for &(at, fill) in *shapes {

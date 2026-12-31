@@ -45,7 +45,6 @@ use crate::primitives::input::interaction::drag::DragPhase;
 use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::primitives::input::interaction::response::Response;
-use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::key_scope::Keystroke;
@@ -393,7 +392,7 @@ impl Input {
     }
 
     /// Move focus to the Tab stop at `end` under `ancestor` at the end of this frame. See
-    /// [`Recorder::set_focus_within`](crate::widget::Recorder::set_focus_within).
+    /// [`Recorder::focus_within`](crate::widget::Recorder::focus_within).
     pub(crate) const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
         self.enter_focus(ancestor, end, FocusCause::Program);
     }
@@ -550,11 +549,8 @@ impl Input {
             .into_iter()
             .flatten()
         {
-            let turned = ScrollDelta {
-                wheel: share.delta,
-                ..ScrollDelta::NONE
-            };
-            self.edges.add_scroll(share.target, turned, around);
+            self.edges
+                .add_scroll(share.target, share.delta, ZoomFactor::ONE, around);
             delivered = true;
         }
         let turned = PointerEvent::Scroll {
@@ -756,7 +752,7 @@ impl Input {
                     repeat,
                     physical,
                     text,
-                    pointer: self.pointer.pos,
+                    pointer_pos: self.pointer.pos,
                 };
                 self.on_key_down(press, at) || moves_level
             }
@@ -930,11 +926,8 @@ impl Input {
         };
         let target = self.pointer.targets.pinch;
         if let Some(target) = target {
-            let pinched = ScrollDelta {
-                zoom: factor,
-                ..ScrollDelta::NONE
-            };
-            self.edges.add_scroll(target, pinched, around);
+            self.edges
+                .add_scroll(target, WheelDelta::ZERO, factor, around);
         }
         let pinched = PointerEvent::Pinch {
             pos: around.at,
@@ -1130,7 +1123,7 @@ impl Input {
     }
 
     /// Snapshot into [`Self::frame_quiescent`] whether any widget can hold non-default interaction
-    /// state. `focused` is excluded because [`crate::widget::Recorder::set_focus`] can set it mid-record. The
+    /// state. `focused` is excluded because [`crate::widget::Recorder::focus`] can set it mid-record. The
     /// pointer test covers the routed targets, so the fast path opens only while the pointer is
     /// off the surface.
     pub fn snapshot_frame_quiescent(&mut self) {
@@ -1254,10 +1247,11 @@ pub(crate) mod suite_internals {
     use crate::primitives::input::interaction::drag::DragPhase;
     use crate::primitives::input::interaction::input_delta::InputDelta;
     use crate::primitives::input::interaction::response::Response;
-    use crate::primitives::input::interaction::scroll_delta::ScrollDelta;
+    use crate::primitives::input::interaction::wheel_delta::WheelDelta;
     use crate::primitives::input::keyboard::modifiers::Modifiers;
     use crate::primitives::input::pointer::PointerButton;
     use crate::primitives::input::scroll_targets::ScrollTargets;
+    use crate::primitives::input::zoom_factor::ZoomFactor;
     use crate::ui::Ui;
     use glam::Vec2;
     use std::time::Duration;
@@ -1317,22 +1311,30 @@ pub(crate) mod suite_internals {
         Double,
         /// A step of a drag, and its travel.
         Drag(PointerButton, DragPhase, Vec2),
-        Scroll(ScrollDelta),
+        Scroll(WheelDelta, ZoomFactor),
     }
 
-    /// Give `response` a row for each edge of the pointer.
-    pub fn listen<E>(response: Response<E>, ui: &mut Ui<Heard>) -> Response<E> {
+    /// Give `response` a row for each edge of the pointer but a drag's, which alone has a widget drag.
+    pub fn listen<E, R>(response: Response<E, R>, ui: &mut Ui<Heard>) -> Response<E, R> {
         let mut response = response
             .on_click(ui, |click| Heard::Click(PointerButton::Left, click.count))
             .on_double_click(ui, |_| Heard::Double)
             .on_right_click(ui, |click| Heard::Click(PointerButton::Right, click.count))
-            .on_scroll(ui, |scroll| Heard::Scroll(scroll.delta));
+            .on_scroll(ui, |scroll| Heard::Scroll(scroll.wheel, scroll.zoom));
         for button in PointerButton::ALL {
-            response = response
-                .on_press(ui, button, move |click| Heard::Press(button, click.count))
-                .on_drag(ui, button, move |drag| {
-                    Heard::Drag(button, drag.phase, drag.travel)
-                });
+            response =
+                response.on_press(ui, button, move |click| Heard::Press(button, click.count));
+        }
+        response
+    }
+
+    /// [`listen`], for the drags too.
+    pub fn listen_drags<E, R>(response: Response<E, R>, ui: &mut Ui<Heard>) -> Response<E, R> {
+        let mut response = listen(response, ui);
+        for button in PointerButton::ALL {
+            response = response.on_drag(ui, button, move |drag| {
+                Heard::Drag(button, drag.phase, drag.travel)
+            });
         }
         response
     }

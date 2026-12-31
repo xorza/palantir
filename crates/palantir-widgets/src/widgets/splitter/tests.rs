@@ -20,9 +20,7 @@ use palantir_host::Harness;
 
 const SURFACE: UVec2 = UVec2::new(500, 300);
 
-fn split_id() -> WidgetId {
-    WidgetId::from_hash("split")
-}
+const SPLIT_ID: WidgetId = WidgetId::named("split");
 
 type Splits = Harness<Edit<SplitSize>>;
 
@@ -34,7 +32,7 @@ fn frame_of(
 ) -> Given<SplitSize> {
     Given::live(h, size, |ui, &size| {
         build(size)
-            .id(split_id())
+            .id(SPLIT_ID)
             .show(ui, |_, _| {})
             .on_event(ui, |edit| edit);
     })
@@ -57,7 +55,7 @@ fn started(size: &mut SplitSize) -> Splits {
 }
 
 fn first_width(h: &Splits) -> f32 {
-    h.layout_rect(split_id().with("first")).unwrap().size.w
+    h.layout_rect(SPLIT_ID.with("first")).unwrap().size.w
 }
 
 const fn ratio(share: f32) -> SplitSize {
@@ -111,7 +109,7 @@ fn a_live_drag_shows_the_size_it_reached() {
     let mut held = |h: &mut Splits, disabled: bool| {
         Given::deferred(h, &mut size, |ui, &size| {
             floored_row(size)
-                .id(split_id())
+                .id(SPLIT_ID)
                 .disabled(disabled)
                 .show(ui, |_, _| {})
                 .on_event(ui, |edit| edit);
@@ -150,17 +148,17 @@ fn divider_drag_is_scale_invariant() {
                     .size((401.0, 100.0))
                     .show(ui, |ui| {
                         floored_row(size)
-                            .id(split_id())
+                            .id(SPLIT_ID)
                             .show(ui, |_, _| {})
                             .on_event(ui, |edit| edit);
                     });
             });
         };
         frame(&mut h, &mut size);
-        h.press(split_id().with("divider"), PointerButton::Left);
+        h.press(SPLIT_ID.with("divider"), PointerButton::Left);
         // Drag targets along the splitter's x, read before the drag.
-        let layout = h.layout_rect(split_id());
-        let transform = h.transform(split_id());
+        let layout = h.layout_rect(SPLIT_ID);
+        let transform = h.transform(SPLIT_ID);
         let target = |x: f32| transform.apply_point(layout.unwrap().min + Vec2::new(x, 50.0));
         for (x, want) in [(300.5, 0.75), (380.0, 0.875)] {
             h.hover(target(x));
@@ -192,13 +190,13 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
         let frame = |h: &mut Splits, size: &mut SplitSize| {
             Given::live(h, size, |ui, &size| {
                 Splitter::along(axis, size)
-                    .id(split_id())
+                    .id(SPLIT_ID)
                     .size(extent(Sizing::fixed(401.0), Sizing::fixed(100.0)))
                     .min_pane(50.0)
                     .show(ui, |ui, half| {
                         if half == rigid_half {
                             Block::new()
-                                .id(split_id().with("rigid"))
+                                .id(SPLIT_ID.with("rigid"))
                                 .size(extent(Sizing::fixed(180.0), Sizing::FILL))
                                 .show(ui);
                         }
@@ -220,9 +218,9 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
             SplitHalf::First => "first",
             SplitHalf::Second => "second",
         };
-        assert_eq!(main_of(split_id().with(shrinking)), 180.0, "{label}");
-        assert_eq!(main_of(split_id().with("rigid")), 180.0, "{label}");
-        let divider = h.rect(split_id().with("divider")).unwrap();
+        assert_eq!(main_of(SPLIT_ID.with(shrinking)), 180.0, "{label}");
+        assert_eq!(main_of(SPLIT_ID.with("rigid")), 180.0, "{label}");
+        let divider = h.rect(SPLIT_ID.with("divider")).unwrap();
         assert_eq!(
             axis.main_v(divider.center()),
             want * 400.0 + 0.5,
@@ -239,11 +237,11 @@ fn divider_requests_the_resize_cursor() {
     let mut h = started(&mut size);
     assert_eq!(h.ui().cursor(), CursorIcon::Default, "idle");
 
-    h.hover(split_id().with("divider"));
+    h.hover(SPLIT_ID.with("divider"));
     frame(&mut h, &mut size);
     assert_eq!(h.ui().cursor(), CursorIcon::EwResize, "over the grab bar");
 
-    h.press(split_id().with("divider"), PointerButton::Left);
+    h.press(SPLIT_ID.with("divider"), PointerButton::Left);
     h.drag_to(Vec2::new(320.0, 50.0));
     frame(&mut h, &mut size);
     assert_eq!(h.ui().cursor(), CursorIcon::EwResize, "a drag off the bar");
@@ -258,7 +256,7 @@ fn divider_requests_the_resize_cursor() {
     let mut size = SplitSize::HALF;
     let column = |size| Splitter::col(size).size((100.0, 201.0));
     frame_of(&mut h, &mut size, column);
-    h.hover(split_id().with("divider"));
+    h.hover(SPLIT_ID.with("divider"));
     frame_of(&mut h, &mut size, column);
     assert_eq!(h.ui().cursor(), CursorIcon::NsResize, "a column");
 
@@ -271,15 +269,13 @@ fn divider_requests_the_resize_cursor() {
         let mut h = Harness::mono(SURFACE);
         h.frame(|ui| {
             Splitter::row(SplitSize::HALF)
-                .id(split_id())
+                .id(SPLIT_ID)
                 .size((401.0, 100.0))
                 .style(&style)
                 .show(ui, |_, _| {});
         });
-        let first_rect = h.layout_rect(split_id().with("first"));
-        let divider_rect = h
-            .rect(split_id().with("divider"))
-            .expect("divider arranged");
+        let first_rect = h.layout_rect(SPLIT_ID.with("first"));
+        let divider_rect = h.rect(SPLIT_ID.with("divider")).expect("divider arranged");
         assert_eq!(divider_rect.size.w, grab_thickness);
         assert_eq!(
             divider_rect.center().x,
@@ -298,7 +294,7 @@ fn a_splitter_disabled_mid_drag_lets_go() {
         frame_of(h, size, |size| floored_row(size).disabled(disabled)).0
     };
     let fill = |h: &Splits| {
-        let divider = h.node_of(split_id().with("divider"));
+        let divider = h.node_of(SPLIT_ID.with("divider"));
         let node = divider.expect("the divider records").node;
         h.ui().tree(Layer::Main).chrome(node).is_some()
     };
@@ -414,7 +410,7 @@ fn a_padded_splitter_drags_by_the_pointers_travel() {
     h.double_click(Vec2::new(310.5, 50.0));
     frame_of(&mut h, &mut size, padded);
     assert_eq!(size, second_fixed(200.0), "a reset");
-    h.command(|commands| commands.focus(split_id().with("divider")));
+    h.command(|commands| commands.focus(SPLIT_ID.with("divider")));
     h.key(Key::End);
     frame_of(&mut h, &mut size, padded);
     assert_eq!(size, second_fixed(0.0), "End");
@@ -489,12 +485,12 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
         let mut h = Harness::mono(SURFACE);
         h.frame(|ui| {
             Splitter::row(SplitSize::Ratio(ratio))
-                .id(split_id())
+                .id(SPLIT_ID)
                 .size((401.0, 100.0))
                 .show(ui, |_, _| {});
         });
-        let first = h.node_for_widget_id(split_id().with("first"));
-        let second = h.node_for_widget_id(split_id().with("second"));
+        let first = h.node_for_widget_id(SPLIT_ID.with("first"));
+        let second = h.node_for_widget_id(SPLIT_ID.with("second"));
         let rects = &h.ui().plane_layout(Layer::Main).rect;
         assert_eq!(
             [rects[first.idx()].size.w, rects[second.idx()].size.w],
@@ -510,12 +506,12 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
         let mut h = Harness::mono(UVec2::new(500, 500));
         h.frame(|ui| {
             Splitter::along(axis, SplitSize::Ratio(1.0))
-                .id(split_id())
+                .id(SPLIT_ID)
                 .size(401.0)
                 .show(ui, |_, _| {});
         });
-        let first = h.node_for_widget_id(split_id().with("first"));
-        let second = h.node_for_widget_id(split_id().with("second"));
+        let first = h.node_for_widget_id(SPLIT_ID.with("first"));
+        let second = h.node_for_widget_id(SPLIT_ID.with("second"));
         let rects = &h.ui().plane_layout(Layer::Main).rect;
         let size = |idx: usize| Vec2::new(rects[idx].size.w, rects[idx].size.h);
         assert_eq!(size(first.idx()), first_size, "{axis:?}: first");
@@ -531,7 +527,7 @@ fn endpoint_ratios_collapse_exactly_one_pane() {
 fn a_focused_divider_moves_by_the_keys_within_the_floors() {
     let mut size = SplitSize::HALF;
     let mut h = started(&mut size);
-    h.command(|commands| commands.focus(split_id().with("divider")));
+    h.command(|commands| commands.focus(SPLIT_ID.with("divider")));
     for (mods, key, want, moved) in [
         (Modifiers::NONE, Key::ArrowRight, 0.525, true),
         (Modifiers::NONE, Key::ArrowLeft, 0.5, true),
@@ -566,7 +562,7 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
     let mut h = Harness::acting(SURFACE);
     let mut size = SplitSize::HALF;
     frame_of(&mut h, &mut size, column);
-    h.command(|commands| commands.focus(split_id().with("divider")));
+    h.command(|commands| commands.focus(SPLIT_ID.with("divider")));
     for (key, want) in [(Key::ArrowRight, 0.5), (Key::ArrowDown, 0.525)] {
         h.key(key);
         frame_of(&mut h, &mut size, column);
@@ -579,7 +575,8 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
 #[test]
 fn a_new_splitter_has_no_authored_size_or_clip() {
     let mut splitter = Splitter::row(SplitSize::HALF);
-    assert_eq!(splitter.configure().authored().size(), None);
+    assert_eq!(splitter.configure().authored().width(), None);
+    assert_eq!(splitter.configure().authored().height(), None);
     assert_eq!(splitter.configure().authored().clip(), None);
 }
 
@@ -587,7 +584,7 @@ fn a_new_splitter_has_no_authored_size_or_clip() {
 /// two panes' arranged widths.
 fn fixed_frame(h: &mut Splits, size: &mut SplitSize, width: f32) -> [f32; 2] {
     frame_of(h, size, |size| floored_row(size).size((width, 100.0)));
-    ["first", "second"].map(|pane| h.layout_rect(split_id().with(pane)).unwrap().size.w)
+    ["first", "second"].map(|pane| h.layout_rect(SPLIT_ID.with(pane)).unwrap().size.w)
 }
 
 /// A fixed pane keeps its pixels as the splitter grows, the other pane taking the change; it gives
@@ -712,12 +709,12 @@ fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
         let frame = |h: &mut Splits, size: &mut SplitSize| {
             Given::live(h, size, |ui, &size| {
                 Splitter::row(size)
-                    .id(split_id())
+                    .id(SPLIT_ID)
                     .size((width, 100.0))
                     .show(ui, |ui, half| {
                         if half == SplitHalf::First {
                             Block::new()
-                                .id(split_id().with("rigid"))
+                                .id(SPLIT_ID.with("rigid"))
                                 .size((300.0, Sizing::FILL))
                                 .show(ui);
                         }
@@ -728,7 +725,7 @@ fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
         };
         assert_eq!(frame(&mut h, &mut size), 300.0, "{label}: premise");
         if key {
-            h.command(|commands| commands.focus(split_id().with("divider")));
+            h.command(|commands| commands.focus(SPLIT_ID.with("divider")));
             h.key(Key::ArrowRight);
         } else {
             h.press(Vec2::new(300.5, 50.0), PointerButton::Left);

@@ -231,7 +231,7 @@ fn a_long_or_broken_text_keeps_the_label_in_its_editors_rect() {
                     } else {
                         EditableLabel::new(text)
                     };
-                    label.id(id).size((Sizing::FILL, Sizing::HUG)).show(ui);
+                    label.id(id).width(Sizing::FILL).show(ui);
                 });
         };
         h.frame(show);
@@ -338,7 +338,7 @@ fn an_ended_edit_leaves_the_focus_on_the_label() {
             h.frame(show);
         }
         if keys.is_empty() {
-            h.ui_mut().set_focus(elsewhere);
+            h.ui_mut().focus(elsewhere);
             h.frame(show);
         }
         assert!(!EditableLabel::is_editing(h.ui(), id), "{label}: closed");
@@ -379,7 +379,7 @@ fn a_caller_opens_the_editor() {
     // An editor whose opening focus another widget took first closes on its frame, with no
     // commit: no blur would come to close it.
     start_editing(&mut h, id);
-    h.ui_mut().set_focus(WidgetId::from_hash("label-elsewhere"));
+    h.ui_mut().focus(WidgetId::from_hash("label-elsewhere"));
     assert_eq!(frame(&mut h, id, true), []);
     assert!(!editing(&h), "the focus went elsewhere");
 
@@ -512,7 +512,7 @@ fn a_caller_ends_the_edit_and_the_keys_open_it() {
         assert_eq!(frame(&mut h, id, true), [], "{end:?}: once");
     }
     for key in [Key::Enter, Key::F2] {
-        h.ui_mut().set_focus(id);
+        h.ui_mut().focus(id);
         frame(&mut h, id, true);
         h.key(key);
         frame(&mut h, id, true);

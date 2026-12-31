@@ -4,7 +4,7 @@
 use crate::widgets::block::Block;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::text_edit::tests::*;
-use palantir_core::{Recording, SizeSpec};
+use palantir_core::Recording;
 
 const SIZE: UVec2 = UVec2::new(400, 80);
 const PLACEHOLDER: &str = "type something here";
@@ -12,18 +12,15 @@ const PLACEHOLDER: &str = "type something here";
 fn frame(h: &mut Harness, buf: &mut String) -> NodeId {
     let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
-        Panel::hstack()
-            .auto_id()
-            .size(SizeSpec::HUG)
-            .show(ui, |ui| {
-                node = Some(
-                    TextEdit::live(ui, WidgetId::from_hash("editor"), buf)
-                        .placeholder(PLACEHOLDER)
-                        .size(SizeSpec::HUG)
-                        .show(ui)
-                        .node(ui),
-                );
-            });
+        Panel::hstack().auto_id().size(Sizing::HUG).show(ui, |ui| {
+            node = Some(
+                TextEdit::live(ui, WidgetId::from_hash("editor"), buf)
+                    .placeholder(PLACEHOLDER)
+                    .size(Sizing::HUG)
+                    .show(ui)
+                    .node(ui),
+            );
+        });
     };
     h.frame(&mut record);
     node.unwrap()
@@ -40,7 +37,7 @@ fn empty_editor_width_is_stable_across_focus() {
     let node = frame(&mut h, &mut buf);
     let w_unfocused = h.ui().arranged_rect(Layer::Main, node).size.w;
 
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     frame(&mut h, &mut buf);
     let node = frame(&mut h, &mut buf);
     let w_focused = h.ui().arranged_rect(Layer::Main, node).size.w;
@@ -116,22 +113,21 @@ fn a_line_keeps_its_height_beside_a_scroll_that_hugs() {
         h.prime(3, |ui: &mut Ui| {
             Panel::vstack()
                 .auto_id()
-                .size((200.0, Sizing::HUG))
-                .max_size((f32::INFINITY, COLUMN))
+                .width(200.0)
+                .max_height(COLUMN)
                 .show(ui, |ui| {
                     let field = TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
                         .font_size(14.0)
                         .line_height_factor(1.4)
                         .multiline(multiline)
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui);
                     let rows = Scroll::vertical()
                         .id(WidgetId::from_hash("rows"))
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui, |ui| {
                             Block::new().auto_id().size((50.0, 400.0)).show(ui);
-                        })
-                        .response;
+                        });
                     heights = [field.layout_rect, rows.layout_rect]
                         .map(|rect| rect.map_or(0.0, |rect| rect.size.h));
                 });
@@ -155,7 +151,7 @@ fn stable_editor_uses_one_direct_layout_probe() {
         };
         h.prime(2, &mut record);
         if selected {
-            h.ui_mut().set_focus(id);
+            h.ui_mut().focus(id);
             h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
                 state.edit.selection = Some(0);
                 state.edit.caret = TextPos::downstream(text_len);
@@ -193,19 +189,16 @@ fn every_text_form_measures_the_same_placeholder() {
         let mut node = None;
         for _ in 0..2 {
             h.frame(|ui| {
-                Panel::hstack()
-                    .auto_id()
-                    .size(SizeSpec::HUG)
-                    .show(ui, |ui| {
-                        let placeholder = form(ui);
-                        node = Some(
-                            TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
-                                .placeholder(placeholder)
-                                .size(SizeSpec::HUG)
-                                .show(ui)
-                                .node(ui),
-                        );
-                    });
+                Panel::hstack().auto_id().size(Sizing::HUG).show(ui, |ui| {
+                    let placeholder = form(ui);
+                    node = Some(
+                        TextEdit::live(ui, WidgetId::from_hash("editor"), &mut buf)
+                            .placeholder(placeholder)
+                            .size(Sizing::HUG)
+                            .show(ui)
+                            .node(ui),
+                    );
+                });
             });
         }
         widths.push((
@@ -241,7 +234,7 @@ fn field_height(h: &mut Harness, case: &HeightCase, multiline: bool) -> f32 {
                     .line_height_factor(1.4)
                     .multiline(multiline)
                     .size((200.0, case.height))
-                    .max_size((f32::INFINITY, case.max_h))
+                    .max_height(case.max_h)
                     .show(ui)
                     .node(ui),
             );

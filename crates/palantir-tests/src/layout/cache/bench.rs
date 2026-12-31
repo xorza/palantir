@@ -23,8 +23,8 @@ use crate::internals::cache_fixture::{
 };
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Border, Chrome, ClipMode, ColorScheme, Configure, RgbaF32, SizeSpec, Sizing, SystemScale,
-    TextStyle, TextWrap,
+    Border, Chrome, ClipMode, ColorScheme, Configure, RgbaF32, Sizing, SystemScale, TextStyle,
+    TextWrap,
 };
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
@@ -49,14 +49,14 @@ fn build_list(ui: &mut Ui) {
         .id_salt("heavy-root")
         .gap(6.0)
         .padding(12.0)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui, |ui| {
             for g in 0..LIST_GROUPS {
                 Panel::vstack()
                     .id_salt(("h-group", g))
                     .gap(4.0)
                     .padding(8.0)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .chrome(group_chrome.clone())
                     .clip(ClipMode::Rounded)
                     .show(ui, |ui| {
@@ -69,7 +69,7 @@ fn build_list(ui: &mut Ui) {
                                 .id_salt(("h-row", g, r))
                                 .gap(8.0)
                                 .padding(6.0)
-                                .size(SizeSpec::FILL_W)
+                                .width(Sizing::FILL)
                                 .chrome(row_bg.clone())
                                 .clip(ClipMode::Rounded)
                                 .show(ui, |ui| {
@@ -80,7 +80,7 @@ fn build_list(ui: &mut Ui) {
                                         .show(ui, |ui| {
                                             Block::new()
                                                 .id_salt(("h-avatar", g, r))
-                                                .size(SizeSpec::FILL)
+                                                .size(Sizing::FILL)
                                                 .chrome(avatar_chrome.clone())
                                                 .show(ui);
                                         });
@@ -127,7 +127,7 @@ fn build_grid_intrinsics(ui: &mut Ui) {
         .id_salt("grid-intrinsic-root")
         .cols(&[Track::HUG, Track::HUG])
         .rows(&[Track::HUG; GRID_ROWS])
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui, |grid| {
             for row in 0..GRID_ROWS {
                 grid.cell((row as u16, 0), |ui| {
@@ -241,7 +241,7 @@ const SCROLL_ROWS: usize = 96;
 fn build_scroll_window(ui: &mut Ui, first: usize) {
     Panel::vstack()
         .id_salt("scroll-root")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             for row in first..first + SCROLL_ROWS {
                 Panel::hstack()

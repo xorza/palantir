@@ -9,6 +9,9 @@ use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, readout, row};
 use crate::look;
 
+const FORM_ID: WidgetId = WidgetId::named("showcase::focus::form");
+const TARGET_ID: WidgetId = WidgetId::named("showcase::focus::target");
+
 const SOURCE: Source = Source {
     file: "pages/focus.rs",
     text: include_str!("focus.rs"),
@@ -69,19 +72,11 @@ impl State {
             Edit::Italic => self.is_italic = !self.is_italic,
             Edit::Underline => self.is_underlined = !self.is_underlined,
             Edit::Target(text) => self.target = text,
-            Edit::FocusField => commands.focus(target_id()),
-            Edit::EnterForm => commands.focus_within(form_id(), TabEnd::First),
+            Edit::FocusField => commands.focus(TARGET_ID),
+            Edit::EnterForm => commands.focus_within(FORM_ID, TabEnd::First),
             Edit::ClearFocus => commands.clear_focus(),
         }
     }
-}
-
-fn form_id() -> WidgetId {
-    WidgetId::from_hash("showcase::focus::form")
-}
-
-fn target_id() -> WidgetId {
-    WidgetId::from_hash("showcase::focus::target")
 }
 
 const FORM: Demo = Demo::new("Tab through a form", SOURCE, "fn form")
@@ -135,7 +130,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 }
 
 fn form(ui: &mut Ui, state: &State) {
-    Panel::vstack().id(form_id()).gap(14.0).show(ui, |ui| {
+    Panel::vstack().id(FORM_ID).gap(14.0).show(ui, |ui| {
         TextEdit::new(&state.name)
             .placeholder("Your name")
             .size((300.0, 36.0))
@@ -158,16 +153,10 @@ fn form(ui: &mut Ui, state: &State) {
 
 fn order(ui: &mut Ui) {
     row(ui, |ui| {
-        Button::new().label("Second").tab_idx(1).show(ui);
-        Button::new()
-            .label("First of the page")
-            .tab_idx(-1)
-            .show(ui);
-        Button::new()
-            .label("By a click alone")
-            .tab_stop(false)
-            .show(ui);
-        Button::new().label("Never").disabled(true).show(ui);
+        Button::new("Second").tab_idx(1).show(ui);
+        Button::new("First of the page").tab_idx(-1).show(ui);
+        Button::new("By a click alone").tab_stop(false).show(ui);
+        Button::new("Never").disabled(true).show(ui);
     });
 }
 
@@ -181,9 +170,8 @@ fn toolbar(ui: &mut Ui, state: &State) {
                 ("Italic", state.is_italic, Edit::Italic),
                 ("Underline", state.is_underlined, Edit::Underline),
             ] {
-                Button::new()
+                Button::new(name)
                     .id_salt(name)
-                    .label(name)
                     .selected(is_on)
                     .show(ui)
                     .on_click(ui, move |_| Action::Focus(edit.clone()));
@@ -199,7 +187,7 @@ fn toolbar(ui: &mut Ui, state: &State) {
 fn by_code(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         TextEdit::new(&state.target)
-            .id(target_id())
+            .id(TARGET_ID)
             .select_all_on_focus(true)
             .size((220.0, 36.0))
             .show(ui)
@@ -209,9 +197,8 @@ fn by_code(ui: &mut Ui, state: &State) {
             ("Focus the form", Edit::EnterForm),
             ("Drop the focus", Edit::ClearFocus),
         ] {
-            Button::new()
+            Button::new(name)
                 .id_salt(name)
-                .label(name)
                 .show(ui)
                 .on_click(ui, move |_| Action::Focus(edit.clone()));
         }

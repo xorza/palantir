@@ -24,7 +24,7 @@ use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::parts::LoweredShadowGeometry;
 use palantir_core::{
     BatchKind, Configure, EffectName, EffectPaint, EffectSource, FramePaint, Paint, Rect, RgbaF32,
-    Shadow, Shape, SizeSpec,
+    Shadow, Shape, Sizing,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::bench::backends::Backends;
@@ -194,7 +194,7 @@ fn record(ui: &mut Ui, arm: GlowArm, draw: Draw) {
     );
     Canvas::new()
         .id_salt("effect-bench")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |canvas| {
             let ui = canvas.ui();
             for i in 0..CARDS {

@@ -7,7 +7,7 @@ use palantir_core::internals::{ReplayCounts, SubtreeDesc, Ui, widget_id};
 use palantir_core::parts::NodeId;
 use palantir_core::suite_internals::layer;
 use palantir_core::{
-    Chrome, Configure, Layer, Recording, Rect, RgbaF32, Size, SizeSpec, TextWrap, WidgetId,
+    Chrome, Configure, Layer, Recording, Rect, RgbaF32, Size, Sizing, TextWrap, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel, Text};
@@ -319,14 +319,14 @@ fn changing_available_remeasures_wrapping_text() {
     let build = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("inner"))
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 Text::new(
                     "the quick brown fox jumps over the lazy dog \
                      pack my box with five dozen liquor jugs",
                 )
                 .id(WidgetId::from_hash("fill"))
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .font_size(16.0)
                 .text_wrap(TextWrap::WrapWithOverflow)
                 .show(ui);
@@ -352,12 +352,12 @@ fn solver_order_text_runs_form_contiguous_subtree_snapshots() {
         nodes.clear();
         Panel::hstack()
             .id(WidgetId::from_hash("solver-order"))
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 nodes.push(
                     Text::new("fill measured second")
                         .id(WidgetId::from_hash("fill-text"))
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui)
                         .node(ui),
                 );

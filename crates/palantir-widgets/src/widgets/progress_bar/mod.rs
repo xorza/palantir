@@ -28,7 +28,8 @@ pub struct ProgressBar<'a> {
 
 impl<'a> ProgressBar<'a> {
     /// A bar filled to `fraction` of its width. Total over every `f32`: out of range reads as the
-    /// nearer end, non-finite as empty. Resolved at `show` by [`Sizing::split`].
+    /// nearer end, non-finite as empty. Resolved at `show` by [`Sizing::split`]. By default it fills
+    /// the width at its theme's thickness.
     #[track_caller]
     pub fn new(fraction: f32) -> Self {
         Self {
@@ -60,19 +61,17 @@ impl<'a> ProgressBar<'a> {
         valid::chrome(&fill_chrome);
 
         let id = widget.resolve(ui);
-        widget
-            .show(ui, Some(&track), Stack::row(), |ui| {
-                Widget::new()
-                    .id(id.with("fill"))
-                    .size((fill, Sizing::FILL))
-                    .record(ui, Some(&fill_chrome), Leaf, |_| {});
-                // Remainder spacer: its `Fill` weight pushes the fill to the right fraction.
-                Widget::new()
-                    .id(id.with("rest"))
-                    .size((spacer, Sizing::FILL))
-                    .record(ui, None, Leaf, |_| {});
-            })
-            .response
+        widget.show(ui, Some(&track), Stack::row(), |ui| {
+            Widget::new()
+                .id(id.with("fill"))
+                .size((fill, Sizing::FILL))
+                .record(ui, Some(&fill_chrome), Leaf, |_| {});
+            // Remainder spacer: its `Fill` weight pushes the fill to the right fraction.
+            Widget::new()
+                .id(id.with("rest"))
+                .size((spacer, Sizing::FILL))
+                .record(ui, None, Leaf, |_| {});
+        })
     }
 }
 

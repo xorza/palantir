@@ -12,8 +12,8 @@ use palantir_core::{InspectedWidget, Rect, Sense, ShownFrame, WidgetId};
 
 /// A place in a window, read off its last frame: a widget by the text it shows or by its id, a
 /// point, or a place an app names through [`Locate`]. A target names one or several matches;
-/// [`Self::nth`] picks one, and [`Self::offset`] moves it. Its `Debug` writes it as it is built,
-/// `Text("Save").nth(1)`, which each [`LocateError`] quotes.
+/// [`Self::with_nth`] picks one, and [`Self::with_offset`] moves it. Its `Debug` writes it as it is built,
+/// `Text("Save").with_nth(1)`, which each [`LocateError`] quotes.
 #[derive(Clone, PartialEq)]
 pub struct Locator<X = Infallible> {
     target: Target<X>,
@@ -121,7 +121,7 @@ impl<X> Locator<X> {
     /// app's places in the order its [`Locate`] lists them. An id or a point names one, at 0. It
     /// replaces a pick made before.
     #[must_use]
-    pub const fn nth(mut self, n: usize) -> Self {
+    pub const fn with_nth(mut self, n: usize) -> Self {
         self.nth = Some(n);
         self
     }
@@ -129,13 +129,13 @@ impl<X> Locator<X> {
     /// This place moved by `by` logical pixels, after the pick; offsets add. A widget must be
     /// reached at the moved point while that is inside it, and not at all once it is outside.
     #[must_use]
-    pub fn offset(mut self, by: Vec2) -> Self {
+    pub fn with_offset(mut self, by: Vec2) -> Self {
         self.offset += by;
         self
     }
 
     /// The one place this names in `frame`, the last one of `app`. A widget must be visible
-    /// and take the input at its center, moved by the [offset](Self::offset): the topmost there
+    /// and take the input at its center, moved by the [offset](Self::with_offset): the topmost there
     /// that clicks, or hovers, as it does, and for one that only scrolls or takes focus, with
     /// nothing over it that would take that input.
     ///
@@ -333,10 +333,10 @@ impl<X: Debug> Debug for Locator<X> {
             Target::App(place) => write!(f, "App({place:?})")?,
         }
         if let Some(n) = self.nth {
-            write!(f, ".nth({n})")?;
+            write!(f, ".with_nth({n})")?;
         }
         if self.offset != Vec2::ZERO {
-            write!(f, ".offset({}, {})", self.offset.x, self.offset.y)?;
+            write!(f, ".with_offset({}, {})", self.offset.x, self.offset.y)?;
         }
         Ok(())
     }

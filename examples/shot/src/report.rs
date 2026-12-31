@@ -146,7 +146,7 @@ mod tests {
         let text = "x".repeat(65);
         let mut h = Harness::builder(UVec2::new(800, 100)).build();
         h.frame(|ui| {
-            Button::new().id_salt("long").label(&text).show(ui);
+            Button::new(&text).id_salt("long").show(ui);
         });
         let mut listed = Vec::new();
         h.shown().inspect(&mut listed);

@@ -2,9 +2,9 @@
 
 use palantir::{
     Align, Assets, Block, Border, Button, Checkbox, Chrome, ColorScheme, Configure, FontWeight,
-    Key, OpenEdit, Palette, Panel, PopupTrigger, Preference, Reduction, Response, Sense, Separator,
-    Shortcut, ShortcutMods, Size, SizeSpec, Sizing, Text, Tooltip, UiPreferences, UserScale,
-    VAlign, Vsync, WidgetId, WindowSettings, fmt,
+    Key, OpenEdit, Palette, Panel, PopupTrigger, Preference, Reduction, Response, Separator,
+    Shortcut, ShortcutMods, Size, Sizing, Text, Tooltip, UiPreferences, UserScale, VAlign, Vsync,
+    WidgetId, WindowSettings, fmt,
 };
 
 use crate::app::{Action, Showcase, Ui};
@@ -45,7 +45,7 @@ pub enum Edit {
 /// What the app opens with: its effects whole, whatever the system asks, as they are what it is there
 /// to show.
 pub(crate) const PREFERENCES: UiPreferences = UiPreferences {
-    scheme: Preference::System,
+    color_scheme: Preference::System,
     motion: Preference::Fixed(Reduction::Unreduced),
     transparency: Preference::Fixed(Reduction::Unreduced),
     power: Preference::Fixed(Reduction::Unreduced),
@@ -108,7 +108,7 @@ impl Look {
     pub(crate) fn update(&mut self, edit: Edit, assets: &mut Assets, window: &mut WindowSettings) {
         let overlay = &mut window.debug_overlay;
         match edit {
-            Edit::Scheme(scheme) => window.preferences.scheme = scheme,
+            Edit::Scheme(scheme) => window.preferences.color_scheme = scheme,
             Edit::Motion(motion) => window.preferences.motion = motion,
             Edit::Transparency(transparency) => window.preferences.transparency = transparency,
             Edit::Power(power) => window.preferences.power = power,
@@ -174,12 +174,12 @@ const NAME_WIDTH: f32 = 112.0;
 /// The sheet, which `button` drops.
 pub(crate) fn sheet(ui: &mut Ui, app: &Showcase, button: &Response) {
     PopupTrigger::on(button)
-        .size((392.0, Sizing::HUG))
+        .width(392.0)
         .margin((0.0, 20.0, 32.0, 0.0))
         .padding(20.0)
         .gap(12.0)
         .show(ui, |ui| {
-            scheme(ui, app.window.preferences.scheme);
+            scheme(ui, app.window.preferences.color_scheme);
             accents(ui, app.look.accent);
             size(ui, &app.look);
             Separator::horizontal().show(ui);
@@ -219,7 +219,6 @@ fn accents(ui: &mut Ui, picked: usize) {
             let dot = Block::new()
                 .id(accent_id(idx))
                 .size(26.0)
-                .sense(Sense::CLICK)
                 .focusable(true)
                 .chrome(Chrome::rounded(accent.color(scheme), 13.0).with_border(ring))
                 .show(ui)
@@ -232,16 +231,14 @@ fn accents(ui: &mut Ui, picked: usize) {
 fn size(ui: &mut Ui, look: &Look) {
     let shown = look.fitted();
     line(ui, "Text size", |ui| {
-        Button::new()
-            .label("−")
+        Button::new("−")
             .show(ui)
             .on_click(ui, |_| Action::Look(Edit::Smaller));
         Text::new(fmt!(ui, "{}%", shown.percent()))
-            .size((48.0, Sizing::HUG))
+            .width(48.0)
             .text_align(Align::CENTER)
             .show(ui);
-        Button::new()
-            .label("+")
+        Button::new("+")
             .disabled(look.scale >= look.largest)
             .show(ui)
             .on_click(ui, |_| Action::Look(Edit::Larger));
@@ -293,13 +290,13 @@ fn overlays(ui: &mut Ui, window: &WindowSettings) {
     ] {
         Panel::hstack()
             .id_salt(boxes[0].0)
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 for (label, is_on, edit) in boxes {
                     Checkbox::new(is_on)
                         .id_salt(label)
                         .label(label)
-                        .size((Sizing::FILL, Sizing::HUG))
+                        .width(Sizing::FILL)
                         .show(ui)
                         .on_change(ui, move |_| Action::Look(edit));
                 }
@@ -319,11 +316,11 @@ fn heading(ui: &mut Ui, title: &'static str) {
 fn line(ui: &mut Ui, name: &'static str, control: impl FnOnce(&mut Ui)) {
     Panel::hstack()
         .id_salt(name)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(8.0)
         .child_align(VAlign::Center)
         .show(ui, |ui| {
-            Text::new(name).size((NAME_WIDTH, Sizing::HUG)).show(ui);
+            Text::new(name).width(NAME_WIDTH).show(ui);
             control(ui);
         });
 }

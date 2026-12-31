@@ -9,7 +9,7 @@ use palantir_core::parts::NodeId;
 use palantir_core::suite_internals::INTER;
 use palantir_core::{
     Border, Chrome, ClipMode, ColorScheme, Configure, Corners, Layer, Paint, RgbaF32, Shadow,
-    SizeSpec, Sizing, SystemScale, TextStyle, TextWrap, TranslateScale, Visibility, WidgetId,
+    Sizing, SystemScale, TextStyle, TextWrap, TranslateScale, Visibility, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Button, Canvas, Grid, Panel, Scroll, Text, Track};
@@ -35,112 +35,98 @@ fn cache_hit_preserves_grid_cell_rects() {
     type Build = fn(&mut Ui);
     let cases: &[(&str, Build)] = &[
         ("single_grid", |ui| {
-            Panel::vstack()
-                .auto_id()
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Grid::new()
-                        .id(WidgetId::from_hash("g"))
-                        .size(SizeSpec::FILL_W)
-                        .cols(&[Track::HUG, Track::FILL])
-                        .rows(&[Track::HUG])
-                        .line_gap(6.0)
-                        .gap(16.0)
-                        .show(ui, |grid| {
-                            grid.cell((0, 0), |ui| {
-                                Text::new("Title:").auto_id().font_size(14.0).show(ui)
-                            });
-                            grid.cell((0, 1), |ui| {
-                                Text::new("value column")
-                                    .auto_id()
-                                    .font_size(14.0)
-                                    .text_wrap(TextWrap::WrapWithOverflow)
-                                    .show(ui)
-                            });
+            Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+                Grid::new()
+                    .id(WidgetId::from_hash("g"))
+                    .width(Sizing::FILL)
+                    .cols(&[Track::HUG, Track::FILL])
+                    .rows(&[Track::HUG])
+                    .line_gap(6.0)
+                    .gap(16.0)
+                    .show(ui, |grid| {
+                        grid.cell((0, 0), |ui| {
+                            Text::new("Title:").auto_id().font_size(14.0).show(ui)
                         });
-                });
+                        grid.cell((0, 1), |ui| {
+                            Text::new("value column")
+                                .auto_id()
+                                .font_size(14.0)
+                                .text_wrap(TextWrap::WrapWithOverflow)
+                                .show(ui)
+                        });
+                    });
+            });
         }),
         ("nested_grids", |ui| {
-            Panel::vstack()
-                .auto_id()
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Grid::new()
-                        .id(WidgetId::from_hash("outer"))
-                        .size(SizeSpec::FILL_W)
-                        .cols(&[Track::HUG, Track::FILL])
-                        .rows(&[Track::HUG])
-                        .show(ui, |grid| {
-                            grid.cell((0, 0), |ui| {
-                                Text::new("outer-L").auto_id().font_size(14.0).show(ui)
-                            });
-                            grid.cell((0, 1), |ui| {
-                                Panel::vstack().id(WidgetId::from_hash("inner-host")).show(
-                                    ui,
-                                    |ui| {
-                                        Grid::new()
-                                            .id(WidgetId::from_hash("inner"))
-                                            .size(SizeSpec::FILL_W)
-                                            .cols(&[Track::HUG, Track::HUG, Track::FILL])
-                                            .rows(&[Track::HUG])
-                                            .show(ui, |grid| {
-                                                for (col, label) in
-                                                    [(0, "a"), (1, "bb"), (2, "end")]
-                                                {
-                                                    grid.cell((0, col), |ui| {
-                                                        Text::new(label)
-                                                            .id(WidgetId::from_hash((
-                                                                "inner-cell",
-                                                                col,
-                                                            )))
-                                                            .style(
-                                                                &TextStyle::stock(
-                                                                    ColorScheme::Dark,
-                                                                )
-                                                                .with_font_size(14.0),
-                                                            )
-                                                            .show(ui)
-                                                    });
-                                                }
-                                            });
-                                    },
-                                )
-                            });
+            Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+                Grid::new()
+                    .id(WidgetId::from_hash("outer"))
+                    .width(Sizing::FILL)
+                    .cols(&[Track::HUG, Track::FILL])
+                    .rows(&[Track::HUG])
+                    .show(ui, |grid| {
+                        grid.cell((0, 0), |ui| {
+                            Text::new("outer-L").auto_id().font_size(14.0).show(ui)
                         });
-                });
+                        grid.cell((0, 1), |ui| {
+                            Panel::vstack()
+                                .id(WidgetId::from_hash("inner-host"))
+                                .show(ui, |ui| {
+                                    Grid::new()
+                                        .id(WidgetId::from_hash("inner"))
+                                        .width(Sizing::FILL)
+                                        .cols(&[Track::HUG, Track::HUG, Track::FILL])
+                                        .rows(&[Track::HUG])
+                                        .show(ui, |grid| {
+                                            for (col, label) in [(0, "a"), (1, "bb"), (2, "end")] {
+                                                grid.cell((0, col), |ui| {
+                                                    Text::new(label)
+                                                        .id(WidgetId::from_hash((
+                                                            "inner-cell",
+                                                            col,
+                                                        )))
+                                                        .style(
+                                                            &TextStyle::stock(ColorScheme::Dark)
+                                                                .with_font_size(14.0),
+                                                        )
+                                                        .show(ui)
+                                                });
+                                            }
+                                        });
+                                })
+                        });
+                    });
+            });
         }),
         ("sibling_grids", |ui| {
-            Panel::vstack()
-                .auto_id()
-                .size(SizeSpec::FILL)
-                .show(ui, |ui| {
-                    Grid::new()
-                        .id(WidgetId::from_hash("g1"))
-                        .size(SizeSpec::FILL_W)
-                        .cols(&[Track::HUG, Track::FILL])
-                        .rows(&[Track::HUG])
-                        .show(ui, |grid| {
-                            grid.cell((0, 0), |ui| {
-                                Text::new("L1:").auto_id().font_size(14.0).show(ui)
-                            });
-                            grid.cell((0, 1), |ui| {
-                                Text::new("v1").auto_id().font_size(14.0).show(ui)
-                            });
+            Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+                Grid::new()
+                    .id(WidgetId::from_hash("g1"))
+                    .width(Sizing::FILL)
+                    .cols(&[Track::HUG, Track::FILL])
+                    .rows(&[Track::HUG])
+                    .show(ui, |grid| {
+                        grid.cell((0, 0), |ui| {
+                            Text::new("L1:").auto_id().font_size(14.0).show(ui)
                         });
-                    Grid::new()
-                        .id(WidgetId::from_hash("g2"))
-                        .size(SizeSpec::FILL_W)
-                        .cols(&[Track::HUG, Track::HUG, Track::FILL])
-                        .rows(&[Track::HUG])
-                        .show(ui, |grid| {
-                            grid.cell((0, 0), |ui| {
-                                Text::new("Description:").auto_id().font_size(14.0).show(ui)
-                            });
-                            grid.cell((0, 2), |ui| {
-                                Text::new("end").auto_id().font_size(14.0).show(ui)
-                            });
+                        grid.cell((0, 1), |ui| {
+                            Text::new("v1").auto_id().font_size(14.0).show(ui)
                         });
-                });
+                    });
+                Grid::new()
+                    .id(WidgetId::from_hash("g2"))
+                    .width(Sizing::FILL)
+                    .cols(&[Track::HUG, Track::HUG, Track::FILL])
+                    .rows(&[Track::HUG])
+                    .show(ui, |grid| {
+                        grid.cell((0, 0), |ui| {
+                            Text::new("Description:").auto_id().font_size(14.0).show(ui)
+                        });
+                        grid.cell((0, 2), |ui| {
+                            Text::new("end").auto_id().font_size(14.0).show(ui)
+                        });
+                    });
+            });
         }),
     ];
     for (label, record) in cases {
@@ -187,7 +173,7 @@ fn cache_hit_preserves_per_driver_rects() {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("freeze"))
-                    .size((200.0, Sizing::HUG))
+                    .width(200.0)
                     .show(ui, |ui| {
                         for (i, label) in [
                             "needs-some-room-here",
@@ -199,7 +185,7 @@ fn cache_hit_preserves_per_driver_rects() {
                         {
                             Text::new(*label)
                                 .id(WidgetId::from_hash(("fill", i)))
-                                .size((Sizing::fill(1.0), Sizing::HUG))
+                                .width(Sizing::fill(1.0))
                                 .font_size(14.0)
                                 .show(ui);
                         }
@@ -210,7 +196,7 @@ fn cache_hit_preserves_per_driver_rects() {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Panel::wrap_hstack()
                     .id(WidgetId::from_hash("wrap"))
-                    .size((120.0, Sizing::HUG))
+                    .width(120.0)
                     .gap(4.0)
                     .line_gap(4.0)
                     .show(ui, |ui| {
@@ -274,7 +260,7 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
     let record = |ui: &mut Ui| {
         Panel::vstack()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(8.0)
             .gap(6.0)
             .show(ui, |ui| {
@@ -282,7 +268,7 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                     .id(WidgetId::from_hash("transformed"))
                     .transform(TranslateScale::new(glam::Vec2::new(4.0, 2.0), 1.0))
                     .clip(ClipMode::Rect)
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .padding(6.0)
                     .chrome(Chrome {
                         corners: Corners::all(4.0),
@@ -295,7 +281,7 @@ fn encoded_buffer_stable_across_cache_hit_boundary() {
                     .show(ui, |ui| {
                         Grid::new()
                             .id(WidgetId::from_hash("grid"))
-                            .size(SizeSpec::FILL_W)
+                            .width(Sizing::FILL)
                             .cols(&[Track::HUG, Track::FILL])
                             .rows(&[Track::HUG, Track::HUG])
                             .line_gap(6.0)
@@ -358,156 +344,153 @@ fn cache_rects_match_cold_oracle_across_resizes() {
         }
     };
     let record = |ui: &mut Ui| {
-        Panel::vstack()
-            .auto_id()
-            .size(SizeSpec::FILL)
-            .show(ui, |ui| {
-                Panel::zstack()
-                    .id(WidgetId::from_hash("xform"))
-                    .transform(TranslateScale::new(glam::Vec2::new(2.0, 2.0), 1.0))
-                    .size(SizeSpec::FILL_W)
-                    .show(ui, |ui| {
-                        Grid::new()
-                            .id(WidgetId::from_hash("g"))
-                            .size(SizeSpec::FILL_W)
-                            .cols(&[Track::HUG, Track::FILL])
-                            .rows(&[Track::HUG])
-                            .show(ui, |grid| {
-                                grid.cell((0, 0), |ui| {
-                                    Text::new("Title:").auto_id().font_size(14.0).show(ui)
-                                });
-                                grid.cell((0, 1), |ui| {
-                                    Text::new(
-                                        "Lorem ipsum dolor sit amet, consectetur \
+        Panel::vstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+            Panel::zstack()
+                .id(WidgetId::from_hash("xform"))
+                .transform(TranslateScale::new(glam::Vec2::new(2.0, 2.0), 1.0))
+                .width(Sizing::FILL)
+                .show(ui, |ui| {
+                    Grid::new()
+                        .id(WidgetId::from_hash("g"))
+                        .width(Sizing::FILL)
+                        .cols(&[Track::HUG, Track::FILL])
+                        .rows(&[Track::HUG])
+                        .show(ui, |grid| {
+                            grid.cell((0, 0), |ui| {
+                                Text::new("Title:").auto_id().font_size(14.0).show(ui)
+                            });
+                            grid.cell((0, 1), |ui| {
+                                Text::new(
+                                    "Lorem ipsum dolor sit amet, consectetur \
                                      adipiscing elit, sed do eiusmod tempor \
                                      incididunt ut labore et dolore magna \
                                      aliqua. Ut enim ad minim veniam.",
-                                    )
-                                    .auto_id()
-                                    .font_size(14.0)
-                                    .text_wrap(TextWrap::WrapWithOverflow)
-                                    .show(ui)
-                                });
+                                )
+                                .auto_id()
+                                .font_size(14.0)
+                                .text_wrap(TextWrap::WrapWithOverflow)
+                                .show(ui)
                             });
-                    });
-                Panel::vstack()
-                    .id(WidgetId::from_hash("blocks"))
-                    .padding(4.0)
-                    .show(ui, |ui| {
-                        for i in 0..3u32 {
-                            Block::new()
-                                .id_salt(("block", i))
-                                .size((100.0, 40.0))
-                                .show(ui);
-                        }
-                    });
-                Scroll::vertical()
-                    .id(WidgetId::from_hash("scroll"))
-                    .show(ui, |ui| rows(ui, "scroll-row"));
-                Panel::wrap_hstack()
-                    .id(WidgetId::from_hash("wrap"))
-                    .show(ui, |ui| {
-                        for i in 0..6u32 {
-                            Block::new()
-                                .id_salt(("wrap-item", i))
-                                .size((150.0, 20.0))
-                                .show(ui);
-                        }
-                    });
-                Panel::vstack()
-                    .id(WidgetId::from_hash("fill"))
-                    .show(ui, |ui| {
+                        });
+                });
+            Panel::vstack()
+                .id(WidgetId::from_hash("blocks"))
+                .padding(4.0)
+                .show(ui, |ui| {
+                    for i in 0..3u32 {
                         Block::new()
-                            .id_salt("fill-share")
-                            .size((80.0, Sizing::FILL))
+                            .id_salt(("block", i))
+                            .size((100.0, 40.0))
                             .show(ui);
+                    }
+                });
+            Scroll::vertical()
+                .id(WidgetId::from_hash("scroll"))
+                .show(ui, |ui| rows(ui, "scroll-row"));
+            Panel::wrap_hstack()
+                .id(WidgetId::from_hash("wrap"))
+                .show(ui, |ui| {
+                    for i in 0..6u32 {
                         Block::new()
-                            .id_salt("fill-fixed")
-                            .size((80.0, 30.0))
+                            .id_salt(("wrap-item", i))
+                            .size((150.0, 20.0))
                             .show(ui);
-                    });
-                Panel::vstack()
-                    .id(WidgetId::from_hash("paragraph"))
-                    .show(ui, |ui| {
-                        Text::new(
-                            "Sed ut perspiciatis unde omnis iste natus error sit \
-                             voluptatem accusantium doloremque laudantium.",
-                        )
-                        .auto_id()
-                        .font_size(14.0)
-                        .text_wrap(TextWrap::Wrap)
+                    }
+                });
+            Panel::vstack()
+                .id(WidgetId::from_hash("fill"))
+                .show(ui, |ui| {
+                    Block::new()
+                        .id_salt("fill-share")
+                        .size((80.0, Sizing::FILL))
                         .show(ui);
-                    });
-                Panel::hstack()
-                    .id(WidgetId::from_hash("buttons"))
-                    .show(ui, |ui| {
-                        Button::new().id_salt("ok").label("OK").show(ui);
-                        Button::new().id_salt("cancel").label("Cancel").show(ui);
-                    });
-                Panel::vstack()
-                    .id(WidgetId::from_hash("label"))
-                    .size(SizeSpec::FILL_W)
-                    .show(ui, |ui| {
-                        Text::new(LONG_LABEL)
-                            .auto_id()
-                            .size(SizeSpec::FILL_W)
+                    Block::new()
+                        .id_salt("fill-fixed")
+                        .size((80.0, 30.0))
+                        .show(ui);
+                });
+            Panel::vstack()
+                .id(WidgetId::from_hash("paragraph"))
+                .show(ui, |ui| {
+                    Text::new(
+                        "Sed ut perspiciatis unde omnis iste natus error sit \
+                             voluptatem accusantium doloremque laudantium.",
+                    )
+                    .auto_id()
+                    .font_size(14.0)
+                    .text_wrap(TextWrap::Wrap)
+                    .show(ui);
+                });
+            Panel::hstack()
+                .id(WidgetId::from_hash("buttons"))
+                .show(ui, |ui| {
+                    Button::new("OK").id_salt("ok").show(ui);
+                    Button::new("Cancel").id_salt("cancel").show(ui);
+                });
+            Panel::vstack()
+                .id(WidgetId::from_hash("label"))
+                .width(Sizing::FILL)
+                .show(ui, |ui| {
+                    Text::new(LONG_LABEL)
+                        .auto_id()
+                        .width(Sizing::FILL)
+                        .font_size(14.0)
+                        .text_wrap(TextWrap::Truncate)
+                        .show(ui);
+                });
+            Grid::new()
+                .id(WidgetId::from_hash("hug-grid"))
+                .cols(&[Track::HUG, Track::HUG])
+                .rows(&[Track::HUG])
+                .show(ui, |grid| {
+                    for col in 0..2u16 {
+                        grid.cell((0, col), |ui| {
+                            Text::new(&LONG_LABEL[..50])
+                                .id_salt(("hug-grid-cell", col))
+                                .font_size(14.0)
+                                .text_wrap(TextWrap::Truncate)
+                                .show(ui)
+                        });
+                    }
+                });
+            Panel::hstack()
+                .id(WidgetId::from_hash("width-share"))
+                .width(Sizing::FILL)
+                .show(ui, |ui| {
+                    for col in 0..2u16 {
+                        Text::new(&LONG_LABEL[..50])
+                            .id_salt(("width-share-cell", col))
                             .font_size(14.0)
                             .text_wrap(TextWrap::Truncate)
                             .show(ui);
-                    });
-                Grid::new()
-                    .id(WidgetId::from_hash("hug-grid"))
-                    .cols(&[Track::HUG, Track::HUG])
-                    .rows(&[Track::HUG])
-                    .show(ui, |grid| {
-                        for col in 0..2u16 {
-                            grid.cell((0, col), |ui| {
-                                Text::new(&LONG_LABEL[..50])
-                                    .id_salt(("hug-grid-cell", col))
-                                    .font_size(14.0)
-                                    .text_wrap(TextWrap::Truncate)
-                                    .show(ui)
+                    }
+                });
+            Panel::vstack()
+                .id(WidgetId::from_hash("height-share"))
+                .show(ui, |ui| {
+                    Block::new()
+                        .id_salt("height-share-header")
+                        .size((80.0, 30.0))
+                        .show(ui);
+                    Scroll::vertical()
+                        .id(WidgetId::from_hash("height-share-scroll"))
+                        .show(ui, |ui| rows(ui, "height-share-row"));
+                });
+            Panel::zstack()
+                .id(WidgetId::from_hash("canvas-wrap"))
+                .show(ui, |ui| {
+                    Canvas::new()
+                        .id(WidgetId::from_hash("canvas"))
+                        .height(Sizing::FILL)
+                        .show(ui, |canvas| {
+                            canvas.at((20.0, 30.0), |ui| {
+                                Scroll::vertical()
+                                    .id(WidgetId::from_hash("canvas-scroll"))
+                                    .show(ui, |ui| rows(ui, "canvas-row"))
                             });
-                        }
-                    });
-                Panel::hstack()
-                    .id(WidgetId::from_hash("width-share"))
-                    .size(SizeSpec::FILL_W)
-                    .show(ui, |ui| {
-                        for col in 0..2u16 {
-                            Text::new(&LONG_LABEL[..50])
-                                .id_salt(("width-share-cell", col))
-                                .font_size(14.0)
-                                .text_wrap(TextWrap::Truncate)
-                                .show(ui);
-                        }
-                    });
-                Panel::vstack()
-                    .id(WidgetId::from_hash("height-share"))
-                    .show(ui, |ui| {
-                        Block::new()
-                            .id_salt("height-share-header")
-                            .size((80.0, 30.0))
-                            .show(ui);
-                        Scroll::vertical()
-                            .id(WidgetId::from_hash("height-share-scroll"))
-                            .show(ui, |ui| rows(ui, "height-share-row"));
-                    });
-                Panel::zstack()
-                    .id(WidgetId::from_hash("canvas-wrap"))
-                    .show(ui, |ui| {
-                        Canvas::new()
-                            .id(WidgetId::from_hash("canvas"))
-                            .size(SizeSpec::FILL_H)
-                            .show(ui, |canvas| {
-                                canvas.at((20.0, 30.0), |ui| {
-                                    Scroll::vertical()
-                                        .id(WidgetId::from_hash("canvas-scroll"))
-                                        .show(ui, |ui| rows(ui, "canvas-row"))
-                                });
-                            });
-                    });
-            });
+                        });
+                });
+        });
     };
     let sizes = [
         (800, 600),
@@ -580,22 +563,19 @@ fn measure_cache_restores_intrinsics_so_localized_change_skips_sibling_rewalk() 
     const HEAVY: usize = 30;
 
     fn build(ui: &mut Ui, tick: u32) {
-        Panel::vstack()
-            .auto_id()
-            .size(SizeSpec::HUG)
-            .show(ui, |ui| {
-                Panel::vstack()
-                    .id_salt("heavy")
-                    .size(SizeSpec::HUG)
-                    .show(ui, |ui| {
-                        for i in 0..HEAVY {
-                            Text::new("lorem ipsum dolor").id_salt(("h", i)).show(ui);
-                        }
-                    });
-                // Tiny sibling whose text changes each frame at constant mono width, so layout is stable and `heavy` stays a hit.
-                let label = ui.intern_fmt(format_args!("tick {tick:04}"));
-                Text::new(label).id_salt("tiny").show(ui);
-            });
+        Panel::vstack().auto_id().size(Sizing::HUG).show(ui, |ui| {
+            Panel::vstack()
+                .id_salt("heavy")
+                .size(Sizing::HUG)
+                .show(ui, |ui| {
+                    for i in 0..HEAVY {
+                        Text::new("lorem ipsum dolor").id_salt(("h", i)).show(ui);
+                    }
+                });
+            // Tiny sibling whose text changes each frame at constant mono width, so layout is stable and `heavy` stays a hit.
+            let label = ui.intern_fmt(format_args!("tick {tick:04}"));
+            Text::new(label).id_salt("tiny").show(ui);
+        });
     }
 
     let size = UVec2::new(400, 600);
@@ -633,11 +613,11 @@ fn measure_cache_hit_restores_the_floor_its_parent_reads() {
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("mid"))
-                    .size(SizeSpec::HUG)
+                    .size(Sizing::HUG)
                     .show(ui, |ui| {
                         Panel::vstack()
                             .id(WidgetId::from_hash("paragraph"))
-                            .size((344.0, Sizing::HUG))
+                            .width(344.0)
                             .show(ui, |ui| {
                                 Text::new(
                                     "The quick brown fox jumps over the lazy dog. \
@@ -680,7 +660,7 @@ fn moved_subtree_replays_translated_rects() {
         capture.clear();
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("header"))
@@ -688,7 +668,7 @@ fn moved_subtree_replays_translated_rects() {
                     .show(ui, |_ui| {});
                 Panel::vstack()
                     .id(WidgetId::from_hash("stable"))
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .show(ui, |ui| {
                         for row in 0..ROWS {
                             let outer = Panel::hstack()
@@ -700,11 +680,10 @@ fn moved_subtree_replays_translated_rects() {
                                             .id(WidgetId::from_hash(("cell", row)))
                                             .size((30.0, Sizing::FILL))
                                             .show(ui, |_ui| {})
-                                            .response
                                             .node(ui),
                                     );
                                 });
-                            capture.push(outer.response.node(ui));
+                            capture.push(outer.node(ui));
                         }
                     });
             });
@@ -756,7 +735,7 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
     let record = |ui: &mut Ui, header_h: f32| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("header"))
@@ -794,7 +773,7 @@ fn translated_replay_lands_where_a_cold_arrange_does() {
                 }
                 Panel::vstack()
                     .id(WidgetId::from_hash("stable"))
-                    .size(SizeSpec::FILL_W)
+                    .width(Sizing::FILL)
                     .gap(0.3)
                     .padding(1.7)
                     .show(ui, |ui| {
@@ -857,11 +836,11 @@ fn a_resized_hit_root_replays_its_unchanged_descendants() {
     let record = |ui: &mut Ui, grower_w: f32| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("host"))
-                    .size(SizeSpec::HUG)
+                    .size(Sizing::HUG)
                     .show(ui, |ui| {
                         Panel::zstack()
                             .id(WidgetId::from_hash("grower"))
@@ -869,7 +848,7 @@ fn a_resized_hit_root_replays_its_unchanged_descendants() {
                             .show(ui, |_ui| {});
                         Panel::vstack()
                             .id(WidgetId::from_hash("stable"))
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .show(ui, |ui| {
                                 for row in 0..ROWS {
                                     Panel::hstack()
@@ -921,16 +900,16 @@ fn fractional_offers_at_scale_one_and_a_half_match_cold() {
     let record = |ui: &mut Ui| {
         Panel::hstack()
             .id(WidgetId::from_hash("columns"))
-            .size(SizeSpec::FILL_W)
+            .width(Sizing::FILL)
             .show(ui, |ui| {
                 for col in 0..2u32 {
                     Panel::vstack()
                         .id(WidgetId::from_hash(("column", col)))
-                        .size(SizeSpec::FILL_W)
+                        .width(Sizing::FILL)
                         .show(ui, |ui| {
                             Text::new(LABEL)
                                 .id(WidgetId::from_hash(("label", col)))
-                                .size(SizeSpec::FILL_W)
+                                .width(Sizing::FILL)
                                 .text_wrap(TextWrap::WrapWithOverflow)
                                 .show(ui);
                         });
@@ -955,7 +934,7 @@ fn an_unbounded_row_does_not_answer_for_a_width_that_squeezes_it() {
         let row = |ui: &mut Ui| {
             Panel::hstack()
                 .id(WidgetId::from_hash("row"))
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .show(ui, |ui| {
                     for id in ["left", "right"] {
                         Text::new("0123456789")
@@ -969,12 +948,12 @@ fn an_unbounded_row_does_not_answer_for_a_width_that_squeezes_it() {
         if bounded {
             Panel::vstack()
                 .id(WidgetId::from_hash("panel"))
-                .size((150.0, Sizing::HUG))
+                .width(150.0)
                 .show(ui, row);
         } else {
             Scroll::horizontal()
                 .id(WidgetId::from_hash("scroll"))
-                .size((150.0, Sizing::HUG))
+                .width(150.0)
                 .show(ui, row);
         }
     };

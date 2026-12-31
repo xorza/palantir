@@ -8,7 +8,7 @@ use crate::damage::bench::sweep::scenario::{REFERENCE, Scenario, Scope};
 use crate::ui::bench::settle_look;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::{
-    Chrome, Configure, Material, Paint, Rect, RgbaF32, Shape, SizeSpec, SystemScale, Ui,
+    Chrome, Configure, Material, Paint, Rect, RgbaF32, Shape, Sizing, SystemScale, Ui,
 };
 use palantir_host::Harness;
 use palantir_host::internals::rows_per_mpx;
@@ -54,19 +54,19 @@ fn dense<A: 'static>(ui: &mut Ui<A>) {
     Panel::vstack()
         .id_salt("sweep-dense")
         .gap(2.0)
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             for row in 0..DENSE_ROWS {
                 Panel::hstack()
                     .id_salt(("sweep-row", row))
                     .gap(2.0)
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |ui| {
                         for col in 0..DENSE_COLS {
                             let shade = 0.1 + 0.2 * ((row + col) % 4) as f32 / 4.0;
                             Panel::zstack()
                                 .id_salt(("sweep-cell", row, col))
-                                .size(SizeSpec::FILL)
+                                .size(Sizing::FILL)
                                 .chrome(Chrome::new(RgbaF32::srgb(shade, shade, shade + 0.05)))
                                 .show(ui, |ui| {
                                     Text::new("cell").id_salt("sweep-label").show(ui);
@@ -218,7 +218,7 @@ impl Stage {
             Content::Plain => {
                 Panel::zstack()
                     .id_salt("sweep-plain")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .chrome(Chrome::new(RgbaF32::srgb(0.1, 0.1, 0.12)))
                     .show(ui, |_| {});
             }
@@ -227,7 +227,7 @@ impl Stage {
                 let backdrops = self.backdrops();
                 Panel::zstack()
                     .id_salt("sweep-glass")
-                    .size(SizeSpec::FILL)
+                    .size(Sizing::FILL)
                     .show(ui, |ui| {
                         if self.content == Content::Glass {
                             dense(ui);
@@ -236,7 +236,7 @@ impl Stage {
                         }
                         Canvas::new()
                             .id_salt("sweep-backdrops")
-                            .size(SizeSpec::FILL)
+                            .size(Sizing::FILL)
                             .show(ui, |canvas| {
                                 for backdrop in backdrops {
                                     canvas.ui().add_shape(

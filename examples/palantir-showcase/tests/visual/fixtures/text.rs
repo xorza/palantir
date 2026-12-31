@@ -1,7 +1,7 @@
 //! Text rendering fixtures.
 
 use palantir::glam::UVec2;
-use palantir::{Chrome, ColorScheme, Configure, Panel, RgbaF32, Sizing, Text, TextStyle};
+use palantir::{Chrome, ColorScheme, Configure, Panel, RgbaF32, Text, TextStyle};
 
 use crate::golden_name::GoldenName;
 
@@ -66,7 +66,7 @@ fn text_row_list_batches_into_one_render() {
                         .id_salt(label)
                         .padding(6.0)
                         .chrome(Chrome::new(bg))
-                        .size((200.0, Sizing::HUG))
+                        .width(200.0)
                         .show(ui, |ui| {
                             Text::new(label)
                                 .auto_id()

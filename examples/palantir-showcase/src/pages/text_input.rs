@@ -3,12 +3,14 @@
 use std::collections::VecDeque;
 
 use palantir::{
-    Button, Commands, Configure, EditEnd, EditableLabel, FontFamily, HAlign, Panel, SizeSpec,
-    Sizing, Switch, Text, TextEdit, VAlign, WidgetId,
+    Button, Commands, Configure, EditEnd, EditableLabel, FontFamily, HAlign, Panel, Sizing, Switch,
+    Text, TextEdit, VAlign, WidgetId,
 };
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, readout, row};
+
+const LAYER_ID: WidgetId = WidgetId::named("showcase::text_input::layer");
 
 const SOURCE: Source = Source {
     file: "pages/text_input.rs",
@@ -93,7 +95,7 @@ impl State {
             Edit::Copy => commands.copy_text(self.from.as_str()),
             Edit::Paste => commands.paste_text(|text| Action::TextInput(Edit::To(text))),
             Edit::Layer(name) => self.layer = name,
-            Edit::Rename => EditableLabel::start_editing(commands, layer_id()),
+            Edit::Rename => EditableLabel::start_editing(commands, LAYER_ID),
             Edit::Logged(text) => {
                 self.logged = text;
                 self.log(Report::Changed);
@@ -187,38 +189,31 @@ fn field(ui: &mut Ui, state: &State) {
 fn clipboard(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         TextEdit::new(&state.from)
-            .size((220.0, Sizing::HUG))
+            .width(220.0)
             .show(ui)
             .on_change(ui, |text| Action::TextInput(Edit::From(text)));
-        Button::new()
-            .label("Copy")
+        Button::new("Copy")
             .show(ui)
             .on_click(ui, |_| Action::TextInput(Edit::Copy));
-        Button::new()
-            .label("Paste")
+        Button::new("Paste")
             .show(ui)
             .on_click(ui, |_| Action::TextInput(Edit::Paste));
         TextEdit::new(&state.to)
             .placeholder("Pasted here")
-            .size((220.0, Sizing::HUG))
+            .width(220.0)
             .show(ui)
             .on_change(ui, |text| Action::TextInput(Edit::To(text)));
     });
 }
 
-fn layer_id() -> WidgetId {
-    WidgetId::from_hash("showcase::text_input::layer")
-}
-
 fn rename(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         EditableLabel::new(state.layer.as_str())
-            .id(layer_id())
-            .size((220.0, Sizing::HUG))
+            .id(LAYER_ID)
+            .width(220.0)
             .show(ui)
             .on_commit(ui, |name| Action::TextInput(Edit::Layer(name)));
-        Button::new()
-            .label("Rename")
+        Button::new("Rename")
             .show(ui)
             .on_click(ui, |_| Action::TextInput(Edit::Rename));
     });
@@ -227,7 +222,7 @@ fn rename(ui: &mut Ui, state: &State) {
 fn reports(ui: &mut Ui, state: &State) {
     let report = |report| Action::TextInput(Edit::Report(report));
     TextEdit::new(&state.logged)
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui)
         .on_focus(ui, move |is_gained| {
             report(if is_gained {
@@ -266,7 +261,7 @@ fn log(ui: &mut Ui, state: &State) {
 fn composed(ui: &mut Ui, state: &State) {
     TextEdit::new(&state.composed)
         .placeholder("Type with an input method")
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .show(ui)
         .on_change(ui, |text| Action::TextInput(Edit::Composed(text)));
 }

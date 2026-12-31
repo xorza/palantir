@@ -3,9 +3,7 @@
 use palantir::Image;
 use palantir::glam::UVec2;
 use palantir::internals::Ui;
-use palantir::{
-    Block, Chrome, Configure, Panel, RgbaF32, SizeSpec, SrgbaU8, SystemScale, UserScale,
-};
+use palantir::{Block, Chrome, Configure, Panel, RgbaF32, Sizing, SrgbaU8, SystemScale, UserScale};
 
 use crate::goldens;
 use crate::visual_rig::VisualRig;
@@ -16,7 +14,7 @@ const SURFACE: UVec2 = UVec2::new(200, 160);
 fn block(ui: &mut Ui) {
     Panel::vstack()
         .id_salt("root")
-        .size(SizeSpec::FILL)
+        .size(Sizing::FILL)
         .show(ui, |ui| {
             Block::new()
                 .id_salt("block")

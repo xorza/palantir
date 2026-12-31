@@ -134,7 +134,7 @@ fn a_scope_takes_the_chords_it_names() {
                 Panel::vstack()
                     .id(editor)
                     .focusable(true)
-                    .input_scope(KeyScope::default().chords(chords))
+                    .input_scope(KeyScope::default().with_chords(chords))
                     .size(20.0)
                     .show(ui, |ui| {
                         ui.on_shortcut(DUPLICATE, |_| "editor duplicate");
@@ -144,7 +144,7 @@ fn a_scope_takes_the_chords_it_names() {
     };
     let mut h = Harness::acting(glam::UVec2::new(200, 200));
     h.frame(|ui| scene(ui, &[SAVE]));
-    h.ui_mut().set_focus(editor);
+    h.ui_mut().focus(editor);
     for (chords, wants) in [
         (&[DUPLICATE][..], ["editor duplicate", "app save"]),
         (&[SAVE][..], ["app duplicate", "editor save"]),
@@ -221,7 +221,7 @@ fn scopes_resolve_again_only_when_their_inputs_change() {
     };
     step(&mut h, "rects only", 0, false);
     step(&mut h, "steady", 0, false);
-    h.ui_mut().set_focus(WidgetId::from_hash("editor"));
+    h.ui_mut().focus(WidgetId::from_hash("editor"));
     step(&mut h, "focus moved", 1, false);
     step(&mut h, "steady after the move", 0, false);
     step(&mut h, "a scope recorded, read next frame", 0, true);
@@ -389,7 +389,7 @@ fn focus_is_evicted_when_widget_disappears() {
 fn set_focus_bypasses_policy() {
     let mut h = Harness::mono(BUTTON_SURFACE);
     let id = WidgetId::from_hash("manual");
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     assert_eq!(h.ui().focused(), Some(id));
     h.ui_mut().clear_focus();
     assert_eq!(h.ui().focused(), None);
@@ -450,7 +450,7 @@ fn a_frame_shows_a_focus_its_own_record_moved() {
                 .show(ui);
         });
         if asks {
-            ui.set_focus(field);
+            ui.focus(field);
         }
     };
     for (visibility, first, held) in [

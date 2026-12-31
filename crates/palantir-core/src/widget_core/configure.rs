@@ -16,7 +16,7 @@ use crate::primitives::layout::align::Align;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
 use crate::primitives::layout::scroll_axes::ScrollAxes;
-use crate::primitives::layout::sizing::SizeSpec;
+use crate::primitives::layout::sizing::{SizeSpec, Sizing};
 use crate::primitives::layout::visibility::Visibility;
 use crate::scene::id_recipe::{IdRecipe, ScopedRecipe};
 use crate::widget_core::widget::{Ident, Widget};
@@ -35,11 +35,13 @@ pub trait Configure: Sized {
 
     /// Override this widget's id with a hash of `key`, scoped to the parent.
     ///
-    /// The default id is the widget's own call site (`*::new()` is `#[track_caller]`), so use
-    /// this where the site repeats, keyed on the instance's own id rather than an unstable
-    /// index or label. A `#[track_caller]` helper chains [`Self::auto_id`] instead.
+    /// The default id is the call site of the widget's constructor, scoped the same way, so most
+    /// widgets need no key. One does where a site records several siblings that come, go or change
+    /// places, as the rows of a list. By their site alone they are told apart by order, so a row
+    /// removed hands its state, focus and animation to the next one. Key on what the row shows, as
+    /// its own id, not on its index. A `#[track_caller]` helper chains [`Self::auto_id`] instead.
     ///
-    /// Same-parent sibling collisions are disambiguated but flagged with a magenta outline.
+    /// Two siblings of one key are a mistake: they are told apart too, and outlined in magenta.
     #[inline]
     fn id_salt(mut self, key: impl Hash) -> Self {
         self.configure().ident = Ident::Recipe(IdRecipe::Scoped(ScopedRecipe::Hash(
@@ -68,13 +70,13 @@ pub trait Configure: Sized {
     /// `#[track_caller]` helper, where that site is the helper's caller:
     ///
     /// ```
-    /// # use palantir_core::{Configure, SizeSpec};
+    /// # use palantir_core::{Configure, Sizing};
     /// /// A section as wide as its parent, with an id of its own for each caller.
     /// #[track_caller]
     /// fn section<W: Configure>(panel: W) -> W {
     ///     panel
     ///         .auto_id() // the caller's location, not this one
-    ///         .size(SizeSpec::FILL_W)
+    ///         .width(Sizing::FILL)
     /// }
     /// ```
     #[track_caller]
@@ -85,42 +87,114 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Both axes at once: a [`Sizing`](crate::Sizing), a bare number (fixed), a `(w, h)` pair, a
-    /// [`Size`], or a named [`SizeSpec`]: `FILL`, `HUG`, `FILL_W`, `FILL_H`.
+    /// Both axes at once: a [`Sizing`] or a bare number (fixed) for the two, a `(w, h)` pair, or a
+    /// [`Size`]. [`Self::width`] and [`Self::height`] set one and leave the other as it is. An axis
+    /// left unset [hugs](crate::Sizing::HUG), unless the widget's constructor names another default.
     ///
     /// # Panics
     ///
     /// Panics unless each bare number is a [length](crate::widget::domain::is_length).
     #[inline]
     #[track_caller]
-    fn size(mut self, s: impl Into<SizeSpec>) -> Self {
-        self.configure().node.size = Some(s.into());
+    fn size(self, s: impl Into<SizeSpec>) -> Self {
+        let s = s.into();
+        self.width(s.w()).height(s.h())
+    }
+
+    /// The width: a [`Sizing`], or a bare number for a fixed one.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless a bare number is a [length](crate::widget::domain::is_length).
+    #[inline]
+    #[track_caller]
+    fn width(mut self, w: impl Into<Sizing>) -> Self {
+        self.configure().node.width.size = Some(w.into());
         self
     }
 
-    /// The smallest size layout gives this node, each axis a *length*; a smaller
-    /// maximum is raised to it.
+    /// The height, as [`Self::width`].
+    ///
+    /// # Panics
+    ///
+    /// Panics unless a bare number is a [length](crate::widget::domain::is_length).
+    #[inline]
+    #[track_caller]
+    fn height(mut self, h: impl Into<Sizing>) -> Self {
+        self.configure().node.height.size = Some(h.into());
+        self
+    }
+
+    /// The smallest size layout gives this node, both axes at once; a smaller maximum is raised to
+    /// it on its axis.
     ///
     /// # Panics
     ///
     /// Panics unless both axes are [lengths](crate::widget::domain::is_length).
     #[inline]
     #[track_caller]
-    fn min_size(mut self, s: impl Into<Size>) -> Self {
-        self.configure().node.set_min_size(s.into());
+    fn min_size(self, s: impl Into<Size>) -> Self {
+        let Size { w, h } = s.into();
+        self.min_width(w).min_height(h)
+    }
+
+    /// The smallest width layout gives this node; a smaller maximum is raised to it.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `w` is a [length](crate::widget::domain::is_length).
+    #[inline]
+    #[track_caller]
+    fn min_width(mut self, w: f32) -> Self {
+        self.configure().node.width.set_min(w);
         self
     }
 
-    /// The largest size layout gives this node, each axis an *extent* (`+inf` is
-    /// unbounded).
+    /// The smallest height layout gives this node; a smaller maximum is raised to it.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `h` is a [length](crate::widget::domain::is_length).
+    #[inline]
+    #[track_caller]
+    fn min_height(mut self, h: f32) -> Self {
+        self.configure().node.height.set_min(h);
+        self
+    }
+
+    /// The largest size layout gives this node, both axes at once (`+inf` is unbounded).
     ///
     /// # Panics
     ///
     /// Panics unless both axes are [extents](crate::widget::domain::is_extent).
     #[inline]
     #[track_caller]
-    fn max_size(mut self, s: impl Into<Size>) -> Self {
-        self.configure().node.set_max_size(s.into());
+    fn max_size(self, s: impl Into<Size>) -> Self {
+        let Size { w, h } = s.into();
+        self.max_width(w).max_height(h)
+    }
+
+    /// The largest width layout gives this node (`+inf` is unbounded), raised to a larger minimum.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `w` is an [extent](crate::widget::domain::is_extent).
+    #[inline]
+    #[track_caller]
+    fn max_width(mut self, w: f32) -> Self {
+        self.configure().node.width.set_max(w);
+        self
+    }
+
+    /// The largest height layout gives this node (`+inf` is unbounded), raised to a larger minimum.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `h` is an [extent](crate::widget::domain::is_extent).
+    #[inline]
+    #[track_caller]
+    fn max_height(mut self, h: f32) -> Self {
+        self.configure().node.height.set_max(h);
         self
     }
 
@@ -183,7 +257,10 @@ pub trait Configure: Sized {
         self
     }
 
-    /// Replace what this node senses.
+    /// Replace what this node senses of itself. A [row](crate::Response::on_click), a `Tooltip` and
+    /// a menu add what they wait for, so this is for a widget that keeps the pointer from what is
+    /// beneath it, reads its input by a handler or its hover off the response, or takes a part of the
+    /// wheel.
     #[inline]
     fn sense(mut self, s: Sense) -> Self {
         self.configure().node.flags.set_sense(s);
@@ -300,7 +377,7 @@ pub trait ConfigureDefaults: Configure {
         }
     }
 
-    /// The size to fall back on when the caller set none.
+    /// The size to fall back on, on each axis the caller left unset.
     ///
     /// # Panics
     ///
@@ -308,11 +385,34 @@ pub trait ConfigureDefaults: Configure {
     /// the caller set a size.
     #[inline]
     #[track_caller]
-    fn default_size(mut self, s: impl Into<SizeSpec>) -> Self {
-        // Converted first, so a bad fallback panics at the call site even where the caller set a
-        // size.
+    fn default_size(self, s: impl Into<SizeSpec>) -> Self {
         let s = s.into();
-        self.configure().node.size.get_or_insert(s);
+        self.default_width(s.w()).default_height(s.h())
+    }
+
+    /// The width to fall back on when the caller set none.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless a bare number is a [length](crate::widget::domain::is_length), even where the
+    /// caller set a width.
+    #[inline]
+    #[track_caller]
+    fn default_width(mut self, w: impl Into<Sizing>) -> Self {
+        self.configure().node.width.fill_size(w.into());
+        self
+    }
+
+    /// The height to fall back on when the caller set none.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless a bare number is a [length](crate::widget::domain::is_length), even where the
+    /// caller set a height.
+    #[inline]
+    #[track_caller]
+    fn default_height(mut self, h: impl Into<Sizing>) -> Self {
+        self.configure().node.height.fill_size(h.into());
         self
     }
 
@@ -349,7 +449,8 @@ pub trait ConfigureDefaults: Configure {
         self
     }
 
-    /// Lower size bound to fall back on when the caller set none.
+    /// Lower size bound to fall back on, on each axis the caller left unset. It yields to the
+    /// upper bound the caller set there.
     ///
     /// # Panics
     ///
@@ -357,12 +458,39 @@ pub trait ConfigureDefaults: Configure {
     /// caller set a bound.
     #[inline]
     #[track_caller]
-    fn default_min_size(mut self, s: impl Into<Size>) -> Self {
-        self.configure().node.fill_min_size(s.into());
+    fn default_min_size(self, s: impl Into<Size>) -> Self {
+        let Size { w, h } = s.into();
+        self.default_min_width(w).default_min_height(h)
+    }
+
+    /// Lower bound of the width to fall back on, as [`Self::default_min_size`].
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `w` is a [length](crate::widget::domain::is_length), even where the caller
+    /// set a bound.
+    #[inline]
+    #[track_caller]
+    fn default_min_width(mut self, w: f32) -> Self {
+        self.configure().node.width.fill_min(w);
         self
     }
 
-    /// Upper size bound to fall back on when the caller set none.
+    /// Lower bound of the height to fall back on, as [`Self::default_min_size`].
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `h` is a [length](crate::widget::domain::is_length), even where the caller
+    /// set a bound.
+    #[inline]
+    #[track_caller]
+    fn default_min_height(mut self, h: f32) -> Self {
+        self.configure().node.height.fill_min(h);
+        self
+    }
+
+    /// Upper size bound to fall back on, on each axis the caller left unset. It yields to the
+    /// lower bound the caller set there.
     ///
     /// # Panics
     ///
@@ -370,8 +498,34 @@ pub trait ConfigureDefaults: Configure {
     /// caller set a bound.
     #[inline]
     #[track_caller]
-    fn default_max_size(mut self, s: impl Into<Size>) -> Self {
-        self.configure().node.fill_max_size(s.into());
+    fn default_max_size(self, s: impl Into<Size>) -> Self {
+        let Size { w, h } = s.into();
+        self.default_max_width(w).default_max_height(h)
+    }
+
+    /// Upper bound of the width to fall back on, as [`Self::default_max_size`].
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `w` is an [extent](crate::widget::domain::is_extent), even where the caller
+    /// set a bound.
+    #[inline]
+    #[track_caller]
+    fn default_max_width(mut self, w: f32) -> Self {
+        self.configure().node.width.fill_max(w);
+        self
+    }
+
+    /// Upper bound of the height to fall back on, as [`Self::default_max_size`].
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `h` is an [extent](crate::widget::domain::is_extent), even where the caller
+    /// set a bound.
+    #[inline]
+    #[track_caller]
+    fn default_max_height(mut self, h: f32) -> Self {
+        self.configure().node.height.fill_max(h);
         self
     }
 

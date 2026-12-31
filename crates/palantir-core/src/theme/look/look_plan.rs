@@ -60,7 +60,7 @@ impl LookPlan {
     ) -> Self {
         Self {
             target: look.to_animated(text),
-            key: AnimationKey::of((
+            key: AnimationKey::from_hash((
                 pick,
                 response.disabled,
                 response.is_pressed(),

@@ -8,7 +8,7 @@ use palantir_core::parts::Damage;
 use palantir_core::suite_internals::{content_hash, layer};
 use palantir_core::{
     Chrome, ClipMode, Configure, ContentHash, Layer, LineCap, Recording, Rect, RgbaF32, Shape,
-    SizeSpec, Stroke, Visibility, WidgetId,
+    Sizing, Stroke, Visibility, WidgetId,
 };
 use palantir_widgets::{Block, Button, Canvas, CanvasScope, Panel};
 
@@ -21,7 +21,7 @@ fn removing_canvas_child_does_not_redamage_sibling_shapes() {
     let canvas = |ui: &mut Ui, child_count: usize| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.ui().add_shape(
                     Shape::line(Vec2::new(120.0, 120.0), Vec2::new(180.0, 180.0)),
@@ -71,7 +71,7 @@ fn reordering_nodes_does_not_damage_unchanged_leaves() {
     let canvas = |ui: &mut Ui, order: [(&str, (f32, f32)); 2]| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for (key, pos) in order {
                     node(canvas, key, pos);
@@ -113,7 +113,7 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
     let canvas = |ui: &mut Ui, order: Order<'_>| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for (key, r) in order {
                     canvas.at((r.min.x, r.min.y), |ui| block(key, r.size.w).show(ui));
@@ -123,7 +123,7 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
     let roots = |ui: &mut Ui, order: Order<'_>| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |_| {});
         for (key, r) in order {
             ui.layer(Layer::Popup).at(r.min).show(|ui| {
@@ -171,9 +171,8 @@ fn raising_an_overlapping_node_redamages_only_the_overlap() {
 fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
     fn node(canvas: &mut CanvasScope<'_, Ui>, key: &str, y: f32) {
         canvas.at((-300.0, y), |ui| {
-            Button::new()
+            Button::new("Node label")
                 .id(WidgetId::from_hash(key))
-                .label("Node label")
                 .show(ui)
         });
     }
@@ -181,7 +180,7 @@ fn offscreen_text_nodes_reorder_cast_no_edge_shadow() {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .clip(ClipMode::Rect)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for (key, y) in order {
                     node(canvas, key, y);
@@ -262,7 +261,7 @@ fn shape_crossing_child_boundary_is_redamaged() {
     let over = |ui: &mut Ui| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 child(canvas);
                 line(canvas.ui());
@@ -271,7 +270,7 @@ fn shape_crossing_child_boundary_is_redamaged() {
     let under = |ui: &mut Ui| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 line(canvas.ui());
                 child(canvas);
@@ -308,7 +307,7 @@ fn overlapping_direct_shape_swap_is_redamaged() {
     let canvas = |ui: &mut Ui, first: RgbaF32, second: RgbaF32| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 line(ui, first);
@@ -346,7 +345,7 @@ fn inserting_a_child_does_not_redamage_unmoved_later_shapes() {
     let canvas = |ui: &mut Ui, with_b: bool| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 node(canvas, "a", CHILD_A);
                 if with_b {
@@ -383,7 +382,7 @@ fn rekeying_a_child_damages_only_the_child() {
     let canvas = |ui: &mut Ui, key: &str| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 canvas.at((CHILD.min.x, CHILD.min.y), |ui| {
                     Block::new()
@@ -561,7 +560,7 @@ fn reparent_fixture(ui: &mut Ui, under_b: bool, hidden: bool) {
     let parent = |ui: &mut Ui, id: &'static str, holds_leaf: bool| {
         let mut panel = Panel::zstack()
             .id(WidgetId::from_hash(id))
-            .size(SizeSpec::FILL);
+            .size(Sizing::FILL);
         if hidden {
             panel = panel.visibility(Visibility::Hidden);
         }
@@ -665,7 +664,7 @@ fn front_insert_damages_only_the_new_shape() {
     let build = |ui: &mut Ui, with_front: bool| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 let ui = canvas.ui();
                 if with_front {
@@ -745,7 +744,7 @@ fn hiding_a_chromeless_container_evicts_its_painted_descendants() {
     let build = |ui: &mut Ui, vis: Visibility| {
         Panel::zstack()
             .id(WidgetId::from_hash("root"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("container"))
@@ -798,7 +797,7 @@ fn reversing_a_deck_pushes_one_rect_per_card() {
     let deck = |ui: &mut Ui, reversed: bool| {
         Canvas::new()
             .id(WidgetId::from_hash("deck"))
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .show(ui, |canvas| {
                 for i in 0..200u32 {
                     let card = if reversed { 199 - i } else { i };

@@ -7,7 +7,7 @@ fn multiline_enter_inserts_newline() {
     let mut h = Harness::new(UVec2::new(300, 160));
     let mut buf = String::from("abc");
     let edit_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     h.ui_mut()
         .with_state::<TextEditState, _>(edit_id, |_, state| {
             state.edit.caret = TextPos::downstream(3);
@@ -70,7 +70,7 @@ fn multiline_paste_keeps_newlines() {
     h.set_clipboard_text("line1\nline2\nline3");
     let mut buf = String::new();
     let edit_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::CTRL);
     h.key(Key::Char('v'));
@@ -86,7 +86,7 @@ fn multiline_selection_crosses_newline() {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = String::from("first\nsecond");
     let edit_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     h.ui_mut()
         .with_state::<TextEditState, _>(edit_id, |_, state| {
             state.edit.caret = TextPos::downstream(3);
@@ -117,7 +117,7 @@ fn vertical_moves_keep_a_goal_column() {
     let edit_id = WidgetId::from_hash("ml-ed");
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = "abcdef\nab\nabcdef".to_owned();
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     h.ui_mut()
         .with_state::<TextEditState, _>(edit_id, |_, state| {
             state.edit.caret = TextPos::downstream(5);
@@ -145,7 +145,7 @@ fn carets_after(text: &str, from: TextPos, keys: &[Key]) -> Vec<TextPos> {
     let edit_id = WidgetId::from_hash("ml-ed");
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = text.to_owned();
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     h.ui_mut()
         .with_state::<TextEditState, _>(edit_id, |_, state| {
             state.edit.caret = from;
@@ -246,7 +246,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
             view.last_caret_change.as_secs(),
         )
     };
-    h.ui_mut().set_focus(edit_id);
+    h.ui_mut().focus(edit_id);
     frame_at(&mut h, 1);
     h.ui_mut()
         .with_state::<TextEditState, _>(edit_id, |_, state| {
@@ -271,7 +271,7 @@ fn a_field_wraps_for_the_width_of_its_own_frame() {
         h.step(|ui| {
             TextEdit::live(ui, id, &mut "aaaa ".repeat(8))
                 .multiline(true)
-                .size((Sizing::FILL, Sizing::HUG))
+                .width(Sizing::FILL)
                 .show(ui);
         });
         h.rect(id).unwrap().size.h
@@ -314,7 +314,7 @@ fn a_field_records_again_for_a_height_only_where_its_text_pans() {
         (scroll.y, passes)
     };
     let mut h = Harness::new(UVec2::new(300, 200));
-    h.ui_mut().set_focus(id);
+    h.ui_mut().focus(id);
     shown(&mut h, 200.0, 80.0);
     h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
         state.edit.caret = TextPos::downstream(7);

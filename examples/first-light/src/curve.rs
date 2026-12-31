@@ -3,7 +3,7 @@
 use std::array;
 
 use palantir::glam::Vec2;
-use palantir::{Click, CursorIcon, PointerButton, Rect, Sense, Shape, Size, Stroke, WidgetId};
+use palantir::{Click, CursorIcon, PointerButton, Rect, Shape, Size, Stroke, WidgetId};
 
 use crate::app::{Action, Ui};
 use crate::chart;
@@ -12,6 +12,8 @@ use crate::look::{self, DIM, INK, NIGHT};
 use crate::pictures::print::{TONES, Tones};
 use crate::plan::Filter;
 use crate::recipe::Channel;
+
+pub(crate) const ID: WidgetId = WidgetId::named("first_light::curve");
 
 /// A smooth rise through its points, which never passes a point's height between two of them:
 /// Steffen's monotone cubic (<https://ui.adsabs.harvard.edu/abs/1990A%26A...239..443S>). Refused: a
@@ -179,13 +181,9 @@ impl Plane {
     }
 }
 
-pub(crate) fn id() -> WidgetId {
-    WidgetId::from_hash("first_light::curve")
-}
-
 /// The curve of `channel` over the count of the print's tones, dark at the left.
 pub(crate) fn show(ui: &mut Ui, curve: &Curve, channel: Channel, tones: &Tones) {
-    let shown = chart::show(ui, id(), Sense::DRAG, |ui, size| {
+    let shown = chart::show(ui, ID, |ui, size| {
         let plane = Plane::of(size);
         ui.add_shape(Shape::rect().corners(10.0), NIGHT.with_alpha(0.45));
         histogram(ui, plane, tones);
@@ -211,11 +209,11 @@ pub(crate) fn show(ui: &mut Ui, curve: &Curve, channel: Channel, tones: &Tones) 
         }
     });
     if shown.is_pressed() {
-        ui.request_cursor(CursorIcon::Grabbing);
+        ui.set_cursor(CursorIcon::Grabbing);
     } else if shown.is_hovered() {
-        ui.request_cursor(CursorIcon::Crosshair);
+        ui.set_cursor(CursorIcon::Crosshair);
     }
-    if let Some(size) = ui.tracked_size(id()) {
+    if let Some(size) = ui.tracked_size(ID) {
         let plane = Plane::of(size);
         shown
             .on_press(ui, PointerButton::Left, move |press| {
@@ -245,7 +243,7 @@ fn histogram(ui: &mut Ui, plane: Plane, tones: &Tones) {
         });
         let foot = plane.place(Vec2::ZERO).y;
         let color = look::filter(filter).with_alpha(strength);
-        chart::fill_under(ui, id().with(filter), &tops, foot, color);
+        chart::fill_under(ui, ID.with(filter), &tops, foot, color);
     }
 }
 

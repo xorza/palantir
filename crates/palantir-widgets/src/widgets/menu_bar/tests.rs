@@ -6,7 +6,7 @@ use crate::widgets::menu::menu_item::MenuItem;
 use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::{
     ColorScheme, Engagement, InputEvent, KeyText, Layer, Palette, PressState, Reduction,
-    Reductions, Size, Sizing, Spacing,
+    Reductions, Size, Spacing,
 };
 use palantir_host::Harness;
 
@@ -20,12 +20,10 @@ const MENUS: [(&str, [&str; 2]); 3] = [
     ("View", ["Zoom", "Fit"]),
 ];
 
-fn bar() -> WidgetId {
-    WidgetId::from_hash("bar")
-}
+const BAR: WidgetId = WidgetId::named("bar");
 
 fn title(idx: u16) -> WidgetId {
-    MenuBar::title_id(bar(), MENUS[usize::from(idx)].0)
+    MenuBar::title_id(BAR, MENUS[usize::from(idx)].0)
 }
 
 /// The three menus of [`MENUS`], each row giving its label.
@@ -40,7 +38,7 @@ fn build_first(ui: &mut Ui, count: usize) {
 
 /// The menus of [`MENUS`] at `idxs`.
 fn build_some(ui: &mut Ui, idxs: &[usize]) {
-    MenuBar::new().id(bar()).show(ui, |menus| {
+    MenuBar::new().id(BAR).show(ui, |menus| {
         for (label, rows) in idxs.iter().map(|&idx| MENUS[idx]) {
             menus.menu(label, |ui| {
                 for row in rows {
@@ -59,7 +57,7 @@ fn frame(h: &mut Rig) {
 }
 
 fn open(h: &Rig) -> Option<u16> {
-    let open = h.ui().state::<MenuBarRow>(bar())?.open?;
+    let open = h.ui().state::<MenuBarRow>(BAR)?.open?;
     (0..MENUS.len() as u16).find(|&idx| title(idx) == open.title)
 }
 
@@ -172,7 +170,7 @@ fn focus_follows_the_open_menu() {
                     frame(&mut h);
                     h.release(PointerButton::Left);
                 }
-                Handover::Open => h.command(|commands| MenuBar::open(commands, bar(), "Edit")),
+                Handover::Open => h.command(|commands| MenuBar::open(commands, BAR, "Edit")),
             }
             for _ in 0..3 {
                 frame(&mut h);
@@ -201,7 +199,7 @@ fn opening_a_missing_menu_moves_no_focus() {
     h.prime(2, build);
     h.click(title(0));
     frame(&mut h);
-    h.command(|commands| MenuBar::open(commands, bar(), "Help"));
+    h.command(|commands| MenuBar::open(commands, BAR, "Help"));
     assert_eq!(h.ui().focused(), Some(title(0)));
 }
 
@@ -212,7 +210,7 @@ fn a_resting_pointer_over_another_title_does_not_switch() {
     h.prime(2, build);
     h.hover(title(1));
     frame(&mut h);
-    h.ui_mut().set_focus(title(0));
+    h.ui_mut().focus(title(0));
     frame(&mut h);
     h.key(Key::Enter);
     frame(&mut h);
@@ -435,7 +433,7 @@ fn the_bar_spans_its_parent_on_the_band() {
     let mut h = Harness::acting(SURFACE);
     frame(&mut h);
     let theme = h.ui_mut().theme_part::<WidgetsTheme>().menu_bar.clone();
-    let band = h.rect(bar()).expect("the bar arranged");
+    let band = h.rect(BAR).expect("the bar arranged");
     assert_eq!((band.min.x, band.size.w), (0.0, 600.0));
     let first = h.rect(title(0)).expect("the first title arranged");
     let [left, top, ..] = theme.bar_padding.to_array();
@@ -443,7 +441,7 @@ fn the_bar_spans_its_parent_on_the_band() {
     let chrome = h
         .ui()
         .tree(Layer::Main)
-        .chrome(h.node_for_widget_id(bar()))
+        .chrome(h.node_for_widget_id(BAR))
         .expect("the bar paints its band");
     let LoweredBrush::Solid(fill) = chrome.fill else {
         panic!("the band is a solid fill");
@@ -460,7 +458,7 @@ fn menu_style_restyles_the_menus() {
         menu.padding = menu.padding + Spacing::all(9.0);
         let mut scene = |ui: &mut palantir_core::Ui<!>| {
             MenuBar::new()
-                .id(bar())
+                .id(BAR)
                 .menu_style(styled.then_some(&menu))
                 .show(ui, |menus| {
                     menus.menu("File", |ui| {
@@ -487,20 +485,20 @@ fn menu_style_restyles_the_menus() {
 fn open_close_and_is_open_drive_the_bar_from_outside() {
     let mut h = Harness::acting(SURFACE);
     h.prime(2, build);
-    assert!(!MenuBar::is_open(h.ui(), bar()));
-    h.command(|commands| MenuBar::open(commands, bar(), "Edit"));
+    assert!(!MenuBar::is_open(h.ui(), BAR));
+    h.command(|commands| MenuBar::open(commands, BAR, "Edit"));
     frame(&mut h);
     assert_eq!(open(&h), Some(1));
-    assert!(recorded(&h, 1) && MenuBar::is_open(h.ui(), bar()));
-    h.command(|commands| MenuBar::open(commands, bar(), "View"));
+    assert!(recorded(&h, 1) && MenuBar::is_open(h.ui(), BAR));
+    h.command(|commands| MenuBar::open(commands, BAR, "View"));
     frame(&mut h);
     assert_eq!(open(&h), Some(2));
     assert!(!recorded(&h, 1) && recorded(&h, 2));
-    h.command(|commands| MenuBar::close(commands, bar()));
+    h.command(|commands| MenuBar::close(commands, BAR));
     frame(&mut h);
     assert_eq!(open(&h), None);
-    assert!(!recorded(&h, 2) && !MenuBar::is_open(h.ui(), bar()));
-    h.command(|commands| MenuBar::open(commands, bar(), "Help"));
+    assert!(!recorded(&h, 2) && !MenuBar::is_open(h.ui(), BAR));
+    h.command(|commands| MenuBar::open(commands, BAR, "Help"));
     frame(&mut h);
     assert_eq!(open(&h), None, "a label the bar does not show");
 }
@@ -522,7 +520,7 @@ fn a_focus_that_rests_on_a_title_opens_no_menu() {
             frame(&mut h);
         }
         assert_eq!(h.ui().focused(), Some(title(0)), "premise");
-        h.command(|commands| MenuBar::open(commands, bar(), label));
+        h.command(|commands| MenuBar::open(commands, BAR, label));
         for _ in 0..2 {
             frame(&mut h);
             assert_eq!(open(&h), want, "{label}");
@@ -555,7 +553,7 @@ fn an_opening_modal_closes_the_menu_and_its_open_look_in_its_frame() {
         });
         h.prime(2, build);
         let closed = title_fill(&h);
-        h.command(|commands| MenuBar::open(commands, bar(), "Edit"));
+        h.command(|commands| MenuBar::open(commands, BAR, "Edit"));
         frame(&mut h);
         assert!(recorded(&h, 1));
         assert_ne!(title_fill(&h), closed, "the open look");
@@ -587,7 +585,7 @@ fn a_title_under_a_dialog_the_menu_opened_switches_nothing() {
 
     let dialog = WidgetId::from_hash("dialog");
     let record = |ui: &mut Ui, shows: bool| {
-        MenuBar::new().id(bar()).show(ui, |menus| {
+        MenuBar::new().id(BAR).show(ui, |menus| {
             for (label, _) in MENUS {
                 menus.menu(label, |ui| {
                     if shows && label == MENUS[0].0 {
@@ -647,7 +645,7 @@ fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
 fn a_taller_bar_centers_its_titles() {
     let mut h = Harness::acting(SURFACE);
     h.frame(|ui: &mut Ui| {
-        let bar = MenuBar::new().id(bar()).size((Sizing::FILL, 60.0));
+        let bar = MenuBar::new().id(BAR).size((Sizing::FILL, 60.0));
         bar.padding(Spacing::new(0.0, 10.0, 0.0, 4.0))
             .show(ui, |menus| {
                 menus.menu(MENUS[0].0, |_| {});

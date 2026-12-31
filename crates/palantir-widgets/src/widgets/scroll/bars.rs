@@ -8,9 +8,7 @@ use crate::widgets::scroll::scrollbar_theme::ScrollbarTheme;
 use crate::widgets::scroll::scrollbars_def::ScrollbarsDef;
 use crate::widgets::scroll::viewports::Viewport;
 use palantir_core::widget::{Layout, Leaf, Recorder, Widget};
-use palantir_core::{
-    Axis, Chrome, Configure, Corners, Response, Sense, SizeSpec, Spacing, WidgetId,
-};
+use palantir_core::{Axis, Chrome, Configure, Corners, Response, Sense, Sizing, Spacing, WidgetId};
 
 /// One scrollbar axis: the two overlay leaves and last frame's interaction on the thumb.
 #[derive(Copy, Clone, Debug)]
@@ -93,7 +91,7 @@ impl Bars {
     /// Record the bars over `viewport`, the scroll's, as a sibling after it: painted after it by
     /// record order, hit-tested above it by cascade order.
     pub(super) fn record(&self, ui: &mut Recorder, viewport: WidgetId, def: ScrollbarsDef) {
-        let overlay = Widget::new().id(viewport.with("bars")).size(SizeSpec::FILL);
+        let overlay = Widget::new().id(viewport.with("bars")).size(Sizing::FILL);
         overlay.record(ui, None, def.beside(viewport), |ui| {
             for (_, bar) in self.axes() {
                 bar.record(ui, &self.theme);

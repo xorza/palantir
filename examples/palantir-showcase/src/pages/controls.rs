@@ -4,14 +4,19 @@ use std::time::Duration;
 
 use palantir::{
     AnimationSpec, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure, DragValue,
-    Expander, FontWeight, Panel, ProgressBar, RadioGroup, RgbaF32, SizeSpec, Sizing, Slider,
-    Spinner, StatefulLook, Switch, Text, TextEdit, TextStyleOverrides, TextWrap, Tooltip, WidgetId,
+    Expander, FontWeight, Panel, ProgressBar, RadioGroup, RgbaF32, Sizing, Slider, Spinner,
+    StatefulLook, Switch, Text, TextEdit, TextStyleOverrides, TextWrap, Tooltip, WidgetId,
     WidgetLook, WidgetsTheme, fmt,
 };
 
 use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, note, readout, row};
 use crate::style::{self, INK_ON_COLOR, RED};
+
+/// Two options of the form and its field, which the benches point at.
+pub(crate) const ASK_ID: WidgetId = WidgetId::named("showcase::controls::ask");
+pub(crate) const NEVER_ID: WidgetId = WidgetId::named("showcase::controls::never");
+pub(crate) const NAME_ID: WidgetId = WidgetId::named("showcase::controls::name");
 
 const SOURCE: Source = Source {
     file: "pages/controls.rs",
@@ -116,19 +121,6 @@ impl State {
     }
 }
 
-/// Two options of the form and its field, which the benches point at.
-pub(crate) fn ask_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::ask")
-}
-
-pub(crate) fn never_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::never")
-}
-
-pub(crate) fn name_id() -> WidgetId {
-    WidgetId::from_hash("showcase::controls::name")
-}
-
 const FORM: Demo = Demo::new("A form", SOURCE, "fn form");
 const BUTTONS: Demo = Demo::new("Buttons", SOURCE, "fn buttons");
 const VALUES: Demo = Demo::new("Lists and numbers", SOURCE, "fn values")
@@ -158,7 +150,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 
 fn form(ui: &mut Ui, state: &State) {
     Panel::hstack()
-        .size(SizeSpec::FILL_W)
+        .width(Sizing::FILL)
         .gap(20.0)
         .show(ui, |ui| {
             group(ui, "Network", |ui| {
@@ -191,12 +183,12 @@ fn form(ui: &mut Ui, state: &State) {
                             .show(ui);
                         options
                             .option(Updates::Ask)
-                            .id(ask_id())
+                            .id(ASK_ID)
                             .label("Ask")
                             .show(ui);
                         options
                             .option(Updates::Never)
-                            .id(never_id())
+                            .id(NEVER_ID)
                             .label("Never")
                             .show(ui);
                     })
@@ -206,15 +198,15 @@ fn form(ui: &mut Ui, state: &State) {
                 let volume = fmt!(ui, "{:.0}%", 100.0 * state.volume);
                 readout(ui, "Volume", volume);
                 Slider::new(state.volume, 0.0..=1.0)
-                    .size((Sizing::FILL, Sizing::HUG))
+                    .width(Sizing::FILL)
                     .show(ui)
                     .on_change(ui, |volume| Action::Controls(Edit::Volume(volume)));
                 Text::new("Name of the room")
                     .color(style::colors(ui).dim)
                     .show(ui);
                 TextEdit::new(&state.name)
-                    .id(name_id())
-                    .size(SizeSpec::FILL_W)
+                    .id(NAME_ID)
+                    .width(Sizing::FILL)
                     .show(ui)
                     .on_change(ui, |name| Action::Controls(Edit::Name(name)));
             });
@@ -223,9 +215,9 @@ fn form(ui: &mut Ui, state: &State) {
 
 /// A card of the form.
 fn group(ui: &mut Ui, title: &'static str, body: impl FnOnce(&mut Ui)) {
-    style::card(ui, title, SizeSpec::FILL, 14.0, |ui| {
+    style::card(ui, title, Sizing::FILL, 14.0, |ui| {
         Panel::vstack()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .padding(20.0)
             .gap(12.0)
             .show(ui, |ui| {
@@ -239,20 +231,15 @@ fn buttons(ui: &mut Ui, state: &State, accent: &ButtonTheme) {
     let outlined = outlined(ui);
     let danger = danger(ui);
     row(ui, |ui| {
-        Button::new()
-            .label("Default")
-            .disabled(state.disabled)
-            .show(ui);
+        Button::new("Default").disabled(state.disabled).show(ui);
         for (label, theme) in [("Accent", accent), ("Outlined", &outlined)] {
-            Button::new()
+            Button::new(label)
                 .id_salt(label)
-                .label(label)
                 .style(theme)
                 .disabled(state.disabled)
                 .show(ui);
         }
-        let delete = Button::new()
-            .label("Danger")
+        let delete = Button::new("Danger")
             .style(&danger)
             .disabled(state.disabled)
             .show(ui);
@@ -304,14 +291,14 @@ fn danger(ui: &mut Ui) -> ButtonTheme {
 fn values(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         ComboBox::new(&state.region, REGIONS, |region| *region)
-            .size((180.0, Sizing::HUG))
+            .width(180.0)
             .show(ui)
             .on_change(ui, |region| Action::Controls(Edit::Region(region)));
         DragValue::new(state.fps)
             .range(24.0..=240.0)
             .speed(0.25)
             .suffix(" fps")
-            .size((110.0, Sizing::HUG))
+            .width(110.0)
             .show(ui)
             .on_change(ui, |fps| Action::Controls(Edit::Fps(fps)));
         Checkbox::new(state.metered)
@@ -324,8 +311,7 @@ fn values(ui: &mut Ui, state: &State) {
 fn progress(ui: &mut Ui, state: &State) {
     let done = state.synced(ui.now());
     row(ui, |ui| {
-        Button::new()
-            .label("Sync")
+        Button::new("Sync")
             .disabled(done.is_some())
             .show(ui)
             .on_click(ui, |_| Action::Controls(Edit::Sync));
@@ -347,7 +333,7 @@ fn sections(ui: &mut Ui, state: &State) {
         .start_open(true)
         .show(ui, |ui| {
             Text::new("The theme says how a section opens. The stock one opens it at once.")
-                .size(SizeSpec::FILL_W)
+                .width(Sizing::FILL)
                 .text_wrap(TextWrap::WrapWithOverflow)
                 .show(ui);
         });

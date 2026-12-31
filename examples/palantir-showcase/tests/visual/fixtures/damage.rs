@@ -9,7 +9,7 @@ use palantir::glam::{IVec2, UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::{
     Block, Button, Canvas, Chrome, Configure, DebugOverlayConfig, FramePaint, Panel, Rect, RgbaF32,
-    SizeSpec, SrgbaU8,
+    Sizing, SrgbaU8,
 };
 
 use crate::fixtures;
@@ -113,10 +113,10 @@ fn button_scene(id_salt: &'static str, label: &'static str) -> impl FnMut(&mut U
             .auto_id()
             .padding(12.0)
             .gap(8.0)
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.15, 0.15, 0.18)))
             .show(ui, |ui| {
-                Button::new().id_salt(id_salt).label(label).show(ui);
+                Button::new(label).id_salt(id_salt).show(ui);
             });
     }
 }
@@ -129,7 +129,7 @@ fn corner_pair_scene(salt: &'static str) -> impl FnMut(&mut Ui) + Copy {
     move |ui: &mut Ui| {
         Canvas::new()
             .auto_id()
-            .size(SizeSpec::FILL)
+            .size(Sizing::FILL)
             .chrome(Chrome::new(RgbaF32::srgb(0.15, 0.15, 0.18)))
             .show(ui, |canvas| {
                 canvas.at(Vec2::new(0.0, 0.0), |ui| {
@@ -285,7 +285,7 @@ fn damage_rect_overlay_outlines_thin_sliver() {
         move |ui: &mut Ui| {
             Canvas::new()
                 .auto_id()
-                .size(SizeSpec::FILL)
+                .size(Sizing::FILL)
                 .chrome(Chrome::new(RgbaF32::srgb(0.12, 0.12, 0.15)))
                 .show(ui, |canvas| {
                     canvas.at(Vec2::new(60.0, 20.0), |ui| {

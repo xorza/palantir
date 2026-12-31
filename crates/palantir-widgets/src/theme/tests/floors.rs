@@ -419,11 +419,7 @@ fn the_stock_text_and_floats_are_the_stock_themes() {
                 &t.widgets.tooltip.panel,
                 &t.widgets.tooltip.material,
             ),
-            (
-                "modal",
-                &t.widgets.modal.panel,
-                &t.widgets.modal.panel_material,
-            ),
+            ("modal", &t.widgets.modal.panel, &t.widgets.modal.material),
         ] {
             let material = material.as_ref().expect(float);
             assert_eq!(material.backdrop_blur, 20.0, "{float} {scheme:?}");
@@ -489,7 +485,7 @@ fn the_float_material_dresses_each_floating_surface_and_nothing_else() {
                 theme.widgets.color_picker.popup.material.clone(),
                 theme.widgets.popup.material.clone(),
                 theme.widgets.tooltip.material.clone(),
-                theme.widgets.modal.panel_material.clone(),
+                theme.widgets.modal.material.clone(),
             ]
         };
         assert_eq!(materials(&opaque), [const { None }; 5], "{scheme:?}");
@@ -523,7 +519,7 @@ fn the_float_material_dresses_each_floating_surface_and_nothing_else() {
         dressed.widgets.tooltip.panel = opaque.widgets.tooltip.panel.clone();
         dressed.widgets.tooltip.material = None;
         dressed.widgets.modal.panel = opaque.widgets.modal.panel.clone();
-        dressed.widgets.modal.panel_material = None;
+        dressed.widgets.modal.material = None;
         assert_eq!(dressed, opaque, "{scheme:?}: nothing else moved");
     }
 }

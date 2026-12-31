@@ -61,7 +61,7 @@ mod tests {
         let mut assets = h.assets();
         let made = MadeImage::new(&mut assets, two_texels);
         let mut record = |ui: &mut Ui| {
-            let _ = ui.add_shape(Shape::rect(), ImagePaint::new(made.handle().clone()));
+            ui.add_shape(Shape::rect(), ImagePaint::new(made.handle().clone()));
         };
         h.frame(&mut record);
         let before = h.read_back();
