@@ -2,16 +2,17 @@
 
 use glam::UVec2;
 
+use crate::tests_kit::field;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use crate::theme::Theme;
 use crate::widgets::button::Button;
 use crate::widgets::button::button_theme::ButtonTheme;
+use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
-use palantir_core::internals::ShapingFont;
-use palantir_core::parts::{RgbaF16, ShapeRecord};
 use palantir_core::{
-    ColorScheme, Configure, FontSlant, FontWeight, Layer, RgbaF32, SlotDefaults, Spacing,
-    TextStyle, WidgetId,
+    ColorScheme, Configure, FontSlant, FontWeight, RgbaF32, SlotDefaults, Spacing, TextStyle,
+    WidgetId,
 };
 use palantir_host::Harness;
 
@@ -35,18 +36,14 @@ fn style_takes_an_option_and_none_falls_back_to_the_slot() {
     let styled_id = WidgetId::from_hash("style-override-styled");
     let plain_id = WidgetId::from_hash("style-override-plain");
 
-    let mut h = Harness::mono(SURFACE);
-    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
+    let mut h: Harness = harness_kit::themed(SURFACE, theme);
     h.frame(|ui| {
         for (id, style) in [(styled_id, Some(&wide)), (plain_id, None)] {
             Button::new("x").id(id).style(style).show(ui);
         }
     });
 
-    let widths = |id: WidgetId| {
-        let node = h.node_for_widget_id(id);
-        h.ui().arranged_rect(Layer::Main, node).size.w
-    };
+    let widths = |id: WidgetId| h.layout_rect(id).unwrap().size.w;
     // 20 px padding a side against 4: the styled button is 2 × (20 − 4) = 32 px wider.
     assert_eq!(
         widths(styled_id) - widths(plain_id),
@@ -67,17 +64,13 @@ fn text_style_none_inherits_the_ambient_text_style() {
     let plain_id = WidgetId::from_hash("style-text-plain");
     let styled_id = WidgetId::from_hash("style-text-styled");
 
-    let mut h = Harness::mono(SURFACE);
-    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
+    let mut h: Harness = harness_kit::themed(SURFACE, theme);
     h.frame(|ui| {
         Text::new("m").id(plain_id).style(None).show(ui);
         Text::new("m").id(styled_id).style(Some(&big)).show(ui);
     });
 
-    let height = |id: WidgetId| {
-        let node = h.node_for_widget_id(id);
-        h.ui().arranged_rect(Layer::Main, node).size.h
-    };
+    let height = |id: WidgetId| h.layout_rect(id).unwrap().size.h;
     // Twice the font size, twice the line height, each block rounded up to whole pixels: 31 × 1.2
     // is 37.203125 on the 1/64 grid, a 38 px block, and 62 × 1.2 is 74.40625, a 75 px one.
     assert_eq!(height(plain_id), 38.0);
@@ -99,7 +92,7 @@ fn a_text_block_is_as_high_as_its_style_says() {
     assert_eq!([1, 2].map(|n| whole.block_height(n)), [16.0, 32.0]);
     for mono in [true, false] {
         let mut h = if mono {
-            Harness::mono(SURFACE)
+            harness_kit::mono(SURFACE)
         } else {
             Harness::builder(SURFACE).build()
         };
@@ -109,9 +102,8 @@ fn a_text_block_is_as_high_as_its_style_says() {
                 h.frame(|ui| {
                     Text::new(text).id(id).style(&style).show(ui);
                 });
-                let node = h.node_for_widget_id(id);
                 assert_eq!(
-                    h.ui().arranged_rect(Layer::Main, node).size.h,
+                    h.layout_rect(id).unwrap().size.h,
                     style.block_height(lines),
                     "mono {mono}, {} px lines, {lines} of them",
                     style.line_height()
@@ -142,8 +134,7 @@ fn per_axis_setters_outrank_the_style_bundle() {
     let edit_plain = WidgetId::from_hash("axis-edit-plain");
     let edit_axes = WidgetId::from_hash("axis-edit-set");
 
-    let mut h = Harness::mono(SURFACE);
-    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
+    let mut h: Harness = harness_kit::themed(SURFACE, theme);
     let mut plain_buf = String::from("m");
     let mut axes_buf = String::from("m");
     h.frame(|ui| {
@@ -161,57 +152,78 @@ fn per_axis_setters_outrank_the_style_bundle() {
             .style(&bundle)
             .font_size(PER_AXIS)
             .show(ui);
-        TextEdit::live(ui, edit_plain, &mut plain_buf).show(ui);
-        TextEdit::live(ui, edit_axes, &mut axes_buf)
+        field::live(ui, edit_plain, &mut plain_buf).show(ui);
+        field::live(ui, edit_axes, &mut axes_buf)
             .font_size(PER_AXIS)
             .color(axis_color)
             .show(ui);
     });
 
     // Unset axes keep the ambient value; a set axis replaces it.
-    let face = face_of(&h, plain);
+    let face = h.words(plain);
     assert_eq!(face.font.font_size, AMBIENT);
     assert_eq!(face.font.weight, FontWeight::REGULAR);
-    assert_eq!(face.color, RgbaF16::of(ambient_color));
+    assert_eq!(face.color, ambient_color.to_srgba8());
 
-    let face = face_of(&h, axes);
+    let face = h.words(axes);
     assert_eq!(face.font.font_size, PER_AXIS);
     // `line_height_factor(2.0)` multiplies the overridden size.
     assert_eq!(face.font.line_height, PER_AXIS * 2.0);
     assert_eq!(face.font.weight, FontWeight::BOLD);
     assert_eq!(face.font.slant, FontSlant::Italic);
-    assert_eq!(face.color, RgbaF16::of(axis_color));
+    assert_eq!(face.color, axis_color.to_srgba8());
 
     assert_eq!(
-        face_of(&h, over_bundle).font.font_size,
+        h.words(over_bundle).font.font_size,
         PER_AXIS,
         "a per-axis setter wins over the bundle `style` supplied",
     );
 
-    let plain_face = face_of(&h, edit_plain.with("text-block"));
+    let plain_face = h.words(edit_plain);
     assert_eq!(plain_face.font.font_size, AMBIENT);
-    let axes_face = face_of(&h, edit_axes.with("text-block"));
+    let axes_face = h.words(edit_axes);
     assert_eq!(axes_face.font.font_size, PER_AXIS);
-    assert_eq!(axes_face.color, RgbaF16::of(axis_color));
+    assert_eq!(axes_face.color, axis_color.to_srgba8());
 }
 
-#[derive(Debug)]
-struct RecordedFace {
-    font: ShapingFont,
-    color: RgbaF16,
-}
-
-fn face_of(h: &Harness, id: WidgetId) -> RecordedFace {
-    let node = h.node_for_widget_id(id);
-    h.ui()
-        .tree(Layer::Main)
-        .shapes_of(node)
-        .find_map(|s| match s {
-            ShapeRecord::Text { font, color, .. } => Some(RecordedFace {
-                font: *font,
-                color: *color,
-            }),
-            _ => None,
-        })
-        .expect("the widget records one text shape")
+/// `bold` and `italic` each set their own axis and leave the other, alone and together, on each
+/// widget that shows text of its caller's.
+#[test]
+fn bold_and_italic_each_set_their_axis() {
+    type Show = fn(&mut Ui, WidgetId, bool, bool);
+    let shows: [(&str, Show); 3] = [
+        ("text", |ui, id, bold, italic| {
+            let text = Text::new("m").id(id);
+            let text = if bold { text.bold() } else { text };
+            let text = if italic { text.italic() } else { text };
+            text.show(ui);
+        }),
+        ("label", |ui, id, bold, italic| {
+            let label = EditableLabel::new("m").id(id);
+            let label = if bold { label.bold() } else { label };
+            let label = if italic { label.italic() } else { label };
+            label.show(ui);
+        }),
+        ("field", |ui, id, bold, italic| {
+            let field = TextEdit::new("m").id(id);
+            let field = if bold { field.bold() } else { field };
+            let field = if italic { field.italic() } else { field };
+            field.show(ui);
+        }),
+    ];
+    let id = WidgetId::from_hash("weight-and-slant");
+    let (regular, upright) = (FontWeight::REGULAR, FontSlant::Normal);
+    for (name, show) in shows {
+        for (bold, italic, weight, slant) in [
+            (false, false, regular, upright),
+            (true, false, FontWeight::BOLD, upright),
+            (false, true, regular, FontSlant::Italic),
+            (true, true, FontWeight::BOLD, FontSlant::Italic),
+        ] {
+            let mut h = harness_kit::mono(SURFACE);
+            h.frame(|ui| show(ui, id, bold, italic));
+            let font = h.words(id).font;
+            assert_eq!((font.weight, font.slant), (weight, slant), "{name}");
+        }
+    }
 }

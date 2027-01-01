@@ -5,6 +5,7 @@
 //! and a document that still loads is rendered.
 
 use crate::layouts::track::Track;
+use std::convert::Infallible;
 use std::ops::Range;
 use std::panic::{self, AssertUnwindSafe};
 use std::time::Duration;
@@ -12,13 +13,18 @@ use std::time::Duration;
 use glam::{UVec2, Vec2};
 use ron::ser::{self, PrettyConfig};
 
-use crate::internals::dock_fixture::DockFixture;
+use crate::tests_kit::harness_kit::{self, Ui};
 use crate::theme::Theme;
 use crate::widgets::button::Button;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::color_picker::ColorPicker;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::combo_box::ComboBox;
+use crate::widgets::dock::dock_operation::{DockDrop, DockOperation};
+use crate::widgets::dock::dock_state::DockState;
+use crate::widgets::dock::dock_tabs::DockTabs;
+use crate::widgets::dock::dock_view::DockView;
+use crate::widgets::dock::split_side::SplitSide;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::expander::Expander;
@@ -42,10 +48,10 @@ use crate::widgets::switch::Switch;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::tooltip::Tooltip;
-use palantir_core::internals::Ui;
+use palantir_core::widget::Recorder;
 use palantir_core::{
-    Anchor, ColorScheme, Configure, FontScope, Layer, Rect, Response, RgbaF32, Shortcut, Sizing,
-    TextShaper, WidgetId,
+    Anchor, ColorScheme, Configure, FontScope, InternedStr, Rect, Response, RgbaF32, Shortcut,
+    Size, Sizing, TextShaper, WidgetId,
 };
 use palantir_host::{Harness, HarnessDepth};
 
@@ -220,20 +226,22 @@ fn forms(ui: &mut Ui, f: &Forms) {
 
 /// Every themed surface one frame can draw: the form widgets, a dock with its tab strips, an open
 /// context menu and popup, and a shown tooltip.
-fn probe(ui: &mut Ui, scene: &mut Scene) {
+fn probe(ui: &mut Ui, scene: &Scene) {
     forms(ui, &scene.forms);
-    scene.dock.record(ui);
+    DockView::new(&scene.dock)
+        .id(WidgetId::from_hash("probe-dock"))
+        .show(ui, &mut Panes);
     Menu::for_id(MENU_ID).show(ui, |ui| {
         MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
         MenuSeparator::new().show(ui);
         MenuItem::new("Paste").show(ui);
     });
-    let mut hovered = Response::idle(WidgetId::from_hash("probe-tip-trigger"));
+    let mut hovered = Response::idle(TIP_ID);
     hovered.rect = Some(Rect::new(40.0, 40.0, 40.0, 24.0));
     hovered.pointer_over = true;
     Tooltip::on(&hovered, "tip").delay(Duration::ZERO).show(ui);
     Popup::new()
-        .id(WidgetId::from_hash("probe-popup"))
+        .id(POPUP_ID)
         .anchor(Anchor::at_point(Vec2::new(200.0, 200.0)))
         .click_outside(None)
         .show(ui, |ui| {
@@ -256,29 +264,66 @@ fn probe_modal(ui: &mut Ui) {
 }
 
 const MENU_ID: WidgetId = WidgetId::named("probe-menu");
+const POPUP_ID: WidgetId = WidgetId::named("probe-popup");
+const TIP_ID: WidgetId = WidgetId::named("probe-tip-trigger");
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Scene {
     forms: Forms,
-    dock: DockFixture,
+    dock: DockState<u32>,
     color: RgbaF32,
+}
+
+/// Two strips over a divider, of two tabs and of one.
+fn dock() -> DockState<u32> {
+    let mut dock = DockState::new(0);
+    let group = dock.primary().id();
+    for tab in [1, 2] {
+        dock.apply(DockOperation::OpenTab { tab });
+    }
+    dock.apply(DockOperation::MoveTab {
+        tab: 2,
+        to: DockDrop::Split {
+            group,
+            side: SplitSide::Right,
+            size: SplitSize::HALF,
+        },
+    });
+    dock
+}
+
+#[derive(Debug)]
+struct Panes;
+
+impl DockTabs for Panes {
+    type Tab = u32;
+    type Action = Infallible;
+
+    fn label(&mut self, ui: &mut Recorder, tab: u32) -> InternedStr {
+        ui.intern(["canvas", "layers", "console"][tab as usize])
+    }
+
+    fn body(&mut self, ui: &mut Ui, tab: u32, _size: Option<Size>) {
+        Text::new("body").id_salt(tab).show(ui);
+    }
 }
 
 /// A frame of [`probe_modal`], then one of [`probe`] with the menu opened before it, under `theme`,
 /// shaped by `shaper`: real shaping, so a font size reaches the shaper and the ink it measures.
 fn render(theme: Theme, shaper: &TextShaper) -> Harness {
-    let mut h = Harness::builder(UVec2::new(640, 480))
+    let h = Harness::builder(UVec2::new(640, 480))
         .shaper(shaper.clone())
         .depth(HarnessDepth::Compose)
         .build();
-    h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
+    let mut h = harness_kit::dressed(h, theme);
     h.frame(probe_modal);
     h.command(|commands| Menu::open_at(commands, MENU_ID, Vec2::new(20.0, 20.0)));
-    let mut scene = Scene {
+    let scene = Scene {
+        forms: Forms::default(),
+        dock: dock(),
         color: RgbaF32::srgb(0.2, 0.4, 0.6).with_alpha(0.5),
-        ..Scene::default()
     };
-    h.frame(|ui| probe(ui, &mut scene));
+    h.frame(|ui| probe(ui, &scene));
     h
 }
 
@@ -350,11 +395,8 @@ fn the_probe_draws_the_overlays() {
         Theme::stock(ColorScheme::Dark),
         &TextShaper::with_fonts(FontScope::Bundled),
     );
-    for layer in [Layer::Menu, Layer::Popup, Layer::Tooltip] {
-        assert!(
-            !h.ui().tree(layer).shapes.is_empty(),
-            "{layer:?} records nothing",
-        );
+    for id in [Menu::menu_id(MENU_ID), POPUP_ID, Tooltip::bubble_id(TIP_ID)] {
+        assert!(!h.drawn(id).is_empty(), "{id:?} draws nothing");
     }
 }
 

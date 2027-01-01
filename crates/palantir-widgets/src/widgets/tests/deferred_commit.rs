@@ -4,6 +4,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::tests_kit::given::Given;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use crate::widgets::color_field::ColorField;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::drag_value::DragValue;
@@ -11,7 +12,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::text_edit::TextEdit;
 use palantir_core::{
-    ColorCoords, Configure, Key, PointerButton, Response, RgbaF32, Sizing, Ui, WidgetId,
+    ColorCoords, Configure, InputEvent, Key, PointerButton, Response, RgbaF32, Sizing, Ui, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -38,7 +39,7 @@ impl<'s, T: Clone + 'static> Bench<'s, T> {
     fn new(subject: &'s Subject<T>) -> Self {
         let mut bench = Self {
             subject,
-            h: Harness::acting(subject.surface),
+            h: harness_kit::acting(subject.surface),
             kept: subject.start.clone(),
         };
         bench.frame();
@@ -180,7 +181,7 @@ fn commits_once<T: Clone + 'static>(subject: &Subject<T>, gesture: &Gesture) {
         assert_eq!(bench.reading(), start, "{}: mid-drag", subject.label);
     }
     let [_, (_, last)] = gesture.drags;
-    bench.h.pointer_left();
+    bench.h.on_input(InputEvent::PointerLeft);
     bench.expect(&[], &[], "the pointer left");
     bench.h.release(PointerButton::Left);
     bench.expect(&[], &[last], "the release");
@@ -215,7 +216,7 @@ fn keeps_to_the_press<T: Clone + 'static>(
     want: Vec2,
 ) {
     let mut bench = Bench::new(subject);
-    bench.h.ui_mut().focus(WidgetId::from_hash(ID));
+    bench.h.focus(WidgetId::from_hash(ID));
     bench.frame();
     bench.h.press(press, PointerButton::Left);
     if travel > 0.0 {
@@ -260,7 +261,7 @@ fn a_gesture_that_moves_nothing_commits_nothing() {
 }
 
 fn stays_at_the_bound<T: Clone + 'static>(bench: &mut Bench<'_, T>) {
-    bench.h.ui_mut().focus(WidgetId::from_hash(ID));
+    bench.h.focus(WidgetId::from_hash(ID));
     bench.h.key(Key::ArrowRight);
     bench.expect(&[], &[], "a key at the bound");
 }
@@ -296,7 +297,7 @@ fn an_editor_commits_a_deferred_change_once() {
             let mut bench = Bench::new(&subject);
             bench.h.click(id);
             bench.expect(&[], &[], "the click");
-            assert!(DragValue::is_editing(bench.h.ui(), id));
+            assert!(DragValue::is_editing(bench.h.window(), id));
             let values = if typed { seven } else { &[] };
             if typed {
                 bench.h.key(Key::Char('7'));
@@ -308,7 +309,7 @@ fn an_editor_commits_a_deferred_change_once() {
                 bench.h.click(Vec2::new(200.0, 80.0));
             }
             bench.expect(&[], values, &format!("typed {typed}, Enter {enter}"));
-            assert!(!DragValue::is_editing(bench.h.ui(), id));
+            assert!(!DragValue::is_editing(bench.h.window(), id));
             bench.expect(&[], &[], "after it");
         }
     }
@@ -335,7 +336,7 @@ fn a_refused_edit_ends_on_the_apps_value() {
         }),
     ];
     for (label, show) in shows {
-        let mut h = Harness::acting::<()>(UVec2::new(300, 100));
+        let mut h = harness_kit::acting::<()>(UVec2::new(300, 100));
         let show = |ui: &mut Ui<()>| show(ui, id);
         h.frame(show);
         if label == "editable label" {
@@ -344,16 +345,20 @@ fn a_refused_edit_ends_on_the_apps_value() {
             h.click(id);
         }
         h.prime(2, show);
-        assert_eq!(h.ui().focused(), Some(id), "{label}: premise");
+        assert_eq!(h.window().focused(), Some(id), "{label}: premise");
         h.key(Key::Char('7'));
         h.frame(show);
-        assert_ne!(TextEdit::draft(h.ui(), id), Some("5"), "{label}: premise");
+        assert_ne!(
+            TextEdit::draft(h.window(), id),
+            Some("5"),
+            "{label}: premise"
+        );
         h.press(Vec2::new(200.0, 80.0), PointerButton::Left);
         assert!(!h.frame(show).repaint_requested, "{label}");
         if label == "field" {
-            assert_eq!(TextEdit::draft(h.ui(), id), Some("5"));
+            assert_eq!(TextEdit::draft(h.window(), id), Some("5"));
         }
-        assert!(!EditableLabel::is_editing(h.ui(), id));
-        assert!(!DragValue::is_editing(h.ui(), id));
+        assert!(!EditableLabel::is_editing(h.window(), id));
+        assert!(!DragValue::is_editing(h.window(), id));
     }
 }

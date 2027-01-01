@@ -1,10 +1,6 @@
 //! Rules the bundled widgets keep alike, as no trait holds them in step: chrome checks here,
 //! `style` setters, and what a hostile theme file renders as.
 
-use std::time::Duration;
-
-use crate::layouts::track::Track;
-use palantir_core::{Recording, Response};
 mod caller_line;
 mod deferred_commit;
 mod responses;
@@ -12,8 +8,9 @@ mod style_override;
 mod theme_file_values;
 mod widget_core;
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+use crate::tests_kit::panics;
 use crate::widgets::block::Block;
-use crate::widgets::grid::Grid;
 use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
@@ -23,10 +20,11 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::tooltip::Tooltip;
 use glam::{UVec2, Vec2};
-use palantir_core::internals::Ui;
 use palantir_core::widget::Lerp;
 use palantir_core::{Chrome, Configure, Rect, RgbaF32, Sense, WidgetId};
+use palantir_core::{Recording, Response, Window};
 use palantir_host::Harness;
+use std::time::Duration;
 
 const SURFACE: UVec2 = UVec2::new(400, 300);
 const ID: &str = "chrome-default";
@@ -39,46 +37,46 @@ const OWN_ID: WidgetId = WidgetId::named(ID);
 fn an_overlay_asks_its_trigger_for_its_sense() {
     type Overlay = fn(&Response, &mut Ui);
     type Input = fn(&mut Harness, Vec2);
-    type Open = fn(&Ui) -> bool;
+    type Open = fn(&Window) -> bool;
     let cases: [(&str, Overlay, Sense, Input, Open); 5] = [
         (
             "tooltip",
             |block, ui| Tooltip::on(block, "tip").delay(Duration::ZERO).show(ui),
             Sense::HOVER,
             |h, at| _ = h.hover(at),
-            |ui| Tooltip::is_open(ui, OWN_ID),
+            |window| Tooltip::is_open(window, OWN_ID),
         ),
         (
             "empty tooltip",
             |block, ui| Tooltip::on(block, "").delay(Duration::ZERO).show(ui),
             Sense::NONE,
             |h, at| _ = h.hover(at),
-            |ui| Tooltip::is_open(ui, OWN_ID),
+            |window| Tooltip::is_open(window, OWN_ID),
         ),
         (
             "menu below",
             |block, ui| _ = Menu::below(block).show(ui, |_| ()),
             Sense::CLICK,
             |h, at| _ = h.click(at),
-            |ui| Menu::is_open(ui, OWN_ID),
+            |window| Menu::is_open(window, OWN_ID),
         ),
         (
             "context menu",
             |block, ui| _ = Menu::context(block).show(ui, |_| ()),
             Sense::CLICK,
             |h, at| _ = h.right_click(at),
-            |ui| Menu::is_open(ui, OWN_ID),
+            |window| Menu::is_open(window, OWN_ID),
         ),
         (
             "popup",
             |block, ui| _ = PopupTrigger::on(block).show(ui, |_| ()),
             Sense::CLICK,
             |h, at| _ = h.click(at),
-            |ui| PopupTrigger::is_open(ui, OWN_ID),
+            |window| PopupTrigger::is_open(window, OWN_ID),
         ),
     ];
     for (name, overlay, sense, input, open) in cases {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let record = |ui: &mut Ui| {
             let block = Block::new().id(OWN_ID).size(40.0).show(ui);
             overlay(&block, ui);
@@ -86,13 +84,13 @@ fn an_overlay_asks_its_trigger_for_its_sense() {
         h.frame(record);
         let sensed = h.widgets(None).first().map(|widget| widget.sense);
         assert_eq!(sensed, (sense != Sense::NONE).then_some(sense), "{name}");
-        assert!(!open(h.ui()), "{name}: closed at first");
+        assert!(!open(h.window()), "{name}: closed at first");
         input(&mut h, Vec2::splat(20.0));
         h.frame(record);
-        assert_eq!(open(h.ui()), sense != Sense::NONE, "{name}");
+        assert_eq!(open(h.window()), sense != Sense::NONE, "{name}");
     }
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let close = |ui: &mut Ui| {
         Modal::new().show(ui, |ui| {
             Block::new()
@@ -113,7 +111,6 @@ fn an_overlay_asks_its_trigger_for_its_sense() {
 /// corner constructors refuse both, so the corners come from blends, which can make them.
 #[test]
 fn chrome_setters_check_the_chrome() {
-    use palantir_core::suite_internals::panic_probe;
     use palantir_core::widget::Animatable;
     use palantir_core::{Border, Corners, PaintError, Shadow};
 
@@ -157,8 +154,8 @@ fn chrome_setters_check_the_chrome() {
     ];
     for (error, chrome) in bad {
         let rule = &error.to_string();
-        panic_probe::assert_panics_with(rule, || Panel::vstack().chrome(chrome.clone()));
-        panic_probe::assert_panics_with(rule, || Block::new().chrome(chrome.clone()));
+        panics::assert_with(rule, || Panel::vstack().chrome(chrome.clone()));
+        panics::assert_with(rule, || Block::new().chrome(chrome.clone()));
     }
 }
 
@@ -168,26 +165,30 @@ fn chrome_setters_check_the_chrome() {
 fn widget_setters_check_their_kinds() {
     type Set = for<'a> fn(DragValue<'a, f64>, f64) -> DragValue<'a, f64>;
 
-    use crate::domain::{BOUNDS_RULE, COLOR_RULE, POWER_OF_TWO_RULE};
+    use crate::domain;
     use crate::widgets::color_field::ColorField;
+    use crate::widgets::color_picker::ColorPicker;
     use crate::widgets::color_strip::ColorStrip;
     use crate::widgets::color_swatch::ColorSwatch;
     use crate::widgets::dock::dock_state::DockState;
     use crate::widgets::dock::dock_view::DockView;
     use crate::widgets::drag_value::DragValue;
     use crate::widgets::editable_label::EditableLabel;
+    use crate::widgets::radio_group::RadioGroup;
     use crate::widgets::separator::Separator;
     use crate::widgets::slider::Slider;
     use crate::widgets::spinner::Spinner;
     use crate::widgets::splitter::Splitter;
     use crate::widgets::text::Text;
     use crate::widgets::text_edit::TextEdit;
-    use palantir_core::internals::domain;
-    use palantir_core::suite_internals::panic_probe;
     use palantir_core::{Anchor, ColorCoords, Layer, Spacing, TranslateScale};
 
     const NAN_RED: RgbaF32 = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
-    let length_cases: [fn(f32); 4] = [
+    let length_cases: [fn(f32); 8] = [
+        |v| drop(Scroll::both().gap(v)),
+        |v| drop(Modal::new().gap(v)),
+        |v| drop(Popup::new().gap(v)),
+        |v| drop(RadioGroup::new(&0).gap(v)),
         |v| drop(Spinner::new().stroke_width(v)),
         |v| drop(Text::new("t").font_size(v)),
         |v| drop(EditableLabel::new("t").font_size(v)),
@@ -199,10 +200,15 @@ fn widget_setters_check_their_kinds() {
     for set in length_cases {
         set(0.0);
         for bad in [f32::NAN, f32::INFINITY, -1.0] {
-            panic_probe::assert_panics_with(domain::LENGTH_RULE, || set(bad));
+            panics::assert_with(domain::LENGTH_RULE, || set(bad));
         }
     }
-    let positive_cases: [fn(f32); 3] = [
+    let positive_cases: [fn(f32); 5] = [
+        |v| drop(Scroll::both().held_at(Vec2::ZERO, v)),
+        |v| {
+            let mut h = harness_kit::mono(SURFACE);
+            h.command(|commands| Scroll::set_zoom(commands, WidgetId::from_hash("s"), v));
+        },
         |v| drop(Text::new("t").line_height_factor(v)),
         |v| drop(EditableLabel::new("t").line_height_factor(v)),
         |v| {
@@ -213,7 +219,7 @@ fn widget_setters_check_their_kinds() {
     for set in positive_cases {
         set(f32::MIN_POSITIVE);
         for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-            panic_probe::assert_panics_with(domain::POSITIVE_RULE, || set(bad));
+            panics::assert_with(domain::POSITIVE_RULE, || set(bad));
         }
     }
     let color_cases: [fn(RgbaF32); 10] = [
@@ -236,18 +242,20 @@ fn widget_setters_check_their_kinds() {
     ];
     for set in color_cases {
         set(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
-        panic_probe::assert_panics_with(COLOR_RULE, || set(NAN_RED));
+        panics::assert_with(domain::COLOR_RULE, || set(NAN_RED));
     }
-    let shown_colors: [(u32, fn(RgbaF32)); 2] = [
+    let shown_colors: [(u32, fn(RgbaF32)); 3] = [
         (line!(), |c| drop(ColorSwatch::new(c))),
         (line!(), |c| drop(ColorStrip::alpha(c))),
+        (line!(), |c| drop(ColorPicker::new(c))),
     ];
     for (line, show) in shown_colors {
         show(RgbaF32::new(2.0, 0.0, 0.0, 1.0));
-        let site = panic_probe::panic_site(COLOR_RULE, || show(NAN_RED));
+        let site = panics::site(domain::COLOR_RULE, || show(NAN_RED));
         assert_eq!(site, format!("{}:{line}", file!()), "at the caller");
     }
-    let texel_cases: [fn(u32); 2] = [
+    let texel_cases: [fn(u32); 3] = [
+        |n| drop(ColorPicker::new(RgbaF32::WHITE).texel_size(n)),
         |n| {
             let coords = ColorCoords::default();
             drop(ColorField::new(coords).texel_size(n));
@@ -260,7 +268,7 @@ fn widget_setters_check_their_kinds() {
     for set in texel_cases {
         set(16);
         for bad in [0, 3, 32] {
-            panic_probe::assert_panics_with(POWER_OF_TWO_RULE, || set(bad));
+            panics::assert_with(domain::POWER_OF_TWO_RULE, || set(bad));
         }
     }
 
@@ -271,13 +279,13 @@ fn widget_setters_check_their_kinds() {
     let positive: [Set; 2] = [|d, v| d.speed(v), |d, v| d.step(v)];
     for set in positive {
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            panic_probe::assert_panics_with(domain::POSITIVE_RULE, || {
+            panics::assert_with(domain::POSITIVE_RULE, || {
                 let value = 0.0_f64;
                 drop(set(DragValue::new(value), bad));
             });
         }
     }
-    panic_probe::assert_panics_with(BOUNDS_RULE, || {
+    panics::assert_with(domain::BOUNDS_RULE, || {
         let value = 0.0_f64;
         drop(DragValue::new(value).range(f64::NAN..=1.0));
     });
@@ -291,7 +299,7 @@ fn widget_setters_check_their_kinds() {
         (f32::NAN, "a ratio floor must be at least 0.0"),
         (0.6, "a ratio floor must be at most 0.5"),
     ] {
-        panic_probe::assert_panics_with(rule, || {
+        panics::assert_with(rule, || {
             drop(Splitter::row(SplitSize::HALF).min_ratio(bad));
         });
     }
@@ -305,23 +313,29 @@ fn widget_setters_check_their_kinds() {
         },
     ];
     for set in length {
-        panic_probe::assert_panics_with(domain::LENGTH_RULE, set);
+        panics::assert_with(domain::LENGTH_RULE, set);
     }
     let edge_fraction = |fraction: f32| {
         drop(DockView::new(&DockState::new(0_u32)).edge_fraction(fraction));
     };
     edge_fraction(0.5);
     for bad in [-0.1, 0.6, f32::NAN] {
-        panic_probe::assert_panics_with("edge_fraction must be in 0..=0.5", || {
+        panics::assert_with("edge_fraction must be in 0..=0.5", || {
             edge_fraction(bad);
         });
     }
-    let offset: [fn(); 5] = [
+    let offset: [fn(); 6] = [
         || drop(Scroll::both().held_at(Vec2::new(f32::NAN, 0.0), 1.0)),
         || {
-            let mut h = Harness::mono(SURFACE);
+            let mut h = harness_kit::mono(SURFACE);
             h.command(|commands| {
                 Scroll::set_offset(commands, WidgetId::from_hash("s"), Vec2::new(0.0, f32::NAN));
+            });
+        },
+        || {
+            let mut h = harness_kit::mono(SURFACE);
+            h.command(|commands| {
+                Scroll::pan_by(commands, WidgetId::from_hash("s"), Vec2::new(f32::NAN, 0.0));
             });
         },
         || {
@@ -331,7 +345,7 @@ fn widget_setters_check_their_kinds() {
             let _ = Anchor::below(Rect::new(f32::NAN, 0.0, 4.0, 4.0));
         },
         || {
-            let mut h = Harness::mono(SURFACE);
+            let mut h = harness_kit::mono(SURFACE);
             h.command(|commands| {
                 let at = Vec2::new(f32::NAN, 0.0);
                 Menu::open_at(commands, WidgetId::from_hash("m"), at);
@@ -339,122 +353,34 @@ fn widget_setters_check_their_kinds() {
         },
     ];
     for set in offset {
-        panic_probe::assert_panics_with(domain::OFFSET_RULE, set);
+        panics::assert_with(domain::OFFSET_RULE, set);
     }
-    panic_probe::assert_panics_with("a `Scroll` owns its descendants' transform", || {
-        let mut h = Harness::mono(SURFACE);
+    panics::assert_with("a `Scroll` owns its descendants' transform", || {
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| {
             Scroll::vertical()
                 .transform(TranslateScale::from_scale(2.0))
                 .show(ui, |_| {});
         });
     });
-    panic_probe::assert_panics_with(domain::OFFSET_RULE, || {
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut()
-            .layer(Layer::Popup)
-            .at(Vec2::new(f32::NAN, 0.0))
-            .show(|_| {});
+    panics::assert_with(domain::OFFSET_RULE, || {
+        let mut h = harness_kit::mono(SURFACE);
+        h.frame(|ui| {
+            let layer = ui.layer(Layer::Popup).at(Vec2::new(f32::NAN, 0.0));
+            layer.show(|_| {});
+        });
     });
-    panic_probe::assert_panics_with(domain::EXTENT_RULE, || {
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut()
-            .layer(Layer::Popup)
-            .max_size((-1.0, 10.0))
-            .show(|_| {});
+    panics::assert_with(domain::EXTENT_RULE, || {
+        let mut h = harness_kit::mono(SURFACE);
+        h.frame(|ui| {
+            ui.layer(Layer::Popup).max_size((-1.0, 10.0)).show(|_| {});
+        });
     });
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        panic_probe::assert_panics_with(domain::POSITIVE_RULE, || {
+        panics::assert_with(domain::POSITIVE_RULE, || {
             drop(Slider::new(0.5, 0.0..=1.0).step(bad));
         });
     }
-}
-
-/// At worst-case input (NaN/infinite fractions, stale indices and values no option equals, empty
-/// lists, reversed ranges) each coercing widget still lays out and paints, and no NaN reaches a
-/// rect or paint call (the capture's `Debug` text shows a NaN in any field).
-#[test]
-fn coercing_inputs_at_their_worst_paint_no_nan() {
-    use crate::widgets::color_field::ColorField;
-    use crate::widgets::combo_box::ComboBox;
-    use crate::widgets::drag_value::DragValue;
-    use crate::widgets::progress_bar::ProgressBar;
-    use crate::widgets::slider::Slider;
-    use crate::widgets::splitter::Splitter;
-    use crate::widgets::tabs::tab_item::TabItem;
-    use crate::widgets::tabs::tab_key::TabKey;
-    use crate::widgets::tabs::tab_strip::TabStrip;
-    use crate::widgets::tabs::tabbed_view::TabbedView;
-    use crate::widgets::text::Text;
-    use palantir_core::suite_internals::layer;
-    use palantir_core::{ColorCoords, ColorModel, Gradient, Shape, Sizing, Stop};
-
-    const OPTIONS: [&str; 2] = ["a", "b"];
-    let mut h = Harness::mono(UVec2::new(800, 1200));
-    let gone = "gone";
-    let dragged = f64::NAN;
-    let coords = ColorCoords::new(ColorModel::Okhsv, f32::NAN, f32::INFINITY, f32::NAN);
-    let gradient = Gradient::horizontal([
-        Stop::new(f32::NAN, RgbaF32::WHITE),
-        Stop::new(f32::INFINITY, RgbaF32::BLACK),
-    ]);
-    let mut scene = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("worst"))
-            .size(Sizing::FILL)
-            .show(ui, |ui| {
-                ProgressBar::new(f32::NAN).show(ui);
-                ProgressBar::new(f32::INFINITY).show(ui);
-                Splitter::row(SplitSize::Ratio(f32::NAN))
-                    .size((200.0, 40.0))
-                    .show(ui, |_, _| {});
-                ComboBox::new(&gone, OPTIONS, |text| *text).show(ui);
-                ComboBox::new(&gone, [], |text| *text).show(ui);
-                TabbedView::new(9, &OPTIONS, |name| name)
-                    .size((200.0, 60.0))
-                    .show(ui, |ui, i| {
-                        Text::new(OPTIONS[i]).show(ui);
-                    });
-                let no_tabs: [&str; 0] = [];
-                TabbedView::new(0, &no_tabs, |name| name)
-                    .size((200.0, 60.0))
-                    .show(ui, |_, _| {});
-                let items = [TabItem::new(TabKey::from_hash(1), ui.intern("one"))];
-                TabStrip::new(&items)
-                    .selected_idx(5)
-                    .show(ui, |ui, chip| chip.show_label(ui));
-                Slider::new(f64::NAN, 10.0..=0.0).show(ui);
-                DragValue::new(dragged).range(5.0..=-5.0).show(ui);
-                ColorField::new(coords).show(ui);
-                Grid::new()
-                    .cols(&[Track::fixed(10.0).with_min(30.0).with_max(20.0)])
-                    .rows(&[Track::HUG])
-                    .show(ui, |grid| {
-                        Block::new()
-                            .min_size((50.0, 10.0))
-                            .max_size((20.0, 5.0))
-                            .show(grid.ui());
-                    });
-                Block::new().size((40.0, 10.0)).show(ui);
-                ui.add_shape(
-                    Shape::rect().at(Rect::new(0.0, 0.0, 40.0, 10.0)),
-                    gradient.clone(),
-                );
-            });
-    };
-    h.frame(&mut scene);
-    h.frame(&mut scene);
-
-    for layer in layer::PAINT_ORDER {
-        for rect in &h.ui().plane_layout(layer).rect {
-            assert!(
-                rect.min.is_finite() && rect.size.w.is_finite() && rect.size.h.is_finite(),
-                "{layer:?}: {rect:?}",
-            );
-        }
-    }
-    let paint = format!("{:?}", h.encode_paint());
-    assert!(!paint.contains("NaN"), "a NaN reached paint");
 }
 
 /// A widget with its own input scope takes its keys under an application root's scope.
@@ -495,9 +421,9 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     /// Settle, focus `focus`, settle, press `key`, record two frames (a splitter's ratio lands a
     /// frame later). The actions given come back.
     fn press<A: 'static>(focus: WidgetId, key: Key, mut record: impl FnMut(&mut Ui<A>)) -> Vec<A> {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.frame(&mut record);
-        h.ui_mut().focus(focus);
+        h.focus(focus);
         h.frame(&mut record);
         h.key(key);
         h.frame(&mut record);

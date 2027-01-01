@@ -1,6 +1,6 @@
 use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+use crate::tests_kit::taking::Taking;
 use std::convert::Infallible;
-use std::vec::Drain;
 
 use glam::{UVec2, Vec2};
 
@@ -8,7 +8,6 @@ use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use palantir_core::parts::UiParts;
 use palantir_core::{Configure, Key, Rect, Response, Sizing, UiCommands, WidgetId, Window};
 use palantir_host::Harness;
 
@@ -247,43 +246,34 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
 fn a_menu_reopened_by_its_own_row_stands() {
     use crate::widgets::menu::Menu;
     use crate::widgets::menu::menu_item::MenuItem;
-    use palantir_core::{App, Commands, Frame, Window};
+    use palantir_core::Commands;
 
     const POINT: Vec2 = Vec2::new(100.0, 150.0);
-
-    #[derive(Debug)]
-    struct Mover;
-    impl App for Mover {
-        type Action = ();
-        fn update(&mut self, _: &Window, moves: Drain<'_, ()>, commands: &mut Commands<()>) {
-            for () in moves {
-                Menu::open_at(commands, TRIGGER_ID, POINT);
-            }
-        }
-        fn record(&self, frame: Frame<'_, ()>) {
-            let ui = UiParts::of_frame(frame);
-            let trigger = Button::new("open").id(TRIGGER_ID).show(ui);
-            Menu::below(&trigger).show(ui, |ui| {
-                let row = MenuItem::new("Move").id(WidgetId::from_hash("move-row"));
-                row.show(ui).on_click(ui, |_| ());
-            });
-        }
-    }
 
     let id = TRIGGER_ID;
     let row = WidgetId::from_hash("move-row");
     for by_key in [false, true] {
         let mut h = harness_kit::acting(SURFACE);
-        h.frame_app(&mut Mover);
+        let moves = |(): &mut (), (), commands: &mut Commands<()>| {
+            Menu::open_at(commands, TRIGGER_ID, POINT);
+        };
+        let mut app = Taking::new((), moves, |ui: &mut Ui<()>, (): &()| {
+            let trigger = Button::new("open").id(TRIGGER_ID).show(ui);
+            Menu::below(&trigger).show(ui, |ui| {
+                let row = MenuItem::new("Move").id(row);
+                row.show(ui).on_click(ui, |_| ());
+            });
+        });
+        h.frame_taking(&mut app);
         if by_key {
             h.key(Key::Tab);
-            h.frame_app(&mut Mover);
+            h.frame_taking(&mut app);
             h.key(Key::Enter);
         } else {
             h.click(id);
         }
-        h.frame_app(&mut Mover);
-        h.frame_app(&mut Mover);
+        h.frame_taking(&mut app);
+        h.frame_taking(&mut app);
         let below = h.rect(Menu::menu_id(id)).expect("premise: open").min;
         assert_ne!(below, POINT);
         if by_key {
@@ -293,12 +283,12 @@ fn a_menu_reopened_by_its_own_row_stands() {
             h.click(row);
         }
         for frame in 0..3 {
-            h.frame_app(&mut Mover);
+            h.frame_taking(&mut app);
             let menu = h.rect(Menu::menu_id(id)).map(|rect| rect.min);
             assert_eq!(menu, Some(POINT), "by key {by_key}, frame {frame}");
         }
         h.key(Key::Escape);
-        h.frame_app(&mut Mover);
+        h.frame_taking(&mut app);
         assert!(!Menu::is_open(h.window(), id), "by key {by_key}");
     }
 }
