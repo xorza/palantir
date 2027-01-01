@@ -9,10 +9,12 @@ use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::text::Text;
-use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
+use palantir_core::widget::{
+    Activation, ConfigureDefaults, Leaf, Lerp, Recorder, Selection, Widget,
+};
 use palantir_core::{
-    AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response, Sense,
-    Sizing, TextInput, TextWrap, VAlign, WidgetLook,
+    Align, AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response,
+    Sense, Shape, Sizing, TextInput, TextWrap, VAlign, WidgetLook,
 };
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -21,7 +23,8 @@ const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
 /// and a focusable click target over its glyph and label, centered. It wears
 /// [`SegmentedTheme::segment`] over the pill, `selected` while checked, and its label's ink is
 /// its resting ink blended toward its checked ink by the share the pill covers,
-/// `1 − |pill − index|` clamped to `[0, 1]`.
+/// `1 − |pill − index|` clamped to `[0, 1]`. With no glyph it is one node, the label a shape on it,
+/// as in a [`Button`](crate::Button); a glyph and a label are laid out in a row.
 #[derive(Debug)]
 pub(super) struct SegmentOption<'o> {
     pub(super) widget: Widget,
@@ -82,21 +85,33 @@ impl<'o> SegmentOption<'o> {
         look.text.color = Lerp::lerp(&rest, &lit_ink, coverage(pill_at, idx, checked));
         let track = u16::try_from(idx).expect("a track holds under 2^16 options");
         let cell = GridCell::along(axis, track);
-        let row = Stack::row()
-            .gap(slot.gap)
-            .child_align(VAlign::Center)
-            .justify(Justify::Center);
-        ui.with_child_data(cell, |ui| {
-            widget.record(ui, Some(&look.chrome), row, |ui| {
-                glyph::record(ui, id.with("icon"), &look.text, glyph);
+        ui.with_child_data(cell, |ui| match glyph {
+            None => widget.record(ui, Some(&look.chrome), Leaf, |ui| {
                 if !label.is_empty() {
-                    Text::new(label)
-                        .id(id.with("label"))
-                        .style(&look.text)
-                        .text_wrap(TextWrap::Truncate)
-                        .show(ui);
+                    ui.add_shape(
+                        Shape::text(label, look.text.font())
+                            .wrap(TextWrap::Truncate)
+                            .align(Align::CENTER),
+                        look.text.color,
+                    );
                 }
-            });
+            }),
+            Some(glyph) => {
+                let row = Stack::row()
+                    .gap(slot.gap)
+                    .child_align(VAlign::Center)
+                    .justify(Justify::Center);
+                widget.record(ui, Some(&look.chrome), row, |ui| {
+                    glyph::record(ui, id.with("icon"), &look.text, Some(glyph));
+                    if !label.is_empty() {
+                        Text::new(label)
+                            .id(id.with("label"))
+                            .style(&look.text)
+                            .text_wrap(TextWrap::Truncate)
+                            .show(ui);
+                    }
+                });
+            }
         });
         response
     }

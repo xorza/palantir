@@ -120,7 +120,10 @@ before 2026-12-31 reads as a share, not a time.
   `DamageEngine::compute` 3.7 % of `frame/cpu/scrolling` (local), as a scroll moves every paint rect
   under the viewport and the refresh computes each again.
 - **The frame follows the node count**: 72 to 73 ns a node of `atomic/record/cpu/frame` (apple). The
-  pill of a segmented group is five nodes, and a segment's label one more.
+  pill of a segmented group is five nodes, and a segment one, or three with a glyph and a label. A
+  label moved from a node of its own to a shape on its segment's saves about 45 ns of those 72, as
+  its text stays: 0.7 of 21.9 µs to record the Sizing page with 15 of them, 0.25 of 17.2 the Strokes
+  page with 6 (2027-01-01, apple). The Controls page, which the frame cases run, has none.
 - **An action frame records twice** (`typing`: two passes, and a full cascade rebuild as `""`
   and `"x"` differ by one shape).
 - **The theming frame is a resize frame**: layout 40 % and record 35 % of `cpu/theming` on the
@@ -547,9 +550,6 @@ before 2026-12-31 reads as a share, not a time.
   `wrap_forced_miss` of 80 µs, where a rect built from the extents of an axis is read whole. Not
   tried: a rect that keeps to registers across those calls. The record has them too, in
   `Recorder::open_node`, `WidgetId::from_hash` and `Forest::widget_id`.
-- **A segment with no glyph as one node**, its label a shape on it, as `Button` draws its own: 12
-  nodes fewer on the first page, about 4 % of its record by the cost of a node. Not measured. It
-  waits for a workload with many segments, as an option's `justify` would have to place a shape.
 - **The partial frame's copy-out**: 16 to 33 % of a partial frame on every host, and 75 % on the
   intel, whose GPU writes about 8 pixels a clock at 300 MHz; on the board the whole of it, as its
   partial frames do not draw (run 12). wgpu hands out

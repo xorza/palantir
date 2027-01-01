@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use glam::UVec2;
+use glam::{UVec2, Vec2};
 
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
@@ -11,14 +11,16 @@ use crate::widgets::radio_group::segment_track::PillMemory;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::radio_group::{RadioGroup, RadioLook, option_id};
+use crate::widgets::text::Text;
 use palantir_core::internals::Ui;
 use palantir_core::parts::reduction;
 use palantir_core::suite_internals::{ONE_COLOR, panic_probe};
 use palantir_core::{
     AnimationSpec, Axis, Brush, Configure, Easing, HAlign, IconTable, Key, Modifiers, Rect,
-    Reductions, Spacing, Visibility, WidgetId,
+    Reductions, Spacing, TextWrap, Visibility, WidgetId,
 };
 use palantir_host::Harness;
+use palantir_render::internals::PaintCall;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Pick {
@@ -448,6 +450,61 @@ fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
         assert_eq!(extent(rects[1]), extent(rects[2]), "{axis:?}");
         assert_eq!(h.rect(pill()), Some(rects[1]), "{axis:?}");
     }
+}
+
+/// A segment with no glyph is one node, its label a shape centered on it along both axes and cut to
+/// what its padding leaves, a third of the track less 30 px: as a `Text` cut to that width draws it,
+/// which is whole in the wide track alone.
+#[test]
+fn a_segment_with_no_glyph_draws_its_label_on_its_own_node() {
+    const LONG: &str = "Ten or so";
+    let widths = [270.0, 810.0].map(|width| {
+        let third = width / 3.0;
+        let mut h = Harness::new(UVec2::new(900, 200));
+        let mut slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+        slot.track_padding = Spacing::ZERO;
+        slot.segment.defaults.padding = Spacing::xy(15.0, 5.0);
+        h.frame(|ui| {
+            Panel::vstack().auto_id().show(ui, |ui| {
+                RadioGroup::new(&Pick::B)
+                    .id(GROUP)
+                    .look(RadioLook::Segment(Some(&slot)))
+                    .axis(Axis::X)
+                    .size((width, 50.0))
+                    .show(ui, |ui, options| {
+                        for (pick, label) in PICKS.into_iter().zip(["A", LONG, ""]) {
+                            options.option(pick).label(label).show(ui);
+                        }
+                    });
+                Text::new(LONG)
+                    .text_wrap(TextWrap::Truncate)
+                    .width(third - 30.0)
+                    .show(ui);
+            });
+        });
+        for idx in 0..3 {
+            let node = h.node_for_widget_id(option(idx));
+            assert_eq!(h.main_child_ids(node), [], "{width}: {idx}");
+        }
+        let texts: Vec<Rect> = h
+            .encode_paint()
+            .calls
+            .iter()
+            .filter_map(|call| match call {
+                PaintCall::Text(text, _) => Some(text.rect),
+                _ => None,
+            })
+            .collect();
+        // The empty label draws nothing.
+        let [short, long, bare] = texts[..] else {
+            panic!("{width}: {texts:?}");
+        };
+        assert_eq!(short.center(), Vec2::new(0.5 * third, 25.0), "{width}");
+        assert_eq!(long.center(), Vec2::new(1.5 * third, 25.0), "{width}");
+        assert_eq!(long.size, bare.size, "{width}");
+        long.size.w
+    });
+    assert_ne!(widths[0], widths[1], "cut in the narrow track");
 }
 
 /// A pick slides the pill along the track under the slot's spec, here 100 ms linear: half way
