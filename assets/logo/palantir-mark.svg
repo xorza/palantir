@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="128" height="128" role="img" aria-label="Palantir">
-  <circle cx="0" cy="0" r="94" fill="#2a1a5e" stroke="#1e1c1a" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="3" cy="3" r="77" fill="#45259a" stroke="#1e1c1a" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="6" cy="6" r="61" fill="#6a3ad1" stroke="#1e1c1a" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="9" cy="9" r="46" fill="#9457f2" stroke="#1e1c1a" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="12" cy="12" r="32" fill="#bf85ff" stroke="#1e1c1a" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="15" cy="15" r="19" fill="#f0cbff" stroke="#1e1c1a" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M-85.2 -7.5A85.5 85.5 0 0 1 -29.2 -80.3" fill="none" stroke="#e9d6ff" stroke-width="6" stroke-linecap="round"/>
-</svg>

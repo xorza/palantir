@@ -149,10 +149,7 @@ mod tests {
     /// its path names an SVG that is there.
     #[test]
     fn an_icon_reads_no_file() {
-        let linked = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/logo/palantir-mark.svg"
-        );
+        let linked = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/test/linked.svg");
         fs::metadata(linked).expect("the linked file is there");
         let inline = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='red'/%3E%3C/svg%3E";
         for (href, tintable) in [(linked, true), (inline, false)] {
