@@ -8,15 +8,14 @@ use glam::{UVec2, Vec2};
 
 use palantir_core::internals::DRAG_THRESHOLD;
 use palantir_core::parts::MAX_HELD;
-use palantir_core::suite_internals::{Heard, listen_drags};
+use palantir_core::suite_internals::{Heard, Moves, listen_drags};
 use palantir_core::{
     Commands, Configure, DragPhase, EditEnd, InputEvent, Key, KeyText, Modifiers, PointerButton,
     PointerEvent, PointerKind, PointerWake, PressState, Sense, Shortcut, Ui, WidgetId, Window,
 };
 use palantir_host::Harness;
 use palantir_host::suite_internals::Taking;
-use palantir_widgets::suite_internals::Typed;
-use palantir_widgets::{Block, Edit, Panel, TextEdit, suite_internals};
+use palantir_widgets::{Block, Edit, Panel, TextEdit};
 
 const TARGET: Vec2 = Vec2::new(50.0, 50.0);
 
@@ -310,12 +309,32 @@ fn a_key_after_escape_reaches_the_next_focus_owner() {
 /// and by an input method alike.
 #[test]
 fn a_key_after_enter_is_typed_after_the_submit() {
+    #[derive(Debug, PartialEq, Eq)]
+    enum Typed {
+        Changed(String),
+        Committed(String),
+        Ended(EditEnd),
+    }
+
+    impl Moves<String> for Typed {
+        fn apply(&self, text: &mut String) {
+            if let Self::Changed(changed) = self {
+                text.clone_from(changed);
+            }
+        }
+    }
+
     for commit in [false, true] {
         let mut h = Harness::acting(UVec2::new(300, 100));
         let mut buffer = String::from("hello");
         let mut frame = |h: &mut Harness<Typed>| {
             h.frame_over(&mut buffer, |ui, text| {
-                suite_internals::typed_rows(TextEdit::new(text.as_str()).id(FIELD).show(ui), ui);
+                TextEdit::new(text.as_str())
+                    .id(FIELD)
+                    .show(ui)
+                    .on_change(ui, Typed::Changed)
+                    .on_commit(ui, Typed::Committed)
+                    .on_end(ui, Typed::Ended);
             })
         };
         frame(&mut h);

@@ -1,5 +1,4 @@
 use crate::layouts::fill_item::{FillDemand, FillItem};
-use palantir_core::internals::SeededRng;
 
 fn distribute(items: &[(f32, f32, f32)], budget: f32) -> Vec<f32> {
     let mut pool: Vec<FillItem<usize>> = items
@@ -120,21 +119,28 @@ fn a_freed_cap_clears_a_later_floor() {
 /// An item's allocation depends on the item, not its list position.
 #[test]
 fn allocations_do_not_depend_on_item_order() {
-    let mut rng = SeededRng::new(0x5DEE_CE66_D1CE);
+    // Marsaglia's xorshift64, so a failing run replays.
+    let mut seed = 0x5DEE_CE66_D1CE_u64;
+    let mut below = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
     let mut mixed_sign_cases = 0u32;
     for _ in 0..4_000u32 {
-        let count = 1 + rng.below(5) as usize;
-        let budget = rng.below(500) as f32;
+        let count = 1 + below(5) as usize;
+        let budget = below(500) as f32;
         let share = budget / count as f32;
         let mut items = Vec::with_capacity(count);
         let (mut saw_floor, mut saw_cap) = (false, false);
         for _ in 0..count {
-            let weight = 1.0 + rng.below(4) as f32;
-            let floor = rng.below(200) as f32;
-            let cap = if rng.next().is_multiple_of(2) {
+            let weight = 1.0 + below(4) as f32;
+            let floor = below(200) as f32;
+            let cap = if below(2) == 0 {
                 f32::INFINITY
             } else {
-                rng.below(200) as f32
+                below(200) as f32
             };
             saw_floor |= floor > share;
             saw_cap |= cap < share;

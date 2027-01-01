@@ -121,10 +121,12 @@ fn scale_text_reaches_every_font_size() {
     walk("theme", &before, &tree(&theme));
 }
 
+/// What core says of a font size a theme file cannot hold.
+const FONT_LENGTH_RULE: &str = "font size and line height must be finite and above the UI epsilon";
+const FILE_LENGTH_RULE: &str = "a length in a file must be finite, not negative, and at most 8192";
+
 #[test]
 fn theme_deserialization_rejects_invalid_text_metrics() {
-    use palantir_core::internals::domain;
-
     let valid = pretty(&Theme::stock(ColorScheme::Dark));
     let cases = [
         ("zero font", "font_size: 14.0", "font_size: 0.0"),
@@ -180,7 +182,7 @@ fn theme_deserialization_rejects_invalid_text_metrics() {
         assert_ne!(invalid, valid, "{label}: `{from}` is not in the theme");
         let error = ron::from_str::<Theme>(&invalid).expect_err(label);
         assert!(
-            error.to_string().contains(domain::FONT_LENGTH_RULE),
+            error.to_string().contains(FONT_LENGTH_RULE),
             "{label}: unexpected serde error: {error}",
         );
     }
@@ -201,7 +203,7 @@ fn theme_deserialization_rejects_invalid_text_metrics() {
         );
         let error = ron::from_str::<Theme>(&valid.replacen(from, past, 1)).expect_err(past);
         assert!(
-            error.to_string().contains(domain::FILE_LENGTH_RULE),
+            error.to_string().contains(FILE_LENGTH_RULE),
             "{past}: {error}"
         );
     }

@@ -3,14 +3,14 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
-use std::array;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
+use std::{array, thread};
 
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::widgets::color_field::ColorField;
 use crate::widgets::edit::Edit;
-use palantir_core::parts::{Damage, RenderPlan, thread as threads};
 use palantir_core::widget::Lerp;
 use palantir_core::{ColorCoords, ColorModel, Configure, Image, PointerButton, RgbaF32, WidgetId};
 use palantir_host::Harness;
@@ -18,7 +18,7 @@ use palantir_host::Harness;
 const FIELD: UVec2 = UVec2::new(208, 160);
 
 fn harness() -> Harness<Edit<ColorCoords>> {
-    Harness::acting(FIELD)
+    harness_kit::acting(FIELD)
 }
 
 fn coords(hue: f32, saturation: f32, value: f32) -> ColorCoords {
@@ -114,7 +114,7 @@ fn keys_walk_both_axes() {
         let mut h = harness();
         let mut state = coords(0.3, 0.5, 0.5);
         frame(&mut h, id, &mut state);
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.hold_modifiers(mods);
         h.key(key);
         let given = frame(&mut h, id, &mut state);
@@ -125,40 +125,6 @@ fn keys_walk_both_axes() {
         );
         given.assert_signals(true, true, &format!("{key:?} is a whole edit"));
     }
-}
-
-#[test]
-fn a_hue_change_repaints_the_whole_field() {
-    let id = WidgetId::from_hash("field-repaint");
-    let mut h = Harness::acting(UVec2::new(800, 600));
-    let mut state = coords(0.3, 0.5, 0.5);
-    frame(&mut h, id, &mut state);
-    frame(&mut h, id, &mut state);
-    state = state.with_hue(0.9);
-    let report = h.frame_recorded(|ui| {
-        ColorField::new(state).id(id).show(ui);
-    });
-    let field = h.rect(id).expect("the field was laid out");
-    let Some(RenderPlan {
-        damage: Damage::Partial(damage),
-        ..
-    }) = report.plan
-    else {
-        panic!(
-            "a hue change must damage part of the frame, got {:?}",
-            report.plan
-        );
-    };
-    let covered = damage.region.iter_rects().any(|r| {
-        r.min.x <= field.min.x
-            && r.min.y <= field.min.y
-            && r.max().x >= field.max().x
-            && r.max().y >= field.max().y
-    });
-    assert!(
-        covered,
-        "the field {field:?} is not inside the damage {damage:?}"
-    );
 }
 
 // An sRGB texture decodes before filtering, so interpolate linear texels.
@@ -260,12 +226,14 @@ fn worst_errors(model: ColorModel, hue: f32) -> [SampleError; 3] {
 /// gamut-boundary ramp is steepest; see [`ColorField::texel_size`](crate::ColorField::texel_size)
 /// for the table.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test on public calls has no helper of core's to spawn a thread by"
+)]
 fn texel_size_four_tracks_the_exact_color() {
     let sweeps = ColorModel::ALL.map(|model| {
         array::from_fn::<_, 12, _>(|step| {
-            threads::spawn("test-sweep", move || {
-                worst_errors(model, step as f32 / 12.0)
-            })
+            thread::spawn(move || worst_errors(model, step as f32 / 12.0))
         })
     });
     let errors = sweeps.map(|slices| {
@@ -305,15 +273,11 @@ fn the_surface_leaves_with_the_field() {
 
     let id = WidgetId::from_hash("leaving-field");
     let coords = ColorCoords::default();
-    let mut h = Harness::mono(UVec2::new(300, 300));
+    let mut h = harness_kit::mono(UVec2::new(300, 300));
     h.frame(|ui| {
         ColorField::new(coords).id(id).show(ui);
     });
-    let surface = |h: &Harness| {
-        h.ui()
-            .state::<TexelSurface<(ColorModel, f32)>>(id)
-            .is_some()
-    };
+    let surface = |h: &Harness| h.state::<TexelSurface<(ColorModel, f32)>>(id).is_some();
     assert!(surface(&h), "built while the field records");
     h.frame(|_| {});
     assert!(!surface(&h), "swept with the field");

@@ -1,9 +1,9 @@
 //! [`Given`]: the edits a frame of a test's app gave, and the app that takes them.
 
+use crate::tests_kit::harness_kit::{HarnessKit as _, Moves};
+use crate::tests_kit::taking::Shows;
 use crate::widgets::edit::Edit;
-use palantir_core::suite_internals::Moves;
 use palantir_host::Harness;
-use palantir_host::suite_internals::ShowState;
 
 /// The edits one frame gave.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,18 +14,18 @@ impl<T: Clone + 'static> Given<T> {
     pub(crate) fn live(
         h: &mut Harness<Edit<T>>,
         value: &mut T,
-        record: impl ShowState<T, Edit<T>>,
+        record: impl Shows<T, Edit<T>>,
     ) -> Self {
-        Self(h.frame_over(value, record))
+        Self(h.frame_moving(value, record))
     }
 
     /// A frame of an app that takes the commits of `value` alone.
     pub(crate) fn deferred(
         h: &mut Harness<Edit<T>>,
         value: &mut T,
-        mut record: impl ShowState<T, Edit<T>>,
+        mut record: impl Shows<T, Edit<T>>,
     ) -> Self {
-        Self(h.frame_over(&mut Deferred(value), |ui, value| record(ui, &*value.0)))
+        Self(h.frame_moving(&mut Deferred(value), |ui, value| record(ui, &*value.0)))
     }
 }
 
@@ -50,6 +50,13 @@ impl<T> Given<T> {
     pub(crate) fn assert_signals(&self, changed: bool, committed: bool, label: &str) {
         assert_eq!(self.changed(), changed, "{label}: changed");
         assert_eq!(self.commits(), usize::from(committed), "{label}: commits");
+    }
+}
+
+impl<T: Clone> Moves<T> for Edit<T> {
+    fn apply(&self, state: &mut T) {
+        let (Self::Changed(value) | Self::Committed(value)) = self;
+        state.clone_from(value);
     }
 }
 

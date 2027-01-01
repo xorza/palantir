@@ -1,22 +1,24 @@
-use crate::internals::size_trio::SizeTrio;
-use palantir_core::Size;
-use palantir_host::Harness;
+use crate::tests_kit::harness_kit;
+use crate::tests_kit::size_trio::SizeTrio;
 
 use crate::widgets::progress_bar::ProgressBar;
 use glam::UVec2;
-use palantir_core::{Configure, Sizing};
+use palantir_core::{Configure, Size, Sizing, WidgetId};
 
 /// Explicit `.size(...)` wins over the `Fill × theme.thickness` default, which an untouched bar
 /// still gets (400-wide FILL column → 400 × 6).
 #[test]
 fn explicit_size_overrides_fill_default() {
-    let trio = SizeTrio::of((Sizing::fixed(80.0), Sizing::fixed(10.0)), |ui, size| {
-        let mut bar = ProgressBar::new(0.3);
-        if let Some(size) = size {
-            bar = bar.size(size);
-        }
-        bar.show(ui).node(ui)
-    });
+    let trio = SizeTrio::of(
+        (Sizing::fixed(80.0), Sizing::fixed(10.0)),
+        |ui, id, size| {
+            let mut bar = ProgressBar::new(0.3).id(id);
+            if let Some(size) = size {
+                bar = bar.size(size);
+            }
+            bar.show(ui);
+        },
+    );
     assert_eq!(
         trio,
         SizeTrio {
@@ -40,18 +42,15 @@ fn endpoint_segments_collapse_without_invalid_fill_weights() {
         (-1.0, [0.0, 100.0]),
         (2.0, [100.0, 0.0]),
     ] {
-        let mut h = Harness::mono(UVec2::new(100, 20));
-        let root = h.frame_value(|ui| {
+        let mut h = harness_kit::mono(UVec2::new(100, 20));
+        let id = WidgetId::from_hash("bar");
+        h.frame(|ui| {
             ProgressBar::new(fraction)
+                .id(id)
                 .size((100.0, 10.0))
-                .show(ui)
-                .node(ui)
+                .show(ui);
         });
-        let widths: Vec<_> = h
-            .main_child_rects(root)
-            .into_iter()
-            .map(|rect| rect.size.w)
-            .collect();
+        let widths = ["fill", "rest"].map(|part| h.layout_rect(id.with(part)).unwrap().size.w);
         assert_eq!(widths, expected, "fraction {fraction}");
     }
 }

@@ -1,4 +1,5 @@
 use crate::recipe;
+use crate::tests_kit::panics;
 use std::fmt::Write as _;
 
 use crate::theme::Theme;
@@ -11,9 +12,6 @@ use crate::widgets::modal::modal_theme::ModalTheme;
 use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::tooltip::tooltip_theme::TooltipTheme;
-use palantir_core::internals::domain;
-use palantir_core::suite_internals::ink_bound::fallback_alpha;
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{ThemeSlot, ThemeSlots as _};
 use palantir_core::{
     BackdropFallback, BaseTheme, Brush, Chrome, ColorScheme, FloatMaterial, FocusRingTheme, Lens,
@@ -496,21 +494,10 @@ fn the_float_material_dresses_each_floating_surface_and_nothing_else() {
             .zip(materials(&dressed))
             .zip(inks)
         {
-            let solid = before.paint.fill.as_solid().expect("a solid fill");
-            let fill = solid.with_alpha(0.6);
-            assert_eq!(after.paint.fill.as_solid(), Some(fill), "{scheme:?}");
-            let alpha = fallback_alpha(ink, solid);
-            let material = float
-                .material
-                .clone()
-                .with_fallback(solid.with_alpha(alpha));
-            let want = match scheme {
-                ColorScheme::Dark => material.with_max_luminance_for(ink, fill),
-                ColorScheme::Light => material.with_min_luminance_for(ink, fill),
-            };
-            assert_eq!(worn, Some(want), "{scheme:?}");
-            assert_eq!(after.paint.border, before.paint.border);
-            assert_eq!(after.paint.shadow, before.paint.shadow);
+            let (mut panel, mut material) = (before, None);
+            float.dress(&mut panel, &mut material, ink);
+            assert_eq!(after, panel, "{scheme:?}");
+            assert_eq!(worn, material, "{scheme:?}");
         }
         dressed.widgets.menu.panel = opaque.widgets.menu.panel.clone();
         dressed.widgets.menu.material = None;
@@ -566,6 +553,9 @@ fn an_accent_wash_takes_what_the_text_allows() {
     );
 }
 
+/// What core says of a fill alpha that is no fraction.
+const FRACTION_RULE: &str = "a fraction must be in 0..=1";
+
 /// A float material whose fill alpha is no fraction is refused by the theme and by each float's
 /// own recipe, not left out of the floats; an opaque fill is one, and wears no material.
 #[test]
@@ -589,7 +579,7 @@ fn from_parts_refuses_a_malformed_float_material() {
             |p, m| _ = ModalTheme::from_parts(p, m),
         ];
         for recipe in recipes {
-            panic_probe::assert_panics_with(domain::FRACTION_RULE, || recipe(p, m));
+            panics::assert_with(FRACTION_RULE, || recipe(p, m));
         }
     }
     let blurred = Metrics {
@@ -599,7 +589,7 @@ fn from_parts_refuses_a_malformed_float_material() {
         }),
         ..Metrics::DEFAULT
     };
-    panic_probe::assert_panics_with(&PaintError::BackdropBlur.to_string(), || {
+    panics::assert_with(&PaintError::BackdropBlur.to_string(), || {
         _ = Theme::from_parts(p, &blurred);
     });
     let opaque = Theme::from_parts(p, &with_alpha(1.0));

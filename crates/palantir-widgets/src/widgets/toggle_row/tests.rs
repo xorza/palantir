@@ -1,105 +1,124 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::checkbox::Checkbox;
 use crate::widgets::edit::Edit;
+use crate::widgets::panel::Panel;
 use crate::widgets::radio_group::{self, RadioGroup};
 use crate::widgets::switch::Switch;
-use palantir_core::internals::Ui;
-use palantir_core::{Configure, Layer, Spacing, WidgetId};
+use palantir_core::{Configure, Rect, Sizing, Spacing, WidgetId};
 use palantir_host::Harness;
 
 /// Each toggle lays its row out from its own slot: `padding`, `margin` and `gap` reach the row,
 /// and the box centers on the cross axis; an explicit padding, margin or alignment wins.
 ///
-/// Spacing is asymmetric and distinct per toggle, so no lane, axis or slot swap passes. The row is
-/// 120 tall, so a centered box `h` tall sits `(120 - pad.top - pad.bottom - h) / 2` below the
-/// padding, and a top-aligned one at the padding.
+/// Spacing differs on every side and per toggle, so no lane, axis or slot swap passes. A row that
+/// hugs its label, the taller of the two, is the label and its padding, and its parent the row and
+/// its margin. In a row 120 tall a box `h` tall sits `(120 - pad.top - pad.bottom - h) / 2` below
+/// the padding.
 #[test]
 fn theme_spacing_reaches_every_toggle_row_and_explicit_wins() {
-    let spacing = |n: f32| {
-        (
-            Spacing::xy(n, n + 2.0),
-            Spacing::xy(n + 4.0, n + 6.0),
-            n + 8.0,
-        )
-    };
-    let mut h = Harness::mono(UVec2::new(400, 300));
-    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
+    let sides = |n: f32| Spacing::new(n, n + 1.0, n + 2.0, n + 3.0);
+    let mut theme = harness_kit::theme();
+    let widgets = &mut theme.widgets;
     let kinds = [
-        (Toggle::Checkbox, &mut theme.checkbox.toggle, spacing(7.0)),
-        (Toggle::Radio, &mut theme.radio.toggle, spacing(23.0)),
-        (Toggle::Switch, &mut theme.switch.toggle, spacing(41.0)),
+        (Toggle::Checkbox, &mut widgets.checkbox.toggle, 3.0),
+        (Toggle::Radio, &mut widgets.radio.toggle, 13.0),
+        (Toggle::Switch, &mut widgets.switch.toggle, 23.0),
     ]
-    .map(|(kind, slot, (padding, margin, gap))| {
+    .map(|(kind, slot, n)| {
+        let (padding, margin, gap) = (sides(n), sides(n + 4.0), n + 8.0);
         slot.defaults.padding = padding;
         slot.defaults.margin = margin;
         slot.gap = gap;
+        // Under the label, which so sets the height of a row that hugs.
+        slot.box_size = 10.0;
         (kind, padding, margin, gap)
     });
+    let mut h: Harness = harness_kit::themed(UVec2::new(400, 300), theme);
 
+    let around = WidgetId::from_hash("around");
     for (kind, padding, margin, gap) in kinds {
         for explicit in [false, true] {
             let id = WidgetId::from_hash(("row", explicit));
-            h.frame(|ui| {
-                record_spaced(ui, kind, id, explicit);
-            });
+            let row_id = row_id(kind, id);
             let (padding, margin) = if explicit {
                 (Spacing::ZERO, Spacing::ZERO)
             } else {
                 (padding, margin)
             };
-            let id = row_id(kind, id);
-            let node = h.ui().forest().node_for_widget_id(Layer::Main, id);
-            let layout = h.ui().tree(Layer::Main).cur.nodes.layout()[node.idx()];
-            let label = format!("{kind:?} explicit {explicit}");
-            assert_eq!(layout.padding, padding, "{label}: padding");
-            assert_eq!(layout.margin, margin, "{label}: margin");
-
-            let row = h.layout_rect(id);
-            let boxed = h.layout_rect(id.with("box"));
-            let text = h.layout_rect(id.with("label"));
-            assert_eq!(
-                text.unwrap().min.x - boxed.unwrap().max().x,
-                gap,
-                "{label}: gap"
-            );
-            let [_, top, _, bottom] = padding.to_array();
-            let content_h = 120.0 - top - bottom;
-            let below = (content_h - boxed.unwrap().size.h) / 2.0;
-            assert_eq!(
-                boxed.unwrap().min.y - row.unwrap().min.y - top,
-                below,
-                "{label}: child align"
-            );
+            for height in [Sizing::HUG, Sizing::fixed(120.0)] {
+                h.frame(|ui| {
+                    Panel::hstack().id(around).show(ui, |ui| {
+                        record_spaced(ui, kind, id, height, explicit);
+                    });
+                });
+                let rect = |id| h.layout_rect(id).expect("arranged");
+                let (row, boxed) = (rect(row_id), rect(row_id.with("box")));
+                let text = rect(row_id.with("label"));
+                let label = format!("{kind:?} {height:?} explicit {explicit}");
+                assert_eq!(text.min.x - boxed.max().x, gap, "{label}: gap");
+                assert_eq!(insets(rect(around), row), margin, "{label}: margin");
+                let [_, top, _, bottom] = padding.to_array();
+                if height == Sizing::HUG {
+                    let content = Rect::new(
+                        boxed.min.x,
+                        text.min.y,
+                        text.max().x - boxed.min.x,
+                        text.size.h,
+                    );
+                    assert_eq!(insets(row, content), padding, "{label}: padding");
+                } else {
+                    let below = (120.0 - top - bottom - boxed.size.h) / 2.0;
+                    assert_eq!(boxed.min.y - row.min.y - top, below, "{label}: child align");
+                }
+            }
         }
     }
 }
 
-fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, explicit: bool) {
-    fn spaced<C: Configure>(row: C, explicit: bool) -> C {
-        let row = row.height(120.0);
-        if explicit {
-            row.padding(Spacing::ZERO).margin(Spacing::ZERO)
-        } else {
-            row
-        }
-    }
+/// How far `inner` lies inside each side of `outer`.
+fn insets(outer: Rect, inner: Rect) -> Spacing {
+    Spacing::new(
+        inner.min.x - outer.min.x,
+        inner.min.y - outer.min.y,
+        outer.max().x - inner.max().x,
+        outer.max().y - inner.max().y,
+    )
+}
+
+fn record_spaced(ui: &mut Ui, kind: Toggle, id: WidgetId, height: Sizing, explicit: bool) {
+    let spaced = Spaced { height, explicit };
     match kind {
         Toggle::Checkbox => {
-            spaced(Checkbox::new(false).label("t"), explicit)
-                .id(id)
-                .show(ui);
+            spaced.on(Checkbox::new(false).label("t")).id(id).show(ui);
         }
         Toggle::Radio => {
             RadioGroup::new(&false).id(id).show(ui, |ui, options| {
-                spaced(options.option(true).label("t"), explicit).show(ui);
+                spaced.on(options.option(true).label("t")).show(ui);
             });
         }
         Toggle::Switch => {
-            spaced(Switch::new(false).label("t"), explicit)
-                .id(id)
-                .show(ui);
+            spaced.on(Switch::new(false).label("t")).id(id).show(ui);
+        }
+    }
+}
+
+/// How a row of the spacing test is configured.
+#[derive(Clone, Copy, Debug)]
+struct Spaced {
+    height: Sizing,
+    /// Whether it names its own padding and margin, none.
+    explicit: bool,
+}
+
+impl Spaced {
+    fn on<C: Configure>(self, row: C) -> C {
+        let row = row.height(self.height);
+        if self.explicit {
+            row.padding(Spacing::ZERO).margin(Spacing::ZERO)
+        } else {
+            row
         }
     }
 }
@@ -155,10 +174,10 @@ fn toggles_answer_clicks_and_ignore_them_disabled() {
     let at = Vec2::new(8.0, 8.0);
     for kind in [Toggle::Checkbox, Toggle::Switch, Toggle::Radio] {
         for disabled in [false, true] {
-            let mut h = Harness::acting(UVec2::new(300, 100));
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
             let mut value = false;
             let mut frame = |h: &mut Harness<Edit<bool>>| {
-                h.frame_over(&mut value, |ui, &value| {
+                h.frame_moving(&mut value, |ui, &value| {
                     record_toggle(ui, kind, value, disabled);
                 })
             };
@@ -193,7 +212,6 @@ fn toggles_answer_clicks_and_ignore_them_disabled() {
 /// form, and a letter move none and reach the app.
 #[test]
 fn space_activates_a_focused_toggle() {
-    use crate::widgets::panel::Panel;
     use palantir_core::{Key, KeyFilter};
 
     /// What the app's own row gives; the toggle steps to `true` alone.
@@ -206,10 +224,10 @@ fn space_activates_a_focused_toggle() {
             (Key::Enter, true, false),
             (Key::Char('f'), true, false),
         ] {
-            let mut h = Harness::acting(UVec2::new(300, 100));
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
             let mut value = false;
             let mut frame = |h: &mut Harness<Edit<bool>>| {
-                h.frame_over(&mut value, |ui, &value| {
+                h.frame_moving(&mut value, |ui, &value| {
                     Panel::vstack()
                         .id(WidgetId::from_hash("app"))
                         .input_scope(KeyFilter::ALL)
@@ -221,8 +239,7 @@ fn space_activates_a_focused_toggle() {
             };
             frame(&mut h);
             if focused {
-                h.ui_mut()
-                    .focus(row_id(kind, WidgetId::from_hash("toggle")));
+                h.focus(row_id(kind, WidgetId::from_hash("toggle")));
             }
             h.key(key);
             let want = if acts {
@@ -245,16 +262,15 @@ fn a_held_space_flips_a_toggle_once() {
     use palantir_core::{InputEvent, Key, KeyText};
 
     let kind = Toggle::Checkbox;
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut value = false;
     let mut frame = |h: &mut Harness<Edit<bool>>| {
-        h.frame_over(&mut value, |ui, &value| {
+        h.frame_moving(&mut value, |ui, &value| {
             record_toggle(ui, kind, value, false);
         })
     };
     frame(&mut h);
-    h.ui_mut()
-        .focus(row_id(kind, WidgetId::from_hash("toggle")));
+    h.focus(row_id(kind, WidgetId::from_hash("toggle")));
     for (repeat, want) in [(false, &step(true)[..]), (true, &[]), (true, &[])] {
         h.on_input(InputEvent::KeyDown {
             key: Key::Char(' '),

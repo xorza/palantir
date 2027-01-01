@@ -1,17 +1,15 @@
 //! The box the field keeps while editing, under scale and inside a caller's node.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
 use crate::widgets::canvas::Canvas;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
-use palantir_core::internals::Ui;
-use palantir_core::parts::ShapeRecord;
-use palantir_core::{
-    Align, Configure, Key, Layer, Rect, Size, Sizing, Spacing, TranslateScale, WidgetId,
-};
+use palantir_core::{Align, Configure, Key, Rect, Size, Sizing, Spacing, TranslateScale, WidgetId};
 use palantir_host::Harness;
+use palantir_render::DrawnPaint;
 
 #[test]
 fn editing_a_long_value_holds_the_field_width() {
@@ -35,11 +33,11 @@ fn editing_a_long_value_holds_the_field_width() {
             });
     };
 
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     h.frame(|ui| render(ui, v));
     let display_w = h.layout_rect(id).unwrap().size.w;
 
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     h.frame(|ui| render(ui, v));
     let edit_w = h.layout_rect(id).unwrap().size.w;
@@ -62,7 +60,7 @@ fn editing_under_a_scaled_canvas_does_not_panic() {
 
     // A 0.5× parent halves the chip's rect to ~60 while `min_size` is 100: the
     // cap must read the logical width or `AxisSlot::resolve`'s `clamp(100, 60)` panics.
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     let draw = |ui: &mut Ui, v: f64| {
         Panel::zstack()
             .id(WidgetId::from_hash("dv-zoom-row"))
@@ -78,84 +76,64 @@ fn editing_under_a_scaled_canvas_does_not_panic() {
             });
     };
     h.frame(|ui| draw(ui, v));
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     h.frame(|ui| draw(ui, v));
 }
 
 /// Entering edit mode must not move, resize or re-place the widget. Chip and editor share one
-/// `WidgetId`, so every positioning field of the caller's `Node` must carry across; the layouts
-/// of both modes are compared.
+/// `WidgetId`, so every positioning field of the caller's `Node` must carry across, each of which
+/// moves the rect: on a canvas the position and the margin; in a 300 × 100 stack, which the field
+/// fills less its margin, the 200 × 60 maximum, centered in the 288 × 84 left, at
+/// `3 + (288 − 200) / 2` and `5 + (84 − 60) / 2`.
 #[test]
 fn entering_edit_mode_preserves_the_callers_node_placement() {
-    fn placement(ui: &Ui, id: WidgetId) -> Placement {
-        let node = ui.cascade().endpoint(id).expect("drag value node").node;
-        let tree = ui.tree(Layer::Main);
-        let layout = tree.cur.nodes.layout()[node.idx()];
-        let bounds = tree.bounds(node);
-        Placement {
-            margin: layout.margin,
-            align: layout.meta.align(),
-            rect: ui.arranged_rect(Layer::Main, node),
-            max_size: bounds.max_size,
-        }
-    }
-
-    /// Recorded placement of `id`, excluding padding and minimum height (each mode's own).
-    #[derive(Debug, PartialEq)]
-    struct Placement {
-        margin: Spacing,
-        align: Align,
-        rect: Rect,
-        max_size: Size,
-    }
-
     const POS: Vec2 = Vec2::new(23.0, 11.0);
-    let padding = Spacing::all(7.0);
-    let margin = Spacing::all(3.0);
-
     let id = WidgetId::from_hash("configured-drag-value");
-    let scene = |ui: &mut Ui| {
-        let v = 1.5_f64;
+    let field = || {
+        DragValue::new(1.5_f64)
+            .id(id)
+            .padding(Spacing::all(7.0))
+            .margin(Spacing::new(3.0, 5.0, 9.0, 11.0))
+            .align(Align::CENTER)
+            .min_size(Size::new(40.0, 20.0))
+            .max_size(Size::new(200.0, 60.0))
+    };
+    let canvas = |ui: &mut Ui| {
         Canvas::new()
             .id(WidgetId::from_hash("canvas"))
             .size(Sizing::FILL)
-            .show(ui, |canvas| {
-                canvas.at(POS, |ui| {
-                    DragValue::new(v)
-                        .id(id)
-                        .padding(padding)
-                        .margin(margin)
-                        .align(Align::CENTER)
-                        .min_size(Size::new(40.0, 20.0))
-                        .max_size(Size::new(200.0, 60.0))
-                        .show(ui)
-                });
-            });
+            .show(ui, |canvas| canvas.at(POS, |ui| field().show(ui)));
     };
-
-    let mut h = Harness::mono(UVec2::new(300, 100));
-    h.frame(scene);
-    let chip = placement(h.ui(), id);
-
-    h.ui_mut().focus(id);
-    h.key(Key::Enter);
-    h.frame(scene);
-    let editor = placement(h.ui(), id);
-
-    assert_eq!(
-        chip, editor,
-        "edit mode dropped part of the caller's node policy \
-         (margin, align, position, max_size)",
-    );
-    // Guards against both frames being chips and matching trivially.
-    assert!(
-        matches!(
-            h.state::<DragValueState>(id).unwrap(),
-            DragValueState::Editing { .. }
-        ),
-        "second frame must have recorded the inline editor",
-    );
+    let stack = |ui: &mut Ui| {
+        Panel::zstack()
+            .id(WidgetId::from_hash("stack"))
+            .size(Sizing::FILL)
+            .show(ui, |ui| field().size(Sizing::FILL).show(ui));
+    };
+    let placed = |scene: &dyn Fn(&mut Ui)| {
+        let mut h = harness_kit::mono(UVec2::new(300, 100));
+        h.frame(scene);
+        let chip = h.layout_rect(id).expect("the chip");
+        h.focus(id);
+        h.key(Key::Enter);
+        h.frame(scene);
+        assert!(
+            matches!(
+                h.state::<DragValueState>(id).unwrap(),
+                DragValueState::Editing { .. }
+            ),
+            "the second frame recorded the editor",
+        );
+        let editor = h.layout_rect(id).expect("the editor");
+        (chip, editor)
+    };
+    let (chip, editor) = placed(&canvas);
+    assert_eq!(chip.min, POS + Vec2::new(3.0, 5.0));
+    assert_eq!(chip, editor, "on a canvas");
+    let (chip, editor) = placed(&stack);
+    assert_eq!(chip, Rect::new(47.0, 17.0, 200.0, 60.0));
+    assert_eq!(chip, editor, "in a stack");
 }
 
 /// Clicking into the field must not change its box. An unstyled `TextEdit`
@@ -181,11 +159,11 @@ fn entering_edit_mode_keeps_the_chips_box() {
             });
     };
 
-    let mut h = Harness::mono(UVec2::new(400, 120));
+    let mut h = harness_kit::mono(UVec2::new(400, 120));
     h.frame(|ui| render(ui, fps));
     let chip = h.layout_rect(id).unwrap().size;
 
-    h.ui_mut().focus(id);
+    h.focus(id);
 
     h.key(Key::Enter);
     h.frame(|ui| render(ui, fps));
@@ -215,7 +193,7 @@ fn every_text_form_labels_the_same_suffix() {
     ];
     let id = WidgetId::from_hash("dv-suffix");
     let widths = forms.map(|(label, form)| {
-        let mut h = Harness::mono(UVec2::new(400, 120));
+        let mut h = harness_kit::mono(UVec2::new(400, 120));
         let fps = 120_i64;
         for _ in 0..2 {
             h.frame(|ui| {
@@ -244,49 +222,53 @@ fn the_suffix_copy_leaves_with_the_chip() {
 
     let id = WidgetId::from_hash("dv-leaving-suffix");
     let fps = 120_i64;
-    let mut h = Harness::mono(UVec2::new(400, 120));
+    let mut h = harness_kit::mono(UVec2::new(400, 120));
     h.frame(|ui| {
         let suffix = ui.intern(" fps");
         DragValue::new(fps).suffix(suffix).id(id).show(ui);
     });
     assert!(
-        h.ui().state::<SuffixScratch>(id).is_some(),
+        h.state::<SuffixScratch>(id).is_some(),
         "used while the chip records"
     );
     h.frame(|_| {});
     assert!(
-        h.ui().state::<SuffixScratch>(id).is_none(),
+        h.state::<SuffixScratch>(id).is_none(),
         "swept with the chip"
     );
 }
 
-/// The chip records its value at the alignment `text_align` sets, centered by default.
+/// The chip centers its value unless `text_align` places it: `0.50`, 32 px wide, in a chip of
+/// 100 px. Each side keeps the 1 px border and 10 px of padding, and the right one 3 px more, which
+/// its editor's caret takes.
 #[test]
 fn text_align_places_the_value_in_the_chip() {
     let id = WidgetId::from_hash("dv-align");
-    let recorded = |align: Option<Align>| {
-        let mut h = Harness::mono(UVec2::new(200, 60));
-        let v = 0.5_f64;
+    for (align, x) in [
+        (None, (100.0 - 32.0) / 2.0),
+        (Some(Align::CENTER), (100.0 - 32.0) / 2.0),
+        (Some(Align::LEFT), 1.0 + 10.0),
+        (Some(Align::RIGHT), 100.0 - 1.0 - 10.0 - 3.0 - 32.0),
+    ] {
+        let mut h = harness_kit::mono(UVec2::new(200, 60));
         h.frame(|ui| {
-            let chip = DragValue::new(v).id(id).width(100.0);
+            let chip = DragValue::new(0.5_f64).id(id).width(100.0).padding(10.0);
             match align {
                 Some(align) => chip.text_align(align),
                 None => chip,
             }
             .show(ui);
         });
-        let node = h.node_for_widget_id(id);
-        h.ui()
-            .tree(Layer::Main)
-            .shapes_of(node)
-            .find_map(|shape| match shape {
-                ShapeRecord::Text { align, .. } => Some(*align),
-                _ => None,
-            })
-            .expect("the chip records its value")
-    };
-    assert_eq!(recorded(None), Align::CENTER);
-    assert_eq!(recorded(Some(Align::LEFT)), Align::LEFT);
+        let value = glyphs(&h, id);
+        assert_eq!((value.min.x, value.size.w), (x, 32.0), "{align:?}");
+    }
+}
+
+/// Where the value of `id` is drawn.
+fn glyphs(h: &Harness, id: WidgetId) -> Rect {
+    let drawn = h.drawn(id).into_iter();
+    let mut texts = drawn.filter(|drawn| matches!(drawn.paint, DrawnPaint::Text { .. }));
+    texts.next().expect("the value paints").rect
 }
 
 /// The value's glyphs keep their place when the editor takes the chip's box, under every
@@ -294,20 +276,6 @@ fn text_align_places_the_value_in_the_chip() {
 /// around its glyphs, and the editor wears the chip's padding.
 #[test]
 fn entering_edit_mode_keeps_the_glyphs_in_place() {
-    use palantir_core::Rect;
-    use palantir_render::internals::PaintCall;
-
-    fn glyphs(h: &Harness) -> Rect {
-        h.encode_paint()
-            .calls
-            .iter()
-            .find_map(|call| match call {
-                PaintCall::Text(text, _) => Some(text.rect),
-                _ => None,
-            })
-            .expect("the value paints")
-    }
-
     let id = WidgetId::from_hash("dv-glyphs");
     // Stock theme: padding (12, 4) inside a 1 px ring, so a 100 px chip holds its value in
     // 100 − 2 × 13 = 74 px from x = 13; an authored 6 px padding, 100 − 2 × 7 = 86 px from x = 7.
@@ -329,8 +297,8 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
             };
             let mut h = Harness::new(UVec2::new(200, 60));
             h.prime(2, |ui| render(ui, v));
-            let chip = glyphs(&h);
-            h.ui_mut().focus(id);
+            let chip = glyphs(&h, id);
+            h.focus(id);
             h.key(Key::Enter);
             h.prime(2, |ui| render(ui, v));
             assert!(
@@ -340,7 +308,7 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
                 ),
                 "{padding:?} {align:?}: the editor shows",
             );
-            let editor = glyphs(&h);
+            let editor = glyphs(&h, id);
 
             let label = format!("{padding:?} {align:?}");
             let w = chip.size.w;

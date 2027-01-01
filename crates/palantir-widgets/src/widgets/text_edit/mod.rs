@@ -543,40 +543,14 @@ impl Configure for TextEdit<'_> {
 }
 
 #[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+mod suite_internals {
     use crate::widgets::text_edit::TextEdit;
     use crate::widgets::text_edit::field_state::TextEditState;
-    use crate::widgets::text_edit::text_event::TextEvent;
-    use palantir_core::suite_internals::Moves;
-    use palantir_core::{Configure, EditEnd, Response, Ui, WidgetId, Window};
-
-    /// What a field gave a test's app, which takes each change.
-    #[derive(Clone, Debug, PartialEq, Eq)]
-    pub enum Typed {
-        Changed(String),
-        Committed(String),
-        Ended(EditEnd),
-    }
-
-    impl Moves<String> for Typed {
-        fn apply(&self, text: &mut String) {
-            if let Self::Changed(changed) = self {
-                text.clone_from(changed);
-            }
-        }
-    }
-
-    /// Give each event of the field `shown` as a [`Typed`].
-    pub fn typed_rows(shown: Response<TextEvent>, ui: &mut Ui<Typed>) -> Response<TextEvent> {
-        shown
-            .on_change(ui, Typed::Changed)
-            .on_commit(ui, Typed::Committed)
-            .on_end(ui, Typed::Ended)
-    }
+    use palantir_core::{Configure, WidgetId, Window};
 
     impl<'a> TextEdit<'a> {
         /// A field `id` over `text`, which takes each edit ahead of the record, as an app's update
-        /// does from [`on_change`](Response::on_change).
+        /// does from [`on_change`](palantir_core::Response::on_change).
         #[track_caller]
         pub fn live(window: &Window, id: WidgetId, text: &'a mut String) -> Self {
             if let Some(state) = window.state::<TextEditState>(id)

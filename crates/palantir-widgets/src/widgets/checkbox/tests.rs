@@ -1,49 +1,45 @@
+use crate::tests_kit::harness_kit;
 use glam::{UVec2, Vec2};
 
 use crate::theme::Theme;
 use crate::widgets::checkbox::Checkbox;
+use crate::widgets::checkbox::checkbox_theme::CheckboxTheme;
 use crate::widgets::panel::Panel;
 use crate::widgets::toggle_row;
-use palantir_core::parts::StrokeGeometry;
-use palantir_core::{Configure, WidgetId};
+use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
+use palantir_core::{ColorScheme, Configure, WidgetId};
 use palantir_host::Harness;
+use palantir_render::{DrawnPaint, DrawnPath};
 
 /// The tick is themed: `CheckboxTheme::check_points` holds it in unit space and `tick::paint`
 /// scales it by the box's side, `box_size` held to a pixel, so the drawn polyline tracks both and
 /// stays inside the box.
 #[test]
 fn checkmark_polyline_is_themed_and_scales_with_box_size() {
-    use crate::theme::widgets_theme::WidgetsTheme;
-    use crate::widgets::checkbox::checkbox_theme::CheckboxTheme;
-    use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
-    use palantir_core::parts::ShapeRecord;
-    use palantir_core::{ColorScheme, Layer};
-
-    fn drawn(theme: CheckboxTheme) -> Vec<Vec2> {
-        let mut h = Harness::mono(UVec2::new(200, 100));
-        h.ui_mut().theme_part_mut::<WidgetsTheme>().checkbox = theme;
+    /// The tick's points in the box.
+    fn drawn(checkbox: CheckboxTheme) -> Vec<Vec2> {
+        let id = WidgetId::from_hash("themed-cb");
+        let mut theme = harness_kit::theme();
+        theme.widgets.checkbox = checkbox;
+        let mut h: Harness = harness_kit::themed(UVec2::new(200, 100), theme);
         h.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
-                Checkbox::new(true)
-                    .id(WidgetId::from_hash("themed-cb"))
-                    .show(ui);
+                Checkbox::new(true).id(id).show(ui);
             });
         });
-        let tree = h.ui().tree(Layer::Main);
-        let span = tree
-            .shapes
-            .iter()
-            .find_map(|s| match s {
-                ShapeRecord::Stroke {
-                    geometry: StrokeGeometry::Polyline(polyline),
+        let origin = h.layout_rect(id.with("box")).expect("the box").min;
+        let mut ticks = h
+            .drawn(id)
+            .into_iter()
+            .filter_map(|drawn| match drawn.paint {
+                DrawnPaint::Stroke {
+                    path: DrawnPath::Points(points),
                     ..
-                } => Some(polyline.points),
+                } => Some(points),
                 _ => None,
-            })
-            .expect("a checked Checkbox records its tick as a polyline");
-        // Points live in the shared record store, addressed by the span.
-        let store = h.ui().record_store();
-        store.polyline_points[span.range()].to_vec()
+            });
+        let tick = ticks.next_back().expect("a checked box draws its tick");
+        tick.into_iter().map(|point| point - origin).collect()
     }
 
     // Stock 16 px box: unit coords land on the hand-tuned pixels (3.5/16 * 16 = 3.5).

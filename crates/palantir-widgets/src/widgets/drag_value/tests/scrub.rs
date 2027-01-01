@@ -1,15 +1,14 @@
 //! The drag gesture: what continues it, what ends it, and what never starts it.
 
+use crate::tests_kit::harness_kit::{self, Ui};
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::tests::support::{SCRUB, Settings, deferred_frame, live_frame};
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
-use palantir_core::{
-    Configure, InputEvent, Layer, PointerButton, Sense, SystemScale, Ui, WidgetId,
-};
+use palantir_core::{Configure, InputEvent, PointerButton, Sense, SystemScale, WidgetId};
 use palantir_host::Harness;
 
 #[test]
@@ -18,7 +17,7 @@ fn scrub_distance_is_scale_invariant() {
 
     let id = WidgetId::from_hash("scaled-drag-value");
     for scale in [0.5, 1.0, 2.0] {
-        let mut h = Harness::acting(UVec2::new(300, 120));
+        let mut h = harness_kit::acting(UVec2::new(300, 120));
         let mut value = 10.0_f64;
         let build = |ui: &mut Ui<Edit<f64>>, value: &f64| {
             Panel::zstack()
@@ -49,7 +48,7 @@ fn scrub_distance_is_scale_invariant() {
 fn pointer_leaving_surface_does_not_split_the_gesture() {
     // A mid-scrub window exit must not commit, and the resumed drag must commit on the real release.
     let id = WidgetId::from_hash("dv-pointer-leave");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
 
@@ -57,7 +56,7 @@ fn pointer_leaving_surface_does_not_split_the_gesture() {
     h.drag_to(Vec2::new(70.0, 20.0));
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
 
-    h.pointer_left();
+    h.on_input(InputEvent::PointerLeft);
     let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
     assert!(!s.committed(), "window exit is not a release");
     assert_eq!(canonical, 10.0);
@@ -77,7 +76,7 @@ fn pointer_leaving_surface_does_not_split_the_gesture() {
 #[test]
 fn a_scrub_cut_off_commits_where_it_got_to() {
     let id = WidgetId::from_hash("dv-cut");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
@@ -95,7 +94,7 @@ fn a_scrub_cut_off_commits_where_it_got_to() {
 #[test]
 fn a_flick_commits_the_travel_its_release_came_with() {
     let id = WidgetId::from_hash("dv-flick");
-    let mut h = Harness::acting(UVec2::new(400, 100));
+    let mut h = harness_kit::acting(UVec2::new(400, 100));
     let mut canonical = 0.0_f64;
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
@@ -117,7 +116,7 @@ fn a_flick_commits_the_travel_its_release_came_with() {
 #[test]
 fn a_scrub_out_and_back_leaves_the_value() {
     let id = WidgetId::from_hash("dv-out-and-back");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut value = 0.1234_f64;
     let mut frame = |h: &mut Harness<Edit<f64>>| {
         let given = live_frame(h, id, &mut value, |d| d.editable(false).speed(0.1));
@@ -136,7 +135,7 @@ fn a_scrub_out_and_back_leaves_the_value() {
 #[test]
 fn transient_disable_does_not_swallow_the_gesture() {
     let id = WidgetId::from_hash("dv-transient-disable");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
 
@@ -168,7 +167,7 @@ fn transient_disable_does_not_swallow_the_gesture() {
 #[test]
 fn release_while_disabled_drops_the_gesture() {
     let id = WidgetId::from_hash("dv-disabled-release");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
 
@@ -195,7 +194,7 @@ fn an_exact_integer_survives_a_scrub_that_moves_it_nowhere() {
     const EXACT: i64 = 9_007_199_254_740_993;
     const SLOW: f64 = 0.001;
     let id = WidgetId::from_hash("dv-exact-integer");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut value = EXACT;
     let frame = |h: &mut Harness<Edit<i64>>, value: &mut i64, speed: f64| {
         Given::live(h, value, |ui, &value| {
@@ -228,7 +227,7 @@ fn non_left_drags_do_not_scrub() {
     // A right-button drag is someone else's gesture: neither write nor commit.
     let id = WidgetId::from_hash("dv-right-drag");
     for (button, scrubs) in [(PointerButton::Left, true), (PointerButton::Right, false)] {
-        let mut h = Harness::acting(UVec2::new(300, 100));
+        let mut h = harness_kit::acting(UVec2::new(300, 100));
         let mut canonical = 10.0_f64;
         deferred_frame(&mut h, id, &mut canonical, SCRUB);
 
@@ -253,32 +252,26 @@ fn non_left_drags_do_not_scrub() {
 /// unable to scrub; `editable` only decides whether the opening click joins the drag.
 #[test]
 fn the_widgets_own_sense_survives_every_builder_order() {
-    let mut h = Harness::mono(UVec2::new(300, 100));
-    let mut nodes = Vec::new();
+    let mut h = harness_kit::mono(UVec2::new(300, 100));
+    let mut ids = Vec::new();
     let value = 0.0_f64;
     h.frame(|ui| {
-        nodes.push(DragValue::new(value).auto_id().show(ui).node(ui));
-        nodes.push(
-            DragValue::new(value)
-                .editable(false)
-                .auto_id()
-                .show(ui)
-                .node(ui),
-        );
-        nodes.push(
+        ids.push(DragValue::new(value).auto_id().show(ui).id);
+        ids.push(DragValue::new(value).editable(false).auto_id().show(ui).id);
+        ids.push(
             DragValue::new(value)
                 .editable(false)
                 .editable(true)
                 .auto_id()
                 .show(ui)
-                .node(ui),
+                .id,
         );
-        nodes.push(
+        ids.push(
             DragValue::new(value)
                 .sense(Sense::SCROLL)
                 .auto_id()
                 .show(ui)
-                .node(ui),
+                .id,
         );
     });
     let want = [
@@ -290,9 +283,10 @@ fn the_widgets_own_sense_survives_every_builder_order() {
             Sense::SCROLL | Sense::CLICK | Sense::DRAG,
         ),
     ];
-    let attrs = h.ui().tree(Layer::Main).cur.nodes.attrs();
-    for (node, (case, sense)) in nodes.into_iter().zip(want) {
-        assert_eq!(attrs[node.idx()].sense(), sense, "case: {case}");
+    let shown = h.widgets(None);
+    for (id, (case, sense)) in ids.into_iter().zip(want) {
+        let widget = shown.iter().find(|widget| widget.id == id);
+        assert_eq!(widget.expect("shown").sense, sense, "case: {case}");
     }
 }
 
@@ -305,7 +299,7 @@ fn a_scrub_of_an_infinite_value_starts_at_zero_once_it_moves() {
         (Vec2::new(0.0, 6.0), f64::INFINITY, false),
         (Vec2::new(15.0, 0.0), 1.5, true),
     ] {
-        let mut h = Harness::acting(UVec2::new(300, 100));
+        let mut h = harness_kit::acting(UVec2::new(300, 100));
         let mut value = f64::INFINITY;
         let mut frame = |h: &mut Harness<Edit<f64>>| {
             let given = live_frame(h, id, &mut value, |d| d.editable(false).speed(0.1));
@@ -326,7 +320,7 @@ fn a_scrub_of_an_infinite_value_starts_at_zero_once_it_moves() {
 #[test]
 fn a_scrub_released_while_disabled_does_not_come_back() {
     let id = WidgetId::from_hash("dv-late-click");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut value = 10.0_f64;
     let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64, disabled: bool| {
         let set: Settings = if disabled {
@@ -361,7 +355,7 @@ fn a_scrub_released_while_disabled_does_not_come_back() {
 #[test]
 fn a_scrub_stands_over_a_scale_change() {
     let id = WidgetId::from_hash("dv-rescaled");
-    let mut h = Harness::acting(UVec2::new(600, 200));
+    let mut h = harness_kit::acting(UVec2::new(600, 200));
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
@@ -371,10 +365,11 @@ fn a_scrub_stands_over_a_scale_change() {
     for _ in 0..2 {
         deferred_frame(&mut h, id, &mut canonical, SCRUB);
     }
-    assert_eq!(
-        h.ui().input().peek_pointer_pos(),
-        Some(Vec2::new(35.0, 10.0))
-    );
+    let chip = h.shown().response_for(id);
+    let pointer = chip
+        .pointer_local
+        .map(|local| local + chip.layout_rect.unwrap().min);
+    assert_eq!(pointer, Some(Vec2::new(35.0, 10.0)));
     h.drag_to(Vec2::new(40.0, 10.0));
     deferred_frame(&mut h, id, &mut canonical, SCRUB);
     h.release(PointerButton::Left);

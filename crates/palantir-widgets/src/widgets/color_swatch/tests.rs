@@ -1,3 +1,5 @@
+use crate::tests_kit::face::Face;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use std::time::Duration;
 
 use glam::{UVec2, Vec2};
@@ -6,54 +8,21 @@ use crate::theme::Theme;
 use crate::widgets::canvas::Canvas;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::panel::Panel;
-use palantir_core::internals::{BoxOutline, ClosedGeometry, Ui};
-use palantir_core::parts::{
-    ClosedPaint, LoweredBorder, LoweredBrush, LoweredPaint, PlacedBox, PlacedClosed, RgbaF16,
-    ShapeRecord,
-};
 use palantir_core::{
-    AnimationSpec, Border, ColorScheme, Configure, Corners, EffectName, Key, KeyFilter, Layer,
+    AnimationSpec, Border, ColorScheme, Configure, Corners, EffectName, Key, KeyFilter,
     PointerButton, PressEffect, Rect, RgbaF32, Sense, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_render::internals::PaintCall;
+use palantir_render::{Drawn, DrawnPaint};
 
-/// The paint of each shape the chip `id` recorded, in paint order: its corners, and its fill and
-/// border, `None` for the checker's image.
-fn painted(h: &Harness, id: WidgetId) -> Vec<(Corners, Option<(RgbaF16, LoweredBorder)>)> {
-    let face = ColorSwatch::face_id(id);
-    let node = h.node_of(face).expect("the chip recorded").node;
-    h.ui()
-        .tree(Layer::Main)
-        .shapes_of(node)
-        .map(|record| {
-            let ShapeRecord::Closed {
-                geometry: ClosedGeometry::Box(geometry),
-                paint,
-            } = record
-            else {
-                panic!("a chip draws boxes alone: {record:?}");
-            };
-            assert_eq!(geometry.local_rect, None, "it follows the chip's own rect");
-            let BoxOutline::Rect(corners) = geometry.outline else {
-                panic!("a chip draws rects alone: {record:?}");
-            };
-            let fill = match paint {
-                ClosedPaint::Fill(LoweredPaint {
-                    fill: LoweredBrush::Solid(color),
-                    border,
-                    ..
-                }) => Some((*color, *border)),
-                _ => None,
-            };
-            (corners, fill)
-        })
-        .collect()
+/// What the chip `id` drew, in paint order.
+fn painted(h: &Harness, id: WidgetId) -> Vec<Drawn> {
+    h.drawn_by(ColorSwatch::face_id(id))
 }
 
 /// A chip is a `swatch_size` square from the theme or the bundle `style` names. Opaque, it records
 /// one shape, the color; translucent, the checker's ground and squares go behind it, two shapes at
-/// any size. Every shape takes the look's corners.
+/// any size. Every box takes the look's corners.
 #[test]
 fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
     let id = WidgetId::from_hash("chip");
@@ -74,7 +43,7 @@ fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
         (Some(&small), clear, 24.0, Corners::all(6.0), 3),
         (Some(&huge), clear, 8192.0, Corners::all(6.0), 3),
     ] {
-        let mut h = Harness::mono(UVec2::new(100, 100));
+        let mut h = harness_kit::mono(UVec2::new(100, 100));
         h.frame(|ui| {
             Canvas::new().auto_id().show(ui, |canvas| {
                 ColorSwatch::new(color)
@@ -87,12 +56,17 @@ fn a_chip_is_a_themed_square_with_a_checker_behind_translucency() {
         assert_eq!((size.w, size.h), (side, side), "{color:?}");
         let painted = painted(&h, id);
         assert_eq!(painted.len(), shapes, "{side} {color:?}");
-        for (idx, (got, _)) in painted.iter().enumerate() {
-            assert_eq!(*got, corners, "{side} {color:?}: shape {idx}");
+        for (idx, drawn) in painted.iter().enumerate() {
+            assert_eq!(drawn.rect, h.layout_rect(id).unwrap(), "shape {idx}");
         }
-        let (_, last) = painted.last().unwrap();
-        let (fill, _) = last.expect("the color is a fill");
-        assert_eq!(fill, RgbaF16::of(color), "{side}");
+        // The checker's squares are an image over its ground.
+        let squares = painted.iter().position(|drawn| Face::read(drawn).is_none());
+        assert_eq!(squares, (shapes == 3).then_some(1), "{side} {color:?}");
+        let faces: Vec<Face> = painted.iter().filter_map(Face::read).collect();
+        for face in &faces {
+            assert_eq!(face.corners, corners, "{side} {color:?}");
+        }
+        assert_eq!(faces.last().unwrap().fill, color.to_srgba8(), "{side}");
     }
 }
 
@@ -102,7 +76,7 @@ fn a_focused_chip_rounds_its_ring() {
     let id = WidgetId::from_hash("chip-ring");
     let mut style = Theme::stock(ColorScheme::Dark).widgets.color_picker;
     style.chip.unselected.normal.chrome.corners = Corners::all(6.0);
-    let mut h = Harness::mono(UVec2::new(100, 100));
+    let mut h = harness_kit::mono(UVec2::new(100, 100));
     let frame = |h: &mut Harness| {
         h.frame(|ui| {
             ColorSwatch::new(RgbaF32::WHITE)
@@ -114,18 +88,15 @@ fn a_focused_chip_rounds_its_ring() {
     frame(&mut h);
     h.key(Key::Tab);
     frame(&mut h);
-    let node = h.node_of(id).expect("recorded").node;
-    let row = *h.ui().tree(Layer::Main).chrome(node).expect("a ring's row");
-    assert!(row.ring);
-    assert_eq!(row.corners, Corners::all(6.0));
+    assert_eq!(h.ring(id), Some(Corners::all(6.0)));
 }
 
 /// A chip senses a click and writes nothing: the caller takes it.
 #[test]
 fn a_chip_reports_its_click() {
     let id = WidgetId::from_hash("chip-click");
-    let mut h = Harness::acting(UVec2::new(100, 100));
-    let record = |ui: &mut palantir_core::Ui<()>| {
+    let mut h = harness_kit::acting(UVec2::new(100, 100));
+    let record = |ui: &mut Ui<()>| {
         ColorSwatch::new(RgbaF32::WHITE)
             .id(id)
             .show(ui)
@@ -133,8 +104,8 @@ fn a_chip_reports_its_click() {
     };
     h.frame(record);
     h.click(id);
-    assert_eq!(h.acts(record), [()], "the click lands");
-    assert_eq!(h.acts(record), [], "and is one-shot");
+    assert_eq!(h.frame_actions(record), [()], "the click lands");
+    assert_eq!(h.frame_actions(record), [], "and is one-shot");
 }
 
 /// Without the click sense no key clicks a chip that holds focus, and Space and Enter reach the
@@ -144,8 +115,8 @@ fn a_chip_with_no_click_sense_leaves_its_keys_to_the_scope_around() {
     let id = WidgetId::from_hash("chip-keys");
     for (sense, takes) in [(Sense::NONE, "around"), (Sense::CLICK, "chip")] {
         for key in [Key::Char(' '), Key::Enter] {
-            let mut h = Harness::acting(UVec2::new(100, 100));
-            let record = |ui: &mut palantir_core::Ui<&'static str>| {
+            let mut h = harness_kit::acting(UVec2::new(100, 100));
+            let record = |ui: &mut Ui<&'static str>| {
                 Panel::vstack()
                     .id(WidgetId::from_hash("around"))
                     .input_scope(KeyFilter::ALL)
@@ -157,16 +128,15 @@ fn a_chip_with_no_click_sense_leaves_its_keys_to_the_scope_around() {
                     });
             };
             h.frame(record);
-            h.ui_mut().focus(id);
+            h.focus(id);
             h.frame(record);
             h.key(key);
-            assert_eq!(h.acts(record), [takes], "{sense:?}, {key:?}");
+            assert_eq!(h.frame_actions(record), [takes], "{sense:?}, {key:?}");
         }
     }
 }
 
-/// A pressed chip draws the theme's press effect over its color and inside its corners, once; a
-/// theme with none draws none.
+/// A pressed chip draws the theme's press effect over its color, once; a theme with none draws none.
 #[test]
 fn a_press_effect_lies_over_the_color() {
     let id = WidgetId::from_hash("chip-press");
@@ -177,14 +147,14 @@ fn a_press_effect_lies_over_the_color() {
         enter: Duration::from_millis(225),
         exit: Duration::from_millis(150),
     };
-    for (press, kinds) in [(Some(ripple), &["Fill", "Effect"][..]), (None, &["Fill"])] {
+    for press in [Some(ripple), None] {
         let mut style = Theme::stock(ColorScheme::Dark).widgets.color_picker;
         style.chip.defaults.press = press;
         style.chip.defaults.transition = AnimationSpec::SNAP;
         for look in style.chip.unselected.each_mut() {
             look.chrome.corners = Corners::all(6.0);
         }
-        let mut h = Harness::mono(UVec2::new(100, 100));
+        let mut h = harness_kit::mono(UVec2::new(100, 100));
         let record = |ui: &mut Ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 ColorSwatch::new(RgbaF32::srgb(0.2, 0.4, 0.6))
@@ -195,23 +165,22 @@ fn a_press_effect_lies_over_the_color() {
             });
         };
         h.prime(2, record);
-        assert_eq!(h.encode_paint().kinds(), ["Fill"], "at rest");
+        let kinds = |h: &Harness| {
+            let drawn = h.drawn(ColorSwatch::face_id(id)).into_iter();
+            let kinds = drawn.map(|drawn| match drawn.paint {
+                DrawnPaint::Effect { .. } => ("effect", drawn.rect),
+                DrawnPaint::Box { .. } => ("box", drawn.rect),
+                other => panic!("a chip draws no {other:?}"),
+            });
+            kinds.collect::<Vec<_>>()
+        };
+        let all = Rect::new(0.0, 0.0, 80.0, 30.0);
+        assert_eq!(kinds(&h), [("box", all)], "at rest");
         h.press(Vec2::new(30.0, 10.0), PointerButton::Left);
         h.frame(record);
-        let paint = h.encode_paint();
-        assert_eq!(paint.kinds(), kinds);
-        if press.is_some() {
-            let Some(PaintCall::Effect(effect, _)) = paint.calls.last() else {
-                panic!("the effect is drawn last");
-            };
-            assert_eq!(
-                effect.geometry,
-                PlacedClosed::Box(PlacedBox {
-                    rect: Rect::new(0.0, 0.0, 80.0, 30.0),
-                    corners: Corners::all(6.0),
-                })
-            );
-        }
+        let want = [("box", all), ("effect", all)];
+        let count = if press.is_some() { 2 } else { 1 };
+        assert_eq!(kinds(&h), want[..count], "pressed");
     }
 }
 
@@ -226,7 +195,7 @@ fn a_chip_is_a_tab_stop_while_the_caller_keeps_it_one() {
         (Sense::NONE, Some(false), false),
         (Sense::CLICK, Some(false), false),
     ] {
-        let mut h = Harness::mono(UVec2::new(100, 100));
+        let mut h = harness_kit::mono(UVec2::new(100, 100));
         let record = |h: &mut Harness| {
             h.frame(|ui| {
                 let chip = ColorSwatch::new(RgbaF32::WHITE).id(id).sense(sense);
@@ -241,7 +210,7 @@ fn a_chip_is_a_tab_stop_while_the_caller_keeps_it_one() {
         h.key(Key::Tab);
         record(&mut h);
         assert_eq!(
-            h.ui().focused() == Some(id),
+            h.window().focused() == Some(id),
             stop,
             "{sense:?} {focusable:?}"
         );
@@ -269,31 +238,32 @@ fn a_chip_wears_its_state_and_a_disabled_one_the_veil() {
             assert_ne!(a, b, "premise: each state rings apart");
         }
     }
-    let mut h = Harness::mono(UVec2::new(100, 100));
+    let color = RgbaF32::hex(0x336699);
+    let mut h = harness_kit::mono(UVec2::new(100, 100));
     let frame = |h: &mut Harness, disabled: bool| {
         h.frame(|ui| {
-            ColorSwatch::new(RgbaF32::WHITE)
+            ColorSwatch::new(color)
                 .id(id)
                 .style(&style)
                 .disabled(disabled)
                 .show(ui);
         });
         let painted = painted(h, id);
-        let [(_, Some(paint))] = painted[..] else {
-            panic!("one fill: {painted:?}");
+        let [only] = &*painted else {
+            panic!("one box: {painted:?}");
         };
-        paint
+        Face::read(only).expect("one color")
     };
-    let want = |ring: Border, fill: RgbaF32| (RgbaF16::of(fill), LoweredBorder::lower(ring));
-    let white = RgbaF32::WHITE;
-    assert_eq!(frame(&mut h, false), want(rings[0], white), "at rest");
+    let corners = looks.normal.chrome.corners;
+    let want = |ring: Border, fill: RgbaF32| Face::new(corners, fill, ring);
+    assert_eq!(frame(&mut h, false), want(rings[0], color), "at rest");
     h.hover(id);
-    assert_eq!(frame(&mut h, false), want(rings[1], white), "hovered");
+    assert_eq!(frame(&mut h, false), want(rings[1], color), "hovered");
     h.press(id, PointerButton::Left);
-    assert_eq!(frame(&mut h, false), want(rings[2], white), "pressed");
+    assert_eq!(frame(&mut h, false), want(rings[2], color), "pressed");
     h.release(PointerButton::Left);
     frame(&mut h, false);
-    let veiled = style.disabled_veil.over(white);
-    assert_ne!(veiled, white, "premise: the veil shows");
+    let veiled = style.disabled_veil.over(color);
+    assert_ne!(veiled, color, "premise: the veil shows");
     assert_eq!(frame(&mut h, true), want(rings[3], veiled), "disabled");
 }

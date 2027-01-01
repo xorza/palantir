@@ -1,8 +1,8 @@
+use crate::domain;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::wrap_stack::WrapStack;
-use palantir_core::internals::domain;
-use palantir_core::suite_internals::panic_probe;
+use crate::tests_kit::panics;
 
 /// The gaps of the layouts are lengths, of any size.
 #[test]
@@ -18,7 +18,7 @@ fn a_gap_is_a_length() {
         set(0.0);
         set(1e6);
         for gap in [-1.0, f32::NAN, f32::INFINITY] {
-            panic_probe::assert_panics_with(domain::LENGTH_RULE, || set(gap));
+            panics::assert_with(domain::LENGTH_RULE, || set(gap));
         }
     }
 }

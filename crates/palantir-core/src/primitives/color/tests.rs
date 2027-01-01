@@ -530,3 +530,18 @@ fn over_paints_two_colors_as_one() {
         assert_eq!(over.over(RgbaF32::BLACK).a, 1.0, "{byte}");
     }
 }
+
+/// A tint multiplies every channel: white leaves a color as it is, and a clear white takes its
+/// alpha alone.
+#[test]
+fn a_tint_multiplies_every_channel() {
+    let base = RgbaF32::srgb(0.6, 0.8, 1.0).with_alpha(0.5);
+    assert_eq!(tinted(base, RgbaF32::WHITE), base);
+    let clear = RgbaF32::WHITE.with_alpha(0.0);
+    assert_eq!(tinted(base, clear), base.with_alpha(0.0));
+    let (half, quarter) = (
+        RgbaF32::new(0.5, 0.5, 0.5, 0.5),
+        RgbaF32::new(0.25, 0.25, 0.25, 0.25),
+    );
+    assert_eq!(tinted(half, half), quarter);
+}

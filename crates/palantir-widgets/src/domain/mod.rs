@@ -10,10 +10,10 @@ use palantir_core::widget::domain::{
     EPS, is_color, is_extent, is_fraction, is_invisible, is_length, is_positive,
 };
 
-const OFFSET_RULE: &str = "an offset must be finite";
-const LENGTH_RULE: &str = "a length must be finite and not negative";
-const EXTENT_RULE: &str = "an extent must not be negative or NaN";
-const POSITIVE_RULE: &str = "a positive value must be finite and above zero";
+pub(crate) const OFFSET_RULE: &str = "an offset must be finite";
+pub(crate) const LENGTH_RULE: &str = "a length must be finite and not negative";
+pub(crate) const EXTENT_RULE: &str = "an extent must not be negative or NaN";
+pub(crate) const POSITIVE_RULE: &str = "a positive value must be finite and above zero";
 pub(crate) const POWER_OF_TWO_RULE: &str =
     "the value must be a power of two no larger than its maximum";
 pub(crate) const COLOR_RULE: &str =

@@ -1,21 +1,26 @@
-use crate::domain::{self, vec2};
+use crate::domain::{self, EXTENT_RULE, LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE, vec2};
+use crate::tests_kit::panics;
 use glam::Vec2;
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::widget::Widget;
+use palantir_core::{Configure as _, Sizing, TranslateScale};
 
 /// The checks the widgets make refuse with the rule core's own setters name, so a bad value reads
 /// alike whichever setter took it.
 #[test]
 fn the_rules_read_as_cores() {
-    use palantir_core::internals::domain::{EXTENT_RULE, LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE};
-
     assert_eq!(domain::length(0.0).to_bits(), 0.0f32.to_bits());
     assert_eq!(domain::extent(f32::INFINITY), f32::INFINITY);
     assert_eq!(domain::positive(1e-40).to_bits(), 1e-40f32.to_bits());
     assert_eq!(vec2::offset(Vec2::new(1.0, -1.0)), Vec2::new(1.0, -1.0));
-    panic_probe::assert_panics_with(LENGTH_RULE, || domain::length(-1.0));
-    panic_probe::assert_panics_with(EXTENT_RULE, || domain::extent(f32::NAN));
-    panic_probe::assert_panics_with(POSITIVE_RULE, || domain::positive(0.0));
-    panic_probe::assert_panics_with(OFFSET_RULE, || vec2::offset(Vec2::new(0.0, f32::NAN)));
+    let bad = Vec2::new(0.0, f32::NAN);
+    panics::assert_with(LENGTH_RULE, || domain::length(-1.0));
+    panics::assert_with(LENGTH_RULE, || Sizing::fixed(-1.0));
+    panics::assert_with(EXTENT_RULE, || domain::extent(f32::NAN));
+    panics::assert_with(EXTENT_RULE, || Widget::new().max_width(f32::NAN));
+    panics::assert_with(POSITIVE_RULE, || domain::positive(0.0));
+    panics::assert_with(POSITIVE_RULE, || TranslateScale::new(Vec2::ZERO, 0.0));
+    panics::assert_with(OFFSET_RULE, || vec2::offset(bad));
+    panics::assert_with(OFFSET_RULE, || TranslateScale::new(bad, 1.0));
 }
 
 /// A share of a collapsed divisor, zero, under the epsilon or negative, is 0.
@@ -45,10 +50,10 @@ fn band_fraction_reads_each_axis() {
 /// A fallback and a floor are checked themselves, and a power of two stays under its maximum.
 #[test]
 fn compound_kinds_check_every_part() {
-    panic_probe::assert_panics_with("a fraction's fallback must itself be in 0..=1", || {
+    panics::assert_with("a fraction's fallback must itself be in 0..=1", || {
         domain::fraction_or(0.5, 2.0)
     });
-    panic_probe::assert_panics_with("a length's floor must itself be a length", || {
+    panics::assert_with("a length's floor must itself be a length", || {
         domain::length_at_least(1.0, -1.0)
     });
 
@@ -56,9 +61,7 @@ fn compound_kinds_check_every_part() {
         assert_eq!(domain::power_of_two_in(n, 16), n);
     }
     for n in [0, 3, 12, 32] {
-        panic_probe::assert_panics_with("must be a power of two", || {
-            domain::power_of_two_in(n, 16)
-        });
+        panics::assert_with("must be a power of two", || domain::power_of_two_in(n, 16));
     }
 }
 
@@ -86,13 +89,13 @@ fn f64_twins_take_their_domain_and_refuse_the_rest() {
         assert_eq!(domain::f64::positive(v).to_bits(), v.to_bits());
     }
     for v in [0.0, -0.0, -1e-310, -1.0, f64::NAN, f64::INFINITY] {
-        panic_probe::assert_panics_with(domain::POSITIVE_RULE, || domain::f64::positive(v));
+        panics::assert_with(POSITIVE_RULE, || domain::f64::positive(v));
     }
     assert_eq!(domain::f64::range(3.0..=1.0), 3.0..=1.0);
     assert_eq!(domain::f64::range(-1.0..=2.0), -1.0..=2.0);
     assert_eq!(domain::f64::range(5.0..=5.0), 5.0..=5.0);
     for bad in [f64::NAN..=1.0, 0.0..=f64::INFINITY, f64::NEG_INFINITY..=0.0] {
-        panic_probe::assert_panics_with("a range must have finite ends", || {
+        panics::assert_with("a range must have finite ends", || {
             domain::f64::range(bad.clone())
         });
     }
@@ -106,7 +109,7 @@ fn f64_twins_take_their_domain_and_refuse_the_rest() {
         f64::NEG_INFINITY..=f64::INFINITY
     );
     for bad in [f64::NAN..=1.0, 0.0..=f64::NAN] {
-        panic_probe::assert_panics_with(domain::BOUNDS_RULE, || domain::f64::bounds(bad.clone()));
+        panics::assert_with(domain::BOUNDS_RULE, || domain::f64::bounds(bad.clone()));
     }
 }
 

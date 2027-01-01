@@ -1,6 +1,7 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::widgets::color_strip::{AlphaBar, ColorStrip, HueBar};
 use crate::widgets::edit::Edit;
 use crate::widgets::value_area::AreaValue;
@@ -10,7 +11,7 @@ use palantir_host::Harness;
 const BAR: UVec2 = UVec2::new(208, 14);
 
 fn harness<T: 'static>() -> Harness<Edit<T>> {
-    Harness::acting(BAR)
+    harness_kit::acting(BAR)
 }
 
 /// A frame of an app that takes each hue the bar gives.
@@ -128,7 +129,7 @@ fn the_hue_bar_keeps_both_ends() {
     hue_frame(&mut h, id, &mut coords);
     assert_eq!(coords.hue(), 1.0, "past the right edge");
 
-    h.ui_mut().focus(id);
+    h.focus(id);
     for (key, hue) in [(Key::Home, 0.0), (Key::End, 1.0)] {
         h.key(key);
         hue_frame(&mut h, id, &mut coords);
@@ -157,7 +158,7 @@ fn page_and_arrow_keys_step_the_alpha_bar() {
     let mut h = harness();
     let mut color = RgbaF32::hex(0x4cd3ff).with_alpha(0.5);
     alpha_frame(&mut h, id, &mut color);
-    h.ui_mut().focus(id);
+    h.focus(id);
     let steps = [
         (Key::PageUp, 0.5 + 0.1),
         (Key::PageDown, 0.5 + 0.1 - 0.1),
@@ -182,11 +183,11 @@ fn the_surface_leaves_with_the_bar() {
 
     let id = WidgetId::from_hash("leaving-bar");
     let coords = ColorCoords::default();
-    let mut h = Harness::mono(BAR);
+    let mut h = harness_kit::mono(BAR);
     h.frame(|ui| {
         ColorStrip::hue(coords).id(id).show(ui);
     });
-    let surface = |h: &Harness| h.ui().state::<TexelSurface<ColorModel>>(id).is_some();
+    let surface = |h: &Harness| h.state::<TexelSurface<ColorModel>>(id).is_some();
     assert!(surface(&h), "built while the bar records");
     h.frame(|_| {});
     assert!(!surface(&h), "swept with the bar");

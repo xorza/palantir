@@ -51,9 +51,8 @@ palantir-render, -host ─► parts                              (shipped, not e
 ```
 
 - **`palantir-widgets`** takes `palantir-host` and `palantir-render`, whose `DrawnPaint` a test names,
-  for its tests with no feature on. Its `tests_kit` module holds the shorthand: the layout rig over
-  `Harness` is there, and `mono(size)`, `acts`, `assert_close`, the check of a panic's message, and a
-  theme set by the public `load_theme` and `edit_settings` join it.
+  for its tests with no feature on. Its `tests_kit` module holds the shorthand over public calls that
+  they share, as an app's tests could write it.
 - **White-box tests move to `palantir-tests`**: cache hits, shaper call counts, damage, draw buffers,
   and what a press effect's shader is handed.
 - **A gate lane holds the boundary**: `gate-kit = "clippy -p palantir-widgets --tests …"`, with no
@@ -118,10 +117,12 @@ Not tried: merging the two features' modules.
 
 Each step leaves the gate green.
 
-1. **The widgets' other tests** onto public calls and `drawn`, folder by folder; the white-box ones to
-   `palantir-tests`, in a batch of their own. Then no test of the widgets needs a feature, and
-   `gate-kit` joins the gate and CI. The crate keeps `internals` for the fixtures `palantir-tests`
-   and the benches reach.
+1. **The widgets' other tests** onto public calls and `drawn`, folder by folder. Left are the button,
+   tooltip, panel, modal, menu bar, combo box, popup, menu, scroll, tabs, dock, GPU view, text field
+   and `widgets/tests`. A batch of its own moves the white-box ones to `palantir-tests`: the button's
+   press effects, the blend of two themes, and what the color field's texture was filled from. Then
+   no test of the widgets needs a feature, and `gate-kit` joins the gate and CI. The crate keeps
+   `internals` for the fixtures `palantir-tests` and the benches reach.
 2. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
    `internals`, and about 40 helpers only their own crate uses become `test_internals`.
 3. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.

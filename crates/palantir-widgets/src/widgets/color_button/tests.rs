@@ -3,11 +3,12 @@
     reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
 )]
 
+use crate::tests_kit::harness_kit::Ui;
 use std::cell::Cell;
 
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::theme::Theme;
 use crate::widgets::block::Block;
 use crate::widgets::color_button::ColorButton;
@@ -18,12 +19,11 @@ use crate::widgets::color_swatch;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use palantir_core::internals::{BoxGeometry, BoxOutline, ClosedGeometry};
-use palantir_core::parts::{RgbaF16, ShapeRecord};
 use palantir_core::{
-    Chrome, ColorScheme, Configure, Corners, Layer, PointerButton, RgbaF32, Spacing, Ui, WidgetId,
+    Chrome, ColorScheme, Configure, Corners, PointerButton, RgbaF32, Spacing, WidgetId,
 };
 use palantir_host::Harness;
+use palantir_render::DrawnPaint;
 
 type ButtonHarness = Harness<Edit<RgbaF32>>;
 
@@ -31,8 +31,9 @@ fn harness() -> ButtonHarness {
     Harness::builder(UVec2::new(420, 560)).actions().build()
 }
 
-fn panel_nodes(h: &ButtonHarness) -> usize {
-    h.ui().plane_layout(Layer::Popup).rect.len()
+/// Whether the panel of the button `id` shows.
+fn has_panel(h: &ButtonHarness, id: WidgetId) -> bool {
+    h.rect(ColorButton::panel_id(id)).is_some()
 }
 
 fn record(ui: &mut Ui<Edit<RgbaF32>>, id: WidgetId, color: RgbaF32) {
@@ -60,34 +61,28 @@ fn the_chip_toggles_its_panel() {
         });
     };
     frame(&mut h);
-    assert_eq!(panel_nodes(&h), 0, "a chip starts closed");
+    assert!(!has_panel(&h, id), "a chip starts closed");
 
     click_chip(&mut h, frame);
-    assert!(
-        h.rect(ColorButton::panel_id(id)).is_some(),
-        "the click opened this chip's panel"
-    );
+    assert!(has_panel(&h, id), "the click opened this chip's panel");
 
-    assert!(ColorButton::is_open(h.ui(), id));
+    assert!(ColorButton::is_open(h.window(), id));
     assert!(
-        !PopupTrigger::is_open(h.ui(), id),
+        !PopupTrigger::is_open(h.window(), id),
         "the button's row is its own, not a popup trigger's"
     );
 
     h.advance_past_double_click();
     click_chip(&mut h, frame);
-    assert_eq!(panel_nodes(&h), 0, "the second click closed it");
-    assert!(!ColorButton::is_open(h.ui(), id));
+    assert!(!has_panel(&h, id), "the second click closed it");
+    assert!(!ColorButton::is_open(h.window(), id));
 
     h.command(|commands| ColorButton::open(commands, id));
     frame(&mut h);
-    assert!(
-        h.rect(ColorButton::panel_id(id)).is_some(),
-        "open shows the panel"
-    );
+    assert!(has_panel(&h, id), "open shows the panel");
     h.command(|commands| ColorButton::close(commands, id));
     frame(&mut h);
-    assert_eq!(panel_nodes(&h), 0, "close hides it");
+    assert!(!has_panel(&h, id), "close hides it");
 }
 
 /// A popup on the button's own chip and the button's panel are two floats, each under the id its
@@ -114,8 +109,8 @@ fn a_popup_on_the_chip_is_apart_from_its_panel() {
         PopupTrigger::open(commands, id);
     });
     frame(&mut h);
-    assert!(ColorButton::is_open(h.ui(), id));
-    assert!(h.rect(ColorButton::panel_id(id)).is_some());
+    assert!(ColorButton::is_open(h.window(), id));
+    assert!(has_panel(&h, id));
     assert_eq!(shown.get(), Some(PopupTrigger::popup_id(id)));
 }
 
@@ -174,18 +169,14 @@ fn panel_settings_reach_the_picker() {
         };
         frame(&mut h);
         click_chip(&mut h, frame);
-        assert!(
-            h.rect(ColorButton::panel_id(id)).is_some(),
-            "{label}: premise"
-        );
+        assert!(has_panel(&h, id), "{label}: premise");
         assert_eq!(
-            h.node_of(picker.with("swatches")).is_some(),
+            h.layout_rect(picker.with("swatches")).is_some(),
             swatch_row,
             "{label}: the swatch row",
         );
         let field = h.rect(picker.with("field")).expect("the field").size;
         let built = h
-            .ui()
             .state::<TexelSurface<(ColorModel, f32)>>(picker.with("field"))
             .and_then(TexelSurface::filled_image)
             .map(Image::size)
@@ -236,35 +227,15 @@ fn open_with(button: Option<&ColorPickerTheme>, picker: Option<&ColorPickerTheme
     click_chip(&mut h, frame);
 
     let body_id = ColorButton::panel_id(id);
-    let body = h.node_of(body_id).expect("popup body recorded");
-    assert_eq!(body.plane.layer, Layer::Popup);
-    // The panel paints as the body's chrome, or over its material as its frame's first shape.
-    let tree = h.ui().tree(body.plane.layer);
-    let corners = match h.node_of(body_id.with("frame")) {
-        Some(frame) => {
-            let first = tree.cur.nodes.shape_span()[frame.node.idx()].start;
-            let ShapeRecord::Closed {
-                geometry:
-                    ClosedGeometry::Box(BoxGeometry {
-                        outline: BoxOutline::Rect(corners),
-                        ..
-                    }),
-                ..
-            } = tree.shapes[first as usize]
-            else {
-                panic!("the frame's first shape is the panel");
-            };
-            corners
-        }
-        None => {
-            tree.chrome(body.node)
-                .expect("the popup body paints chrome")
-                .corners
-        }
-    };
+    // The popup's frame paints its panel and holds its body.
+    let drawn = h.drawn(body_id.with("frame"));
+    let corners = drawn.iter().find_map(|drawn| match drawn.paint {
+        DrawnPaint::Box { corners, .. } => Some(corners),
+        _ => None,
+    });
     let rect = |id: WidgetId| h.rect(id).expect("arranged");
     Opened {
-        corners,
+        corners: corners.expect("the popup draws its panel"),
         height: rect(body_id).size.h,
         preview: rect(id.with("picker").with("preview")).size.h,
     }
@@ -337,7 +308,7 @@ fn the_chip_shows_what_the_panel_picks() {
         click_chip(&mut h, |h| {
             frame(h);
         });
-        assert_eq!(chip(&h), RgbaF16::of(start), "{deferred}: premise");
+        assert_eq!(chip(&h), start.to_srgba8(), "{deferred}: premise");
 
         h.press(id.with("picker").with("hue"), PointerButton::Left);
         let given = frame(&mut h);
@@ -345,11 +316,11 @@ fn the_chip_shows_what_the_panel_picks() {
             panic!("{deferred}: {given:?}");
         };
         assert_ne!(pressed, start, "{deferred}: premise");
-        assert_eq!(chip(&h), RgbaF16::of(pressed), "{deferred}");
+        assert_eq!(chip(&h), pressed.to_srgba8(), "{deferred}");
 
         h.command(|commands| ColorButton::close(commands, id));
         frame(&mut h);
         let bound = if deferred { start } else { pressed };
-        assert_eq!(chip(&h), RgbaF16::of(bound), "{deferred}: closed");
+        assert_eq!(chip(&h), bound.to_srgba8(), "{deferred}: closed");
     }
 }

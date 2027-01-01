@@ -1,9 +1,10 @@
 //! The frames a drag test drives.
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
+use crate::tests_kit::harness_kit::Ui;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
-use palantir_core::{Configure, Ui, WidgetId};
+use palantir_core::{Configure, WidgetId};
 use palantir_host::Harness;
 
 pub(super) type Settings = for<'a> fn(DragValue<'a, f64>) -> DragValue<'a, f64>;

@@ -3,7 +3,7 @@
 
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::widgets::color_field::ColorField;
 use crate::widgets::color_strip::ColorStrip;
 use crate::widgets::drag_value::DragValue;

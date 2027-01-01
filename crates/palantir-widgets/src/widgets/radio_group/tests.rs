@@ -1,8 +1,9 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+use crate::tests_kit::panics;
 use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
@@ -12,15 +13,12 @@ use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::radio_group::{RadioGroup, RadioLook, option_id};
 use crate::widgets::text::Text;
-use palantir_core::internals::Ui;
-use palantir_core::parts::reduction;
-use palantir_core::suite_internals::{ONE_COLOR, panic_probe};
 use palantir_core::{
     AnimationSpec, Axis, Brush, Configure, Easing, HAlign, IconTable, Key, Modifiers, Rect,
-    Reductions, Spacing, TextWrap, Visibility, WidgetId,
+    Reduction, Reductions, Spacing, TextWrap, Visibility, WidgetId,
 };
 use palantir_host::Harness;
-use palantir_render::internals::PaintCall;
+use palantir_render::DrawnPaint;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Pick {
@@ -31,6 +29,9 @@ enum Pick {
 
 const PICKS: [Pick; 3] = [Pick::A, Pick::B, Pick::C];
 const LOOKS: [RadioLook<'static>; 2] = [RadioLook::Pip(None), RadioLook::Segment(None)];
+
+/// An icon of one color, for a test that reads no more of it than its rect.
+const ONE_COLOR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#4080c0"/></svg>"##;
 
 const GROUP: WidgetId = WidgetId::named("group");
 
@@ -70,11 +71,11 @@ fn record(ui: &mut Ui<Picking>, look: RadioLook<'_>, disabled: bool, cur: Option
 
 /// One frame of [`record`], and the edits the group gave ahead of it.
 fn frame(h: &mut Harness<Picking>, look: RadioLook<'_>, cur: &mut Option<Pick>) -> Vec<Picking> {
-    h.frame_over(cur, |ui, cur| record(ui, look, false, *cur))
+    h.frame_moving(cur, |ui, cur| record(ui, look, false, *cur))
 }
 
 fn settled(look: RadioLook<'_>, cur: &mut Option<Pick>) -> Harness<Picking> {
-    let mut h = Harness::acting(UVec2::new(400, 200));
+    let mut h = harness_kit::acting(UVec2::new(400, 200));
     for _ in 0..2 {
         frame(&mut h, look, cur);
     }
@@ -114,13 +115,13 @@ fn picks_of_one_frame_follow_each_other() {
     let look = LOOKS[0];
     let mut cur = Some(Pick::A);
     let mut h = settled(look, &mut cur);
-    h.ui_mut().focus(option(0));
+    h.focus(option(0));
     frame(&mut h, look, &mut cur);
     h.key(Key::ArrowRight);
     h.key(Key::ArrowLeft);
     let edits = frame(&mut h, look, &mut cur);
     assert_eq!(edits, [step(Pick::B), step(Pick::A)].concat());
-    assert_eq!(h.ui().focused(), Some(option(0)));
+    assert_eq!(h.window().focused(), Some(option(0)));
 }
 
 /// The group is one Tab stop: Tab from the stop before lands on the checked option, or the first
@@ -131,12 +132,12 @@ fn the_group_is_one_tab_stop_on_its_checked_option() {
         for (cur, lands) in [(Some(Pick::B), option(1)), (None, option(0))] {
             let mut cur = cur;
             let mut h = settled(look, &mut cur);
-            h.ui_mut().focus(WidgetId::from_hash("before"));
+            h.focus(WidgetId::from_hash("before"));
             let mut walk = Vec::new();
             for _ in 0..2 {
                 h.key(Key::Tab);
                 frame(&mut h, look, &mut cur);
-                walk.push(h.ui().focused());
+                walk.push(h.window().focused());
             }
             assert_eq!(
                 walk,
@@ -160,7 +161,7 @@ fn arrows_move_focus_and_the_pick_together() {
     for look in LOOKS {
         let mut cur = Some(Pick::B);
         let mut h = settled(look, &mut cur);
-        h.ui_mut().focus(option(1));
+        h.focus(option(1));
         frame(&mut h, look, &mut cur);
         for (key, want) in [
             (Key::ArrowRight, 2),
@@ -175,7 +176,7 @@ fn arrows_move_focus_and_the_pick_together() {
             h.key(key);
             let label = format!("{look:?} {key:?} to {want}");
             assert_eq!(frame(&mut h, look, &mut cur), step(PICKS[want]), "{label}");
-            assert_eq!(h.ui().focused(), Some(option(want as u32)), "{label}");
+            assert_eq!(h.window().focused(), Some(option(want as u32)), "{label}");
         }
 
         h.hold_modifiers(Modifiers::SHIFT);
@@ -191,7 +192,7 @@ fn space_checks_the_focused_option() {
     for look in LOOKS {
         let mut cur = None;
         let mut h = settled(look, &mut cur);
-        h.ui_mut().focus(option(0));
+        h.focus(option(0));
         frame(&mut h, look, &mut cur);
         h.key(Key::Char(' '));
         assert_eq!(frame(&mut h, look, &mut cur), step(Pick::A), "{look:?}");
@@ -205,13 +206,13 @@ fn a_disabled_group_moves_nothing() {
         let mut cur = Some(Pick::A);
         let mut h = settled(look, &mut cur);
         let mut frame = |h: &mut Harness<Picking>| {
-            h.frame_over(&mut cur, |ui, cur| record(ui, look, true, *cur))
+            h.frame_moving(&mut cur, |ui, cur| record(ui, look, true, *cur))
         };
         frame(&mut h);
-        h.ui_mut().focus(option(0));
+        h.focus(option(0));
         h.key(Key::ArrowRight);
         assert_eq!(frame(&mut h), [], "{look:?}: an arrow");
-        h.click(h.center_of(option(2)));
+        h.click(h.center(option(2)));
         assert_eq!(frame(&mut h), [], "{look:?}: a click");
     }
 }
@@ -266,14 +267,14 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
     ] {
         let frames = |h: &mut Harness<Picking>, off: [bool; 3], cur: &mut Option<Pick>| {
             for _ in 0..2 {
-                h.frame_over(cur, |ui, cur| record_out(ui, out, off, *cur));
+                h.frame_moving(cur, |ui, cur| record_out(ui, out, off, *cur));
             }
         };
         let only_b = [false, true, false];
         let mut cur = Some(Pick::A);
-        let mut h = Harness::acting(UVec2::new(400, 200));
+        let mut h = harness_kit::acting(UVec2::new(400, 200));
         frames(&mut h, only_b, &mut cur);
-        h.ui_mut().focus(option(0));
+        h.focus(option(0));
         frames(&mut h, only_b, &mut cur);
         for (key, want) in [
             (Key::ArrowRight, Pick::C),
@@ -293,12 +294,12 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
         ] {
             let mut cur = Some(from);
             frames(&mut h, off, &mut cur);
-            h.ui_mut().focus(option(from as u32));
+            h.focus(option(from as u32));
             h.key(key);
             frames(&mut h, off, &mut cur);
             assert_eq!(cur, Some(want), "{out:?}: {key:?} with {off:?} out");
             assert_eq!(
-                h.ui().focused(),
+                h.window().focused(),
                 Some(option(want as u32)),
                 "{out:?}: {key:?}"
             );
@@ -311,11 +312,11 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
         for checked in [None, Some(Pick::A)] {
             let mut cur = checked;
             frames(&mut h, a_and_b, &mut cur);
-            h.ui_mut().focus(WidgetId::from_hash("after"));
+            h.focus(WidgetId::from_hash("after"));
             h.key(Key::Tab);
             frames(&mut h, a_and_b, &mut cur);
             assert_eq!(
-                h.ui().focused(),
+                h.window().focused(),
                 Some(option(2)),
                 "{out:?}, checked {checked:?}: Shift+Tab enters at C"
             );
@@ -330,10 +331,15 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
 fn a_cleared_group_keeps_a_tab_stop() {
     for look in LOOKS {
         let mut cur = Some(Pick::B);
-        let mut h = Harness::acting(UVec2::new(400, 200));
+        let mut h = harness_kit::acting(UVec2::new(400, 200));
         h.prime(3, |ui| record(ui, look, false, cur));
         let passes = |h: &mut Harness<Picking>, cur: Option<Pick>| {
-            h.frame_passes(|ui| record(ui, look, false, cur)).len()
+            let mut passes = 0;
+            h.frame(|ui| {
+                passes += 1;
+                record(ui, look, false, cur);
+            });
+            passes
         };
         assert_eq!(passes(&mut h, cur), 1, "{look:?}: a steady frame");
         cur = None;
@@ -343,7 +349,7 @@ fn a_cleared_group_keeps_a_tab_stop() {
         passes(&mut h, cur);
         h.key(Key::Tab);
         passes(&mut h, cur);
-        assert_eq!(h.ui().focused(), Some(option(0)), "{look:?}");
+        assert_eq!(h.window().focused(), Some(option(0)), "{look:?}");
     }
 }
 
@@ -352,10 +358,10 @@ fn a_cleared_group_keeps_a_tab_stop() {
 #[test]
 fn an_option_of_the_callers_id_is_walked_as_any() {
     let own = WidgetId::from_hash("own");
-    let mut h = Harness::acting(UVec2::new(400, 200));
+    let mut h = harness_kit::acting(UVec2::new(400, 200));
     let mut cur = Some(Pick::A);
     let mut walk = |h: &mut Harness<Picking>| {
-        h.frame_over(&mut cur, |ui, cur| {
+        h.frame_moving(&mut cur, |ui, cur| {
             RadioGroup::new(cur)
                 .id(GROUP)
                 .show(ui, |ui, options| {
@@ -367,11 +373,11 @@ fn an_option_of_the_callers_id_is_walked_as_any() {
         })
     };
     walk(&mut h);
-    h.ui_mut().focus(option(0));
+    h.focus(option(0));
     for (pick, id) in [(Pick::B, own), (Pick::C, option(2)), (Pick::A, option(0))] {
         h.key(Key::ArrowDown);
         assert_eq!(walk(&mut h), step(pick));
-        assert_eq!(h.ui().focused(), Some(id), "{pick:?}");
+        assert_eq!(h.window().focused(), Some(id), "{pick:?}");
     }
 }
 
@@ -380,16 +386,14 @@ fn an_option_of_the_callers_id_is_walked_as_any() {
 /// each override hold distinct values, so no look reads the wrong slot.
 #[test]
 fn each_look_reads_its_own_slot_over_the_themes() {
-    let mut h = Harness::acting(UVec2::new(400, 200));
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().radio.toggle.gap = 5.0;
-    h.ui_mut()
-        .theme_part_mut::<WidgetsTheme>()
-        .segmented
-        .track_padding = Spacing::all(3.0);
-    let mut pip = h.ui_mut().theme_part::<WidgetsTheme>().radio.clone();
+    let mut theme = harness_kit::theme();
+    theme.widgets.radio.toggle.gap = 5.0;
+    theme.widgets.segmented.track_padding = Spacing::all(3.0);
+    let mut pip = theme.widgets.radio.clone();
     pip.toggle.gap = 17.0;
-    let mut segment = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+    let mut segment = theme.widgets.segmented.clone();
     segment.track_padding = Spacing::all(11.0);
+    let mut h = harness_kit::themed(UVec2::new(400, 200), theme);
 
     let measure = |h: &mut Harness<Picking>, look: RadioLook<'_>| {
         frame(h, look, &mut Some(Pick::A));
@@ -435,11 +439,11 @@ fn pill() -> WidgetId {
 #[test]
 fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
     for axis in [Axis::X, Axis::Y] {
-        let mut h = Harness::acting(UVec2::new(600, 300));
-        let slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+        let mut h = harness_kit::acting(UVec2::new(600, 300));
+        let slot = harness_kit::theme().widgets.segmented;
         let mut cur = Some(Pick::B);
         for _ in 0..2 {
-            h.frame_over(&mut cur, |ui, cur| track(ui, &slot, axis, *cur));
+            h.frame_moving(&mut cur, |ui, cur| track(ui, &slot, axis, *cur));
         }
         let rects = [0, 1, 2].map(|idx| h.rect(option(idx)).expect("segment arranged"));
         let extent = |r: Rect| match axis {
@@ -458,10 +462,11 @@ fn the_pill_lies_on_the_checked_segment_of_equal_shares() {
 #[test]
 fn a_segment_with_no_glyph_draws_its_label_on_its_own_node() {
     const LONG: &str = "Ten or so";
+    let bare = WidgetId::from_hash("bare");
     let widths = [270.0, 810.0].map(|width| {
         let third = width / 3.0;
         let mut h = Harness::new(UVec2::new(900, 200));
-        let mut slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+        let mut slot = harness_kit::theme().widgets.segmented;
         slot.track_padding = Spacing::ZERO;
         slot.segment.defaults.padding = Spacing::xy(15.0, 5.0);
         h.frame(|ui| {
@@ -477,23 +482,21 @@ fn a_segment_with_no_glyph_draws_its_label_on_its_own_node() {
                         }
                     });
                 Text::new(LONG)
+                    .id(bare)
                     .text_wrap(TextWrap::Truncate)
                     .width(third - 30.0)
                     .show(ui);
             });
         });
         for idx in 0..3 {
-            let node = h.node_for_widget_id(option(idx));
-            assert_eq!(h.main_child_ids(node), [], "{width}: {idx}");
+            let label = h.layout_rect(option(idx).with("label"));
+            assert_eq!(label, None, "{width}: {idx}");
         }
-        let texts: Vec<Rect> = h
-            .encode_paint()
-            .calls
-            .iter()
-            .filter_map(|call| match call {
-                PaintCall::Text(text, _) => Some(text.rect),
-                _ => None,
-            })
+        let texts: Vec<Rect> = [GROUP, bare]
+            .into_iter()
+            .flat_map(|id| h.drawn(id))
+            .filter(|drawn| matches!(drawn.paint, DrawnPaint::Text { .. }))
+            .map(|drawn| drawn.rect)
             .collect();
         // The empty label draws nothing.
         let [short, long, bare] = texts[..] else {
@@ -511,18 +514,18 @@ fn a_segment_with_no_glyph_draws_its_label_on_its_own_node() {
 /// after 50 ms, on the new segment after 100.
 #[test]
 fn a_pick_slides_the_pill_to_the_new_segment() {
-    let mut h = Harness::acting(UVec2::new(600, 200));
-    let mut slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+    let mut h = harness_kit::acting(UVec2::new(600, 200));
+    let mut slot = harness_kit::theme().widgets.segmented;
     slot.slide = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
     let mut cur = Some(Pick::A);
     for _ in 0..2 {
-        h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
+        h.frame_moving(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     }
     let [a, c] = [0, 2].map(|idx| h.rect(option(idx)).expect("segment arranged"));
     assert_eq!(h.rect(pill()), Some(a), "premise: the pill rests on A");
 
     h.click(c.center());
-    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_moving(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(cur, Some(Pick::C));
     assert_eq!(
         h.rect(pill()).map(|r| r.min.x),
@@ -530,13 +533,13 @@ fn a_pick_slides_the_pill_to_the_new_segment() {
         "it starts from A"
     );
     h.advance(Duration::from_millis(50));
-    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_moving(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     let half = h.rect(pill()).expect("pill arranged").min.x;
     // Two shares of travel at half way: one share past A, where B starts.
     let b = h.rect(option(1)).expect("segment arranged");
     assert!((half - b.min.x).abs() < 1e-3, "{half} against {}", b.min.x);
     h.advance(Duration::from_millis(60));
-    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_moving(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(h.rect(pill()), Some(c), "it lands on C");
 }
 
@@ -544,17 +547,17 @@ fn a_pick_slides_the_pill_to_the_new_segment() {
 /// nothing is checked.
 #[test]
 fn a_track_draws_its_pill_on_its_first_frame() {
-    let mut h = Harness::acting(UVec2::new(600, 200));
-    let slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+    let mut h = harness_kit::acting(UVec2::new(600, 200));
+    let slot = harness_kit::theme().widgets.segmented;
     h.frame(|ui| {
         Block::new().id(WidgetId::from_hash("before")).show(ui);
     });
     let mut cur = Some(Pick::C);
-    h.frame_over(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_moving(&mut cur, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(h.rect(pill()), h.rect(option(2)));
     let mut none = None;
-    h.frame_over(&mut none, |ui, cur| track(ui, &slot, Axis::X, *cur));
-    h.frame_over(&mut none, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_moving(&mut none, |ui, cur| track(ui, &slot, Axis::X, *cur));
+    h.frame_moving(&mut none, |ui, cur| track(ui, &slot, Axis::X, *cur));
     assert_eq!(h.rect(pill()), None, "no option is checked");
 }
 
@@ -562,8 +565,8 @@ fn a_track_draws_its_pill_on_its_first_frame() {
 /// changes.
 #[test]
 fn a_track_that_gains_an_option_moves_its_pill_that_frame() {
-    let mut h = Harness::mono(UVec2::new(600, 200));
-    let slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+    let mut h = harness_kit::mono(UVec2::new(600, 200));
+    let slot = harness_kit::theme().widgets.segmented;
     let record = |h: &mut Harness, count: usize| {
         h.frame(|ui| {
             RadioGroup::new(&Some(Pick::B))
@@ -612,16 +615,20 @@ fn a_label_lights_by_the_share_the_pill_covers() {
 #[test]
 fn reduced_motion_fades_the_pill_in_at_the_new_segment() {
     for reduced in [true, false] {
-        let mut h = Harness::mono(UVec2::new(600, 200));
+        let mut h = harness_kit::mono(UVec2::new(600, 200));
         h.set_system_reductions(Reductions {
-            motion: reduction::of(reduced),
+            motion: if reduced {
+                Reduction::Reduced
+            } else {
+                Reduction::Unreduced
+            },
             ..Reductions::NONE
         });
-        let mut slot = h.ui_mut().theme_part::<WidgetsTheme>().segmented.clone();
+        let mut slot = harness_kit::theme().widgets.segmented;
         slot.slide = AnimationSpec::duration(Duration::from_millis(100), Easing::Linear);
         let mut memory = PillMemory::default();
         let shown = |h: &mut Harness, target: u32, memory: &mut PillMemory| {
-            h.frame_value(|ui| {
+            h.record_value(|ui| {
                 let pill = SegmentTrack {
                     id: GROUP,
                     slot: &slot,
@@ -663,7 +670,7 @@ fn reduced_motion_fades_the_pill_in_at_the_new_segment() {
 #[test]
 fn an_option_shows_its_icon_before_its_label() {
     for look in LOOKS {
-        let mut h = Harness::mono(UVec2::new(600, 200));
+        let mut h = harness_kit::mono(UVec2::new(600, 200));
         let icons = h
             .assets()
             .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
@@ -685,8 +692,8 @@ fn an_option_shows_its_icon_before_its_label() {
         }
         let icon = h.rect(option(0).with("icon")).expect("icon arranged");
         let label = h.rect(option(0).with("label")).expect("label arranged");
-        let line = h.ui().theme().text.line_height();
-        let theme = h.ui_mut().theme_part::<WidgetsTheme>();
+        let line = h.window().theme().text.line_height();
+        let theme = harness_kit::theme().widgets;
         let gap = match look {
             RadioLook::Pip(_) => theme.radio.toggle.gap,
             RadioLook::Segment(_) => theme.segmented.gap,
@@ -709,7 +716,7 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
         (RadioLook::Segment(None), true),
         (RadioLook::Pip(None), false),
     ] {
-        let mut h = Harness::mono(UVec2::new(600, 200));
+        let mut h = harness_kit::mono(UVec2::new(600, 200));
         let cur = if checked {
             Some(Pick::A)
         } else {
@@ -737,12 +744,12 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
             (glyph.size.w, glyph.size.h),
             (text.line_height(), text.line_height())
         );
-        let theme = h.ui_mut().theme_part::<WidgetsTheme>();
+        let theme = harness_kit::theme().widgets;
         let ink = match look {
             RadioLook::Segment(_) => theme.segmented.segment.selected.normal.text.color,
             RadioLook::Pip(_) => theme.radio.toggle.unchecked.normal.text.color,
         };
-        let ambient = h.ui().theme().text.color;
+        let ambient = h.window().theme().text.color;
         assert_eq!(Some(text.color), ink.or(Some(ambient)), "{look:?}");
     }
 }
@@ -750,12 +757,12 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
 /// An option paints one glyph, so an icon beside `show_with` is refused.
 #[test]
 fn an_option_refuses_an_icon_and_a_painted_glyph() {
-    let mut h = Harness::mono(UVec2::new(200, 100));
+    let mut h = harness_kit::mono(UVec2::new(200, 100));
     let icons = h
         .assets()
         .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
     let mark = icons.by_name("mark").expect("registered");
-    panic_probe::assert_panics_with("a radio option paints one glyph", || {
+    panics::assert_with("a radio option paints one glyph", || {
         h.frame(|ui| {
             RadioGroup::new(&Some(Pick::A))
                 .id(GROUP)
@@ -779,7 +786,7 @@ fn a_group_spaces_its_options() {
         (RadioLook::Pip(None), Axis::Y, 7.0, 7.0),
         (RadioLook::Segment(None), Axis::X, 7.0, 0.0),
     ] {
-        let mut h = Harness::mono(UVec2::new(400, 200));
+        let mut h = harness_kit::mono(UVec2::new(400, 200));
         // Two, as a segment track takes the count of its options from the frame before.
         for _ in 0..2 {
             h.frame(|ui| {
@@ -805,7 +812,7 @@ fn a_group_spaces_its_options() {
 #[test]
 fn a_group_aligns_its_options() {
     for (align, right) in [(HAlign::Auto, false), (HAlign::Right, true)] {
-        let mut h = Harness::mono(UVec2::new(400, 200));
+        let mut h = harness_kit::mono(UVec2::new(400, 200));
         h.frame(|ui| {
             let options = RadioGroup::new(&0).id(GROUP).child_align(align);
             options.show(ui, |ui, options| {

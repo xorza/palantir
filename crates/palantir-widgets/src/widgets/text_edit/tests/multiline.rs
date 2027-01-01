@@ -1,4 +1,5 @@
-use crate::widgets::text_edit::suite_internals;
+use crate::tests_kit::harness_kit::HarnessKit as _;
+use crate::tests_kit::typed::Typed;
 use crate::widgets::text_edit::tests::*;
 use palantir_core::{KeyText, PointerButton, Recording};
 
@@ -56,8 +57,8 @@ fn a_single_line_field_shows_a_value_on_one_line() {
     let id = WidgetId::from_hash("single-line");
     let mut h = Harness::acting(UVec2::new(300, 80));
     let mut text = String::from("first\r\nsecond\nthird");
-    let given = h.frame_over(&mut text, |ui, text| {
-        suite_internals::typed_rows(TextEdit::new(text.as_str()).id(id).show(ui), ui);
+    let given = h.frame_moving(&mut text, |ui, text| {
+        Typed::rows(TextEdit::new(text.as_str()).id(id).show(ui), ui);
     });
     assert_eq!(given, []);
     assert_eq!(TextEdit::draft(h.ui(), id), Some("first second third"));

@@ -1,9 +1,8 @@
+use crate::domain;
 use crate::layouts::track::Track;
+use crate::tests_kit::panics;
 use palantir_core::Sizing;
-use palantir_core::internals::domain;
-use palantir_core::parts::Hasher;
-use palantir_core::suite_internals::panic_probe;
-use std::hash::{Hash as _, Hasher as _};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 /// A track of a sizing that is not fixed starts unclamped, `0..=+inf`, with the sizing it was
 /// built from; the clamps read back as set in either order.
@@ -47,7 +46,7 @@ fn bounds_validate_their_kinds_and_coerce_their_order() {
         (domain::EXTENT_RULE, || Track::HUG.with_max(f32::NAN)),
     ];
     for &(expected, build) in cases {
-        panic_probe::assert_panics_with(expected, build);
+        panics::assert_with(expected, build);
     }
 
     assert_eq!(Track::HUG.with_max(f32::INFINITY).max(), f32::INFINITY);
@@ -61,7 +60,7 @@ fn bounds_validate_their_kinds_and_coerce_their_order() {
     let min_first = Track::fixed(100.0).with_min(20.0).with_max(50.0);
     assert_eq!(max_first, min_first);
     let hash = |track: Track| {
-        let mut h = Hasher::new();
+        let mut h = DefaultHasher::new();
         track.hash(&mut h);
         h.finish()
     };

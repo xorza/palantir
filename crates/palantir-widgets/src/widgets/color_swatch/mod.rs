@@ -107,28 +107,17 @@ impl Configure for ColorSwatch<'_> {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
+    use crate::tests_kit::face::Face;
+    use crate::tests_kit::harness_kit::HarnessKit as _;
     use crate::widgets::color_swatch::ColorSwatch;
-    use palantir_core::WidgetId;
-    use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
+    use palantir_core::{SrgbaU8, WidgetId};
     use palantir_host::Harness;
 
-    /// The color the chip `id` shows, its last shape.
-    pub(crate) fn color_of<A: 'static>(h: &Harness<A>, id: WidgetId) -> RgbaF16 {
-        let chip = h
-            .node_of(ColorSwatch::face_id(id))
-            .expect("the chip recorded");
-        let tree = h.ui().tree(chip.plane.layer);
-        let Some(ShapeRecord::Closed {
-            paint: ClosedPaint::Fill(paint),
-            ..
-        }) = tree.shapes_of(chip.node).last()
-        else {
-            panic!("a chip's last shape is its color");
-        };
-        let LoweredBrush::Solid(color) = paint.fill else {
-            panic!("a chip shows one color");
-        };
-        color
+    /// The color the chip `id` shows, its last box.
+    pub(crate) fn color_of<A: 'static>(h: &Harness<A>, id: WidgetId) -> SrgbaU8 {
+        let drawn = h.drawn_by(ColorSwatch::face_id(id));
+        let last = drawn.last().and_then(Face::read);
+        last.expect("a chip draws its color last").fill
     }
 }
 

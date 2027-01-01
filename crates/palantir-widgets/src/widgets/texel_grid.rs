@@ -35,10 +35,10 @@ pub(crate) fn texture_size(size: Size, texel_size: u32, ui: &Recorder) -> UVec2 
 
 #[cfg(test)]
 mod tests {
+    use crate::tests_kit::harness_kit::{self, HarnessKit as _};
     use crate::widgets::texel_grid::texture_size;
     use glam::UVec2;
     use palantir_core::{Size, SystemScale};
-    use palantir_host::Harness;
 
     /// An 800 × 600 physical window at texel size 4 holds at most ⌈800 / 4⌉ × ⌈600 / 4⌉ = 200 × 150
     /// texels at scale 1, and at scale 2 its 400 × 300 logical px are ⌈400 · 2 / 4⌉ × ⌈300 · 2 / 4⌉,
@@ -47,24 +47,24 @@ mod tests {
     #[test]
     fn a_surface_is_no_finer_than_the_window_shows_it() {
         for scale in [1.0, 2.0] {
-            let mut h = Harness::mono(UVec2::new(800, 600));
+            let mut h = harness_kit::mono(UVec2::new(800, 600));
             h.set_system_scale(SystemScale::new(scale).unwrap());
             for huge in [1e6, 1e30, f32::INFINITY] {
                 assert_eq!(
-                    texture_size(Size::new(huge, huge), 4, h.ui()),
+                    h.record_value(|ui| texture_size(Size::new(huge, huge), 4, ui)),
                     UVec2::new(200, 150),
                     "{huge} at scale {scale}"
                 );
             }
         }
-        let mut h = Harness::mono(UVec2::new(800, 600));
+        let mut h = harness_kit::mono(UVec2::new(800, 600));
         h.set_system_scale(SystemScale::new(2.0).unwrap());
         assert_eq!(
-            texture_size(Size::new(10.0, 1e30), 4, h.ui()),
+            h.record_value(|ui| texture_size(Size::new(10.0, 1e30), 4, ui)),
             UVec2::new(5, 150)
         );
         assert_eq!(
-            texture_size(Size::new(f32::NAN, -3.0), 4, h.ui()),
+            h.record_value(|ui| texture_size(Size::new(f32::NAN, -3.0), 4, ui)),
             UVec2::new(2, 2)
         );
     }

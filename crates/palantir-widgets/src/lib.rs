@@ -25,9 +25,6 @@ pub(crate) mod widgets;
 /// What only the tests and benches of other crates reach. **Not a supported API.**
 #[cfg(feature = "internals")]
 pub mod internals;
-/// [`internals`], for what reads a value only a test build keeps.
-#[cfg(feature = "suite-internals")]
-pub mod suite_internals;
 
 pub use layouts::canvas_layout::CanvasLayout;
 pub use layouts::grid_cell::GridCell;

@@ -1,3 +1,5 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+use crate::tests_kit::numbers;
 use std::time;
 
 use glam::UVec2;
@@ -5,11 +7,8 @@ use glam::UVec2;
 use crate::theme::Theme;
 use crate::widgets::edit::Edit;
 use crate::widgets::switch::{Switch, SwitchTrack};
-use palantir_core::internals::Ui;
-use palantir_core::parts::{LoweredBrush, RgbaF16};
-use palantir_core::suite_internals::assert_close;
 use palantir_core::widget::Lerp;
-use palantir_core::{AnimationSpec, ColorScheme, Configure, Easing, Layer, Palette, WidgetId};
+use palantir_core::{AnimationSpec, ColorScheme, Configure, Easing, Palette, WidgetId};
 use palantir_host::Harness;
 
 /// The aspect the stock switch ships; expected numbers derive from it.
@@ -83,7 +82,7 @@ fn knob_floors_at_two() {
 /// 3), 18 px of travel; clicked on, it rests 3 px from the right end.
 #[test]
 fn knob_rests_inset_from_the_end_it_sits_against() {
-    let mut h = Harness::acting(UVec2::new(400, 400));
+    let mut h = harness_kit::acting(UVec2::new(400, 400));
     let id = WidgetId::from_hash("wifi");
     let mut on = false;
     let record = |ui: &mut Ui<Edit<bool>>, on: &bool| {
@@ -104,7 +103,7 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
             track.unwrap().max().y - knob.unwrap().max().y,
         ]
     };
-    h.frame_over(&mut on, record);
+    h.frame_moving(&mut on, record);
     assert_eq!(
         margins(&h),
         [3.0, 3.0, 18.0, 3.0],
@@ -112,8 +111,8 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
     );
 
     h.click(id);
-    h.frame_over(&mut on, record);
-    h.advance_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
+    h.frame_moving(&mut on, record);
+    h.run_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
     assert_eq!(margins(&h), [18.0, 3.0, 3.0, 3.0], "on, at the right");
 }
 
@@ -122,7 +121,7 @@ fn knob_rests_inset_from_the_end_it_sits_against() {
 /// and `on_accent`, which differ.
 #[test]
 fn the_knob_wears_the_ink_of_its_state() {
-    let mut h = Harness::acting(UVec2::new(400, 400));
+    let mut h = harness_kit::acting(UVec2::new(400, 400));
     let id = WidgetId::from_hash("wifi");
     let mut on = false;
     let record = |ui: &mut Ui<Edit<bool>>, on: &bool| {
@@ -133,26 +132,20 @@ fn the_knob_wears_the_ink_of_its_state() {
             .on_event(ui, |edit| edit);
     };
     let knob_fill = |h: &Harness<Edit<bool>>| {
-        let chrome = h
-            .ui()
-            .tree(Layer::Main)
-            .chrome(h.node_for_widget_id(id.with("knob")))
-            .expect("the knob paints a fill");
-        let LoweredBrush::Solid(fill) = chrome.fill else {
-            panic!("the knob is a solid fill");
-        };
-        fill
+        h.face(id.with("knob"))
+            .expect("the knob paints a fill")
+            .fill
     };
-    h.frame_over(&mut on, record);
-    assert_eq!(knob_fill(&h), RgbaF16::of(Palette::DARK.text), "off");
+    h.frame_moving(&mut on, record);
+    assert_eq!(knob_fill(&h), Palette::DARK.text.to_srgba8(), "off");
 
     h.click(id);
-    h.frame_over(&mut on, record);
-    h.advance_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
-    assert_eq!(knob_fill(&h), RgbaF16::of(Palette::DARK.on_accent), "on");
+    h.frame_moving(&mut on, record);
+    h.run_frames(120, time::Duration::from_millis(16), |ui| record(ui, &on));
+    assert_eq!(knob_fill(&h), Palette::DARK.on_accent.to_srgba8(), "on");
     assert_ne!(Palette::DARK.text, Palette::DARK.on_accent);
 
-    let mut h = Harness::acting(UVec2::new(400, 400));
+    let mut h = harness_kit::acting(UVec2::new(400, 400));
     for (disabled, ink) in [
         (true, Palette::DARK.text_disabled),
         (false, Palette::DARK.text),
@@ -161,7 +154,7 @@ fn the_knob_wears_the_ink_of_its_state() {
         h.prime(2, |ui| {
             Switch::new(false).id(id).disabled(disabled).show(ui);
         });
-        assert_eq!(knob_fill(&h), RgbaF16::of(ink), "disabled {disabled}");
+        assert_eq!(knob_fill(&h), ink.to_srgba8(), "disabled {disabled}");
     }
     assert_ne!(Palette::DARK.text, Palette::DARK.text_disabled);
 }
@@ -174,7 +167,7 @@ fn one_share_places_the_knob_and_blends_its_ink() {
     let mut style = Theme::stock(ColorScheme::Dark).widgets.switch;
     style.toggle.defaults.transition =
         AnimationSpec::duration(time::Duration::from_millis(100), Easing::Linear);
-    let mut h = Harness::acting(UVec2::new(400, 400));
+    let mut h = harness_kit::acting(UVec2::new(400, 400));
     let id = WidgetId::from_hash("wifi");
     let mut on = false;
     let record = |ui: &mut Ui<Edit<bool>>, on: &bool| {
@@ -184,31 +177,24 @@ fn one_share_places_the_knob_and_blends_its_ink() {
             .show(ui)
             .on_event(ui, |edit| edit);
     };
-    h.frame_over(&mut on, record);
+    h.frame_moving(&mut on, record);
     h.click(id);
-    h.frame_over(&mut on, record);
+    h.frame_moving(&mut on, record);
     h.advance(time::Duration::from_millis(16));
-    h.frame_over(&mut on, record);
+    h.frame_moving(&mut on, record);
 
     let track = h.layout_rect(id.with("box"));
     let knob = h.layout_rect(id.with("knob"));
     // The look moves the track's border on the check too, here 1.00015625 px, which the layout's
     // f16 padding stores as 1: the knob keeps its 3 px inset from the edge it sits against.
     assert_eq!(knob.unwrap().min.y - track.unwrap().min.y, 3.0);
-    assert_close(
+    numbers::assert_close(
         knob.unwrap().min.x - track.unwrap().min.x,
         3.0 + 15.0 * 0.16,
         1e-6,
         "the share is 0.016 / 0.1, rounded in f32",
     );
-    let chrome = h
-        .ui()
-        .tree(Layer::Main)
-        .chrome(h.node_for_widget_id(id.with("knob")))
-        .expect("the knob paints a fill");
-    let LoweredBrush::Solid(fill) = chrome.fill else {
-        panic!("the knob is a solid fill");
-    };
+    let knob = h.face(id.with("knob")).expect("the knob paints a fill");
     let ink = Lerp::lerp(&Palette::DARK.text, &Palette::DARK.on_accent, 0.16);
-    assert_eq!(fill, RgbaF16::of(ink));
+    assert_eq!(knob.fill, ink.to_srgba8());
 }

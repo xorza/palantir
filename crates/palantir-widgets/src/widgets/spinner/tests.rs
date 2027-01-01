@@ -1,25 +1,21 @@
+use crate::tests_kit::harness_kit::{self, Ui};
 use std::f32::consts::TAU;
 use std::time::Duration;
 
 use glam::UVec2;
 use glam::Vec2;
 
-use crate::internals::size_trio::SizeTrio;
+use crate::tests_kit::size_trio::SizeTrio;
 use crate::theme::Theme;
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::spinner::Spinner;
 use crate::widgets::spinner::spinner_theme::SpinnerTheme;
 use crate::widgets::spinner::{SpinnerCircle, comet};
-use palantir_core::internals::{ArcGeometry, Ui};
-use palantir_core::parts::{CircularArc, ShapeRecord, StrokeGeometry, color};
-use palantir_core::{
-    ColorScheme, Configure, Layer, MotionRole, PaintAnimation, Reduction, Reductions, RgbaF32,
-    Shape, Size, Sizing, Visibility, WidgetId,
-};
+use palantir_core::{ColorScheme, Configure, RgbaF32, Size, Sizing, Visibility, WidgetId};
 use palantir_host::Harness;
+use palantir_render::{DrawnPaint, DrawnPath};
 
 /// The trace circle insets by half the stroke width (round caps), sits at the center of its
 /// box, and degenerate sizes clamp at zero.
@@ -44,25 +40,60 @@ fn spinner_circle_insets_by_half_width() {
     assert!(Theme::stock(ColorScheme::Dark).widgets.spinner.sweep < TAU);
 }
 
-/// Sweep, period and stroke come from `WidgetsTheme::spinner`. The stroke width is `diameter *
-/// width_ratio` floored at `min_stroke_width`.
-#[test]
-fn arc_and_spin_follow_the_spinner_theme() {
-    #[derive(Debug)]
-    struct Recorded {
-        sweep: f32,
-        width: f32,
-        period: Duration,
-    }
+const SPIN: WidgetId = WidgetId::named("spin");
 
-    fn recorded(theme: SpinnerTheme, diameter: f32, width: Option<f32>) -> Recorded {
-        let mut h = Harness::mono(UVec2::new(200, 200));
-        h.ui_mut().theme_part_mut::<WidgetsTheme>().spinner = theme;
+/// An arc a spinner drew.
+#[derive(Clone, Copy, Debug)]
+struct DrawnArc {
+    center: Vec2,
+    radius: f32,
+    sweep: f32,
+    width: f32,
+}
+
+/// The one arc the spinner [`SPIN`] drew, at rest: what it draws leaves its turn out.
+fn arc(h: &Harness) -> DrawnArc {
+    let drawn = h.drawn(SPIN);
+    let [drawn] = &*drawn else {
+        panic!("a spinner draws one arc: {drawn:?}");
+    };
+    match drawn.paint {
+        DrawnPaint::Stroke {
+            path:
+                DrawnPath::Arc {
+                    center,
+                    radius,
+                    start: _,
+                    sweep,
+                },
+            width,
+            ..
+        } => DrawnArc {
+            center,
+            radius,
+            sweep,
+            width,
+        },
+        ref other => panic!("a spinner draws an arc, not {other:?}"),
+    }
+}
+
+/// A window in a theme whose spinner is `spinner`.
+fn themed(spinner: SpinnerTheme) -> Harness {
+    let mut theme = harness_kit::theme();
+    theme.widgets.spinner = spinner;
+    harness_kit::themed(UVec2::new(200, 200), theme)
+}
+
+/// Sweep and stroke come from `WidgetsTheme::spinner`. The stroke width is `diameter * width_ratio`
+/// floored at `min_stroke_width`.
+#[test]
+fn the_arc_follows_the_spinner_theme() {
+    fn recorded(theme: SpinnerTheme, diameter: f32, width: Option<f32>) -> DrawnArc {
+        let mut h = themed(theme);
         h.frame(|ui| {
             Panel::hstack().auto_id().show(ui, |ui| {
-                let spinner = Spinner::new()
-                    .id(WidgetId::from_hash("spin"))
-                    .size(diameter);
+                let spinner = Spinner::new().id(SPIN).size(diameter);
                 match width {
                     Some(px) => spinner.stroke_width(px),
                     None => spinner,
@@ -70,46 +101,17 @@ fn arc_and_spin_follow_the_spinner_theme() {
                 .show(ui);
             });
         });
-        let tree = h.ui().tree(Layer::Main);
-        let arc = tree
-            .shapes
-            .iter()
-            .find_map(|s| match s {
-                ShapeRecord::Stroke {
-                    geometry: StrokeGeometry::Arc(ArcGeometry { extent, .. }),
-                    stroke,
-                } => Some((extent.sweep(), stroke.width)),
-                _ => None,
-            })
-            .expect("spinner records one arc");
-        let period = tree
-            .paint_animations
-            .entries
-            .iter()
-            .find_map(|e| e.animation.turns().then(|| e.animation.period()))
-            .expect("spinner registers a turning anim");
-        Recorded {
-            sweep: arc.0,
-            width: arc.1,
-            period,
-        }
+        arc(&h)
     }
 
     let stock = Theme::stock(ColorScheme::Dark).widgets.spinner;
-    let Recorded {
-        sweep,
-        width,
-        period,
-    } = recorded(stock.clone(), 50.0, None);
-    assert_eq!(sweep, stock.sweep, "sweep is themed");
-    assert_eq!(period, stock.period, "the period is themed");
-    let expected = 50.0 * stock.width_ratio;
-    assert_eq!(width, expected, "want {expected}, got {width}");
+    let arc = recorded(stock.clone(), 50.0, None);
+    assert_eq!(arc.sweep, stock.sweep, "sweep is themed");
+    assert_eq!(arc.width, 50.0 * stock.width_ratio);
 
     let small = recorded(stock.clone(), 12.5, None).width;
-    let expected_small = 12.5 * stock.width_ratio;
-    assert_eq!(small, expected_small);
-    assert_ne!(width, small);
+    assert_eq!(small, 12.5 * stock.width_ratio);
+    assert_ne!(arc.width, small);
 
     let tiny = stock.min_stroke_width / stock.width_ratio * 0.5;
     let floored = recorded(stock.clone(), tiny, None).width;
@@ -120,29 +122,24 @@ fn arc_and_spin_follow_the_spinner_theme() {
 
     // An explicit width replaces the derived one, floor included.
     let explicit = stock.min_stroke_width * 0.5;
-    assert_eq!(recorded(stock, 50.0, Some(explicit)).width, explicit);
+    assert_eq!(
+        recorded(stock.clone(), 50.0, Some(explicit)).width,
+        explicit
+    );
 
     let loud = SpinnerTheme {
         sweep: 1.0,
-        period: Duration::from_millis(700),
         width_ratio: 0.5,
-        ..Theme::stock(ColorScheme::Dark).widgets.spinner
+        ..stock
     };
-    let Recorded {
-        sweep: sweep_b,
-        width: width_b,
-        period: period_b,
-    } = recorded(loud, 50.0, None);
-    assert_eq!(sweep_b, 1.0);
-    assert_eq!(period_b, Duration::from_millis(700));
-    assert_eq!(width_b, 25.0);
-    assert_ne!(sweep, sweep_b);
-    assert_ne!(period, period_b);
-    assert_ne!(width, width_b);
+    let loud = recorded(loud, 50.0, None);
+    assert_eq!((loud.sweep, loud.width), (1.0, 25.0));
+    assert_ne!(arc.sweep, loud.sweep);
+    assert_ne!(arc.width, loud.width);
 }
 
 /// A spinner of no sweep, or of no radius under a stroke as wide as it, draws no arc, as the dot
-/// its cap would paint is the comet's transparent tail: it records no shape and schedules no turn.
+/// its cap would paint is the comet's transparent tail, and schedules no turn.
 #[test]
 fn a_spinner_of_no_length_draws_nothing() {
     let stock = Theme::stock(ColorScheme::Dark).widgets.spinner;
@@ -150,22 +147,19 @@ fn a_spinner_of_no_length_draws_nothing() {
         ("no sweep", 0.0, None),
         ("no radius", stock.sweep, Some(24.0)),
     ] {
-        let mut h = Harness::mono(UVec2::new(100, 100));
-        h.ui_mut().theme_part_mut::<WidgetsTheme>().spinner = SpinnerTheme {
+        let mut h = themed(SpinnerTheme {
             sweep,
             ..stock.clone()
-        };
+        });
         let report = h.frame(|ui| {
-            let spinner = Spinner::new().id(WidgetId::from_hash("spin")).size(24.0);
+            let spinner = Spinner::new().id(SPIN).size(24.0);
             match width {
                 Some(px) => spinner.stroke_width(px),
                 None => spinner,
             }
             .show(ui);
         });
-        let tree = h.ui().tree(Layer::Main);
-        assert!(tree.shapes.is_empty(), "{label}");
-        assert!(tree.paint_animations.entries.is_empty(), "{label}");
+        assert_eq!(h.drawn(SPIN), [], "{label}");
         assert_eq!(report.repaint_at, None, "{label}");
     }
     assert_eq!(
@@ -175,7 +169,8 @@ fn a_spinner_of_no_length_draws_nothing() {
     );
 }
 
-/// Comet trail: transparent white tail, opaque white head, so the stroke color sets the hue; a translucent base keeps its alpha at the head.
+/// Comet trail: transparent white tail, opaque white head, so the stroke color, which they multiply, sets
+/// the hue, and a translucent one keeps its alpha at the head.
 #[test]
 fn comet_fades_tail_to_head() {
     let ramp = comet();
@@ -184,10 +179,6 @@ fn comet_fades_tail_to_head() {
     assert_eq!((tail.offset(), head.offset()), (0.0, 1.0));
     assert_eq!(tail.color(), RgbaF32::new(1.0, 1.0, 1.0, 0.0));
     assert_eq!(head.color(), RgbaF32::WHITE);
-
-    let base = RgbaF32::srgb(0.6, 0.8, 1.0).with_alpha(0.5);
-    assert_eq!(color::tinted(base, head.color()), base);
-    assert_eq!(color::tinted(base, tail.color()), base.with_alpha(0.0));
 }
 
 /// A spinner sizes as a leaf: an explicit size or `HUG` replaces the box, and the default is
@@ -196,13 +187,16 @@ fn comet_fades_tail_to_head() {
 #[test]
 fn a_fixed_size_sets_the_box_and_the_arc() {
     let stock = Theme::stock(ColorScheme::Dark).widgets.spinner;
-    let trio = SizeTrio::of((Sizing::fixed(30.0), Sizing::fixed(40.0)), |ui, size| {
-        let mut spinner = Spinner::new();
-        if let Some(size) = size {
-            spinner = spinner.size(size);
-        }
-        spinner.show(ui).node(ui)
-    });
+    let trio = SizeTrio::of(
+        (Sizing::fixed(30.0), Sizing::fixed(40.0)),
+        |ui, id, size| {
+            let mut spinner = Spinner::new().id(id);
+            if let Some(size) = size {
+                spinner = spinner.size(size);
+            }
+            spinner.show(ui);
+        },
+    );
     assert_eq!(
         trio,
         SizeTrio {
@@ -212,37 +206,18 @@ fn a_fixed_size_sets_the_box_and_the_arc() {
         }
     );
 
-    let arc = |size: (Sizing, Sizing)| {
-        let mut h = Harness::mono(UVec2::new(200, 200));
+    let sized = |size: (Sizing, Sizing)| {
+        let mut h = harness_kit::mono(UVec2::new(200, 200));
         h.frame(|ui| {
-            Spinner::new()
-                .id(WidgetId::from_hash("spin"))
-                .size(size)
-                .show(ui);
+            Spinner::new().id(SPIN).size(size).show(ui);
         });
-        h.ui()
-            .tree(Layer::Main)
-            .shapes
-            .iter()
-            .find_map(|s| match s {
-                ShapeRecord::Stroke {
-                    geometry:
-                        StrokeGeometry::Arc(ArcGeometry {
-                            local_rect: Some(rect),
-                            start_angle,
-                            extent,
-                        }),
-                    ..
-                } => Some(CircularArc::inscribed(*rect, *start_angle, *extent)),
-                _ => None,
-            })
-            .expect("spinner records one arc")
+        arc(&h)
     };
     let width = (30.0 * stock.width_ratio).max(stock.min_stroke_width);
-    let fixed = arc((Sizing::fixed(30.0), Sizing::fixed(40.0)));
+    let fixed = sized((Sizing::fixed(30.0), Sizing::fixed(40.0)));
     assert_eq!(fixed.center, Vec2::new(15.0, 20.0));
     assert_eq!(fixed.radius, (30.0 - width) * 0.5);
-    let hug = arc((Sizing::HUG, Sizing::HUG));
+    let hug = sized((Sizing::HUG, Sizing::HUG));
     let theme_width = (stock.diameter * stock.width_ratio).max(stock.min_stroke_width);
     assert_eq!(hug.radius, (stock.diameter - theme_width) * 0.5);
 }
@@ -279,82 +254,46 @@ fn show_spinner_case(ui: &mut Ui, case: InvisibleSpinnerCase) {
     }
 }
 
+/// A spinner nobody sees draws nothing and asks for no frame.
 #[test]
-fn effectively_invisible_spinners_keep_their_shape_without_scheduling_frames() {
+fn an_invisible_spinner_schedules_no_frame() {
     for case in [
         InvisibleSpinnerCase::Hidden,
         InvisibleSpinnerCase::Collapsed,
         InvisibleSpinnerCase::HiddenAncestor,
     ] {
-        let mut h = Harness::mono(UVec2::new(100, 100));
+        let mut h = harness_kit::mono(UVec2::new(100, 100));
         let report = h.frame(|ui| {
             show_spinner_case(ui, case);
         });
-        let tree = h.ui().tree(Layer::Main);
-
-        assert_eq!(
-            tree.shapes.len(),
-            1,
-            "{case:?}: the authored spinner shape must survive",
-        );
-        assert!(
-            tree.paint_animations.entries.is_empty(),
-            "{case:?}: an invisible spinner must have no active animation row",
-        );
-        assert_eq!(
-            report.repaint_at, None,
-            "{case:?}: an invisible spinner must not schedule another frame",
-        );
+        assert_eq!(h.drawn(WidgetId::from_hash("spinner")), [], "{case:?}");
+        assert_eq!(report.repaint_at, None, "{case:?}");
     }
 }
 
+/// Hiding a spinner stops its turn in that frame, and showing it again resumes it in that one.
 #[test]
-fn spinner_animation_stops_when_hidden_and_resumes_when_shown() {
-    fn show_spinner(ui: &mut Ui, visibility: Visibility) {
-        Spinner::new()
-            .id(WidgetId::from_hash("transition-spinner"))
-            .visibility(visibility)
-            .show(ui);
+fn a_spin_stops_while_hidden_and_resumes_when_shown() {
+    let mut h = harness_kit::mono(UVec2::new(100, 100));
+    for (ms, visibility, arc_count) in [
+        (0, Visibility::Visible, 1),
+        (16, Visibility::Hidden, 0),
+        (32, Visibility::Visible, 1),
+    ] {
+        let at = Duration::from_millis(ms);
+        // A change of state records a frame, where a turn alone would only paint.
+        h.command(|commands| commands.change_state::<()>(SPIN, |()| {}));
+        h.set_time(at);
+        let report = h.frame(|ui| {
+            Spinner::new().id(SPIN).visibility(visibility).show(ui);
+        });
+        assert_eq!(h.drawn(SPIN).len(), arc_count, "{ms} ms");
+        let repaint_at = (arc_count == 1).then_some(at);
+        assert_eq!(report.repaint_at, repaint_at, "{ms} ms");
     }
-
-    let mut h = Harness::mono(UVec2::new(100, 100));
-
-    let visible = h.frame(|ui| {
-        show_spinner(ui, Visibility::Visible);
-    });
-    assert_eq!(visible.repaint_at, Some(Duration::ZERO));
-    assert_eq!(h.ui().tree(Layer::Main).paint_animations.entries.len(), 1);
-
-    h.frames_mut().request_frame();
-    let hidden_at = Duration::from_millis(16);
-    let hidden = h.set_time(hidden_at).frame(|ui| {
-        show_spinner(ui, Visibility::Hidden);
-    });
-    assert_eq!(hidden.repaint_at, None);
-    assert_eq!(
-        h.ui().tree(Layer::Main).shapes.len(),
-        1,
-        "hiding must retain the authored spinner shape",
-    );
-    assert!(
-        h.ui().tree(Layer::Main).paint_animations.entries.is_empty(),
-        "hiding must drop the active animation row",
-    );
-
-    h.frames_mut().request_frame();
-    let shown_at = Duration::from_millis(32);
-    let shown = h.set_time(shown_at).frame(|ui| {
-        show_spinner(ui, Visibility::Visible);
-    });
-    assert_eq!(shown.repaint_at, Some(shown_at));
-    assert_eq!(
-        h.ui().tree(Layer::Main).paint_animations.entries.len(),
-        1,
-        "showing must restore the active animation row",
-    );
 }
 
-/// A spinner out of view keeps its row but schedules no frame, as its turns paint nothing:
+/// A spinner out of view schedules no frame, as its turns paint nothing:
 /// clipped by a scroll viewport, and past the surface edge with no clip on its branch. A
 /// scroll that shows it records, and that frame schedules its turn at once.
 #[test]
@@ -372,22 +311,16 @@ fn a_spinner_out_of_view_schedules_no_frame() {
                 Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
             });
     };
-    let mut h = Harness::mono(UVec2::new(100, 100));
+    let mut h = harness_kit::mono(UVec2::new(100, 100));
     let clipped = h.frame(in_scroll);
-    assert_eq!(
-        h.ui().tree(Layer::Main).paint_animations.entries.len(),
-        1,
-        "a clipped spinner keeps its row",
-    );
     assert_eq!(clipped.repaint_at, None, "the viewport clips the spinner");
 
     h.command(|commands| Scroll::set_offset(commands, scroll, Vec2::new(0.0, 200.0)));
-    h.frames_mut().request_frame();
     let shown_at = Duration::from_millis(16);
     let shown = h.set_time(shown_at).frame(in_scroll);
     assert_eq!(shown.repaint_at, Some(shown_at), "scrolled into view");
 
-    let mut h = Harness::mono(UVec2::new(100, 100));
+    let mut h = harness_kit::mono(UVec2::new(100, 100));
     let below = h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("column"))
@@ -399,42 +332,5 @@ fn a_spinner_out_of_view_schedules_no_frame() {
                 Spinner::new().id(WidgetId::from_hash("spinner")).show(ui);
             });
     });
-    assert_eq!(
-        h.ui().tree(Layer::Main).paint_animations.entries.len(),
-        1,
-        "a spinner past the surface edge keeps its row",
-    );
     assert_eq!(below.repaint_at, None, "the surface edge hides the spinner");
-}
-
-/// Under reduced motion a spinner's turn shows progress and keeps running, and a decorative turn
-/// recorded beside it paints as if unanimated.
-#[test]
-fn a_spinner_turns_under_reduced_motion_and_decoration_does_not() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    h.set_system_reductions(Reductions {
-        motion: Reduction::Reduced,
-        ..Reductions::NONE
-    });
-    h.frame(|ui| {
-        Panel::hstack().auto_id().show(ui, |ui| {
-            Spinner::new().id(WidgetId::from_hash("spin")).show(ui);
-            Panel::zstack()
-                .id(WidgetId::from_hash("decor"))
-                .size(10.0)
-                .show(ui, |ui| {
-                    ui.add_shape(Shape::rect(), RgbaF32::WHITE)
-                        .animate(PaintAnimation::turn(0.0, 1.0));
-                });
-        });
-    });
-    let motions: Vec<MotionRole> = h
-        .ui()
-        .tree(Layer::Main)
-        .paint_animations
-        .entries
-        .iter()
-        .map(|e| e.animation.motion())
-        .collect();
-    assert_eq!(motions, [MotionRole::Essential]);
 }

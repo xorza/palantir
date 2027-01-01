@@ -156,16 +156,18 @@ impl ValueArea<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::internals::given::Given;
+    use crate::tests_kit::face::Face;
+    use crate::tests_kit::given::Given;
+    use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+    use crate::tests_kit::numbers;
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
     use crate::widgets::edit::Edit;
     use glam::UVec2;
-    use palantir_core::suite_internals::assert_close;
     use palantir_core::widget::TexelSurface;
     use palantir_core::{
-        ColorCoords, ColorModel, Configure, Image, Key, Layer, PointerButton, Rect, Response,
-        RgbaF32, Size, Ui, WidgetId,
+        ColorCoords, ColorModel, Configure, Image, Key, PointerButton, Rect, Response, RgbaF32,
+        Size, WidgetId,
     };
     use palantir_host::Harness;
 
@@ -174,7 +176,7 @@ mod tests {
     /// One area of `surface` over `value`, shown by `show` (disabled when its flag is set) and
     /// read by `read`: Home moves the value to 0 and commits in that one frame, a second Home
     /// moves nothing and reports nothing, and a disabled area takes no press at its center and
-    /// lays the veil over its colors, one shape past the enabled area's.
+    /// lays the veil over its colors, which the enabled one does not.
     fn check<T: Clone + 'static>(
         label: &str,
         surface: UVec2,
@@ -183,14 +185,14 @@ mod tests {
         read: fn(&T) -> f32,
     ) {
         let id = WidgetId::from_hash("value-area");
-        let mut h = Harness::acting(surface);
+        let mut h = harness_kit::acting(surface);
         let frame = |h: &mut Harness<Edit<T>>, value: &mut T, disabled: bool| {
             Given::live(h, value, |ui, value| {
                 show(ui, value, disabled).on_event(ui, |edit| edit);
             })
         };
         frame(&mut h, &mut value, false);
-        h.ui_mut().focus(id);
+        h.focus(id);
         frame(&mut h, &mut value, false);
         h.key(Key::Home);
         frame(&mut h, &mut value, false).assert_signals(true, true, &format!("{label}: Home"));
@@ -202,11 +204,13 @@ mod tests {
             &format!("{label}: a key that moves nothing"),
         );
 
-        let shapes = |h: &Harness<Edit<T>>| {
-            let node = h.node_of(id).expect("the area recorded").node;
-            h.ui().tree(Layer::Main).shapes_of(node).count()
+        let veil = harness_kit::theme().widgets.color_picker.disabled_veil;
+        let veiled = |h: &Harness<Edit<T>>| {
+            let drawn = h.drawn_by(id);
+            let last = drawn.last().and_then(Face::read);
+            last.is_some_and(|face| face.fill == veil.to_srgba8())
         };
-        let enabled = shapes(&h);
+        assert!(!veiled(&h), "{label}: enabled");
         let before = read(&value);
         frame(&mut h, &mut value, true);
         h.press(surface.as_vec2() / 2.0, PointerButton::Left);
@@ -216,7 +220,7 @@ mod tests {
             before,
             "{label}: a disabled area writes nothing"
         );
-        assert_eq!(shapes(&h), enabled + 1, "{label}: the veil");
+        assert!(veiled(&h), "{label}: the veil");
     }
 
     /// Both values the color picker's areas write keep the area's protocol, each from 0.5.
@@ -258,7 +262,7 @@ mod tests {
         let id = WidgetId::from_hash("value-area");
         let handle = |h: &Harness| h.layout_rect(id.with("handle")).expect("a handle");
         let hue = ColorCoords::default().with_hue(0.9);
-        let mut h = Harness::mono(UVec2::new(400, 200));
+        let mut h = harness_kit::mono(UVec2::new(400, 200));
         for (width, x) in [(162.0, 145.8), (300.0, 270.0)] {
             h.frame(|ui| {
                 ColorStrip::hue(hue)
@@ -268,14 +272,14 @@ mod tests {
                     .show(ui);
             });
             let rect = handle(&h);
-            assert_close(rect.min.x, x, 1e-3, "the handle");
+            numbers::assert_close(rect.min.x, x, 1e-3, "the handle");
             assert_eq!((rect.min.y, rect.size), (0.0, Size::new(0.0, 14.0)));
         }
 
         let at = ColorCoords::default()
             .with_saturation(0.25)
             .with_value(0.75);
-        let mut h = Harness::mono(UVec2::new(400, 200));
+        let mut h = harness_kit::mono(UVec2::new(400, 200));
         h.frame(|ui| {
             ColorField::new(at).id(id).size((200.0, 100.0)).show(ui);
         });
@@ -287,13 +291,13 @@ mod tests {
     #[test]
     fn a_texture_fits_the_area_of_its_own_frame() {
         let id = WidgetId::from_hash("value-area");
-        let mut h = Harness::mono(UVec2::new(400, 200));
+        let mut h = harness_kit::mono(UVec2::new(400, 200));
         for (size, texels) in [
             ((200.0, 100.0), UVec2::new(50, 25)),
             ((400.0, 200.0), UVec2::new(100, 50)),
             ((80.0, 40.0), UVec2::new(20, 10)),
         ] {
-            let report = h.step(|ui| {
+            let report = h.frame(|ui| {
                 ColorField::new(ColorCoords::default())
                     .id(id)
                     .size(size)

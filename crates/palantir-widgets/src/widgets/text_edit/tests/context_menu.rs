@@ -1,14 +1,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::tests_kit::harness_kit::{HarnessKit as _, Moves};
+use crate::tests_kit::typed::Typed;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::menu::Menu;
-use crate::widgets::text_edit;
-use crate::widgets::text_edit::suite_internals::Typed;
 use crate::widgets::text_edit::tests::*;
-use palantir_core::suite_internals::Moves;
 use palantir_core::{PointerButton, Recording, suite_internals};
 
 /// The `row_idx`-th row, separators included, of the open edit menu of the field `id`.
@@ -407,7 +406,7 @@ impl Fixture {
         let Self { h, kept, disabled } = self;
         let disabled = *disabled;
         let size = (Sizing::fixed(100.0), Sizing::fixed(40.0));
-        h.frame_over(kept, |ui, kept| {
+        h.frame_moving(kept, |ui, kept| {
             Panel::vstack()
                 .auto_id()
                 .show(ui, |ui: &mut palantir_core::Ui<Typed>| {
@@ -420,14 +419,14 @@ impl Fixture {
                                 .size(size)
                                 .disabled(disabled)
                                 .select_all_on_focus(true);
-                            text_edit::suite_internals::typed_rows(field.show(ui), ui);
+                            Typed::rows(field.show(ui), ui);
                         }
                         Holder::Label => {
                             let label = EditableLabel::new(text)
                                 .id(Self::ID)
                                 .size(size)
                                 .disabled(disabled);
-                            text_edit::suite_internals::typed_rows(label.show(ui), ui);
+                            Typed::rows(label.show(ui), ui);
                         }
                         Holder::Drag => {
                             DragValue::new(text.parse::<f64>().unwrap())

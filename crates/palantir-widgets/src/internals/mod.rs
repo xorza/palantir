@@ -2,10 +2,6 @@
 //! without notice.
 
 pub(crate) mod dock_fixture;
-#[cfg(test)]
-pub(crate) mod given;
-#[cfg(test)]
-pub(crate) mod size_trio;
 
 pub use crate::internals::dock_fixture::DockFixture;
 pub use crate::widgets::scroll::scroll_state::ScrollState;

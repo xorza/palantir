@@ -36,10 +36,6 @@ pub mod content_hash {
     pub use crate::common::content_hash::suite_internals::{as_u64, from_u64, of};
 }
 
-pub mod ink_bound {
-    pub use crate::primitives::paint::material::ink_bound::fallback_alpha;
-}
-
 pub mod corners {
     pub use crate::primitives::geometry::corners::suite_internals::RULE;
 }

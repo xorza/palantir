@@ -1,14 +1,12 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+use crate::tests_kit::panics;
 use glam::{UVec2, Vec2};
 
-use crate::internals::size_trio::SizeTrio;
-use crate::theme::widgets_theme::WidgetsTheme;
+use crate::tests_kit::size_trio::SizeTrio;
 use crate::widgets::bound_num::Numeric;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::{Slider, SliderRange};
-use palantir_core::internals::Ui;
-use palantir_core::parts::RgbaF16;
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     Configure, PointerButton, Size, Sizing, SystemScale, TranslateScale, Visibility, WidgetId,
 };
@@ -25,7 +23,7 @@ fn frame<'s, T: Numeric + Copy + 'static>(
     value: &mut T,
     slider: impl Fn(T) -> Slider<'s, T>,
 ) -> Vec<Edit<T>> {
-    h.frame_over(value, |ui, &value| {
+    h.frame_moving(value, |ui, &value| {
         slider(value).show(ui).on_event(ui, |edit| edit);
     })
 }
@@ -42,13 +40,16 @@ const fn range(min: f64, max: f64) -> SliderRange {
 #[test]
 fn explicit_size_overrides_fill_default() {
     let v = 0.5_f64;
-    let trio = SizeTrio::of((Sizing::fixed(120.0), Sizing::fixed(30.0)), |ui, size| {
-        let mut slider = Slider::new(v, 0.0..=1.0);
-        if let Some(size) = size {
-            slider = slider.size(size);
-        }
-        slider.show(ui).node(ui)
-    });
+    let trio = SizeTrio::of(
+        (Sizing::fixed(120.0), Sizing::fixed(30.0)),
+        |ui, id, size| {
+            let mut slider = Slider::new(v, 0.0..=1.0).id(id);
+            if let Some(size) = size {
+                slider = slider.size(size);
+            }
+            slider.show(ui);
+        },
+    );
     assert_eq!(
         trio,
         SizeTrio {
@@ -60,7 +61,7 @@ fn explicit_size_overrides_fill_default() {
 
     // The knob centers on the cross axis: in 40 px the 18 px of it start at `(40 - 18) / 2 = 11`.
     let id = WidgetId::from_hash("slider-align");
-    let mut h = Harness::mono(UVec2::new(200, 100));
+    let mut h = harness_kit::mono(UVec2::new(200, 100));
     h.frame(|ui| {
         Slider::new(v, 0.0..=1.0)
             .id(id)
@@ -79,18 +80,18 @@ fn endpoint_rails_collapse_without_invalid_fill_weights() {
         (1.0, [102.0, 18.0, 0.0]),
         (f64::NAN, [0.0, 18.0, 102.0]),
     ] {
-        let mut h = Harness::mono(UVec2::new(120, 30));
-        let root = h.frame_value(|ui| {
+        let mut h = harness_kit::mono(UVec2::new(120, 30));
+        let id = WidgetId::from_hash("slider-ends");
+        h.frame(|ui| {
             Slider::new(value, 0.0..=1.0)
+                .id(id)
                 .size((120.0, 18.0))
-                .show(ui)
-                .node(ui)
+                .show(ui);
         });
-        let widths: Vec<_> = h
-            .main_child_rects(root)
-            .into_iter()
-            .map(|rect| rect.size.w)
-            .collect();
+        let widths = ["fill", "knob", "rest"].map(|part| {
+            let rect = h.layout_rect(id.with(part));
+            rect.expect("part recorded").size.w
+        });
         assert_eq!(widths, expected, "value {value}");
     }
 }
@@ -113,7 +114,7 @@ fn a_fill_runs_from_inside_the_range() {
         (0.5, 1.0, 76.5, 25.5, 76.5, 0.0),
         (0.5, 7.0, 76.5, 25.5, 76.5, 0.0),
     ] {
-        let mut h = Harness::mono(UVec2::new(200, 30));
+        let mut h = harness_kit::mono(UVec2::new(200, 30));
         h.frame(|ui| {
             Slider::new(value, -1.0..=1.0)
                 .fill_from(from)
@@ -190,7 +191,7 @@ fn pointer_mapping_is_scale_invariant() {
     let id = WidgetId::from_hash("scaled-slider");
     for scale in [0.5, 1.0, 2.0] {
         for (local_x, expected) in [(9.0, 0.0), (34.5, 0.25), (111.0, 1.0)] {
-            let mut h = Harness::acting(UVec2::new(300, 100));
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
             let mut value = 0.5_f64;
             let build = |ui: &mut Ui<Edit<f64>>, value: &f64| {
                 Panel::zstack()
@@ -205,10 +206,10 @@ fn pointer_mapping_is_scale_invariant() {
                             .on_event(ui, |edit| edit);
                     });
             };
-            h.frame_over(&mut value, build);
+            h.frame_moving(&mut value, build);
 
             h.press(h.point_in(id, Vec2::new(local_x, 9.0)), PointerButton::Left);
-            h.frame_over(&mut value, build);
+            h.frame_moving(&mut value, build);
 
             assert_eq!(
                 value, expected,
@@ -222,7 +223,7 @@ fn pointer_mapping_is_scale_invariant() {
 #[test]
 fn step_rejects_a_value_that_cannot_snap() {
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        panic_probe::assert_panics_with("a positive value must be finite and above zero", || {
+        panics::assert_with("a positive value must be finite and above zero", || {
             let _ = Slider::new(0.5, 0.0..=1.0).step(bad);
         });
     }
@@ -236,7 +237,7 @@ fn new_rejects_an_infinite_range() {
         (f64::NEG_INFINITY, 1.0),
         (f64::NAN, 1.0),
     ] {
-        panic_probe::assert_panics_with("a range must have finite ends", || {
+        panics::assert_with("a range must have finite ends", || {
             let _ = Slider::new(0.5, lo..=hi);
         });
     }
@@ -250,7 +251,7 @@ fn an_integer_lands_on_whole_values() {
             .size((118.0, 18.0))
             .id(WidgetId::from_hash("slider-int"))
     };
-    let mut h = Harness::acting(UVec2::new(118, 18));
+    let mut h = harness_kit::acting(UVec2::new(118, 18));
     let mut value = 0;
     frame(&mut h, &mut value, slider);
 
@@ -294,7 +295,7 @@ fn a_focused_slider_walks_by_key() {
         (Modifiers::NONE, Key::End, (10.0, 0.0), None, 0.0),
     ];
     for (mods, key, (min, max), snap, want) in cases {
-        let mut h = Harness::acting(UVec2::new(200, 40));
+        let mut h = harness_kit::acting(UVec2::new(200, 40));
         let mut value = 5.0_f64;
         let slider = |value: f64| {
             let slider = Slider::new(value, min..=max).id(id);
@@ -304,7 +305,7 @@ fn a_focused_slider_walks_by_key() {
             }
         };
         frame(&mut h, &mut value, slider);
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.hold_modifiers(mods);
         h.key(key);
         assert_eq!(
@@ -314,11 +315,11 @@ fn a_focused_slider_walks_by_key() {
         );
     }
 
-    let mut h = Harness::acting(UVec2::new(200, 40));
+    let mut h = harness_kit::acting(UVec2::new(200, 40));
     let mut value = 5.0_f64;
     for (focused, disabled) in [(false, false), (true, true)] {
         if focused {
-            h.ui_mut().focus(id);
+            h.focus(id);
         }
         let slider = |value| Slider::new(value, 0.0..=10.0).id(id).disabled(disabled);
         frame(&mut h, &mut value, slider);
@@ -363,11 +364,11 @@ fn every_press_of_a_frame_steps() {
         ),
         (&[(none, right, false), (none, Key::ArrowLeft, false)], 50.0),
     ] {
-        let mut h = Harness::acting(UVec2::new(200, 40));
+        let mut h = harness_kit::acting(UVec2::new(200, 40));
         let mut value = 50.0_f64;
         let slider = |value: f64| Slider::new(value, 0.0..=100.0).id(id);
         frame(&mut h, &mut value, slider);
-        h.ui_mut().focus(id);
+        h.focus(id);
         for &(mods, key, repeat) in presses {
             h.on_input(InputEvent::ModifiersChanged(mods));
             h.on_input(InputEvent::KeyDown {
@@ -399,9 +400,9 @@ fn an_arrow_steps_at_least_one_unit_of_the_bound_number() {
     ) -> T {
         let id = WidgetId::from_hash("slider-unit");
         let slider = |value: T| slider(value).id(id);
-        let mut h = Harness::acting(UVec2::new(200, 40));
+        let mut h = harness_kit::acting(UVec2::new(200, 40));
         frame(&mut h, &mut value, slider);
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.key(key);
         frame(&mut h, &mut value, slider);
         value
@@ -442,19 +443,16 @@ fn an_arrow_steps_at_least_one_unit_of_the_bound_number() {
 /// while disabled.
 #[test]
 fn a_disabled_slider_wears_the_disabled_colors() {
-    use palantir_core::Layer;
-    use palantir_core::parts::LoweredBrush;
-
     let id = WidgetId::from_hash("slider-colors");
     for disabled in [false, true] {
-        let mut h = Harness::mono(UVec2::new(200, 40));
+        let mut h = harness_kit::mono(UVec2::new(200, 40));
         h.frame(|ui| {
             Slider::new(0.5, 0.0..=1.0)
                 .id(id)
                 .disabled(disabled)
                 .show(ui);
         });
-        let theme = h.ui_mut().theme_part::<WidgetsTheme>().slider.clone();
+        let theme = harness_kit::theme().widgets.slider;
         assert_ne!(theme.enabled, theme.disabled, "premise: the states differ");
         let want = if disabled {
             theme.disabled
@@ -466,18 +464,8 @@ fn a_disabled_slider_wears_the_disabled_colors() {
             ("rest", want.track),
             ("knob", want.knob),
         ] {
-            let node = h.node_of(id.with(part)).expect("part recorded").node;
-            let fill = h
-                .ui()
-                .tree(Layer::Main)
-                .chrome(node)
-                .expect("the part paints chrome")
-                .fill;
-            let color = RgbaF16::of(color);
-            assert!(
-                matches!(fill, LoweredBrush::Solid(got) if got == color),
-                "disabled {disabled}, {part}: {fill:?}, want {color:?}",
-            );
+            let fill = h.face(id.with(part)).expect("the part paints").fill;
+            assert_eq!(fill, color.to_srgba8(), "disabled {disabled}, {part}");
         }
     }
 }
@@ -495,11 +483,11 @@ fn an_arrow_back_ends_where_the_first_began() {
         (1.5, 0.5, [(Key::ArrowRight, 0.52), (Key::ArrowLeft, 0.5)]),
         (0.55, 0.3, [(Key::PageUp, 0.36), (Key::PageDown, 0.3)]),
     ] {
-        let mut h = Harness::acting(UVec2::new(200, 40));
+        let mut h = harness_kit::acting(UVec2::new(200, 40));
         let mut value = from;
         let slider = |value: f64| Slider::new(value, 0.0..=max).id(id);
         frame(&mut h, &mut value, slider);
-        h.ui_mut().focus(id);
+        h.focus(id);
         for (key, want) in keys {
             h.key(key);
             assert_eq!(
@@ -515,7 +503,7 @@ fn an_arrow_back_ends_where_the_first_began() {
 /// the comparison read the NaN as the 0 it draws at and reported no commit.
 #[test]
 fn a_click_over_nan_commits() {
-    let mut h = Harness::acting(UVec2::new(118, 18));
+    let mut h = harness_kit::acting(UVec2::new(118, 18));
     let mut value = f64::NAN;
     let slider = |value: f64| {
         Slider::new(value, 0.0..=1.0)
@@ -537,19 +525,19 @@ fn a_page_moves_at_least_one_step() {
 
     let id = WidgetId::from_hash("slider-page");
     for (key, stepped, whole) in [(Key::PageUp, 0.75, 3), (Key::PageDown, 0.25, 1)] {
-        let mut h = Harness::acting(UVec2::new(200, 40));
+        let mut h = harness_kit::acting(UVec2::new(200, 40));
         let slider = |value: f64| Slider::new(value, 0.0..=1.0).id(id).step(0.25);
         let mut value = 0.5;
         frame(&mut h, &mut value, slider);
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.key(key);
         assert_eq!(frame(&mut h, &mut value, slider), step(stepped), "{key:?}");
 
-        let mut h = Harness::acting(UVec2::new(200, 40));
+        let mut h = harness_kit::acting(UVec2::new(200, 40));
         let slider = |count: i64| Slider::new(count, 0.0..=4.0).id(id);
         let mut count = 2;
         frame(&mut h, &mut count, slider);
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.key(key);
         assert_eq!(frame(&mut h, &mut count, slider), step(whole), "{key:?}");
     }
@@ -564,10 +552,10 @@ fn a_move_shows_in_its_own_frame_everywhere() {
 
     let id = WidgetId::from_hash("slider-own-frame");
     let text = |value: f64| WidgetId::from_hash(("text", value.to_bits()));
-    let mut h = Harness::acting::<Edit<f64>>(UVec2::new(200, 80));
+    let mut h = harness_kit::acting::<Edit<f64>>(UVec2::new(200, 80));
     let mut value = 50.0;
     let mut frame = |h: &mut Harness<Edit<f64>>| {
-        let edits = h.frame_over(&mut value, |ui, &value| {
+        let edits = h.frame_moving(&mut value, |ui, &value| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 Text::new(value.to_string()).id(text(value)).show(ui);
                 Slider::new(value, 0.0..=100.0)
@@ -580,7 +568,7 @@ fn a_move_shows_in_its_own_frame_everywhere() {
         (edits, shown)
     };
     assert_eq!(frame(&mut h), (vec![], [true, false, false]));
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::ArrowRight);
     h.key(Key::ArrowRight);
     let steps = [step(51.0), step(52.0)].concat();
@@ -593,7 +581,7 @@ fn a_move_shows_in_its_own_frame_everywhere() {
 fn a_slider_collapsed_under_a_press_keeps_its_value() {
     let id = WidgetId::from_hash("collapsed-slider");
     for drag in [false, true] {
-        let mut h = Harness::acting(UVec2::new(300, 40));
+        let mut h = harness_kit::acting(UVec2::new(300, 40));
         let mut value = 20.0_f64;
         let mut commits = 0;
         let mut frame = |h: &mut Harness<Edit<f64>>, visibility| {
@@ -639,7 +627,7 @@ fn a_slider_collapsed_under_a_press_keeps_its_value() {
 /// A slider that fills its window, held at its middle, reads the middle at every scale.
 #[test]
 fn a_held_slider_keeps_its_value_over_a_scale_change() {
-    let mut h = Harness::acting(UVec2::new(400, 100));
+    let mut h = harness_kit::acting(UVec2::new(400, 100));
     let mut value = 0.0_f64;
     let mut frame = |h: &mut Harness<Edit<f64>>| {
         frame(h, &mut value, |value| {
@@ -671,7 +659,7 @@ fn a_press_on_a_padded_slider_lands_under_the_pointer() {
             .size((160.0, 18.0))
     };
     for (x, want) in [(9.0, -1.0), (44.5, -0.5), (80.0, 0.0), (151.0, 1.0)] {
-        let mut h = Harness::acting(UVec2::new(200, 18));
+        let mut h = harness_kit::acting(UVec2::new(200, 18));
         let mut value = 0.3;
         frame(&mut h, &mut value, slider);
         h.press(Vec2::new(x, 9.0), PointerButton::Left);

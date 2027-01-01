@@ -1,20 +1,22 @@
 //! Click-to-edit: the draft buffer, and every way it can end.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::drag_value::tests::support::{SCRUB, TYPED, deferred_frame, live_frame};
 use crate::widgets::edit::Edit;
 use crate::widgets::text_edit::TextEdit;
+use palantir_core::UiCommands;
 use palantir_core::{Configure, EditEnd, Key, PointerButton, Shortcut, WidgetId};
 use palantir_host::Harness;
 
 #[test]
 fn click_to_edit_types_and_commits_on_enter() {
     let id = WidgetId::from_hash("dv-click-edit");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
@@ -47,10 +49,10 @@ fn click_to_edit_types_and_commits_on_enter() {
 #[test]
 fn escape_reverts_the_draft_without_a_commit() {
     let id = WidgetId::from_hash("dv-escape-revert");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     for c in ['4', '2'] {
@@ -62,17 +64,21 @@ fn escape_reverts_the_draft_without_a_commit() {
         assert_eq!(deferred_frame(&mut h, id, &mut canonical, TYPED).0, want);
     }
     assert_eq!(canonical, 5.0);
-    assert_eq!(h.ui().focused(), Some(id), "Escape leaves the chip focused");
+    assert_eq!(
+        h.window().focused(),
+        Some(id),
+        "Escape leaves the chip focused"
+    );
 
     let live_id = WidgetId::from_hash("dv-escape-live");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut value = 5.0_f64;
     let live = |h: &mut Harness<Edit<f64>>, value: &mut f64| {
         let given = live_frame(h, live_id, value, TYPED);
         (given.changed(), given.committed())
     };
     live(&mut h, &mut value);
-    h.ui_mut().focus(live_id);
+    h.focus(live_id);
     h.key(Key::Enter);
     live(&mut h, &mut value);
     for c in ['4', '2'] {
@@ -91,11 +97,11 @@ fn a_new_edit_seeds_a_fresh_buffer() {
     // Regression: a keyboard entry re-opened stale buffer text and committed it over an
     // externally-changed value.
     let id = WidgetId::from_hash("dv-fresh-seed");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     h.key(Key::Char('4'));
@@ -107,7 +113,7 @@ fn a_new_edit_seeds_a_fresh_buffer() {
     assert_eq!(canonical, 42.0);
 
     canonical = 99.0;
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(draft(&h, id), "99.0");
@@ -121,14 +127,14 @@ fn a_new_edit_seeds_a_fresh_buffer() {
 fn focusing_mid_scrub_cannot_overwrite_the_typed_commit() {
     // Edit entry must replace the scrub state, or its release overwrites the typed value.
     let id = WidgetId::from_hash("dv-latch-vs-edit");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 10.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
     h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
     h.drag_to(Vec2::new(70.0, 20.0));
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert!(matches!(
@@ -158,20 +164,20 @@ fn focusing_mid_scrub_cannot_overwrite_the_typed_commit() {
 #[test]
 fn unparseable_and_non_finite_drafts_write_and_commit_nothing() {
     let id = WidgetId::from_hash("dv-bad-drafts");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 42.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
     // A hand-set garbage buffer must not clobber the value on blur; non-finite parses are rejected.
     for bad in ["junk", "nan", "inf", "-inf"] {
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.key(Key::Enter);
         deferred_frame(&mut h, id, &mut canonical, TYPED);
         retype(&mut h, bad);
-        h.ui_mut().clear_focus();
+        h.command(UiCommands::clear_focus);
         let s = deferred_frame(&mut h, id, &mut canonical, TYPED);
         assert!(
-            !DragValue::is_editing(h.ui(), id),
+            !DragValue::is_editing(h.window(), id),
             "{bad:?}: the blur closes it"
         );
         assert_eq!(s.0, [], "{bad:?}: {s:?}");
@@ -182,11 +188,11 @@ fn unparseable_and_non_finite_drafts_write_and_commit_nothing() {
 #[test]
 fn disabling_mid_edit_discards_the_draft() {
     let id = WidgetId::from_hash("dv-disable-mid-edit");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
-    h.ui_mut().focus(id);
+    h.focus(id);
 
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
@@ -196,7 +202,11 @@ fn disabling_mid_edit_discards_the_draft() {
     // Disabled while editing: focus is kicked and the draft discarded.
     let s = deferred_frame(&mut h, id, &mut canonical, |d| d.disabled(true));
     assert!(!s.committed(), "locked control emits no commit");
-    assert_eq!(h.ui().focused(), None, "disable kicks the editor's focus");
+    assert_eq!(
+        h.window().focused(),
+        None,
+        "disable kicks the editor's focus"
+    );
     assert_eq!(canonical, 5.0);
     assert!(matches!(
         h.state::<DragValueState>(id).unwrap(),
@@ -212,11 +222,11 @@ fn disabling_mid_edit_discards_the_draft() {
 fn toggling_editable_off_mid_edit_cannot_replay_the_draft() {
     // A pending draft must not replay after a read-only frame.
     let id = WidgetId::from_hash("dv-editable-toggle");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let mut canonical = 5.0_f64;
     deferred_frame(&mut h, id, &mut canonical, TYPED);
 
-    h.ui_mut().focus(id);
+    h.focus(id);
 
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
@@ -241,9 +251,9 @@ fn toggling_editable_off_mid_edit_cannot_replay_the_draft() {
 #[test]
 fn click_to_edit_reports_focus_on_the_same_frame() {
     let id = WidgetId::from_hash("dv-focus-sync");
-    let mut h = Harness::mono(UVec2::new(300, 100));
+    let mut h = harness_kit::mono(UVec2::new(300, 100));
     let focused_of = |h: &mut Harness| -> bool {
-        h.frame_value(|ui| {
+        h.record_value(|ui| {
             DragValue::new(5.0_f64)
                 .size((100.0, 40.0))
                 .id(id)
@@ -258,8 +268,8 @@ fn click_to_edit_reports_focus_on_the_same_frame() {
 }
 
 fn draft(h: &Harness<Edit<f64>>, id: WidgetId) -> &str {
-    assert!(DragValue::is_editing(h.ui(), id));
-    TextEdit::draft(h.ui(), id).expect("an open editor holds a draft")
+    assert!(DragValue::is_editing(h.window(), id));
+    TextEdit::draft(h.window(), id).expect("an open editor holds a draft")
 }
 
 /// Have the open editor hold `text` alone, as typing it over the old one leaves it.
@@ -274,7 +284,7 @@ fn retype(h: &mut Harness<Edit<f64>>, text: &str) {
 #[test]
 fn a_caller_starts_and_stops_the_edit() {
     let id = WidgetId::from_hash("dv-caller-edit");
-    let mut h = Harness::acting(UVec2::new(300, 100));
+    let mut h = harness_kit::acting(UVec2::new(300, 100));
     let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| live_frame(h, id, value, TYPED).0;
     for (end, want) in [
         (EditEnd::Submitted, Edit::Committed(72.0)),
@@ -283,7 +293,7 @@ fn a_caller_starts_and_stops_the_edit() {
         let mut value = 5.0_f64;
         frame(&mut h, &mut value);
         h.command(|commands| DragValue::start_editing(commands, id));
-        assert!(DragValue::is_editing(h.ui(), id), "{end:?}");
+        assert!(DragValue::is_editing(h.window(), id), "{end:?}");
         frame(&mut h, &mut value);
         assert_eq!(draft(&h, id), "5.0", "{end:?}: seeded on entry");
         h.type_text("72");
@@ -291,7 +301,7 @@ fn a_caller_starts_and_stops_the_edit() {
         assert_eq!(value, 72.0, "{end:?}: premise: a live edit");
         h.command(|commands| DragValue::stop_editing(commands, id, end));
         assert!(
-            !DragValue::is_editing(h.ui(), id),
+            !DragValue::is_editing(h.window(), id),
             "{end:?}: closed at once"
         );
         assert_eq!(frame(&mut h, &mut value), [want], "{end:?}");
@@ -323,7 +333,7 @@ fn a_caller_starts_and_stops_the_edit() {
         h.key(Key::Escape);
         assert_eq!(frame(&mut h, &mut value), []);
     }
-    assert!(!DragValue::is_editing(h.ui(), id));
+    assert!(!DragValue::is_editing(h.window(), id));
 
     // An editor asked for and canceled ahead of its first frame never shows.
     h.command(|commands| {
@@ -331,16 +341,16 @@ fn a_caller_starts_and_stops_the_edit() {
         DragValue::stop_editing(commands, id, EditEnd::Canceled);
     });
     assert_eq!(frame(&mut h, &mut value), []);
-    assert!(!DragValue::is_editing(h.ui(), id));
+    assert!(!DragValue::is_editing(h.window(), id));
 
     // An editor whose opening focus another widget took first closes on its frame, with no
     // commit: no blur would come to close it.
     let mut value = 5.0_f64;
     h.command(|commands| DragValue::start_editing(commands, id));
-    h.ui_mut().focus(WidgetId::from_hash("dv-elsewhere"));
+    h.focus(WidgetId::from_hash("dv-elsewhere"));
     assert_eq!(frame(&mut h, &mut value), []);
     assert!(
-        !DragValue::is_editing(h.ui(), id),
+        !DragValue::is_editing(h.window(), id),
         "the focus went elsewhere"
     );
     assert_eq!(value, 5.0);
@@ -355,7 +365,7 @@ fn an_untouched_editor_leaves_the_value() {
     for (start, max, step) in [(150.0, 100.0, None), (0.13, 1.0, Some(0.25))] {
         for enter in [true, false] {
             let label = format!("{start} by {step:?}, Enter {enter}");
-            let mut h = Harness::acting(UVec2::new(300, 100));
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
             let mut value = start;
             let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| {
                 let given = Given::live(h, value, |ui, &value| {
@@ -373,15 +383,18 @@ fn an_untouched_editor_leaves_the_value() {
             h.command(|commands| DragValue::start_editing(commands, id));
             frame(&mut h, &mut value);
             frame(&mut h, &mut value);
-            assert!(DragValue::is_editing(h.ui(), id), "{label}: premise: open");
+            assert!(
+                DragValue::is_editing(h.window(), id),
+                "{label}: premise: open"
+            );
             if enter {
                 h.key(Key::Enter);
             } else {
-                h.ui_mut().clear_focus();
+                h.command(UiCommands::clear_focus);
             }
             frame(&mut h, &mut value);
             frame(&mut h, &mut value);
-            assert!(!DragValue::is_editing(h.ui(), id), "{label}: closed");
+            assert!(!DragValue::is_editing(h.window(), id), "{label}: closed");
             assert_eq!(value, start, "{label}");
         }
     }
@@ -393,7 +406,7 @@ fn an_untouched_editor_leaves_the_value() {
 fn an_untouched_editor_follows_the_bound_value() {
     let id = WidgetId::from_hash("dv-follow");
     for typed in [false, true] {
-        let mut h = Harness::acting(UVec2::new(300, 100));
+        let mut h = harness_kit::acting(UVec2::new(300, 100));
         let mut value = 5.0_f64;
         let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| live_frame(h, id, value, TYPED);
         frame(&mut h, &mut value);
@@ -411,7 +424,7 @@ fn an_untouched_editor_follows_the_bound_value() {
             h.key(Key::Escape);
             assert!(!frame(&mut h, &mut value).committed());
         }
-        assert!(!DragValue::is_editing(h.ui(), id));
+        assert!(!DragValue::is_editing(h.window(), id));
         assert_eq!(value, 9.0, "typed {typed}");
     }
 }
@@ -434,7 +447,7 @@ fn an_editor_opened_in_a_scrub_goes_on_from_it() {
             (Key::Escape, Edit::Changed(10.0)),
         ] {
             let label = format!("{opens:?}, {end:?}");
-            let mut h = Harness::acting(UVec2::new(300, 100));
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
             let mut value = 10.0_f64;
             let mut frame = |h: &mut Harness<Edit<f64>>| live_frame(h, id, &mut value, TYPED).0;
             frame(&mut h);
@@ -460,7 +473,7 @@ fn an_editor_opened_in_a_scrub_goes_on_from_it() {
             assert_eq!(frame(&mut h), [], "{label}: the release");
             h.key(end);
             assert_eq!(frame(&mut h), [ends], "{label}: the end");
-            assert!(!DragValue::is_editing(h.ui(), id), "{label}");
+            assert!(!DragValue::is_editing(h.window(), id), "{label}");
         }
     }
 }
@@ -474,7 +487,7 @@ fn text_that_is_no_number_holds_the_opening_value() {
     for live in [true, false] {
         for text in ["12x", "", "abc"] {
             let label = format!("{text:?}, live {live}");
-            let mut h = Harness::acting(UVec2::new(300, 100));
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
             let mut canonical = 5.0_f64;
             let mut commits = 0;
             let mut frame = |h: &mut Harness<Edit<f64>>| {
@@ -496,7 +509,7 @@ fn text_that_is_no_number_holds_the_opening_value() {
             assert_eq!(frame(&mut h), (5.0, 0), "{label}");
             h.key(Key::Enter);
             assert_eq!(frame(&mut h), (5.0, 0), "{label}: Enter");
-            assert!(!DragValue::is_editing(h.ui(), id), "{label}: closed");
+            assert!(!DragValue::is_editing(h.window(), id), "{label}: closed");
         }
     }
 }

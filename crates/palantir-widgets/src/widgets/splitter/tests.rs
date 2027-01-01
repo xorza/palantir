@@ -1,8 +1,9 @@
 //! Splitter divider drag: pointer→ratio mapping, clamping at stops, pane re-layout, resize cursor.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
+use crate::tests_kit::given::Given;
 use crate::theme::Theme;
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
@@ -13,8 +14,8 @@ use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::splitter::splitter_theme::SplitterTheme;
 use crate::widgets::splitter::{Seam, SeamFloors, Splitter};
 use palantir_core::{
-    Axis, ColorScheme, Configure, CursorIcon, InputEvent, Key, Layer, Modifiers, PointerButton,
-    Sizing, TranslateScale, WidgetId,
+    Axis, ColorScheme, Configure, CursorIcon, InputEvent, Key, Modifiers, PointerButton, Sizing,
+    TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -49,7 +50,7 @@ fn frame(h: &mut Splits, size: &mut SplitSize) -> Vec<Edit<SplitSize>> {
 }
 
 fn started(size: &mut SplitSize) -> Splits {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     frame(&mut h, size);
     h
 }
@@ -138,7 +139,7 @@ fn a_divider_drag_keeps_the_grab_offset() {
 #[test]
 fn divider_drag_is_scale_invariant() {
     for scale in [0.5, 1.0, 2.0] {
-        let mut h = Harness::acting(UVec2::new(1_000, 400));
+        let mut h = harness_kit::acting(UVec2::new(1_000, 400));
         let mut size = SplitSize::HALF;
         let frame = |h: &mut Splits, size: &mut SplitSize| {
             Given::live(h, size, |ui, &size| {
@@ -158,7 +159,7 @@ fn divider_drag_is_scale_invariant() {
         h.press(SPLIT_ID.with("divider"), PointerButton::Left);
         // Drag targets along the splitter's x, read before the drag.
         let layout = h.layout_rect(SPLIT_ID);
-        let transform = h.transform(SPLIT_ID);
+        let transform = h.shown().response_for(SPLIT_ID).transform;
         let target = |x: f32| transform.apply_point(layout.unwrap().min + Vec2::new(x, 50.0));
         for (x, want) in [(300.5, 0.75), (380.0, 0.875)] {
             h.hover(target(x));
@@ -185,7 +186,7 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
             Axis::X => (main, cross),
             Axis::Y => (cross, main),
         };
-        let mut h = Harness::acting(SURFACE.with_y(500));
+        let mut h = harness_kit::acting(SURFACE.with_y(500));
         let mut size = SplitSize::HALF;
         let frame = |h: &mut Splits, size: &mut SplitSize| {
             Given::live(h, size, |ui, &size| {
@@ -235,30 +236,42 @@ fn divider_and_pane_stop_together_when_content_is_rigid() {
 fn divider_requests_the_resize_cursor() {
     let mut size = SplitSize::HALF;
     let mut h = started(&mut size);
-    assert_eq!(h.ui().cursor(), CursorIcon::Default, "idle");
+    assert_eq!(h.window().cursor(), CursorIcon::Default, "idle");
 
     h.hover(SPLIT_ID.with("divider"));
     frame(&mut h, &mut size);
-    assert_eq!(h.ui().cursor(), CursorIcon::EwResize, "over the grab bar");
+    assert_eq!(
+        h.window().cursor(),
+        CursorIcon::EwResize,
+        "over the grab bar"
+    );
 
     h.press(SPLIT_ID.with("divider"), PointerButton::Left);
     h.drag_to(Vec2::new(320.0, 50.0));
     frame(&mut h, &mut size);
-    assert_eq!(h.ui().cursor(), CursorIcon::EwResize, "a drag off the bar");
+    assert_eq!(
+        h.window().cursor(),
+        CursorIcon::EwResize,
+        "a drag off the bar"
+    );
 
     h.release(PointerButton::Left);
     h.hover(Vec2::new(50.0, 50.0));
     frame(&mut h, &mut size);
-    assert_eq!(h.ui().cursor(), CursorIcon::Default, "let go over a pane");
+    assert_eq!(
+        h.window().cursor(),
+        CursorIcon::Default,
+        "let go over a pane"
+    );
 
     // A vertical splitter's divider asks for the other axis.
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = SplitSize::HALF;
     let column = |size| Splitter::col(size).size((100.0, 201.0));
     frame_of(&mut h, &mut size, column);
     h.hover(SPLIT_ID.with("divider"));
     frame_of(&mut h, &mut size, column);
-    assert_eq!(h.ui().cursor(), CursorIcon::NsResize, "a column");
+    assert_eq!(h.window().cursor(), CursorIcon::NsResize, "a column");
 
     for (grab_thickness, rule_thickness) in [(3.0, 9.0), (6.0, 0.0)] {
         let style = SplitterTheme {
@@ -266,7 +279,7 @@ fn divider_requests_the_resize_cursor() {
             rule_thickness,
             ..Theme::stock(ColorScheme::Dark).widgets.splitter
         };
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| {
             Splitter::row(SplitSize::HALF)
                 .id(SPLIT_ID)
@@ -293,11 +306,7 @@ fn a_splitter_disabled_mid_drag_lets_go() {
     let frame = |h: &mut Splits, size: &mut SplitSize, disabled: bool| {
         frame_of(h, size, |size| floored_row(size).disabled(disabled)).0
     };
-    let fill = |h: &Splits| {
-        let divider = h.node_of(SPLIT_ID.with("divider"));
-        let node = divider.expect("the divider records").node;
-        h.ui().tree(Layer::Main).chrome(node).is_some()
-    };
+    let fill = |h: &Splits| h.face(SPLIT_ID.with("divider")).is_some();
     let mut size = SplitSize::HALF;
     let mut h = started(&mut size);
     h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
@@ -308,7 +317,7 @@ fn a_splitter_disabled_mid_drag_lets_go() {
 
     assert_eq!(frame(&mut h, &mut size, true), []);
     assert!(!fill(&h), "a disabled divider paints no drag fill");
-    assert_eq!(h.ui().cursor(), CursorIcon::Default);
+    assert_eq!(h.window().cursor(), CursorIcon::Default);
     h.drag_to(Vec2::new(350.5, 50.0));
     assert_eq!(frame(&mut h, &mut size, true), [], "the pointer moved on");
     assert_eq!((size, first_width(&h)), (ratio(0.75), 300.0));
@@ -393,7 +402,7 @@ fn a_padded_splitter_drags_by_the_pointers_travel() {
             second_fixed(110.0),
         ),
     ] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         let mut size = start;
         frame_of(&mut h, &mut size, padded);
         h.press(Vec2::new(from, 50.0), PointerButton::Left);
@@ -404,7 +413,7 @@ fn a_padded_splitter_drags_by_the_pointers_travel() {
         assert!(!size.differs(want), "{size:?} != {want:?}");
     }
 
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = second_fixed(100.0);
     frame_of(&mut h, &mut size, padded);
     h.double_click(Vec2::new(310.5, 50.0));
@@ -433,7 +442,7 @@ fn a_drag_through_a_collapsed_frame_goes_on_from_its_press() {
             frame_of(h, size, collapsed);
         }
     };
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = SplitSize::HALF;
     drag(&mut h, &mut size);
     for travel in [280.5, 290.5, 300.5] {
@@ -447,7 +456,7 @@ fn a_drag_through_a_collapsed_frame_goes_on_from_its_press() {
         [Committed(ratio(0.75))]
     );
 
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = SplitSize::HALF;
     drag(&mut h, &mut size);
     let reached = size;
@@ -482,40 +491,38 @@ fn a_split_size_sanitizes_its_number() {
 #[test]
 fn endpoint_ratios_collapse_exactly_one_pane() {
     for (ratio, expected) in [(0.0, [0.0, 400.0]), (1.0, [400.0, 0.0])] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| {
             Splitter::row(SplitSize::Ratio(ratio))
                 .id(SPLIT_ID)
                 .size((401.0, 100.0))
                 .show(ui, |_, _| {});
         });
-        let first = h.node_for_widget_id(SPLIT_ID.with("first"));
-        let second = h.node_for_widget_id(SPLIT_ID.with("second"));
-        let rects = &h.ui().plane_layout(Layer::Main).rect;
-        assert_eq!(
-            [rects[first.idx()].size.w, rects[second.idx()].size.w],
-            expected,
-            "ratio {ratio}",
-        );
+        let widths = ["first", "second"].map(|pane| {
+            let rect = h.layout_rect(SPLIT_ID.with(pane));
+            rect.expect("a pane").size.w
+        });
+        assert_eq!(widths, expected, "ratio {ratio}");
     }
 
     for (axis, first_size, second_size) in [
         (Axis::X, Vec2::new(400.0, 401.0), Vec2::new(0.0, 401.0)),
         (Axis::Y, Vec2::new(401.0, 400.0), Vec2::new(401.0, 0.0)),
     ] {
-        let mut h = Harness::mono(UVec2::new(500, 500));
+        let mut h = harness_kit::mono(UVec2::new(500, 500));
         h.frame(|ui| {
             Splitter::along(axis, SplitSize::Ratio(1.0))
                 .id(SPLIT_ID)
                 .size(401.0)
                 .show(ui, |_, _| {});
         });
-        let first = h.node_for_widget_id(SPLIT_ID.with("first"));
-        let second = h.node_for_widget_id(SPLIT_ID.with("second"));
-        let rects = &h.ui().plane_layout(Layer::Main).rect;
-        let size = |idx: usize| Vec2::new(rects[idx].size.w, rects[idx].size.h);
-        assert_eq!(size(first.idx()), first_size, "{axis:?}: first");
-        assert_eq!(size(second.idx()), second_size, "{axis:?}: second");
+        let size = |pane: &str| {
+            let rect = h.layout_rect(SPLIT_ID.with(pane));
+            let size = rect.expect("a pane").size;
+            Vec2::new(size.w, size.h)
+        };
+        assert_eq!(size("first"), first_size, "{axis:?}: first");
+        assert_eq!(size("second"), second_size, "{axis:?}: second");
     }
 }
 
@@ -559,7 +566,7 @@ fn a_focused_divider_moves_by_the_keys_within_the_floors() {
 
     // Stacked panes take Up and Down.
     let column = |size| Splitter::col(size).size((100.0, 401.0));
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = SplitSize::HALF;
     frame_of(&mut h, &mut size, column);
     h.command(|commands| commands.focus(SPLIT_ID.with("divider")));
@@ -597,7 +604,7 @@ fn fixed_frame(h: &mut Splits, size: &mut SplitSize, width: f32) -> [f32; 2] {
 /// - 401 again: 250 and 150, the size never moved.
 #[test]
 fn a_fixed_pane_keeps_its_pixels_and_gives_way_only_to_the_floor() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = second_fixed(150.0);
     for (width, panes) in [
         (401.0, [250.0, 150.0]),
@@ -676,7 +683,7 @@ fn a_gesture_back_to_its_start_commits_nothing() {
 #[test]
 fn a_drag_ends_with_the_split_it_began_on() {
     let named = |name: u8| move |size| floored_row(size).split_key(WidgetId::from_hash(name));
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut size = SplitSize::HALF;
     frame_of(&mut h, &mut size, named(1));
     h.press(Vec2::new(200.5, 50.0), PointerButton::Left);
@@ -704,7 +711,7 @@ fn a_seam_held_by_content_moves_from_where_it_is_drawn() {
         (second_fixed(150.0), 401.0, false, 350.0, second_fixed(50.0)),
     ] {
         let label = format!("{start:?}, key {key}");
-        let mut h = Harness::acting(UVec2::new(1100, 200));
+        let mut h = harness_kit::acting(UVec2::new(1100, 200));
         let mut size = start;
         let frame = |h: &mut Splits, size: &mut SplitSize| {
             Given::live(h, size, |ui, &size| {

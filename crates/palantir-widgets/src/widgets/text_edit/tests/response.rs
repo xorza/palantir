@@ -1,12 +1,11 @@
 use std::fmt::Display;
 
+use crate::tests_kit::harness_kit::{HarnessKit as _, Moves};
+use crate::tests_kit::typed::Typed;
+use crate::tests_kit::typed::Typed::{Changed, Committed, Ended};
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
-use crate::widgets::text_edit::suite_internals;
-use crate::widgets::text_edit::suite_internals::Typed;
-use crate::widgets::text_edit::suite_internals::Typed::{Changed, Committed, Ended};
 use crate::widgets::text_edit::tests::*;
-use palantir_core::suite_internals::Moves;
 use palantir_core::{Commands, EditEnd, OpenEdit, Shortcut, Window};
 use palantir_host::suite_internals::Taking;
 
@@ -17,12 +16,12 @@ fn field(ui: &mut palantir_core::Ui<Typed>, text: &str, disabled: bool) {
         .id(WidgetId::from_hash(EDITOR))
         .size((180.0, 40.0))
         .disabled(disabled);
-    suite_internals::typed_rows(field.show(ui), ui);
+    Typed::rows(field.show(ui), ui);
 }
 
 /// One frame of an app that takes each change, with what the field gave it.
 fn frame(h: &mut Harness<Typed>, text: &mut String) -> Vec<Typed> {
-    h.frame_over(text, |ui, text| field(ui, text, false))
+    h.frame_moving(text, |ui, text| field(ui, text, false))
 }
 
 fn changed(text: &str) -> Typed {
@@ -162,11 +161,11 @@ fn disabling_a_focused_editor_drops_its_session() {
     h.ui_mut().focus(id);
     h.key(Key::Char('x'));
     assert_eq!(frame(&mut h, &mut text), [changed("x")]);
-    let got = h.frame_over(&mut text, |ui, text| field(ui, text, true));
+    let got = h.frame_moving(&mut text, |ui, text| field(ui, text, true));
     assert_eq!(got, []);
     assert!(h.ui().focused().is_none(), "the focus went out");
     h.key(Key::Char('y'));
-    let got = h.frame_over(&mut text, |ui, text| field(ui, text, true));
+    let got = h.frame_moving(&mut text, |ui, text| field(ui, text, true));
     assert_eq!(got, []);
     assert_eq!(text, "x");
 }
@@ -518,7 +517,7 @@ fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
         h.set_clipboard_text("12");
         let mut text = "5".to_owned();
         let mut frame = |h: &mut Harness<Told>| {
-            let given = h.frame_over(&mut text, |ui, text| {
+            let given = h.frame_moving(&mut text, |ui, text| {
                 Panel::vstack().auto_id().show(ui, |ui| show(ui, id, text));
                 let save = Shortcut::ctrl('S');
                 ui.on_shortcut(save, |_| Told("save".to_owned()));

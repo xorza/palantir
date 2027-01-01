@@ -174,34 +174,29 @@ impl Configure for Text<'_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::tests_kit::harness_kit;
+    use crate::widgets::panel::Panel;
     use crate::widgets::text::Text;
     use glam::UVec2;
-    use palantir_core::parts::ShapeRecord;
-    use palantir_core::{Layer, TextWrap};
-    use palantir_host::Harness;
+    use palantir_core::{Configure as _, Size, TextWrap, WidgetId};
 
+    /// A run of 40 px, five glyphs of 8 at 16 pt, in a 30 px column: as it stands it keeps its one
+    /// line, and told to wrap it takes a second, 16 px wide. A line is 19.2 px, and a run rounds its
+    /// height up to a whole px.
     #[test]
-    fn a_run_records_its_wrap() {
-        let mut h = Harness::mono(UVec2::new(200, 100));
-        let nodes = h.frame_value(|ui| {
-            [
-                Text::new("bare").show(ui).node(ui),
-                Text::new("wrapping")
+    fn a_run_keeps_one_line_until_told_to_wrap() {
+        let mut h = harness_kit::mono(UVec2::new(200, 100));
+        let [bare, wrapping] = ["bare", "wrapping"].map(WidgetId::from_hash);
+        h.frame(|ui| {
+            Panel::vstack().auto_id().width(30.0).show(ui, |ui| {
+                Text::new("ab cd").id(bare).show(ui);
+                Text::new("ab cd")
+                    .id(wrapping)
                     .text_wrap(TextWrap::WrapWithOverflow)
-                    .show(ui)
-                    .node(ui),
-            ]
+                    .show(ui);
+            });
         });
-        let wraps = nodes.map(|node| {
-            h.ui()
-                .tree(Layer::Main)
-                .shapes_of(node)
-                .find_map(|s| match s {
-                    ShapeRecord::Text { wrap, .. } => Some(*wrap),
-                    _ => None,
-                })
-                .expect("a text shape")
-        });
-        assert_eq!(wraps, [TextWrap::SingleLine, TextWrap::WrapWithOverflow]);
+        let sizes = [bare, wrapping].map(|id| h.layout_rect(id).expect("a run").size);
+        assert_eq!(sizes, [Size::new(40.0, 20.0), Size::new(16.0, 39.0)]);
     }
 }

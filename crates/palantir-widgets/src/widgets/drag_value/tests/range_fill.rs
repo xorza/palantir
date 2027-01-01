@@ -1,16 +1,15 @@
 //! The share of its range a chip shows as a fill under its figures.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
-use crate::internals::given::Given;
-use crate::theme::widgets_theme::WidgetsTheme;
+use crate::tests_kit::given::Given;
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
-use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::widget::Recorder;
-use palantir_core::{Configure, Key, Layer, PointerButton, Response, TranslateScale, Ui, WidgetId};
+use palantir_core::{Configure, Key, PointerButton, Response, TranslateScale, WidgetId};
 use palantir_host::Harness;
 
 /// A chip 100 px wide in the stock theme with 3 px of margin, with a range fill.
@@ -41,7 +40,7 @@ fn chip(
 #[test]
 fn a_range_fill_covers_the_values_share() {
     let id = WidgetId::from_hash("range-fill");
-    let mut h = Harness::mono(UVec2::new(300, 60));
+    let mut h = harness_kit::mono(UVec2::new(300, 60));
     let value = 0.25;
     h.frame(|ui| {
         chip(ui, id, value, 0.0..=1.0);
@@ -64,7 +63,7 @@ fn a_range_fill_covers_the_values_share() {
     assert_eq!(rest.size.w, 75.0);
     assert_eq!(rest.max(), chip_rect.max());
 
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     h.frame(|ui| {
         chip(ui, id, value, 0.0..=1.0);
@@ -85,7 +84,7 @@ fn a_range_fill_covers_the_values_share() {
 fn the_fill_follows_a_held_scrub() {
     let id = WidgetId::from_hash("range-fill-scrub");
     for deferred in [false, true] {
-        let mut h = Harness::acting(UVec2::new(300, 60));
+        let mut h = harness_kit::acting(UVec2::new(300, 60));
         let mut value = 0.25;
         let frame = |h: &mut Harness<Edit<f64>>, value: &mut f64| {
             let show = |ui: &mut Ui<Edit<f64>>, &value: &f64| {
@@ -119,7 +118,7 @@ fn the_fill_follows_a_held_scrub() {
 fn a_transform_leaves_the_box_and_the_fill_in_place() {
     let id = WidgetId::from_hash("range-fill-moved");
     for range_fill in [false, true] {
-        let mut h = Harness::mono(UVec2::new(300, 60));
+        let mut h = harness_kit::mono(UVec2::new(300, 60));
         let show = |ui: &mut Ui<_>| {
             DragValue::new(0.25)
                 .range(0.0..=1.0)
@@ -139,7 +138,7 @@ fn a_transform_leaves_the_box_and_the_fill_in_place() {
             assert_eq!(fill.size.w, 25.0);
         }
 
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.key(Key::Enter);
         h.frame(show);
         assert!(
@@ -158,7 +157,7 @@ fn a_transform_leaves_the_box_and_the_fill_in_place() {
 #[test]
 fn no_fill_shows_unbounded_off_or_typing() {
     let id = WidgetId::from_hash("range-fill-off");
-    let mut h = Harness::mono(UVec2::new(300, 60));
+    let mut h = harness_kit::mono(UVec2::new(300, 60));
     let value = 0.25;
     let show = |h: &mut Harness, fill: bool, max: f64| {
         h.frame(|ui| {
@@ -181,7 +180,7 @@ fn no_fill_shows_unbounded_off_or_typing() {
     assert!(!show(&mut h, false, 1.0), "off");
     assert!(!show(&mut h, true, f64::INFINITY), "no ceiling");
     assert!(show(&mut h, true, 1.0));
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Enter);
     assert!(!show(&mut h, true, 1.0), "typing");
 }
@@ -192,7 +191,7 @@ fn no_fill_shows_unbounded_off_or_typing() {
 fn a_disabled_chip_wears_the_disabled_fill() {
     let id = WidgetId::from_hash("range-fill-disabled");
     for disabled in [false, true] {
-        let mut h = Harness::mono(UVec2::new(300, 60));
+        let mut h = harness_kit::mono(UVec2::new(300, 60));
         let value = 0.5;
         h.frame(|ui| {
             DragValue::new(value)
@@ -202,23 +201,14 @@ fn a_disabled_chip_wears_the_disabled_fill() {
                 .id(id)
                 .show(ui);
         });
-        let theme = h.ui_mut().theme_part::<WidgetsTheme>().drag_value.clone();
+        let theme = harness_kit::theme().widgets.drag_value;
         assert_ne!(theme.range_fill, theme.range_fill_disabled, "premise");
-        let want = RgbaF16::of(if disabled {
+        let want = if disabled {
             theme.range_fill_disabled
         } else {
             theme.range_fill
-        });
-        let node = h.node_of(id.with("fill")).expect("the fill").node;
-        let fill = h
-            .ui()
-            .tree(Layer::Main)
-            .chrome(node)
-            .expect("the fill paints chrome")
-            .fill;
-        assert!(
-            matches!(fill, LoweredBrush::Solid(got) if got == want),
-            "disabled {disabled}: {fill:?}, want {want:?}"
-        );
+        };
+        let fill = h.face(id.with("fill")).expect("the fill").fill;
+        assert_eq!(fill, want.to_srgba8(), "disabled {disabled}");
     }
 }

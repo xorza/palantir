@@ -9,6 +9,7 @@ use crate::primitives::math::domain;
 use crate::primitives::paint::border::Border;
 use crate::primitives::paint::chrome::Chrome;
 use crate::primitives::paint::material::Material;
+use crate::primitives::paint::material::ink_bound::fallback_alpha;
 use crate::primitives::paint::paint::Paint;
 use crate::primitives::paint::shadow::Shadow;
 use crate::text::font_family::FontFamily;
@@ -88,6 +89,29 @@ fn dress_refuses_a_gradient_and_an_opaque_fill() {
         panic_probe::assert_panics_with(rule, || {
             float.dress(&mut panel.clone(), &mut None, RgbaF32::WHITE);
         });
+    }
+}
+
+/// A dressed panel keeps its color at the float's alpha, over the float's material, which falls back
+/// to the color at the least alpha that holds the ink over any page, and which is bound so the ink
+/// holds on the fill: by a ceiling under a light ink and by a floor under a dark one.
+#[test]
+fn dress_binds_the_material_to_the_ink() {
+    let light = (RgbaF32::hex(0x1b1d20), RgbaF32::hex(0xe8e8e8));
+    let dark = (light.1, light.0);
+    for (surface, ink) in [light, dark] {
+        let (mut panel, mut material) = (Chrome::new(surface), None);
+        FROSTED.dress(&mut panel, &mut material, ink);
+        let fill = surface.with_alpha(0.6);
+        assert_eq!(panel, Chrome::new(fill));
+        let fallback = surface.with_alpha(fallback_alpha(ink, surface));
+        let bare = Material::frosted(20.0).with_fallback(fallback);
+        let want = if ink.luminance() > surface.luminance() {
+            bare.with_max_luminance_for(ink, fill)
+        } else {
+            bare.with_min_luminance_for(ink, fill)
+        };
+        assert_eq!(material, Some(want), "{ink:?}");
     }
 }
 
