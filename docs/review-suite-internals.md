@@ -4,7 +4,7 @@ No stock widget is built on a hidden call, but nearly every stock widget is test
 app can write a widget as good as ours and cannot test it as well. This gives authors a small public
 way to test, has our widgets use nothing else, and then needs one test feature instead of two. The
 public part is in: the test kit (`TextShaper::mono`, `Harness::drawn`, `Window::is_hover_within`) and
-the keys (`AxisKeys`, `Edit::step`).
+the keys (`AxisKeys`, `Edit::step`). The widgets' layout tests stand on it.
 
 ## What is wrong
 
@@ -50,10 +50,10 @@ palantir-tests ───► internals of core, render, host, widgets (one featur
 palantir-render, -host ─► parts                              (shipped, not exported)
 ```
 
-- **`palantir-widgets`** takes `palantir-host` for its tests with no feature on, and no longer
-  `palantir-render`. A `tests_kit` module of its own holds the shorthand: a layout rig over `Harness`,
-  `mono(size)`, `acts`, `assert_close`, and a theme set by the public `load_theme` and
-  `edit_settings`.
+- **`palantir-widgets`** takes `palantir-host` and `palantir-render`, whose `DrawnPaint` a test names,
+  for its tests with no feature on. Its `tests_kit` module holds the shorthand: the layout rig over
+  `Harness` is there, and `mono(size)`, `acts`, `assert_close`, the check of a panic's message, and a
+  theme set by the public `load_theme` and `edit_settings` join it.
 - **White-box tests move to `palantir-tests`**: cache hits, shaper call counts, damage, draw buffers,
   and what a press effect's shader is handed.
 - **A gate lane holds the boundary**: `gate-kit = "clippy -p palantir-widgets --tests …"`, with no
@@ -109,33 +109,22 @@ palantir-render, -host ─► parts                              (shipped, not e
 
 ## What was tried
 
-The widgets' layout tests ran on a rig written over `Harness` in a throwaway copy, with their bodies
-unchanged. Of 125 tests, 99 passed and none gave a wrong rectangle. The other 26 stopped at what the
-rig lacked:
-
-| Tests | What they ask | Where it goes |
-| --- | --- | --- |
-| 20 | a measured size, a content size, a text's size | a probe layout in `tests_kit` that asks its child |
-| 4 | a cache hit or the engine's scratch | `palantir-tests` |
-| 2 | a window of 100.25 px | a box of that size inside the window |
-
 The lane for the widgets' tests refused them with 133 errors before the kit; it takes about 10 s from
 scratch and 2 s after an edit of core.
 
-Not tried: the probe layout, and merging the two features' modules.
+Not tried: merging the two features' modules.
 
 ## Plan
 
 Each step leaves the gate green.
 
-1. **The widgets' layout tests** onto the rig in `tests_kit`.
-2. **The widgets' other tests** onto public calls and `drawn`, folder by folder; the white-box ones to
+1. **The widgets' other tests** onto public calls and `drawn`, folder by folder; the white-box ones to
    `palantir-tests`, in a batch of their own. Then no test of the widgets needs a feature, and
    `gate-kit` joins the gate and CI. The crate keeps `internals` for the fixtures `palantir-tests`
    and the benches reach.
-3. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
+2. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
    `internals`, and about 40 helpers only their own crate uses become `test_internals`.
-4. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.
+3. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.
 
 ## Left out
 

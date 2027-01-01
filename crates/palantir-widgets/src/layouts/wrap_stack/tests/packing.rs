@@ -3,7 +3,7 @@
 use crate::layouts::justify::Justify;
 use crate::layouts::wrap_stack::WrapStack;
 use crate::layouts::wrap_stack::tests::support::{cell, outer};
-use palantir_core::suite_internals::LayoutRig;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _};
 use palantir_core::widget::Widget;
 use palantir_core::{Configure, Size, Sizing};
 

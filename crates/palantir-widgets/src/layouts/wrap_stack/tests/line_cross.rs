@@ -1,11 +1,11 @@
 //! A line's cross extent: its max, floors and caps.
 
-use crate::internals::axis;
 use crate::layouts::wrap_stack::WrapStack;
 use crate::layouts::wrap_stack::tests::support::{cell, outer};
+use crate::tests_kit::axis_sizing;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _};
 use glam::Vec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder};
-use palantir_core::widget::Widget;
+use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{Axis, Configure, Layers, Size, Sizing};
 
 const SURFACE: Size = Size::new(400.0, 400.0);
@@ -168,7 +168,7 @@ fn all_fill_lines_preserve_measured_cross_floors_on_both_axes() {
             let mut rig = LayoutRig::new();
             rig.run(SURFACE, |rec| {
                 outer(rec, |rec| {
-                    let wrap = Widget::new().size(axis::compose_sizing(
+                    let wrap = Widget::new().size(axis_sizing::compose(
                         axis,
                         Sizing::fixed(125.0),
                         Sizing::HUG,
@@ -241,7 +241,7 @@ fn fill_floor_can_establish_a_mixed_line_cross_extent() {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
             outer(rec, |rec| {
-                let wrap = Widget::new().size(axis::compose_sizing(
+                let wrap = Widget::new().size(axis_sizing::compose(
                     axis,
                     Sizing::fixed(105.0),
                     Sizing::HUG,
@@ -293,7 +293,7 @@ fn all_fill_line_cross_floors_respect_explicit_min_and_max() {
         let mut rig = LayoutRig::new();
         rig.run(SURFACE, |rec| {
             outer(rec, |rec| {
-                let wrap = Widget::new().size(axis::compose_sizing(
+                let wrap = Widget::new().size(axis_sizing::compose(
                     axis,
                     Sizing::fixed(105.0),
                     Sizing::HUG,
@@ -347,7 +347,7 @@ struct FillCrossCell {
 
 impl FillCrossCell {
     fn widget(self) -> Widget {
-        Widget::new().size(axis::compose_sizing(
+        Widget::new().size(axis_sizing::compose(
             self.axis,
             Sizing::fixed(self.main),
             Sizing::FILL,
@@ -355,7 +355,7 @@ impl FillCrossCell {
     }
 
     /// Floored at `min_cross` across.
-    fn floored(self, rec: &mut NodeRecorder<'_>, min_cross: f32) {
+    fn floored(self, rec: &mut Recorder, min_cross: f32) {
         let floored = self
             .widget()
             .min_size(self.axis.compose_size(0.0, min_cross));
@@ -363,10 +363,10 @@ impl FillCrossCell {
     }
 
     /// Holding content `content_cross` across, capped at `max_cross`.
-    fn capped(self, rec: &mut NodeRecorder<'_>, content_cross: f32, max_cross: f32) {
+    fn capped(self, rec: &mut Recorder, content_cross: f32, max_cross: f32) {
         let Self { id, axis, .. } = self;
         let capped = Widget::new()
-            .size(axis::compose_sizing(
+            .size(axis_sizing::compose(
                 axis,
                 Sizing::fixed(self.main),
                 Sizing::FILL,
@@ -374,7 +374,7 @@ impl FillCrossCell {
             .max_size(axis.compose_size(f32::INFINITY, max_cross));
         rec.node(id, capped, Layers::new(), |rec| {
             let content =
-                axis::compose_sizing(axis, Sizing::fixed(0.0), Sizing::fixed(content_cross));
+                axis_sizing::compose(axis, Sizing::fixed(0.0), Sizing::fixed(content_cross));
             rec.leaf(&format!("{id}-content"), Widget::new().size(content));
         });
     }

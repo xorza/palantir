@@ -3,10 +3,10 @@
 use crate::layouts::justify::Justify;
 use crate::layouts::wrap_stack::WrapStack;
 use crate::layouts::wrap_stack::tests::support::{cell, outer};
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
 use glam::Vec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Layer, Layers, Size, Sizing, TextWrap};
+use palantir_core::widget::{Recorder, Widget};
+use palantir_core::{Axis, Configure, Layers, Size, Sizing, TextWrap};
 
 const SURFACE: Size = Size::new(400.0, 400.0);
 
@@ -148,7 +148,7 @@ fn nested_wrap_hstacks_do_not_trample_scratch() {
 /// its own width keeps its line: with 1 px of padding a side, 126.4 comes back an f32 step short.
 #[test]
 fn a_line_breaks_at_the_exact_extent() {
-    fn pair(width: f32, padding: f32) -> impl Fn(&mut NodeRecorder<'_>) {
+    fn pair(width: f32, padding: f32) -> impl Fn(&mut Recorder) {
         move |rec| {
             rec.node(
                 "w",
@@ -196,7 +196,7 @@ fn a_child_wider_than_the_row_wraps_or_cuts_in_it() {
                 rec.text_leaf("text", Widget::new(), text);
             });
         });
-        assert_eq!(rig.rect("text").size, rig.shaped_text("text").extent.size);
+        assert_eq!(rig.rect("text").size, rig.text_size("text"));
         (rig.rect("text").size, rig.rect("w").size)
     };
     assert_eq!(
@@ -220,7 +220,7 @@ fn a_line_a_child_pulls_back_keeps_its_longest_extent() {
         let mut cold = LayoutRig::new();
         for (rig, label) in [(&mut cold, "cold"), (&mut warm, "warm")] {
             rig.run(Size::new(surface, 400.0), |rec| {
-                rec.node("w", Widget::new(), WrapStack::row().gap(5.0), |rec| {
+                rec.probed("w", Widget::new(), WrapStack::row().gap(5.0), |rec| {
                     cell(rec, "wide", Size::new(100.0, 20.0));
                     cell(rec, "empty", Size::new(0.0, 20.0));
                     let back = Widget::new().size((10.0, 20.0));
@@ -229,7 +229,7 @@ fn a_line_a_child_pulls_back_keeps_its_longest_extent() {
             });
             assert_eq!(rig.rect("w").size.w, width, "{label} at {surface}");
             assert_eq!(rig.rect("empty").min.y, second_y, "{label} at {surface}");
-            let most = rig.intrinsic("w", Axis::X, LenReq::MaxContent);
+            let most = rig.max_content("w");
             assert_eq!(most, 105.0, "{label} at {surface}");
         }
     }
@@ -242,18 +242,17 @@ fn a_line_a_child_pulls_back_keeps_its_longest_extent() {
 #[test]
 fn a_child_longer_than_the_offer_sets_the_length_lines_break_at() {
     let mut rig = LayoutRig::new();
-    let wrap = Widget::new;
-    let capped = wrap().max_height(20.0);
-    let fixed = wrap().height(20.0);
     let (one, own) = (Vec2::new(0.0, 14.0), Vec2::new(10.0, 0.0));
-    for (label, wrap, second, want) in [
-        ("free", wrap(), one, Size::new(42.0, 48.0)),
-        ("capped", capped, own, Size::new(52.0, 20.0)),
-        ("fixed", fixed, own, Size::new(52.0, 20.0)),
+    let (hug, fixed) = (Sizing::HUG, Sizing::fixed(20.0));
+    for (label, height, most, second, want) in [
+        ("free", hug, f32::INFINITY, one, Size::new(42.0, 48.0)),
+        ("capped", hug, 20.0, own, Size::new(52.0, 20.0)),
+        ("fixed", fixed, f32::INFINITY, own, Size::new(52.0, 20.0)),
     ] {
         rig.run(SURFACE, |rec| {
             let frame = Widget::new().size((60.0, 20.0));
             rec.node("frame", frame, Layers::new(), |rec| {
+                let wrap = Widget::new().height(height).max_height(most);
                 rec.node("w", wrap, WrapStack::col(), |rec| {
                     cell(rec, "a", Size::new(10.0, 14.0));
                     cell(rec, "b", Size::new(10.0, 10.0));
@@ -307,52 +306,14 @@ fn a_line_pulled_back_is_as_long_as_it_measures() {
     let mut rig = LayoutRig::new();
     rig.run(SURFACE, |rec| {
         outer(rec, |rec| {
-            rec.node("w", Widget::new(), WrapStack::row(), |rec| {
+            rec.probed("w", Widget::new(), WrapStack::row(), |rec| {
                 let pulls = Widget::new().size((0.0, 20.0));
                 rec.leaf("pulls", pulls.margin((-10.0, 0.0, 0.0, 0.0)));
                 cell(rec, "b", Size::new(50.0, 20.0));
             });
         });
     });
-    for req in [LenReq::MinContent, LenReq::MaxContent] {
-        assert_eq!(rig.intrinsic("w", Axis::X, req), 40.0, "{req:?}");
-    }
+    assert_eq!([rig.min_content("w"), rig.max_content("w")], [40.0; 2]);
     assert_eq!(rig.rect("w").size, Size::new(40.0, 20.0));
     assert_eq!(rig.rect("b").min, Vec2::new(-10.0, 0.0));
-}
-
-/// A line of 60 and 30 with a gap of 10 keeps its measure while its 100 fit, and measures again at
-/// the first room under it. Children on two lines measure again in any other room, and one alone in
-/// none, as the room is never under its own length.
-#[test]
-fn a_wrap_holds_while_its_one_line_fits() {
-    let pair: &[f32] = &[60.0, 30.0];
-    for (extents, from, to, kept) in [
-        (pair, 150.0, 200.0, true),
-        (pair, 150.0, 100.0, true),
-        (pair, 150.0, 99.0, false),
-        (pair, 80.0, 81.0, false),
-        (&[60.0], 50.0, 40.0, true),
-        (&[60.0], 50.0, 200.0, true),
-    ] {
-        for axis in [Axis::X, Axis::Y] {
-            let mut rig = LayoutRig::new();
-            for along in [from, to] {
-                rig.run(SURFACE, |rec| {
-                    let room = axis.compose_size(along, 100.0);
-                    rec.node("room", Widget::new().size(room), Layers::new(), |rec| {
-                        let wrap = Widget::new().size(Sizing::FILL);
-                        rec.node("wrap", wrap, WrapStack::along(axis).gap(10.0), |rec| {
-                            for (idx, &extent) in extents.iter().enumerate() {
-                                cell(rec, &format!("{idx}"), axis.compose_size(extent, 20.0));
-                            }
-                        });
-                    });
-                });
-            }
-            let wrap = rig.tree(Layer::Main).cur.nodes.widget_id()[rig.node("wrap").idx()];
-            let hits = rig.engine().scratch.counters.cache_hits();
-            assert_eq!(hits.contains(&wrap), kept, "{extents:?} {from} to {to}");
-        }
-    }
 }

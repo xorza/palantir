@@ -59,7 +59,7 @@ const WIDGETS_ORDER: [&[&str]; 5] = [
 /// The module the order reads for the files `widgets/<folder>/<widget>_theme.rs`.
 const WIDGET_THEMES: &str = "widget_themes";
 
-const WIDGETS_OUTSIDE: [&str; 2] = ["internals", "suite_internals"];
+const WIDGETS_OUTSIDE: [&str; 3] = ["internals", "suite_internals", "tests_kit"];
 
 /// `gpu`'s submodules in order, as `crates/palantir-render/src/gpu/AGENTS.md` draws it: leaves;
 /// texel geometry; resources the pipelines draw from; atlas pool; pipelines; tenants that draw

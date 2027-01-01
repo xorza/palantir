@@ -6,6 +6,7 @@ pub(crate) mod arrange_axis;
 pub(crate) mod as_two_widgets;
 pub(crate) mod convergence;
 pub(crate) mod fill_propagation;
+pub(crate) mod measure_cache;
 pub(crate) mod no_overlap;
 pub(crate) mod placing;
 pub(crate) mod random_trees;

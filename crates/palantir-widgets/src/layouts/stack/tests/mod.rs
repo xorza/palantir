@@ -1,17 +1,15 @@
-use crate::internals::axis;
 use crate::layouts::justify::Justify;
 use crate::layouts::stack::Stack;
+use crate::tests_kit::axis_sizing;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
 use glam::BVec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::Widget;
-use palantir_core::{
-    Align, Axis, Configure, Layer, Layers, Rect, Size, Sizing, TextWrap, VAlign, Visibility,
-};
+use palantir_core::widget::{Recorder, Widget};
+use palantir_core::{Align, Axis, Configure, Rect, Size, Sizing, TextWrap, VAlign, Visibility};
 
 mod sharing;
 
 /// A `Hug` leaf holding one line of `text` in the 16 px mono face: 8 px a character, 16 tall.
-fn label(rec: &mut NodeRecorder<'_>, id: &str, leaf: Widget, text: &str) {
+fn label(rec: &mut Recorder, id: &str, leaf: Widget, text: &str) {
     rec.text_leaf(id, leaf, TextRun::new(text, 16.0, TextWrap::SingleLine));
 }
 
@@ -79,7 +77,7 @@ fn hstack_fill_weights_split_remainder_proportionally() {
                 },
             );
         });
-        let kids = rig.child_rects("root");
+        let kids = ["a", "b"].map(|id| rig.rect(id));
         assert_eq!(kids[0].size.w, case.widths[0], "{} first", case.label);
         assert_eq!(kids[1].size.w, case.widths[1], "{} second", case.label);
         assert_eq!(kids[1].min.x, case.widths[0], "{} offset", case.label);
@@ -125,9 +123,12 @@ fn hstack_justify_distributes_leftover() {
                 }
             });
         });
-        let kids = rig.child_rects("root");
         for (i, want_x) in expected_xs.iter().enumerate() {
-            assert_eq!(kids[i].min.x, *want_x, "case: {label} child[{i}].min.x");
+            assert_eq!(
+                rig.rect(&format!("c{i}")).min.x,
+                *want_x,
+                "case: {label} child[{i}].min.x"
+            );
         }
     }
 }
@@ -161,11 +162,7 @@ fn hstack_gap_inserts_space_between_children() {
             }
         });
     });
-    let xs = rig
-        .child_rects("root")
-        .iter()
-        .map(|r| r.min.x)
-        .collect::<Vec<_>>();
+    let xs = ["a", "b", "c"].map(|id| rig.rect(id).min.x);
     assert_eq!(xs, [0.0, 50.0, 100.0]);
 }
 
@@ -208,12 +205,13 @@ fn negative_left_margin_spills_outside_slot() {
 fn hug_hstack_pass2_does_not_double_count_non_fill_children() {
     let mut rig = LayoutRig::new();
     rig.run(Size::new(200.0, 100.0), |rec| {
-        rec.node("root", Widget::new(), Stack::row(), |rec| {
+        rec.probed("root", Widget::new(), Stack::row(), |rec| {
             label(rec, "hi", Widget::new(), "Hi");
             rec.leaf("filler", Widget::new().width(Sizing::FILL));
         });
     });
-    assert_eq!([rig.desired("hi").w, rig.desired("root").w], [16.0, 16.0]);
+    assert_eq!(rig.text_size("hi").w, 16.0);
+    assert_eq!(rig.measured("root").w, 16.0);
 }
 
 #[test]
@@ -243,7 +241,7 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
             let stack = Widget::new().size(axis.compose_size(200.0, 40.0));
             rec.node("root", stack, Stack::along(axis).gap(5.0), |rec| {
                 rec.leaf("fixed", Widget::new().size(axis.compose_size(20.0, 10.0)));
-                let hug_size = axis::compose_sizing(axis, Sizing::HUG, Sizing::fixed(10.0));
+                let hug_size = axis_sizing::compose(axis, Sizing::HUG, Sizing::fixed(10.0));
                 rec.node(
                     "hug",
                     Widget::new().size(hug_size),
@@ -255,7 +253,7 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
                         );
                     },
                 );
-                let fill_size = axis::compose_sizing(axis, Sizing::FILL, Sizing::fixed(10.0));
+                let fill_size = axis_sizing::compose(axis, Sizing::FILL, Sizing::fixed(10.0));
                 rec.leaf(
                     "collapsed-fill",
                     Widget::new()
@@ -276,7 +274,8 @@ fn stack_mixed_sizing_modes_have_exact_axis_symmetric_layout() {
             Rect::ZERO,
             rect(60.0, 140.0, 10.0),
         ];
-        assert_eq!(rig.child_rects("root"), expected, "case: {}", case.label);
+        let ids = ["fixed", "hug", "collapsed-fill", "fill"];
+        assert_eq!(ids.map(|id| rig.rect(id)), expected, "case: {}", case.label);
     }
 }
 
@@ -376,35 +375,6 @@ fn hstack_child_align_per_axis_with_overrides() {
             "case: {label} a inherits default"
         );
         assert_eq!((b.min.y, b.size.h), (*second_y, 20.0), "case: {label} b");
-    }
-}
-
-/// A row that fills keeps its measure while the 9 * 8 = 72 of its text on one line, the box of 30
-/// and the gap of 10 fit, and measures again at the first offer under their 112.
-#[test]
-fn a_row_holds_while_its_children_fit() {
-    for (to, kept) in [(200.0, true), (112.0, true), (111.0, false)] {
-        let mut rig = LayoutRig::new();
-        for width in [150.0, to] {
-            rig.run(Size::new(400.0, 300.0), |rec| {
-                rec.node(
-                    "room",
-                    Widget::new().size((width, 50.0)),
-                    Layers::new(),
-                    |rec| {
-                        let row = Widget::new().size(Sizing::FILL);
-                        rec.node("row", row, Stack::row().gap(10.0), |rec| {
-                            let run = TextRun::new("aaaa bbbb", 16.0, TextWrap::Ellipsis);
-                            rec.text_leaf("text", Widget::new(), run);
-                            rec.leaf("box", Widget::new().size((30.0, 20.0)));
-                        });
-                    },
-                );
-            });
-        }
-        let row = rig.tree(Layer::Main).cur.nodes.widget_id()[rig.node("row").idx()];
-        let hits = rig.engine().scratch.counters.cache_hits();
-        assert_eq!(hits.contains(&row), kept, "to {to}");
     }
 }
 

@@ -2,10 +2,10 @@ use crate::layouts::canvas_layout::CanvasLayout;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
 use glam::Vec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::Widget;
-use palantir_core::{Axis, Configure, HAlign, Layer, Layers, Rect, Size, Sizing, TextWrap, VAlign};
+use palantir_core::widget::{Recorder, Widget};
+use palantir_core::{Configure, HAlign, Recording as _, Rect, Size, Sizing, TextWrap, VAlign};
 
 const SURFACE: Size = Size::new(400.0, 400.0);
 
@@ -84,7 +84,7 @@ fn canvas_fill_axis_has_no_floor() {
                 Stack::col(),
                 |rec| {
                     rec.leaf("header", Widget::new().size((Sizing::FILL, 50.0)));
-                    let canvas = |rec: &mut NodeRecorder<'_>| {
+                    let canvas = |rec: &mut Recorder| {
                         rec.node(
                             "canvas",
                             Widget::new().size(Sizing::FILL),
@@ -118,44 +118,6 @@ fn canvas_fill_axis_has_no_floor() {
     }
 }
 
-/// A canvas of a bounded side keeps its measure while its child of 60 fits, whatever the position
-/// of 10, and measures again at the first offer under that.
-#[test]
-fn a_bounded_canvas_holds_while_its_largest_child_fits() {
-    for axis in [Axis::X, Axis::Y] {
-        for (to, kept) in [(200.0, true), (60.0, true), (59.0, false)] {
-            let mut rig = LayoutRig::new();
-            for along in [100.0, to] {
-                rig.run(SURFACE, |rec| {
-                    let room = axis.compose_size(along, 100.0);
-                    rec.node(
-                        "room",
-                        Widget::new().size((room.w, room.h)),
-                        Layers::new(),
-                        |rec| {
-                            rec.node(
-                                "canvas",
-                                Widget::new().size(Sizing::FILL),
-                                CanvasLayout,
-                                |rec| {
-                                    let child = axis.compose_size(60.0, 20.0);
-                                    let child = Widget::new().size((child.w, child.h));
-                                    rec.with_child_data(Vec2::new(10.0, 10.0), |rec| {
-                                        rec.leaf("child", child);
-                                    });
-                                },
-                            );
-                        },
-                    );
-                });
-            }
-            let canvas = rig.tree(Layer::Main).cur.nodes.widget_id()[rig.node("canvas").idx()];
-            let hits = rig.engine().scratch.counters.cache_hits();
-            assert_eq!(hits.contains(&canvas), kept, "to {to} along {axis:?}");
-        }
-    }
-}
-
 /// A Fill canvas beside a panel of 50 in a row of 200 takes the 150 left, though its child is 300
 /// wide, in the row itself and inside a Hug stack there. The narrower child of 100 leaves it as is.
 /// One rig runs both widths of the row, so a kept measure of the wide canvas is not served to the
@@ -169,7 +131,7 @@ fn a_wide_child_does_not_widen_a_fill_canvas() {
                 rig.run(SURFACE, |rec| {
                     let sized = Widget::new().width(row);
                     rec.node("row", sized, Stack::row(), |rec| {
-                        let canvas = |rec: &mut NodeRecorder<'_>| {
+                        let canvas = |rec: &mut Recorder| {
                             rec.node(
                                 "canvas",
                                 Widget::new().width(Sizing::FILL),
@@ -296,14 +258,14 @@ fn a_child_pulled_back_into_a_canvas_has_the_room_inside_it() {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(40.0, 50.0), |rec| {
             let canvas = Widget::new().size((sizing, 50.0));
-            rec.node("canvas", canvas, CanvasLayout, |rec| {
+            rec.probed("canvas", canvas, CanvasLayout, |rec| {
                 rec.leaf("box", Widget::new().size((40.0, 16.0)));
                 let out = Widget::new().margin((-30.0, 0.0, 0.0, 0.0));
                 let run = TextRun::new("aaaaaaaa", 16.0, TextWrap::Ellipsis);
                 rec.with_child_data(Vec2::new(50.0, 0.0), |rec| rec.text_leaf("text", out, run));
             });
         });
-        assert_eq!(rig.desired("canvas").w, 40.0, "{sizing:?}");
+        assert_eq!(rig.measured("canvas").w, 40.0, "{sizing:?}");
         let text = rig.rect("text");
         assert_eq!((text.min.x, text.size.w), (20.0, 20.0), "{sizing:?}");
     }

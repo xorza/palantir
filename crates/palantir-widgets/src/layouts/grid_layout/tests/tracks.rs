@@ -5,10 +5,10 @@ use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges, TrackShares};
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
 use glam::BVec2;
-use palantir_core::suite_internals::{LayoutRig, TextRun};
-use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Rect, Size, Sizing, Span, TextWrap};
+use palantir_core::widget::Widget;
+use palantir_core::{Axis, Configure, Recording as _, Rect, Size, Sizing, Span, TextWrap};
 use std::num::NonZeroU16;
 
 /// A bare cell: its id, its cell and its size.
@@ -72,19 +72,6 @@ fn grid_hug_column_takes_max_span1_child_intrinsic() {
             },
         );
     });
-    let cached = |id| rig.engine().scratch.measure.intrinsics[rig.node(id).idx()];
-    for id in ["short", "long"] {
-        assert!(
-            !cached(id).get(Axis::X, LenReq::MinContent).is_nan()
-                && !cached(id).get(Axis::X, LenReq::MaxContent).is_nan(),
-            "a Hug cell must populate both intrinsic slots in one query",
-        );
-    }
-    assert!(!cached("body").get(Axis::X, LenReq::MinContent).is_nan());
-    assert!(
-        cached("body").get(Axis::X, LenReq::MaxContent).is_nan(),
-        "a Fill cell keeps Stack's single min-content path",
-    );
     let body = rig.rect("body");
     assert_eq!(body.min.x, 56.0);
     assert_eq!(body.size.w, 344.0);
@@ -580,7 +567,7 @@ fn a_yielding_fixed_track_reads_its_min_at_min_content() {
     assert!(Track::fixed(300.0).with_min(100.0).yields());
     let mut rig = LayoutRig::new();
     rig.run(Size::new(1000.0, 100.0), |rec| {
-        rec.node(
+        rec.probed(
             "grid",
             Widget::new().size(Sizing::HUG),
             GridLayout::new().tracks(
@@ -593,8 +580,8 @@ fn a_yielding_fixed_track_reads_its_min_at_min_content() {
             },
         );
     });
-    assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MinContent), 140.0);
-    assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MaxContent), 340.0);
+    assert_eq!(rig.min_content("grid"), 140.0);
+    assert_eq!(rig.max_content("grid"), 340.0);
 }
 
 /// A grid with no room holds its content on a Fill row as on a Hug one. The column is 50 wide and
@@ -628,7 +615,7 @@ fn a_cramped_grid_keeps_the_content_of_its_fill_rows() {
                 rec.leaf("leaf", Widget::new().size((Sizing::FILL, 60.0)));
             });
         });
-        let text = rig.shaped_text("text").extent.size.h;
+        let text = rig.text_size("text").h;
         assert_eq!(text, 80.0);
         assert_eq!(rig.rect("grid"), Rect::new(0.0, 0.0, 50.0, text), "{row:?}");
         assert_eq!(
@@ -674,44 +661,6 @@ fn a_fill_rows_floor_is_no_more_than_its_extent() {
     assert_eq!(rig.rect("cell").size, Size::new(31.0, 31.0));
 }
 
-/// A Hug row of 40 over a Fill row with a scroll of 30 that gives all of it up, so the grid comes to
-/// 70, which holds from that offer up. Offered 50 it is capped there, by its Fill row's 10 left or as
-/// it hugs, and holds for that offer alone.
-#[test]
-fn a_fill_row_holds_only_where_no_offer_can_cap_it() {
-    for (sizing, offer, height, holds_from) in [
-        (Sizing::HUG, 100.0, 70.0, 70.0),
-        (Sizing::HUG, 50.0, 50.0, f32::INFINITY),
-        (Sizing::FILL, 100.0, 70.0, 70.0),
-        (Sizing::FILL, 70.0, 70.0, 70.0),
-        (Sizing::FILL, 50.0, 50.0, f32::INFINITY),
-    ] {
-        let mut rig = LayoutRig::new();
-        rig.run(Size::new(100.0, offer), |rec| {
-            let grid = Widget::new().height(sizing);
-            rec.node(
-                "grid",
-                grid,
-                GridLayout::new().tracks(&[Track::HUG, Track::FILL], &[Track::fixed(10.0)]),
-                |rec| {
-                    rec.leaf("hug", Widget::new().size((10.0, 40.0)));
-                    let scroll = Widget::new().pans(BVec2::new(false, true));
-                    rec.with_child_data(GridCell::at(1, 0), |rec| {
-                        rec.node("scroll", scroll, Stack::col(), |rec| {
-                            rec.leaf("content", Widget::new().size((10.0, 30.0)));
-                        });
-                    });
-                },
-            );
-        });
-        assert_eq!(
-            (rig.desired("grid").h, rig.stable_from("grid").h),
-            (height, holds_from),
-            "{sizing:?} at {offer}"
-        );
-    }
-}
-
 /// Fill columns of weights 1 and 3, capped at 20 and 30, the first over content of 20: held at one
 /// fraction they are 20 + 60 = 80 wide, and no offer gives them more than their caps, 50. A grid
 /// that hugs is as wide as they hold, and one that fills its parent asks for what they take.
@@ -721,7 +670,7 @@ fn a_hug_grid_holds_its_fill_columns_past_their_caps() {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(200.0, 100.0), |rec| {
             let grid = Widget::new().width(sizing);
-            rec.node(
+            rec.probed(
                 "grid",
                 grid,
                 GridLayout::new().tracks(
@@ -733,7 +682,7 @@ fn a_hug_grid_holds_its_fill_columns_past_their_caps() {
                 },
             );
         });
-        assert_eq!(rig.desired("grid").w, width, "{sizing:?}");
+        assert_eq!(rig.measured("grid").w, width, "{sizing:?}");
     }
 }
 
@@ -837,7 +786,7 @@ fn a_capped_fill_column_wraps_its_text_under_an_endless_offer() {
             },
         );
     });
-    assert_eq!(rig.shaped_text("text").extent.size, Size::new(32.0, 48.0));
+    assert_eq!(rig.text_size("text"), Size::new(32.0, 48.0));
     assert_eq!(rig.rect("mark").min.x - rig.rect("grid").min.x, 32.0);
     assert_eq!(rig.rect("grid").size.w, 52.0);
 }

@@ -5,9 +5,9 @@ use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Size, Sizing, TextWrap};
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
+use palantir_core::widget::{Recorder, Widget};
+use palantir_core::{Configure, Recording as _, Size, Sizing, TextWrap};
 use std::num::NonZeroU16;
 
 #[test]
@@ -123,7 +123,7 @@ fn hug_grid_fill_column_holds_its_wrapping_text() {
             );
         });
     });
-    let shaped = rig.shaped_text("label").extent.size;
+    let shaped = rig.text_size("label");
     let label = rig.rect("label");
     assert_eq!(
         label.size.w, shaped.w,
@@ -169,7 +169,7 @@ fn hug_grid_fill_columns_each_hold_their_cells() {
         let weights = tracks.map(|t| t.sizing().fill_weight());
         rig.run(Size::new(1200.0, 200.0), |rec| {
             rec.node("row", Widget::new(), Stack::row(), |rec| {
-                rec.node(
+                rec.probed(
                     "hug-grid",
                     Widget::new(),
                     GridLayout::new().tracks(&[Track::fixed(20.0)], &tracks),
@@ -193,7 +193,7 @@ fn hug_grid_fill_columns_each_hold_their_cells() {
             "{weights:?} {cells:?}"
         );
         assert_eq!(
-            rig.intrinsic("hug-grid", Axis::X, LenReq::MaxContent),
+            rig.max_content("hug-grid"),
             want[0] + want[1],
             "{weights:?} {cells:?}: the max-content width is the hugged one"
         );
@@ -250,7 +250,7 @@ fn a_fill_grid_under_a_hugging_parent_holds_the_cells_it_shaped() {
 /// caps at 150.
 #[test]
 fn a_fill_grid_height_capped_by_a_shorter_offer_is_measured_again() {
-    let record = |rec: &mut NodeRecorder<'_>| {
+    let record = |rec: &mut Recorder| {
         rec.node("popup", Widget::new(), Stack::col(), |rec| {
             let grid = Widget::new().height(Sizing::FILL);
             rec.node(

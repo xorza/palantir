@@ -5,9 +5,9 @@ use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
 use crate::layouts::wrap_stack::WrapStack;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Size, Sizing, TextWrap};
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
+use palantir_core::widget::{Recorder, Widget};
+use palantir_core::{Axis, Configure, Recording as _, Size, Sizing, TextWrap};
 use std::num::NonZeroU16;
 
 /// Rows and columns each measure against their own setter's gap (`line_gap` vs `gap`).
@@ -85,7 +85,7 @@ fn spanned_text_measures_against_track_sizes_plus_internal_column_gaps() {
         });
         // The 16 px mono face: 8 px a character, 16 px a line.
         assert_eq!(
-            rig.desired("text"),
+            rig.text_size("text"),
             Size::new(case.text.len() as f32 * 8.0, 16.0),
             "{} measured text",
             case.label,
@@ -130,7 +130,7 @@ fn spanned_nested_wrap_measures_against_internal_gaps_on_both_axes() {
                 rec.node("grid", Widget::new(), layout, |rec| {
                     let panel = Widget::new();
                     rec.with_child_data(cell, |rec| {
-                        rec.node("panel", panel, WrapStack::along(axis), |rec| {
+                        rec.probed("panel", panel, WrapStack::along(axis), |rec| {
                             for id in ["first", "second"] {
                                 let child =
                                     Widget::new().size(axis.compose_size(case.child_main, 20.0));
@@ -142,7 +142,7 @@ fn spanned_nested_wrap_measures_against_internal_gaps_on_both_axes() {
             });
 
             assert_eq!(
-                rig.desired("panel"),
+                rig.measured("panel"),
                 axis.compose_size(case.child_main * 2.0, 20.0),
                 "{axis:?} {} measured panel",
                 case.label,
@@ -242,7 +242,7 @@ fn fixed_tracks(case: KnownSpanCase) -> Vec<Track> {
     (0..case.span).map(|_| Track::fixed(case.track)).collect()
 }
 
-fn block(rec: &mut NodeRecorder<'_>, id: &str, cell: impl Into<GridCell>, size: (f32, f32)) {
+fn block(rec: &mut Recorder, id: &str, cell: impl Into<GridCell>, size: (f32, f32)) {
     let cell: GridCell = cell.into();
     rec.with_child_data(cell, |rec| rec.leaf(id, Widget::new().size(size)));
 }
@@ -351,7 +351,7 @@ fn a_cell_in_one_fill_column_widens_a_spanned_grid_only_past_its_share() {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(600.0, 100.0), |rec| {
             rec.node("row", Widget::new(), Stack::row(), |rec| {
-                rec.node(
+                rec.probed(
                     "grid",
                     Widget::new(),
                     GridLayout::new()
@@ -366,7 +366,7 @@ fn a_cell_in_one_fill_column_widens_a_spanned_grid_only_past_its_share() {
             });
         });
         assert_eq!(rig.rect("grid").size.w, want, "a cell of {cell}");
-        let most = rig.intrinsic("grid", Axis::X, LenReq::MaxContent);
+        let most = rig.max_content("grid");
         assert_eq!(most, want, "a cell of {cell}");
         assert_eq!(rig.rect("cell").min.x, want * 0.75, "a cell of {cell}");
     }
@@ -527,7 +527,7 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
     ] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(1000.0, 100.0), |rec| {
-            rec.node(
+            rec.probed(
                 "grid",
                 Widget::new().size(Sizing::HUG),
                 GridLayout::new().tracks(&[Track::FILL], &cols),
@@ -541,17 +541,9 @@ fn a_span_starts_each_track_it_crosses_at_its_min() {
                 },
             );
         });
-        assert_eq!(
-            rig.intrinsic("grid", Axis::X, LenReq::MinContent),
-            least,
-            "{cols:?}"
-        );
-        assert_eq!(
-            rig.intrinsic("grid", Axis::X, LenReq::MaxContent),
-            most,
-            "{cols:?}"
-        );
-        assert_eq!(rig.desired("grid").w, most, "{cols:?} takes its most");
+        assert_eq!(rig.min_content("grid"), least, "{cols:?}");
+        assert_eq!(rig.max_content("grid"), most, "{cols:?}");
+        assert_eq!(rig.measured("grid").w, most, "{cols:?} takes its most");
     }
 }
 
@@ -581,7 +573,7 @@ fn a_hug_grid_holds_the_floor_a_span_gives_its_fill_column() {
             },
         );
     });
-    assert_eq!(rig.shaped_text("text").extent.size, Size::new(72.0, 32.0));
+    assert_eq!(rig.text_size("text"), Size::new(72.0, 32.0));
     assert_eq!(rig.rect("mark").min.x, 82.0);
     assert_eq!(rig.rect("grid").size.w, 200.0);
 }
@@ -596,7 +588,7 @@ fn a_grid_takes_no_more_than_its_max_content() {
     rig.run(Size::new(400.0, 100.0), |rec| {
         let row = Widget::new().width(Sizing::FILL);
         rec.node("row", row, Stack::row(), |rec| {
-            rec.node(
+            rec.probed(
                 "grid",
                 Widget::new(),
                 GridLayout::new().tracks(
@@ -614,8 +606,8 @@ fn a_grid_takes_no_more_than_its_max_content() {
             rec.text_leaf("rest", rest, TextRun::new(text, 16.0, TextWrap::Wrap));
         });
     });
-    assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MinContent), 100.0);
-    assert_eq!(rig.intrinsic("grid", Axis::X, LenReq::MaxContent), 200.0);
+    assert_eq!(rig.min_content("grid"), 100.0);
+    assert_eq!(rig.max_content("grid"), 200.0);
     assert_eq!(rig.rect("grid").size.w, 200.0);
     assert_eq!(rig.rect("rest").size, Size::new(200.0, 32.0));
 }

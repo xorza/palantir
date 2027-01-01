@@ -4,24 +4,26 @@ use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
 use glam::BVec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::{LenReq, Widget};
-use palantir_core::{Axis, Configure, Layers, Rect, Size, SizeSpec, Sizing, TextWrap};
+use palantir_core::widget::{Recorder, Widget};
+use palantir_core::{
+    Axis, Configure, Layers, Recording as _, Rect, Size, SizeSpec, Sizing, TextWrap,
+};
 
 const SURFACE: Size = Size::new(800.0, 600.0);
 
-fn header(rec: &mut NodeRecorder<'_>, name: &str) {
+fn header(rec: &mut Recorder, name: &str) {
     rec.leaf(name, Widget::new().size((120.0, 30.0)));
 }
 
 /// A vertical scroll over eight 50 px rows: wants 400, floor on the panned axis zero.
-fn scroll(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing) {
+fn scroll(rec: &mut Recorder, name: &str, pan: Sizing) {
     scroll_rows(rec, name, pan, 8);
 }
 
 /// A vertical scroll over `rows` 50 px rows, fitting them on a `Hug` pan axis.
-fn scroll_rows(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing, rows: u32) {
+fn scroll_rows(rec: &mut Recorder, name: &str, pan: Sizing, rows: u32) {
     let size = SizeSpec::new(Sizing::HUG, pan);
     let viewport = Widget::new().pans(BVec2::new(false, true)).size(size);
     rec.node(name, viewport, Stack::col(), |rec| {
@@ -31,14 +33,14 @@ fn scroll_rows(rec: &mut NodeRecorder<'_>, name: &str, pan: Sizing, rows: u32) {
     });
 }
 
-fn bounded(rec: &mut NodeRecorder<'_>, body: impl FnOnce(&mut NodeRecorder<'_>)) {
+fn bounded(rec: &mut Recorder, body: impl FnOnce(&mut Recorder)) {
     let col = Widget::new().size((200.0, 100.0));
     rec.node("bounded", col, Stack::col(), body);
 }
 
 /// A leaf of one line of `chars` × `x` in the 14 px mono face, 7 px a character, wrapped as
 /// `wrap`.
-fn line(rec: &mut NodeRecorder<'_>, name: &str, wrap: TextWrap, chars: usize) {
+fn line(rec: &mut Recorder, name: &str, wrap: TextWrap, chars: usize) {
     rec.text_leaf(
         name,
         Widget::new(),
@@ -134,7 +136,7 @@ fn a_share_reaches_through_a_zstack_the_stacks_and_a_grid() {
         rig.run(SURFACE, |rec| {
             bounded(rec, |rec| {
                 header(rec, "header");
-                let body = |rec: &mut NodeRecorder<'_>| scroll(rec, "scroll", Sizing::HUG);
+                let body = |rec: &mut Recorder| scroll(rec, "scroll", Sizing::HUG);
                 match stack {
                     Some(stack) => rec.node("between", Widget::new(), stack, body),
                     None => rec.node("between", Widget::new(), Layers::new(), body),
@@ -205,7 +207,7 @@ fn scroll_content_does_not_give_way_on_its_panned_axis() {
             rec.node("column", col, Stack::col(), |rec| {
                 let size = SizeSpec::new(Sizing::FILL, Sizing::FILL);
                 let viewport = Widget::new().pans(axes).size(size);
-                let body = |rec: &mut NodeRecorder<'_>| {
+                let body = |rec: &mut Recorder| {
                     rec.node("row", Widget::new(), Stack::row(), |rec| {
                         for name in ["one", "two", "three"] {
                             rec.text_leaf(
@@ -365,17 +367,16 @@ fn a_child_pulled_out_past_the_content_leaves_a_row_its_padding() {
         ] {
             let mut rig = LayoutRig::new();
             rig.run(Size::new(surface, 50.0), |rec| {
-                rec.node("row", Widget::new().padding(5.0), Stack::row(), |rec| {
+                rec.probed("row", Widget::new().padding(5.0), Stack::row(), |rec| {
                     let out = Widget::new().width(sizing);
                     rec.leaf("out", out.margin((-30.0, 0.0, 0.0, 0.0)));
                     rec.leaf("box", Widget::new().size((wide, 16.0)));
                 });
             });
             let at = format!("a box of {wide} in {surface}, {sizing:?}");
-            assert_eq!(rig.desired("row").w, want, "{at}");
-            for req in [LenReq::MinContent, LenReq::MaxContent] {
-                assert_eq!(rig.intrinsic("row", Axis::X, req), want, "{at}: {req:?}");
-            }
+            assert_eq!(rig.measured("row").w, want, "{at}");
+            let content = [rig.min_content("row"), rig.max_content("row")];
+            assert_eq!(content, [want; 2], "{at}");
         }
     }
 }
@@ -388,7 +389,7 @@ fn a_pulled_out_fill_child_gives_its_room_once() {
     for (surface, text, row) in [(30.0, 0.0, 30.0), (50.0, 20.0, 50.0)] {
         let mut rig = LayoutRig::new();
         rig.run(Size::new(surface, 50.0), |rec| {
-            rec.node("row", Widget::new(), Stack::row(), |rec| {
+            rec.probed("row", Widget::new(), Stack::row(), |rec| {
                 rec.leaf("box", Widget::new().size((40.0, 16.0)));
                 let out = Widget::new().size((Sizing::FILL, 16.0));
                 let out = out.min_width(10.0).max_size((10.0, 16.0));
@@ -401,8 +402,8 @@ fn a_pulled_out_fill_child_gives_its_room_once() {
                 );
             });
         });
-        assert_eq!(rig.desired("text").w, text, "in {surface}");
-        assert_eq!(rig.desired("row").w, row, "in {surface}");
-        assert_eq!(rig.intrinsic("row", Axis::X, LenReq::MinContent), 30.0);
+        assert_eq!(rig.rect("text").size.w, text, "in {surface}");
+        assert_eq!(rig.measured("row").w, row, "in {surface}");
+        assert_eq!(rig.min_content("row"), 30.0);
     }
 }

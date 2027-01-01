@@ -4,9 +4,9 @@ use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
-use palantir_core::suite_internals::LayoutRig;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _};
 use palantir_core::widget::Widget;
-use palantir_core::{Configure, Rect, Size, Sizing};
+use palantir_core::{Configure, Recording as _, Rect, Size, Sizing};
 use std::array;
 
 const SURFACE: Size = Size::new(400.0, 400.0);

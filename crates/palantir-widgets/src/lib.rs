@@ -17,6 +17,8 @@ pub(crate) mod axis;
 pub(crate) mod domain;
 pub(crate) mod layouts;
 pub(crate) mod recipe;
+#[cfg(test)]
+pub(crate) mod tests_kit;
 pub(crate) mod theme;
 pub(crate) mod widgets;
 

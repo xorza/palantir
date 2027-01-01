@@ -45,15 +45,3 @@ pub(crate) const fn rows_cols<T: Copy>(axis: Axis, main: T, cross: T) -> [T; 2] 
         Axis::Y => [main, cross],
     }
 }
-
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
-    use palantir_core::{Axis, SizeSpec, Sizing};
-
-    pub const fn compose_sizing(axis: Axis, main: Sizing, cross: Sizing) -> SizeSpec {
-        match axis {
-            Axis::X => SizeSpec::new(main, cross),
-            Axis::Y => SizeSpec::new(cross, main),
-        }
-    }
-}

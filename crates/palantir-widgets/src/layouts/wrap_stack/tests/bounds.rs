@@ -3,9 +3,9 @@
 use crate::layouts::stack::Stack;
 use crate::layouts::wrap_stack::WrapStack;
 use crate::layouts::wrap_stack::tests::support::cell;
+use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
 use glam::Vec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
-use palantir_core::widget::Widget;
+use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{Configure, Size, Sizing, TextWrap};
 
 /// Pin: a `Sizing::FILL` WrapHStack of Hug padded labels under a padded FILL column keeps every
@@ -67,7 +67,7 @@ fn wrap_hstack_labels_never_overflow_parent_at_narrow_widths() {
 }
 
 /// A `wrap_vstack` of five 50×40 cells, gap 10, line gap 12, optionally capped: against 100 px a column fits two cells (90).
-fn bounded_wrap(rec: &mut NodeRecorder<'_>, cap: Option<f32>) {
+fn bounded_wrap(rec: &mut Recorder, cap: Option<f32>) {
     let mut wrap = Widget::new();
     if let Some(cap) = cap {
         wrap = wrap.max_height(cap);
@@ -85,7 +85,7 @@ fn bounded_wrap(rec: &mut NodeRecorder<'_>, cap: Option<f32>) {
 }
 
 /// A 60 × 15 header.
-fn header(rec: &mut NodeRecorder<'_>) {
+fn header(rec: &mut Recorder) {
     cell(rec, "hdr", Size::new(60.0, 15.0));
 }
 
@@ -98,7 +98,7 @@ fn header(rec: &mut NodeRecorder<'_>) {
 fn wrap_vstack_wraps_against_a_main_bound_wherever_it_lives() {
     struct Case {
         name: &'static str,
-        build: fn(&mut NodeRecorder<'_>),
+        build: fn(&mut Recorder),
         header: f32,
     }
     let cases = [

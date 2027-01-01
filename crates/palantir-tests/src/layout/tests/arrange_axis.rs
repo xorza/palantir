@@ -56,7 +56,11 @@ struct ArrangeCase {
 }
 
 fn axis_sizes(axis: Axis, sizing: Sizing) -> SizeSpec {
-    axis::compose_sizing(axis, sizing, Sizing::fixed(10.0))
+    let cross = Sizing::fixed(10.0);
+    match axis {
+        Axis::X => SizeSpec::new(sizing, cross),
+        Axis::Y => SizeSpec::new(cross, sizing),
+    }
 }
 
 fn add_child(rec: &mut NodeRecorder<'_>, case: ArrangeCase) {
