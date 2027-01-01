@@ -120,7 +120,7 @@ fn mesh_static_alloc_free() {
 /// The set is a [`ParkedIcons`], so a settled frame loads none.
 #[test]
 fn many_icons_compose_alloc_free() {
-    let mut icons = ParkedIcons::new();
+    let mut icons = ParkedIcons::default();
 
     frontend_audit(move |ui| {
         let chip = icons.chip(ui);

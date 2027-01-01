@@ -37,7 +37,7 @@ impl InspectedWidget {
     /// Every interactive widget of the frame `cascade` was built from, in paint order, into `out`.
     pub(crate) fn collect(forest: &Forest, cascade: &Cascade, out: &mut Vec<Self>) {
         out.clear();
-        let rows = cascade.hit_rows();
+        let rows = &cascade.hits;
         let listed: WidgetIdSet = rows.iter().map(|row| row.widget_id).collect();
         out.extend(rows.iter().map(|row| {
             let endpoint = cascade
@@ -112,7 +112,7 @@ fn own_text(
             if !text.is_empty() {
                 text.push(' ');
             }
-            text.push_str(store.text.recorded_str(*recorded));
+            text.push_str(store.text.interned().resolve(recorded.span));
         }
     }
     text

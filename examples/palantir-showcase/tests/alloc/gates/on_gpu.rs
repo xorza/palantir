@@ -125,7 +125,7 @@ fn scale_ramp_rasterizes_at_a_flat_cost_per_frame() {
         RENDER_SURFACE,
     );
 
-    let mut icons = ParkedIcons::new();
+    let mut icons = ParkedIcons::default();
     let app = FirstLight::open(View::Tonight, target.assets());
     let mut zoom = 1.0f32;
 

@@ -645,7 +645,7 @@ fn a_second_pass_hovers_what_the_first_laid_out() {
     h.frame_app(&mut app);
     h.release(PointerButton::Left);
     reads.borrow_mut().clear();
-    h.settled(&mut app);
+    h.session(&mut app).settle().unwrap();
     assert_eq!(*reads.borrow(), [(true, false), (true, true)]);
 }
 

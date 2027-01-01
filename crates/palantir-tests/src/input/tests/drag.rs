@@ -140,7 +140,7 @@ fn a_drag_survives_the_pointer_leaving_the_surface() {
     h.frame(draggable);
     h.press(Vec2::new(40.0, 40.0), LEFT);
     h.drag_to(Vec2::new(90.0, 40.0));
-    h.pointer_left();
+    h.on_input(InputEvent::PointerLeft);
     let travel = Vec2::new(50.0, 0.0);
     assert_eq!(
         h.acts(draggable),

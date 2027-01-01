@@ -155,7 +155,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
     /// Drop the keys of the rasters the pool evicted since the last drain. An eviction's tag names
     /// its entry's slot, whose raster is still the evicted one unless a lookup that found it gone
     /// dropped the entry and the slot took another since.
-    pub(super) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
+    pub(crate) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
         let mut evicted = 0;
         for Evicted { handle, tag } in pool.drain_evicted(self.tenant) {
             let is_gone = |slot: &AtlasSlot| slot.raster().is_some_and(|r| r.handle == handle);

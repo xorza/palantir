@@ -37,10 +37,6 @@ impl TextStore {
         InternedText::new(&self.bytes)
     }
 
-    pub(crate) fn recorded_str(&self, text: RecordedText) -> &str {
-        &self.bytes[text.span.range()]
-    }
-
     /// Normalizes text into an [`InternedStr`] of this pass; backs [`crate::widget::Recorder::intern`]. An
     /// already-interned handle is not copied but screened, since a stale one resolves to whatever
     /// text now sits at those offsets.

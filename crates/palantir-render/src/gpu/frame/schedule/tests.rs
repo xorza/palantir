@@ -24,10 +24,11 @@ const ALL: RunSpan = RunSpan {
 };
 
 fn frame(runs: &[DrawRun]) -> RenderBuffer {
-    let mut buffer = RenderBuffer::new();
-    buffer.display = Display::from_physical(UVec2::splat(100), 1.0);
-    buffer.runs = runs.to_vec();
-    buffer
+    RenderBuffer {
+        display: Display::from_physical(UVec2::splat(100), 1.0),
+        runs: runs.to_vec(),
+        ..RenderBuffer::default()
+    }
 }
 
 fn walk(

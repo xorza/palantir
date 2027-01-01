@@ -56,7 +56,7 @@ impl Rig {
     fn prepare(&mut self, owner: RenderOwnerId, rows: &[BackdropRow]) {
         self.frame += 1;
         self.pool.advance_to(self.frame);
-        let mut buffer = RenderBuffer::new();
+        let mut buffer = RenderBuffer::default();
         buffer.display = Display::from_physical(SURFACE, 1.0);
         buffer.backdrops.extend_from_slice(rows);
         buffer

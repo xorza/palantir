@@ -84,7 +84,7 @@ pub(crate) enum DisabledBy {
 ///
 /// It owns the latest arranged frame, so no read takes it as a parameter. Refused: the cascade and
 /// layout on `Ui`, which threaded them through 27 signatures here.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Input {
     /// Written by the engines; the encoder and damage read it too.
     pub arranged: Arranged,
@@ -150,34 +150,7 @@ enum TraversalMove {
     End(TabEnd),
 }
 
-impl Default for Input {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Input {
-    pub fn new() -> Self {
-        Self {
-            arranged: Arranged::default(),
-            pointer: Pointer::default(),
-            keyboard: Keyboard::default(),
-            ime: Ime::default(),
-            focus: Focus::default(),
-            edges: FrameEdges::default(),
-            frame_quiescent: false,
-            hover_read: HoverState::default(),
-            pointer_read: None,
-            scopes: Scopes::default(),
-            struck: Vec::new(),
-            levels_moved: false,
-            told: Told::default(),
-            asks_frame: false,
-            level_reads: LevelReads::default(),
-            queue: InputQueue::default(),
-        }
-    }
-
     pub(crate) fn clear_level_reads(&mut self) {
         self.level_reads.clear();
     }
@@ -371,7 +344,7 @@ impl Input {
             KeyClass::Caret if press.mods == Modifiers::NONE => {
                 let focused = self.focus.focused()?;
                 // A group under an open menu stands still: the menu has the arrows.
-                if self.silenced(cascade.endpoint(focused)?.plane) {
+                if self.scopes.silences(cascade.endpoint(focused)?.plane) {
                     return None;
                 }
                 let group = cascade.arrow_group_of(focused)?;
@@ -394,12 +367,6 @@ impl Input {
             }
             _ => None,
         }
-    }
-
-    /// Move focus to the Tab stop at `end` under `ancestor` at the end of this frame. See
-    /// [`Recorder::focus_within`](crate::widget::Recorder::focus_within).
-    pub(crate) const fn set_focus_within(&mut self, ancestor: WidgetId, end: TabEnd) {
-        self.enter_focus(ancestor, end, FocusCause::Program);
     }
 
     /// Move focus to the Tab stop at `end` under `ancestor` at the end of this frame, for `cause`.
@@ -482,12 +449,6 @@ impl Input {
         }
     }
 
-    /// Whether something came since the last frame that a frame has to take.
-    #[inline]
-    pub const fn asks_frame(&self) -> bool {
-        self.asks_frame
-    }
-
     /// Whether a key that comes now may go to another widget than the one the last frame showed
     /// focused: the focus moved since, or what came may move it, as a click the app answers.
     pub fn focus_is_moving(&self) -> bool {
@@ -502,13 +463,7 @@ impl Input {
 
     /// Whether a row recorded on `plane` hears what no scope routes.
     pub(crate) fn hears(&self, plane: Plane) -> bool {
-        !self.silenced(plane)
-    }
-
-    /// Whether an overlay's scope cuts `reader`'s plane off (strictly below, so its own body keeps
-    /// reading).
-    fn silenced(&self, reader: Plane) -> bool {
-        self.scopes.silences(reader)
+        !self.scopes.silences(plane)
     }
 
     /// Whether `key` is down now, whatever the modifiers. A fact of the keyboard, as the
@@ -1339,7 +1294,7 @@ pub(crate) mod test_internals {
     impl Input {
         /// The input of a window that has shown an empty frame, so an event lands as it comes.
         pub(crate) fn shown() -> Self {
-            let mut input = Self::new();
+            let mut input = Self::default();
             input.arranged.cascade.key = Some(CascadeKey::default());
             input
         }

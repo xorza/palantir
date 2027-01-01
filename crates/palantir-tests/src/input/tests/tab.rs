@@ -10,8 +10,8 @@ use palantir_core::{
     ClickOutside, Commands, Configure, Key, KeyFilter, Layer, Modifiers, Recording, Sense,
     Shortcut, ShortcutMods, WidgetId, Window,
 };
-use palantir_host::Harness;
 use palantir_host::internals::Taking;
+use palantir_host::{AgentWindow, Harness};
 use palantir_widgets::{Block, Button, Panel, Stack};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);
@@ -468,7 +468,7 @@ fn the_key_that_focuses_a_button_does_not_click_it() {
         h.frame_app(&mut app);
         for want in [0, 1] {
             h.key(key);
-            h.settled(&mut app);
+            h.session(&mut app).settle().unwrap();
             assert_eq!(clicks.get(), want, "{key:?}");
             assert_eq!(h.ui().focused(), Some(id("button")), "{key:?} {want}");
         }

@@ -420,7 +420,10 @@ impl<'a> FramePainter<'a> {
                     batch,
                     ..
                 }) => ctx.batch(BatchKind::Text, |ctx| {
-                    backend.text.render_batch(ctx.rec, batch as usize, raster());
+                    backend
+                        .text
+                        .pass
+                        .render_batch(ctx.rec, batch as usize, raster());
                 }),
                 RenderStep::Draw(DrawRun {
                     lane: Lane::Tier(tier),
@@ -454,7 +457,10 @@ impl<'a> FramePainter<'a> {
                             textures,
                         ),
                         PaintTier::Icon => {
-                            backend.icon.render_batch(ctx.rec, batch as usize, raster());
+                            backend
+                                .icon
+                                .pass
+                                .render_batch(ctx.rec, batch as usize, raster());
                         }
                         PaintTier::Curve => {
                             atlas(ctx.rec);

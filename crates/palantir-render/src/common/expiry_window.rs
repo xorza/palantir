@@ -31,12 +31,6 @@ impl ExpiryWindow {
     }
 }
 
-impl Default for ExpiryWindow {
-    fn default() -> Self {
-        Self::NEW
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::common::expiry_window::{EXPIRY_FRAMES, ExpiryWindow};
@@ -45,7 +39,7 @@ mod tests {
     /// frames later, at 249; frames it skips count, as a window that paints none keeps aging.
     #[test]
     fn a_window_ends_every_expiry_frames_from_its_first() {
-        let mut window = ExpiryWindow::default();
+        let mut window = ExpiryWindow::NEW;
         assert!(!window.ends(10));
         assert!(!window.ends(10 + EXPIRY_FRAMES - 2));
         assert!(window.ends(10 + EXPIRY_FRAMES - 1));

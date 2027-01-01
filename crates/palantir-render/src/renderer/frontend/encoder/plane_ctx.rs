@@ -25,10 +25,9 @@ use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 use crate::renderer::render_buffer::gpu_fill::GpuFill;
 use crate::renderer::render_buffer::image_flags::ImageFlags;
-use crate::renderer::row_table::lut_row::LutRow;
 use glam::Vec2;
 use palantir_core::parts::{
-    BackdropKey, ClosedPaint, CurveRamp, FitRect, GradientId, IconRef, ImageSource, LoweredBorder,
+    BackdropKey, ClosedPaint, CurveRamp, FitRect, IconRef, ImageSource, LoweredBorder,
     LoweredBrush, LoweredMaterial, LoweredPaint, LoweredRing, LoweredShadow, LoweredStroke, NodeId,
     PaintAnimationCursor, PlacedBox, PlacedClosed, PlacedStroke, PlaneCascade, PlaneLayout,
     PolylineGeometry, RecordedRead, RgbaF16, ShapeRecord, ShapedTextRef, StrokeGeometry,
@@ -161,7 +160,7 @@ impl PlaneCtx<'_, '_> {
             backdrop,
             animation,
         } = item;
-        let fill = self.brush_source(fill);
+        let fill = self.gradients.source(fill);
         // A drop shadow is cast by the box, under its fill; an inset one by its padding box, over
         // it.
         let inset = shadow.inset();
@@ -227,7 +226,7 @@ impl PlaneCtx<'_, '_> {
         } = item;
         let ramp_row = match stroke.ramp {
             CurveRamp::None => None,
-            CurveRamp::Interned { id, hash: _ } => Some(self.gradient_row(id)),
+            CurveRamp::Interned { id, hash: _ } => Some(self.gradients.resolve(id).lut_row),
         };
         let payload = |path| DrawStrokePayload {
             path,
@@ -323,15 +322,6 @@ impl PlaneCtx<'_, '_> {
             debug_assert_eq!(ticket.capture.key, key, "a backdrop's ticket is its own");
         }
         ticket
-    }
-
-    #[inline]
-    fn brush_source(&mut self, brush: LoweredBrush) -> BrushSource {
-        self.gradients.source(brush)
-    }
-
-    fn gradient_row(&mut self, id: GradientId) -> LutRow {
-        self.gradients.resolve(id).lut_row
     }
 
     /// Whether a partial frame repaints nothing of `screen`, a paint rect of the cascade's, which

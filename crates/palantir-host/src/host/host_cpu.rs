@@ -58,7 +58,7 @@ impl HostCpu {
     ) -> Self {
         let mut cpu = Self {
             resources,
-            frontend: Frontend::new(),
+            frontend: Frontend::default(),
             facts: HostFacts {
                 pixel_snap: options.pixel_snap,
                 loop_policy: options.loop_policy,

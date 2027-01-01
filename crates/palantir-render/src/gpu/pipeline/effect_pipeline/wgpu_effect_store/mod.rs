@@ -42,7 +42,7 @@ pub struct WgpuEffectStore {
     /// pipelines whole. Refused: a table per effect over formats, which a frame reads one entry a
     /// row of; one flat table, which a new format reshapes.
     pub formats: Vec<FormatEffects>,
-    pub kinds: Vec<KindId>,
+    kinds: Vec<KindId>,
     /// Each loaded effect's compiled text, at its id, once a form builds: one parse and
     /// validation per effect, which costs about what a pipeline does; empty again at a reload.
     shaders: Vec<BuildCell<wgpu::ShaderModule>>,

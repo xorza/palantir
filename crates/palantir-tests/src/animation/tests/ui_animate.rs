@@ -13,8 +13,8 @@ use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,
     MotionRole, Preference, Reduction, Reductions, Sense, TextShaper, UiPreferences, WidgetId,
 };
-use palantir_host::Harness;
 use palantir_host::internals::recorded_app;
+use palantir_host::{AgentWindow, Harness};
 use palantir_widgets::{Block, Theme, WidgetsTheme};
 
 /// First-touch settled: no repaint; in-flight retarget: repaint; repeated frames settle and stop requesting.
@@ -49,13 +49,14 @@ fn animate_drives_repaint_until_settle() {
     assert!(repaint, "in-flight animation must request repaint");
 
     // FAST is 120 ms; frame `n` after the retarget has spent n × 16 ms: 112 at 7, 128 at 8.
-    let frames = h.settled(&mut recorded_app(|ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         let _ = ui.animate(
             AnimationRequest::new(id, SLOT, 1.0_f32),
             AnimationSpec::FAST,
         );
         Block::new().id(id).show(ui);
-    }));
+    });
+    let frames = h.session(&mut app).settle().unwrap();
     assert_eq!(frames, 8, "the 8th 16 ms frame passes 120 ms");
 }
 

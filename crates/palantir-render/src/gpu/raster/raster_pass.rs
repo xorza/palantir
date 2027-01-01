@@ -452,24 +452,24 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     /// Upload this frame's quads in one belt write, then drain the atlas's queued uploads onto the
     /// renderer's encoder. Once per frame, after every batch is prepared and before any pass
     /// draws, so pixels land in the same submit as the draws reading them.
-    pub(super) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
+    pub(crate) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
         self.vertex_buf.upload_instances(ctx, &self.instances);
         self.spun_vertex_buf.upload_instances(ctx, &self.spun);
         self.uploads.flush(ctx, textures);
     }
 
     /// Give back what the largest frame's uploads left, between two frames.
-    pub(super) fn purge(&mut self) {
+    pub(crate) fn purge(&mut self) {
         self.uploads.pixels.shrink_to_fit();
     }
 
     /// Whether this frame's quads turn a raster, which draws through the spun pipeline.
-    pub(super) const fn turns(&self) -> bool {
+    pub(crate) const fn turns(&self) -> bool {
         !self.spun.is_empty()
     }
 
     /// Draw batch `batch_idx`'s quads through `pipelines`.
-    pub(super) fn render_batch<'a>(
+    pub(crate) fn render_batch<'a>(
         &'a self,
         rec: &mut PassRecorder<'a>,
         batch_idx: usize,

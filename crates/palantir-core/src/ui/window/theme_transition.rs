@@ -127,7 +127,7 @@ impl ThemeTransition {
                 &mut blend.shared_to,
                 &mut blend.shown,
             ] {
-                own.push_copy(slot);
+                own.push(slot.copied());
             }
         }
     }

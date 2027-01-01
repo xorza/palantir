@@ -26,7 +26,7 @@ mod gpu {
     /// One frame boundary as `WgpuBackend::submit` drives it, counted in `frame`.
     fn tick(backend: &mut IconBackend, pool: &mut AtlasPool, frame: &mut u64) {
         pool.end_submit();
-        backend.drop_evicted(pool);
+        backend.pass.atlas.drop_evicted(pool);
         backend.end_frame(pool);
         *frame += 1;
         pool.advance_to(*frame);

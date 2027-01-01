@@ -288,7 +288,7 @@ fn assert_cascade_matches_cold<A: 'static>(h: &Harness<A>, label: &str) {
         .cascade()
         .assert_same_as(&cold, h.ui().forest(), label);
     assert_eq!(
-        *h.ui().cascade().by_id(),
+        h.ui().cascade().by_id,
         h.ui().forest().ids.last_frame(),
         "{label}: id lookup"
     );

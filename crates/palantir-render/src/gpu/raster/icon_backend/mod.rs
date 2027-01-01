@@ -8,19 +8,15 @@
 
 use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
-use crate::gpu::atlas::atlas_textures::AtlasTextures;
-use crate::gpu::pipeline::pass_recorder::PassRecorder;
-use crate::gpu::pipeline::raster_pipeline::RasterPipelinePair;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
 use crate::gpu::raster::raster_atlas::Found;
 use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant};
-use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
 use palantir_core::parts::{IconRasterKey, IconRasterizer, IconRegistry};
 
 #[derive(Debug)]
 pub(crate) struct IconBackend {
-    pass: RasterPass<IconRasterKey>,
+    pub pass: RasterPass<IconRasterKey>,
     rasterizer: IconRasterizer,
     /// The sets the `Ui` side has loaded; shared so a set loaded on frame N rasterizes on frame N.
     icons: IconRegistry,
@@ -77,12 +73,6 @@ impl IconBackend {
         }
     }
 
-    /// Drop the keys of the icons the pool evicted since the last drain: at the end of each submit,
-    /// and after a purge.
-    pub(crate) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
-        self.pass.atlas.drop_evicted(pool);
-    }
-
     /// Unload what a released icon set left behind, then hand the frame boundary to the pass, its
     /// entries that draw nothing aging on `pool`'s display frames; runs for every submit, after its
     /// drain.
@@ -103,30 +93,6 @@ impl IconBackend {
             });
         }
         self.pass.end_frame(pool.frame());
-    }
-
-    /// Whether this frame turns an icon, which draws through the spun raster pipeline.
-    pub(crate) const fn turns_rasters(&self) -> bool {
-        self.pass.turns()
-    }
-
-    /// Upload this frame's quads and any rasters queued for the pool's pages, after its commit.
-    pub(crate) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
-        self.pass.flush(ctx, textures);
-    }
-
-    /// [`RasterPass::purge`].
-    pub(crate) fn purge(&mut self) {
-        self.pass.purge();
-    }
-
-    pub(crate) fn render_batch<'a>(
-        &'a self,
-        rec: &mut PassRecorder<'a>,
-        batch_idx: usize,
-        pipelines: RasterPipelinePair<'a>,
-    ) {
-        self.pass.render_batch(rec, batch_idx, pipelines);
     }
 }
 

@@ -7,7 +7,7 @@ use crate::gpu::resource::decaying_texture::Extent;
 use crate::gpu::resource::shelf_packer::ShelfPacker;
 use crate::gpu::texel::TargetFormat;
 use glam::UVec2;
-use palantir_core::parts::URect;
+use palantir_core::parts::{URect, blur_plan};
 use std::ops::Range;
 
 /// The places of a frame's jobs in the capture, the levels and the scratch, apart from the passes
@@ -262,16 +262,11 @@ impl BlurNeeds {
     }
 }
 
-pub(super) const fn level_extent(surface: UVec2, level: u8) -> UVec2 {
-    let lattice = 1u32 << level;
-    UVec2::new(surface.x.div_ceil(lattice), surface.y.div_ceil(lattice))
-}
-
 pub(super) fn level_region(region: URect, levels: u8, level: u8, surface: UVec2) -> URect {
     let up = u32::from(levels - level);
     URect::from_min_max(region.min << up, region.max() << up).clamp_to(URect::from_min_max(
         UVec2::ZERO,
-        level_extent(surface, level),
+        blur_plan::level_extent(surface, level),
     ))
 }
 

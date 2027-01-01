@@ -19,7 +19,7 @@ use crate::gpu::resource::texture_binding::{self, Filtering};
 use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel::{self, TargetFormat, TargetSpec, TexelRegion};
 use glam::{IVec2, UVec2};
-use palantir_core::parts::{BlurPlan, URect};
+use palantir_core::parts::{BlurPlan, URect, blur_plan};
 use std::ops::Range;
 
 mod blur_layout;
@@ -393,7 +393,7 @@ impl BackdropBlur {
             levels: DecayingTexture::new(),
             scratch: DecayingTexture::new(),
             staging: StagingTarget::new("palantir.backdrop.staging", LEVEL_FORMAT),
-            window: ExpiryWindow::default(),
+            window: ExpiryWindow::NEW,
             ceiling,
         }
     }
@@ -742,7 +742,7 @@ impl BackdropBlur {
         for k in 1..=levels {
             slot(BlurParams {
                 target_to_lattice: layout.origin(k).as_ivec2(),
-                level_size: blur_layout::level_extent(surface, k - 1).as_ivec2(),
+                level_size: blur_plan::level_extent(surface, k - 1).as_ivec2(),
                 source_origin: layout.origin(k - 1).as_ivec2(),
                 source_max: last_texel(source_max(k - 1)),
                 ..BlurParams::EMPTY
@@ -750,7 +750,7 @@ impl BackdropBlur {
         }
         let taps = taps_of(plan);
         let radius = i32::from(plan.radius());
-        let level_size = blur_layout::level_extent(surface, levels).as_ivec2();
+        let level_size = blur_plan::level_extent(surface, levels).as_ivec2();
         let to_scratch = region.min.as_ivec2() - scratch_origin.as_ivec2();
         slot(BlurParams {
             target_to_lattice: to_scratch,

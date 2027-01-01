@@ -8,8 +8,8 @@ use palantir_core::internals::{AnimationMapTyped, Spring, Ui};
 use palantir_core::{
     AnimationRequest, AnimationSpec, ColorScheme, Configure, Paint, RgbaF32, WidgetId,
 };
-use palantir_host::Harness;
 use palantir_host::internals::recorded_app;
+use palantir_host::{AgentWindow, Harness};
 use palantir_widgets::Block;
 
 /// Fields left out of the motion arithmetic update on retarget mid-spring, not on settle
@@ -178,7 +178,7 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
     assert!(retarget.recorded().repaint_requested());
 
     let last = RefCell::new(None);
-    let frames = h.settled(&mut recorded_app(|ui: &mut Ui| {
+    let mut app = recorded_app(|ui: &mut Ui| {
         let cur = ui
             .animate(
                 AnimationRequest::new(id, SLOT, target.clone()),
@@ -190,7 +190,9 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
             .id(WidgetId::from_hash("gradient-look-settle"))
             .show(ui);
         last.replace(Some(cur));
-    }));
+    });
+    let frames = h.session(&mut app).settle().unwrap();
+    drop(app);
     // Text color moves black → white, Oklab lightness 0 → 1 with `a` and `b` under 4e-8; frame `n`
     // after the retarget is step `n`.
     let release = Release {

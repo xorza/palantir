@@ -482,8 +482,8 @@ impl WgpuBackend {
     /// held them under: at the end of each submit and after a purge, so no tenant decides on an
     /// item gone.
     fn drop_evicted(&mut self) {
-        self.text.drop_evicted(&mut self.atlases.pool);
-        self.icon.drop_evicted(&mut self.atlases.pool);
+        self.text.pass.atlas.drop_evicted(&mut self.atlases.pool);
+        self.icon.pass.atlas.drop_evicted(&mut self.atlases.pool);
         self.cutout_placements.drop_evicted(&mut self.atlases.pool);
         self.backdrops.drop_evicted(&mut self.atlases.pool);
     }
@@ -538,7 +538,7 @@ impl WgpuBackend {
                     curves: !buffer.curves.is_empty(),
                     rasters: RasterDraws::of(
                         !buffer.texts.is_empty() || !buffer.icons.is_empty(),
-                        self.text.turns_rasters() || self.icon.turns_rasters(),
+                        self.text.pass.turns() || self.icon.pass.turns(),
                     ),
                 }],
             );
@@ -713,8 +713,8 @@ impl WgpuBackend {
             &mut self.cutout_placements,
             &self.atlases.textures,
         );
-        self.text.flush(&mut ctx, &self.atlases.textures);
-        self.icon.flush(&mut ctx, &self.atlases.textures);
+        self.text.pass.flush(&mut ctx, &self.atlases.textures);
+        self.icon.pass.flush(&mut ctx, &self.atlases.textures);
     }
 
     pub const fn gpu(&self) -> &Gpu {
@@ -810,8 +810,8 @@ impl WgpuBackend {
         self.drop_evicted();
         self.backdrops.purge();
         self.programs.quad.purge();
-        self.text.purge();
-        self.icon.purge();
+        self.text.pass.purge();
+        self.icon.pass.purge();
         self.staging.purge();
     }
 
@@ -1048,7 +1048,7 @@ pub(crate) mod internals {
             self.cutout_placements.baked_len()
         }
 
-        /// The texels of `format`'s scratch textures, held or idle.
+        /// The pages of `format`.
         pub fn atlas_list(&self, format: AtlasFormat) -> &PageList {
             self.atlases.pool.list(format)
         }

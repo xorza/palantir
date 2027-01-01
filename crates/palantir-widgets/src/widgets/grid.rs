@@ -142,7 +142,7 @@ impl<'a> Grid<'a> {
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
     pub fn chrome(mut self, chrome: Chrome) -> Self {
-        valid::chrome(&chrome);
+        valid::style(&chrome);
         self.chrome = Some(chrome);
         self
     }

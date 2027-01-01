@@ -44,7 +44,7 @@ pub(crate) mod text_draw_row;
 
 /// Output of `compose`: physical-px instances and the runs that draw them in paint order, plus the
 /// wgpu callback sidecar for composited `GpuView`s. Reuse one buffer across frames.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct RenderBuffer {
     pub quads: QuadDrawRows,
     pub texts: Vec<TextDrawRow>,
@@ -89,34 +89,7 @@ pub struct RenderBuffer {
     pub(crate) time: Duration,
 }
 
-impl Default for RenderBuffer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl RenderBuffer {
-    pub fn new() -> Self {
-        Self {
-            quads: QuadDrawRows::default(),
-            texts: Vec::new(),
-            meshes: MeshDrawRows::default(),
-            runs: Vec::new(),
-            images: ImageDrawRows::default(),
-            frame_targets: Vec::new(),
-            icons: Vec::new(),
-            effects: EffectDrawRows::default(),
-            curves: Vec::new(),
-            rounded_clips: Vec::new(),
-            clips_drawn: false,
-            backdrops: Vec::new(),
-            live_backdrops: BackdropKeys::default(),
-            clear_override: None,
-            display: Display::default(),
-            time: Duration::ZERO,
-        }
-    }
-
     /// The opaque clear a frame paints: the override a root quad folded in, else `plan_clear`.
     pub fn frame_clear(&self, plan_clear: RgbaF32) -> RgbaF16 {
         let clear = self.clear_override.map_or(plan_clear, RgbaF32::from);

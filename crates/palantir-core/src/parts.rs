@@ -164,16 +164,16 @@ pub mod corners {
     pub use crate::primitives::geometry::corners::{fit, fit_to, saturating};
 }
 
+pub mod blur_plan {
+    pub use crate::cascade::blur_plan::level_extent;
+}
+
 pub mod dash {
     pub use crate::primitives::paint::line_style::{is_solid, period};
 }
 
 pub mod display {
     pub use crate::display::edge_rounding;
-}
-
-pub mod extent {
-    pub use crate::text::extent::block_height;
 }
 
 pub mod fit {

@@ -155,12 +155,6 @@ impl BlurPlan {
         if self.levels == 0 { 0 } else { 2 }
     }
 
-    /// The extent of the last level over a surface of `surface` physical px.
-    pub(crate) const fn level_size(self, surface: UVec2) -> UVec2 {
-        let lattice = self.lattice();
-        UVec2::new(surface.x.div_ceil(lattice), surface.y.div_ceil(lattice))
-    }
-
     /// `footprint` in texels of the last level: snapped out to the lattice and kept inside a
     /// surface of `surface` physical px. `None` when it misses the surface: a footprint clamped to
     /// the surface keeps an edge there, which would snap out to a texel.
@@ -171,8 +165,10 @@ impl BlurPlan {
         let lattice = self.lattice();
         let min = footprint.min / lattice;
         let max = (footprint.max() + UVec2::splat(lattice - 1)) / lattice;
-        URect::from_min_max(min, max)
-            .intersect(URect::from_min_max(UVec2::ZERO, self.level_size(surface)))
+        URect::from_min_max(min, max).intersect(URect::from_min_max(
+            UVec2::ZERO,
+            level_extent(surface, self.levels),
+        ))
     }
 }
 
@@ -276,6 +272,12 @@ fn kernel_variance(radius: usize, sigma: f64) -> KernelVariance {
         value: moment / total,
         slope: (d_moment * total - moment * d_total) / (total * total),
     }
+}
+
+/// The extent of blur level `level` over a surface of `surface` physical px.
+pub const fn level_extent(surface: UVec2, level: u8) -> UVec2 {
+    let lattice = 1u32 << level;
+    UVec2::new(surface.x.div_ceil(lattice), surface.y.div_ceil(lattice))
 }
 
 #[cfg(feature = "internals")]

@@ -611,7 +611,7 @@ fn assert_cascades_match_full(ui: &Ui, label: &str) {
     );
     ui.cascade().assert_same_as(&full, ui.forest(), label);
     assert_eq!(
-        *ui.cascade().by_id(),
+        ui.cascade().by_id,
         ui.forest().ids.last_frame(),
         "{label}: id lookup"
     );

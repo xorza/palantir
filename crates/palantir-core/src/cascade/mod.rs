@@ -147,10 +147,6 @@ impl Cascade {
             .min()
     }
 
-    pub fn hit_rows(&self) -> &[HitRow] {
-        &self.hits
-    }
-
     /// Where `id` was recorded in the latest run, as the `(plane, node)` pair layout columns are
     /// indexed by, or `None`.
     #[inline]
@@ -245,7 +241,7 @@ impl Cascade {
             if targets.scroll.y.is_none() && row.sense.contains(Sense::SCROLL_Y) {
                 targets.scroll.y = Some(row.widget_id);
             }
-            if targets.pinch.is_none() && Sense::pinches(row.sense) {
+            if targets.pinch.is_none() && row.sense.contains(Sense::PINCH) {
                 targets.pinch = Some(row.widget_id);
             }
             if targets.hover.is_some()
@@ -417,8 +413,7 @@ pub(crate) mod internals {
     use crate::layout::frame_layout::FrameLayout;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::geometry::translate_scale::TranslateScale;
-    use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
-    use crate::scene::endpoint::Endpoint;
+    use crate::primitives::identity::widget_id::WidgetId;
     use crate::scene::forest::Forest;
 
     /// One paint row with its owning widget; what the damage oracle diffs.
@@ -437,11 +432,6 @@ pub(crate) mod internals {
     }
 
     impl Cascade {
-        /// The id lookup, which an oracle compares with the forest's last frame.
-        pub const fn by_id(&self) -> &WidgetIdMap<Endpoint> {
-            &self.by_id
-        }
-
         /// Append every painting row with its widget in encoder draw order. Child markers are left out.
         pub fn owned_paints(
             &self,

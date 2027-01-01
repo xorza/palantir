@@ -63,7 +63,7 @@ impl PartSlot {
         }
     }
 
-    pub(super) fn copied(&self) -> Self {
+    pub(crate) fn copied(&self) -> Self {
         Self {
             id: self.id,
             part: self.part.copy(),

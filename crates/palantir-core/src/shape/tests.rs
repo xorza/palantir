@@ -499,7 +499,7 @@ fn text_records_each_input_form_as_one_run() {
     assert_eq!(borrowed.span, Span::new(3, 3));
     assert_eq!(owned.span, Span::new(6, 3));
     for text in [borrowed, owned, handle] {
-        assert_eq!(store.text.recorded_str(text), "run");
+        assert_eq!(store.text.interned().resolve(text.span), "run");
         assert_eq!(text.hash, handle.hash);
     }
 }

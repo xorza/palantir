@@ -740,7 +740,7 @@ impl<A: 'static> Harness<A> {
         let pos = response.transform.apply_point(layout.min + local);
         let cascade = &WindowParts::of(self.window()).input.arranged.cascade;
         let routing = cascade
-            .hit_rows()
+            .hits
             .iter()
             .find(|row| row.widget_id == id)
             .and_then(|row| sense::routing(row.sense));
@@ -1112,8 +1112,8 @@ pub(crate) mod internals {
     };
     use palantir_core::widget::Animatable;
     use palantir_core::{
-        App, ColorScheme, Commands, Frame, FrameReport, Image, InputDelta, InputEvent, Layer,
-        LoopPolicy, TextShaper, ThemeError, ThemeSet, Ui, WidgetId, Window, WindowToken,
+        App, ColorScheme, Commands, Frame, FrameReport, Image, Layer, LoopPolicy, TextShaper,
+        ThemeError, ThemeSet, Ui, WidgetId, Window, WindowToken,
     };
     use palantir_render::Drawn;
     use palantir_render::internals::{AtlasFormat, Encoder, PageList, PaintCapture};
@@ -1405,21 +1405,6 @@ pub(crate) mod internals {
         pub fn frame_without_baseline(&mut self, record: impl FnMut(&mut Ui<A>)) -> RecordedFrame {
             self.window.frames.invalidate_target_contents();
             self.with_recorded(record, Self::drive)
-        }
-
-        /// Frames of `app` until one asks no repaint, as a session's settle runs them; the frames
-        /// run.
-        ///
-        /// # Panics
-        ///
-        /// When the window does not settle.
-        pub fn settled(&mut self, app: &mut impl App<Action = A>) -> u32 {
-            self.settle_frames_of(app, Duration::MAX)
-                .unwrap_or_else(|error| panic!("{error}"))
-        }
-
-        pub fn pointer_left(&mut self) -> InputDelta {
-            self.on_input(InputEvent::PointerLeft)
         }
 
         pub fn center_of(&self, id: WidgetId) -> Vec2 {

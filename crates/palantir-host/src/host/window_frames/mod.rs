@@ -466,7 +466,7 @@ impl<A: 'static> WindowFrames<A> {
                 reductions: window.look.preferences.reductions,
             },
             base: self.presenter.damage_base(),
-            input_asks: window.input.asks_frame(),
+            input_asks: window.input.asks_frame,
             close_asked: self.dispatcher.outbox.is_close_asked(),
             image_landed: self.presenter.screenshots.landed().is_some(),
         })

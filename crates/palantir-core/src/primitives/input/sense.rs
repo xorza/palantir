@@ -46,11 +46,6 @@ impl Sense {
 
     /// The wheel and the pinch.
     pub(crate) const WHEEL: Self = Self::SCROLL.union(Self::PINCH);
-
-    /// Whether this sense captures pinch zoom factors.
-    pub(crate) const fn pinches(self) -> bool {
-        self.contains(Self::PINCH)
-    }
 }
 
 /// The routing the input a widget of this sense acts on takes: a press goes to the topmost

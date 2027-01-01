@@ -105,7 +105,7 @@ fn pointer_left_after_hover_requests_repaint() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(build_hover_target);
     h.hover(Vec2::new(50.0, 50.0));
-    let delta = h.pointer_left();
+    let delta = h.on_input(InputEvent::PointerLeft);
     assert!(delta.repaint_requested, "leave while hovered → repaint");
 }
 
@@ -113,7 +113,7 @@ fn pointer_left_after_hover_requests_repaint() {
 fn pointer_left_with_nothing_active_does_not_request_repaint() {
     let mut h = Harness::mono(UVec2::new(400, 400));
     h.frame(build_hover_target);
-    let delta = h.pointer_left();
+    let delta = h.on_input(InputEvent::PointerLeft);
     assert!(!delta.repaint_requested);
 }
 

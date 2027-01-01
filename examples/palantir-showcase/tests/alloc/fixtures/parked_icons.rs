@@ -14,10 +14,6 @@ pub(crate) struct ParkedIcons {
 }
 
 impl ParkedIcons {
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
     /// The icon, from the set the first frame loaded.
     pub(crate) fn chip(&mut self, recorder: &Recorder) -> IconHandle {
         let icons = self.held.get_or_insert_with(|| {

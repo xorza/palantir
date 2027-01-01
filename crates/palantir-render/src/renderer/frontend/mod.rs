@@ -99,33 +99,19 @@ impl<'a> FrameScene<'a> {
     }
 }
 
-/// CPU paint stage: tree to composed buffer, reused serially across window drivers.
-#[derive(Debug)]
+/// CPU paint stage: tree to composed buffer, reused serially across window drivers. A new one has
+/// no device yet, so its `Composer` downsamples no `GpuView`.
+#[derive(Debug, Default)]
 pub struct Frontend {
     encoder: Encoder,
     composer: Composer,
     buffer: RenderBuffer,
 }
 
-impl Default for Frontend {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Frontend {
     /// The draw list the last build made.
     pub const fn buffer(&self) -> &RenderBuffer {
         &self.buffer
-    }
-
-    /// A frontend with no device yet, whose `Composer` downsamples no `GpuView`.
-    pub fn new() -> Self {
-        Self {
-            encoder: Encoder::default(),
-            composer: Composer::default(),
-            buffer: RenderBuffer::new(),
-        }
     }
 
     /// The CPU side of a device attach, at startup and after a loss alike: the device's
@@ -175,7 +161,7 @@ pub(crate) mod internals {
     impl Frontend {
         /// A frontend attached at `TEST_TEXTURE_LIMIT`.
         pub fn for_test() -> Self {
-            let mut frontend = Self::new();
+            let mut frontend = Self::default();
             frontend.attach_device(TEST_TEXTURE_LIMIT);
             frontend
         }

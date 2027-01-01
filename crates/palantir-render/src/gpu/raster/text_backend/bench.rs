@@ -288,10 +288,10 @@ impl Fixture {
                     format: TARGET_FORMAT.get(),
                     clipping: Clipping::Off,
                 },
-                RasterDraws::of(true, self.backend.turns_rasters()),
+                RasterDraws::of(true, self.backend.pass.turns()),
             );
             self.group.follow(ctx.gpu, &self.atlas);
-            self.backend.flush(&mut ctx, &self.atlas);
+            self.backend.pass.flush(&mut ctx, &self.atlas);
         }
         self.draw(&mut encoder, batches.len());
         self.belt.finish(&encoder, 0);
@@ -327,7 +327,7 @@ impl Fixture {
         rec.group(wgsl::FRAME_GROUP, self.frame.group());
         let pipelines = self.pipelines.pair(Clipping::Off, self.group.group());
         for idx in 0..batches {
-            self.backend.render_batch(&mut rec, idx, pipelines);
+            self.backend.pass.render_batch(&mut rec, idx, pipelines);
         }
     }
 

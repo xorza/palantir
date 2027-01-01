@@ -57,7 +57,7 @@ fn frame(
 ) -> Vec<bool> {
     assert_eq!(captures.decide(backdrops, display(), damage), Settled::Fits);
     let tickets: Vec<BackdropTicket> = captures.tickets().iter().flatten().copied().collect();
-    let mut buffer = RenderBuffer::new();
+    let mut buffer = RenderBuffer::default();
     buffer.display = display();
     buffer
         .live_backdrops
@@ -257,7 +257,7 @@ fn a_backdrop_off_screen_drops_its_capture() {
 
     captures.decide(&[on], display(), partial);
     // The frame's scene still holds the backdrop, which its draws leave out.
-    let mut culled = RenderBuffer::new();
+    let mut culled = RenderBuffer::default();
     culled.display = display();
     culled.live_backdrops.refill([on.key]);
     captures.settle(&culled);
@@ -340,7 +340,7 @@ fn the_captured_area_sums_the_capturing_footprints() {
     let row = |i: u32, x: u32, source: BackdropSource| {
         BackdropRow::fixture(i, at(x), plan).with_source(source)
     };
-    let mut buffer = RenderBuffer::new();
+    let mut buffer = RenderBuffer::default();
     buffer.backdrops.extend([
         row(0, 10, Capture { barrier: 1 }),
         row(1, 50, Capture { barrier: 1 }),

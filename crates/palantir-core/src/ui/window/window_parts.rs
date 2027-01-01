@@ -52,7 +52,7 @@ impl WindowParts {
             look: WindowLook::new(&facts),
             memory: Memory::default(),
             resources,
-            input: Input::new(),
+            input: Input::default(),
             clock: WindowClock::default(),
             facts,
             place: WindowPlace::default(),

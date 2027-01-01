@@ -64,6 +64,14 @@ command key its only substitution.
   ([`qabstractbutton.cpp`](https://github.com/qt/qtbase/blob/dev/src/widgets/widgets/qabstractbutton.cpp)).
   Refused: a check in each click-only widget that reads a drag, which leaves the lost clicks; a
   click bounded by distance, as egui's `max_click_dist`.
+- **A `Response` leaves `Input` whole.** Its reader says what disables the widget (`DisabledBy`),
+  and the presses of a disabled one are not read. Refused: each reader clearing them, as the one a
+  handler calls did not.
+- **A widget is within itself, shown or not**, in `Window::is_within` and `is_focus_within`. DOM's
+  [`contains`](https://dom.spec.whatwg.org/#dom-node-contains) covers the node itself and asks for
+  no place in the document. Whether the last frame held a widget is `layout_rect`'s to answer.
+  Refused: the last frame's answer for the widget itself, by which one just focused is not where the
+  focus is.
 - **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree, a lost
   release and a touch the system takes back (`InputEvent::PointerCanceled`) end a drag as
   `DragPhase::Cut`. A widget whose value moved with the drag commits where it got to; a gesture that

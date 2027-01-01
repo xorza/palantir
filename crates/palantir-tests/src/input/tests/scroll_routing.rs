@@ -113,7 +113,7 @@ fn a_turn_over_nothing_is_gone() {
     h.hover(ON_A);
     assert_eq!(h.acts(lone), []);
 
-    h.pointer_left();
+    h.on_input(InputEvent::PointerLeft);
     h.frame(lone);
     let off = h.on_input(InputEvent::Scroll(WheelDelta::pixels(by)));
     assert!(!off.repaint_requested);

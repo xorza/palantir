@@ -25,12 +25,6 @@ pub(crate) struct GenerationalSlab<T> {
     free: Vec<u32>,
 }
 
-impl<T> Default for GenerationalSlab<T> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl<T> GenerationalSlab<T> {
     pub(crate) const fn new() -> Self {
         Self {

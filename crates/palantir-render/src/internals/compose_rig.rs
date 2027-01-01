@@ -29,7 +29,7 @@ impl ComposeRig {
         composer.attach_device(texture_limit);
         Self {
             composer,
-            out: RenderBuffer::new(),
+            out: RenderBuffer::default(),
             store: RecordStore::default(),
             display,
         }

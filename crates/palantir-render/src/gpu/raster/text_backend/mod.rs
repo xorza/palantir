@@ -16,12 +16,8 @@ mod encoded_counters;
 
 use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
-use crate::gpu::atlas::atlas_textures::AtlasTextures;
-use crate::gpu::pipeline::pass_recorder::PassRecorder;
-use crate::gpu::pipeline::raster_pipeline::RasterPipelinePair;
 use crate::gpu::raster::raster_pass::{RasterPass, RasterTenant};
 use crate::gpu::raster::text_backend::encode::encoder::TextEncoder;
-use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
 use palantir_core::parts::{InternedText, ShaperParts};
 use palantir_core::{GlyphRasterKey, TextShaper};
@@ -67,41 +63,12 @@ impl TextBackend {
         &self.shaper
     }
 
-    /// Drop the keys of the glyphs the pool evicted since the last drain.
-    pub(crate) fn drop_evicted(&mut self, pool: &mut AtlasPool) {
-        self.pass.atlas.drop_evicted(pool);
-    }
-
     /// Frame teardown for every submit, even one with no text batch, after its drain: encoded runs
     /// age on the shaper's clock, and non-drawing glyph entries on `pool`'s display frames.
     pub(crate) fn end_frame(&mut self, pool: &AtlasPool) {
         self.pass.end_frame(pool.frame());
         self.encoder
             .end_frame(ShaperParts::of(&self.shaper).frame());
-    }
-
-    /// Whether this frame turns a glyph, which draws through the spun raster pipeline.
-    pub(crate) const fn turns_rasters(&self) -> bool {
-        self.pass.turns()
-    }
-
-    /// Upload this frame's quads and any rasters queued for the pool's pages, after its commit.
-    pub(crate) fn flush(&mut self, ctx: &mut GpuCtx<'_>, textures: &AtlasTextures) {
-        self.pass.flush(ctx, textures);
-    }
-
-    /// [`RasterPass::purge`].
-    pub(crate) fn purge(&mut self) {
-        self.pass.purge();
-    }
-
-    pub(crate) fn render_batch<'a>(
-        &'a self,
-        rec: &mut PassRecorder<'a>,
-        batch_idx: usize,
-        pipelines: RasterPipelinePair<'a>,
-    ) {
-        self.pass.render_batch(rec, batch_idx, pipelines);
     }
 }
 
@@ -117,7 +84,7 @@ pub(crate) mod internals {
         /// with no `Ui`: the drain and this side's sweep at the clock the frame prepared at, then
         /// the shared text clock ticks.
         pub(crate) fn tick_frame(&mut self, pool: &mut AtlasPool) {
-            self.drop_evicted(pool);
+            self.pass.atlas.drop_evicted(pool);
             self.end_frame(pool);
             ShaperParts::of(&self.shaper).tick_frame();
         }

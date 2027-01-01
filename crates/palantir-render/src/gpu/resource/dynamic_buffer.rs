@@ -124,7 +124,7 @@ impl<T: bytemuck::Pod> DynamicBuffer<T> {
             capacity: initial_capacity,
             initial_capacity,
             peak: 0,
-            window: ExpiryWindow::default(),
+            window: ExpiryWindow::NEW,
             usage,
             label,
             item: PhantomData,

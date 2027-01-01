@@ -6,8 +6,8 @@ use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
 use palantir_core::internals::{Input, PressEdge, PressTarget, ScrollTargets, Ui, response};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
-    ClipMode, Configure, Key, PointerButton, PointerKind, PressState, Rect, Response, Sense,
-    TranslateScale, WidgetId,
+    ClipMode, Configure, InputEvent, Key, PointerButton, PointerKind, PressState, Rect, Response,
+    Sense, TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Block, Canvas, Panel};
@@ -84,7 +84,7 @@ fn disabled_false_when_chain_clean() {
 #[test]
 fn a_departed_pointer_clears_every_routed_target() {
     let id = WidgetId::from_hash("w");
-    let mut s = Input::new();
+    let mut s = Input::default();
     s.pointer.targets.hover = Some(id);
     s.pointer.targets.scroll = ScrollTargets::both(id);
     s.pointer.targets.pinch = Some(id);
@@ -107,7 +107,7 @@ fn a_departed_pointer_clears_every_routed_target() {
 #[test]
 fn frame_quiescent_predicate() {
     let quiescent = |mutate: &dyn Fn(&mut Input)| {
-        let mut s = Input::new();
+        let mut s = Input::default();
         mutate(&mut s);
         s.snapshot_frame_quiescent();
         s.frame_quiescent
@@ -302,7 +302,7 @@ fn a_drag_reads_what_lies_under_the_pointer() {
             assert_eq!(drops_in(&h, board), target.is_some());
         }
         h.release(PointerButton::Left);
-        h.pointer_left();
+        h.on_input(InputEvent::PointerLeft);
     }
 
     h.press(Vec2::new(20.0, 20.0), PointerButton::Left);

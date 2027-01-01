@@ -22,12 +22,6 @@ const GENERATIONS: u32 = u32::MAX >> 2;
 #[derive(Debug)]
 pub(crate) struct MapState(Arc<AtomicU32>);
 
-impl Default for MapState {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl MapState {
     /// No map in flight.
     pub(crate) fn new() -> Self {

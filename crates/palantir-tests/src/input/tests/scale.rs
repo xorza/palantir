@@ -158,7 +158,7 @@ fn a_row_of_moves_hears_the_place_a_new_scale_gives() {
 /// origin 10, so with the pointer at 30, said again as 15, its travel is 5.
 #[test]
 fn held_moves_and_captures_are_restated() {
-    let mut input = Input::new();
+    let mut input = Input::default();
     input.feed(InputEvent::PointerMoved(Vec2::splat(20.0)));
     input.restate_scale(1.0, 2.0);
     assert_eq!(

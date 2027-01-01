@@ -12,8 +12,8 @@ use palantir_core::{
     Commands, Configure, DragPhase, EditEnd, InputEvent, Key, KeyText, Modifiers, PointerButton,
     PointerEvent, PointerKind, PointerWake, PressState, Sense, Shortcut, Ui, WidgetId, Window,
 };
-use palantir_host::Harness;
 use palantir_host::internals::Taking;
+use palantir_host::{AgentWindow, Harness};
 use palantir_widgets::{Block, Edit, Panel, TextEdit};
 
 const TARGET: Vec2 = Vec2::new(50.0, 50.0);
@@ -480,7 +480,7 @@ fn a_typing_key_that_acts_holds_the_keys_behind_it() {
         }
         h.frame_app(&mut app);
         h.type_text(keys);
-        h.settled(&mut app);
+        h.session(&mut app).settle().unwrap();
         assert_eq!(*text.borrow(), "abnm", "{keys:?}");
     }
 }

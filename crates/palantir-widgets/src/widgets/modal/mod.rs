@@ -99,7 +99,7 @@ impl<'a> Modal<'a> {
     /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
     pub fn chrome(mut self, chrome: Chrome) -> Self {
-        valid::chrome(&chrome);
+        valid::style(&chrome);
         self.chrome = Some(chrome);
         self
     }
@@ -113,7 +113,7 @@ impl<'a> Modal<'a> {
     /// Panics unless `scrim` passes its checks, as a widget's `chrome` does.
     #[track_caller]
     pub fn scrim(mut self, scrim: Chrome) -> Self {
-        valid::chrome(&scrim);
+        valid::style(&scrim);
         self.scrim = Some(scrim);
         self
     }

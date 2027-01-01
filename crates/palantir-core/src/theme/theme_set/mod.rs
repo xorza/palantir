@@ -126,11 +126,6 @@ impl ThemeSet {
         self.parts.push(slot);
     }
 
-    /// Hold a copy of `slot` of its own, after the others.
-    pub(crate) fn push_copy(&mut self, slot: &PartSlot) {
-        self.push(slot.copied());
-    }
-
     /// Hold the parts of `from`, shared with it.
     pub(crate) fn share(&mut self, from: &Self) {
         self.base.clone_from(&from.base);

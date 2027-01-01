@@ -19,6 +19,7 @@ use crate::display::frame_pacing;
 use crate::gpu_paint::GpuPaint;
 use crate::gpu_paint::gpu_views::ViewContent;
 use crate::input::DisabledBy;
+use crate::input::focus::FocusCause;
 use crate::input::key_reader::KeyReader;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -634,7 +635,7 @@ impl Recorder {
             .window
             .parts
             .input
-            .set_focus_within(ancestor, end);
+            .enter_focus(ancestor, end, FocusCause::Program);
     }
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface. `&mut`, as each
