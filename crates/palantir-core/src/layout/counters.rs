@@ -1,6 +1,6 @@
-//! Build-gated observability for the layout pass, on [`TestOnly`] and [`BenchOnly`].
+//! Build-gated observability for the layout pass, on [`Probe`].
 
-use crate::common::counters::{BenchOnly, TestOnly};
+use crate::common::counters::Probe;
 use crate::primitives::identity::widget_id::WidgetId;
 
 /// Which branch `LayoutPass::replay_arranged` took.
@@ -19,17 +19,17 @@ pub struct ReplayCounts {
 /// runs.
 #[derive(Debug, Default)]
 pub struct LayoutCounters {
-    intrinsic_computes: TestOnly<u32>,
+    intrinsic_computes: Probe<u32>,
     /// Subtree roots restored from the measure cache this run, so tests can assert
     /// *where* it hit.
-    cache_hits: TestOnly<Vec<WidgetId>>,
-    kept_runs: TestOnly<u32>,
+    cache_hits: Probe<Vec<WidgetId>>,
+    kept_runs: Probe<u32>,
     /// How many of [`Self::cache_hits`] there were, which a bench reads to tell its arms apart.
-    pub restores: BenchOnly<u32>,
+    pub restores: Probe<u32>,
     /// The widgets whose stored layout ran this run, one entry a call.
-    measure_calls: TestOnly<Vec<WidgetId>>,
-    place_calls: TestOnly<Vec<WidgetId>>,
-    replays: TestOnly<ReplayCounts>,
+    measure_calls: Probe<Vec<WidgetId>>,
+    place_calls: Probe<Vec<WidgetId>>,
+    replays: Probe<ReplayCounts>,
 }
 
 impl LayoutCounters {
@@ -87,8 +87,8 @@ impl LayoutCounters {
 }
 
 /// The probe's reads, for the crate's tests.
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::layout::counters::LayoutCounters;
     use crate::layout::counters::ReplayCounts;
     use crate::primitives::identity::widget_id::WidgetId;
@@ -96,10 +96,6 @@ pub(crate) mod suite_internals {
     impl LayoutCounters {
         pub const fn intrinsic_computes(&self) -> u32 {
             *self.intrinsic_computes.get()
-        }
-
-        pub fn reset_intrinsic_computes(&mut self) {
-            self.intrinsic_computes.reset();
         }
 
         pub const fn kept_runs(&self) -> u32 {
@@ -124,6 +120,17 @@ pub(crate) mod suite_internals {
 
         pub const fn arrange_replays(&self) -> ReplayCounts {
             *self.replays.get()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::layout::counters::LayoutCounters;
+
+    impl LayoutCounters {
+        pub(crate) fn reset_intrinsic_computes(&mut self) {
+            self.intrinsic_computes.reset();
         }
     }
 }

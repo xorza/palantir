@@ -2,7 +2,7 @@
 use crate::internals::compose_rig::ComposeRig;
 use crate::internals::paint_capture::PaintCapture;
 use crate::renderer::backdrop_captures::TicketResult;
-use crate::renderer::frontend::composer::paint_order::suite_internals::{Closes, GroupCloses};
+use crate::renderer::frontend::composer::paint_order::internals::{Closes, GroupCloses};
 use crate::renderer::frontend::composer::tests::support::{
     clip, draw, draw_marked, effect, listed, material, params, run, sharp, survivor_calls, text,
     ticket, ticketed,

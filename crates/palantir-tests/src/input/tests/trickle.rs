@@ -6,15 +6,14 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::DRAG_THRESHOLD;
+use palantir_core::internals::{DRAG_THRESHOLD, Heard, Moves, listen_drags};
 use palantir_core::parts::MAX_HELD;
-use palantir_core::suite_internals::{Heard, Moves, listen_drags};
 use palantir_core::{
     Commands, Configure, DragPhase, EditEnd, InputEvent, Key, KeyText, Modifiers, PointerButton,
     PointerEvent, PointerKind, PointerWake, PressState, Sense, Shortcut, Ui, WidgetId, Window,
 };
 use palantir_host::Harness;
-use palantir_host::suite_internals::Taking;
+use palantir_host::internals::Taking;
 use palantir_widgets::{Block, Edit, Panel, TextEdit};
 
 const TARGET: Vec2 = Vec2::new(50.0, 50.0);

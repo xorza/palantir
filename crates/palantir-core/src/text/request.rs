@@ -42,8 +42,8 @@ impl<'a> TextShapeRequest<'a> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use super::*;
     use crate::primitives::layout::align::HAlign;
     use crate::text::family_keys::FamilyKeys;

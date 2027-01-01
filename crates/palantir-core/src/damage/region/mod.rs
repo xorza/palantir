@@ -221,12 +221,6 @@ pub(crate) mod internals {
             }
         }
     }
-}
-
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::damage::region::{DamageRegion, MergePolicy};
-    use crate::primitives::geometry::rect::Rect;
 
     impl MergePolicy {
         pub const fn with_budget(budget_px: f32) -> Self {

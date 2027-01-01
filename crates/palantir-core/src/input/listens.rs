@@ -53,8 +53,8 @@ impl fmt::Debug for Arrival<'_> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::input::Input;
     use crate::input::listens::Listens;
     use crate::primitives::input::keyboard::key::Key;

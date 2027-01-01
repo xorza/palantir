@@ -2,7 +2,7 @@
 //! non-monotonic descendant (a `wrap_hstack` beside `Fill` cells that hug padded content) can
 //! desire ~10 px more. Sweeps a width range: no frame panics and every toolbar label stays in
 //! its toolbar.
-use palantir_core::suite_internals::{LayoutRig, TextRun};
+use palantir_core::internals::{LayoutRig, TextRun};
 use palantir_core::widget::Widget;
 use palantir_core::{Configure, Layers, Size, Sizing, TextWrap};
 use palantir_widgets::{Stack, WrapStack};

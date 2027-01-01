@@ -28,8 +28,8 @@ impl DirtyBackdrops {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::damage::dirty_backdrops::DirtyBackdrops;
     use crate::primitives::identity::backdrop_key::BackdropKey;
 

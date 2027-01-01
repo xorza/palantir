@@ -65,11 +65,11 @@ impl GradientPass<'_> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::frontend::encoder::gradient_resolver::{GradientPass, GradientResolver};
+    use palantir_core::internals::heap;
     use palantir_core::parts::GradientId;
-    use palantir_core::suite_internals::heap;
 
     impl GradientResolver {
         pub const fn scratch_bytes(&self) -> usize {

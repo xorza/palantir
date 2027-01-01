@@ -108,8 +108,8 @@ impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::common::keyed_slab::KeyedSlab;
     use std::hash::Hash;
 

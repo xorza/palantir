@@ -120,8 +120,8 @@ impl PaintCapture {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::internals::paint_capture::{PaintCall, PaintCapture};
     use crate::renderer::frontend::payload::draw_closed_payload::DrawClosedPayload;
     use crate::renderer::frontend::payload::draw_closed_payload::closed_image::ClosedImage;

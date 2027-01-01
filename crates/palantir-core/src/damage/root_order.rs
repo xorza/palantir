@@ -93,8 +93,8 @@ fn roots(tree: &Tree) -> impl Iterator<Item = WidgetId> + '_ {
         .map(move |slot| ids[slot.first_node.idx()])
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::damage::root_order::RootOrder;
     use crate::internals::heap;
 

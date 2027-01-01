@@ -353,7 +353,7 @@ impl<A: 'static> WindowFrames<A> {
 
     /// Have the next frame record what another window's frame, or a change made outside every
     /// frame, did to the app. It outlives a skipped frame.
-    #[cfg(any(feature = "suite-internals", feature = "winit"))]
+    #[cfg(any(feature = "internals", feature = "winit"))]
     pub fn request_follow(&mut self, cause: FrameCause) {
         self.schedule.follow(cause);
     }
@@ -679,11 +679,12 @@ pub(crate) mod internals {
     use crate::host::window_frames::presenter::finished_frame::PresentParts;
     use crate::host::window_frames::{WindowFrames, window_parts};
     use palantir_core::parts::{
-        Damage, DamageEngine, FrameAsks, FrameLayout, LayoutEngine, RecordPass, RecordedFrame,
-        RecorderParts, RenderPlan, UiParts,
+        CascadeEngine, Damage, DamageEngine, FrameAsks, FrameLayout, GpuViews, LayoutEngine,
+        RecordPass, RecordedFrame, RecorderParts, RenderPlan, UiParts, WindowParts,
     };
     use palantir_core::{App, ColorScheme, Rect, ThemeError, ThemeSet, Ui};
     use palantir_render::parts::{FrameScene, Frontend, RowTable};
+    use std::time::Duration;
 
     impl<A: 'static> WindowFrames<A> {
         /// Encode and compose the last frame's scene by `plan`, under the backdrops that frame
@@ -789,34 +790,10 @@ pub(crate) mod internals {
                 .take(&mut RecorderParts::of_mut(recorder).routes, rows);
             RecorderParts::of_mut(&mut self.ui).asks = FrameAsks::default();
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::host::window_frames::WindowFrames;
-    use palantir_core::parts::{CascadeEngine, DamageEngine, GpuViews, LayoutEngine, WindowParts};
-    use palantir_render::parts::RenderOwnerId;
-    use std::time::Duration;
-
-    impl<A: 'static> WindowFrames<A> {
         /// Leave a skipped frame unrecorded, as a host does.
         pub const fn trust_skips(&mut self) {
             self.verify_skips = false;
-        }
-
-        pub const fn render_owner(&self) -> RenderOwnerId {
-            self.presenter.render_owner()
-        }
-
-        /// Whether the target holds this window's last output.
-        pub const fn output_valid(&self) -> bool {
-            self.presenter.output_valid()
-        }
-
-        /// Whether a partial frame of this window painted a damage canvas.
-        pub const fn holds_canvas(&self) -> bool {
-            self.presenter.holds_canvas()
         }
 
         /// Have a paint animation's step due at `at`.
@@ -839,6 +816,28 @@ pub(crate) mod suite_internals {
 
         pub const fn damage_mut(&mut self) -> &mut DamageEngine {
             &mut self.engines.damage
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::host::window_frames::WindowFrames;
+    use palantir_render::parts::RenderOwnerId;
+
+    impl<A: 'static> WindowFrames<A> {
+        pub(crate) const fn render_owner(&self) -> RenderOwnerId {
+            self.presenter.render_owner()
+        }
+
+        /// Whether the target holds this window's last output.
+        pub(crate) const fn output_valid(&self) -> bool {
+            self.presenter.output_valid()
+        }
+
+        /// Whether a partial frame of this window painted a damage canvas.
+        pub(crate) const fn holds_canvas(&self) -> bool {
+            self.presenter.holds_canvas()
         }
     }
 }

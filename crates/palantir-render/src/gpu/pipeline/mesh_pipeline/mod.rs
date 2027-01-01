@@ -192,7 +192,7 @@ mod tests {
     use crate::gpu::pipeline::mesh_pipeline::{MeshPipeline, MeshUpload};
     use crate::gpu::test_gpu::headless_test_gpu;
     use bytemuck::Zeroable;
-    use palantir_core::suite_internals::panic_probe;
+    use palantir_core::internals::panic_probe;
 
     /// Frames whose meshes are all culled step the buffers down to what they were made at, though
     /// the store still holds the geometry: 1000 vertices, 3000 indices and 100 instances grow them

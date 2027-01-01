@@ -3,8 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::internals::oracle::Oracle;
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::{layer, panic_probe};
+use palantir_core::internals::{Ui, layer, panic_probe};
 use palantir_core::{Anchor, Configure, Layer, OverlayClose, Recording, Rect, Sizing, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel, Popup};

@@ -40,9 +40,6 @@ pub(crate) mod window;
 pub mod internals;
 /// What only another palantir crate names. **Not a supported API.**
 pub mod parts;
-/// [`internals`], for what reads a value only a test build keeps.
-#[cfg(feature = "suite-internals")]
-pub mod suite_internals;
 
 /// Golden-image regression testing for suites that draw through Palantir.
 #[cfg(feature = "png")]

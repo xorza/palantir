@@ -542,8 +542,9 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
-    use crate::gpu::pipeline::quad_pipeline::quad_draw::ShapeCells;
+    use crate::gpu::pipeline::clip_variant::Clipping;
+    use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, ShapeCells};
+    use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
     use crate::gpu::resource::staging_target::StagingTarget;
 
     impl QuadPipeline {
@@ -563,13 +564,6 @@ pub(crate) mod internals {
             self.shape_cells = ShapeCells::OneQuad;
         }
     }
-}
-
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::gpu::pipeline::clip_variant::Clipping;
-    use crate::gpu::pipeline::quad_pipeline::QuadVariants;
-    use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
 
     impl QuadVariants {
         pub fn is_built(&self, draw: QuadDraw, clipping: Clipping) -> bool {

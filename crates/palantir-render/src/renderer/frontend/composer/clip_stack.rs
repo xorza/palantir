@@ -72,10 +72,10 @@ impl ClipStack {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::frontend::composer::clip_stack::ClipStack;
-    use palantir_core::suite_internals::heap;
+    use palantir_core::internals::heap;
 
     impl ClipStack {
         pub(crate) const fn scratch_bytes(&self) -> usize {

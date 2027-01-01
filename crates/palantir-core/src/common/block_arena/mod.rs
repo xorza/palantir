@@ -15,7 +15,7 @@
 
 #[cfg(debug_assertions)]
 use crate::common::bit_set::BitSet;
-use crate::common::counters::TestOnly;
+use crate::common::counters::Probe;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
 
@@ -65,7 +65,7 @@ pub struct BlockArena<T, const GRANULE: u32> {
     /// The first granules of the free blocks, by which a second release is caught.
     #[cfg(debug_assertions)]
     free: BitSet,
-    pub counters: TestOnly<BlockArenaCounts>,
+    pub counters: Probe<BlockArenaCounts>,
 }
 
 impl<T, const GRANULE: u32> Default for BlockArena<T, GRANULE> {
@@ -76,7 +76,7 @@ impl<T, const GRANULE: u32> Default for BlockArena<T, GRANULE> {
             free_links: Vec::new(),
             #[cfg(debug_assertions)]
             free: BitSet::new(),
-            counters: TestOnly::default(),
+            counters: Probe::default(),
         }
     }
 }
@@ -176,8 +176,8 @@ pub struct BlockArenaCounts {
     pub allocs: u32,
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use super::*;
     use std::ops::Sub;
 

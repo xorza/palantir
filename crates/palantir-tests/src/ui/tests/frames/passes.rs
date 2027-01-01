@@ -9,21 +9,19 @@ use std::vec;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::Ui;
+use palantir_core::internals::{
+    Heard, NoopPaint, Ui, captured, image_handle, listen_drags, panic_probe,
+};
 use palantir_core::parts::{
     FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, RecorderParts,
     UiParts, UiResources, WindowParts,
-};
-use palantir_core::suite_internals::{
-    Heard, NoopPaint, captured, image_handle, listen_drags, panic_probe,
 };
 use palantir_core::{
     App, Chrome, ClipMode, ColorScheme, Commands, Configure, Frame, Image, Key, LoopPolicy,
     PaintAnimation, PointerButton, PointerWake, Recording, Rect, Response, RgbaF32, Sense, Shape,
     Sizing, WheelDelta, WidgetId, Window, WindowToken,
 };
-use palantir_host::internals::{MAX_CARRIED_FRAMES, recorded_app};
-use palantir_host::suite_internals::Taking;
+use palantir_host::internals::{MAX_CARRIED_FRAMES, Taking, recorded_app};
 use palantir_host::{AgentWindow, Harness};
 use palantir_widgets::{Block, Button, Canvas, GpuView, Panel, Scroll};
 
@@ -941,8 +939,8 @@ fn a_tab_before_the_first_frame_moves_the_focus_in_the_one_after() {
 /// colors and text.
 #[test]
 fn a_theme_or_font_move_records_where_an_animation_frame_would_only_paint() {
+    use palantir_core::internals::INTER;
     use palantir_core::parts::UiResources;
-    use palantir_core::suite_internals::INTER;
 
     let resources = UiResources::isolated_text();
     let mut h = Harness::from_resources(resources.clone(), SURFACE);

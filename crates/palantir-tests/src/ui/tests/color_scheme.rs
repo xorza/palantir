@@ -4,9 +4,8 @@ use glam::UVec2;
 
 use crate::ui::tests::support;
 use palantir_core::ColorScheme::{Dark, Light};
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, Under};
 use palantir_core::parts::{UiResources, WindowParts};
-use palantir_core::suite_internals::Under;
 use palantir_core::{
     ColorScheme, Configure, FramePaint, Preference, Reduction, Reductions, RgbaF32, ThemeSet,
     UiPreferences, WindowSettings,

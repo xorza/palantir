@@ -1,5 +1,5 @@
 use glam::Vec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder};
+use palantir_core::internals::{LayoutRig, NodeRecorder};
 use palantir_core::widget::Widget;
 use palantir_core::{
     Align, Axis, Configure, HAlign, Layers, Rect, Size, SizeSpec, Sizing, VAlign, Visibility,

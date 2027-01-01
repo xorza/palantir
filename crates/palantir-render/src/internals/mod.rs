@@ -32,10 +32,12 @@ pub use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRas
 pub use crate::gpu::resource::shader_body::ShaderBody;
 pub use crate::gpu::test_gpu::{
     TestGpu, headless_test_adapter, headless_test_gpu, isolated_headless_test_gpu,
+    isolated_headless_test_gpu_capped,
 };
 pub use crate::gpu::texel::TargetSpec;
 pub use crate::internals::paint_capture::{PaintCall, PaintCapture};
 pub use crate::renderer::backdrop_captures::{BackdropTicket, TicketResult};
+pub use crate::renderer::frontend::composer::paint_order::internals::{Closes, GroupCloses};
 pub use crate::renderer::frontend::encoder::Encoder;
 pub use crate::renderer::frontend::encoder::gradient_resolver::GradientResolver;
 pub use crate::renderer::frontend::payload::brush_source::BrushSource;

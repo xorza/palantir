@@ -191,8 +191,8 @@ impl Capture {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::device::gpu::Gpu;
     use crate::gpu::resource::readback_staging::ReadbackStaging;
     use crate::gpu::surface::capture::{Capture, ChannelOrder};

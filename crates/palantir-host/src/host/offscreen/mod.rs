@@ -254,9 +254,9 @@ pub(crate) mod internals {
     use crate::host::offscreen::OffscreenHost;
     use crate::host::window_frames::WindowFrames;
     use palantir_core::parts::Damage;
-    use palantir_core::{ColorScheme, Image, Rect, RgbaF32, ThemeError, ThemeSet, WindowSettings};
+    use palantir_core::{ColorScheme, Rect, RgbaF32, ThemeError, ThemeSet, WindowSettings};
     use palantir_render::TargetFormat;
-    use palantir_render::internals::{AtlasMemory, HiddenFragments};
+    use palantir_render::internals::{AtlasMemory, HiddenFragments, WgpuEffectStore};
     use palantir_render::parts::RenderBuffer;
 
     impl<A: 'static> OffscreenHost<A> {
@@ -330,16 +330,6 @@ pub(crate) mod internals {
             self.device.backend.atlas_memory()
         }
 
-        /// The image the clipboard of the host's window holds.
-        pub fn clipboard_image(&self) -> Option<Image> {
-            self.window
-                .cpu
-                .resources
-                .clipboard()
-                .image()
-                .expect("the clipboard is in memory")
-        }
-
         /// Images resident in the GPU texture cache.
         pub fn gpu_image_cache_len(&self) -> usize {
             self.device.backend.gpu_image_cache_len()
@@ -359,15 +349,7 @@ pub(crate) mod internals {
         pub const fn invalidate_target_contents(&mut self) {
             self.window.frames.invalidate_target_contents();
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::host::offscreen::OffscreenHost;
-    use palantir_render::internals::WgpuEffectStore;
-
-    impl<A: 'static> OffscreenHost<A> {
         /// The store the host's effects build in.
         pub const fn effect_store(&self) -> &WgpuEffectStore {
             self.device.backend.effect_store()

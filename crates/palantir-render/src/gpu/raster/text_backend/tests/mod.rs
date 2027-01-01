@@ -15,11 +15,10 @@ use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::row_spin::RowSpin;
 use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
 use glam::{IVec2, UVec2, Vec2};
-use palantir_core::internals::{TextRunSlot, TextSystem};
+use palantir_core::internals::{TestShape, TextRunSlot, TextSystem};
 use palantir_core::parts::{
     LibmVec2, RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, RgbaF16, ShaperParts, URect,
 };
-use palantir_core::suite_internals::TestShape;
 use palantir_core::{ContentType, GlyphFont, Span, TextWrap, WidgetId};
 use std::slice;
 

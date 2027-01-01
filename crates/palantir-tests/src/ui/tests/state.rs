@@ -1,8 +1,7 @@
 //! Cross-frame state rows and the scope that lends them.
 
 use crate::ui::tests::support::SURFACE;
-use palantir_core::internals::LENT_ROW;
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::internals::{LENT_ROW, panic_probe};
 use palantir_core::{Recording, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Button, Panel, Text};

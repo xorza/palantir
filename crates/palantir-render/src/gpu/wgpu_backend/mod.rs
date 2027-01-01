@@ -888,14 +888,23 @@ fn wgpu_color(clear: RgbaF16) -> wgpu::Color {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::backbuffer_out::BackbufferOut;
     use crate::device::hidden_fragments::HiddenFragments;
+    use crate::device::pass_traffic::PassTraffic;
     use crate::gpu::atlas::atlas_format::AtlasFormat;
+    use crate::gpu::atlas::page_list::{MAX_PAGES, PageList};
     use crate::gpu::atlas_memory::{AtlasMemory, AtlasUse};
+    use crate::gpu::backdrop::backdrop_blur::blur_pipelines::BlurPipelines;
+    use crate::gpu::frame::gpu_timings::FrameTiming;
+    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
     use crate::gpu::pipeline::format_pipelines::FormatPipelines;
+    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
     use crate::gpu::resource::staging_target::StagingTarget;
+    use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
     use crate::gpu::texel::TargetFormat;
     use crate::gpu::wgpu_backend::WgpuBackend;
     use crate::renderer::row_table::RowTable;
+    use std::rc::Rc;
 
     impl WgpuBackend {
         /// The pool's gradient row table, for a build outside a painted frame, which the next
@@ -986,28 +995,7 @@ pub(crate) mod internals {
         pub const fn backdrop_blurs(&self) -> usize {
             self.backdrops.blurs()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::device::backbuffer_out::BackbufferOut;
-    use crate::device::pass_traffic::PassTraffic;
-    use crate::gpu::atlas::atlas_format::AtlasFormat;
-    use crate::gpu::atlas::page_list::MAX_PAGES;
-    use crate::gpu::atlas::page_list::PageList;
-    use crate::gpu::backdrop::backdrop_blur::blur_pipelines::BlurPipelines;
-    use crate::gpu::frame::gpu_timings::FrameTiming;
-    use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
-    use crate::gpu::pipeline::format_pipelines::FormatPipelines;
-    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
-    use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
-    use crate::gpu::texel::TargetFormat;
-    use crate::gpu::wgpu_backend::WgpuBackend;
-    use crate::renderer::row_table::RowTable;
-    use std::rc::Rc;
-
-    impl WgpuBackend {
         /// The upload staging's chunks, wherever they are.
         pub const fn upload_chunks(&self) -> usize {
             self.staging.chunks()

@@ -86,8 +86,8 @@ const fn add(unions: &mut [Rect], at: usize, extent: Rect) {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::damage::inverted_overlaps::InvertedOverlaps;
     use crate::internals::heap;
 

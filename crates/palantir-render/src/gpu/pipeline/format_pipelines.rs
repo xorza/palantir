@@ -317,8 +317,8 @@ impl<'a> PassPipelines<'a> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::device::hidden_fragments::HiddenFragments;
     use crate::gpu::pipeline::clip_variant::Clipping;
     use crate::gpu::pipeline::format_pipelines::{FormatPipelines, PipelineAsk};

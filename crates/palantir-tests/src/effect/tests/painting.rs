@@ -3,8 +3,8 @@
 
 use crate::effect::tests::*;
 use glam::Vec2;
+use palantir_core::internals::image_handle;
 use palantir_core::parts::RgbaF16;
-use palantir_core::suite_internals::image_handle;
 use palantir_core::{ClipMode, Sizing, TextShaper};
 use palantir_host::internals::recorded_app;
 use palantir_widgets::Canvas;

@@ -2,8 +2,7 @@
 //! alignment, collapsed nodes among them, at sizes that round.
 
 use glam::{BVec2, Vec2};
-use palantir_core::internals::SeededRng;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
+use palantir_core::internals::{LayoutRig, NodeRecorder, SeededRng, TextRun};
 use palantir_core::widget::{LenReq, Widget};
 use palantir_core::{
     Align, Axis, Configure, HAlign, Layers, Size, SizeSpec, Sizing, Spacing, TextWrap, VAlign,

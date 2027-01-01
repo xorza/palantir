@@ -2,7 +2,7 @@
 //! which nothing published shows.
 
 use glam::{BVec2, Vec2};
-use palantir_core::suite_internals::{LayoutRig, TextRun};
+use palantir_core::internals::{LayoutRig, TextRun};
 use palantir_core::widget::{LenReq, Widget};
 use palantir_core::{Axis, Configure, Layer, Layers, Size, Sizing, TextWrap};
 use palantir_widgets::{CanvasLayout, GridCell, GridLayout, Stack, Track, WrapStack};

@@ -2,9 +2,10 @@
 //! partitioning, and row settling.
 
 use crate::animation::tests::support::{self, Release, SLOT};
-use palantir_core::internals::{AnimationClock, AnimationMapTyped, AnimationMotion, Spring};
+use palantir_core::internals::{
+    AnimationClock, AnimationMapTyped, AnimationMotion, Spring, animation_spec, assert_close,
+};
 use palantir_core::parts::{Libm, PassStamp};
-use palantir_core::suite_internals::{animation_spec, assert_close};
 use palantir_core::widget::Animatable;
 use palantir_core::{AnimationKey, AnimationRequest, AnimationSpec, Easing, RgbaF32};
 

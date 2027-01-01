@@ -40,8 +40,8 @@ impl PlacingScratch {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::internals::heap;
     use crate::layout::panel_run::placing_scratch::PlacingScratch;
 

@@ -26,8 +26,8 @@ impl Plane {
 }
 
 /// What tests name a plane by: a `Layer` is its base plane.
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::scene::layer::Layer;
     use crate::scene::plane::Plane;
 

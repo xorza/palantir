@@ -70,8 +70,8 @@ mod tests {
 
     use crate::host::winit::native_window::idle_run::IdleRun;
     use palantir_core::LoopPolicy;
+    use palantir_core::internals::{captured, panic_probe};
     use palantir_core::parts::FrameActivity;
-    use palantir_core::suite_internals::{captured, panic_probe};
 
     /// The frame, from 1, at which a run of `count` idle frames `step` apart logs, for each log.
     fn logged_at(count: u32, step: Duration) -> Vec<u32> {

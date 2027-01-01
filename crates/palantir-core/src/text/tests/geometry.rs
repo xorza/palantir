@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::geometry::urect::URect;
 use crate::primitives::math::domain::MAX_LANE;
 use crate::primitives::paint::raster_image::RasterOutcome;
-use crate::text::font_scope::suite_internals::INTER;
+use crate::text::font_scope::internals::INTER;
 use crate::text::hard_lines::hard_lines;
 use crate::text::probe::{Caret, TextProbe};
 use crate::text::raster_edge_max::RasterEdgeMax;

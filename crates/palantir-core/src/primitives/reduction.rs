@@ -75,8 +75,8 @@ impl Reductions {
     };
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::reduction::{Reduction, Reductions};
 
     impl Reductions {

@@ -280,9 +280,11 @@ pub fn wait_until(gpu: &Gpu, landed: &dyn Fn() -> bool) -> GpuWait {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::device::backbuffer_out::BackbufferOut;
     use crate::device::copy_pitch::CopyPitch;
     use crate::device::gpu::{Gpu, WAIT_TIMEOUT};
     use crate::device::hidden_fragments::HiddenFragments;
+    use crate::device::pass_traffic::PassTraffic;
 
     impl Gpu {
         /// Block until the device has finished every submission made before the call, for at most
@@ -303,16 +305,7 @@ pub(crate) mod internals {
         pub const fn copy_at(&mut self, pitch: CopyPitch) {
             self.copy_pitch = pitch;
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::device::backbuffer_out::BackbufferOut;
-    use crate::device::gpu::Gpu;
-    use crate::device::pass_traffic::PassTraffic;
-
-    impl Gpu {
         /// This handle reads as a device whose passes move `traffic`; other clones keep their own.
         pub const fn paint_as(&mut self, traffic: PassTraffic) {
             self.pass_traffic = traffic;

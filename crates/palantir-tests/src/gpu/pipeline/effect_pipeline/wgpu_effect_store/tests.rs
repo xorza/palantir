@@ -2,8 +2,7 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::Under;
+use palantir_core::internals::{Ui, Under};
 use palantir_core::{
     AnimationSpec, Chrome, ClipMode, ColorScheme, Configure, EffectName, EffectPaint, EffectSource,
     Lens, Material, Metrics, Palette, PressEffect, RgbaF32, Shape, SrgbaU8, TextShaper,

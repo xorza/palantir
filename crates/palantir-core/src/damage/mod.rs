@@ -25,8 +25,7 @@
 //! damages the moved subtree's painted extent.
 //!
 //! `DamageEngine.counters.dirty` is the per-node dirty list in pre-order paint order, a
-//! [`TestOnly`](crate::common::counters::TestOnly) cell so production and bench builds skip the
-//! per-node push.
+//! [`Probe`](crate::common::counters::Probe), so a shipped build skips the per-node push.
 
 use crate::damage::region::CollapsedDamage;
 use crate::primitives::geometry::rect::Rect;
@@ -101,8 +100,8 @@ fn push_screen(out: &mut Vec<Rect>, screen: Rect) {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::damage::Damage;
     use crate::damage::region::DamageRegion;
 

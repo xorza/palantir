@@ -109,8 +109,8 @@ fn share_files(db: &mut fontdb::Database) {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::text::font_scope::BUNDLED;
 
     /// The bundled Inter as shipped, so a load case reuses its bytes.
@@ -134,7 +134,7 @@ pub(crate) mod test_internals {
 #[cfg(test)]
 mod tests {
     use crate::text::font_family::FontFamily;
-    use crate::text::font_scope::suite_internals::INTER;
+    use crate::text::font_scope::internals::INTER;
     use crate::text::font_scope::{hide_installed_bundled, share_files};
     use cosmic_text::fontdb::{self, Family, Query, Source};
     use std::path::Path;

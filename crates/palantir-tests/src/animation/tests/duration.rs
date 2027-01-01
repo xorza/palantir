@@ -2,9 +2,8 @@
 
 use crate::animation::tests::support::{self, SLOT};
 use glam::Vec2;
-use palantir_core::internals::AnimationMapTyped;
+use palantir_core::internals::{AnimationMapTyped, assert_close, panic_probe};
 use palantir_core::parts::{Libm, MAX_ANIMATION_DT};
-use palantir_core::suite_internals::{assert_close, panic_probe};
 use palantir_core::widget::Lerp;
 use palantir_core::{AnimationRequest, AnimationSpec, Easing, PaintCurve, RgbaF32, Size};
 use std::time::Duration;

@@ -50,8 +50,8 @@ impl PresentDamage {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::frame::submission::FrameOverlay;
     use crate::gpu::surface::present_damage::PresentDamage;
     use crate::renderer::repaint_scissors::RepaintScissors;

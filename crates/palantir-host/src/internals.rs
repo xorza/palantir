@@ -5,6 +5,7 @@ use crate::host::harness::recorded::Recorded;
 use palantir_core::App;
 use palantir_core::Ui;
 
+pub use crate::host::harness::internals::{Passes, ShowState, TakeAction, Taking};
 pub use crate::host::window_frames::WindowFrames;
 pub use crate::host::window_frames::presenter::present_facts::{
     PROMOTE_BACKDROP_ROWS_PER_MPX, PROMOTE_HALF_ROWS_PER_MPX, PaintPath, PresentFacts,

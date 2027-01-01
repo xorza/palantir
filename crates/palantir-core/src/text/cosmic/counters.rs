@@ -1,5 +1,5 @@
 //! Observability for the shaped-buffer cache, built on
-//! [`TestOnly`](crate::common::counters::TestOnly). [`CosmicMeasure`] entry points return a
+//! [`Probe`](crate::common::counters::Probe). [`CosmicMeasure`] entry points return a
 //! measurement whether they reshaped or hit the cache, and [`TextShaper::measure_calls`] counts
 //! dispatches, not reshapes; these counters separate them, and the inserted / looked-up /
 //! superseded events that tell a resize drag from a scroll. They accumulate, since the shaper
@@ -29,8 +29,8 @@ pub struct CacheCounts {
     pub(crate) ellipsis_misses: u32,
 }
 
-#[cfg(feature = "suite-internals")]
-mod suite_internals {
+#[cfg(feature = "internals")]
+mod internals {
     use crate::text::cosmic::counters::CacheCounts;
     use std::ops::Sub;
 

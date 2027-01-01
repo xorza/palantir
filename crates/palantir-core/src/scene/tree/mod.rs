@@ -590,8 +590,8 @@ fn paint_counts(shapes: usize, chrome_rows: usize, nodes: usize) -> ContentHash 
     ContentHash::of((shapes, chrome_rows, nodes))
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::scene::tree::*;
 
     impl Tree {

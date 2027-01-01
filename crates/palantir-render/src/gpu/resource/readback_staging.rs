@@ -96,8 +96,8 @@ impl ReadbackStaging {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::device::gpu::Gpu;
     use crate::gpu::resource::read_buffer::ReadBuffer;
     use crate::gpu::resource::readback_staging::ReadbackStaging;
@@ -120,7 +120,7 @@ mod tests {
     use crate::gpu::resource::readback_staging::ReadbackStaging;
     use crate::gpu::test_gpu::headless_test_gpu;
     use glam::UVec2;
-    use palantir_core::suite_internals::panic_probe;
+    use palantir_core::internals::panic_probe;
 
     /// A read-back past the device's largest buffer names its size and its bytes, 2²⁰ rows of
     /// 4 · 2²⁰ = 2⁴² bytes, rather than fail in the device.

@@ -64,8 +64,8 @@ const _: () = {
     assert!(Layer::Pointer.idx() + 1 == Layer::COUNT);
 };
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::scene::layer::Layer;
 
     pub const MAIN_IS_NO_OVERLAY: &str = Layer::MAIN_IS_NO_OVERLAY;

@@ -1,9 +1,9 @@
-//! Observability for the gradient row table, built on [`BenchOnly`]. A row id does not say how
+//! Observability for the gradient row table, built on [`Probe`]. A row id does not say how
 //! [`RowTable::register`] reached it (index hit, free-row bake, eviction bake, doubling, magenta
 //! fallback), which cost very differently. Counters accumulate rather than reset, as the table is
 //! shared across windows with no single pass to scope a reset to.
 //!
-//! [`BenchOnly`]: palantir_core::parts::BenchOnly
+//! [`Probe`]: palantir_core::parts::Probe
 //! [`RowTable::register`]:
 //!     crate::renderer::row_table::RowTable::register
 

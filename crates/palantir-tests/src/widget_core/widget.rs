@@ -4,9 +4,8 @@ use std::time::Duration;
 
 use glam::{BVec2, UVec2, Vec2};
 
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, panic_probe};
 use palantir_core::parts::{PlacedBox, PlacedClosed};
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{Layout, Leaf, MeasureCtx, Measured, PlaceCtx, Selection, Widget};
 use palantir_core::{
     AnimationSpec, Border, Chrome, ColorScheme, Configure, EffectName, Layer, Layers, Material,

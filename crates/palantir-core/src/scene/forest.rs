@@ -340,8 +340,9 @@ impl Forest {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::primitives::identity::widget_id::WidgetId;
-    use crate::scene::forest::Forest;
+    use crate::scene::forest::{AskedSense, Forest};
     use crate::scene::plane::Plane;
+    use crate::scene::tree::node_id::NodeId;
     use crate::shape::record::ShapeRecord;
 
     impl Forest {
@@ -366,17 +367,7 @@ pub(crate) mod internals {
                 })
                 .sum()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::primitives::identity::widget_id::WidgetId;
-    use crate::scene::forest::{AskedSense, Forest};
-    use crate::scene::plane::Plane;
-    use crate::scene::tree::node_id::NodeId;
-
-    impl Forest {
         /// The stack of what is open and the senses asked; the rest is what record hands later
         /// phases.
         pub const fn scratch_bytes(&self) -> usize {

@@ -62,15 +62,15 @@ pub(crate) enum IdKind {
     Verbatim,
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::scene::id_recipe::IdRecipe;
 
     impl IdRecipe {
         /// The raw id `SeenIds` disambiguates: `self` mixed with `parent`'s resolved id, or the
         /// verbatim id.
-        pub fn raw_id(self, parent: Option<WidgetId>) -> WidgetId {
+        pub(crate) fn raw_id(self, parent: Option<WidgetId>) -> WidgetId {
             match self {
                 Self::Scoped(scoped) => scoped.raw_id(parent),
                 Self::Verbatim(id) => id,

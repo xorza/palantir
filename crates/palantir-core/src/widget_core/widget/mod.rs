@@ -628,8 +628,8 @@ impl WornPresses {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::input::claim::Claim;
     use crate::primitives::input::key_class::KeyFilter;
     use crate::scene::id_recipe::IdRecipe;

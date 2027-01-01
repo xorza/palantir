@@ -128,8 +128,8 @@ fn specialize_source(body: &str, constants: &[ShaderConstant]) -> String {
     specialized
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::resource::shader_body::ShaderBody;
     use crate::gpu::test_gpu::headless_test_gpu;
     use bytemuck::Pod;

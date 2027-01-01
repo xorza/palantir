@@ -9,12 +9,12 @@ use glam::UVec2;
 use half::f16;
 
 use palantir_core::internals::{
-    ContractSpec, MaterialFit, ParamsLayout, ReducedName, Ui, contract, stock,
+    ContractSpec, MaterialFit, ParamsLayout, ReducedName, Ui, contract, panic_probe,
+    srgb_reference, stock,
 };
 use palantir_core::parts::{
     CaptureReach, ChangesSince, EffectChange, EffectId, EffectModule, EffectRegistry, KindId,
 };
-use palantir_core::suite_internals::{panic_probe, srgb_reference};
 use palantir_core::{
     BackdropEffect, BackdropReach, Chrome, ColorEffect, Configure, EffectError, EffectName,
     EffectPaint, EffectParam, EffectParams, EffectSource, EntryMismatch, FramePaint, FrostedParams,

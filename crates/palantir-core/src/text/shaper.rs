@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell, RefMut};
 use std::rc::Rc;
 
+use crate::common::counters::Probe;
 use crate::primitives::geometry::size::Size;
 use crate::text::cosmic::CosmicMeasure;
 use crate::text::error::FontLoadError;
@@ -46,18 +47,16 @@ pub(super) struct ShaperInner {
     /// [`Self::resolve`] then shape no buffer.
     mono: bool,
     /// Total dispatches: `TextSystem` reuse misses plus every bypass [`ShaperParts::layout`] call
-    /// (the cosmic cache may still hit). Test builds only.
-    #[cfg(feature = "internals")]
-    measure_calls: u64,
+    /// (the cosmic cache may still hit).
+    measure_calls: Probe<u64>,
 }
 
 impl ShaperInner {
-    const fn new(cosmic: CosmicMeasure) -> Self {
+    fn new(cosmic: CosmicMeasure) -> Self {
         Self {
             cosmic,
             mono: false,
-            #[cfg(feature = "internals")]
-            measure_calls: 0,
+            measure_calls: Probe::default(),
         }
     }
 
@@ -70,7 +69,7 @@ impl ShaperInner {
     }
 
     pub(super) fn root(&mut self, request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
-        self.tally_dispatch();
+        self.measure_calls.edit(|calls| *calls += 1);
         if self.mono {
             return mono::root(request, floor);
         }
@@ -82,7 +81,7 @@ impl ShaperInner {
         request: TextShapeRequest<'_>,
         bound: WrapBound,
     ) -> ResolvedShape {
-        self.tally_dispatch();
+        self.measure_calls.edit(|calls| *calls += 1);
         if self.mono {
             return ResolvedShape {
                 key: request.key,
@@ -96,21 +95,6 @@ impl ShaperInner {
     fn shaping(&mut self, body: impl FnOnce(&mut CosmicMeasure)) {
         if !self.mono {
             body(&mut self.cosmic);
-        }
-    }
-
-    #[inline]
-    #[cfg_attr(
-        not(feature = "internals"),
-        expect(
-            clippy::needless_pass_by_ref_mut,
-            reason = "the count it bumps exists only under `internals`"
-        )
-    )]
-    const fn tally_dispatch(&mut self) {
-        #[cfg(feature = "internals")]
-        {
-            self.measure_calls += 1;
         }
     }
 }
@@ -320,10 +304,18 @@ impl ShaperParts {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
+    use crate::primitives::layout::align::Align;
+    use crate::text::cosmic::counters::CacheCounts;
+    use crate::text::extent::TextExtent;
+    use crate::text::probe::Caret;
+    use crate::text::request::internals::TestShape;
+    use crate::text::text_pos::TextPos;
+    use crate::text::wrap::TextWrap;
+    use std::cell::Ref;
 
     impl TextShaper {
         pub fn measure_calls(&self) -> u64 {
-            self.parts.inner.borrow().measure_calls
+            *self.parts.inner.borrow().measure_calls.get()
         }
 
         pub fn cosmic_cache_len(&self) -> usize {
@@ -336,23 +328,7 @@ pub(crate) mod internals {
         pub fn render_ensure(&self, request: TextShapeRequest<'_>) {
             self.parts.inner.borrow_mut().cosmic.ensure_buffer(request);
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use super::*;
-    use crate::primitives::layout::align::Align;
-    use crate::text::cosmic::counters::CacheCounts;
-    use crate::text::extent::TextExtent;
-    use crate::text::probe::Caret;
-    use crate::text::request::suite_internals::TestShape;
-    use crate::text::text_pos::TextPos;
-    use crate::text::wrap::TextWrap;
-    use glam::Vec2;
-    use std::cell::Ref;
-
-    impl TextShaper {
         /// The extent and the key of the buffer a layout probe shaped under; not a `TestMeasure`,
         /// which would invent two of the probe's fields.
         pub fn measure(&self, text: &str, shape: TestShape) -> ProbedText {
@@ -395,10 +371,6 @@ pub(crate) mod suite_internals {
             })
         }
 
-        pub fn byte_at_xy(&self, text: &str, x: f32, y: f32, shape: TestShape) -> usize {
-            self.probe_layout(text, shape, |probe| probe.hit(Vec2::new(x, y)).byte)
-        }
-
         /// Holds a shared borrow for the caller's scope, proving an encoded-cache hit never
         /// shapes or rasterizes, each of which takes the exclusive one; a clock read passes.
         pub fn hold_borrow(&self) -> ShaperLease<'_> {
@@ -413,10 +385,6 @@ pub(crate) mod suite_internals {
 
         pub fn has_cosmic_buffer(&self, key: TextShapeKey) -> bool {
             self.parts.inner.borrow().cosmic.resident_run(key).is_some()
-        }
-
-        pub fn cosmic_kept_len(&self) -> usize {
-            self.parts.inner.borrow().cosmic.kept_len()
         }
 
         pub fn drop_cosmic_buffers(&self) {
@@ -447,5 +415,22 @@ pub(crate) mod suite_internals {
     #[derive(Debug)]
     pub struct ShaperLease<'a> {
         _inner: Ref<'a, ShaperInner>,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use super::*;
+    use crate::text::request::internals::TestShape;
+    use glam::Vec2;
+
+    impl TextShaper {
+        pub(crate) fn byte_at_xy(&self, text: &str, x: f32, y: f32, shape: TestShape) -> usize {
+            self.probe_layout(text, shape, |probe| probe.hit(Vec2::new(x, y)).byte)
+        }
+
+        pub(crate) fn cosmic_kept_len(&self) -> usize {
+            self.parts.inner.borrow().cosmic.kept_len()
+        }
     }
 }

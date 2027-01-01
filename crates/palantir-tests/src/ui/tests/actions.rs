@@ -10,9 +10,8 @@ use std::vec;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support;
-use palantir_core::internals::DRAG_THRESHOLD;
+use palantir_core::internals::{DRAG_THRESHOLD, panic_probe};
 use palantir_core::parts::{FrameProcessing, UiParts};
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::{HandlerCtx, Leaf, Widget, WidgetInput};
 use palantir_core::{
     App, Click, Commands, Configure, DragPhase, Frame, InputEvent, Key, KeyFilter, KeyText,

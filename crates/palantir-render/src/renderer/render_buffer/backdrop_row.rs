@@ -89,8 +89,8 @@ impl BackdropSource {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::render_buffer::backdrop_row::{
         BackdropCapture, BackdropRow, BackdropSource, MaterialLook,
     };

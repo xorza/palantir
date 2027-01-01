@@ -1,9 +1,10 @@
 mod lowering;
 
 use glam::{UVec2, Vec2};
-use palantir_core::internals::{PolylineColors, RecordedGradients};
+use palantir_core::internals::{
+    PolylineColors, RecordedGradients, content_hash, interned_str, panic_probe,
+};
 use palantir_core::parts::{FillAxis, FillKind, RecordStore, RecordedGradient};
-use palantir_core::suite_internals::{content_hash, interned_str, panic_probe};
 use palantir_core::{ColorRamp, Interpolation, RgbaF32, Spread};
 use palantir_host::Harness;
 

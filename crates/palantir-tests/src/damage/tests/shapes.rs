@@ -155,16 +155,13 @@ fn added_widget_contributes_current_rect_to_damage() {
             });
     });
 
-    let dirty_ids: Vec<WidgetId> = rig
-        .h
-        .frames()
-        .damage()
-        .counters()
-        .dirty()
-        .iter()
-        .map(|n| rig.h.ui().tree(Layer::Main).cur.nodes.widget_id()[n.idx()])
-        .collect();
-    assert!(dirty_ids.contains(&WidgetId::from_hash("new")));
+    let ids = rig.h.ui().tree(Layer::Main).cur.nodes.widget_id();
+    let dirty = rig.h.frames().damage().counters().dirty();
+    assert!(
+        dirty
+            .iter()
+            .any(|n| ids[n.idx()] == WidgetId::from_hash("new"))
+    );
     let rects: Vec<Rect> = rig.h.damage_region().iter_rects().collect();
     assert_eq!(rects, [Rect::new(0.0, 0.0, 50.0, 50.0)]);
 }

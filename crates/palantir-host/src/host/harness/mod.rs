@@ -1103,10 +1103,25 @@ const fn either(a: InputDelta, b: InputDelta) -> InputDelta {
 pub(crate) mod internals {
     use crate::host::harness::{Harness, HarnessPaint};
     use crate::host::window_frames::WindowFrames;
-    use palantir_core::internals::MergePolicy;
-    use palantir_core::parts::{CollapsedDamage, Damage, DamageRegion, RecordedFrame, RenderPlan};
-    use palantir_core::{App, ColorScheme, Image, ThemeError, ThemeSet, Ui};
-    use palantir_render::parts::{RenderBuffer, RowTable};
+    use crate::host::window_frames::frame_spec::FrameSpec;
+    use glam::{UVec2, Vec2};
+    use palantir_core::internals::{MergePolicy, Moves};
+    use palantir_core::parts::{
+        CollapsedDamage, Damage, DamageRegion, Endpoint, NodeId, RecordPass, RecordedFrame,
+        RenderPlan, UiParts, UiResources,
+    };
+    use palantir_core::widget::Animatable;
+    use palantir_core::{
+        App, ColorScheme, Commands, Frame, FrameReport, Image, InputDelta, InputEvent, Layer,
+        LoopPolicy, TextShaper, ThemeError, ThemeSet, Ui, WidgetId, Window, WindowToken,
+    };
+    use palantir_render::Drawn;
+    use palantir_render::internals::{AtlasFormat, Encoder, PageList, PaintCapture};
+    use palantir_render::parts::{FrameScene, Frontend, RenderBuffer, RowTable};
+    use std::cell::RefCell;
+    use std::marker::PhantomData;
+    use std::time::Duration;
+    use std::{fmt, vec};
 
     impl HarnessPaint {
         /// The row table a build outside a painted frame registers its gradients in: the device
@@ -1220,80 +1235,7 @@ pub(crate) mod internals {
         pub fn damage_region(&self) -> DamageRegion {
             self.collapsed_damage().region
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::host::harness::{Harness, HarnessPaint};
-    use crate::host::window_frames::frame_spec::FrameSpec;
-    use glam::{UVec2, Vec2};
-    use palantir_core::parts::Endpoint;
-    use palantir_core::parts::{
-        Damage, DamageRegion, NodeId, RecordPass, RecordedFrame, RenderPlan, UiParts, UiResources,
-    };
-    use palantir_core::suite_internals::Moves;
-    use palantir_core::widget::Animatable;
-    use palantir_core::{
-        App, Commands, Frame, FrameReport, InputDelta, InputEvent, Layer, LoopPolicy, TextShaper,
-        TranslateScale, Ui, WidgetId, Window, WindowToken,
-    };
-    use palantir_render::Drawn;
-    use palantir_render::internals::{AtlasFormat, Encoder, PageList, PaintCapture};
-    use palantir_render::parts::{FrameScene, Frontend, RowTable};
-    use std::cell::RefCell;
-    use std::fmt;
-    use std::marker::PhantomData;
-    use std::time::Duration;
-    use std::vec;
-
-    /// The ambient font size this crate's unit tests frame at, pinned so the default text size
-    /// can move without their hand-computed text metrics moving with it, as the visual suite pins
-    /// its palette. Every other harness keeps the stock theme, as a host does.
-    const FIXTURE_FONT_SIZE: f32 = 16.0;
-
-    impl Harness {
-        /// A window of `size` that shapes with the mono fallback at `FIXTURE_FONT_SIZE`, whose
-        /// metrics this crate's tests compute by hand.
-        pub fn mono(size: UVec2) -> Self {
-            Self::acting(size)
-        }
-
-        /// [`Self::mono`], whose records give `A`.
-        pub fn acting<A: 'static>(size: UVec2) -> Harness<A> {
-            Self::builder(size)
-                .actions()
-                .shaper(TextShaper::mono())
-                .build()
-                .with_fixture_font_size()
-        }
-
-        /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
-        pub fn cold(size: UVec2) -> Self {
-            Self::builder(size)
-                .shaper(TextShaper::mono())
-                .cold(true)
-                .build()
-                .with_fixture_font_size()
-        }
-
-        /// A recording window of `size` over `resources`, which other harnesses may share as
-        /// windows of one host: it takes the first token none of them holds.
-        pub fn from_resources(resources: UiResources, size: UVec2) -> Self {
-            Self::acting_over(resources, size)
-        }
-
-        /// [`Self::from_resources`], whose records give `A`.
-        pub fn acting_over<A: 'static>(resources: UiResources, size: UVec2) -> Harness<A> {
-            let token = (0..u64::MAX)
-                .map(WindowToken)
-                .find(|token| !resources.windows().contains(*token))
-                .expect("a free token");
-            Self::builder(size).actions().build_over(resources, token)
-        }
-    }
-
-    impl<A: 'static> Harness<A> {
         /// Exactly one frame, delivering nothing held.
         pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
             self.with_recorded(record, Self::step_recorded).report()
@@ -1381,12 +1323,6 @@ pub(crate) mod suite_internals {
 
         pub fn set_loop_policy(&mut self, policy: LoopPolicy) -> &mut Self {
             self.window.edit_facts(|facts| facts.loop_policy = policy);
-            self
-        }
-
-        pub fn set_double_click_interval(&mut self, interval: Duration) -> &mut Self {
-            self.window
-                .edit_facts(|facts| facts.double_click = interval);
             self
         }
 
@@ -1486,11 +1422,6 @@ pub(crate) mod suite_internals {
             self.on_input(InputEvent::PointerLeft)
         }
 
-        /// `id`'s map from arranged space to the window, unchecked, unlike [`Self::point_in`].
-        pub fn transform(&self, id: WidgetId) -> TranslateScale {
-            self.ui().response_for(id).transform
-        }
-
         pub fn center_of(&self, id: WidgetId) -> Vec2 {
             self.rect(id)
                 .unwrap_or_else(|| panic!("{id:?} has no visible rect"))
@@ -1561,6 +1492,52 @@ pub(crate) mod suite_internals {
             );
             self.frame_app(&mut app);
             app.state.1
+        }
+    }
+
+    /// The ambient font size this crate's unit tests frame at, pinned so the default text size
+    /// can move without their hand-computed text metrics moving with it, as the visual suite pins
+    /// its palette. Every other harness keeps the stock theme, as a host does.
+    const FIXTURE_FONT_SIZE: f32 = 16.0;
+
+    impl Harness {
+        /// A window of `size` that shapes with the mono fallback at `FIXTURE_FONT_SIZE`, whose
+        /// metrics this crate's tests compute by hand.
+        pub fn mono(size: UVec2) -> Self {
+            Self::acting(size)
+        }
+
+        /// [`Self::mono`], whose records give `A`.
+        pub fn acting<A: 'static>(size: UVec2) -> Harness<A> {
+            Self::builder(size)
+                .actions()
+                .shaper(TextShaper::mono())
+                .build()
+                .with_fixture_font_size()
+        }
+
+        /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
+        pub fn cold(size: UVec2) -> Self {
+            Self::builder(size)
+                .shaper(TextShaper::mono())
+                .cold(true)
+                .build()
+                .with_fixture_font_size()
+        }
+
+        /// A recording window of `size` over `resources`, which other harnesses may share as
+        /// windows of one host: it takes the first token none of them holds.
+        pub fn from_resources(resources: UiResources, size: UVec2) -> Self {
+            Self::acting_over(resources, size)
+        }
+
+        /// [`Self::from_resources`], whose records give `A`.
+        pub fn acting_over<A: 'static>(resources: UiResources, size: UVec2) -> Harness<A> {
+            let token = (0..u64::MAX)
+                .map(WindowToken)
+                .find(|token| !resources.windows().contains(*token))
+                .expect("a free token");
+            Self::builder(size).actions().build_over(resources, token)
         }
     }
 
@@ -1663,6 +1640,20 @@ pub(crate) mod suite_internals {
         )]
         pub const fn len(&self) -> usize {
             self.values.len()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::host::harness::Harness;
+    use std::time::Duration;
+
+    impl<A: 'static> Harness<A> {
+        pub(crate) fn set_double_click_interval(&mut self, interval: Duration) -> &mut Self {
+            self.window
+                .edit_facts(|facts| facts.double_click = interval);
+            self
         }
     }
 }

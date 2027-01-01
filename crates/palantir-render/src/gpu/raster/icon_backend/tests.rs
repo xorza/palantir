@@ -11,9 +11,8 @@ mod gpu {
     use crate::renderer::render_buffer::clip_chain::ClipChain;
     use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
     use glam::{IVec2, UVec2, Vec2};
-    use palantir_core::internals::{IconId, IconSetId};
+    use palantir_core::internals::{IconId, IconSetId, icon_set};
     use palantir_core::parts::{IconRasterKey, IconRef, IconRegistry, RgbaF16};
-    use palantir_core::suite_internals::icon_set;
     use palantir_core::{IconSet, IconTable};
 
     /// A backend over `icons`.

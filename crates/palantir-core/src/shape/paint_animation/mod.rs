@@ -465,8 +465,8 @@ impl Step {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::animation::motion_role::MotionRole;
     use crate::shape::paint_animation::PaintAnimation;
     use std::time::Duration;

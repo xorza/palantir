@@ -174,8 +174,7 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
 #[test]
 fn request_ime_is_a_per_pass_level() {
     use palantir_core::Rect;
-    use palantir_core::internals::domain;
-    use palantir_core::suite_internals::panic_probe;
+    use palantir_core::internals::{domain, panic_probe};
 
     let caret = Rect::new(10.0, 20.0, 2.0, 16.0);
     let down = |y: f32| Some(Rect::new(10.0, 20.0 + y, 2.0, 16.0));

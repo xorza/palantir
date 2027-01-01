@@ -19,8 +19,8 @@ pub(crate) mod icon_table;
 mod svg_facts;
 
 /// SVG documents the icon tests share.
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     /// One fill color over a 24 × 12 viewBox: a tintable icon.
     pub const ONE_COLOR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12"><rect width="24" height="12" fill="#4080c0"/><circle cx="6" cy="6" r="3" fill="#4080c0"/></svg>"##;
 

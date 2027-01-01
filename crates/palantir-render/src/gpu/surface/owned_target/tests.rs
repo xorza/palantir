@@ -4,7 +4,7 @@ use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::gpu::texel::TargetSpec;
 use glam::UVec2;
 use palantir_core::SrgbaU8;
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::internals::panic_probe;
 
 /// A 3 × 2 texture cleared to (0.2, 0.4, 0.6, 1.0) reads back as six pixels of
 /// (51, 102, 153, 255) — 0.2 · 255 = 51, 0.4 · 255 = 102, 0.6 · 255 = 153 — in both

@@ -7,7 +7,7 @@
 
 use hashbrown::HashMap;
 use hashbrown::hash_map::Entry;
-use palantir_core::parts::{BlockArena, ExpiryWheel, TestOnly, TicketSeq};
+use palantir_core::parts::{BlockArena, ExpiryWheel, Probe, TicketSeq};
 use rustc_hash::FxBuildHasher;
 
 use crate::gpu::atlas::AtlasPool;
@@ -65,7 +65,7 @@ pub(crate) struct EncodedCache {
     pending: Vec<EncodedGlyph>,
     /// Which rows come due on which frame, so [`Self::sweep`] costs what expires ([`ExpiryWheel`]).
     expiry: ExpiryWheel<EncodedKey>,
-    counters: TestOnly<EncodedCounts>,
+    counters: Probe<EncodedCounts>,
 }
 
 impl Default for EncodedCache {
@@ -78,7 +78,7 @@ impl Default for EncodedCache {
             expiry: ExpiryWheel::with_keep(
                 ENCODED_CACHE_KEEP_FRAMES + RENDERED_RUN_KEEP_SPREAD_MASK,
             ),
-            counters: TestOnly::default(),
+            counters: Probe::default(),
         }
     }
 }

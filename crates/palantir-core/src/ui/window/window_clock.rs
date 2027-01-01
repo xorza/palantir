@@ -151,8 +151,8 @@ impl WindowClock {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::ui::record_pass::RecordPass;
     use crate::ui::window::window_clock::WindowClock;
 

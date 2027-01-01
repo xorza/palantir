@@ -23,7 +23,7 @@ use crate::text::mono;
 use crate::text::probe::test_internals as probe;
 use crate::text::recorded_run::{RecordedRun, TextRunSlot};
 use crate::text::request::TextShapeRequest;
-use crate::text::request::suite_internals::TestShape;
+use crate::text::request::internals::TestShape;
 use crate::text::root::TextRoot;
 use crate::text::run::TextRun;
 use crate::text::shaped_ref::ShapedTextRef;

@@ -11,7 +11,7 @@ use crate::shape::polyline::PolylineShape;
 use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::RecordStore;
 use crate::shape::sealed::DrawWith;
-use crate::shape::{suite_internals, test_internals};
+use crate::shape::{internals, test_internals};
 use glam::UVec2;
 use glam::Vec2;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -148,7 +148,7 @@ fn image_dimensions_above_u16_survive_lowering() {
             &mut shapes,
             (
                 Shape::rect(),
-                ImagePaint::new(suite_internals::image_handle(WIDTH))
+                ImagePaint::new(internals::image_handle(WIDTH))
             ),
             &mut store
         ),
@@ -180,7 +180,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
 
     let mut shapes = Vec::new();
     let mut store = RecordStore::default();
-    let paint_of = |side| ImagePaint::new(suite_internals::image_handle(side));
+    let paint_of = |side| ImagePaint::new(internals::image_handle(side));
     let rounded = Shape::rect().corners(Corners::new(1.0, 2.0, 3.0, 4.0));
     let paint = paint_of(4);
     let _ = DrawWith::prepare(&rounded, paint.clone());

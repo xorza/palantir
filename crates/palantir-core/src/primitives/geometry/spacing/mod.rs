@@ -285,8 +285,8 @@ impl<L: Number, T: Number, R: Number, B: Number> From<(L, T, R, B)> for Spacing 
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::geometry::spacing::Spacing;
 
     pub const RULE: &str = Spacing::LANES.rule;

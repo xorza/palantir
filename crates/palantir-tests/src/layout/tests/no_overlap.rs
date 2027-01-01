@@ -1,7 +1,7 @@
 //! Showcase regressions where two Grid cells (or back-to-back grids in a vstack) painted over each other, pinned by arranged-rect order and `DrawText` x positions.
 
 use glam::UVec2;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
+use palantir_core::internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
 use palantir_core::{Configure, Size, Sizing, TextWrap, WidgetId};
 use palantir_host::Harness;

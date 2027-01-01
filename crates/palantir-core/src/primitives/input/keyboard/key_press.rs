@@ -67,8 +67,8 @@ impl KeyPress {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::primitives::input::keyboard::key::Key;
     use crate::primitives::input::keyboard::key_press::KeyPress;
     use crate::primitives::input::keyboard::key_text::KeyText;
@@ -78,7 +78,7 @@ pub(crate) mod suite_internals {
         /// A first press of `key` under `mods`, typing what the key types on a plain layout;
         /// `physical` is [`Key::Other`] (only a chord with a command modifier consults
         /// it).
-        pub fn with(key: Key, mods: Modifiers) -> Self {
+        pub(crate) fn with(key: Key, mods: Modifiers) -> Self {
             Self {
                 key,
                 mods,

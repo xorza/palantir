@@ -260,8 +260,8 @@ fn fill(gpu: &Gpu, builds: &[(&BuildCell<Pipeline>, EffectBuild)]) {
     });
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping};
     use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::{
         FormatEffects, WgpuEffectStore,

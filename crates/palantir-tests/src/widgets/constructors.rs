@@ -1,7 +1,6 @@
 //! Every constructor takes its caller's line for its id, which only the widget's own recipe tells.
 
-use palantir_core::internals::{IdRecipe, ScopedRecipe};
-use palantir_core::suite_internals::{NoopPaint, id_recipe};
+use palantir_core::internals::{IdRecipe, NoopPaint, ScopedRecipe, id_recipe};
 use palantir_core::{Axis, ColorCoords, ColorModel, Configure, RgbaF32};
 use palantir_widgets::{
     Block, Button, Canvas, Checkbox, ColorButton, ColorField, ColorPicker, ColorStrip, ColorSwatch,

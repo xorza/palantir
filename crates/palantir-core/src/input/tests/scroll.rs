@@ -4,7 +4,7 @@ use glam::Vec2;
 
 use crate::input::Input;
 use crate::input::frame_edges::Edge;
-use crate::input::listens::suite_internals::NoOne;
+use crate::input::listens::internals::NoOne;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;

@@ -259,8 +259,8 @@ impl<E, R> Response<E, R> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::input::interaction::press_edge::PressEdge;
     use crate::primitives::input::interaction::press_state::PressState;
     use crate::primitives::input::interaction::response::Response;

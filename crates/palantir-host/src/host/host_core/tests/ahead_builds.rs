@@ -12,9 +12,8 @@ use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{ONE_COLOR, Ui, Under};
 use palantir_core::parts::{Worker, assets};
-use palantir_core::suite_internals::{ONE_COLOR, Under};
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, EffectName, EffectPaint,
     EffectSource, Gradient, IconPaint, IconTable, Image, ImagePaint, Material, Mesh, MotionRole,

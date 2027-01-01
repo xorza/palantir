@@ -297,8 +297,8 @@ pub(crate) const fn raised_to(v: f32, floor: f32) -> f32 {
     if v < floor { floor } else { v }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     /// Asserts `actual` is within `tolerance` of `expected`; `why` names the inexactness.
     #[track_caller]
     pub fn assert_close(

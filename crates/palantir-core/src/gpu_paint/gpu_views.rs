@@ -126,7 +126,7 @@ mod tests {
     use crate::animation::pass_stamp::PassStamp;
     use crate::gpu_paint::GpuPaint;
     use crate::gpu_paint::gpu_views::{GpuViews, RecordedTarget, ViewContent};
-    use crate::gpu_paint::suite_internals::NoopPaint;
+    use crate::gpu_paint::internals::NoopPaint;
     use crate::primitives::identity::widget_id::WidgetId;
     use std::cell::RefCell;
     use std::rc::Rc;

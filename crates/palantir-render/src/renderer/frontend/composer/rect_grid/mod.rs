@@ -12,8 +12,7 @@
 
 use crate::renderer::frontend::composer::tile_index::TileIndex;
 use glam::UVec2;
-use palantir_core::parts::{TestOnly, URect};
-use std::cell::Cell;
+use palantir_core::parts::URect;
 
 /// The most rects a set scans without its index: past it a query indexes the rects not yet indexed
 /// in the [`TileIndex`] and tests only the tiles it touches.
@@ -38,7 +37,8 @@ pub(crate) struct RectGrid {
     indexed: usize,
     /// The viewport [`Self::start_frame`] gave, until the first index shapes `tiles` to it.
     unshaped: Option<UVec2>,
-    intersect_tests: TestOnly<Cell<u32>>,
+    #[cfg(test)]
+    intersect_tests: std::cell::Cell<u32>,
 }
 
 impl RectGrid {
@@ -46,7 +46,8 @@ impl RectGrid {
     pub(crate) fn start_frame(&mut self, viewport: UVec2) {
         self.clear();
         self.unshaped = Some(viewport);
-        self.intersect_tests.reset();
+        #[cfg(test)]
+        self.intersect_tests.set(0);
     }
 
     pub(crate) fn clear(&mut self) {
@@ -84,7 +85,8 @@ impl RectGrid {
         }
         self.index_pending();
         self.tiles.any_over(self.tiles.span(q.min, q.max()), |at| {
-            self.intersect_tests.bump_shared();
+            #[cfg(test)]
+            self.intersect_tests.update(|tests| tests + 1);
             self.rects[at as usize].intersects(q)
         })
     }
@@ -101,10 +103,10 @@ impl RectGrid {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::frontend::composer::rect_grid::RectGrid;
-    use palantir_core::suite_internals::heap;
+    use palantir_core::internals::heap;
 
     impl RectGrid {
         pub(crate) const fn scratch_bytes(&self) -> usize {
@@ -114,7 +116,8 @@ pub(crate) mod suite_internals {
                 tiles,
                 indexed: _,
                 unshaped: _,
-                intersect_tests: _,
+                #[cfg(test)]
+                    intersect_tests: _,
             } = self;
             tiles.scratch_bytes() + heap::vec_bytes(rects)
         }
@@ -131,7 +134,7 @@ pub(crate) mod test_internals {
         }
 
         pub(crate) const fn intersect_tests(&self) -> u32 {
-            self.intersect_tests.count()
+            self.intersect_tests.get()
         }
     }
 }

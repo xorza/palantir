@@ -1234,12 +1234,11 @@ impl Input {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::cascade::cascade_key::CascadeKey;
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::input::Input;
     use crate::input::capture::DOUBLE_CLICK_INTERVAL;
-    use crate::input::listens::suite_internals::NoOne;
+    use crate::input::listens::internals::NoOne;
     use crate::input::listens::{Arrival, PressRules};
     use crate::primitives::input::focus_policy::FocusPolicy;
     use crate::primitives::input::input_event::InputEvent;
@@ -1249,7 +1248,6 @@ pub(crate) mod suite_internals {
     use crate::primitives::input::interaction::wheel_delta::WheelDelta;
     use crate::primitives::input::keyboard::modifiers::Modifiers;
     use crate::primitives::input::pointer::PointerButton;
-    use crate::primitives::input::scroll_targets::ScrollTargets;
     use crate::primitives::input::zoom_factor::ZoomFactor;
     use crate::ui::Ui;
     use glam::Vec2;
@@ -1283,17 +1281,6 @@ pub(crate) mod suite_internals {
         /// The modifier keys held now, with no wake.
         pub const fn peek_modifiers(&self) -> Modifiers {
             self.keyboard.modifiers
-        }
-
-        /// The input of a window that has shown an empty frame, so an event lands as it comes.
-        pub fn shown() -> Self {
-            let mut input = Self::new();
-            input.arranged.cascade.key = Some(CascadeKey::default());
-            input
-        }
-
-        pub const fn scroll_targets(&self) -> ScrollTargets {
-            self.pointer.targets.scroll
         }
     }
 
@@ -1332,6 +1319,21 @@ pub(crate) mod suite_internals {
             });
         }
         response
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::cascade::cascade_key::CascadeKey;
+    use crate::input::Input;
+
+    impl Input {
+        /// The input of a window that has shown an empty frame, so an event lands as it comes.
+        pub(crate) fn shown() -> Self {
+            let mut input = Self::new();
+            input.arranged.cascade.key = Some(CascadeKey::default());
+            input
+        }
     }
 }
 

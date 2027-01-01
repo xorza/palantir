@@ -8,10 +8,10 @@
     reason = "what the tests of other crates reach is exported under `internals` alone"
 )]
 #![cfg_attr(
-    not(feature = "suite-internals"),
+    not(feature = "internals"),
     expect(
         unreachable_pub,
-        reason = "what the tests of other crates reach is exported under a feature: with both on, the lint holds each `pub` to a caller outside"
+        reason = "with `internals` on, the lint holds each `pub` to a caller outside"
     )
 )]
 
@@ -28,9 +28,6 @@ pub mod bench;
 pub mod internals;
 /// What only another palantir crate names. **Not a supported API.**
 pub mod parts;
-/// [`internals`], for what reads a value only a test build keeps.
-#[cfg(feature = "suite-internals")]
-pub mod suite_internals;
 
 pub use device::device_requirements::DeviceRequirements;
 pub use device::error::{DeviceRequirementsError, GpuRequestError, SurfaceError};

@@ -2,9 +2,8 @@
 
 No stock widget is built on a hidden call, but nearly every stock widget is tested with them. So an
 app can write a widget as good as ours and cannot test it as well. This gives authors a small public
-way to test, has our widgets use nothing else, and then needs one test feature instead of two. The
-public part is in: the test kit (`TextShaper::mono`, `Harness::drawn`, `Window::is_hover_within`) and
-the keys (`AxisKeys`, `Edit::step`). The widgets' layout tests stand on it.
+way to test, has our widgets use nothing else, and then needs one test feature instead of two. All of
+the code is in; the decisions are still to move to `AGENTS.md`.
 
 ## What is wrong
 
@@ -17,10 +16,6 @@ shorthand a test module can hold, and 5 look inside the engine.
 Flutter had this gap: its own tests checked painting with a private helper, authors [asked for
 it](https://github.com/flutter/flutter/issues/59413), and it [moved to
 `flutter_test`](https://github.com/flutter/flutter/pull/101035).
-
-**Two features do the work of one.** `suite-internals` exists because some counters are kept in test
-builds alone. Of its 324 helpers, a scan
-finds 21 that read such a counter.
 
 ## What changes
 
@@ -96,10 +91,11 @@ palantir-render, -host ─► parts                              (shipped, not e
   recorded frame itself. An app that draws its own has `GpuPaint` and effects. Refused: a public
   renderer interface, which would freeze the tree, the layout and the lowering for a user nobody has
   named.
-- **One feature, `internals`.** With the counters live, a cached frame costs the same, and a scrolled
-  or resized one up to about 1 % more. Two composer benches read 1 to 4 % slower, from counters bumped
-  inside a loop; those are added up after it. Refused: no feature at all, as `#[cfg(test)]` does not
-  reach another crate, and `palantir-tests` and the benches do look inside.
+- **One feature, `internals`.** With every counter live, a frame of a bench costs 0.3 to 1.1 %
+  more; a shipped build holds none. Two composer counters bumped inside a loop cost their case up to
+  4 %, and render's own tests alone read them, so they are `#[cfg(test)]` fields. Refused: no
+  feature at all, as `#[cfg(test)]` does not reach another crate, and `palantir-tests` and the
+  benches do look inside.
 - **The compiler, not a search, holds the widgets' tests.** The workspace's test build turns
   `internals` on for every crate at once, so a lane of its own builds the widgets' tests without it.
   Refused: a search of the source by `internals::boundary`. About 1,280 of today's uses are hidden
@@ -111,15 +107,9 @@ palantir-render, -host ─► parts                              (shipped, not e
 The lane for the widgets' tests refused them with 133 errors before the kit; it takes about 10 s from
 scratch and 2 s after an edit of core.
 
-Not tried: merging the two features' modules.
-
 ## Plan
 
-Each step leaves the gate green.
-
-1. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
-   `internals`, and about 40 helpers only their own crate uses become `test_internals`.
-2. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.
+**The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.
 
 ## Left out
 

@@ -133,8 +133,8 @@ impl ImageHandle {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::image_registry::ImageRegistry;
     use crate::image_registry::error::ImageSizeError;
     use crate::image_registry::image_handle::ImageHandle;

@@ -145,7 +145,7 @@ fn blob_len(lens: impl IntoIterator<Item = usize>) -> Result<usize, u128> {
 #[cfg(test)]
 mod tests {
     use crate::icons::icon_table::{IconTable, blob_len};
-    use crate::icons::suite_internals::{ONE_COLOR, TWO_COLORS};
+    use crate::icons::internals::{ONE_COLOR, TWO_COLORS};
     use crate::icons::test_internals::BROKEN;
     use crate::primitives::geometry::size::Size;
     use crate::primitives::identity::icon_id::IconId;

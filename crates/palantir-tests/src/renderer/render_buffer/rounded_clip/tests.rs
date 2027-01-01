@@ -4,8 +4,7 @@ use std::mem::offset_of;
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::ONE_COLOR;
+use palantir_core::internals::{ONE_COLOR, Ui};
 use palantir_core::{
     Chrome, ClipMode, Configure, Corners, Fit, IconHandle, IconPaint, IconTable, Image,
     ImageHandle, ImagePaint, Mesh, Rect, RgbaF32, Shape, Sizing, SrgbaU8, Stroke, TextShaper,

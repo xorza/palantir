@@ -2,7 +2,7 @@
 //! parent has a finite slot, or a nested grid falls back to max-content and breaks wrapping.
 
 use crate::layout::tests::support::{PARAGRAPH, two_hug_cols_with_wrap};
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
+use palantir_core::internals::{LayoutRig, NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
 use palantir_core::{Configure, Layers, Size, Sizing, TextWrap};
 use palantir_widgets::{CanvasLayout, GridCell, GridLayout, Stack, Track};

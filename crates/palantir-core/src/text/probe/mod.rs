@@ -443,16 +443,11 @@ impl<'a> LineMap<'a> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use super::*;
 
     impl TextProbe<'_> {
-        /// Raw shaped buffer for in-tree cross-checks; test-only so no cosmic types leak.
-        pub fn buffer_for_test(&self) -> Option<&cosmic_text::Buffer> {
-            self.shaped().map(|shaped| shaped.lines.buffer)
-        }
-
         /// The key a caller can replay this run through, or `None` where no buffer backs it.
         pub fn shaped_key(&self) -> Option<TextShapeKey> {
             self.shaped().and(self.key)
@@ -489,6 +484,13 @@ pub(crate) mod test_internals {
         cursor: cosmic_text::Cursor,
     ) -> usize {
         LineMap::new(buffer, text, None).byte(cursor)
+    }
+
+    impl TextProbe<'_> {
+        /// Raw shaped buffer for in-tree cross-checks; test-only so no cosmic types leak.
+        pub(crate) fn buffer_for_test(&self) -> Option<&cosmic_text::Buffer> {
+            self.shaped().map(|shaped| shaped.lines.buffer)
+        }
     }
 }
 

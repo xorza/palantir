@@ -164,8 +164,8 @@ impl IconRegistry {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::icons::icon_registry::IconRegistry;
     use crate::primitives::identity::icon_set_id::IconSetId;
 

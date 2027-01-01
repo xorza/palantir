@@ -1,7 +1,6 @@
 use glam::{UVec2, Vec2};
 
-use palantir_core::suite_internals::Moves;
-use palantir_core::suite_internals::{Heard, listen, listen_drags};
+use palantir_core::internals::{Heard, Moves, listen, listen_drags};
 use palantir_core::{
     Configure, Drag, DragPhase, InputEvent, Modifiers, PointerButton, PointerKind, PressState,
     Sense, Ui, WidgetId,

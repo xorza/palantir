@@ -3,7 +3,7 @@ use std::time::Duration;
 use glam::{UVec2, Vec2};
 
 use crate::input::tests::{BUTTON_SURFACE, build_button, fixed_button};
-use palantir_core::suite_internals::{Heard, listen};
+use palantir_core::internals::{Heard, listen};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     ClipMode, Configure, InputEvent, PointerButton, PointerKind, Sense, Sizing, Ui, WidgetId,

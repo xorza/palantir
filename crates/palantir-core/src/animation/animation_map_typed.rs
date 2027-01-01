@@ -187,8 +187,8 @@ impl<T: Animatable> AnimationRows for AnimationMapTyped<T> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::animation::animated::Animated;
     use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped};
     use crate::animation::animation_request::AnimationRequest;

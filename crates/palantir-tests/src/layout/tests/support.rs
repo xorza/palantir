@@ -1,6 +1,6 @@
 //! Builders for patterns the cross-driver tests share: chat-message HStacks, two-column grids with wrapping text, and the paragraph they wrap. Keep narrow; generalize on a third caller.
 
-use palantir_core::suite_internals::{NodeRecorder, TextRun};
+use palantir_core::internals::{NodeRecorder, TextRun};
 use palantir_core::widget::Widget;
 use palantir_core::{Configure, Sizing, TextWrap};
 use palantir_widgets::{GridCell, GridLayout, Stack, Track};

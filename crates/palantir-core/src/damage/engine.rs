@@ -257,11 +257,14 @@ impl DamageEngine {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::cascade::paint::PaintBlocks;
+    use crate::cascade::paint::{self, PaintBlocks, PaintRow};
     use crate::damage::counters::DamageCounters;
     use crate::damage::engine::DamageEngine;
+    use crate::damage::node_snapshot::NodeSnapshot;
+    use crate::internals::heap;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
+    use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
 
     impl DamageEngine {
         pub fn raw_rects(&self) -> &[Rect] {
@@ -279,19 +282,7 @@ pub(crate) mod internals {
         pub const fn paints(&self) -> &PaintBlocks {
             &self.paints
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::cascade::paint::{self, PaintRow};
-    use crate::damage::engine::DamageEngine;
-    use crate::damage::node_snapshot::NodeSnapshot;
-    use crate::internals::heap;
-    use crate::primitives::geometry::rect::Rect;
-    use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
-
-    impl DamageEngine {
         pub const fn prev(&self) -> &WidgetIdMap<NodeSnapshot> {
             &self.prev
         }

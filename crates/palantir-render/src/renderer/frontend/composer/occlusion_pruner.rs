@@ -5,8 +5,6 @@ use crate::renderer::frontend::composer::tile_index::{TILE_SIZE, TileIndex, Tile
 use crate::renderer::render_buffer::RenderBuffer;
 use glam::{UVec2, Vec2};
 use palantir_core::Rect;
-use palantir_core::parts::TestOnly;
-use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug)]
 struct Occluder {
@@ -35,7 +33,8 @@ pub(super) struct OcclusionPruner {
     opaque_in_group: Vec<Occluder>,
     /// Each tile's covers, by position in `opaque_in_group`.
     tiles: TileIndex,
-    contains_tests: TestOnly<Cell<u32>>,
+    #[cfg(test)]
+    contains_tests: std::cell::Cell<u32>,
 }
 
 const LINEAR_OCCLUDERS: usize = 16;
@@ -45,7 +44,8 @@ const TILE: f32 = TILE_SIZE as f32;
 impl OcclusionPruner {
     pub(super) fn start_frame(&mut self, viewport: UVec2) {
         self.tiles.start_frame(viewport);
-        self.contains_tests.reset();
+        #[cfg(test)]
+        self.contains_tests.set(0);
         self.clear();
     }
 
@@ -126,7 +126,8 @@ impl OcclusionPruner {
     }
 
     fn covers(&self, at: usize, rect: Rect) -> bool {
-        self.contains_tests.bump_shared();
+        #[cfg(test)]
+        self.contains_tests.update(|tests| tests + 1);
         self.opaque_in_group[at].cover.contains_rect(rect)
     }
 
@@ -154,17 +155,18 @@ impl OcclusionPruner {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::frontend::composer::occlusion_pruner::OcclusionPruner;
-    use palantir_core::suite_internals::heap;
+    use palantir_core::internals::heap;
 
     impl OcclusionPruner {
         pub(crate) const fn scratch_bytes(&self) -> usize {
             let Self {
                 opaque_in_group,
                 tiles,
-                contains_tests: _,
+                #[cfg(test)]
+                    contains_tests: _,
             } = self;
             heap::vec_bytes(opaque_in_group) + tiles.scratch_bytes()
         }
@@ -177,7 +179,7 @@ pub(crate) mod test_internals {
 
     impl OcclusionPruner {
         pub(crate) fn contains_tests(&self) -> u32 {
-            self.contains_tests.count()
+            self.contains_tests.get()
         }
     }
 }

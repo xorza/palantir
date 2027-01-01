@@ -4,8 +4,7 @@ use glam::UVec2;
 
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::image_handle;
+use palantir_core::internals::{Ui, image_handle};
 use palantir_core::{Image, ImagePaint, Rect, Shape, SrgbaU8, TextShaper};
 use palantir_render::internals::headless_test_gpu;
 

@@ -7,9 +7,8 @@ use crate::host::harness::tests::support::{self, INSIDE, SURFACE};
 use crate::host::harness::*;
 use crate::internals::recorded_app;
 use palantir_core::TextShaper;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Heard, Ui, panic_probe};
 use palantir_core::parts::UiResources;
-use palantir_core::suite_internals::{Heard, panic_probe};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 
 #[test]

@@ -208,16 +208,9 @@ pub(crate) mod internals {
             }
             [usize::from(self.lens[tile]), chained]
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::renderer::frontend::composer::tile_index::TileIndex;
-
-    impl TileIndex {
         pub(crate) const fn scratch_bytes(&self) -> usize {
-            use palantir_core::suite_internals::heap;
+            use palantir_core::internals::heap;
             let Self {
                 cols: _,
                 rows: _,

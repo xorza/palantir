@@ -6,9 +6,8 @@ use std::time::Duration;
 use glam::UVec2;
 
 use palantir_core::ColorScheme::{Dark, Light};
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, Under};
 use palantir_core::parts::{WindowParts, reduction};
-use palantir_core::suite_internals::Under;
 use palantir_core::{
     AnimationSpec, BaseTheme, ColorScheme, Configure, Easing, Preference, Reduction, Reductions,
     ThemeSet, WindowSettings,

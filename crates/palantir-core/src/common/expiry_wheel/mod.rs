@@ -271,14 +271,7 @@ pub(crate) mod internals {
         pub(crate) const fn slots_for_keep(keep_frames: u64) -> u64 {
             Self::slots_for_horizon(keep_frames + 2)
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use super::*;
-
-    impl<K: Copy + Debug> ExpiryWheel<K> {
         /// Outstanding tickets across the ring. Violating the owner protocol still expires
         /// correctly but grows this and the per-frame drain without bound; `EncodedCache`'s and
         /// `CosmicMeasure`'s tests assert against it.

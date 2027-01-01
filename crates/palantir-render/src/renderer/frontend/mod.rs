@@ -149,24 +149,18 @@ impl Frontend {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use palantir_core::parts::TextureLimit;
+    use crate::renderer::frontend::composer::paint_order::internals::GroupCloses;
+    use crate::renderer::frontend::drawn::Drawn;
+    use crate::renderer::frontend::drawn_sink::DrawnSink;
+    use crate::renderer::frontend::encoder::Encoder;
+    use crate::renderer::frontend::{BuildPlan, FrameScene, Frontend};
+    use crate::renderer::row_table::RowTable;
+    use palantir_core::parts::{RenderPlan, TextureLimit};
     use std::num::NonZeroU32;
 
     /// No `wgpu::Device` to query; 8192 is `wgpu::Limits::default`'s `max_texture_dimension_2d`.
     pub(crate) const TEST_TEXTURE_LIMIT: TextureLimit =
         TextureLimit::from_device(NonZeroU32::new(8192).unwrap());
-}
-
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::renderer::frontend::composer::paint_order::suite_internals::GroupCloses;
-    use crate::renderer::frontend::drawn::Drawn;
-    use crate::renderer::frontend::drawn_sink::DrawnSink;
-    use crate::renderer::frontend::encoder::Encoder;
-    use crate::renderer::frontend::internals::TEST_TEXTURE_LIMIT;
-    use crate::renderer::frontend::{BuildPlan, FrameScene, Frontend};
-    use crate::renderer::row_table::RowTable;
-    use palantir_core::parts::RenderPlan;
 
     impl FrameScene<'_> {
         /// What every widget drew, by the walk a painted frame takes.

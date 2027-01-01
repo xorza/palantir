@@ -203,11 +203,6 @@ pub(crate) mod internals {
             .display()
         }
     }
-}
-
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::display::{Display, DisplayFacts};
 
     impl DisplayFacts {
         pub const fn of(display: &Display) -> &Self {

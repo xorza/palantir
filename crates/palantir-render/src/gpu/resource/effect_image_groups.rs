@@ -126,8 +126,8 @@ impl EffectImageGroups {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::resource::effect_image_groups::EffectImageGroups;
 
     impl EffectImageGroups {
@@ -143,8 +143,8 @@ mod tests {
 
     use crate::gpu::resource::effect_image_groups::{EffectImageGroups, EffectImages, MAX_GROUPS};
     use crate::gpu::test_gpu::headless_test_gpu;
+    use palantir_core::internals::panic_probe;
     use palantir_core::parts::TextureId;
-    use palantir_core::suite_internals::panic_probe;
 
     fn set(ids: &[u64]) -> EffectImages {
         EffectImages::new(&ids.iter().copied().map(TextureId).collect::<Vec<_>>())

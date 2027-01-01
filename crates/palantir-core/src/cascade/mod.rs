@@ -542,15 +542,7 @@ pub(crate) mod internals {
                 }
             }
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::cascade::Cascade;
-    use crate::primitives::identity::widget_id::WidgetId;
-
-    impl Cascade {
         /// Every interactive row's widget in paint order, for tests asserting what reached the hit table.
         pub fn hit_ids(&self) -> impl Iterator<Item = WidgetId> + '_ {
             self.hits.iter().map(|row| row.widget_id)

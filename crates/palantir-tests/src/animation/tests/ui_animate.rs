@@ -6,9 +6,8 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::animation::tests::support::{self, AnimationUi, SLOT};
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, look_plan};
 use palantir_core::parts::reduction;
-use palantir_core::suite_internals::look_plan;
 use palantir_core::widget::{Leaf, Selection, Widget};
 use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,

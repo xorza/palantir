@@ -3,9 +3,8 @@
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, srgb_reference};
 use palantir_core::parts::{BlurPlan, URect};
-use palantir_core::suite_internals::srgb_reference;
 use palantir_core::{
     Anchor, Border, Chrome, Configure, FramePaint, Image, Layer, Material, Paint, Rect, RgbaF32,
     Shadow, Shape, Sizing, Spacing, SrgbaU8, TextShaper,

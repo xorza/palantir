@@ -260,8 +260,8 @@ pub(super) fn record_window_commands<A: 'static>(
     frames.drain_window_output(commands);
 }
 
-#[cfg(feature = "suite-internals")]
-mod suite_internals {
+#[cfg(feature = "internals")]
+mod internals {
     use crate::host::headless_window::HeadlessWindow;
     use palantir_core::parts::HostFacts;
 

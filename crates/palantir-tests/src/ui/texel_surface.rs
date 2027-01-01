@@ -3,8 +3,8 @@
 use std::num::NonZeroU32;
 
 use glam::UVec2;
+use palantir_core::internals::panic_probe;
 use palantir_core::parts::{ImageToken, TextureLimit, WindowParts};
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::TexelSurface;
 use palantir_core::{Image, SrgbaU8};
 use palantir_host::Harness;

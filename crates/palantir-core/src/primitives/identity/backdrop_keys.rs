@@ -69,8 +69,8 @@ impl<'a> IntoIterator for &'a BackdropKeys {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::internals::heap;
     use crate::primitives::identity::backdrop_keys::BackdropKeys;
 

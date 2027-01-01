@@ -108,6 +108,7 @@ impl TextBackend {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::gpu::atlas::AtlasPool;
+    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
     use crate::gpu::raster::text_backend::TextBackend;
     use palantir_core::parts::ShaperParts;
 
@@ -126,15 +127,7 @@ pub(crate) mod internals {
             self.tick_frame(pool);
             self.pass.discard_uploads();
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
-    use crate::gpu::raster::text_backend::TextBackend;
-
-    impl TextBackend {
         /// The glyph atlas's eviction and growth counts so far.
         pub(crate) const fn atlas_counts(&self) -> AtlasCounts {
             *self.pass.atlas.counters.get()

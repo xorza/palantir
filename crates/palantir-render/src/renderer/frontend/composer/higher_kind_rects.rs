@@ -59,8 +59,8 @@ impl HigherKindRects {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::frontend::composer::higher_kind_rects::HigherKindRects;
     use crate::renderer::frontend::composer::rect_grid::RectGrid;
 

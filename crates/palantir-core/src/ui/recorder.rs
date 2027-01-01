@@ -817,12 +817,24 @@ impl<A> Recording for Ui<A> {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
+    use crate::animation::AnimationMap;
+    use crate::input::Input;
+    use crate::input::focus::FocusCause;
     use crate::layout::frame_layout::FrameLayout;
+    use crate::layout::plane_layout::PlaneLayout;
+    use crate::primitives::geometry::rect::Rect;
+    use crate::scene::endpoint::Endpoint;
     use crate::scene::forest::Forest;
+    use crate::scene::plane::Plane;
+    use crate::scene::tree::Tree;
+    use crate::scene::tree::node_id::NodeId;
+    use crate::shape::record_store::RecordStore;
+    use crate::text::shaped_text::ShapedText;
     use crate::text::shaper::{ShaperParts, TextShaper};
     use crate::theme::base_theme::BaseTheme;
     use crate::theme::theme_part::ThemePart;
     use crate::ui::assets::{self, Assets};
+    use crate::ui::record_pass::RecordPass;
     use crate::ui::recorder::Recorder;
 
     impl Recorder {
@@ -865,26 +877,7 @@ pub(crate) mod internals {
         pub fn theme_part_mut<T: ThemePart>(&mut self) -> &mut T {
             self.parts.window.parts.look.theme.edit_part()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::animation::AnimationMap;
-    use crate::input::Input;
-    use crate::input::focus::FocusCause;
-    use crate::layout::plane_layout::PlaneLayout;
-    use crate::primitives::geometry::rect::Rect;
-    use crate::scene::endpoint::Endpoint;
-    use crate::scene::plane::Plane;
-    use crate::scene::tree::Tree;
-    use crate::scene::tree::node_id::NodeId;
-    use crate::shape::record_store::RecordStore;
-    use crate::text::shaped_text::ShapedText;
-    use crate::ui::record_pass::RecordPass;
-    use crate::ui::recorder::Recorder;
-
-    impl Recorder {
         pub const fn running_pass(&self) -> RecordPass {
             self.parts.window.parts.clock.record_pass()
         }

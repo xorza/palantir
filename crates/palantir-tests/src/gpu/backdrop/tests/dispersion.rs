@@ -4,9 +4,8 @@
 use glam::UVec2;
 use half::f16;
 
-use palantir_core::internals::{LINE_D, LensOptics, Ui, contract, stock};
+use palantir_core::internals::{LINE_D, LensOptics, Ui, contract, lens, stock};
 use palantir_core::parts::{Libm, SPECTRUM_RED, SPECTRUM_VIOLET};
-use palantir_core::suite_internals::lens;
 use palantir_core::{Configure, Lens, Material, Rect, RgbaF32, Shape, Sizing};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};

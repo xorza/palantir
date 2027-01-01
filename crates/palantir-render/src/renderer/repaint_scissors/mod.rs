@@ -150,8 +150,8 @@ fn logical_rect_to_physical_scissor(r: Rect, display: &Display) -> Option<URect>
     URect::covering(padded).intersect(URect::new(0, 0, physical.x, physical.y))
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
     use palantir_core::parts::URect;
     use tinyvec::ArrayVec;

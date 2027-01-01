@@ -3,9 +3,8 @@
 //! so halign shows here only as the offset of a narrow line relative to the widest.
 
 use glam::UVec2;
-use palantir_core::internals::{LineAlign, Ui};
+use palantir_core::internals::{LineAlign, TestShape, Ui};
 use palantir_core::parts::{NodeId, ShapeRecord};
-use palantir_core::suite_internals::TestShape;
 use palantir_core::{
     Align, Configure, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, Layer, Recording,
     TextPos, TextShaper, TextStyleOverrides, WidgetId,

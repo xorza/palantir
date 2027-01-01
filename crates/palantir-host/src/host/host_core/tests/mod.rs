@@ -14,9 +14,8 @@ use crate::host::window_frames::frame_spec::TargetKey;
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{ONE_COLOR, Ui, Under, image_handle};
 use palantir_core::parts::{Damage, FrameProcessing, URect, assets};
-use palantir_core::suite_internals::{ONE_COLOR, Under, image_handle};
 use palantir_core::{
     Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, IconPaint, IconSet,
     IconTable, Image, ImagePaint, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape, Sizing,

@@ -546,8 +546,8 @@ mod tests {
     use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant};
     use crate::gpu::test_gpu::headless_test_gpu;
     use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
+    use palantir_core::internals::captured;
     use palantir_core::parts::RasterOutcome;
-    use palantir_core::suite_internals::captured;
     use palantir_core::{ContentType, RasterImage};
 
     /// An image files on a page of its content's list, its pixels queued for that list, or as

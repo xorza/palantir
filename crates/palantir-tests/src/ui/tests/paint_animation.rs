@@ -5,9 +5,8 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::ui::tests::support::SURFACE;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, panic_probe};
 use palantir_core::parts::{Forest, PlacedClosed};
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     Configure, FramePaint, GlyphFont, Layer, LineCap, PaintAnimation, PaintCurve, PaintRepeat,
     Recording, Rect, RgbaF32, Shape, Stroke, WidgetId,

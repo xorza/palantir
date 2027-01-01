@@ -354,8 +354,8 @@ impl FrameSchedule {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::host::window_frames::schedule::FrameSchedule;
     use std::time::Duration;
 

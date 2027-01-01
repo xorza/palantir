@@ -5,7 +5,7 @@ use palantir_core::{
     WidgetId,
 };
 use palantir_host::Harness;
-use palantir_host::suite_internals::Taking;
+use palantir_host::internals::Taking;
 use palantir_widgets::{Button, Modal, Panel, Popup};
 
 /// An overlay of `click_outside` whose button closes it; whether it opens in this record.

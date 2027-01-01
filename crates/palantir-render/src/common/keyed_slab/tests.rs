@@ -1,5 +1,5 @@
 use crate::common::keyed_slab::KeyedSlab;
-use palantir_core::suite_internals::panic_probe;
+use palantir_core::internals::panic_probe;
 
 /// The entries of `slab`, by key.
 fn entries(slab: &mut KeyedSlab<char, u32>) -> Vec<(char, u32)> {

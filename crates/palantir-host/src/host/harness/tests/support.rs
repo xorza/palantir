@@ -1,7 +1,7 @@
 //! The one button a harness test drives, and the positions on and off it.
 
 use crate::host::harness::*;
-use palantir_core::suite_internals::{Heard, listen_drags};
+use palantir_core::internals::{Heard, listen_drags};
 use palantir_core::{Configure, Response, Sense};
 use palantir_widgets::{Button, Panel};
 

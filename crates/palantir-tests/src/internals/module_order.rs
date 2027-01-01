@@ -36,15 +36,15 @@ const CORE_ORDER: [&[&str]; 11] = [
 
 /// What sits outside `palantir-core`'s order: what does not ship in the default build, and what
 /// only exports the modules' items.
-const CORE_OUTSIDE: [&str; 5] = ["golden", "internals", "parts", "suite_internals", "widget"];
+const CORE_OUTSIDE: [&str; 4] = ["golden", "internals", "parts", "widget"];
 
 const RENDER_ORDER: [&[&str]; 3] = [&["common"], &["renderer", "device"], &["gpu"]];
 
-const RENDER_OUTSIDE: [&str; 4] = ["bench", "internals", "parts", "suite_internals"];
+const RENDER_OUTSIDE: [&str; 3] = ["bench", "internals", "parts"];
 
 const HOSTS_ORDER: [&[&str]; 2] = [&["driver"], &["host"]];
 
-const HOSTS_OUTSIDE: [&str; 2] = ["internals", "suite_internals"];
+const HOSTS_OUTSIDE: [&str; 1] = ["internals"];
 
 /// Each widget's theme file is of [`WIDGET_THEMES`], not of the widget whose folder holds it: the
 /// theme is made of them, and every widget reads the theme.
@@ -59,7 +59,7 @@ const WIDGETS_ORDER: [&[&str]; 5] = [
 /// The module the order reads for the files `widgets/<folder>/<widget>_theme.rs`.
 const WIDGET_THEMES: &str = "widget_themes";
 
-const WIDGETS_OUTSIDE: [&str; 3] = ["internals", "suite_internals", "tests_kit"];
+const WIDGETS_OUTSIDE: [&str; 2] = ["internals", "tests_kit"];
 
 /// `gpu`'s submodules in order, as `crates/palantir-render/src/gpu/AGENTS.md` draws it: leaves;
 /// texel geometry; resources the pipelines draw from; atlas pool; pipelines; tenants that draw
@@ -281,11 +281,7 @@ pub(super) fn sources(name: &str) -> PathBuf {
 }
 
 /// The gates of what does not ship.
-const GATES: [&str; 3] = [
-    "#[cfg(test)]",
-    "#[cfg(feature = \"internals\")]",
-    "#[cfg(feature = \"suite-internals\")]",
-];
+const GATES: [&str; 2] = ["#[cfg(test)]", "#[cfg(feature = \"internals\")]"];
 
 /// The lines of code of a file that ship: all but its comments and its gated inline modules, a
 /// `mod internals` or a `mod tests`, which may reach past the order as a bench and a test do. A
@@ -510,7 +506,7 @@ fn the_scan_finds_an_edge_against_the_order() {
             "ui",
             "#[cfg(feature = \"internals\")]\r\npub(crate) mod internals {\r\n\
              use crate::host::l::L;\r\n}\r\n\
-             #[cfg(feature = \"suite-internals\")]\r\n#[doc(hidden)]\r\npub mod suite_internals {\r\n\
+             #[cfg(test)]\r\n#[doc(hidden)]\r\npub mod test_internals {\r\n\
              use crate::host::m::M;\r\n}\r\n"
         ),
         Vec::<&str>::new(),

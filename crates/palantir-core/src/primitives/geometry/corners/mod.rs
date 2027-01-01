@@ -348,8 +348,8 @@ pub fn fit(radii: [f32; 4], size: Size) -> [f32; 4] {
     radii.map(|r| r * f)
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::geometry::corners::Corners;
 
     pub const RULE: &str = Corners::LANES.rule;

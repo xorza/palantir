@@ -7,10 +7,8 @@
 )]
 
 use crate::renderer::row_table::bake::{self, LUT_ROW_TEXELS, LutRowTexels};
-use palantir_core::internals::Oklab;
-use palantir_core::internals::domain;
+use palantir_core::internals::{Oklab, assert_close, domain};
 use palantir_core::parts::{Libm, RgbaF16, color};
-use palantir_core::suite_internals::assert_close;
 use palantir_core::{ColorRamp, Gradient, GradientStops, Interpolation, RgbaF32, Stop};
 use std::collections::HashSet;
 

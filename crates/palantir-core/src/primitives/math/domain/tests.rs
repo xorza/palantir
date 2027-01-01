@@ -1,7 +1,7 @@
 use crate::internals::panic_probe;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
-use crate::primitives::math::domain::suite_internals::assert_close;
+use crate::primitives::math::domain::internals::assert_close;
 use crate::primitives::math::domain::{self, EPS, is_approx_zero, is_invisible, share_of, vec2};
 use glam::Vec2;
 use half::f16;

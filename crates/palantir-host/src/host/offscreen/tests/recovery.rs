@@ -16,9 +16,8 @@ use glam::{UVec2, Vec2};
 
 use crate::host::offscreen::{OffscreenHost, OffscreenTime};
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{ONE_COLOR, TWO_COLORS, Ui, image_handle};
 use palantir_core::parts::UiParts;
-use palantir_core::suite_internals::{ONE_COLOR, TWO_COLORS, image_handle};
 use palantir_core::{
     App, Assets, Chrome, ClipMode, Commands, Configure, Corners, FontScope, Frame, FramePaint,
     GpuFrameCtx, GpuInitCtx, GpuPaint, Gradient, IconPaint, IconSet, IconTable, Image, ImageHandle,
@@ -27,9 +26,9 @@ use palantir_core::{
 };
 use palantir_render::internals::{
     TestGpu, color_pass, headless_test_gpu, isolated_headless_test_gpu,
+    isolated_headless_test_gpu_capped,
 };
 use palantir_render::parts::OwnedTarget;
-use palantir_render::suite_internals::isolated_headless_test_gpu_capped;
 use palantir_widgets::{Block, Canvas, GpuView, Text};
 
 const SIZE: UVec2 = UVec2::new(160, 120);

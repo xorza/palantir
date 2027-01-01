@@ -1,4 +1,4 @@
-//! Observability for the encoded-run cache, on a [`TestOnly`](palantir_core::parts::TestOnly)
+//! Observability for the encoded-run cache, on a [`Probe`](palantir_core::parts::Probe)
 //! cell.
 //!
 //! [`EncodedCounts::encodes`] tells a frame that replayed every run from a cached template from

@@ -3,7 +3,7 @@
 
 use crate::layout::tests::support::PARAGRAPH;
 use glam::UVec2;
-use palantir_core::suite_internals::{LayoutRig, TextRun};
+use palantir_core::internals::{LayoutRig, TextRun};
 use palantir_core::widget::LenReq;
 use palantir_core::widget::Widget;
 use palantir_core::{Axis, Configure, FontFamily, Layers, Size, Sizing, TextWrap, WidgetId};

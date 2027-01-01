@@ -11,8 +11,8 @@ use crate::gpu::texel;
 use crate::gpu::texel::TargetFormat;
 use glam::{IVec2, UVec2};
 use half::f16;
+use palantir_core::internals::{mirror, reference_tent, srgb_reference};
 use palantir_core::parts::{BlurPlan, Libm, URect};
-use palantir_core::suite_internals::{mirror, reference_tent, srgb_reference};
 use std::mem::offset_of;
 use std::ops::Range;
 

@@ -250,9 +250,8 @@ mod tests {
     use crate::renderer::render_buffer::effect_draw_row::EffectKey;
     use crate::renderer::render_buffer::shape_form::ShapeForm;
     use crate::renderer::render_buffer::template_cover::TemplateCover;
-    use palantir_core::internals::{ContractSpec, ParamsLayout, contract};
+    use palantir_core::internals::{ContractSpec, ParamsLayout, contract, panic_probe};
     use palantir_core::parts::{EffectId, KindId};
-    use palantir_core::suite_internals::panic_probe;
 
     /// A color and a backdrop effect each build a box and a triangle, clipless and clipped; a
     /// rect's one quad is refused. A color effect builds its halo, and a backdrop effect's is

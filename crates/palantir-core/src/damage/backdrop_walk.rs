@@ -276,6 +276,7 @@ impl BackdropWalk {
 pub(crate) mod internals {
     use crate::cascade::plane_backdrop::PlaneBackdrop;
     use crate::damage::backdrop_walk::BackdropWalk;
+    use crate::internals::heap;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
     use crate::primitives::identity::backdrop_keys::BackdropKeys;
@@ -310,15 +311,7 @@ pub(crate) mod internals {
                 rects,
             )
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::damage::backdrop_walk::BackdropWalk;
-    use crate::internals::heap;
-
-    impl BackdropWalk {
         pub const fn scratch_bytes(&self) -> usize {
             heap::vec_bytes(&self.marks)
                 + heap::vec_bytes(&self.runs)

@@ -6,9 +6,8 @@ use std::cell::RefCell;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, Under};
 use palantir_core::parts::{Damage, DisplayFacts, Plane, RenderPlan};
-use palantir_core::suite_internals::Under;
 use palantir_core::{
     Chrome, ColorScheme, Configure, Display, PointerButton, Preference, Rect, RgbaF32,
     UiPreferences, UserScale, WidgetId, WindowSettings,

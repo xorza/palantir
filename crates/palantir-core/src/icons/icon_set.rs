@@ -60,8 +60,8 @@ impl IconSet {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::icons::icon_set::IconSet;
     use crate::primitives::identity::icon_handle::IconHandle;
     use crate::primitives::identity::icon_id::IconId;

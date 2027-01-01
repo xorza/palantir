@@ -61,8 +61,8 @@ impl Lens {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::effect::lens::Lens;
 
     pub const fn coerced(mut lens: Lens) -> Lens {

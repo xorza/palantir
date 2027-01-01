@@ -31,8 +31,8 @@ impl InternedStr {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::common::span::Span;
     use crate::primitives::text::interned_str::InternedStr;
 

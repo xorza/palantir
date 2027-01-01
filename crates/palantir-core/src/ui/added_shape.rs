@@ -57,8 +57,8 @@ impl<'u> AddedShape<'u> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub mod suite_internals {
+#[cfg(feature = "internals")]
+pub mod internals {
     use crate::ui::added_shape::AddedShape;
 
     impl AddedShape<'_> {

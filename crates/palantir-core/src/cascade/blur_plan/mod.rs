@@ -278,8 +278,8 @@ fn kernel_variance(radius: usize, sigma: f64) -> KernelVariance {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::cascade::blur_plan::BlurPlan;
     use crate::primitives::math::libm_ext::Libm;
 

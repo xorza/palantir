@@ -1,7 +1,8 @@
 use bytemuck::NoUninit;
 use glam::{BVec2, Vec2};
-use palantir_core::internals::{SeededRng, Waterfall};
-use palantir_core::suite_internals::{ByMeasure, LayoutRig, NodeRecorder, TextRun, panic_probe};
+use palantir_core::internals::{
+    ByMeasure, LayoutRig, NodeRecorder, SeededRng, TextRun, Waterfall, panic_probe,
+};
 use palantir_core::widget::{
     Layout, LayoutChild, LenReq, MeasureCtx, Measured, PlaceCtx, Room, Widget, WidgetLayout,
 };

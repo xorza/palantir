@@ -226,14 +226,7 @@ pub(crate) mod internals {
         pub fn disable_cutout_tables(&mut self) {
             self.cutouts = CutoutPlan::shading();
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::gpu::wgpu_backend::render_stream::RenderStream;
-
-    impl RenderStream {
         pub const fn holds_canvas(&self) -> bool {
             self.canvases[0].is_some()
         }

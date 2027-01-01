@@ -32,12 +32,6 @@ static_assertions = { workspace = true }
 
 [features]
 internals = ["palantir-core/internals"]
-suite-internals = [
-    "internals",
-    "palantir-core/suite-internals",
-    "palantir-host/suite-internals",
-    "palantir-render/suite-internals",
-]
 
 [lints]
 workspace = true

@@ -317,8 +317,8 @@ impl Configure for Popup<'_> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::widgets::popup::Popup;
     use palantir_core::Layer;
 

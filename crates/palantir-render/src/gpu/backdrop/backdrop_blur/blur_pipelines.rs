@@ -152,8 +152,8 @@ impl BlurBuild {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::backdrop::backdrop_blur::blur_pipelines::BlurPipelines;
 
     impl BlurPipelines {

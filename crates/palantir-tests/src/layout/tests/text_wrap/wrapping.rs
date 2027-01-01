@@ -2,8 +2,9 @@
 
 use crate::layout::tests::support::{PARAGRAPH, two_hug_cols_with_wrap};
 use glam::BVec2;
-use palantir_core::internals::{TextRunSlot, TextSystem};
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TestShape, TextRun};
+use palantir_core::internals::{
+    LayoutRig, NodeRecorder, TestShape, TextRun, TextRunSlot, TextSystem,
+};
 use palantir_core::widget::{LenReq, Widget};
 use palantir_core::{Axis, Configure, GlyphFont, Layers, Size, Sizing, TextWrap, WidgetId};
 use palantir_widgets::{GridLayout, Stack, Track, WrapStack};

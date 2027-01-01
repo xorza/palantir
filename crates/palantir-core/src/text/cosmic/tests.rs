@@ -5,7 +5,7 @@ use crate::primitives::paint::raster_image::{RasterImage, RasterOutcome};
 use crate::text::cosmic::glyph_face::GlyphFace;
 use crate::text::cosmic::glyph_raster::{GlyphRaster, GlyphRequest};
 use crate::text::cosmic::stem_darkening::StemDarkening;
-use crate::text::font_scope::suite_internals::MONO;
+use crate::text::font_scope::internals::MONO;
 use crate::text::raster_edge_max::RasterEdgeMax;
 use cosmic_text::{Font, FontSystem, Weight, fontdb};
 use glam::Vec2;

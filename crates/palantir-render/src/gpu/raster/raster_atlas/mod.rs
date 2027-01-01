@@ -23,7 +23,7 @@ use crate::gpu::raster::raster_atlas::atlas_slot::{AtlasSlot, PlacedRaster, Slot
 use crate::gpu::raster::raster_atlas::counters::AtlasCounts;
 use crate::gpu::raster::raster_atlas::packed_metadata::PackedMetadata;
 use palantir_core::ContentType;
-use palantir_core::parts::{BenchOnly, ExpiryWheel};
+use palantir_core::parts::{ExpiryWheel, Probe};
 use std::fmt::Debug;
 use std::hash::Hash;
 
@@ -81,7 +81,7 @@ pub(crate) struct RasterAtlas<K> {
     /// no eviction reaches them, so whitespace and rejected glyphs would otherwise pile up in the
     /// slab; [`Self::find`] files nothing.
     unplaced_expiry: ExpiryWheel<K>,
-    pub counters: BenchOnly<AtlasCounts>,
+    pub counters: Probe<AtlasCounts>,
 }
 
 impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
@@ -90,7 +90,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
             tenant,
             entries: KeyedSlab::default(),
             unplaced_expiry: ExpiryWheel::with_keep(EXPIRY_FRAMES),
-            counters: BenchOnly::default(),
+            counters: Probe::default(),
         }
     }
 

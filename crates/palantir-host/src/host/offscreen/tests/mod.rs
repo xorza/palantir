@@ -12,16 +12,14 @@ use crate::host::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
 use crate::host::window_frames::presenter::present_facts::PaintPath;
 use crate::host::window_frames::window_spec::WindowSpec;
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, panic_probe};
 use palantir_core::parts::{Damage, HostFacts, UiResources, WindowCommands};
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     Chrome, Configure, CursorIcon, DebugOverlayConfig, Material, Rect, RgbaF32, Screenshot,
     ScreenshotError, Shape, Sizing, SrgbaU8, TextShaper, Waker, WindowConfig,
 };
-use palantir_render::internals::headless_test_gpu;
+use palantir_render::internals::{GroupCloses, headless_test_gpu};
 use palantir_render::parts::{RenderOwners, Route};
-use palantir_render::suite_internals::GroupCloses;
 use palantir_widgets::{Block, Canvas};
 
 impl OffscreenHost {

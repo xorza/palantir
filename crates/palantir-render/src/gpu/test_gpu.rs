@@ -12,13 +12,16 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::mem;
 use std::ops::Deref;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::device::error::GpuRequestError;
 use crate::device::gpu::Gpu;
 use crate::device::gpu_instance::GpuInstance;
 use crate::device::requested_gpu::GpuRequest;
+use crate::gpu::resource::gpu_ctx::GpuCtx;
+use crate::gpu::resource::upload_staging::UploadStaging;
 use crate::gpu::surface::owned_target::OwnedTarget;
-use crate::gpu::texel::TargetFormat;
+use crate::gpu::texel::{TargetFormat, TargetSpec};
 
 /// HighPerformance, as the benches use: with several adapters, goldens must record the one users
 /// see.
@@ -31,8 +34,7 @@ pub struct TestGpu {
     gpu: Gpu,
     /// The display frame [`Self::frame`] runs next, one a call, so what decays by frames ages
     /// across a test's frames.
-    #[cfg(feature = "suite-internals")]
-    frames: std::sync::atomic::AtomicU64,
+    frames: AtomicU64,
 }
 
 impl Deref for TestGpu {
@@ -47,8 +49,7 @@ impl TestGpu {
     const fn new(gpu: Gpu) -> Self {
         Self {
             gpu,
-            #[cfg(feature = "suite-internals")]
-            frames: std::sync::atomic::AtomicU64::new(0),
+            frames: AtomicU64::new(0),
         }
     }
 
@@ -67,6 +68,36 @@ impl TestGpu {
     /// Block until every submission on the device has finished.
     pub fn wait(&self) {
         self.gpu.wait();
+    }
+
+    /// A 2D `Rgba8UnormSrgb` target of `size` that takes copies but gives none, as a texture an
+    /// app renders into may be.
+    pub fn uncopied_target(&self, label: &str, size: UVec2) -> OwnedTarget {
+        OwnedTarget::new(
+            self,
+            TargetSpec {
+                label,
+                size,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+            },
+        )
+    }
+
+    /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait: one
+    /// frame of GPU work a test sets up alone. Returns what `encode` returns.
+    pub fn frame<R>(&self, encode: impl FnOnce(&mut GpuCtx<'_>) -> R) -> R {
+        let mut belt = UploadStaging::new(1 << 16);
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let frame = self.frames.fetch_add(1, Ordering::Relaxed);
+        let encoded = encode(&mut GpuCtx::new(self, &mut belt, &mut encoder, frame));
+        belt.finish(&encoder, frame);
+        self.gpu.queue.submit([encoder.finish()]);
+        self.wait();
+        encoded
     }
 }
 
@@ -211,6 +242,16 @@ pub fn isolated_headless_test_gpu() -> TestGpu {
     on_open(|open| TestGpu::new(device_on(&open.adapter, u32::MAX)))
 }
 
+/// [`isolated_headless_test_gpu`] with its `max_texture_dimension_2d` capped at
+/// `max_texture_dimension`, as a device on a smaller GPU has.
+///
+/// # Panics
+///
+/// Panics if the process has no adapter or the device does not open.
+pub fn isolated_headless_test_gpu_capped(max_texture_dimension: u32) -> TestGpu {
+    on_open(|open| TestGpu::new(device_on(&open.adapter, max_texture_dimension)))
+}
+
 /// The adapter every test device opens on, `name (backend, driver)`; golden suites record it.
 pub fn headless_test_adapter() -> String {
     on_open(|open| adapter_identity(&open.adapter.get_info()))
@@ -247,71 +288,13 @@ fn lock_gpu_process() -> File {
     file
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-
-    use crate::gpu::resource::gpu_ctx::GpuCtx;
-    use crate::gpu::resource::upload_staging::UploadStaging;
-    use crate::gpu::surface::owned_target::OwnedTarget;
-
-    use crate::gpu::test_gpu::{TestGpu, device_on, on_open};
-    use crate::gpu::texel::TargetSpec;
-    use glam::UVec2;
-
-    impl TestGpu {
-        /// A 2D `Rgba8UnormSrgb` target of `size` that takes copies but gives none, as a texture an
-        /// app renders into may be.
-        pub fn uncopied_target(&self, label: &str, size: UVec2) -> OwnedTarget {
-            OwnedTarget::new(
-                self,
-                TargetSpec {
-                    label,
-                    size,
-                    format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
-                },
-            )
-        }
-
-        /// Run `encode` on an encoder and a staging belt of its own, then finish, submit and wait: one
-        /// frame of GPU work a test sets up alone. Returns what `encode` returns.
-        pub fn frame<R>(&self, encode: impl FnOnce(&mut GpuCtx<'_>) -> R) -> R {
-            let mut belt = UploadStaging::new(1 << 16);
-            let mut encoder = self
-                .gpu
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            let frame = self
-                .frames
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let encoded = encode(&mut GpuCtx::new(self, &mut belt, &mut encoder, frame));
-            belt.finish(&encoder, frame);
-            self.gpu.queue.submit([encoder.finish()]);
-            self.wait();
-            encoded
-        }
-    }
-
-    /// [`isolated_headless_test_gpu`](crate::gpu::test_gpu::isolated_headless_test_gpu) with its `max_texture_dimension_2d` capped at
-    /// `max_texture_dimension`, as a device on a smaller GPU has.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the process has no adapter or the device does not open.
-    pub fn isolated_headless_test_gpu_capped(max_texture_dimension: u32) -> TestGpu {
-        on_open(|open| TestGpu::new(device_on(&open.adapter, max_texture_dimension)))
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod test_internals {
-    use crate::gpu::resource::color_pass;
-
-    use crate::gpu::surface::texel_readback::TexelReadback;
-    use crate::gpu::test_gpu::TestGpu;
-
     use crate::device::copy_pitch::CopyPitch;
     use crate::device::gpu_wait::GpuWait;
+    use crate::gpu::resource::color_pass;
+    use crate::gpu::surface::texel_readback::TexelReadback;
+    use crate::gpu::test_gpu::TestGpu;
 
     impl TestGpu {
         pub(crate) fn clear(&self, texture: &wgpu::Texture, color: wgpu::Color) {

@@ -372,22 +372,17 @@ impl Drop for TextSystem {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::text::recorded_run::{RecordedRun, TextRunSlot};
-    use crate::text::request::suite_internals::TestShape;
-    use crate::text::root::suite_internals::TestMeasure;
+    use crate::text::request::internals::TestShape;
+    use crate::text::root::internals::TestMeasure;
     use crate::text::shaper::{ShaperParts, TextShaper};
     use crate::text::system::TextSystem;
     use crate::text::wrap::TextWrap;
 
     impl TextSystem {
-        /// Over the mono-fallback shaper; named, not `Default`, because mono is a choice.
-        pub fn mono() -> Self {
-            Self::new(TextShaper::mono())
-        }
-
         pub fn cosmic() -> Self {
             Self::new(TextShaper::new())
         }
@@ -424,12 +419,25 @@ pub(crate) mod suite_internals {
                 .contains_key(&TextRunSlot { widget_id, ordinal })
         }
 
-        pub fn entry_count(&self) -> usize {
-            self.entries.len()
-        }
-
         pub const fn shaper(&self) -> &TextShaper {
             &self.shaper
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::text::shaper::TextShaper;
+    use crate::text::system::TextSystem;
+
+    impl TextSystem {
+        /// Over the mono-fallback shaper; named, not `Default`, because mono is a choice.
+        pub(crate) fn mono() -> Self {
+            Self::new(TextShaper::mono())
+        }
+
+        pub(crate) fn entry_count(&self) -> usize {
+            self.entries.len()
         }
     }
 }

@@ -1,26 +1,26 @@
-//! Observability for the cascade pass, built on [`TestOnly`] and [`BenchOnly`] (see their module
-//! doc for the gated-cell pattern).
+//! Observability for the cascade pass, on [`Probe`].
 //!
-//! Accumulate is the right default: [`CascadeEngine::run`] skips on an unchanged key, so a per-pass reset would never fire and those frames would report the previous run's numbers.
+//! Accumulate is the right default: [`CascadeEngine::run`] skips on an unchanged key, so a
+//! per-pass reset would never fire and those frames would report the previous run's numbers.
 //!
 //! [`CascadeEngine::run`]: crate::cascade::engine::CascadeEngine
 
-use crate::common::counters::{BenchOnly, TestOnly};
+use crate::common::counters::Probe;
 
 /// What the cascade did, for tests and benches: tells a rebuild, a repack the key foresaw and a
 /// patch that gave up halfway apart.
 #[derive(Debug, Default)]
 pub struct CascadeCounters {
-    full_rebuilds: BenchOnly<u32>,
+    full_rebuilds: Probe<u32>,
     /// Incremental walks that gave up partway, so their plane was repacked after them.
-    abandoned_incrementals: BenchOnly<u32>,
+    abandoned_incrementals: Probe<u32>,
     /// Planes whose paint arena a refresh laid out afresh, keeping the structural tables.
-    repacks: TestOnly<u32>,
+    repacks: Probe<u32>,
     /// Nodes an incremental walk recomputed rather than kept; tells a repair inside the changed
     /// subtree from a full-tree walk.
-    refreshed_nodes: TestOnly<u32>,
+    refreshed_nodes: Probe<u32>,
     /// Whether the last run did work rather than skip on an unchanged key.
-    ran: BenchOnly<bool>,
+    ran: Probe<bool>,
 }
 
 impl CascadeCounters {
@@ -67,14 +67,7 @@ pub(crate) mod internals {
         pub const fn ran(&self) -> bool {
             *self.ran.get()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::cascade::counters::CascadeCounters;
-
-    impl CascadeCounters {
         pub const fn repacks(&self) -> u32 {
             *self.repacks.get()
         }

@@ -31,8 +31,8 @@ pub struct ItemOwner {
     pub(crate) tag: u32,
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::atlas::tenant::{ItemOwner, Tenant};
 
     impl Tenant {

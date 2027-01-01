@@ -1,8 +1,7 @@
 //! What a widget paints of the widest and the worst values it takes, down to the renderer's rows.
 
 use glam::UVec2;
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::layer;
+use palantir_core::internals::{Ui, layer};
 use palantir_core::{
     Border, Chrome, ColorCoords, ColorModel, Configure, Gradient, Rect, RgbaF32, Shape, Sizing,
     Stop, TextShaper, WidgetId,

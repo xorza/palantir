@@ -542,8 +542,8 @@ impl Configure for TextEdit<'_> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-mod suite_internals {
+#[cfg(feature = "internals")]
+mod internals {
     use crate::widgets::text_edit::TextEdit;
     use crate::widgets::text_edit::field_state::TextEditState;
     use palantir_core::{Configure, WidgetId, Window};

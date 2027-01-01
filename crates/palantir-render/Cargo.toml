@@ -33,7 +33,6 @@ ron = { workspace = true }
 [features]
 gpu-debug-markers = []
 internals = ["dep:criterion", "palantir-core/internals"]
-suite-internals = ["internals", "palantir-core/suite-internals"]
 
 [lints]
 workspace = true

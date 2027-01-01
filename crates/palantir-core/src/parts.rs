@@ -13,7 +13,7 @@ pub use crate::clipboard::error::ClipboardError;
 pub use crate::clipboard::system_clipboard::{Content, SystemClipboard};
 pub use crate::common::bit_set::BitSet;
 pub use crate::common::block_arena::BlockArena;
-pub use crate::common::counters::{BenchOnly, TestOnly};
+pub use crate::common::counters::Probe;
 pub use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
 pub use crate::common::flag_set::flag_set;
 pub use crate::common::hash::Hasher;

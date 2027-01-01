@@ -144,14 +144,7 @@ pub(crate) mod internals {
         pub const fn view(&self) -> &wgpu::TextureView {
             &self.held.view
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::gpu::surface::owned_target::OwnedTarget;
-
-    impl OwnedTarget {
         pub const fn texture(&self) -> &wgpu::Texture {
             &self.held.texture
         }

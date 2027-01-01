@@ -9,12 +9,11 @@ use std::time::Duration;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, Under, image_handle};
 use palantir_core::parts::{
     Damage, FrameCause, FrameProcessing, Plane, RecordPass, RenderPlan, TextureLimit, UiResources,
     WindowParts,
 };
-use palantir_core::suite_internals::{Under, image_handle};
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, FramePaint, Gradient, Image,
     InputEvent, Key, Layer, Preference, Recording, Rect, Reduction, RgbaF32, Shape, Size, Sizing,

@@ -46,8 +46,6 @@ internals = []
 # Reading and writing an `Image` as a PNG, and `golden`, which compares images through it.
 png = []
 profile-with-tracy = ["dep:tracy-client"]
-# What a value kept only for tests gives, on top of `internals`: `common::counters`.
-suite-internals = ["internals"]
 
 [lints]
 workspace = true

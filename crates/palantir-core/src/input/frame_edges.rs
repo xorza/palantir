@@ -269,16 +269,23 @@ impl FrameEdges {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::input::frame_edges::{Edge, FrameEdges};
 
     impl FrameEdges {
         pub fn order(&self) -> impl Iterator<Item = Edge> + '_ {
             self.order.iter().copied()
         }
+    }
+}
 
-        pub const fn capacity(&self) -> usize {
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::input::frame_edges::FrameEdges;
+
+    impl FrameEdges {
+        pub(crate) const fn capacity(&self) -> usize {
             self.order.capacity()
         }
     }

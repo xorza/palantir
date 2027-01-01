@@ -8,7 +8,7 @@ use crate::gpu::resource::viewed_texture::ViewedTexture;
 use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
 use glam::UVec2;
-use palantir_core::parts::{BenchOnly, ImageStore, TextureId, TextureLimit};
+use palantir_core::parts::{ImageStore, Probe, TextureId, TextureLimit};
 use palantir_core::{Image, ImageSizeError, RgbaF32, SrgbaU8};
 use rustc_hash::FxHashMap;
 use std::array;
@@ -48,7 +48,7 @@ struct AttachedStore {
     share: FrameShare,
     /// What the writes since the queue's last submit staged, which wgpu holds until the next.
     unsubmitted_bytes: u64,
-    uploads: BenchOnly<u32>,
+    uploads: Probe<u32>,
 }
 
 /// What display frame `frame` may still write of the images that stream, of [`FRAME_SHARE_BYTES`]:
@@ -140,7 +140,7 @@ impl WgpuImageStore {
                 left: FRAME_SHARE_BYTES,
             },
             unsubmitted_bytes: 0,
-            uploads: BenchOnly::default(),
+            uploads: Probe::default(),
         });
     }
 
@@ -226,7 +226,7 @@ struct RowWriter<'a> {
     premultiply: &'a [[u8; 256]; 256],
     staged: &'a mut Vec<SrgbaU8>,
     unsubmitted_bytes: &'a mut u64,
-    uploads: &'a mut BenchOnly<u32>,
+    uploads: &'a mut Probe<u32>,
 }
 
 impl RowWriter<'_> {
@@ -480,14 +480,7 @@ pub(crate) mod internals {
         pub(crate) fn uploads(&self) -> u32 {
             *self.attached().uploads.get()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
-
-    impl WgpuImageStore {
         /// What the writes since the queue's last submit staged.
         pub fn unsubmitted_bytes(&self) -> u64 {
             self.attached().unsubmitted_bytes
@@ -504,8 +497,8 @@ mod tests {
     };
     use crate::gpu::test_gpu;
     use glam::UVec2;
+    use palantir_core::internals::image_handle;
     use palantir_core::parts::{ImageRegistry, ImageStore, ImageToken, TextureId};
-    use palantir_core::suite_internals::image_handle;
     use palantir_core::{Image, ImageHandle, RgbaF32, SrgbaU8};
     use std::rc::Rc;
 
@@ -694,7 +687,7 @@ mod tests {
         });
         assert!(!store.is_streaming(), "no frame carries it on");
 
-        let next = test_gpu::suite_internals::isolated_headless_test_gpu_capped(2048);
+        let next = test_gpu::isolated_headless_test_gpu_capped(2048);
         store.attach(&next, TextureBinding::new(&next));
         assert!(store.is_streaming());
         store.open_frame(1);

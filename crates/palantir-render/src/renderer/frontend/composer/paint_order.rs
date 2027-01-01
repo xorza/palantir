@@ -14,7 +14,7 @@ use crate::renderer::render_buffer::draw_run::{DrawRun, Lane};
 use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::render_buffer::text_draw_row::{TextClip, TextDrawRow};
 use glam::UVec2;
-use palantir_core::parts::{TestOnly, URect};
+use palantir_core::parts::{Probe, URect};
 use palantir_core::{Rect, Span};
 
 /// Why a group closed: a draw would have swapped paint order with one it overlaps, a backdrop's
@@ -87,7 +87,7 @@ pub(super) struct PaintOrder {
     /// have skipped, never a pixel.
     quad_bounds: Option<URect>,
     lane_runs: [u32; Lane::COUNT],
-    closes: TestOnly<CloseTally>,
+    closes: Probe<CloseTally>,
 }
 
 /// Allocation-owning state for text batching. The open grid may span groups; the closed grid and
@@ -592,8 +592,8 @@ impl Ordering<'_> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::renderer::frontend::composer::paint_order::{
         BatchState, CloseTally, ClosedText, GroupClose, PaintOrder, TierRun,
     };

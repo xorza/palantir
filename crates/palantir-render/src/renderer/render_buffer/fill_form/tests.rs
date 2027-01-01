@@ -1,8 +1,8 @@
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
 use crate::renderer::render_buffer::shape_form::ShapeForm;
 use palantir_core::Spread;
+use palantir_core::internals::panic_probe;
 use palantir_core::parts::FillKind;
-use palantir_core::suite_internals::panic_probe;
 
 #[test]
 fn a_fill_takes_its_tags_brush() {

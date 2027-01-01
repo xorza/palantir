@@ -2,7 +2,7 @@
 
 use crate::layout::tests::support::{ChatMessage, PARAGRAPH};
 use palantir_core::Size;
-use palantir_core::suite_internals::LayoutRig;
+use palantir_core::internals::LayoutRig;
 
 /// Chat-message HStack (Fixed avatar + Fill wrapping message): without the Fill min-content floor and width commitment, the message measures at INF and its cached shape disagrees with arrange's slot. The share is 200 − 20 = 180, 25 chars of 7 px: "the quick brown fox jumps" (175) and "over the lazy dog".
 #[test]

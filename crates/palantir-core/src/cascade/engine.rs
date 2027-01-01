@@ -639,6 +639,7 @@ pub(crate) mod internals {
     use crate::cascade::cascade_key::CascadeKey;
     use crate::cascade::cascade_source::CascadeSource;
     use crate::cascade::engine::{CascadeEngine, seal};
+    use crate::internals::heap;
 
     impl CascadeEngine {
         /// Rebuilds every row from `source`, whatever the cascade holds.
@@ -646,15 +647,7 @@ pub(crate) mod internals {
             self.rebuild(source, cascade);
             seal(source.forest, CascadeKey::new(source), cascade);
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::cascade::engine::CascadeEngine;
-    use crate::internals::heap;
-
-    impl CascadeEngine {
         pub const fn scratch_bytes(&self) -> usize {
             let Self { stack, counters: _ } = self;
             heap::vec_bytes(stack)

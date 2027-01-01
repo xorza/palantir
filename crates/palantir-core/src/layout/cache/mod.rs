@@ -12,7 +12,7 @@
 pub(crate) mod measure_snapshot;
 mod node_arenas;
 
-use crate::common::counters::BenchOnly;
+use crate::common::counters::Probe;
 use crate::layout::cache::measure_snapshot::MeasureSnapshot;
 use std::mem;
 
@@ -22,7 +22,7 @@ pub struct MeasureCache {
     pub cur: MeasureSnapshot,
     /// Snapshot-map rebuilds so far, so a test can prove the reuse gate in [`Self::end_frame`]
     /// fires and busts. Accumulates; readers take a delta.
-    pub snapshot_rebuilds: BenchOnly<u32>,
+    pub snapshot_rebuilds: Probe<u32>,
 }
 
 impl MeasureCache {
@@ -46,8 +46,8 @@ impl MeasureCache {
 }
 
 /// What the measure-cache tests reach.
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::layout::cache::MeasureCache;
     use crate::primitives::geometry::size::Size;
 

@@ -6,12 +6,11 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::{Ui, domain};
+use palantir_core::internals::{INTER, MONO, Ui, domain, panic_probe};
 use palantir_core::parts::{
     Clipboard, EffectRegistry, FrameProcessing, ImageRegistry, Plane, RENDERED_RUN_KEEP_FRAMES,
     ShapeRecord, ShaperParts, UiResources,
 };
-use palantir_core::suite_internals::{INTER, MONO, panic_probe};
 use palantir_core::widget::{Leaf, Widget};
 use palantir_core::{
     Align, ColorScheme, Configure, FontFamily, FontSlant, FontWeight, FramePaint, GlyphFont,

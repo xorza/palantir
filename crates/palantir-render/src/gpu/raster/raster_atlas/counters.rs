@@ -1,5 +1,5 @@
 //! Observability for a [`RasterAtlas`](super::RasterAtlas), on a
-//! [`BenchOnly`](palantir_core::parts::BenchOnly) cell: whether a real workload drives eviction
+//! [`Probe`](palantir_core::parts::Probe) cell: whether a real workload drives eviction
 //! is only reachable from the `text_atlas` benchmark, which alone gates the reads.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -34,8 +34,8 @@ impl fmt::Debug for Waker {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::window::waker::{self, Waker};
 
     impl Waker {

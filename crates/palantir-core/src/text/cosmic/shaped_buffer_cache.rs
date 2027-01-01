@@ -24,7 +24,7 @@
 //! cosmic-text's `shape-run-cache`, which builds a `String` key for every run it looks up and
 //! trims by walking its whole map each frame.
 
-use crate::common::counters::TestOnly;
+use crate::common::counters::Probe;
 use crate::common::expiry_wheel::ExpiryWheel;
 use crate::text::cosmic::cache_entry::{CacheEntry, ShapedBuffer};
 use crate::text::cosmic::counters::CacheCounts;
@@ -72,7 +72,7 @@ pub(super) struct ShapedBufferCache {
     recycle_pool: RecyclePool,
     /// How many reuse rows answer through each key, over every window's. No key is here at zero.
     held: FxHashMap<TextShapeKey, u32>,
-    pub(super) counters: TestOnly<CacheCounts>,
+    pub(super) counters: Probe<CacheCounts>,
 }
 
 impl Drop for ShapedBufferCache {
@@ -93,7 +93,7 @@ impl Default for ShapedBufferCache {
             expiry: ExpiryWheel::with_keep(KEEP_FRAMES),
             recycle_pool: RecyclePool::default(),
             held: FxHashMap::default(),
-            counters: TestOnly::default(),
+            counters: Probe::default(),
         }
     }
 }
@@ -320,16 +320,12 @@ impl ShapedBufferCache {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use super::*;
     use crate::text::extent::TextExtent;
 
     impl ShapedBufferCache {
-        pub fn kept_len(&self) -> usize {
-            self.shapes.kept_len()
-        }
-
         /// The run resident under `key`, whatever text it holds, for a test that watches
         /// residency.
         pub fn resident_run(&self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
@@ -383,6 +379,10 @@ pub(crate) mod test_internals {
 
         pub fn recycle_pool_len(&self) -> usize {
             self.recycle_pool.len()
+        }
+
+        pub(crate) fn kept_len(&self) -> usize {
+            self.shapes.kept_len()
         }
     }
 }

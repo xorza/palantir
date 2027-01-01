@@ -5,7 +5,7 @@
 use crate::cascade::cascade_key::CascadeKey;
 use crate::cascade::rows::scope_row::ScopeRow;
 use crate::cascade::{Cascade, TabDomain};
-use crate::common::counters::TestOnly;
+use crate::common::counters::Probe;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key_press::KeyPress;
@@ -35,7 +35,7 @@ pub struct Scopes {
     outermost: Option<WidgetId>,
     reader_memo: Option<ReaderMemo>,
     resolved_for: Option<ResolvedFor>,
-    rebuilds: TestOnly<u32>,
+    rebuilds: Probe<u32>,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -244,8 +244,8 @@ impl Scopes {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::input::scopes::Scopes;
 
     impl Scopes {

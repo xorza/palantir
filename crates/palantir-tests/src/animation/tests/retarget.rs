@@ -2,9 +2,8 @@
 //! with no new target.
 
 use crate::animation::tests::support::{self, SLOT};
-use palantir_core::internals::AnimationMapTyped;
+use palantir_core::internals::{AnimationMapTyped, assert_close};
 use palantir_core::parts::Libm;
-use palantir_core::suite_internals::assert_close;
 use palantir_core::{AnimationKey, AnimationRequest, AnimationSpec, Easing};
 use std::time::Duration;
 

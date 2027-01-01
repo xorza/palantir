@@ -2,8 +2,7 @@
 //! panel, one behind a frame as without.
 
 use glam::{BVec2, Vec2};
-use palantir_core::internals::{SeededRng, Waterfall};
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
+use palantir_core::internals::{LayoutRig, NodeRecorder, SeededRng, TextRun, Waterfall};
 use palantir_core::widget::{LenReq, Widget, WidgetLayout};
 use palantir_core::{
     Align, Axis, Configure, HAlign, Layers, Rect, Size, SizeSpec, Sizing, TextWrap, VAlign,

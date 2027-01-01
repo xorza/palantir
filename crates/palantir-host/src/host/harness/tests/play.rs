@@ -13,12 +13,11 @@ use crate::driver::error::{LocateError, PlayError, StepError};
 use crate::driver::locator::{Found, Locator};
 use crate::driver::play_step::PlayStep;
 use crate::host::harness::harness_builder::HarnessDepth;
-use crate::host::harness::suite_internals::Taking;
+use crate::host::harness::internals::Taking;
 use crate::host::harness::{Harness, device_answered};
 use crate::internals::recorded_app;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, panic_probe};
 use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, UiParts, thread as threads};
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     AnimationRequest, AnimationSpec, App, Chrome, ClipMode, Commands, Configure, Frame, FramePaint,
@@ -27,8 +26,9 @@ use palantir_core::{
     WidgetId, Window, WindowCommand, WindowConfig, WindowToken,
 };
 use palantir_render::GpuWait;
-use palantir_render::internals::{SOFT_ROWS, headless_test_gpu, isolated_headless_test_gpu};
-use palantir_render::suite_internals::isolated_headless_test_gpu_capped;
+use palantir_render::internals::{
+    SOFT_ROWS, headless_test_gpu, isolated_headless_test_gpu, isolated_headless_test_gpu_capped,
+};
 use palantir_widgets::{Block, Button, Canvas, CanvasScope, Panel, TextEdit};
 
 fn tile(ui: &mut Ui) {

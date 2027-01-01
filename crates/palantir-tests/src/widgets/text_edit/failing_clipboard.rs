@@ -1,8 +1,8 @@
 //! A field over a system clipboard that refuses what it is asked.
 
 use glam::UVec2;
+use palantir_core::internals::{Scripted, ScriptedState};
 use palantir_core::parts::{Clipboard, EffectRegistry, ImageRegistry, UiResources};
-use palantir_core::suite_internals::{Scripted, ScriptedState};
 use palantir_core::{Key, Shortcut, TextShaper, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::TextEdit;

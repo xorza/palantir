@@ -157,22 +157,12 @@ impl CutoutPlacements {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
-    use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutKey;
 
     impl CutoutPlacing<'_> {
-        pub fn users(&self, key: CutoutKey) -> u32 {
-            self.placements.tables.get(&key).map_or(0, |placed| {
-                self.pool
-                    .list(AtlasFormat::R8)
-                    .pins(placed.handle)
-                    .unwrap_or(0)
-            })
-        }
-
         pub fn last_uses(&self) -> Vec<u64> {
             let list = self.pool.list(AtlasFormat::R8);
             let mut last_uses: Vec<u64> = self
@@ -201,6 +191,24 @@ pub(crate) mod suite_internals {
                 .values()
                 .filter(|placed| placed.baked.is_some())
                 .count()
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::atlas::atlas_format::AtlasFormat;
+    use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
+    use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutKey;
+
+    impl CutoutPlacing<'_> {
+        pub(crate) fn users(&self, key: CutoutKey) -> u32 {
+            self.placements.tables.get(&key).map_or(0, |placed| {
+                self.pool
+                    .list(AtlasFormat::R8)
+                    .pins(placed.handle)
+                    .unwrap_or(0)
+            })
         }
     }
 }

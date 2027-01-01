@@ -106,8 +106,8 @@ impl MapState {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::resource::map_state::{MapState, PENDING};
     use std::sync::Arc;
     use std::sync::atomic::AtomicU32;

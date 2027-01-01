@@ -5,9 +5,8 @@ use super::*;
 use crate::common::generational_slab::SlabKey;
 use crate::gpu::atlas::atlas_format::AtlasFormat;
 use crate::gpu::raster::text_backend::encode::cache::internals::ChurnBench;
-use palantir_core::internals::{BlockArenaCounts, FamilyKey, ShapingFont};
+use palantir_core::internals::{BlockArenaCounts, FamilyKey, ShapingFont, content_hash};
 use palantir_core::parts::TextShapeKey;
-use palantir_core::suite_internals::content_hash;
 use palantir_core::{FontSlant, FontWeight};
 
 impl ChurnBench {

@@ -184,15 +184,12 @@ impl Shape {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::image_registry::ImageRegistry;
     use crate::image_registry::image_handle::ImageHandle;
-
     use crate::primitives::identity::texture_id::TextureId;
     use crate::primitives::paint::image::Image;
-
     use glam::UVec2;
 
     pub fn image_handle(width: u32) -> ImageHandle {
@@ -207,9 +204,7 @@ pub(crate) mod suite_internals {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::effect::effect_registry::EffectRegistry;
-
     use crate::primitives::color::RgbaF32;
-
     use crate::primitives::reduction::Reductions;
     use crate::shape::record::ShapeRecord;
     use crate::shape::record_store::{RecordStore, Resolve};

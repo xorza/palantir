@@ -30,12 +30,6 @@ wgpu = { workspace = true }
 [features]
 gpu-debug-markers = ["palantir/gpu-debug-markers"]
 png = ["palantir/png"]
-suite-internals = [
-    "palantir-core/suite-internals",
-    "palantir-host/suite-internals",
-    "palantir-render/suite-internals",
-    "palantir-widgets/suite-internals",
-]
 winit = ["palantir/winit"]
 
 [lints]

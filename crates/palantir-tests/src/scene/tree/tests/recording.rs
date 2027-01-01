@@ -230,7 +230,7 @@ fn child_iter_traverses_correctly_after_finalize() {
 #[test]
 fn a_plane_holds_more_side_rows_than_a_16_bit_index_names() {
     use palantir_core::Size;
-    use palantir_core::suite_internals::LayoutRig;
+    use palantir_core::internals::LayoutRig;
     use palantir_core::widget::Widget;
 
     const NODES: i16 = i16::MAX;

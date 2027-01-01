@@ -14,9 +14,6 @@ pub(crate) mod host;
 /// What only the tests and benches of other crates reach. **Not a supported API.**
 #[cfg(feature = "internals")]
 pub mod internals;
-/// [`internals`], for what reads a value only a test build keeps.
-#[cfg(feature = "suite-internals")]
-pub mod suite_internals;
 
 pub use driver::agent_window::{AgentWindow, AppQuery, AppRead};
 pub use driver::error::{LocateError, PlayError, StepError};

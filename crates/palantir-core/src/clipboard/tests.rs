@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::clipboard::Clipboard;
 use crate::clipboard::error::ClipboardError;
-use crate::clipboard::suite_internals::{Scripted, ScriptedState};
+use crate::clipboard::internals::{Scripted, ScriptedState};
 use crate::primitives::paint::image::Image;
 use glam::UVec2;
 use std::error;

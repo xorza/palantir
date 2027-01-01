@@ -820,6 +820,7 @@ pub(super) fn first_family(
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use super::*;
+    use crate::text::cosmic::counters::CacheCounts;
 
     impl Default for CosmicMeasure {
         fn default() -> Self {
@@ -831,15 +832,7 @@ pub(crate) mod internals {
         pub(crate) fn cache_len(&self) -> usize {
             self.cache.len()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use super::*;
-    use crate::text::cosmic::counters::CacheCounts;
-
-    impl CosmicMeasure {
         /// The run resident under `key`, whatever text it holds, for a test that watches
         /// residency.
         pub fn resident_run(&self, key: TextShapeKey) -> Option<ShapedRun<'_>> {
@@ -859,10 +852,6 @@ pub(crate) mod suite_internals {
             ))
         }
 
-        pub fn kept_len(&self) -> usize {
-            self.cache.kept_len()
-        }
-
         pub const fn cache_counts(&self) -> CacheCounts {
             self.cache.counts()
         }
@@ -872,10 +861,9 @@ pub(crate) mod suite_internals {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use super::*;
-
     use crate::text::glyph_font::GlyphFont;
-    use crate::text::request::suite_internals::TestShape;
-    use crate::text::root::suite_internals::TestMeasure;
+    use crate::text::request::internals::TestShape;
+    use crate::text::root::internals::TestMeasure;
     use crate::text::shaping_font::ShapingFont;
     use crate::text::wrap::{TextWrap, WrapCommit};
 
@@ -1019,6 +1007,10 @@ pub(crate) mod test_internals {
                 .db()
                 .face(id)
                 .map(|f| f.post_script_name.clone())
+        }
+
+        pub(crate) fn kept_len(&self) -> usize {
+            self.cache.kept_len()
         }
     }
 }

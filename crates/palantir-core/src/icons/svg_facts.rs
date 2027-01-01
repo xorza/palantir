@@ -91,7 +91,7 @@ impl Survey {
 
 #[cfg(test)]
 mod tests {
-    use crate::icons::suite_internals::{ONE_COLOR, TWO_COLORS};
+    use crate::icons::internals::{ONE_COLOR, TWO_COLORS};
     use crate::icons::svg_facts::SvgFacts;
     use crate::icons::test_internals::BROKEN;
     use crate::primitives::geometry::size::Size;

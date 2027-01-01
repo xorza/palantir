@@ -2,8 +2,7 @@
 //! `TextEdit` record them.
 
 use glam::BVec2;
-use palantir_core::internals::Waterfall;
-use palantir_core::suite_internals::{LayoutRig, NodeRecorder, TextRun};
+use palantir_core::internals::{LayoutRig, NodeRecorder, TextRun, Waterfall};
 use palantir_core::widget::{Widget, WidgetLayout};
 use palantir_core::{Configure, Layers, Rect, Size, Sizing, TextWrap};
 use palantir_widgets::{GridCell, GridLayout, Stack, Track};

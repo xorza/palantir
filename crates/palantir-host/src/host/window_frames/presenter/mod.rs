@@ -576,24 +576,24 @@ pub(crate) mod internals {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(test)]
+pub(crate) mod test_internals {
     use crate::host::window_frames::presenter::Presenter;
     use palantir_core::parts::DamageBase;
     use palantir_render::parts::RenderOwnerId;
 
     impl Presenter {
-        pub const fn render_owner(&self) -> RenderOwnerId {
+        pub(crate) const fn render_owner(&self) -> RenderOwnerId {
             self.stream.owner()
         }
 
         /// Whether the target holds this window's last output; read by offscreen tests.
-        pub const fn output_valid(&self) -> bool {
+        pub(crate) const fn output_valid(&self) -> bool {
             matches!(self.damage_base, DamageBase::Prev)
         }
 
         /// Whether a partial frame of this window painted a damage canvas.
-        pub const fn holds_canvas(&self) -> bool {
+        pub(crate) const fn holds_canvas(&self) -> bool {
             self.stream.holds_canvas()
         }
     }

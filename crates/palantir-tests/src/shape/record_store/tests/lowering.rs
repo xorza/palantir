@@ -1,13 +1,13 @@
 use glam::UVec2;
 use glam::Vec2;
 use palantir_core::internals::{
-    ClosedGeometry, DrawWith, MaterialRead, Resolve, ResolvedMaterial, WornMaterial,
+    ClosedGeometry, DrawWith, MaterialRead, Resolve, ResolvedMaterial, WornMaterial, content_hash,
+    panic_probe,
 };
 use palantir_core::parts::{
     ClosedPaint, CurveRamp, EffectId, EffectRegistry, GradientId, LoweredBrush, LoweredMaterial,
     LoweredPaint, LoweredRing, RecordStore, RgbaF16, ShapeRecord,
 };
-use palantir_core::suite_internals::{content_hash, panic_probe};
 use palantir_core::widget::{Leaf, Lerp, Widget};
 use palantir_core::{
     BackdropReach, Border, Brush, Chrome, ColorRamp, Corners, Gradient, GradientGeometry,

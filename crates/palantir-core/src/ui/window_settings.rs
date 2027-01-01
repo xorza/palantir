@@ -65,8 +65,8 @@ impl WindowSettings {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::ui::app::App;
     use crate::ui::commands::Commands;
     use crate::ui::frame::Frame;

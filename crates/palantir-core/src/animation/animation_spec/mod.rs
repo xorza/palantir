@@ -174,8 +174,8 @@ impl<'de> Deserialize<'de> for AnimationSpec {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::animation::animation_spec::{AnimationMotion, AnimationSpec};
 
     pub const fn motion(spec: AnimationSpec) -> AnimationMotion {

@@ -69,8 +69,8 @@ impl ReadBuffer {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::device::gpu::Gpu;
     use crate::gpu::resource::map_state::MapState;
     use crate::gpu::resource::read_buffer::ReadBuffer;

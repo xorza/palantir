@@ -251,15 +251,12 @@ impl AtlasPool {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-
-    use crate::gpu::atlas::atlas_format::{AtlasFormat, PerFormat};
-
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::device::pass_traffic::PassTraffic;
+    use crate::gpu::atlas::atlas_format::PerFormat;
     use crate::gpu::atlas::page_list::PageListConfig;
     use crate::gpu::atlas::page_list::move_budget::MoveBudget;
-
-    use crate::device::pass_traffic::PassTraffic;
     use crate::gpu::atlas::{AtlasPool, PoolConfig};
     use crate::renderer::row_table::RowTableConfig;
 
@@ -285,10 +282,6 @@ pub(crate) mod suite_internals {
             })
         }
 
-        pub fn close_page(&mut self, format: AtlasFormat, idx: usize) {
-            self.lists[format].close_page(idx);
-        }
-
         pub const fn has_decayed(&self) -> bool {
             matches!(self.decayed, Some(frame) if frame == self.frame)
         }
@@ -297,10 +290,10 @@ pub(crate) mod suite_internals {
 
 #[cfg(test)]
 pub(crate) mod test_internals {
+    use crate::gpu::atlas::AtlasPool;
     use crate::gpu::atlas::Evictions;
-
+    use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas::atlas_handle::{AtlasHandle, Evicted};
-
     use crate::gpu::atlas::scratch_cache::EvictedScratch;
     use crate::gpu::atlas::tenant::Tenant;
 
@@ -318,6 +311,12 @@ pub(crate) mod test_internals {
 
         pub(crate) fn evicted_scratch(&self, tenant: Tenant) -> &[EvictedScratch] {
             &self.scratch[tenant as usize]
+        }
+    }
+
+    impl AtlasPool {
+        pub(crate) fn close_page(&mut self, format: AtlasFormat, idx: usize) {
+            self.lists[format].close_page(idx);
         }
     }
 }

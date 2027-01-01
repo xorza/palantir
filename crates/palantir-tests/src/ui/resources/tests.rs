@@ -3,11 +3,10 @@ use std::num::NonZeroU32;
 
 use glam::UVec2;
 
-use palantir_core::internals::Ui;
+use palantir_core::internals::{INTER, Ui};
 use palantir_core::parts::{
     ImageToken, LoadEpochs, RecordPass, TextureId, TextureLimit, UiResources, assets,
 };
-use palantir_core::suite_internals::INTER;
 use palantir_core::{Assets, EffectName, EffectSource, Image, TextShaper};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, OffscreenHost, OffscreenTime};

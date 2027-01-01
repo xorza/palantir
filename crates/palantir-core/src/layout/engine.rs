@@ -176,6 +176,13 @@ impl LayoutEngine {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::layout::engine::LayoutEngine;
+    use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
+    use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
+    use crate::primitives::geometry::size::Size;
+    use crate::primitives::identity::widget_id::WidgetId;
+    use crate::scene::forest::Forest;
+    use crate::scene::plane::Plane;
+    use crate::scene::tree::node_id::NodeId;
 
     impl LayoutEngine {
         /// Make the next run lay the forest out again while keeping the subtrees, to drive the
@@ -186,21 +193,7 @@ pub(crate) mod internals {
                 run.slot.min = glam::Vec2::NAN;
             }
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::layout::engine::LayoutEngine;
-    use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
-    use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
-    use crate::primitives::geometry::size::Size;
-    use crate::primitives::identity::widget_id::WidgetId;
-    use crate::scene::forest::Forest;
-    use crate::scene::plane::Plane;
-    use crate::scene::tree::node_id::NodeId;
-
-    impl LayoutEngine {
         /// `IntrinsicPass::query` on `forest`'s main tree, interning its text.
         pub fn main_intrinsic(
             &mut self,
@@ -235,9 +228,17 @@ pub(crate) mod suite_internals {
         pub fn has_text_entry(&self, widget_id: WidgetId, ordinal: u16) -> bool {
             self.text.has_entry(widget_id, ordinal)
         }
+    }
+}
 
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::layout::engine::LayoutEngine;
+    use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
+
+    impl LayoutEngine {
         /// Drop every cached intrinsic and zero the compute counter.
-        pub fn forget_intrinsics(&mut self) {
+        pub(crate) fn forget_intrinsics(&mut self) {
             self.scratch
                 .measure
                 .intrinsics

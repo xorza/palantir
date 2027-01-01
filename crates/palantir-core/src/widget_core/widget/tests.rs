@@ -18,7 +18,7 @@ use crate::widget_core::configure::Configure;
 use crate::widget_core::configure::ConfigureDefaults;
 use crate::widget_core::widget::Ident;
 use crate::widget_core::widget::Widget;
-use crate::widget_core::widget::suite_internals::id_recipe;
+use crate::widget_core::widget::internals::id_recipe;
 use glam::{BVec2, Vec2};
 
 /// The `default_*` family fills in only where the caller stayed silent (the trait's half of "explicit wins, the theme fills the rest"). A `#[track_caller]` auto id must not count as set, or `default_id` is unreachable.

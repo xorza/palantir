@@ -28,8 +28,8 @@ impl TextRoot {
 const WRAP_FLOOR_ERROR: &str = "the wrap floor was never scanned for this shape: TextWrap::floor_scan \
      and the policy asking for it have drifted apart";
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use super::*;
     use crate::primitives::geometry::size::Size;
     use crate::text::key::TextShapeKey;

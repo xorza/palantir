@@ -27,7 +27,7 @@ use crate::renderer::row_table::dirty_rows::DirtyRows;
 use crate::renderer::row_table::lut_row::LutRow;
 use hashbrown::HashTable;
 use palantir_core::ColorRamp;
-use palantir_core::parts::{BenchOnly, Hasher, RgbaF16};
+use palantir_core::parts::{Hasher, Probe, RgbaF16};
 use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
 
@@ -132,7 +132,7 @@ pub struct RowTable {
     /// row turns evictable.
     dry_frame: Option<u64>,
     /// How each registration resolved; zero-sized in a shipping build.
-    pub counters: BenchOnly<RowTableCounts>,
+    pub counters: Probe<RowTableCounts>,
     /// Rows changed since the last `flush`, uploaded as runs that fold in a gap up to
     /// [`MERGE_GAP_ROWS`].
     dirty: DirtyRows,
@@ -194,7 +194,7 @@ impl RowTable {
             hand: 0,
             age_hand: 0,
             dry_frame: None,
-            counters: BenchOnly::default(),
+            counters: Probe::default(),
             dirty: DirtyRows::default(),
         };
         table.resize(config.first_rows);
@@ -447,15 +447,7 @@ pub(crate) mod internals {
         pub(crate) fn live_rows(&self) -> u32 {
             self.held() + 1
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-
-    use crate::renderer::row_table::RowTable;
-
-    impl RowTable {
         pub const fn max_rows(&self) -> u32 {
             self.config.max_rows
         }

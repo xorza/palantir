@@ -75,8 +75,8 @@ impl ScrollTargets {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::scroll_targets::ScrollTargets;
 

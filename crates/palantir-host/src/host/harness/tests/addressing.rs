@@ -2,8 +2,7 @@
 
 use crate::host::harness::tests::support::{self, INSIDE, OUTSIDE, SURFACE};
 use crate::host::harness::*;
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::{Heard, panic_probe};
+use palantir_core::internals::{Heard, Ui, panic_probe};
 use palantir_core::{Configure, Layer, Size};
 use palantir_widgets::{Button, Canvas, Panel};
 

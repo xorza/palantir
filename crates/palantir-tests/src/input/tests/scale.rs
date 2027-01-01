@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::{Capture, Input, PressMotion, PressTarget};
-use palantir_core::suite_internals::{Heard, listen_drags};
+use palantir_core::internals::{Capture, Heard, Input, PressMotion, PressTarget, listen_drags};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     Configure, InputEvent, PointerButton, PointerEvent, PointerKind, PointerWake, PressState,

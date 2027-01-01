@@ -278,8 +278,13 @@ impl<A: 'static> HarnessBuilder<A> {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::host::harness::harness_builder::HarnessBuilder;
+    use crate::host::harness::Harness;
+    use crate::host::harness::harness_builder::{HarnessBuilder, HarnessDepth};
+    use crate::host::host_cpu::HostCpu;
     use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
+    use palantir_core::WindowToken;
+    use palantir_core::parts::UiResources;
+    use palantir_render::parts::RowTable;
 
     impl<A: 'static> HarnessBuilder<A> {
         /// Present as the winit host does, through [`PresentStrategy::DirectAdaptive`], so a bench
@@ -288,19 +293,7 @@ pub(crate) mod internals {
             self.strategy = PresentStrategy::DirectAdaptive;
             self
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::host::harness::Harness;
-    use crate::host::harness::harness_builder::{HarnessBuilder, HarnessDepth};
-    use crate::host::host_cpu::HostCpu;
-    use palantir_core::WindowToken;
-    use palantir_core::parts::UiResources;
-    use palantir_render::parts::RowTable;
-
-    impl<A: 'static> HarnessBuilder<A> {
         pub fn build_over(self, resources: UiResources, token: WindowToken) -> Harness<A> {
             let cpu = HostCpu::over(resources, &self.settings.options, self.settings.preferences);
             let rows = match self.depth {

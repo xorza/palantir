@@ -65,8 +65,8 @@ impl Clipboard {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::clipboard::Clipboard;
     use crate::clipboard::error::ClipboardError;
     use crate::clipboard::system_clipboard::{Content, SystemClipboard};

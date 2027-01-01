@@ -4,8 +4,7 @@ use std::f32::consts::PI;
 use std::time::Duration;
 
 use glam::{UVec2, Vec2};
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::ONE_COLOR;
+use palantir_core::internals::{ONE_COLOR, Ui};
 use palantir_core::{
     Border, Chrome, ClipMode, Configure, Corners, CubicBezier, EffectName, EffectPaint,
     EffectSource, Fit, FontSlant, GlyphFont, Gradient, IconPaint, IconTable, Image, ImagePaint,

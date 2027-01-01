@@ -186,16 +186,16 @@ impl<'a> PlaneWalk<'a> {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::internals::paint_capture::PaintCapture;
     use crate::renderer::backdrop_captures::{BackdropCaptures, BackdropDamage};
     use crate::renderer::frontend::encoder::Encoder;
     use crate::renderer::frontend::paint_sink::PaintSink;
     use crate::renderer::frontend::{BuildPlan, FrameScene};
     use crate::renderer::row_table::RowTable;
+    use palantir_core::internals::heap;
     use palantir_core::parts::RenderPlan;
-    use palantir_core::suite_internals::heap;
 
     impl Encoder {
         pub const fn scratch_bytes(&self) -> usize {

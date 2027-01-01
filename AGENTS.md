@@ -126,7 +126,7 @@ and so do the submodules of `primitives`:
   `FillAxis::of(&gradient)`; core calls the same one. Refused: a parts type for each value, whose
   fields are public already.
 - **What no other crate's shipped code calls is `pub(crate)`.** A test of another crate reaches it
-  through a public call that says the same, else through the file's `suite_internals`.
+  through a public call that says the same, else through the file's `internals`.
 - **`cargo surface` asks a doc of each exported item, field, variant and member**, through the
   re-exports that rustc's `missing_docs` does not follow, so the lint is on in the facade alone.
   Refused: the lint in core, render, host and widgets, which asks a doc of whatever `parts` lists; a
@@ -475,10 +475,9 @@ another copy of the crates.
 
 ## Non-shipping code
 
-Two features open what does not ship. `internals` is on through every alias that builds a test, a
-bench or an example, by `--all-features` or `--features internals`; `suite-internals`, which turns
-it on, through those that build a test. No crate dev-depends on itself: the edge made cargo build
-each crate's unit tests after its library.
+One feature, `internals`, opens what does not ship. Every alias that builds a test, a bench or an
+example turns it on, by `--all-features` or `--features internals`, but `gate-kit`. No crate
+dev-depends on itself: the edge made cargo build each crate's unit tests after its library.
 
 - **`palantir-tests` holds the tests that need a crate above their own**, most of which lay out
   widgets through `Harness`, and the benches that need one; a folder mirrors its crate's. One
@@ -503,16 +502,16 @@ each crate's unit tests after its library.
   search of the source for both, which misses a hidden method of a public type.
 - **A reach-in to private items** sits at the end of its file, in the module its callers name:
   - `internals` under `#[cfg(feature = "internals")]`, for a bench or another crate's test;
-  - `suite_internals` under `#[cfg(feature = "suite-internals")]`, for another crate's tests alone,
-    as one that reads a `TestOnly` counter, which a bench build does not hold;
   - `test_internals` under `#[cfg(test)]`, for tests of other files of the crate;
   - the private `tests`, where the file's own tests alone call it.
 
-  Never `any(…)`. What another crate reaches is `pub`, and each crate's own `internals` and
-  `suite_internals` list it by name. The methods of a helper type stay together, unless one needs
-  the other gate. Refused: one module with a gate on each test-only item; one `internals` under one
-  feature for all, as a `TestOnly` helper does not compile in a bench build; every helper in
-  `tests`, which opens it to the crate.
+  Never `any(…)`. What another crate reaches is `pub`, and each crate's own `internals` lists it by
+  name. The methods of a helper type stay together, unless one needs the other gate. Refused: one
+  module with a gate on each test-only item; every helper in `tests`, which opens it to the crate.
+- **A counter tests or benches read is a `Probe`**, kept under `internals`, so a bench runs with the
+  counters live; a shipped build holds none. One bumped in a loop over what it counts slows that
+  loop, so it is a `#[cfg(test)]` field that its own crate's tests read. Refused: a second feature
+  for the counters of tests alone, which split the hidden helpers in two for the few that read one.
 - **A crate's `internals`** holds the fixtures it shares, **`bench.rs`** sits at the place of the
   code it measures, and core's **`golden`** compares images under `feature = "png"`. The test and
   bench GPUs sit in render's `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one

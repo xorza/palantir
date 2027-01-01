@@ -1,16 +1,16 @@
-//! Observability for the damage diff. `subtree_skips` is the `damage` bench's headline metric
-//! ([`BenchOnly`]); `dirty` allocates, so only tests read it ([`TestOnly`]).
+//! Observability for the damage diff: `subtree_skips` is the `damage` bench's headline metric, and
+//! `dirty` a log tests read.
 
-use crate::common::counters::{BenchOnly, TestOnly};
+use crate::common::counters::Probe;
 use crate::scene::tree::node_id::NodeId;
 
 /// What the diff walk did this pass, reset by [`Self::begin_pass`] at the top of every `compute`.
 #[derive(Debug, Default)]
 pub struct DamageCounters {
     /// Nodes whose paint rows the diff re-read; only tests read it.
-    dirty: TestOnly<Vec<NodeId>>,
+    dirty: Probe<Vec<NodeId>>,
     /// Whole-subtree skips taken: the headline steady-state metric.
-    subtree_skips: BenchOnly<u32>,
+    subtree_skips: Probe<u32>,
 }
 
 impl DamageCounters {
@@ -37,20 +37,13 @@ impl DamageCounters {
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::damage::counters::DamageCounters;
+    use crate::scene::tree::node_id::NodeId;
 
     impl DamageCounters {
         pub const fn subtree_skips(&self) -> u32 {
             *self.subtree_skips.get()
         }
-    }
-}
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::damage::counters::DamageCounters;
-    use crate::scene::tree::node_id::NodeId;
-
-    impl DamageCounters {
         pub fn dirty(&self) -> &[NodeId] {
             self.dirty.as_slice()
         }

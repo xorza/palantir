@@ -14,7 +14,7 @@ mod wake;
 
 use glam::UVec2;
 
-use palantir_core::suite_internals::{Heard, claim_layer, listen};
+use palantir_core::internals::{Heard, claim_layer, listen};
 use palantir_core::{Configure, Layer, Recording, Ui, WidgetId};
 use palantir_widgets::{Button, Panel};
 

@@ -3,8 +3,7 @@
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::SURFACE;
-use palantir_core::internals::Ui;
-use palantir_core::suite_internals::INTER;
+use palantir_core::internals::{INTER, Ui};
 use palantir_core::{Chrome, Configure, Layer, Recording, RgbaF32, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Text};

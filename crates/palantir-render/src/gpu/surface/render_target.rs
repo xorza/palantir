@@ -95,7 +95,7 @@ mod tests {
     use crate::gpu::texel::TargetFormat;
     use crate::gpu::texel::TargetSpec;
     use glam::UVec2;
-    use palantir_core::suite_internals::panic_probe;
+    use palantir_core::internals::panic_probe;
     use std::borrow::Cow;
 
     /// Panics when the format is not sRGB/float or usage lacks a render pass.

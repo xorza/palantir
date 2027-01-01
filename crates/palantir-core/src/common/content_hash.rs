@@ -53,8 +53,8 @@ impl ContentHash {
     }
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::common::content_hash::ContentHash;
     use std::hash::Hash;
 

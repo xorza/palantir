@@ -11,7 +11,7 @@ use palantir_core::{
     Shortcut, ShortcutMods, WidgetId, Window,
 };
 use palantir_host::Harness;
-use palantir_host::suite_internals::Taking;
+use palantir_host::internals::Taking;
 use palantir_widgets::{Block, Button, Panel, Stack};
 
 const SURFACE: UVec2 = UVec2::new(200, 200);

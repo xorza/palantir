@@ -1041,22 +1041,29 @@ fn edge_u16(edge: u32) -> u16 {
     u16::try_from(edge).expect("a page edge fits the packer's")
 }
 
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
     use crate::gpu::atlas::atlas_handle::AtlasHandle;
-    use crate::gpu::atlas::page_list::{PageList, PageListConfig};
+    use crate::gpu::atlas::page_list::PageList;
 
     impl PageList {
-        pub const fn config(&self) -> PageListConfig {
-            self.config
-        }
-
         pub fn last_use(&self, handle: AtlasHandle) -> Option<u64> {
             self.live(handle).map(|entry| entry.last_use)
         }
 
         pub fn pins(&self, handle: AtlasHandle) -> Option<u32> {
             self.live(handle).map(|entry| entry.pins)
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::gpu::atlas::page_list::{PageList, PageListConfig};
+
+    impl PageList {
+        pub(crate) const fn config(&self) -> PageListConfig {
+            self.config
         }
     }
 }

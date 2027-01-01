@@ -1,10 +1,10 @@
 //! The epoch a GPU view paints at, and the target the renderer keeps for it.
 
 use glam::UVec2;
+use palantir_core::internals::NoopPaint;
 use palantir_core::parts::{
     ClosedPaint, Damage, DamageRegion, ImageSource, RenderPlan, ShapeRecord, TextureLimit,
 };
-use palantir_core::suite_internals::NoopPaint;
 use palantir_core::{Configure, HAlign, Layer, Rect, VAlign, WidgetId};
 use palantir_host::Harness;
 use palantir_render::parts::{FrameScene, Frontend};

@@ -13,8 +13,7 @@ use palantir_core::{
     Border, Chrome, ClipMode, Configure, CubicBezier, Mesh, Recording, RgbaF32, Shape, Sizing,
     Stroke, WidgetId,
 };
-use palantir_render::internals::headless_test_gpu;
-use palantir_render::suite_internals::{Closes, GroupCloses};
+use palantir_render::internals::{Closes, GroupCloses, headless_test_gpu};
 use palantir_widgets::internals::ScrollState;
 use palantir_widgets::{Canvas, Panel, Scroll, Text, TextEdit};
 

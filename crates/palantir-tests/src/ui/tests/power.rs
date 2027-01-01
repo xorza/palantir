@@ -5,9 +5,8 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use crate::ui::tests::support::SURFACE;
-use palantir_core::internals::Ui;
+use palantir_core::internals::{Ui, Under};
 use palantir_core::parts::{FrameProcessing, WindowParts};
-use palantir_core::suite_internals::Under;
 use palantir_core::{Configure, Preference, Reduction, Reductions, TextShaper, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Button, Spinner};

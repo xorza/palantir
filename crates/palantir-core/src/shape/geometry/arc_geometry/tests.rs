@@ -1,6 +1,6 @@
 use super::*;
 use crate::primitives::geometry::corners::{self, Corners};
-use crate::primitives::math::domain::suite_internals::assert_close;
+use crate::primitives::math::domain::internals::assert_close;
 use crate::shape::geometry::box_geometry::PlacedBox;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
