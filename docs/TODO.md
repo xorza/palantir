@@ -11,7 +11,6 @@
 - register a mesh once
 - built-in colors
 - custom widget event API
-- an action type for each page, `ui.map(Action::Controls, |ui| …)`: [proposal](review-page-actions.md)
 
 ## Rendering
 
