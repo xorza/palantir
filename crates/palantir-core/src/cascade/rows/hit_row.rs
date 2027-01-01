@@ -23,8 +23,8 @@ pub struct HitRow {
     pub focusable: bool,
     /// Disabled (this widget or any ancestor), as
     /// [`EntryRow::disabled`](crate::cascade::rows::entry_row::EntryRow::disabled). The pointer
-    /// walks ignore it, since `Response::settle_disabled` empties what a disabled row reads. Focus
-    /// reads it: [`Cascade::hit_test_press`](crate::cascade::Cascade::hit_test_press) ends its
+    /// walks ignore it, as `Input::response` shows no press on a disabled widget. Focus reads it:
+    /// [`Cascade::hit_test_press`](crate::cascade::Cascade::hit_test_press) ends its
     /// walk here, so a press this row absorbed focuses nothing beneath it.
     pub disabled: bool,
 }

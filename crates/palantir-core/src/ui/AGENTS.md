@@ -85,9 +85,10 @@ cascade.
   recorder. Makepad's `Cx2d` derefs to its `Cx` so, though mutably
   ([`cx_2d.rs`](https://github.com/makepad/makepad/blob/main/draw/src/cx_2d.rs)). A call out of
   phase does not compile, so none panics.
-- **What a host, a test or an agent reads between two records is a `ShownFrame`**: the window, the
-  widgets it holds (`inspect`) and how one stands (`response_for`). Refused: `inspect` on the
-  recorder, whose record has cleared the widgets it reads.
+- **What a host, a test or an agent reads between two records is a `ShownFrame`**: the window, which
+  says how a widget stands (`response_for`), and the widgets it holds (`inspect`). Refused:
+  `inspect` on the recorder, whose record has cleared the widgets it reads; a `response_for` of its
+  own beside the window's, as the two drifted apart once.
 - **`Window::response_for` serves a widget's handler**, which gets a `Window` alone and has to know
   how its widget stands. An `update` reads the action instead, as the level a `Response` shows is one
   the edge has left by then.

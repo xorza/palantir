@@ -394,7 +394,7 @@ impl<A: 'static> Dispatcher<A> {
             met |= self.deliver(
                 window,
                 came,
-                |route, input| matches!(route.on, Awaited::FocusIn(around) if input.focus_is_in(around)),
+                |route, input| matches!(route.on, Awaited::FocusIn(around) if input.is_focus_within(around)),
             );
         }
         met

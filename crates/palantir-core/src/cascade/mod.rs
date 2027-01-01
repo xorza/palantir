@@ -191,9 +191,12 @@ impl Cascade {
         }
     }
 
-    /// True when `descendant` sits inside `ancestor`'s subtree: same plane, within
-    /// `[node, subtree_end)`. Self-inclusive; `false` if either id is missing from the latest run.
+    /// True when `descendant` is `ancestor`, in the latest run or not, or sits inside its subtree
+    /// there: same plane, within `[node, subtree_end)`.
     pub(crate) fn is_within(&self, descendant: WidgetId, ancestor: WidgetId) -> bool {
+        if descendant == ancestor {
+            return true;
+        }
         let (Some(d), Some(a)) = (self.by_id.get(&descendant), self.by_id.get(&ancestor)) else {
             return false;
         };

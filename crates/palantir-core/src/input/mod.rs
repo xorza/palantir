@@ -69,6 +69,15 @@ struct HoverState {
     drop_target: Option<WidgetId>,
 }
 
+/// What says that a widget is disabled.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum DisabledBy {
+    /// The arranged frame.
+    Arranged,
+    /// The record under way, whatever the arranged frame says.
+    Record(bool),
+}
+
 /// What input leaves behind between events: the pointer and what it routes to, each button's
 /// capture, focus, modifiers and IME composition, plus this frame's edges for the dispatch.
 /// [`Ui`](crate::Ui) is its public face.
@@ -246,7 +255,8 @@ impl Input {
 
     /// Whether `stroke` is for the widget `owner` itself.
     pub(crate) fn is_granted_to(&self, stroke: Keystroke, owner: WidgetId) -> bool {
-        self.scopes.grants(stroke, owner, self.focus_is_in(owner))
+        self.scopes
+            .grants(stroke, owner, self.is_focus_within(owner))
     }
 
     /// The topmost overlay that takes the keys from what lies under it.
@@ -262,11 +272,6 @@ impl Input {
 
     pub(crate) fn put_typed(&mut self, text: String) {
         self.edges.put_text(text);
-    }
-
-    /// Whether the focus is on `id` or in its subtree.
-    pub(crate) fn focus_is_in(&self, id: WidgetId) -> bool {
-        self.focus.focused() == Some(id) || self.is_focus_within(id)
     }
 
     /// `at`, a point of the surface, in `id`'s own space from its corner; the corner where the
@@ -1094,7 +1099,8 @@ impl Input {
         restated || self.hover_state() != self.hover_read
     }
 
-    /// True when focus sits on `ancestor` or in its subtree, per the arranged frame.
+    /// True when focus sits on `ancestor`, shown yet or not, or in its subtree, per the arranged
+    /// frame.
     #[inline]
     pub(crate) fn is_focus_within(&self, ancestor: WidgetId) -> bool {
         self.focus
@@ -1142,18 +1148,20 @@ impl Input {
     }
 
     /// `id`'s response, where the arranged frame holds it, which the reading pass resolved at
-    /// `resolved_at` ([`Cascade::endpoint_at`](crate::cascade::Cascade::endpoint_at)). `disabled`
-    /// is the arranged frame's, which the reader settles
-    /// (`Response::settle_disabled`) by what it knows of this
-    /// one.
-    pub fn response(&self, id: WidgetId, resolved_at: usize) -> Response {
+    /// `resolved_at` ([`Cascade::endpoint_at`](crate::cascade::Cascade::endpoint_at)). A disabled
+    /// widget, as `by` says, shows no press, also of one it held as it was disabled: the cascade
+    /// keeps it in the hit index, so it covers what is behind it.
+    pub(crate) fn response(&self, id: WidgetId, resolved_at: usize, by: DisabledBy) -> Response {
         let at = self.arranged.cascade.endpoint_at(id, resolved_at);
         // Geometry half, needed every frame. `entries` is AoS so the fields share a cache line.
         let entry = at.map(|at| *self.arranged.cascade.entry(at));
         let rect = entry.map(|e| e.rect);
         let layout_rect = at.map(|at| self.arranged.layout.arranged_rect(at));
         let transform = entry.map_or(TranslateScale::IDENTITY, |e| e.transform);
-        let disabled = entry.is_some_and(|e| e.disabled);
+        let disabled = match by {
+            DisabledBy::Arranged => entry.is_some_and(|e| e.disabled),
+            DisabledBy::Record(disabled) => disabled,
+        };
 
         // Built once so a new field cannot be filled on one path and defaulted on the other.
         // `focused` is read live since `set_focus` can run after `frame_quiescent`.
@@ -1173,16 +1181,17 @@ impl Input {
 
         state.pointer_over = self.pointer.hovers(id, &self.arranged.cascade);
 
-        for button in PointerButton::ALL {
-            *state.button_mut(button) = self.pointer.capture(button).state_on(id, transform);
-        }
-
         state.pointer_local = self
             .pointer
             .pos
             .zip(layout_rect)
             .map(|(pointer, layout)| pointer_in_widget_space(pointer, layout.min, transform));
-        state.press = self.press_edge(&state);
+        if !disabled {
+            for button in PointerButton::ALL {
+                *state.button_mut(button) = self.pointer.capture(button).state_on(id, transform);
+            }
+            state.press = self.press_edge(&state);
+        }
 
         state
     }

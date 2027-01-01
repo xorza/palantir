@@ -36,25 +36,25 @@ differ. They are listed under *The removals*.
 ### `Response` leaves `Input` whole
 
 ```rust
-// input/mod.rs, exported through `parts` beside `Arranged`, as a test drives `Input` by hand
+// input/mod.rs
 /// What says that a widget is disabled.
 #[derive(Clone, Copy, Debug)]
-pub enum DisabledBy {
-    /// The arranged frame, or the scope a record has open, where `or_scope` is its flag.
-    Arranged { or_scope: bool },
-    /// This frame's record alone, so a widget enabled now shows so at once.
+pub(crate) enum DisabledBy {
+    /// The arranged frame.
+    Arranged,
+    /// The record under way, whatever the arranged frame says.
     Record(bool),
 }
 
 impl Input {
     /// `id`'s response. A disabled widget shows no press, also of one it held as it was disabled.
-    pub fn response(&self, id: WidgetId, resolved_at: usize, by: DisabledBy) -> Response;
+    pub(crate) fn response(&self, id: WidgetId, resolved_at: usize, by: DisabledBy) -> Response;
 }
 ```
 
 ```
-Window::response_for      → Input::response(.., Arranged { or_scope: false })
-Recorder::response_for    → Input::response(.., Arranged { or_scope: inherited.disabled })
+Window::response_for      → Input::response(.., Arranged)
+Recorder::response_for    → Input::response(.., Record(true) in a disabled scope, else Arranged)
 Recorder::response_here   → Input::response(.., Record(own || inherited.disabled))
 ```
 
@@ -78,6 +78,11 @@ pub(crate) fn is_within(&self, descendant: WidgetId, ancestor: WidgetId) -> bool
 `Input::focus_is_in` goes for `Input::is_focus_within`, and `WindowParts::is_in` for
 `Cascade::is_within`. `Focus::holds_keys` and `Pointer::is_over` drop their `==`. The comparison
 comes before the two hash lookups, so a widget asked about itself costs less than today.
+
+`Window::is_focus_lent` follows the same rule, by which a new widget that holds the focus lends it
+to none. An overlay that closes gives the focus back only to a holder that can take it, so
+`Focus::returns_into` asks that too: else a widget that is gone is said to get it back. And only a
+focus that sits in an overlay is lent: today one in the main window is, for a widget in a popup.
 
 ### The removals
 
@@ -136,10 +141,12 @@ Each batch leaves the gate green.
    and `HitRow` that name `settle_disabled`; `ShownFrame::response_for` goes, from `ui/AGENTS.md`
    and, by `cargo surface`, from `API_SURFACE.md` too; `is_within` and its four sites, with the docs
    of `Window::{is_within, is_focus_within}`, which say what the last frame held.
-   Tests: a button held and then disabled has no press in `Window::response_for`, its `disabled`
-   true and its `pointer_over` kept, in place of `a_disabled_response_drops_the_interaction_half`,
-   whose method goes; in the record that focuses a new widget, it is within itself and not within
-   its parent. Both fail today. Deletes the entry in `docs/ISSUES.md`.
+   `Window::is_focus_lent` and `Focus::returns_into` follow. Tests, each failing today: a button
+   held and then disabled has no press in `Window::response_for`, its `disabled` true and its
+   `pointer_over` kept, in place of `a_disabled_response_drops_the_interaction_half`, whose method
+   goes; in the record that focuses a new widget, it is within itself and not within its parent; a
+   disabled or gone holder gets no focus back, and a widget in a popup lends none to the main
+   window. Deletes the entry in `docs/ISSUES.md`.
 2. **The removals**, with no change in behavior and no new test. The doc of
    `WgpuBackend::atlas_list`, which speaks of texels where it returns the page list, is mended with
    them.

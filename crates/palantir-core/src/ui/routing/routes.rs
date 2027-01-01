@@ -30,7 +30,7 @@ impl Listens for Routes {
     fn hears_press(&self, press: KeyPress, input: &Input) -> bool {
         self.list.iter().any(|route| match route.on {
             Awaited::Key(on) => {
-                on.matches(press) && on.focus_holder().is_none_or(|id| input.focus_is_in(id))
+                on.matches(press) && on.focus_holder().is_none_or(|id| input.is_focus_within(id))
             }
             Awaited::Escape(_) => Shortcut::key(Key::Escape).matches(press),
             Awaited::Input(id) => input.is_granted_to(Keystroke::Press(press), id),

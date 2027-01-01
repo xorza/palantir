@@ -4,7 +4,6 @@ use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::display::frame_stamp::FrameStamp;
 use crate::input::Input;
 use crate::input::listens::PressRules;
-use crate::primitives::identity::widget_id::WidgetId;
 use crate::theme::theme_slots::ThemeSlot;
 use crate::ui::frame_report::FrameProcessing;
 use crate::ui::host_facts::HostFacts;
@@ -124,15 +123,10 @@ impl WindowParts {
         }
     }
 
-    /// Whether `id` is `ancestor` or a widget in it.
-    pub(crate) fn is_in(&self, id: WidgetId, ancestor: WidgetId) -> bool {
-        id == ancestor || self.input.arranged.cascade.is_within(id, ancestor)
-    }
-
     /// [`Window::ime_area`], with the widget that asked.
     pub fn placed_ime_area(&self) -> Option<ImeArea> {
         let ImeRequest { owner, part, caret } = self.levels.ime?;
-        if !self.is_in(part, owner) {
+        if !self.input.arranged.cascade.is_within(part, owner) {
             return None;
         }
         let rect = self.input.arranged.on_surface(part, caret)?;

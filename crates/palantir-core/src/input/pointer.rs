@@ -70,7 +70,7 @@ impl Pointer {
     fn is_over(&self, id: WidgetId, cascade: &Cascade) -> bool {
         self.targets
             .hover
-            .is_some_and(|hover| hover == id || cascade.is_within(hover, id))
+            .is_some_and(|hover| cascade.is_within(hover, id))
     }
 
     /// Whether any button holds a live capture; a captured widget tracks the pointer wherever it

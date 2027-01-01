@@ -2691,7 +2691,6 @@ ShownFrame
     struct ShownFrame<'a>: Clone, Copy, Debug, Deref
         pub fn window(self) -> &'a Window
         pub fn inspect(self, out: &mut Vec<InspectedWidget>)
-        pub fn response_for(self, id: WidgetId) -> Response
 
 Size
     struct Size: Animatable, Clone, Copy, Debug, Default, Deserialize<'de>, Hash, Lerp, PartialEq, Pod, Serialize, ThemeSlots, Zeroable

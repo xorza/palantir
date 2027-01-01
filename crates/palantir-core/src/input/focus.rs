@@ -72,18 +72,17 @@ impl Focus {
     /// `id`'s own. Refused: the focus now alone, which hands a widget the key
     /// that moved focus to it.
     pub(super) fn holds_keys(&self, id: WidgetId, cascade: &Cascade) -> bool {
-        let within = |holder: Option<WidgetId>| {
-            holder.is_some_and(|holder| holder == id || cascade.is_within(holder, id))
-        };
+        let within =
+            |holder: Option<WidgetId>| holder.is_some_and(|holder| cascade.is_within(holder, id));
         within(self.focused) && (self.routed == self.focused || within(self.routed))
     }
 
     /// Whether an overlay that closes gives focus back into `ancestor`'s subtree, if nothing holds it
-    /// by then.
+    /// by then: not to a holder that can no longer take it, as [`Self::reconcile`] does not.
     pub(super) fn returns_into(&self, ancestor: WidgetId, cascade: &Cascade) -> bool {
         self.returns
             .iter()
-            .any(|row| cascade.is_within(row.to, ancestor))
+            .any(|row| cascade.is_focusable(row.to) && cascade.is_within(row.to, ancestor))
     }
 
     /// What a frame shows of the focus: the holder, and whether its ring is up.

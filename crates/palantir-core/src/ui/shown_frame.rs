@@ -2,8 +2,6 @@
 
 use std::ops::Deref;
 
-use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::response::Response;
 use crate::ui::inspected_widget::InspectedWidget;
 use crate::ui::recorder::Recorder;
 use crate::ui::window::Window;
@@ -28,11 +26,6 @@ impl<'a> ShownFrame<'a> {
             &recorder.window.parts.input.arranged.cascade,
             out,
         );
-    }
-
-    /// How the widget `id` stands, as the record of the frame to come reads it.
-    pub fn response_for(self, id: WidgetId) -> Response {
-        self.0.response_for(id)
     }
 }
 

@@ -155,10 +155,10 @@ impl Route {
             Awaited::Key(on) if on.matches(press) => match on {
                 KeyMatch::Every | KeyMatch::Overheard(_) => input.hears(self.at.plane),
                 KeyMatch::Strike(_, id) => {
-                    input.focus_is_in(id) && input.is_granted(press, self.at)
+                    input.is_focus_within(id) && input.is_granted(press, self.at)
                 }
                 KeyMatch::Within(_, id) => {
-                    input.focus_is_in(id)
+                    input.is_focus_within(id)
                         && !input.is_disabled(id)
                         && input.is_granted(press, self.at)
                 }

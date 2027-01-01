@@ -18,6 +18,7 @@ use crate::animation::animation_spec::AnimationSpec;
 use crate::display::frame_pacing;
 use crate::gpu_paint::GpuPaint;
 use crate::gpu_paint::gpu_views::ViewContent;
+use crate::input::DisabledBy;
 use crate::input::key_reader::KeyReader;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -343,28 +344,22 @@ impl Recorder {
     /// and the presses are this frame's. A widget reads its own through
     /// [`Widget::response`](crate::widget::Widget::response), whose `disabled` is this frame's.
     pub fn response_for(&self, id: WidgetId) -> Response {
-        let mut response = self
-            .parts
-            .window
-            .parts
-            .input
-            .response(id, self.newest_pos());
-        response.settle_disabled(response.disabled || self.recording_inherited().disabled);
-        response
+        let by = if self.recording_inherited().disabled {
+            DisabledBy::Record(true)
+        } else {
+            DisabledBy::Arranged
+        };
+        let input = &self.parts.window.parts.input;
+        input.response(id, self.newest_pos(), by)
     }
 
     /// The [`Response`] of the widget `id` this pass records in the scope open now, `disabled` by
     /// its own flag or by the widget it is a part of: all this frame's, so one enabled now shows so
     /// at once.
     pub(crate) fn response_here(&self, id: WidgetId, disabled: bool) -> Response {
-        let mut response = self
-            .parts
-            .window
-            .parts
-            .input
-            .response(id, self.newest_pos());
-        response.settle_disabled(disabled || self.recording_inherited().disabled);
-        response
+        let by = DisabledBy::Record(disabled || self.recording_inherited().disabled);
+        let input = &self.parts.window.parts.input;
+        input.response(id, self.newest_pos(), by)
     }
 
     /// The size the last layout gave the widget `id`, for content drawn from it, as a background or
@@ -615,7 +610,7 @@ impl Recorder {
         };
         // One no layout holds yet is told apart once this frame's does
         // (`WindowParts::placed_ime_area`).
-        if self.layout_rect(id).is_none() || self.parts.window.parts.is_in(id, owner) {
+        if self.layout_rect(id).is_none() || self.is_within(id, owner) {
             let part = id;
             self.parts.window.parts.levels.ime = Some(ImeRequest { owner, part, caret });
         }

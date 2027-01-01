@@ -17,8 +17,7 @@ pub struct EntryRow {
     /// The cumulative ancestor transform mapping this node's layout rect into unclipped surface
     /// space, `IDENTITY` when untransformed. Surfaced via `Response::transform`.
     pub transform: TranslateScale,
-    /// Effective disabled (self or any ancestor). `Response::settle_disabled` empties a disabled
-    /// widget's response.
+    /// Effective disabled (self or any ancestor), on which `Input::response` shows no press.
     pub disabled: bool,
     /// Hidden, collapsed or put nowhere by its panel, itself or by any ancestor.
     pub invisible: bool,

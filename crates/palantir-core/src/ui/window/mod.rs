@@ -16,6 +16,7 @@ use crate::animation::pass_stamp::PassStamp;
 use crate::diagnostics::frame_stats::FrameStats;
 use crate::diagnostics::gpu_pass_stats::GpuPassStats;
 use crate::display::Display;
+use crate::input::DisabledBy;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
@@ -228,7 +229,7 @@ impl Window {
         Some(self.parts.input.arranged.layout.arranged_rect(at))
     }
 
-    /// Whether the last frame held `id` in the subtree of `ancestor`, itself included: what a
+    /// Whether `id` is `ancestor`, or the last frame held it in the subtree of `ancestor`: what a
     /// [`Drag::over`](crate::Drag::over) lies on.
     #[inline]
     pub fn is_within(&self, id: WidgetId, ancestor: WidgetId) -> bool {
@@ -246,7 +247,9 @@ impl Window {
     /// [`Recorder::response_for`](crate::widget::Recorder::response_for), which knows the scope
     /// around it too.
     pub fn response_for(&self, id: WidgetId) -> Response {
-        self.parts.input.response(id, usize::MAX)
+        self.parts
+            .input
+            .response(id, usize::MAX, DisabledBy::Arranged)
     }
 
     /// Whether an overlay that `id` does not sit in has the focus, or gives it back into `id`'s
@@ -255,10 +258,12 @@ impl Window {
     pub fn is_focus_lent(&self, id: WidgetId) -> bool {
         let cascade = &self.parts.input.arranged.cascade;
         match self.focused() {
-            Some(focus) => {
-                !cascade.contains(focus)
-                    || cascade.overlay_root_of(focus) != cascade.overlay_root_of(id)
-            }
+            Some(focus) if cascade.is_within(focus, id) => false,
+            // One no frame has shown yet may be in an overlay that opens now.
+            Some(focus) if !cascade.contains(focus) => true,
+            Some(focus) => cascade
+                .overlay_root_of(focus)
+                .is_some_and(|overlay| cascade.overlay_root_of(id) != Some(overlay)),
             None => self.parts.input.focus_returns_into(id),
         }
     }
@@ -290,8 +295,9 @@ impl Window {
         self.parts.input.focus()
     }
 
-    /// True when focus sits on `ancestor` or in its subtree, per the most recent cascade (one
-    /// frame of lag). Layers are separate trees, so popup focus is not within its anchor.
+    /// True when focus sits on `ancestor`, also one no frame has shown yet, or in its subtree, per
+    /// the most recent cascade (one frame of lag). Layers are separate trees, so popup focus is not
+    /// within its anchor.
     #[inline]
     pub fn is_focus_within(&self, ancestor: WidgetId) -> bool {
         self.parts.input.is_focus_within(ancestor)
