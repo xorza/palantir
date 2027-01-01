@@ -4,6 +4,7 @@
 
 - accessibility through AccessKit
 - prototype: build content once its size is known, no relayout
+- type erasure in a few files: [proposal](review-type-erasure.md)
 
 ## API
 
