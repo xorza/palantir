@@ -117,11 +117,11 @@ Not tried: merging the two features' modules.
 
 Each step leaves the gate green.
 
-1. **The widgets' other tests** onto public calls and `drawn`, folder by folder. Left are the scroll,
-   tabs, dock, text field and `widgets/tests`. A batch of its own moves the white-box ones to
-   `palantir-tests`: the blend of two themes and what the color field's texture was filled from. Then
-   no test of the widgets needs a feature, and `gate-kit` joins the gate and CI. The crate keeps
-   `internals` for the fixtures `palantir-tests` and the benches reach.
+1. **The widgets' other tests** onto public calls and `drawn`, folder by folder. Left are the text
+   field and `widgets/tests`. A batch of its own moves the white-box ones to `palantir-tests`: the
+   blend of two themes and what the color field's texture was filled from. Then no test of the
+   widgets needs a feature, and `gate-kit` joins the gate and CI. The crate keeps `internals` for
+   the fixtures `palantir-tests` and the benches reach.
 2. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
    `internals`, and about 40 helpers only their own crate uses become `test_internals`.
 3. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.

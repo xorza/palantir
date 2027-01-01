@@ -1,5 +1,6 @@
 //! One sweep: the point under the cursor stays under it at every scale.
 
+use crate::tests_kit::harness_kit::{self, Ui};
 use glam::Vec2;
 
 use crate::widgets::panel::Panel;
@@ -7,9 +8,7 @@ use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::support::{SURFACE, fixed_block};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::Ui;
 use palantir_core::{Configure, TranslateScale, WidgetId, ZoomFactor};
-use palantir_host::Harness;
 
 /// The content point under the pointer holds still. The pointer sits `pointer - padding` past the
 /// content origin, so a 1.5× step from offset 0 gives `(pointer - padding) × 1.5 - (pointer -
@@ -20,7 +19,7 @@ fn pointer_zoom_pivot_is_scale_invariant() {
     let logical_pointer = Vec2::new(50.0, 70.0);
 
     for (scale, padding) in [(0.5, 0.0), (1.0, 0.0), (2.0, 0.0), (1.0, 10.0), (2.0, 10.0)] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let build = |ui: &mut Ui| {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-scroll-parent"))

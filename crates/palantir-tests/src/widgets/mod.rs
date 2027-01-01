@@ -12,5 +12,7 @@ mod panel;
 #[cfg(test)]
 mod popup;
 #[cfg(test)]
+mod scroll;
+#[cfg(test)]
 mod spinner;
 pub(crate) mod text_edit;

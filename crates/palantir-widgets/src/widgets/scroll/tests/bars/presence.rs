@@ -1,5 +1,6 @@
 //! When a bar exists at all, and what retires it.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::UVec2;
 use glam::Vec2;
 
@@ -11,11 +12,7 @@ use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::scroll::tests::bars::support::{boxed, record_two_frames, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{fixed_block, scroll_viewport};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::Ui;
-use palantir_core::parts::FrameProcessing;
-use palantir_core::{
-    Configure, InputEvent, Layer, Rect, Size, Sizing, WheelDelta, WidgetId, ZoomFactor,
-};
+use palantir_core::{Configure, InputEvent, Rect, Size, Sizing, WheelDelta, WidgetId, ZoomFactor};
 use palantir_host::Harness;
 
 #[test]
@@ -34,22 +31,17 @@ fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
             });
     };
 
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     assert_eq!(
-        h.frame_recorded(build).processing,
-        FrameProcessing::SingleLayout,
+        h.count_passes(build),
+        1,
         "hidden cold mount must not settle bar visibility"
     );
 
-    let tree = h.ui().tree(Layer::Main);
     for tag in ["bars", "vtrack", "htrack", "vthumb", "hthumb"] {
-        assert!(
-            !tree
-                .cur
-                .nodes
-                .widget_id()
-                .iter()
-                .any(|widget_id| *widget_id == scroll_id.with(tag)),
+        assert_eq!(
+            h.layout_rect(scroll_id.with(tag)),
+            None,
             "hidden scroll recorded bar id {tag}",
         );
     }
@@ -61,7 +53,7 @@ fn hidden_scroll_skips_bar_ids_and_cold_relayout_but_keeps_pan_and_zoom() {
     h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
     h.frame(build);
     let state = *h.state::<ScrollState>(outer_id).unwrap();
-    assert_eq!(scroll_viewport(h.ui(), outer_id), Size::new(200.0, 200.0));
+    assert_eq!(scroll_viewport(&h, outer_id), Size::new(200.0, 200.0));
     assert_eq!(state.zoom(), 1.5);
     assert_eq!(
         state.offset(),
@@ -76,7 +68,7 @@ fn vertical_overflow_emits_thumb_shape_after_settle() {
         boxed(ui, Scroll::vertical(), Size::new(180.0, 800.0));
     });
     assert_eq!(
-        thumb_rects(ui.ui(), "scroll"),
+        thumb_rects(&ui, "scroll"),
         [Rect::new(
             200.0 - theme().thickness,
             0.0,
@@ -111,16 +103,18 @@ fn content_that_stops_overflowing_retires_its_bar() {
         }
     };
     let surface = UVec2::new(400, 300);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     h.prime(2, build(true));
     assert_eq!(
-        thumb_rects(h.ui(), "scroll").len(),
+        thumb_rects(&h, "scroll").len(),
         1,
         "900px of content in a 300px viewport must show a thumb",
     );
 
     h.frame(build(false));
-    for (tag, rect) in raw_bar_rects(h.ui(), "scroll") {
+    let bars = raw_bar_rects(&h, "scroll");
+    assert_eq!(bars.len(), 4, "a track and a thumb an axis stay recorded");
+    for (tag, rect) in bars {
         assert_eq!(
             rect.size,
             Size::ZERO,
@@ -130,7 +124,7 @@ fn content_that_stops_overflowing_retires_its_bar() {
 
     h.frame(build(true));
     assert_eq!(
-        thumb_rects(h.ui(), "scroll").len(),
+        thumb_rects(&h, "scroll").len(),
         1,
         "the thumb must return when the content overflows again",
     );
@@ -142,7 +136,7 @@ fn no_bar_when_content_fits_viewport() {
         boxed(ui, Scroll::vertical(), Size::new(180.0, 50.0));
     });
     assert!(
-        thumb_rects(ui.ui(), "scroll").is_empty(),
+        thumb_rects(&ui, "scroll").is_empty(),
         "non-overflowing content should show no thumb"
     );
 }
@@ -156,7 +150,7 @@ fn both_axes_bars_dont_overlap_at_corner() {
     let theme = theme();
     let inner = 200.0 - theme.thickness - theme.gap;
     let outer_far = 200.0 - theme.thickness;
-    let overlays = thumb_rects(ui.ui(), "scroll");
+    let overlays = thumb_rects(&ui, "scroll");
     assert_eq!(overlays.len(), 2, "expected V + H thumbs");
     let v = overlays
         .iter()
@@ -171,14 +165,10 @@ fn both_axes_bars_dont_overlap_at_corner() {
     assert_eq!(*h, Rect::new(0.0, outer_far, 44.0, theme.thickness));
 }
 
-fn raw_bar_rects(ui: &Ui, scroll_key: &str) -> Vec<(&'static str, Rect)> {
-    let layout = ui.plane_layout(Layer::Main);
+fn raw_bar_rects(h: &Harness, scroll_key: &str) -> Vec<(&'static str, Rect)> {
     let scroll_id = WidgetId::from_hash(scroll_key).with("viewport");
-    let mut out = Vec::new();
-    for tag in ["vtrack", "vthumb", "htrack", "hthumb"] {
-        if let Some(bar) = ui.cascade().endpoint(scroll_id.with(tag)) {
-            out.push((tag, layout.rect[bar.node.idx()]));
-        }
-    }
-    out
+    ["vtrack", "vthumb", "htrack", "hthumb"]
+        .into_iter()
+        .filter_map(|tag| Some((tag, h.layout_rect(scroll_id.with(tag))?)))
+        .collect()
 }

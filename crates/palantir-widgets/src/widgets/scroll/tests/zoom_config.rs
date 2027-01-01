@@ -1,8 +1,7 @@
+use crate::tests_kit::panics;
 use std::ops::RangeInclusive;
 
 use crate::widgets::scroll::zoom_config::{ZoomConfig, ZoomModifier, ZoomPivot};
-use palantir_core::internals::domain;
-use palantir_core::suite_internals::panic_probe;
 
 #[derive(Debug)]
 struct InvalidConfig {
@@ -76,7 +75,7 @@ fn zoom_config_rejects_every_invalid_boundary() {
     ];
 
     for case in cases {
-        panic_probe::assert_panics_with(domain::POSITIVE_RULE, || {
+        panics::assert_with("a positive value must be finite and above zero", || {
             ZoomConfig::new(case.range.clone(), case.step)
         });
     }

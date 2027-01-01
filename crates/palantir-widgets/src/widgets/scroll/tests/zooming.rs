@@ -1,5 +1,7 @@
 //! What a pinch, a wheel and a modifier do to the scale.
 
+use crate::tests_kit::harness_kit::{self, Ui};
+use crate::tests_kit::panics;
 use glam::{UVec2, Vec2};
 
 use crate::widgets::block::Block;
@@ -10,9 +12,6 @@ use crate::widgets::scroll::tests::support::{
     SURFACE, build, fixed_block, read_state, zoom_driven,
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::Ui;
-use palantir_core::parts::Libm;
-use palantir_core::suite_internals::panic_probe;
 use palantir_core::{
     ColorScheme, Configure, InputEvent, Modifiers, Recording, TextStyle, WheelDelta, WidgetId,
     ZoomFactor,
@@ -21,7 +20,7 @@ use palantir_host::Harness;
 
 #[test]
 fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
+    let mut h = harness_kit::mono(UVec2::new(400, 400));
     let outer_id = WidgetId::from_hash("outer");
     let inner_id = WidgetId::from_hash("inner");
     let build = |ui: &mut Ui| {
@@ -38,8 +37,6 @@ fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
     h.frame(build);
 
     h.hover(Vec2::new(50.0, 50.0));
-    assert_eq!(h.ui().input().scroll_targets().y, Some(inner_id));
-    assert_eq!(h.ui().input().pinch_target(), Some(outer_id));
     assert!(
         h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()))
             .repaint_requested
@@ -50,6 +47,13 @@ fn nested_non_zoom_scroll_routes_pinch_to_zoomable_ancestor() {
     let inner_zoom = h.state::<ScrollState>(inner_id).unwrap().zoom();
     assert_eq!(outer_zoom, 1.5);
     assert_eq!(inner_zoom, 1.0);
+
+    // The wheel at the same point is the inner one's.
+    let outer = Scroll::offset(h.window(), outer_id);
+    h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 30.0))));
+    h.frame(build);
+    assert_eq!(Scroll::offset(h.window(), outer_id), outer);
+    assert_eq!(Scroll::offset(h.window(), inner_id), Vec2::new(0.0, 30.0));
 }
 
 #[test]
@@ -111,7 +115,7 @@ fn pinch_zoom_keeps_point_under_cursor_fixed() {
             pointer,
             pinches,
         } = *case;
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let build = |ui: &mut Ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
@@ -193,7 +197,7 @@ fn pinch_zoom_keeps_point_under_cursor_fixed() {
 /// Pivot zoom can leave `offset` outside the natural range; a wheel-pan must not snap it back.
 #[test]
 fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let build = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
@@ -210,8 +214,11 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
     h.frame(build);
 
     let id = WidgetId::from_hash("xy");
-    h.ui_mut().with_state::<ScrollState, _>(id, |_, row| {
-        row.set_offset(Vec2::new(0.0, -50.0));
+    h.frame(|ui| {
+        build(ui);
+        ui.with_state::<ScrollState, _>(id, |_, row| {
+            row.set_offset(Vec2::new(0.0, -50.0));
+        });
     });
 
     h.scroll(
@@ -242,7 +249,7 @@ fn pan_after_pivot_zoom_does_not_snap_out_of_range_offset() {
 
 #[test]
 fn pivot_zoom_preserves_underflow_pan_range() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let build = |ui: &mut Ui| {
         Scroll::both()
             .id(WidgetId::from_hash("scroll"))
@@ -276,7 +283,7 @@ fn ctrl_touchpad_pixel_scroll_zooms_at_same_rate_as_wheel_lines() {
     use palantir_core::Modifiers;
 
     // Touchpad pixels under ctrl zoom: two lines' worth is two notches.
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let build_zoom = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
@@ -308,7 +315,7 @@ fn ctrl_touchpad_pixel_scroll_zooms_at_same_rate_as_wheel_lines() {
     h.frame(build_zoom);
 
     let after_zoom = h.state::<ScrollState>(scroll_id).unwrap().zoom();
-    let expected = before_zoom * 1.03_f32.libm_powf(-2.0);
+    let expected = before_zoom / (1.03_f32 * 1.03);
     assert_eq!(
         after_zoom, expected,
         "ctrl+touchpad zoom: expected {expected}, got {after_zoom}"
@@ -318,12 +325,13 @@ fn ctrl_touchpad_pixel_scroll_zooms_at_same_rate_as_wheel_lines() {
 #[test]
 fn wheel_zoom_step_is_font_independent() {
     // One wheel line is one zoom notch regardless of font size.
-    let expected = 1.03_f32.libm_powf(-1.0);
+    let expected = 1.0 / 1.03_f32;
     for font_size in [12.0_f32, 16.0, 24.0] {
         use palantir_core::Modifiers;
 
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut().theme_mut().text.font_size = font_size;
+        let mut theme = harness_kit::theme();
+        theme.base.text.font_size = font_size;
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         let build_zoom = |ui: &mut Ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
@@ -380,7 +388,7 @@ fn a_scroll_setting_moves_the_pan_and_not_the_zoom() {
             });
     };
     let run = |mods: Modifiers, event: InputEvent<'static>| {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(build_zoom);
         h.hover(id);
         h.hold_modifiers(mods);
@@ -413,10 +421,10 @@ fn line_wheel_step_scales_with_theme_font_size() {
         ("larger_24px_text", 24.0, 1.5, 36.0),
     ];
     for (label, font_size, line_height_factor, expected_px) in cases {
-        let mut h = Harness::mono(SURFACE);
-        let text = &mut h.ui_mut().theme_mut().text;
-        text.font_size = *font_size;
-        text.line_height_factor = *line_height_factor;
+        let mut theme = harness_kit::theme();
+        theme.base.text.font_size = *font_size;
+        theme.base.text.line_height_factor = *line_height_factor;
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         let build_v = |ui: &mut Ui| build(ui, 200.0, 800.0);
         h.frame(build_v);
         h.scroll(
@@ -439,7 +447,7 @@ fn line_wheel_step_scales_with_theme_font_size() {
 fn zoom_by_scales_and_clamps_into_the_configured_range() {
     let config = ZoomConfig::default();
     let (min_zoom, max_zoom) = (config.min(), config.max());
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| zoom_driven(ui, &[1.0]));
     assert_eq!(
         read_state(&h).zoom(),
@@ -470,7 +478,7 @@ fn zoom_by_scales_and_clamps_into_the_configured_range() {
 
 #[test]
 fn zoom_by_composes_across_calls() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| zoom_driven(ui, &[1.0]));
     h.frame(|ui| zoom_driven(ui, &[1.5, 2.0]));
     assert_eq!(
@@ -484,10 +492,10 @@ fn zoom_by_composes_across_calls() {
 #[test]
 fn zoomable_needs_both_axes() {
     for scroll in [Scroll::vertical, Scroll::horizontal] {
-        panic_probe::assert_panics_with("a zoomable scroll must pan on both axes", || {
+        panics::assert_with("a zoomable scroll must pan on both axes", || {
             let _ = scroll().zoom_config(ZoomConfig::default());
         });
-        panic_probe::assert_panics_with("a zoomable scroll must pan on both axes", || {
+        panics::assert_with("a zoomable scroll must pan on both axes", || {
             let _ = scroll().zoom_config(ZoomConfig::default());
         });
     }
@@ -507,7 +515,7 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
             .size(200.0)
             .show(ui, |ui| fixed_block(ui, content_id, 400.0, 400.0));
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(show);
     let twice = ZoomFactor::new(2.0).unwrap();
     h.command(|commands| Scroll::zoom_by(commands, scroll_id, twice));
@@ -527,7 +535,7 @@ fn zoomed_padding_keeps_both_content_ends_reachable() {
             Vec2::splat(offset)
         );
         let laid = h.layout_rect(content_id);
-        let transform = h.transform(content_id);
+        let transform = h.window().response_for(content_id).transform;
         let start = transform.apply_point(laid.unwrap().min);
         let end = transform.apply_point(laid.unwrap().max());
         let reached = if offset == 0.0 { start } else { end };
@@ -542,7 +550,7 @@ fn zoom_config_clamps_to_its_own_range() {
         (ZoomConfig::default(), 0.25),
         (ZoomConfig::new(0.5..=2.0, 1.25), 0.5),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let build = |ui: &mut Ui| {
             Scroll::both()
                 .id(id)
@@ -566,7 +574,7 @@ fn zoom_modifier_picks_which_wheel_zooms() {
     use palantir_core::Modifiers;
 
     let id = WidgetId::from_hash("modded");
-    let step = 1.03_f32.libm_powf(-1.0);
+    let step = 1.0 / 1.03_f32;
     for (modifier, bare, ctrl) in [
         (ZoomModifier::Ctrl, 1.0, step),
         (ZoomModifier::Always, step, step),
@@ -574,7 +582,7 @@ fn zoom_modifier_picks_which_wheel_zooms() {
     ] {
         let ctrl_held = Modifiers::CTRL;
         for (held, want) in [(Modifiers::NONE, bare), (ctrl_held, ctrl)] {
-            let mut h = Harness::mono(SURFACE);
+            let mut h = harness_kit::mono(SURFACE);
             let config = ZoomConfig::default().with_modifier(modifier);
             let build = |ui: &mut Ui| {
                 Scroll::both()
@@ -612,7 +620,7 @@ fn zoom_pivot_picks_the_point_a_step_holds() {
         (ZoomPivot::Center, 0.0, 94.0),
         (ZoomPivot::Center, 20.0, 74.0),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let config = ZoomConfig::default().with_pivot(pivot);
         let build = |ui: &mut Ui| {
             Scroll::both()
@@ -650,9 +658,9 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
             fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
         });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     assert_eq!(
-        (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
+        (Scroll::offset(h.window(), id), Scroll::zoom(h.window(), id)),
         (Vec2::ZERO, 1.0),
         "before the first frame",
     );
@@ -660,32 +668,32 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
     h.frame(|ui| zoom_driven(ui, &[2.0]));
     h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(120.0, 80.0)));
     assert_eq!(
-        (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
+        (Scroll::offset(h.window(), id), Scroll::zoom(h.window(), id)),
         (Vec2::new(120.0, 80.0), 2.0),
     );
 
     h.frame(|ui| record(ui, Some(ZoomConfig::new(0.5..=1.5, 1.03))));
     assert_eq!(
-        (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
+        (Scroll::offset(h.window(), id), Scroll::zoom(h.window(), id)),
         (Vec2::new(90.0, 60.0), 1.5),
         "the narrowed range",
     );
     h.frame(|ui| record(ui, None));
     assert_eq!(
-        (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
+        (Scroll::offset(h.window(), id), Scroll::zoom(h.window(), id)),
         (Vec2::new(60.0, 40.0), 1.0),
         "no config",
     );
 
     h.command(|commands| Scroll::set_zoom(commands, id, 4.0));
     assert_eq!(
-        (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
+        (Scroll::offset(h.window(), id), Scroll::zoom(h.window(), id)),
         (Vec2::new(240.0, 160.0), 4.0),
         "set from outside",
     );
     h.frame(|ui| record(ui, Some(ZoomConfig::new(0.5..=3.0, 1.03))));
     assert_eq!(
-        (Scroll::offset(h.ui(), id), Scroll::zoom(h.ui(), id)),
+        (Scroll::offset(h.window(), id), Scroll::zoom(h.window(), id)),
         (Vec2::new(180.0, 120.0), 3.0),
         "clamped by its range",
     );
@@ -696,7 +704,7 @@ fn a_narrowed_or_dropped_config_coerces_the_stored_zoom() {
 #[test]
 fn a_pointer_that_leaves_behind_a_pinch_keeps_the_pivot() {
     for frame_between in [false, true] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| zoom_driven(ui, &[]));
         h.hover(Vec2::splat(5.0));
         h.frame(|ui| zoom_driven(ui, &[]));
@@ -722,7 +730,7 @@ fn a_zoom_asked_from_beside_the_scroll_holds_its_center() {
         (Some((50.0, 50.0)), Vec2::splat(50.0)),
         (None, Vec2::splat(94.0)),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| zoom_driven(ui, &[]));
         if let Some(pointer) = pointer {
             h.hover(Vec2::from(pointer));
@@ -740,7 +748,7 @@ fn a_zoom_asked_from_beside_the_scroll_holds_its_center() {
 fn a_zoom_past_every_range_lands_on_its_end() {
     let id = WidgetId::from_hash("scroll");
     for (zoom, offset, want) in [(0.5, 0.0, 0.0), (1.0, 100.0, 1000.0)] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| zoom_driven(ui, &[]));
         h.command(|commands| Scroll::set_zoom(commands, id, zoom));
         h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(offset, 0.0)));

@@ -1,5 +1,6 @@
 //! The scroll panel a test drives, and what its offsets are read back through.
 
+use crate::tests_kit::harness_kit::Ui;
 use glam::{UVec2, Vec2};
 
 use crate::widgets::block::Block;
@@ -7,8 +8,6 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::{Asked, ScrollState};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::Ui;
-use palantir_core::parts::Endpoint;
 use palantir_core::{Configure, Recording, Size, WidgetId, ZoomFactor};
 use palantir_host::Harness;
 
@@ -60,27 +59,20 @@ fn ask(ui: &mut Ui, change: impl FnOnce(&mut Asked)) {
 }
 
 pub(super) fn read_state(h: &Harness) -> ScrollState {
-    h.ui()
-        .state::<ScrollState>(WidgetId::from_hash("scroll"))
+    h.state::<ScrollState>(WidgetId::from_hash("scroll"))
         .copied()
         .unwrap_or_default()
 }
 
-fn scroll_viewport_endpoint(ui: &Ui, outer_id: WidgetId) -> Endpoint {
-    ui.cascade()
-        .endpoint(outer_id.with("viewport"))
-        .expect("scroll viewport endpoint")
-}
-
-pub(super) fn scroll_content(ui: &Ui, outer_id: WidgetId) -> Size {
-    ui.scroll_content(outer_id.with("viewport"))
+pub(super) fn scroll_content(h: &Harness, outer_id: WidgetId) -> Size {
+    h.window()
+        .scroll_content(outer_id.with("viewport"))
         .expect("the scroll is laid out")
 }
 
-pub(super) fn scroll_viewport(ui: &Ui, outer_id: WidgetId) -> Size {
-    let endpoint = scroll_viewport_endpoint(ui, outer_id);
-    let tree = ui.tree(endpoint.plane.layer);
-    ui.arranged_rect(endpoint.plane.layer, endpoint.node)
-        .deflated_by(tree.cur.nodes.layout()[endpoint.node.idx()].padding)
+/// The size of the viewport's box, the scroll's own padding included.
+pub(super) fn scroll_viewport(h: &Harness, outer_id: WidgetId) -> Size {
+    h.layout_rect(outer_id.with("viewport"))
+        .expect("the scroll is laid out")
         .size
 }

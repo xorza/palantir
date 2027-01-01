@@ -1,6 +1,7 @@
 //! Thumb size and offset against hand-computed cases, and what a traveling
 //! thumb keeps.
 
+use crate::tests_kit::harness_kit::{self, Ui};
 use glam::UVec2;
 use glam::Vec2;
 
@@ -12,9 +13,7 @@ use crate::widgets::scroll::pan_axes::PanAxes;
 use crate::widgets::scroll::scrollbars_def::{BarGeometry, ScrollbarsDef};
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::Ui;
 use palantir_core::{Axis, Configure, Rect, Size, Sizing, Spacing, WheelDelta, WidgetId};
-use palantir_host::Harness;
 
 fn vertical_def(offset: f32) -> ScrollbarsDef {
     ScrollbarsDef {
@@ -297,7 +296,7 @@ fn overlay_tracks_start_at_the_padding_and_never_cross() {
             let scroll = Scroll::both().bar_mode(BarMode::Overlay).padding(padding);
             boxed(ui, scroll, Size::new(800.0, 800.0));
         };
-        let mut h = Harness::mono(UVec2::new(400, 400));
+        let mut h = harness_kit::mono(UVec2::new(400, 400));
         h.prime(2, build);
         let outer = h.layout_rect(scroll).unwrap();
         let track = |tag| {
@@ -315,7 +314,7 @@ fn overlay_tracks_start_at_the_padding_and_never_cross() {
 
         h.command(|commands| Scroll::set_offset(commands, scroll, Vec2::splat(10_000.0)));
         h.prime(2, build);
-        let thumbs = thumb_rects(h.ui(), "scroll");
+        let thumbs = thumb_rects(&h, "scroll");
         assert_eq!(thumbs.len(), 2, "padding {padding}");
         assert_eq!(thumbs[0].max().y, start + length, "at the track's end");
         assert_eq!(thumbs[1].max().x, start + length, "at the track's end");
@@ -351,11 +350,11 @@ fn a_traveling_thumb_keeps_its_snapped_length() {
             });
     };
     let surface = UVec2::new(400, 300);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     h.prime(2, build);
 
     let snapped = |r: Rect, scale: f32| (r.max().y * scale).round() - (r.min.y * scale).round();
-    let first = thumb_rects(h.ui(), "scroll")[0];
+    let first = thumb_rects(&h, "scroll")[0];
     let expected: Vec<f32> = [1.0, 2.0, 3.0].iter().map(|s| snapped(first, *s)).collect();
 
     let mut traveled = Vec::new();
@@ -365,7 +364,7 @@ fn a_traveling_thumb_keeps_its_snapped_length() {
             WheelDelta::pixels(Vec2::new(0.0, 37.0)),
         );
         h.frame(build);
-        let r = thumb_rects(h.ui(), "scroll")[0];
+        let r = thumb_rects(&h, "scroll")[0];
         traveled.push(r.min.y);
         for (i, scale) in [1.0f32, 2.0, 3.0].iter().enumerate() {
             assert_eq!(
@@ -391,7 +390,7 @@ fn scrolling_moves_the_thumb_without_resizing_it() {
         boxed(ui, Scroll::vertical(), Size::new(180.0, 800.0));
     };
     let surface = UVec2::new(400, 600);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     h.prime(2, build);
     let mut seen = Vec::new();
     for _ in 0..4 {
@@ -400,7 +399,7 @@ fn scrolling_moves_the_thumb_without_resizing_it() {
             WheelDelta::pixels(Vec2::new(0.0, 50.0)),
         );
         h.frame(build);
-        let now = thumb_rects(h.ui(), "scroll");
+        let now = thumb_rects(&h, "scroll");
         assert_eq!(now.len(), 1, "thumb must not vanish mid-scroll");
         seen.push((now[0].min.y, now[0].size.h));
     }
@@ -414,7 +413,7 @@ fn scrolling_moves_the_thumb_without_resizing_it() {
 #[test]
 fn zoomed_content_shrinks_thumb_proportionally() {
     let surface = UVec2::new(400, 400);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     let build = |ui: &mut Ui| {
         boxed(
             ui,
@@ -424,7 +423,7 @@ fn zoomed_content_shrinks_thumb_proportionally() {
     };
     h.prime(2, build);
     let scroll_id = WidgetId::from_hash("scroll");
-    let z1_thumbs = thumb_rects(h.ui(), "scroll");
+    let z1_thumbs = thumb_rects(&h, "scroll");
     assert_eq!(z1_thumbs.len(), 2, "z=1: V + H thumbs");
     let v1 = z1_thumbs
         .iter()
@@ -435,7 +434,7 @@ fn zoomed_content_shrinks_thumb_proportionally() {
 
     h.command(|commands| Scroll::set_zoom(commands, scroll_id, 2.0));
     h.prime(2, build);
-    let z2_thumbs = thumb_rects(h.ui(), "scroll");
+    let z2_thumbs = thumb_rects(&h, "scroll");
     assert_eq!(z2_thumbs.len(), 2, "z=2: V + H thumbs");
     let v2 = z2_thumbs
         .iter()

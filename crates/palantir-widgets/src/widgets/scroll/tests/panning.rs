@@ -1,5 +1,6 @@
 //! What moves the offset, and where it is clamped.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
 use crate::widgets::block::Block;
@@ -12,11 +13,9 @@ use crate::widgets::scroll::tests::support::{
     SURFACE, build, driven, fixed_block, read_state, scroll_content, scroll_viewport,
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::{ScrollTargets, Ui};
-use palantir_core::parts::DisplayFacts;
 use palantir_core::{
-    Align, Configure, Display, InputEvent, Key, PointerButton, Size, SizeSpec, Sizing, Spacing,
-    SystemScale, TextShaper, TranslateScale, Visibility, WheelDelta, WidgetId,
+    Align, Configure, InputEvent, Key, PointerButton, Size, SizeSpec, Sizing, Spacing, SystemScale,
+    TextShaper, TranslateScale, Visibility, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -49,7 +48,7 @@ fn wheel_delta_advances_offset_with_clamp() {
         ),
     ];
     for (label, viewport_h, content_h, pushes, expected) in cases {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| build(ui, *viewport_h, *content_h));
         // Checked aim: a missed wheel would also leave the non-overflowing rows at zero.
         h.hover(WidgetId::from_hash("scroll"));
@@ -68,7 +67,7 @@ fn wheel_delta_advances_offset_with_clamp() {
 /// past the origin, and the right/bottom margin raises the upper bound by `m`.
 #[test]
 fn content_margin_allows_negative_pan_into_left_top_band() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let m = 100.0;
     let build_m = |ui: &mut Ui| {
         Scroll::both()
@@ -156,7 +155,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
                         });
                 });
         };
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(build);
         h.scroll(
             Vec2::new(50.0, 20.0),
@@ -169,7 +168,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
             "{}",
             case.label
         );
-        assert_eq!(scroll_viewport(h.ui(), id), case.viewport, "{}", case.label);
+        assert_eq!(scroll_viewport(&h, id), case.viewport, "{}", case.label);
     }
 }
 
@@ -178,7 +177,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
 #[test]
 fn drag_thumb_pans_proportionally() {
     for scale in [0.5, 1.0, 2.0] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let build = |ui: &mut Ui| {
             Panel::zstack()
                 .id(WidgetId::from_hash("scaled-scrollbar-parent"))
@@ -198,7 +197,7 @@ fn drag_thumb_pans_proportionally() {
         let outer_id = WidgetId::from_hash("scroll");
         let scroll_id = outer_id.with("viewport");
         let thumb_id = scroll_id.with("vthumb");
-        let press = h.center_of(thumb_id);
+        let press = h.center(thumb_id);
         h.press(thumb_id, PointerButton::Left);
         h.hover(press + Vec2::new(0.0, 30.0 * scale));
         h.frame(build);
@@ -238,7 +237,7 @@ fn click_on_track_before_thumb_pages_back_after_pages_forward() {
     ];
     for scale in [0.5, 1.0, 2.0] {
         for (label, axis, scroll_key, track_suffix, page_step) in cases {
-            let mut h = Harness::mono(SURFACE);
+            let mut h = harness_kit::mono(SURFACE);
             let build_axis = |ui: &mut Ui| {
                 Panel::zstack()
                     .id(WidgetId::from_hash("scaled-track-parent"))
@@ -312,7 +311,7 @@ fn click_on_track_before_thumb_pages_back_after_pages_forward() {
 /// stays out of the recorded content size so bars track real content.
 #[test]
 fn content_margin_does_not_shift_content_that_fits() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let m = 100.0;
     let build = |ui: &mut Ui| {
         Scroll::both()
@@ -335,9 +334,8 @@ fn content_margin_does_not_shift_content_that_fits() {
         "fitting content must rest at the origin, not at the leading margin",
     );
     assert_eq!(
-        h.ui()
-            .scroll_content(WidgetId::from_hash("scroll").with("viewport")),
-        Some(Size::new(80.0, 80.0)),
+        scroll_content(&h, WidgetId::from_hash("scroll")),
+        Size::new(80.0, 80.0),
         "the margin stays out of the content size",
     );
 
@@ -369,7 +367,7 @@ fn content_margin_does_not_shift_content_that_fits() {
 #[test]
 fn pan_by_pans_without_a_pointer_and_clamps() {
     let drive = |ui: &mut Ui, delta: f32| driven(ui, 200.0, 800.0, Vec2::new(0.0, delta));
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| drive(ui, 0.0));
     assert_eq!(
         read_state(&h).offset().y,
@@ -399,7 +397,7 @@ fn pan_by_pans_without_a_pointer_and_clamps() {
 /// wheel; none replaces another.
 #[test]
 fn pan_by_composes_with_a_wheel_and_with_itself() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| driven(ui, 200.0, 800.0, Vec2::ZERO));
     h.hover(Vec2::new(50.0, 50.0));
 
@@ -420,27 +418,24 @@ fn pan_by_composes_with_a_wheel_and_with_itself() {
 /// A viewport senses the wheel only on axes it can pan, so the other axis reaches the container
 /// behind. Before its first arrange it claims every axis it declares; a zoomable one always
 /// claims both (its wheel zooms). A row of its wheel hears what it takes and takes no more.
+///
+/// The container is a scroll that pans both ways, so it moves by 30 on each axis left to it.
 #[test]
 fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
     type Case = (
         &'static str,
         fn() -> Scroll<'static>,
         (f32, f32),
-        ScrollTargets,
-        ScrollTargets,
+        [bool; 2],
+        [bool; 2],
     );
     let id = WidgetId::from_hash("sensing");
-    let both = ScrollTargets::both(id);
-    let x_only = ScrollTargets {
-        x: Some(id),
-        y: None,
-    };
-    let y_only = ScrollTargets {
-        x: None,
-        y: Some(id),
-    };
-    let none = ScrollTargets::default();
-    // (case, the viewport, its content, targets after one frame, after two)
+    let behind = WidgetId::from_hash("behind");
+    let both = [true, true];
+    let x_only = [true, false];
+    let y_only = [false, true];
+    let none = [false, false];
+    // (case, the viewport, its content, the axes it claims after one frame, after two)
     let cases: [Case; 6] = [
         (
             "vertical, overflowing",
@@ -479,34 +474,37 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
             both,
         ),
     ];
+    let moved = |by: [bool; 2]| Vec2::from(by.map(|moves| if moves { 30.0 } else { 0.0 }));
     for (label, scroll, (w, h_content), first, settled) in cases {
-        for has_row in [false, true] {
-            let build = |ui: &mut Ui| {
-                Panel::vstack()
-                    .id(WidgetId::from_hash("root"))
-                    .show(ui, |ui| {
+        for (frames, claims) in [(1, first), (2, settled)] {
+            for has_row in [false, true] {
+                let build = |ui: &mut Ui<()>| {
+                    Scroll::both().id(behind).size(300.0).show(ui, |ui| {
+                        Block::new().id_salt("far").size(2000.0).show(ui);
                         let shown = scroll().id(id).size(200.0).show(ui, |ui| {
-                            fixed_block(ui, WidgetId::from_hash("content"), w, h_content);
+                            let content = Block::new().id(WidgetId::from_hash("content"));
+                            content.size((w, h_content)).show(ui);
                         });
                         if has_row {
-                            shown.on_scroll(ui, |_| unreachable!("nothing turns the wheel"));
+                            shown.on_scroll(ui, |_| ());
                         }
                     });
-            };
-            let mut h = Harness::mono(SURFACE);
-            h.frame(build);
-            h.hover(Vec2::new(50.0, 50.0));
-            assert_eq!(
-                h.ui().input().scroll_targets(),
-                first,
-                "{label}, row {has_row}: first frame"
-            );
-            h.frame(build);
-            assert_eq!(
-                h.ui().input().scroll_targets(),
-                settled,
-                "{label}, row {has_row}: settled"
-            );
+                };
+                let case = format!("{label}, row {has_row}, after {frames}");
+                let mut h: Harness<()> = harness_kit::acting(SURFACE);
+                h.prime(frames, build);
+                h.scroll(
+                    Vec2::new(50.0, 50.0),
+                    WheelDelta::pixels(Vec2::new(30.0, 30.0)),
+                );
+                let heard = h.frame_actions(build);
+                let left = claims.map(|claimed| !claimed);
+                assert_eq!(Scroll::offset(h.window(), behind), moved(left), "{case}");
+                let pans = [claims[0] && w > 200.0, claims[1] && h_content > 200.0];
+                assert_eq!(Scroll::offset(h.window(), id), moved(pans), "{case}");
+                let hears = has_row && claims != none;
+                assert_eq!(heard.len(), usize::from(hears), "{case}");
+            }
         }
     }
 }
@@ -530,7 +528,7 @@ fn reveal_pans_the_least_that_shows_a_child() {
         });
     };
     let rows = [20.0; 10];
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| scene(ui, &rows));
     for (reveal, offset, why) in [
         (5, 70.0, "a row below lands at the bottom"),
@@ -543,7 +541,7 @@ fn reveal_pans_the_least_that_shows_a_child() {
     }
 
     let tall = [30.0, 80.0, 30.0];
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| scene(ui, &tall));
     h.command(|commands| Scroll::reveal(commands, scroll, row(1)));
     h.frame(|ui| scene(ui, &tall));
@@ -554,7 +552,7 @@ fn reveal_pans_the_least_that_shows_a_child() {
     );
 
     // Row 9 comes with the ask, at 180..200: the frame that first records it shows it.
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| scene(ui, &rows[..9]));
     h.command(|commands| Scroll::reveal(commands, scroll, row(9)));
     h.frame(|ui| scene(ui, &rows));
@@ -591,7 +589,7 @@ fn a_held_view_takes_no_wheel() {
             fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
         });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let at = Vec2::new(50.0, 50.0);
     for _ in 0..2 {
         h.scroll(at, WheelDelta::pixels(Vec2::new(0.0, 50.0)));
@@ -611,12 +609,14 @@ fn a_held_view_takes_no_wheel() {
 /// offset keeps its value, for the bars and the next wheel step.
 #[test]
 fn a_pan_lands_on_whole_physical_pixels() {
-    let at = |scale: f32| Display::from_physical(UVec2::new(400, 400), scale);
-    let unsnapped = DisplayFacts {
-        pixel_snap: false,
-        ..*DisplayFacts::of(&at(1.5))
-    }
-    .display();
+    let display = |scale: f32, snaps: bool| {
+        let window = Harness::builder(UVec2::new(400, 400));
+        let mut h = window.pixel_snap(snaps).build();
+        h.set_system_scale(SystemScale::new(scale).unwrap());
+        h.record_value(|ui| ui.display())
+    };
+    let at = |scale: f32| display(scale, true);
+    let unsnapped = display(1.5, false);
     let mut state = ScrollState::default();
     for (offset, display, want) in [
         (10.3, at(1.5), -15.0 / 1.5),
@@ -673,12 +673,12 @@ fn the_keys_scroll_a_viewport_with_focus_within() {
         WidgetId::from_hash(("row", 0)),
         WidgetId::from_hash("scroll"),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, focusable);
-        h.ui_mut().focus(focused);
+        h.focus(focused);
         h.prime(2, focusable);
-        assert_eq!(h.ui().focused(), Some(focused), "premise");
-        let line = h.ui().theme().text.font().line_height;
+        assert_eq!(h.window().focused(), Some(focused), "premise");
+        let line = h.window().theme().text.font().line_height;
         for (key, want) in [
             (Key::ArrowDown, line),
             (Key::PageDown, line + 87.5),
@@ -710,9 +710,9 @@ fn the_end_keys_reach_past_zoomed_margins() {
                 fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
             });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, scene);
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.command(|commands| Scroll::set_zoom(commands, id, 10.0));
     h.prime(2, scene);
     assert_eq!(read_state(&h).zoom(), 10.0, "premise");
@@ -740,7 +740,7 @@ fn an_offset_set_before_the_first_frame_holds() {
         (100.0, 400.0, 0.0, 2),
         (800.0, 0.0, 0.0, 1),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.set_system_scale(SystemScale::new(2.0).unwrap());
         h.command(|commands| {
             Scroll::set_offset(commands, WidgetId::from_hash("scroll"), Vec2::new(0.0, set));
@@ -787,14 +787,14 @@ fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
         (true, 0.0, 200.0, 100.0, 0.0, 2),
     ] {
         let label = format!("zoomable {zoomable}, margin {margin}, {content} in {view}");
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| scene(ui, zoomable, margin, 200.0, 800.0));
         h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(0.0, 600.0)));
         h.prime(2, |ui| scene(ui, zoomable, margin, 200.0, 800.0));
         assert_eq!(read_state(&h).offset().y, 600.0, "premise, {label}");
         for passes in [passes, 1] {
             let mut recorded = 0;
-            let report = h.step(|ui| {
+            let report = h.frame(|ui| {
                 recorded += 1;
                 scene(ui, zoomable, margin, view, content);
             });
@@ -814,7 +814,7 @@ fn a_collapsed_scroll_holds_its_offset() {
             .visibility(visibility)
             .show(ui, |ui| build(ui, 200.0, 800.0));
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, |ui| scene(ui, Visibility::Visible));
     h.command(|commands| {
         Scroll::set_offset(
@@ -859,7 +859,7 @@ fn a_pan_to_the_end_outlasts_a_collapsed_scroll() {
                     });
             });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let scroll = WidgetId::from_hash("scroll");
     let mut frames = |count: usize, visibility: Visibility| {
         for _ in 0..count {
@@ -879,23 +879,23 @@ fn a_pan_to_the_end_outlasts_a_collapsed_scroll() {
 /// fourth row, 90..120 and half out of view, moves nothing.
 #[test]
 fn keyboard_focus_that_moves_in_reveals_its_widget_once() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, buttons);
     for _ in 0..8 {
         h.key(Key::Tab);
         h.prime(2, buttons);
     }
-    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash(("row", 7))));
+    assert_eq!(h.window().focused(), Some(WidgetId::from_hash(("row", 7))));
     assert_eq!(read_state(&h).offset().y, 140.0, "revealed");
     h.key(Key::Home);
     h.prime(3, buttons);
     assert_eq!(read_state(&h).offset().y, 0.0, "a scroll away stays");
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, buttons);
     h.click(WidgetId::from_hash(("row", 3)));
     h.prime(2, buttons);
-    assert_eq!(h.ui().focused(), Some(WidgetId::from_hash(("row", 3))));
+    assert_eq!(h.window().focused(), Some(WidgetId::from_hash(("row", 3))));
     assert_eq!(read_state(&h).offset().y, 0.0, "a click reveals nothing");
 }
 
@@ -912,16 +912,15 @@ fn the_innermost_scroll_around_focus_takes_the_keys() {
                 fixed_block(ui, WidgetId::from_hash("below"), 200.0, 300.0);
             });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, nested);
-    h.ui_mut().focus(WidgetId::from_hash(("row", 0)));
+    h.focus(WidgetId::from_hash(("row", 0)));
     h.prime(2, nested);
     h.key(Key::ArrowDown);
     h.prime(2, nested);
-    let line = h.ui().theme().text.font().line_height;
+    let line = h.window().theme().text.font().line_height;
     assert_eq!(read_state(&h).offset().y, line, "the inner scroll");
     let outer = h
-        .ui()
         .state::<ScrollState>(WidgetId::from_hash("outer"))
         .map_or(Vec2::ZERO, ScrollState::offset);
     assert_eq!(outer.y, 0.0, "the outer holds");
@@ -962,7 +961,12 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
                 fixed_block(ui, WidgetId::from_hash("below"), 200.0, below);
             });
     };
-    let line = Harness::mono(SURFACE).ui().theme().text.font().line_height;
+    let line = harness_kit::mono(SURFACE)
+        .window()
+        .theme()
+        .text
+        .font()
+        .line_height;
     for (wide, below, key, want) in [
         (
             true,
@@ -985,14 +989,14 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
             [Vec2::ZERO, Vec2::new(0.0, line)],
         ),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| scene(ui, wide, below));
-        h.ui_mut().focus(inside);
+        h.focus(inside);
         h.prime(2, |ui| scene(ui, wide, below));
         h.key(key);
         h.prime(2, |ui| scene(ui, wide, below));
         assert_eq!(
-            [inner, outer].map(|id| Scroll::offset(h.ui(), id)),
+            [inner, outer].map(|id| Scroll::offset(h.window(), id)),
             want,
             "{key:?}, wide {wide}, below {below}"
         );
@@ -1039,11 +1043,11 @@ fn an_inset_keeps_what_is_shown_clear() {
     let row = |i: usize| WidgetId::from_hash(("row", i));
     let scroll = WidgetId::from_hash("scroll");
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, scene);
     let top = h.layout_rect(scroll).unwrap().min.y;
     assert_eq!(h.layout_rect(row(0)).unwrap().min.y - top, 20.0);
-    assert_eq!(scroll_content(h.ui(), scroll).h, 330.0);
+    assert_eq!(scroll_content(&h, scroll).h, 330.0);
     let track = h
         .layout_rect(scroll.with("viewport").with("vtrack"))
         .unwrap();
@@ -1057,11 +1061,11 @@ fn an_inset_keeps_what_is_shown_clear() {
         assert_eq!(read_state(&h).offset().y, want, "a reveal of row {i}");
     }
 
-    h.ui_mut().focus(row(1));
+    h.focus(row(1));
     h.prime(2, scene);
     h.key(Key::Tab);
     h.prime(2, scene);
-    assert_eq!(h.ui().focused(), Some(row(2)), "premise");
+    assert_eq!(h.window().focused(), Some(row(2)), "premise");
     assert_eq!(read_state(&h).offset().y, 20.0, "Tab shows the row clear");
 
     for (key, want) in [
@@ -1084,7 +1088,7 @@ fn an_inset_lays_out_in_the_part_it_leaves() {
     let child = WidgetId::from_hash("child");
     let scroll = WidgetId::from_hash("scroll");
     let place = |scroll_of: fn() -> Scroll<'static>, size: SizeSpec| {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui: &mut Ui| {
             let scroll = scroll_of().id(scroll).bar_mode(BarMode::Hidden);
             scroll.size(200.0).inset(inset).show(ui, |ui| {
@@ -1140,7 +1144,12 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
             fixed_block(ui, WidgetId::from_hash("below"), 200.0, 300.0);
         });
     };
-    let offsets = |h: &Harness| [Scroll::offset(h.ui(), inner), Scroll::offset(h.ui(), outer)];
+    let offsets = |h: &Harness| {
+        [
+            Scroll::offset(h.window(), inner),
+            Scroll::offset(h.window(), outer),
+        ]
+    };
     for (above, zoom, want) in [
         (0.0, 1.0, [140.0, 0.0]),
         (150.0, 1.0, [140.0, 130.0]),
@@ -1152,18 +1161,22 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
 
         // An inner scroll of one frame reveals as one that stood for ten, each recorded twice.
         for frames in [1, 10] {
-            let mut h = Harness::mono(SURFACE);
+            let mut h = harness_kit::mono(SURFACE);
             h.prime(3, |ui| scene(ui, above, zoom, false));
             h.command(|commands| Scroll::set_zoom(commands, inner, zoom));
-            for _ in 0..frames {
-                let mut passes = 0;
-                h.frame(|ui| {
-                    passes += 1;
-                    if frames == 10 && passes == 1 {
-                        ui.request_relayout();
+            for frame in 0..frames {
+                // A block read for its size, which each frame of the ten changes.
+                let pulse = WidgetId::from_hash("pulse");
+                let passes = h.count_passes(|ui| {
+                    if frames == 10 {
+                        ui.tracked_size(pulse);
+                        fixed_block(ui, pulse, 1.0, 1.0 + (frame % 2) as f32);
                     }
                     scene(ui, above, zoom, true);
                 });
+                if frames == 10 {
+                    assert_eq!(passes, 2, "premise, {label}");
+                }
             }
             h.command(|commands| Scroll::reveal(commands, outer, row));
             h.frame(|ui| scene(ui, above, zoom, true));
@@ -1174,23 +1187,23 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
         }
 
         // Mounted with a reveal, which takes the pass that has the row's rect.
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(3, |ui| scene(ui, above, zoom, false));
         h.command(|commands| Scroll::set_zoom(commands, inner, zoom));
         h.command(|commands| Scroll::reveal(commands, outer, row));
         h.frame(|ui| scene(ui, above, zoom, true));
         assert_eq!(offsets(&h), want, "mounted with a reveal, {label}");
 
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.command(|commands| Scroll::set_zoom(commands, inner, zoom));
         h.prime(2, |ui| scene(ui, above, zoom, true));
-        h.ui_mut().focus(WidgetId::from_hash(("row", 6)));
+        h.focus(WidgetId::from_hash(("row", 6)));
         h.prime(1, |ui| scene(ui, above, zoom, true));
         h.command(|commands| Scroll::set_offset(commands, inner, Vec2::ZERO));
         h.command(|commands| Scroll::set_offset(commands, outer, Vec2::ZERO));
         h.key(Key::Tab);
         h.prime(2, |ui| scene(ui, above, zoom, true));
-        assert_eq!(h.ui().focused(), Some(row), "premise");
+        assert_eq!(h.window().focused(), Some(row), "premise");
         assert_eq!(offsets(&h), want, "focus, {label}");
     }
 }
@@ -1201,7 +1214,7 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
 #[test]
 fn a_zoomable_scroll_comes_back_from_the_farthest_offset() {
     let id = WidgetId::from_hash("scroll");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.set_system_scale(SystemScale::new(2.0).unwrap());
     for (set, want) in [(f32::MAX, 212.0), (-f32::MAX, 0.0), (40.0, 40.0)] {
         h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(0.0, set)));
@@ -1233,7 +1246,7 @@ fn an_axis_a_scroll_no_longer_pans_holds_no_offset() {
             fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
         });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(300.0, 100.0)));
     h.prime(2, |ui| scene(ui, true));
     assert_eq!(read_state(&h).offset(), Vec2::new(300.0, 100.0), "premise");
@@ -1266,15 +1279,20 @@ fn a_scroll_that_hugs_its_content_leaves_the_wheel_to_the_page() {
         .pixel_snap(false)
         .build();
     h.prime(2, build);
-    h.hover(Vec2::new(50.0, 40.0));
-    let view = scroll_viewport(h.ui(), id).h;
+    // The padding is 8 above and below the content.
+    let view = scroll_viewport(&h, id).h - 16.0;
     assert!(view < 60.2, "premise: a step short, {view}");
-    let targets = h.ui().input().scroll_targets();
-    assert_eq!(targets.y, Some(page));
     let thumb = h
         .rect(id.with("viewport").with("vthumb"))
         .expect("the leaf");
     assert_eq!(thumb.size, Size::ZERO, "no bar");
+    h.scroll(
+        Vec2::new(50.0, 40.0),
+        WheelDelta::pixels(Vec2::new(0.0, 30.0)),
+    );
+    h.frame(build);
+    let offsets = [id, page].map(|id| Scroll::offset(h.window(), id).y);
+    assert_eq!(offsets, [0.0, 30.0], "the wheel reaches the page");
 }
 
 /// A thumb held while the window's scale changes keeps the scroll where it is, and drags on from
@@ -1289,14 +1307,14 @@ fn a_held_thumb_keeps_its_scroll_over_a_scale_change() {
             fixed_block(ui, WidgetId::from_hash("content"), 50.0, 800.0);
         });
     };
-    let mut h = Harness::mono(UVec2::new(200, 200));
+    let mut h = harness_kit::mono(UVec2::new(200, 200));
     h.frame(build);
     h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(0.0, 400.0)));
     h.prime(2, build);
-    let x = h.center_of(id.with("viewport").with("vthumb")).x;
+    let x = h.center(id.with("viewport").with("vthumb")).x;
     let offset = |h: &mut Harness| {
         h.frame(build);
-        Scroll::offset(h.ui(), id).y
+        Scroll::offset(h.window(), id).y
     };
     h.press(Vec2::new(x, 125.0), PointerButton::Left);
     assert_eq!(offset(&mut h), 400.0);

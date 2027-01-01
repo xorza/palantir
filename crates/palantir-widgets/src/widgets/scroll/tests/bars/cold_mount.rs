@@ -1,18 +1,15 @@
 //! The first frame a scroll is recorded on: bars must be right before any settle.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use std::time::Duration;
 
 use glam::UVec2;
 
-use crate::widgets::block::Block;
-use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{scroll_content, scroll_viewport};
-use palantir_core::internals::Ui;
-use palantir_core::parts::FrameProcessing;
-use palantir_core::{Chrome, ClipMode, Configure, RgbaF32, Size, Sizing, TextShaper, WidgetId};
-use palantir_host::{Harness, HarnessDepth};
+use palantir_core::{Size, WidgetId};
+use palantir_host::Harness;
 
 /// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
 /// terms); the layout of the bars reads them after measure, so the thumb is placed on the first
@@ -22,12 +19,10 @@ fn cold_mount_places_the_thumb_in_one_record_pass() {
     let build = |ui: &mut Ui| {
         boxed(ui, Scroll::vertical(), Size::new(180.0, 800.0));
     };
-    let mut h = Harness::mono(UVec2::new(400, 600));
+    let mut h = harness_kit::mono(UVec2::new(400, 600));
     assert_eq!(
-        h.set_time(Duration::from_millis(16))
-            .frame_recorded(build)
-            .processing,
-        FrameProcessing::SingleLayout,
+        h.set_time(Duration::from_millis(16)).count_passes(build),
+        1,
         "a cold-mounted scroll must not re-record"
     );
 
@@ -37,7 +32,7 @@ fn cold_mount_places_the_thumb_in_one_record_pass() {
     let track: f32 = 200.0;
     let expected = (track / 800.0 * track).max(theme.min_thumb);
     assert_eq!(expected, 50.0, "arithmetic guard on the expectation");
-    let thumbs = thumb_rects(h.ui(), "scroll");
+    let thumbs = thumb_rects(&h, "scroll");
     assert_eq!(thumbs.len(), 1, "one vertical thumb, no collapsed peers");
     assert_eq!(
         thumbs[0].size.h, expected,
@@ -51,7 +46,7 @@ fn cold_mount_places_the_thumb_in_one_record_pass() {
 #[test]
 fn cold_mount_overflow_paints_with_gutter_on_first_frame() {
     let surface = UVec2::new(400, 600);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     let theme = theme();
     let scroll_id = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui| {
@@ -60,14 +55,14 @@ fn cold_mount_overflow_paints_with_gutter_on_first_frame() {
     h.frame(scene);
     let expected = Size::new(200.0 - theme.thickness - theme.gap, 200.0);
     assert_eq!(
-        scroll_viewport(h.ui(), scroll_id),
+        scroll_viewport(&h, scroll_id),
         expected,
         "cold-mount overflowing scroll: gutter reservation must be \
          active on the first painted frame; viewport should already \
          be deflated by `theme.thickness + theme.gap` on the cross axis",
     );
     assert!(
-        scroll_content(h.ui(), scroll_id).h > scroll_viewport(h.ui(), scroll_id).h,
+        scroll_content(&h, scroll_id).h > scroll_viewport(&h, scroll_id).h,
         "overflow flag must reflect post-relayout measurement (Y \
          overflows, X doesn't)",
     );
@@ -78,12 +73,12 @@ fn cold_mount_overflow_paints_with_gutter_on_first_frame() {
 fn cold_mount_bar_geometry_matches_frame_two() {
     use palantir_core::Rect;
     let surface = UVec2::new(400, 600);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     let scene = |ui: &mut Ui| {
         boxed(ui, Scroll::both(), Size::new(800.0, 800.0));
     };
-    let bar_rects = |ui: &Ui| -> Vec<Rect> {
-        let mut rects = thumb_rects(ui, "scroll");
+    let bar_rects = |h: &Harness| -> Vec<Rect> {
+        let mut rects = thumb_rects(h, "scroll");
         rects.sort_by(|a, b| {
             a.min
                 .x
@@ -94,11 +89,11 @@ fn cold_mount_bar_geometry_matches_frame_two() {
     };
 
     h.frame(scene);
-    let f1 = bar_rects(h.ui());
+    let f1 = bar_rects(&h);
     assert_eq!(f1.len(), 2, "cold-mount must emit both V + H thumbs");
 
     h.frame(scene);
-    let f2 = bar_rects(h.ui());
+    let f2 = bar_rects(&h);
 
     assert_eq!(
         f1, f2,
@@ -112,103 +107,17 @@ fn cold_mount_bar_geometry_matches_frame_two() {
 #[test]
 fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
     let surface = UVec2::new(400, 600);
-    let mut h = Harness::mono(surface);
+    let mut h = harness_kit::mono(surface);
     let scroll_id = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui| {
         boxed(ui, Scroll::vertical(), Size::new(180.0, 50.0));
     };
     h.frame(scene);
     assert_eq!(
-        scroll_viewport(h.ui(), scroll_id),
+        scroll_viewport(&h, scroll_id),
         Size::new(188.0, 200.0),
         "gutter is constant — viewport = outer - (width + gap) even with no overflow",
     );
-    assert_eq!(scroll_content(h.ui(), scroll_id), Size::new(180.0, 50.0));
-    assert_eq!(thumb_rects(h.ui(), "scroll"), []);
-}
-
-/// Compose `build`'s first frame, then a still second one through the caches the first filled: both
-/// draw lists hold quads and clips, and are one.
-fn assert_composes_alike(surface: UVec2, build: impl Fn(&mut Ui)) {
-    let mut h = Harness::builder(surface)
-        .shaper(TextShaper::mono())
-        .depth(HarnessDepth::Compose)
-        .build();
-    let drawn = |h: &Harness| {
-        let buffer = h.render_buffer();
-        assert!(!buffer.quads.instance().is_empty(), "a scroll draws quads");
-        format!("{:?} {:?}", buffer.quads, buffer.runs)
-    };
-    h.frame(&build);
-    let first = drawn(&h);
-    h.frame(&build);
-    // A still frame builds nothing of its own.
-    h.paint_full();
-    assert_eq!(drawn(&h), first);
-}
-
-/// Repro for the "PopClip without matching PushClip" panic: encode + compose twice (cold, warm
-/// caches) with a Scroll emitting bar shapes.
-#[test]
-fn scroll_with_bars_composes_through_warm_cache() {
-    let surface = UVec2::new(400, 300);
-    let build = |ui: &mut Ui| {
-        Panel::vstack()
-            .id(WidgetId::from_hash("root"))
-            .show(ui, |ui| {
-                Scroll::vertical()
-                    .id(WidgetId::from_hash("scroll"))
-                    .size(200.0)
-                    .show(ui, |ui| {
-                        for i in 0..30u32 {
-                            Block::new()
-                                .id(WidgetId::from_hash(("row", i)))
-                                .size((180.0, 28.0))
-                                .show(ui);
-                        }
-                    });
-            });
-    };
-    assert_composes_alike(surface, build);
-}
-
-/// Showcase-style nested scroll cards: the deeper clip-stack walk with warm caches keeps the
-/// paint stream balanced.
-#[test]
-fn nested_clipped_scrolls_compose_through_warm_cache() {
-    let surface = UVec2::new(800, 600);
-    let build = |ui: &mut Ui| {
-        Panel::hstack()
-            .id(WidgetId::from_hash("root"))
-            .gap(12.0)
-            .size(Sizing::FILL)
-            .show(ui, |ui| {
-                for tag in ["v", "h", "xy"] {
-                    Panel::vstack()
-                        .id(WidgetId::from_hash(("card", tag)))
-                        .padding(8.0)
-                        .size(Sizing::FILL)
-                        .chrome(Chrome::new(RgbaF32::srgb(0.16, 0.20, 0.28)))
-                        .clip(ClipMode::Rect)
-                        .show(ui, |ui| {
-                            let s = match tag {
-                                "v" => Scroll::vertical().id(WidgetId::from_hash(("scroll", tag))),
-                                "h" => {
-                                    Scroll::horizontal().id(WidgetId::from_hash(("scroll", tag)))
-                                }
-                                _ => Scroll::both().id(WidgetId::from_hash(("scroll", tag))),
-                            };
-                            s.size(Sizing::FILL).show(ui, |ui| {
-                                for i in 0..40u32 {
-                                    Block::new()
-                                        .id(WidgetId::from_hash((tag, "item", i)))
-                                        .size((120.0, 28.0))
-                                        .show(ui);
-                                }
-                            });
-                        });
-                }
-            });
-    };
-    assert_composes_alike(surface, build);
+    assert_eq!(scroll_content(&h, scroll_id), Size::new(180.0, 50.0));
+    assert_eq!(thumb_rects(&h, "scroll"), []);
 }
