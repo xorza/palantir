@@ -2,13 +2,13 @@
 //! difference.
 
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     Align, Axis, Border, Button, Canvas, Chrome, Click, ClipMode, Configure, Drag, DragPhase, Fit,
     ImageHandle, ImagePaint, Key, KeyFilter, Lens, Material, Paint, Panel, PointerButton,
     RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Shape, Sizing, Slider, Text, WidgetId, fmt,
 };
 
-use crate::app::{Action, Ui};
 use crate::chart;
 use crate::curve::{self, Plane};
 use crate::look::{self, GOLD, INK};
@@ -16,6 +16,9 @@ use crate::pictures::{Picture, Pictures, Subject};
 use crate::recipe::{Channel, Preset, Recipe, Setting};
 
 pub(crate) const SPLIT_ID: WidgetId = WidgetId::named("first_light::develop::split");
+
+/// What the view records into.
+pub(crate) type Ui = palantir::Ui<DevelopAction>;
 
 #[derive(Debug)]
 pub(crate) struct Develop {
@@ -117,7 +120,7 @@ impl Develop {
                         .width(Sizing::FILL)
                         .disabled(recipe == Recipe::default())
                         .show(ui)
-                        .on_click(ui, |_| develop(Preset::Plain));
+                        .on_click(ui, |_| DevelopAction::Develop(Preset::Plain));
                 });
         });
     }
@@ -132,13 +135,11 @@ impl Develop {
                     options.option(channel).label(channel.label()).show(ui);
                 }
             })
-            .on_change(ui, |channel| {
-                Action::Develop(DevelopAction::ShowCurve(channel))
-            });
+            .on_change(ui, DevelopAction::ShowCurve);
     }
 
     /// The picture after, over the one before, right of the handle.
-    pub(crate) fn after(&self, ui: &mut Ui, after: ImageHandle) {
+    pub(crate) fn after(&self, ui: &mut Recorder, after: ImageHandle) {
         let id = WidgetId::from_hash("first_light::develop::after");
         let Some(size) = ui.tracked_size(id) else {
             Panel::zstack().id(id).size(Sizing::FILL).show(ui, |_| {});
@@ -228,16 +229,13 @@ fn knob(ui: &mut Ui, way: f32) {
                 chart::line(ui, &arrow, INK, 2.0);
             }
             for (key, by) in [(Key::ArrowLeft, -0.01), (Key::ArrowRight, 0.01)] {
-                ui.on_key(key, move |_| Action::Develop(DevelopAction::Nudge(by)));
+                ui.on_key(key, move |_| DevelopAction::Nudge(by));
             }
         })
-        .on_drag(ui, PointerButton::Left, move |drag| {
-            Action::Develop(DevelopAction::Slide { drag, way })
+        .on_drag(ui, PointerButton::Left, move |drag| DevelopAction::Slide {
+            drag,
+            way,
         });
-}
-
-const fn develop(preset: Preset) -> Action {
-    Action::Develop(DevelopAction::Develop(preset))
 }
 
 /// A slider for each setting, with how far it went and which way.
@@ -254,9 +252,7 @@ fn settings(ui: &mut Ui, now: &mut Recipe) {
                 .step(0.01)
                 .fill_from(0.0)
                 .show(ui)
-                .on_change(ui, move |value| {
-                    Action::Develop(DevelopAction::Set(setting, value))
-                });
+                .on_change(ui, move |value| DevelopAction::Set(setting, value));
         });
     }
 }
@@ -290,7 +286,7 @@ fn presets(ui: &mut Ui, now: &Recipe, pictures: &Pictures) {
                             });
                         Text::new(preset.label()).style(&look::SMALL).show(ui);
                     })
-                    .on_click(ui, move |_| develop(preset));
+                    .on_click(ui, move |_| DevelopAction::Develop(preset));
             }
         });
 }

@@ -8,7 +8,6 @@ use palantir::{
     Text, TextStyle, UiCommands, WidgetId, ZoomConfig, fmt,
 };
 
-use crate::app::{Action, Ui};
 use crate::graph::{BOARD, CARD_W, Graph, Input, Kind, Knob, Node, NodeId, PICTURE_H, Step};
 use crate::look::{self, DIM, GLASS, GLASS_EDGE, GOLD, INK, NIGHT};
 use crate::night::Gathered;
@@ -24,6 +23,9 @@ const PORT: f32 = 22.0;
 const PLUS: f32 = 20.0;
 
 const ZOOM: ZoomConfig = ZoomConfig::new(0.25..=3.0, 1.15);
+
+/// What the page records into.
+type Ui = palantir::Ui<ProcessAction>;
 
 /// The graph as a person sees and moves it.
 #[derive(Debug, Default)]
@@ -249,7 +251,7 @@ impl Board {
     pub(crate) fn show(&self, ui: &mut Ui, pictures: &Pictures, gathered: Gathered) {
         if let Some(id) = self.selected {
             for key in [Key::Delete, Key::Backspace] {
-                ui.on_key(key, move |_| Action::Process(ProcessAction::Remove(id)));
+                ui.on_key(key, move |_| ProcessAction::Remove(id));
             }
         }
         Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
@@ -284,7 +286,7 @@ impl Board {
             });
             pan(ui, board);
         })
-        .on_scroll(ui, |_| Action::Process(ProcessAction::Scroll));
+        .on_scroll(ui, |_| ProcessAction::Scroll);
     }
 
     /// The offset and the zoom that show the whole graph in `viewport`, no larger than it is.
@@ -317,13 +319,13 @@ impl Board {
                 MenuItem::new(kind.label())
                     .id_salt(kind.label())
                     .show(ui)
-                    .on_click(ui, move |_| Action::Process(ProcessAction::Add(kind, at)));
+                    .on_click(ui, move |_| ProcessAction::Add(kind, at));
             }
         });
         Button::new("Show all")
             .disabled(!self.settled)
             .show(ui)
-            .on_click(ui, |_| Action::Process(ProcessAction::ShowAll));
+            .on_click(ui, |_| ProcessAction::ShowAll);
     }
 
     /// Each wire's end, with the node it comes from and the one it goes to.
@@ -358,9 +360,7 @@ impl Board {
                         MenuItem::new(kind.label())
                             .id_salt(kind.label())
                             .show(ui)
-                            .on_click(ui, move |_| {
-                                Action::Process(ProcessAction::Splice(kind, input))
-                            });
+                            .on_click(ui, move |_| ProcessAction::Splice(kind, input));
                     }
                 });
             });
@@ -400,11 +400,9 @@ impl Board {
                 .size(kind.card())
                 .chrome(card)
                 .show(ui, |ui| face(ui, node, picture, gathered))
-                .on_press(ui, PointerButton::Left, move |_| {
-                    Action::Process(ProcessAction::Pick(id))
-                })
+                .on_press(ui, PointerButton::Left, move |_| ProcessAction::Pick(id))
                 .on_drag(ui, PointerButton::Left, move |drag| {
-                    Action::Process(ProcessAction::Carry(id, drag))
+                    ProcessAction::Carry(id, drag)
                 })
         });
         if self.selected == Some(id) {
@@ -418,7 +416,7 @@ impl Board {
                 MenuItem::new("Remove")
                     .shortcut_hint(Shortcut::key(Key::Delete))
                     .show(ui)
-                    .on_click(ui, move |_| Action::Process(ProcessAction::Remove(id)));
+                    .on_click(ui, move |_| ProcessAction::Remove(id));
             });
             port(canvas, End::From(id), output_at(node), Some(hue(kind)));
         }
@@ -482,9 +480,7 @@ fn face(ui: &mut Ui, node: &Node, shown: Picture, gathered: Gathered) {
                 Slider::new(knob, 0.0..=1.0)
                     .step(0.01)
                     .show(ui)
-                    .on_change(ui, move |knob| {
-                        Action::Process(ProcessAction::Turn(id, knob))
-                    });
+                    .on_change(ui, move |knob| ProcessAction::Turn(id, knob));
             }
         });
 }
@@ -497,11 +493,11 @@ fn say(ui: &mut Ui, text: &'static str) {
 fn pan(ui: &mut Ui, board: Response) {
     let (from, zoom) = (Scroll::offset(ui, VIEW_ID), Scroll::zoom(ui, VIEW_ID));
     board
-        .on_press(ui, PointerButton::Left, |_| {
-            Action::Process(ProcessAction::Deselect)
-        })
-        .on_drag(ui, PointerButton::Left, move |drag| {
-            Action::Process(ProcessAction::Pan { from, zoom, drag })
+        .on_press(ui, PointerButton::Left, |_| ProcessAction::Deselect)
+        .on_drag(ui, PointerButton::Left, move |drag| ProcessAction::Pan {
+            from,
+            zoom,
+            drag,
         });
 }
 
@@ -553,8 +549,10 @@ fn port(canvas: &mut CanvasScope<'_, Ui>, end: End, at: Vec2, color: Option<Rgba
                     ui.add_shape(Shape::circle().at(dot), Stroke::new(DIM, 2.0));
                 }
             })
-            .on_drag(ui, PointerButton::Left, move |drag| {
-                Action::Process(ProcessAction::Pull { end, corner, drag })
+            .on_drag(ui, PointerButton::Left, move |drag| ProcessAction::Pull {
+                end,
+                corner,
+                drag,
             })
     });
 }

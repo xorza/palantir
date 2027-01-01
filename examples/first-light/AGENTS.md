@@ -56,6 +56,9 @@ its pictures.
   more than one has an enum of its own, beside the state it changes, as
   [Elm](https://guide.elm-lang.org/architecture/) types its messages. A test can read what a widget
   gave. Refused: a boxed closure over the app's state, which no log, test or `match` can read.
+- **Process and Develop record under `ui.map`**, so their rows give their own action and neither view
+  names the app. The settings and the timeline wrap each row, as the settings' rows give the app's own
+  actions too and the timeline has two rows.
 - **An edit says what to change**, one step larger or this exposure, and is worked out on what the app
   holds when it lands. Refused: a copy of all the settings with one field changed, by which three
   presses of a held key in one slow frame made one step.

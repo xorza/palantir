@@ -3,6 +3,7 @@
 use std::array;
 
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     Button, Configure, Panel, Rect, RgbaF32, Shape, Size, Sizing, Slider, SliderColors,
     SliderTheme, Stroke, Text, VAlign, WidgetId, fmt,
@@ -112,7 +113,7 @@ const STEPS: usize = 96;
 
 /// The target's path over the horizon, a tick for each frame of the plan where it ends, and the hours.
 /// What is still to come is faint.
-fn the_night(ui: &mut Ui, size: Size, at: f32, settings: &Settings, strip: Strip) {
+fn the_night(ui: &mut Recorder, size: Size, at: f32, settings: &Settings, strip: Strip) {
     let x = |hour: f32| hour / HOURS * size.w;
     let names = size.h - 16.0;
     let ticks = names - 18.0;

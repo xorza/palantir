@@ -19,7 +19,7 @@ use crate::settings::{self, Settings, SettingsEdit, Sheet};
 use crate::timeline::{self, Strip};
 use crate::tonight;
 
-/// What each part records into.
+/// What the app and the parts whose rows give its action record into.
 pub(crate) type Ui = palantir::Ui<Action>;
 
 pub(crate) const WINDOW: WindowToken = WindowToken(0);
@@ -182,7 +182,7 @@ impl FirstLight {
             .chrome(Chrome::new(Gradient::vertical(shade)))
             .show(ui);
         if is_develop {
-            self.develop.handle(ui);
+            ui.map(Action::Develop, |ui| self.develop.handle(ui));
         }
         if self.view == View::Process {
             let veil = Paint::from(NIGHT.with_alpha(0.6)).with_material(Material::blur(14.0));
@@ -226,7 +226,9 @@ impl FirstLight {
     /// The view, and over its right end the settings while they are open, else what is its own there.
     fn body(&self, ui: &mut Ui) {
         if self.view == View::Process {
-            self.board.show(ui, &self.pictures, self.gathered());
+            ui.map(Action::Process, |ui| {
+                self.board.show(ui, &self.pictures, self.gathered());
+            });
         }
         let at = self.night.at();
         Panel::hstack()
@@ -239,7 +241,9 @@ impl FirstLight {
                 }
                 match (self.sheet, self.view) {
                     (None, View::Tonight) => tonight::cards(ui, at, &self.settings),
-                    (None, View::Develop) => self.develop.show(ui, &self.pictures),
+                    (None, View::Develop) => {
+                        ui.map(Action::Develop, |ui| self.develop.show(ui, &self.pictures));
+                    }
                     (Some(_), _) | (None, View::Process) => {}
                 }
             });

@@ -3,6 +3,7 @@
 use std::array;
 
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     BarMode, Configure, Panel, RgbaF32, Scroll, Shape, Size, Sizing, Text, TextWrap, WidgetId, fmt,
 };
@@ -144,7 +145,7 @@ fn guiding(ui: &mut Ui, at: f32, settings: &Settings) {
 }
 
 /// A faint line across a chart, with what it stands for over its right end.
-fn level(ui: &mut Ui, size: Size, y: f32, name: &'static str) {
+fn level(ui: &mut Recorder, size: Size, y: f32, name: &'static str) {
     let ends = [0.0, size.w].map(|x| Vec2::new(x, y));
     chart::line(ui, &ends, DIM.with_alpha(0.25), 1.0);
     let from = Vec2::new(size.w - 14.0, y - 17.0);

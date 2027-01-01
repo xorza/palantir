@@ -2,15 +2,18 @@
 
 use palantir::Recording;
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     Canvas, Configure, LineJoin, Mesh, Response, RgbaF32, Shape, Size, Sizing, Stroke, WidgetId,
 };
 
-use crate::app::Ui;
-
 /// Record a box under `id` that fills what its parent has left, and draw in it. The size is the one
 /// it is shown at: a resize records once more, so no frame draws for another size.
-pub(crate) fn show(ui: &mut Ui, id: WidgetId, draw: impl FnOnce(&mut Ui, Size)) -> Response {
+pub(crate) fn show(
+    ui: &mut Recorder,
+    id: WidgetId,
+    draw: impl FnOnce(&mut Recorder, Size),
+) -> Response {
     let size = ui.tracked_size(id);
     Canvas::new().id(id).size(Sizing::FILL).show(ui, |canvas| {
         if let Some(size) = size {
@@ -19,7 +22,7 @@ pub(crate) fn show(ui: &mut Ui, id: WidgetId, draw: impl FnOnce(&mut Ui, Size)) 
     })
 }
 
-pub(crate) fn line(ui: &mut Ui, points: &[Vec2], color: RgbaF32, width: f32) {
+pub(crate) fn line(ui: &mut Recorder, points: &[Vec2], color: RgbaF32, width: f32) {
     if points.len() > 1 {
         let stroke = Stroke::new(color, width).with_join(LineJoin::Round);
         ui.add_shape(Shape::polyline(points), stroke);
@@ -27,7 +30,13 @@ pub(crate) fn line(ui: &mut Ui, points: &[Vec2], color: RgbaF32, width: f32) {
 }
 
 /// Fill from `points` down to `foot` in `color`, which fades out on the way.
-pub(crate) fn fill_under(ui: &mut Ui, id: WidgetId, points: &[Vec2], foot: f32, color: RgbaF32) {
+pub(crate) fn fill_under(
+    ui: &mut Recorder,
+    id: WidgetId,
+    points: &[Vec2],
+    foot: f32,
+    color: RgbaF32,
+) {
     // Kept in the window under `id`, so a frame allocates no new one.
     ui.with_state(id, |ui, fill: &mut Mesh| {
         fill.clear();

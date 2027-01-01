@@ -1,12 +1,12 @@
 //! The look: the colors, the text and the frosted glass every control lies on.
 
+use palantir::widget::Recorder;
 use palantir::{
     Align, Block, Border, Chrome, ColorScheme, Configure, FontWeight, InternedStr, Material,
     Metrics, Paint, Palette, Panel, RgbaF32, Shape, SizeSpec, Sizing, Text, TextStyle, Theme,
-    ThemeSet, VAlign,
+    ThemeSet, Ui, VAlign,
 };
 
-use crate::app::Ui;
 use crate::plan::Filter;
 
 /// What is read, and what is read second.
@@ -63,11 +63,11 @@ pub(crate) fn theme() -> ThemeSet {
 }
 
 /// A pane of frosted glass over the picture, with `body` in a column on it.
-pub(crate) fn glass(
-    ui: &mut Ui,
+pub(crate) fn glass<A>(
+    ui: &mut Ui<A>,
     id: &'static str,
     size: impl Into<SizeSpec>,
-    body: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui<A>),
 ) {
     // Holds the picture under it dark enough to read the text by, however bright it is there.
     let frost = Material::frosted(22.0).with_max_luminance_for(DIM, GLASS);
@@ -85,7 +85,7 @@ pub(crate) fn glass(
 }
 
 /// The head of a pane: what it is about, and how that stands.
-pub(crate) fn heading(ui: &mut Ui, title: &'static str, value: InternedStr) {
+pub(crate) fn heading(ui: &mut Recorder, title: &'static str, value: InternedStr) {
     Panel::hstack().width(Sizing::FILL).show(ui, |ui| {
         Text::new(title)
             .style(&BODY.with_color(DIM))
@@ -96,7 +96,7 @@ pub(crate) fn heading(ui: &mut Ui, title: &'static str, value: InternedStr) {
 }
 
 /// `text` after a dot of the filter's color.
-pub(crate) fn filter_name(ui: &mut Ui, of: Filter, text: InternedStr, width: Sizing) {
+pub(crate) fn filter_name(ui: &mut Recorder, of: Filter, text: InternedStr, width: Sizing) {
     Panel::hstack()
         .id_salt((of, "name"))
         .width(width)
@@ -110,11 +110,11 @@ pub(crate) fn filter_name(ui: &mut Ui, of: Filter, text: InternedStr, width: Siz
 }
 
 /// A control between its name and its value, so those of a column line up.
-pub(crate) fn row(
-    ui: &mut Ui,
+pub(crate) fn row<A>(
+    ui: &mut Ui<A>,
     name: &'static str,
     value: InternedStr,
-    control: impl FnOnce(&mut Ui),
+    control: impl FnOnce(&mut Ui<A>),
 ) {
     Panel::hstack()
         .id_salt(name)

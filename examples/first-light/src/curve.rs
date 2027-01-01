@@ -3,11 +3,11 @@
 use std::array;
 
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{Click, CursorIcon, PointerButton, Rect, Shape, Size, Stroke, WidgetId};
 
-use crate::app::{Action, Ui};
 use crate::chart;
-use crate::develop::DevelopAction;
+use crate::develop::{DevelopAction, Ui};
 use crate::look::{self, DIM, INK, NIGHT};
 use crate::pictures::print::{TONES, Tones};
 use crate::plan::Filter;
@@ -217,15 +217,15 @@ pub(crate) fn show(ui: &mut Ui, curve: &Curve, channel: Channel, tones: &Tones) 
         let plane = Plane::of(size);
         shown
             .on_press(ui, PointerButton::Left, move |press| {
-                Action::Develop(DevelopAction::Grab(plane, press))
+                DevelopAction::Grab(plane, press)
             })
             .on_drag(ui, PointerButton::Left, move |drag| {
-                Action::Develop(DevelopAction::Carry(plane, drag.local))
+                DevelopAction::Carry(plane, drag.local)
             });
     }
 }
 
-fn histogram(ui: &mut Ui, plane: Plane, tones: &Tones) {
+fn histogram(ui: &mut Recorder, plane: Plane, tones: &Tones) {
     // The two ends hold what a print cuts off, which would flatten all the rest.
     let inner = tones.iter().flat_map(|tones| &tones[1..TONES - 1]);
     let most = inner.fold(1, |most, &count| most.max(count));

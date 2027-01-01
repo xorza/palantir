@@ -3,7 +3,8 @@
 `ui.map(Action::Process, |ui| …)` runs a body whose rows give the page's own action, and wraps each
 one on its way to `App::update`.
 
-The core of it is in. What follows is what the apps do with it, and the design they build on.
+The core of it is in, and `first-light` is on it. What follows is what the other apps do with it, and
+the design they build on.
 
 ## The problem
 
@@ -14,7 +15,7 @@ each page says the outer case at every row:
 .on_change(ui, |volume| Action::Controls(Edit::Volume(volume)))
 ```
 
-The showcase has 142 such rows in 24 pages, `first-light` 27. Such a page cannot be shown in another
+The showcase has 142 such rows in 24 pages. Such a page cannot be shown in another
 app, or tested without its own.
 
 ## The API
@@ -78,7 +79,6 @@ fn knob<T: Numeric + Display, A: 'static>(ui: &mut Ui<A>, …, edit: impl ToActi
 | | rows | under a map | stays |
 | --- | --- | --- | --- |
 | showcase | 142 | 24 pages, a map each but for the focus page | the rail, the bar, the home page |
-| `first-light` | 19 of 27 | the process page; the develop page and its split handle | the settings and the timeline |
 | Darkroom | 6 | the node palette | the canvas, the viewer and the library chips, whose rows give many kinds |
 
 **A demo of the showcase gives no action of its own.** Each page holds its demos, 96 in all, and today
@@ -210,10 +210,9 @@ dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::send ─┬�
 
 Each batch leaves the gate green.
 
-1. **`first-light`**: the shared helpers of `look` and `chart`, then the process and develop pages.
-2. **The showcase's helpers**: `Demo` with its own copy and unfold, and `demo` and `style` over
+1. **The showcase's helpers**: `Demo` with its own copy and unfold, and `demo` and `style` over
    `Recorder` or any action. `Action::Copy`, `Action::Unfold` and `Showcase::unfolded` go. Tests: Copy
    puts the code on the clipboard, and a demo left unfolded is folded once its page opens again.
-3. **The showcase's pages**: a map each, and the rows without the outer case.
-4. **Darkroom**: the node palette.
-5. **This file goes**, and its line in `TODO.md`.
+2. **The showcase's pages**: a map each, and the rows without the outer case.
+3. **Darkroom**: the node palette.
+4. **This file goes**, and its line in `TODO.md`.
