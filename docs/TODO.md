@@ -4,6 +4,7 @@
 
 - accessibility through AccessKit
 - prototype: build content once its size is known, no relayout
+- a public way to test a widget, and one test feature ([proposal](review-suite-internals.md))
 
 ## API
 
