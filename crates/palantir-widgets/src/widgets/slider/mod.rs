@@ -9,12 +9,11 @@ use glam::Vec2;
 
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::axis_keys::{AxisKeys, Travel};
 use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::slider::slider_theme::SliderTheme;
-use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, Widget};
+use palantir_core::widget::{AxisKeys, ConfigureDefaults, Leaf, On, Recorder, Widget};
 use palantir_core::{
     Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, Spacing, VAlign,
 };
@@ -66,7 +65,7 @@ impl<'a, T: Numeric> Slider<'a, T> {
             widget: Widget::new()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
-                .input_scope(AxisKeys::SCOPE),
+                .input_scope(AxisKeys::SLIDER.scope()),
             value,
             range: SliderRange {
                 min: *range.start(),
@@ -317,6 +316,9 @@ impl SliderRange {
     }
 
     fn travel(self, value: &mut BoundNum<'_>, press: KeyPress, decimals: usize) {
+        let Some(travel) = AxisKeys::SLIDER.travel(press) else {
+            return;
+        };
         // With no step a hundredth of the range in whole units of the last digit, at least one, so
         // an integer slider over a range under 100 still moves. Blink's page too is a tenth, and at
         // least a step, or one over a coarse grid would round back to where it began.
@@ -333,7 +335,6 @@ impl SliderRange {
             min: self.min,
             max: self.max,
         };
-        let travel = Travel::of(press, AxisKeys::SLIDER);
         value.commit_travel(travel, keys, self.rule(decimals));
     }
 

@@ -1,13 +1,16 @@
 //! [`Stepper`]: `[ − ] value [ + ]`, written over palantir's public API alone.
 
+use std::ops::RangeInclusive;
+
 use palantir::glam::Vec2;
-use palantir::widget::{Leaf, On, Recorder, Widget, WidgetInput};
+use palantir::widget::{AxisKeys, Leaf, On, Recorder, Travel, Widget, WidgetInput};
 use palantir::{
-    Align, Chrome, Configure, Corners, Engagement, Key, KeyFilter, LineCap, LineJoin,
-    PointerButton, Response, RgbaF32, Sense, Shape, Stack, Stroke, Text, VAlign, WidgetId,
-    WidgetsTheme, fmt,
+    Align, Chrome, Configure, Corners, Engagement, LineCap, LineJoin, PointerButton, Response,
+    RgbaF32, Sense, Shape, Stack, Stroke, Text, VAlign, WidgetId, WidgetsTheme, fmt,
 };
 
+/// How many steps Page Up and Page Down move.
+const PAGE: i32 = 10;
 const BUTTON: f32 = 32.0;
 const RADIUS: f32 = 9.0;
 /// Reserved, so the buttons hold still from one digit to three.
@@ -39,7 +42,7 @@ pub(crate) struct Stepper {
     keys: StepKeys,
 }
 
-/// How the arrows, Home and End turn a stepper with the focus.
+/// How the keys turn a stepper with the focus.
 #[derive(Clone, Copy, Debug)]
 struct StepKeys {
     min: i32,
@@ -61,40 +64,33 @@ impl StepKeys {
         }
     }
 
-    /// What `key` asks; `None` for one that is none of the stepper's.
-    const fn turn(self, key: Key) -> Option<Turn> {
-        Some(match key {
-            Key::ArrowUp => self.by(self.step),
-            Key::ArrowDown => self.by(-self.step),
-            Key::Home => self.to(self.min),
-            Key::End => self.to(self.max),
-            _ => return None,
-        })
+    const fn turn(self, travel: Travel) -> Turn {
+        match travel {
+            Travel::Steps(steps) => self.by(self.step.saturating_mul(steps)),
+            Travel::Pages(pages) => self.by(self.step.saturating_mul(PAGE * pages)),
+            Travel::Start => self.to(self.min),
+            Travel::End => self.to(self.max),
+        }
     }
 }
 
 impl Stepper {
     /// `#[track_caller]`, so two `Stepper::new(...)`s on different lines get distinct ids.
     #[track_caller]
-    pub(crate) fn new(value: i32) -> Self {
+    pub(crate) fn new(value: i32, range: RangeInclusive<i32>) -> Self {
+        let (min, max) = range.into_inner();
         Self {
             widget: Widget::new(),
             value,
             keys: StepKeys {
-                min: i32::MIN,
-                max: i32::MAX,
+                min,
+                max: max.max(min),
                 step: 1,
             },
         }
         .padding(RING_ROOM)
         .focusable(true)
-        .input_scope(KeyFilter::CARET)
-    }
-
-    pub(crate) fn range(mut self, lo: i32, hi: i32) -> Self {
-        self.keys.min = lo;
-        self.keys.max = hi.max(lo);
-        self
+        .input_scope(AxisKeys::SPIN_BUTTON.scope())
     }
 
     pub(crate) fn step(mut self, s: i32) -> Self {
@@ -107,8 +103,9 @@ impl Stepper {
         let stepper = self
             .widget
             .respond(ui, keys, |keys, (): &mut (), input, ctx| {
-                if let WidgetInput::Key(press) = input {
-                    ctx.events.extend(keys.turn(press.key));
+                if let WidgetInput::Key(&press) = input {
+                    let travel = AxisKeys::SPIN_BUTTON.travel(press);
+                    ctx.events.extend(travel.map(|travel| keys.turn(travel)));
                 }
             });
         let id = stepper.id;
@@ -221,7 +218,7 @@ mod tests {
             .shaper(TextShaper::mono())
             .build();
         h.frame(|ui| {
-            Stepper::new(42).id(id).show(ui);
+            Stepper::new(42, 0..=100).id(id).show(ui);
         });
 
         let bars = |name: &str| -> Vec<Vec<Vec2>> {

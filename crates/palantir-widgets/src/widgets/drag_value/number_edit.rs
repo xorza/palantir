@@ -3,13 +3,15 @@
 
 use std::mem;
 
-use crate::widgets::axis_keys::{self, AxisKeys, Travel};
 use crate::widgets::bound_num::{Num, Numeric, StoreRule, TravelRule};
 use crate::widgets::edit::Edit;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
-use palantir_core::widget::{HandlerCtx, WidgetInput};
+use palantir_core::widget::{AxisKeys, HandlerCtx, WidgetInput};
 use palantir_core::{EditEnd, Key, KeyClass, KeyPress, PointerButton, WidgetId};
+
+/// How many arrow steps a page is.
+const PAGE_STEPS: f64 = 10.0;
 
 /// One exclusive interaction per [`DragValue`](crate::DragValue) id: a live [`Scrub`], or an open
 /// editor, which shows until its session ends, as [`EditableLabel`](crate::EditableLabel)'s does.
@@ -177,15 +179,17 @@ impl<T: Numeric> NumberDrag<T> {
             // A scrub owns the value: its next step would take the key's back.
             _ if matches!(state, DragValueState::Scrubbing(_)) => {}
             _ => {
+                let Some(travel) = AxisKeys::SPIN_BUTTON.travel(press) else {
+                    return;
+                };
                 let mut bound = self.value.bind();
                 let step = bound.arrow_step(self.rule.step, 0.0, self.rule.decimals);
                 let keys = TravelRule {
                     step,
-                    page: f64::from(axis_keys::COARSE) * step,
+                    page: PAGE_STEPS * step,
                     min: self.rule.min,
                     max: self.rule.max,
                 };
-                let travel = Travel::of(press, AxisKeys::SPIN_BUTTON);
                 if bound.commit_travel(travel, keys, self.rule.store()) {
                     Edit::step(self.value, ctx.events);
                 }

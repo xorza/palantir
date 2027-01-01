@@ -821,6 +821,8 @@ Edit
     enum Edit<T>
         Changed(T)
         Committed(T)
+        impl<T: Clone> Edit<T>
+            pub fn step(value: T, edits: &mut Vec<Self>)
         impl<T: Clone + 'static> ValueEvent for Edit<T>
         impl<T: Clone> Clone for Edit<T>
         impl<T: Copy> Copy for Edit<T>
@@ -3754,6 +3756,18 @@ widget::Authored
         pub const fn visibility(self) -> Visibility
         pub const fn clip(self) -> Option<ClipMode>
 
+widget::AxisKeys
+    struct AxisKeys: Clone, Copy, Debug, Eq, PartialEq
+        pub steps: &'static [KeyPair]
+        pub page: Option<KeyPair>
+        pub ends: Option<KeyPair>
+        pub const SLIDER: Self
+        pub const SPIN_BUTTON: Self
+        pub const SPLITTER_X: Self
+        pub const SPLITTER_Y: Self
+        pub fn travel(self, press: KeyPress) -> Option<Travel>
+        pub fn scope(self) -> KeyFilter
+
 widget::Barrier
     enum Barrier: Clone, Copy, Debug
         None
@@ -3803,6 +3817,11 @@ widget::HandlerCtx
 
 widget::KeptData
     trait KeptData: KeptWords
+
+widget::KeyPair
+    struct KeyPair: Clone, Copy, Debug, Eq, PartialEq
+        pub back: Key
+        pub forward: Key
 
 widget::Layout
     trait Layout: NoUninit
@@ -3990,6 +4009,13 @@ widget::ThemeText
         Style(&'a mut TextStyle)
         Overrides(&'a mut TextStyleOverrides)
         Size(&'a mut f32)
+
+widget::Travel
+    enum Travel: Clone, Copy, Debug, Eq, PartialEq
+        Steps(i32)
+        Pages(i32)
+        Start
+        End
 
 widget::ValueEvent
     trait ValueEvent: 'static

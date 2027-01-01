@@ -27,8 +27,9 @@ pub enum Edit<T> {
 }
 
 impl<T: Clone> Edit<T> {
-    /// Hand over `value` as a change and its commit at once: a pick, a key's step.
-    pub(crate) fn step(value: T, edits: &mut Vec<Self>) {
+    /// Hand over `value` as a change and its commit at once: a pick, a key's step. A handler of your
+    /// own pushes to its [`HandlerCtx::events`](palantir_core::widget::HandlerCtx::events).
+    pub fn step(value: T, edits: &mut Vec<Self>) {
         edits.push(Self::Changed(value.clone()));
         edits.push(Self::Committed(value));
     }

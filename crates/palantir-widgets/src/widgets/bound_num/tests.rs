@@ -1,8 +1,8 @@
 //! Rounding, clamping, and the string round-trip every numeric variant takes.
 
-use crate::widgets::axis_keys::Travel;
 use crate::widgets::bound_num::sealed::Bind;
 use crate::widgets::bound_num::{BoundNum, Num, StoreRule, TravelRule, round_to_decimals};
+use palantir_core::widget::Travel;
 
 const INF: f64 = f64::INFINITY;
 
@@ -494,13 +494,8 @@ fn a_step_never_moves_a_value_the_wrong_way() {
             min,
             max,
         };
-        let travel = Travel {
-            steps,
-            pages: 0,
-            end: None,
-        };
         let rule = StoreRule::new(min, max, 0).step(Some(by));
-        let moved = i.bind().commit_travel(travel, keys, rule);
+        let moved = i.bind().commit_travel(Travel::Steps(steps), keys, rule);
         assert_eq!(
             moved,
             i != from,

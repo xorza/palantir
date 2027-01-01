@@ -1,5 +1,6 @@
 //! Palantir-native input: the host-facing event vocabulary and the per-widget response the record pass reads back. The state machine consuming the events is `input_state`.
 
+pub(crate) mod axis_keys;
 pub(crate) mod claim;
 pub(crate) mod focus_policy;
 pub(crate) mod ime_preedit;

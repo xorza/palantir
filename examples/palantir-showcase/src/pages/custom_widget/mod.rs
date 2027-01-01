@@ -83,7 +83,7 @@ impl State {
 }
 
 const USE: Demo = Demo::new("A stepper", SOURCE, "fn stepper")
-    .about("Click a sign, or press Tab to reach it and then ↑, ↓, Home and End.");
+    .about("Click a sign, or press Tab to reach it and then ↑, ↓, Page Up, Page Down, Home and End. Shift makes a step ten.");
 const WIDGET: Demo = Demo::new("How the stepper is made", STEPPER, "impl Stepper")
     .about("One node that takes the focus and the keys, and two buttons in it whose clicks it hears as its own.");
 const NOTES_DEMO: Demo = Demo::new("A panel in columns", WATERFALL, "impl Layout for Waterfall")
@@ -136,9 +136,8 @@ pub(crate) fn show(ui: &mut Ui, state: &State) {
 fn stepper(ui: &mut Ui, state: &State) {
     row(ui, |ui| {
         Text::new("Volume").show(ui);
-        Stepper::new(state.volume)
+        Stepper::new(state.volume, 0..=100)
             .id(VOLUME_ID)
-            .range(0, 100)
             .step(state.step)
             .show(ui)
             .on_event(ui, Edit::Turn);
@@ -234,7 +233,7 @@ fn pictures(ui: &mut Ui, state: &State) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{AgentWindow, Harness, Key, TextShaper};
+    use palantir::{AgentWindow, Harness, Key, Shortcut, ShortcutMods, TextShaper};
 
     use crate::app::Showcase;
     use crate::pages;
@@ -243,7 +242,8 @@ mod tests {
     };
 
     /// The volume opens at 50 with a step of 5: "+" twice and "−" once make 55, and with the focus
-    /// End, then ↑ and ↓ in one frame, make 100, held at the end, and 95.
+    /// End, then ↑ and ↓ in one frame, make 100, held at the end, and 95. At a step of 1 Shift+↓
+    /// and Page Down make ten each, 75, a key under Ctrl or Alt is the app's, and Home makes 0.
     #[test]
     fn the_volume_steps_by_click_and_by_key() {
         let mut h = Harness::builder(UVec2::new(1000, 680))
@@ -265,6 +265,20 @@ mod tests {
         }
         h.frame_app(&mut app);
         assert_eq!(volume(&app), 95);
+        app.pages.custom_widget.step = 1;
+        h.frame_app(&mut app);
+        let down = |mods| Shortcut::new(mods, Key::ArrowDown);
+        for (key, to) in [
+            (down(ShortcutMods::SHIFT), 85),
+            (Shortcut::key(Key::PageDown), 75),
+            (down(ShortcutMods::CTRL), 75),
+            (down(ShortcutMods::ALT), 75),
+            (Shortcut::key(Key::Home), 0),
+        ] {
+            h.key(key);
+            h.frame_app(&mut app);
+            assert_eq!(volume(&app), to, "{key:?}");
+        }
     }
 
     /// Each note stands under the end of the column that ended first, as wide as the column: with

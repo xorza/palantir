@@ -5,15 +5,14 @@ use crate::layouts::stack::Stack;
 use glam::Vec2;
 
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::texel_grid;
 use palantir_core::widget::{ConfigureDefaults, Leaf, On, Recorder, TexelSurface, Widget};
 use palantir_core::{
-    Configure, Fit, Image, ImagePaint, Layers, Recording, Response, Sense, Shape, Size, Sizing,
-    Spacing, WidgetId,
+    Configure, Fit, Image, ImagePaint, KeyFilter, Layers, Recording, Response, Sense, Shape, Size,
+    Sizing, Spacing, WidgetId,
 };
 
 /// What [`ColorField`](crate::ColorField) and [`ColorStrip`](crate::ColorStrip) share: a
@@ -97,12 +96,13 @@ impl HandleAt {
 
 impl ValueArea<'_> {
     #[track_caller]
-    pub(crate) fn new() -> Self {
+    /// An area that takes the keys of `scope`.
+    pub(crate) fn new(scope: KeyFilter) -> Self {
         Self {
             widget: Widget::new()
                 .sense(Sense::CLICK | Sense::DRAG)
                 .focusable(true)
-                .input_scope(AxisKeys::SCOPE),
+                .input_scope(scope),
             texel_size: texel_grid::TEXEL_SIZE,
             style: None,
         }

@@ -35,6 +35,21 @@ pub enum KeyClass {
 }
 
 impl KeyClass {
+    /// The filter that takes this class alone.
+    pub(crate) const fn filter(self) -> KeyFilter {
+        match self {
+            Self::Text => KeyFilter::TEXT,
+            Self::Space => KeyFilter::SPACE,
+            Self::Enter => KeyFilter::ENTER,
+            Self::Caret => KeyFilter::CARET,
+            Self::Page => KeyFilter::PAGE,
+            Self::Focus => KeyFilter::FOCUS,
+            Self::Cycle => KeyFilter::CYCLE,
+            Self::Escape => KeyFilter::ESCAPE,
+            Self::Accelerator => KeyFilter::ACCELERATOR,
+        }
+    }
+
     /// Classify one press; [`KeyPress::class`] is the door to it.
     ///
     /// Exhaustive over [`Key`] so a new variant must pick a class.
@@ -120,17 +135,7 @@ impl KeyFilter {
     /// Whether this filter takes `class`.
     #[inline]
     pub const fn takes(self, class: KeyClass) -> bool {
-        self.contains(match class {
-            KeyClass::Text => Self::TEXT,
-            KeyClass::Space => Self::SPACE,
-            KeyClass::Enter => Self::ENTER,
-            KeyClass::Caret => Self::CARET,
-            KeyClass::Page => Self::PAGE,
-            KeyClass::Focus => Self::FOCUS,
-            KeyClass::Cycle => Self::CYCLE,
-            KeyClass::Escape => Self::ESCAPE,
-            KeyClass::Accelerator => Self::ACCELERATOR,
-        })
+        self.contains(class.filter())
     }
 }
 

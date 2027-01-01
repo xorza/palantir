@@ -4,16 +4,51 @@ use std::convert::Infallible;
 
 use glam::Vec2;
 
-use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::scroll::PanZoom;
 use crate::widgets::scroll::scroll_state;
 use crate::widgets::scroll::scroll_state::{ScrollState, ThumbTravel};
 use crate::widgets::scroll::viewports::{Viewport, Viewports};
 use crate::widgets::scroll::zoom_config::ZoomModifier;
-use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
+use palantir_core::widget::{AxisKeys, HandlerCtx, KeyPair, On, Recorder, Travel, WidgetInput};
 use palantir_core::{
-    Axis, Drag, KeyPress, Modifiers, PointerButton, Response, ScrollInput, WidgetId, Window,
+    Axis, Drag, Key, KeyPress, Modifiers, PointerButton, Response, ScrollInput, WidgetId, Window,
     ZoomFactor,
+};
+
+/// A vertical scroll's keys, as a browser scrolls a page: Up and Down a line, Page Up and Down a
+/// page, Home and End to either end.
+const SCROLL_Y: AxisKeys = AxisKeys {
+    steps: &[KeyPair {
+        back: Key::ArrowUp,
+        forward: Key::ArrowDown,
+    }],
+    page: Some(KeyPair {
+        back: Key::PageUp,
+        forward: Key::PageDown,
+    }),
+    ends: Some(KeyPair {
+        back: Key::Home,
+        forward: Key::End,
+    }),
+};
+
+/// A horizontal scroll's keys beside a vertical one: Left and Right a line.
+const SCROLL_X: AxisKeys = AxisKeys {
+    ends: None,
+    ..SCROLL_X_ALONE
+};
+
+/// A horizontal scroll's keys alone: Left and Right a line, Home and End to either end.
+const SCROLL_X_ALONE: AxisKeys = AxisKeys {
+    steps: &[KeyPair {
+        back: Key::ArrowLeft,
+        forward: Key::ArrowRight,
+    }],
+    page: None,
+    ends: Some(KeyPair {
+        back: Key::Home,
+        forward: Key::End,
+    }),
 };
 
 /// Moves the scroll of `viewport` by what reaches `part` of it.
@@ -45,7 +80,7 @@ impl ScrollMoves {
         };
         scroll
             .handle(ui, On::Input(id), moves, Self::update)
-            .handle(ui, On::Within(AxisKeys::SCOPE, id), moves, Self::update);
+            .handle(ui, On::Within(SCROLL_Y.scope(), id), moves, Self::update);
     }
 
     /// Take the clicks of the track `track` and the drags of the thumb `thumb` on it, the bar along
@@ -115,8 +150,8 @@ impl ScrollMoves {
         let owner = |axis| viewports.key_owner(window, axis, id, state);
         let down = owner(Axis::Y);
         let sideways = match down {
-            Some(_) => AxisKeys::SCROLL_X,
-            None => AxisKeys::SCROLL_X_ALONE,
+            Some(_) => SCROLL_X,
+            None => SCROLL_X_ALONE,
         };
         let margins = bounds.content_margin.sums();
         let clear = geometry.bars.clear_of(bounds.viewport);
@@ -124,22 +159,22 @@ impl ScrollMoves {
         let mut pan = Vec2::ZERO;
         for (axis, keys, owner) in [
             (Axis::X, sideways, owner(Axis::X)),
-            (Axis::Y, AxisKeys::SCROLL_Y, down),
+            (Axis::Y, SCROLL_Y, down),
         ] {
             if owner != Some(id) {
                 continue;
             }
-            let travel = Travel::of(press, keys);
+            let Some(travel) = keys.travel(press) else {
+                continue;
+            };
             let view = axis.main(bounds.viewport);
             let reach =
                 (axis.main(bounds.content) + axis.main(margins)) * geometry.bars.zoom + view;
-            let along = match travel.end {
-                Some(AxisEnd::Start) => -reach,
-                Some(AxisEnd::End) => reach,
-                None => {
-                    travel.steps as f32 * line_px
-                        + travel.pages as f32 * scroll_state::page_step(axis.main(clear))
-                }
+            let along = match travel {
+                Travel::Steps(steps) => steps as f32 * line_px,
+                Travel::Pages(pages) => pages as f32 * scroll_state::page_step(axis.main(clear)),
+                Travel::Start => -reach,
+                Travel::End => reach,
             };
             pan += axis.compose_point(along, 0.0);
         }

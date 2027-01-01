@@ -3,13 +3,13 @@
 use glam::Vec2;
 
 use crate::domain;
-use crate::widgets::axis_keys::{AxisKeys, KeyPair, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::texel_grid;
+use crate::widgets::unit_axis;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{AxisKeys, KeyPair, Recorder, Widget};
 use palantir_core::{
     ColorCoords, ColorModel, Configure, Image, Key, KeyPress, Rect, Response, Shape, Size, Stroke,
 };
@@ -25,6 +25,7 @@ pub struct ColorField<'a> {
     coords: ColorCoords,
 }
 
+/// Home and End are the saturation's, as the field has one pair for two axes.
 const ACROSS: AxisKeys = AxisKeys {
     steps: &[KeyPair {
         back: Key::ArrowLeft,
@@ -36,7 +37,6 @@ const ACROSS: AxisKeys = AxisKeys {
         forward: Key::End,
     }),
 };
-
 const UP: AxisKeys = AxisKeys {
     steps: &[KeyPair {
         back: Key::ArrowDown,
@@ -54,7 +54,7 @@ impl<'a> ColorField<'a> {
     #[track_caller]
     pub fn new(coords: ColorCoords) -> Self {
         Self {
-            area: ValueArea::new(),
+            area: ValueArea::new(ACROSS.scope().union(UP.scope())),
             coords,
         }
     }
@@ -135,10 +135,12 @@ impl PointedValue for Field {
     }
 
     fn travel(&mut self, press: KeyPress) {
-        let across = Travel::of(press, ACROSS);
-        let up = Travel::of(press, UP);
-        let saturation = across.on_unit_axis(self.0.saturation(), UNIT_STEP, UNIT_PAGE);
-        let value = up.on_unit_axis(self.0.value(), UNIT_STEP, UNIT_PAGE);
+        let along = |keys: AxisKeys, at| {
+            keys.travel(press)
+                .map_or(at, |travel| unit_axis::moved(at, travel))
+        };
+        let saturation = along(ACROSS, self.0.saturation());
+        let value = along(UP, self.0.value());
         self.write(saturation, value);
     }
 }

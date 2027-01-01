@@ -82,7 +82,7 @@ macro_rules! fmt {
 }
 
 /// Authoring a widget: the node, its look and its overlays, which only a widget of your own names
-/// (see `examples/palantir-showcase/src/pages/custom_widget.rs`). A type sits here only when no
+/// (see `examples/palantir-showcase/src/pages/custom_widget`). A type sits here only when no
 /// root-exported method takes or returns it, or only a root trait's methods name it, for the
 /// trait's implementors; a trait that only bounds a root method's parameter
 /// ([`Animatable`](widget::Animatable) on [`Recorder::animate`](widget::Recorder::animate)) sits here too, as an app names it only
@@ -102,6 +102,7 @@ pub mod widget {
     pub use crate::panels::own_size::OwnSize;
     pub use crate::panels::place_ctx::PlaceCtx;
     pub use crate::panels::placed_children::PlacedChildren;
+    pub use crate::primitives::input::axis_keys::{AxisKeys, KeyPair, Travel};
     pub use crate::primitives::layout::layout_child::LayoutChild;
     pub use crate::primitives::layout::len_req::LenReq;
     pub use crate::primitives::layout::measured::Measured;

@@ -3,14 +3,14 @@
 use glam::Vec2;
 
 use crate::domain;
-use crate::widgets::axis_keys::{AxisKeys, Travel, UNIT_PAGE, UNIT_STEP};
 use crate::widgets::checkerboard::Checkerboard;
 use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::texel_grid;
+use crate::widgets::unit_axis;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
-use palantir_core::widget::{Recorder, Widget};
+use palantir_core::widget::{AxisKeys, Recorder, Travel, Widget};
 use palantir_core::{
     ColorCoords, ColorModel, Configure, Fit, Image, KeyPress, Response, RgbaF32, Shape, Size,
     SrgbaU8, Stroke,
@@ -33,7 +33,7 @@ impl ColorStrip<'_, ColorCoords> {
     #[track_caller]
     pub fn hue(coords: ColorCoords) -> Self {
         Self {
-            area: ValueArea::new(),
+            area: ValueArea::new(AxisKeys::SLIDER.scope()),
             value: coords,
         }
     }
@@ -53,7 +53,7 @@ impl ColorStrip<'_, RgbaF32> {
     #[track_caller]
     pub fn alpha(color: RgbaF32) -> Self {
         Self {
-            area: ValueArea::new(),
+            area: ValueArea::new(AxisKeys::SLIDER.scope()),
             value: domain::color(color),
         }
     }
@@ -119,9 +119,11 @@ impl PointedValue for HueBar {
     }
 
     fn travel(&mut self, press: KeyPress) {
-        let travel = Travel::of(press, AxisKeys::SLIDER);
-        let mut at = travel.on_unit_axis(self.0.hue(), UNIT_STEP, UNIT_PAGE);
-        if travel.end.is_none() && !(0.0..=1.0).contains(&at) {
+        let Some(travel) = AxisKeys::SLIDER.travel(press) else {
+            return;
+        };
+        let mut at = unit_axis::moved(self.0.hue(), travel);
+        if matches!(travel, Travel::Steps(_) | Travel::Pages(_)) && !(0.0..=1.0).contains(&at) {
             // Steps wrap round the hue circle; positions do not (drag, Home, End clamp in
             // `ColorCoords::with_hue`).
             at = at.rem_euclid(1.0);
@@ -185,10 +187,10 @@ impl PointedValue for AlphaBar {
     }
 
     fn travel(&mut self, press: KeyPress) {
-        let travel = Travel::of(press, AxisKeys::SLIDER);
-        self.0.a = travel
-            .on_unit_axis(self.0.a, UNIT_STEP, UNIT_PAGE)
-            .clamp(0.0, 1.0);
+        let Some(travel) = AxisKeys::SLIDER.travel(press) else {
+            return;
+        };
+        self.0.a = unit_axis::moved(self.0.a, travel).clamp(0.0, 1.0);
     }
 }
 

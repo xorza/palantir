@@ -7,7 +7,6 @@
 )]
 
 mod arrow;
-mod axis_keys;
 pub(crate) mod block;
 pub(crate) mod bound_num;
 pub(crate) mod button;
@@ -50,6 +49,7 @@ pub(crate) mod text_edit;
 mod tick;
 pub(crate) mod toggle_row;
 pub(crate) mod tooltip;
+mod unit_axis;
 mod valid;
 mod value_area;
 

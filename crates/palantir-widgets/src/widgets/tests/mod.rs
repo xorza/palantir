@@ -460,7 +460,6 @@ fn coercing_inputs_at_their_worst_paint_no_nan() {
 /// A widget with its own input scope takes its keys under an application root's scope.
 #[test]
 fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
-    use crate::widgets::axis_keys::UNIT_STEP;
     use crate::widgets::button::Button;
     use crate::widgets::checkbox::Checkbox;
     use crate::widgets::color_button::ColorButton;
@@ -472,6 +471,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     use crate::widgets::expander::Expander;
     use crate::widgets::slider::Slider;
     use crate::widgets::splitter::Splitter;
+    use crate::widgets::unit_axis;
     use palantir_core::{Axis, ColorCoords, ColorModel, Key, KeyFilter};
 
     fn under_root<A, R>(ui: &mut Ui<A>, body: impl FnOnce(&mut Ui<A>) -> R) -> R {
@@ -597,7 +597,11 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
                 .on_commit(ui, ColorCoords::saturation);
         });
     });
-    assert_eq!(stepped, [coords.saturation() + UNIT_STEP], "ColorField");
+    assert_eq!(
+        stepped,
+        [coords.saturation() + unit_axis::STEP],
+        "ColorField"
+    );
 
     let color = RgbaF32::WHITE;
     let stepped = press(id, Key::ArrowLeft, |ui| {
@@ -608,5 +612,5 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
                 .on_commit(ui, |color| color.a);
         });
     });
-    assert_eq!(stepped, [1.0 - UNIT_STEP], "ColorStrip");
+    assert_eq!(stepped, [1.0 - unit_axis::STEP], "ColorStrip");
 }

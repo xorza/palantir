@@ -12,16 +12,17 @@ use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
 use crate::layouts::track::Track;
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::axis_keys::{AxisEnd, AxisKeys, Travel};
 use crate::widgets::edit::Edit;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::splitter::splitter_theme::SplitterTheme;
 use palantir_core::widget::domain::is_invisible;
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, Leaf, On, Widget, WidgetInput};
+use palantir_core::widget::{
+    AxisKeys, ConfigureDefaults, HandlerCtx, Leaf, On, Travel, Widget, WidgetInput,
+};
 use palantir_core::{
-    Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, KeyFilter, Layers, PointerButton,
-    Recording, Response, Sense, Sizing, WidgetId, Window,
+    Axis, Chrome, ClipMode, Configure, CursorIcon, DragPhase, Layers, PointerButton, Recording,
+    Response, Sense, Sizing, WidgetId, Window,
 };
 
 /// Two panes split by a draggable divider: [`Splitter::row`] side by side,
@@ -245,12 +246,12 @@ impl<'a> Splitter<'a> {
             panes.record(ui, SplitHalf::Second, |ui| body(ui, SplitHalf::Second));
 
             let inset = (rule_thickness - grab_thickness) * 0.5;
-            // A Tab stop taking the `CARET` keys as WAI-ARIA's window splitter does.
+            let keys = divider_keys(axis);
             let divider = Widget::new()
                 .id(divider_id)
                 .sense(Sense::DRAG)
                 .focusable(true)
-                .input_scope(KeyFilter::CARET)
+                .input_scope(keys.scope())
                 .size(Sizing::FILL)
                 .margin(axis::compose_spacing(axis, inset, 0.0));
             ui.with_child_data(GridCell::along(axis, 1), |ui| {
@@ -443,16 +444,16 @@ impl SeamMoves {
             }
             // A drag owns the size: its next step would take the key's back.
             WidgetInput::Key(&press) if held.is_none() => {
-                let keys = match self.panes.axis {
-                    Axis::X => AxisKeys::SPLITTER_X,
-                    Axis::Y => AxisKeys::SPLITTER_Y,
+                let Some(travel) = divider_keys(self.panes.axis).travel(press) else {
+                    return;
                 };
-                let travel = Travel::of(press, keys);
-                let first = match travel.end {
-                    Some(AxisEnd::Start) => 0.0,
-                    Some(AxisEnd::End) => seam.span,
-                    None if travel.is_still() => return,
-                    None => self.first.unwrap_or(seam.first) + travel.steps as f32 * KEY_STEP,
+                let first = match travel {
+                    Travel::Steps(steps) => {
+                        self.first.unwrap_or(seam.first) + steps as f32 * KEY_STEP
+                    }
+                    Travel::Start => 0.0,
+                    Travel::End => seam.span,
+                    Travel::Pages(_) => return,
                 };
                 self.move_to(seam, first)
             }
@@ -461,6 +462,14 @@ impl SeamMoves {
         if moved {
             Edit::step(self.size, ctx.events);
         }
+    }
+}
+
+/// The keys of a divider between panes along `axis`.
+const fn divider_keys(axis: Axis) -> AxisKeys {
+    match axis {
+        Axis::X => AxisKeys::SPLITTER_X,
+        Axis::Y => AxisKeys::SPLITTER_Y,
     }
 }
 

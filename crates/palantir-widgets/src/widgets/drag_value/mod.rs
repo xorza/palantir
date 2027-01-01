@@ -9,7 +9,6 @@ use std::ops::RangeInclusive;
 
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::axis_keys::AxisKeys;
 use crate::widgets::bound_num::{self, MAX_DECIMALS, Numeric};
 use crate::widgets::drag_value::drag_value_theme::DragValueTheme;
 use crate::widgets::drag_value::number_edit::{
@@ -20,7 +19,7 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::field_edit::Face;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
-use palantir_core::widget::{Leaf, On, Recorder, Widget};
+use palantir_core::widget::{AxisKeys, Leaf, On, Recorder, Widget};
 use palantir_core::{
     Align, Border, Chrome, ClipMode, Configure, EditEnd, KeyFilter, Layers, Recording, Response,
     RgbaF32, Sense, Shape, Sizing, TextInput, TextWrap, UiCommands, WidgetId, Window,
@@ -70,7 +69,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
             widget: Widget::new().focusable(true).input_scope(
                 KeyFilter::TEXT
                     .union(KeyFilter::ENTER)
-                    .union(AxisKeys::SCOPE),
+                    .union(AxisKeys::SPIN_BUTTON.scope()),
             ),
             value,
             rule: NumberRule {

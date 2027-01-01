@@ -4,9 +4,8 @@ use std::fmt;
 use std::num::IntErrorKind;
 use std::ops::{Range, RangeInclusive};
 
-use crate::widgets::axis_keys::{AxisEnd, Travel};
 use palantir_core::InternedStr;
-use palantir_core::widget::Recorder;
+use palantir_core::widget::{Recorder, Travel};
 
 /// The numeric target a value widget's one body reads and writes, whatever the number's type: an
 /// `f32`, `f64`, `i32` or `i64`, borrowed. Opaque, so [`sealed::Bind`] is the one way in.
@@ -362,8 +361,8 @@ impl BoundNum<'_> {
     /// Store where `travel` sends the value under `keys`, onto `rule`, and answer whether it
     /// moved. The steps and pages add to the stored number, so an integer past 2^53 moves by whole
     /// steps where a round trip through `f64` could store a lower value. An end key on an unbounded
-    /// side, and keys that ask for nothing, move nothing; so do steps toward a bound past the last
-    /// grid value, whose nearest one lies back, as HTML's `stepUp` returns
+    /// side moves nothing; so do steps toward a bound past the last grid value, whose nearest one
+    /// lies back, as HTML's `stepUp` returns
     /// (<https://html.spec.whatwg.org/multipage/input.html#dom-input-stepup>).
     pub(crate) fn commit_travel(
         &mut self,
@@ -372,21 +371,23 @@ impl BoundNum<'_> {
         rule: StoreRule,
     ) -> bool {
         let end = |bound: f64| bound.is_finite().then_some(bound);
-        match travel.end {
-            Some(AxisEnd::Start) => end(keys.min).is_some_and(|min| self.commit_value(min, rule)),
-            Some(AxisEnd::End) => end(keys.max).is_some_and(|max| self.commit_value(max, rule)),
-            None if travel.is_still() => false,
-            None => {
-                let by = f64::from(travel.steps) * keys.step + f64::from(travel.pages) * keys.page;
-                let from = self.read();
-                let to = self.moved(from, by, rule);
-                let moves = match (from, to) {
-                    (Num::I64(from), Num::I64(to)) => to.cmp(&from),
-                    _ => to.widen().total_cmp(&from.widen()),
-                };
-                (moves.is_eq() || moves == by.total_cmp(&0.0)) && self.store(to)
+        let by = match travel {
+            Travel::Steps(steps) => f64::from(steps) * keys.step,
+            Travel::Pages(pages) => f64::from(pages) * keys.page,
+            Travel::Start => {
+                return end(keys.min).is_some_and(|min| self.commit_value(min, rule));
             }
-        }
+            Travel::End => {
+                return end(keys.max).is_some_and(|max| self.commit_value(max, rule));
+            }
+        };
+        let from = self.read();
+        let to = self.moved(from, by, rule);
+        let moves = match (from, to) {
+            (Num::I64(from), Num::I64(to)) => to.cmp(&from),
+            _ => to.widen().total_cmp(&from.widen()),
+        };
+        (moves.is_eq() || moves == by.total_cmp(&0.0)) && self.store(to)
     }
 
     /// Commit an absolute `value` named by a track position; an integer target rounds it whole.
