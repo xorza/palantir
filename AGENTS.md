@@ -143,6 +143,13 @@ and so do the submodules of `primitives`:
   to their type by different rules; egui's
   [`IdTypeMap`](https://docs.rs/egui/latest/src/egui/util/id_type_map.rs.html) is one file for one
   job, its widget memory.
+- **Erased values stay in a `Vec` for each type, not as bytes in one buffer**, as Bevy's
+  [`CommandQueue`](https://github.com/bevyengine/bevy/pull/6391) keeps its commands. A mistake with
+  the bytes corrupts memory, where the checked cast panics, and they save about 2 % of a frame's CPU
+  time and no warm allocation ([facts](docs/research/2027-01-01-closures-as-bytes.md)). A real page
+  that records thousands of rows would reopen it for rows, maps and handlers, which are written once
+  and cleared together; state, animations and layouts are swept or walked by type, which a typed
+  `Vec` serves better.
 - **The device is render's, and `GpuPaint` alone is core's with wgpu**, as `Window` keeps the
   callbacks: a paint gets wgpu's own `device` and `queue`, as
   [egui-wgpu](https://github.com/emilk/egui/blob/main/crates/egui-wgpu/src/renderer.rs) and

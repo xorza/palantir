@@ -37,6 +37,3 @@
 Steps in [hand-checks.md](hand-checks.md).
 
 - sign out, on Windows and GNOME
-
-
-flatten boxes sized types into vec<u8> via unsafe
