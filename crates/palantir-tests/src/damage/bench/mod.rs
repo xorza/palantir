@@ -19,7 +19,9 @@ use palantir_core::internals::{BackdropWalk, Ui};
 use palantir_core::parts::{
     BackdropKey, BackdropKeys, Damage, DamageRegion, DirtyBackdrops, Libm, PlaneBackdrop,
 };
-use palantir_core::{Chrome, Configure, Rect, RgbaF32, Shape, Sizing, SystemScale, WidgetId};
+use palantir_core::{
+    Chrome, Configure, Rect, RgbaF32, Shape, Sizing, SystemScale, TextShaper, WidgetId,
+};
 use palantir_host::Harness;
 use palantir_render::bench::backends::{Backend, Backends};
 use palantir_render::bench::case_group::CaseGroup;
@@ -147,7 +149,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
     // Skip path: nothing dirty; non-painting rows, so the diff walks every painting leaf.
     group.bench_function(Backend::Cpu.case("skip"), |b| {
         let mut h = Harness::builder(GRID_SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         warm_and_assert(
@@ -165,7 +167,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
     // Skip path with painting rows: the subtree-skip fires at every row; compare against `skip`.
     group.bench_function(Backend::Cpu.case("skip_painted_rows"), |b| {
         let mut h = Harness::builder(GRID_SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         warm_and_assert(
@@ -186,7 +188,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
 
     group.bench_function(Backend::Cpu.case("single_button_change"), |b| {
         let mut h = Harness::builder(GRID_SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         let cell = [42usize];
@@ -208,7 +210,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
     // Partial multi-rect: two distant cells flip; the merge budget rejects (huge bbox waste).
     group.bench_function(Backend::Cpu.case("two_corner_change"), |b| {
         let mut h = Harness::builder(GRID_SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         let cells = [0usize, (ROWS - 1) * COLS + (COLS - 1)];
@@ -230,7 +232,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
 
     group.bench_function(Backend::Cpu.case("full_repaint"), |b| {
         let mut h = Harness::builder(GRID_SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         let varying = |frame_n: u32| {
@@ -323,7 +325,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         };
 
         let mut h = Harness::builder(SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         let settled = warm_until_arena_settles(&mut h, build, 0);
@@ -366,7 +368,7 @@ fn bench_workloads(group: &mut CaseGroup<'_>) {
         };
 
         let mut h = Harness::builder(SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         let settled = warm_until_arena_settles(&mut h, build, 0);
@@ -473,7 +475,7 @@ fn bench_paint_order_inversion(group: &mut CaseGroup<'_>) {
             let last = raised.pop().expect("fanout is non-empty");
             raised.insert(0, last);
 
-            let mut h = Harness::builder(SURFACE).mono().build();
+            let mut h = Harness::builder(SURFACE).shaper(TextShaper::mono()).build();
             warm_and_assert(
                 &mut h,
                 |ui| build_ordered_siblings(ui, &flat),

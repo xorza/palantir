@@ -149,7 +149,7 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
     let node = block_of(h.ui(), node);
     let texts = h.ui().node_texts(Layer::Main, node);
     assert_eq!(texts.len(), 1, "one text on the block");
-    let key = texts[0].buffer_key();
+    let key = texts[0].key;
     assert_eq!(
         key.line_align(),
         LineAlign::Right,
@@ -240,7 +240,7 @@ fn placeholder_per_line_aligns_under_wrap() {
     );
     let texts = h.ui().node_texts(Layer::Main, node);
     assert_eq!(texts.len(), 1, "one text on the block");
-    let key = texts[0].buffer_key();
+    let key = texts[0].key;
     assert_eq!(
         key.line_align(),
         LineAlign::Right,

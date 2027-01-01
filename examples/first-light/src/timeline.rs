@@ -164,7 +164,7 @@ fn the_night(ui: &mut Recorder, size: Size, at: f32, settings: &Settings, strip:
 #[cfg(test)]
 mod tests {
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{AgentWindow, Harness, Key, PointerButton};
+    use palantir::{AgentWindow, Harness, Key, PointerButton, TextShaper};
 
     use crate::app::{FirstLight, View};
     use crate::timeline::{PLAY_ID, SEEK_ID};
@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn the_strip_takes_a_drag_and_a_key() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         for view in View::ALL {

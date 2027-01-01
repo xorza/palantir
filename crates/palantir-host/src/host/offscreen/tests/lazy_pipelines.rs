@@ -25,7 +25,7 @@ fn the_first_frame_builds_what_most_apps_draw() {
         let mut handles = gpu.handles();
         handles.hide_fragments_as(hidden);
         let mut host = OffscreenHost::builder(handles)
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .build();
         let built = |host: &OffscreenHost, clipping: Clipping| -> Vec<QuadDraw> {
             let quad = &host
@@ -83,7 +83,7 @@ fn the_blur_builds_with_the_theme_that_wants_it() {
     };
     for (metrics, passes) in [(Metrics::DEFAULT, 5), (opaque, 0)] {
         let mut host = OffscreenHost::builder(gpu.handles())
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .build();
         for scheme in ColorScheme::ALL {
             let theme = Theme::from_parts(Palette::stock(scheme), &metrics);

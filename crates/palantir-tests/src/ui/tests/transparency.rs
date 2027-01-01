@@ -7,7 +7,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{WindowParts, reduction};
 use palantir_core::{
     Brush, Configure, Gradient, Layer, Material, Paint, Preference, Rect, Reduction, Reductions,
-    RgbaF32, Shape, UiPreferences, WidgetId,
+    RgbaF32, Shape, TextShaper, UiPreferences, WidgetId,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::headless_test_gpu;
@@ -89,7 +89,7 @@ fn a_material_draws_as_a_plain_box_of_its_fallback_while_transparency_is_reduced
     let fill = RgbaF32::WHITE.with_alpha(0.25);
     let paint = |reduced: bool, under: bool, draw: &dyn Fn(&mut Ui)| {
         let mut h = Harness::builder(UVec2::new(32, 16))
-            .mono()
+            .shaper(TextShaper::mono())
             .depth(HarnessDepth::gpu(gpu.handles()))
             .build();
         h.set_system_reductions(Reductions {

@@ -8,7 +8,7 @@ use std::vec;
 
 use glam::Vec2;
 
-use palantir_core::internals::Plane;
+use palantir_core::parts::Plane;
 use palantir_core::parts::UiParts;
 use palantir_core::widget::Recorder;
 use palantir_core::{

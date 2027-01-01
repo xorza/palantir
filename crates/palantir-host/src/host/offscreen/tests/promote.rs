@@ -68,7 +68,7 @@ fn record(ui: &mut Ui, screen: Screen, big: RgbaF32, tiny: RgbaF32) {
 fn path_of_a_tenth(screen: Screen) -> PaintPath {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.promote", SIZE);

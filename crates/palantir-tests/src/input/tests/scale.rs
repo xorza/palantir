@@ -11,7 +11,7 @@ use palantir_core::suite_internals::{Heard, listen_drags};
 use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     Configure, InputEvent, PointerButton, PointerEvent, PointerKind, PointerWake, PressState,
-    Sense, SystemScale, TranslateScale, Ui, WidgetId,
+    Sense, SystemScale, TextShaper, TranslateScale, Ui, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::{Button, Canvas};
@@ -139,7 +139,7 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
 fn a_row_of_moves_hears_the_place_a_new_scale_gives() {
     let mut h = Harness::builder(UVec2::new(300, 300))
         .actions::<PointerEvent>()
-        .mono()
+        .shaper(TextShaper::mono())
         .build();
     let frame = |h: &mut Harness<PointerEvent>| {
         h.frame(|ui| ui.on_pointer(PointerWake::MOVE, |event| event));

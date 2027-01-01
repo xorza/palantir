@@ -11,7 +11,7 @@ use palantir::{
     ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, InputEvent, Menu,
     MenuItem, Modal, Panel, PointerButton, Popup, ProgressBar, RadioGroup, RadioLook, Rect,
     RgbaF32, Scroll, Separator, Shortcut, Size, Sizing, Slider, SlotDefaults, Spinner, SwatchRow,
-    Switch, Text, TextEdit, Theme, Tooltip, WidgetId,
+    Switch, Text, TextEdit, TextShaper, Theme, Tooltip, WidgetId,
 };
 use palantir::{Harness, Recording};
 use palantir::{Stack, ThemeSet, UiCommands};
@@ -242,7 +242,7 @@ fn rows_alloc_free() {
 fn slider_drag_alloc_free() {
     let mut h = Harness::builder(UVec2::new(400, 100))
         .actions::<()>()
-        .mono()
+        .shaper(TextShaper::mono())
         .build();
     let scene = |ui: &mut palantir::Ui<()>| {
         Slider::new(0.0_f32, 0.0..=1.0)

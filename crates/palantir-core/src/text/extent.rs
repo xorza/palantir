@@ -13,6 +13,16 @@ pub struct TextExtent {
     pub ink: Spacing,
 }
 
+impl TextExtent {
+    /// A run whose glyphs ink nothing past `size`.
+    pub(super) const fn inked_within(size: Size) -> Self {
+        Self {
+            size,
+            ink: Spacing::ZERO,
+        }
+    }
+}
+
 /// The height `line_count` lines of `line_height` take in a block: whole pixels, rounded up. The
 /// one rule a shaped block, the mono metric and a field's one-line floor measure by, so an empty
 /// field and its first character take one height. `line_height` is on the shaping key's grid, as
@@ -25,21 +35,4 @@ pub fn block_height(line_height: f32, line_count: usize) -> f32 {
         "a line height off the shaping key's grid"
     );
     (line_count as f32 * line_height).ceil()
-}
-
-/// The mono model's extents, and the probes the tests read, which shape no glyph ink.
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
-    use crate::primitives::geometry::size::Size;
-    use crate::primitives::geometry::spacing::Spacing;
-    use crate::text::extent::TextExtent;
-
-    impl TextExtent {
-        pub(crate) const fn inked_within(size: Size) -> Self {
-            Self {
-                size,
-                ink: Spacing::ZERO,
-            }
-        }
-    }
 }

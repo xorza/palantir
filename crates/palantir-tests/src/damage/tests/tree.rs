@@ -3,8 +3,8 @@
 use glam::Vec2;
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
-use palantir_core::internals::{Plane, Ui};
-use palantir_core::parts::Damage;
+use palantir_core::internals::Ui;
+use palantir_core::parts::{Damage, Plane};
 use palantir_core::suite_internals::{content_hash, layer};
 use palantir_core::{
     Chrome, ClipMode, Configure, ContentHash, Layer, LineCap, Recording, Rect, RgbaF32, Shape,

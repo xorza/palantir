@@ -6,9 +6,9 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::{Plane, Ui, domain};
+use palantir_core::internals::{Ui, domain};
 use palantir_core::parts::{
-    Clipboard, EffectRegistry, FrameProcessing, ImageRegistry, RENDERED_RUN_KEEP_FRAMES,
+    Clipboard, EffectRegistry, FrameProcessing, ImageRegistry, Plane, RENDERED_RUN_KEEP_FRAMES,
     ShapeRecord, ShaperParts, UiResources,
 };
 use palantir_core::suite_internals::{INTER, MONO, panic_probe};
@@ -215,13 +215,9 @@ fn text_reuse_is_window_local_while_cosmic_buffers_are_shared() {
     let text_id = WidgetId::from_hash("shared-text");
 
     a.frame(|ui| text_window(ui, "window A", 120.0));
-    let a_key = a.ui().plane_layout(Plane::MAIN).runs[0]
-        .unwrap()
-        .buffer_key();
+    let a_key = a.ui().plane_layout(Plane::MAIN).runs[0].unwrap().key;
     b.frame(|ui| text_window(ui, "window B", 120.0));
-    let b_key = b.ui().plane_layout(Plane::MAIN).runs[0]
-        .unwrap()
-        .buffer_key();
+    let b_key = b.ui().plane_layout(Plane::MAIN).runs[0].unwrap().key;
 
     assert_ne!(a_key, b_key, "different window text needs distinct keys");
     for (label, shaper) in [("A", a.ui().shaper()), ("B", b.ui().shaper())] {
@@ -362,9 +358,7 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
 
     let idle_first = idle.frame(|ui| blinking_text(ui, "idle interned window text"));
     assert_eq!(idle_first.repaint_at, Some(HALF));
-    let idle_key = idle.ui().plane_layout(Plane::MAIN).runs[0]
-        .unwrap()
-        .buffer_key();
+    let idle_key = idle.ui().plane_layout(Plane::MAIN).runs[0].unwrap().key;
 
     active.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {

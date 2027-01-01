@@ -8,7 +8,7 @@ use palantir_core::parts::{BlurPlan, URect};
 use palantir_core::suite_internals::srgb_reference;
 use palantir_core::{
     Anchor, Border, Chrome, Configure, FramePaint, Image, Layer, Material, Paint, Rect, RgbaF32,
-    Shadow, Shape, Sizing, Spacing, SrgbaU8,
+    Shadow, Shape, Sizing, Spacing, SrgbaU8, TextShaper,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{EXPIRY_FRAMES, TestGpu, headless_test_gpu};
@@ -349,7 +349,7 @@ impl Reference {
 
 fn window(gpu: &TestGpu, size: UVec2, clear: RgbaF32) -> Harness {
     let mut window = Harness::builder(size)
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     window.ui_mut().theme_mut().window_bg = clear;

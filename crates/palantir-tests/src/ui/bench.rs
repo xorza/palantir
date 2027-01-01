@@ -37,8 +37,8 @@ use glam::UVec2;
 
 use crate::bench::fixture;
 use crate::bench::scene::{Scene, SceneFrame};
-use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE, Plane};
-use palantir_core::parts::WindowParts;
+use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
+use palantir_core::parts::{Plane, WindowParts};
 use palantir_core::{
     AnimationSpec, BatchKind, ColorScheme, Easing, FramePaint, InputEvent, Key, Metrics, Palette,
     Preference, Reduction, RgbaF32, SpaceSteps, TextSteps, UiPreferences,

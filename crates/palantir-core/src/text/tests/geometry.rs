@@ -25,7 +25,7 @@ fn cursor_xy_x_cases() {
         // Byte 3 of "éa" ends after `a`: two chars in, not three bytes.
         ("multibyte_counts_chars", "éa", 3, 16.0, 16.0, 16.0),
     ];
-    let m = TextShaper::test_mono();
+    let m = TextShaper::mono();
     for (label, text, offset, font_size, line_height, expected) in cases {
         assert_eq!(
             m.cursor_xy(text, *offset, shape(*font_size).leading(*line_height))
@@ -84,7 +84,7 @@ fn cursor_xy_walks_with_the_paragraph_direction() {
 fn byte_at_xy_mono_fallback() {
     // Mono shaper: glyph_w = 8 px at 16 px font; `byte_at_xy` ignores y and picks the boundary
     // whose prefix-x is closest to `target_x`.
-    let m = TextShaper::test_mono();
+    let m = TextShaper::mono();
     let cases: &[(&str, f32, usize)] = &[
         ("origin", 0.0, 0),
         ("first_boundary", 8.0, 1),

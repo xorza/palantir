@@ -141,7 +141,7 @@ fn a_frame_records_its_window_commands_and_the_next_replaces_them() {
 fn a_painted_frame_leaves_its_window_commands_to_read() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let texture = gpu.target("palantir.offscreen.commands", UVec2::new(8, 8));
     host.frames_mut().command(|commands| {
@@ -168,7 +168,7 @@ fn a_painted_frame_leaves_its_window_commands_to_read() {
 fn a_manual_host_stamps_frames_with_the_time_it_was_moved_to() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .time(OffscreenTime::Manual)
         .build();
     let texture = gpu.target("palantir.offscreen.time", UVec2::new(8, 8));
@@ -185,7 +185,7 @@ fn a_manual_host_stamps_frames_with_the_time_it_was_moved_to() {
     assert_eq!(wake(&mut host), Some(Duration::from_millis(4500)));
 
     let mut realtime = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     panic_probe::assert_panics_with("OffscreenTime::Manual", || {
         realtime.advance(Duration::from_secs(1));
@@ -200,7 +200,7 @@ fn a_manual_host_stamps_frames_with_the_time_it_was_moved_to() {
 fn a_retained_partial_frame_repaints_the_target_in_place() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .retained_target(true)
         .build();
     host.set_window_bg(RgbaF32::BLACK);
@@ -268,7 +268,7 @@ fn a_retained_target_keeps_no_damage_outline() {
     let gpu = headless_test_gpu();
     let host = |retained: bool| {
         let mut host = OffscreenHost::builder(gpu.handles())
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .retained_target(retained)
             .build();
         host.set_window_bg(RgbaF32::BLACK);
@@ -328,7 +328,7 @@ fn a_retained_target_keeps_no_damage_outline() {
 fn a_retained_target_without_copies_captures_through_the_backbuffer() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .retained_target(true)
         .build();
     let texture = gpu.uncopied_target("palantir.offscreen.uncopied", UVec2::new(64, 32));
@@ -380,7 +380,7 @@ fn a_retained_target_without_copies_captures_through_the_backbuffer() {
 fn the_gpu_half_completes_what_the_cpu_half_leaves_pending() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let texture = gpu.target("palantir.offscreen.validity", UVec2::new(64, 48));
     let mut app = recorded_app(|ui: &mut Ui| {
@@ -420,7 +420,7 @@ fn the_gpu_half_completes_what_the_cpu_half_leaves_pending() {
 fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let mut scene = recorded_app(|ui: &mut Ui| {
         Canvas::new()
@@ -478,7 +478,7 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
 fn a_whole_window_ask_takes_the_window_that_paints_it() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let mut app = recorded_app(|ui: &mut Ui| {
         Canvas::new()
@@ -536,7 +536,7 @@ fn a_whole_window_ask_takes_the_window_that_paints_it() {
 fn a_carried_request_the_window_shrank_past_is_refused_in_its_turn() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let mut still = recorded_app(|_: &mut Ui| {});
     let large = gpu.target("palantir.offscreen.capture.large", UVec2::new(64, 48));
@@ -592,7 +592,7 @@ mod theme_transition;
 fn the_system_facts_seed_at_build_and_change_by_setter() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .refresh_millihertz(NonZeroU32::new(60_000).unwrap())
         .system_color_scheme(ColorScheme::Light)
@@ -638,7 +638,7 @@ fn the_system_facts_seed_at_build_and_change_by_setter() {
 fn a_waker_wake_is_pending_until_a_frame_takes_it() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .time(OffscreenTime::Manual)
         .build();
     let texture = gpu.target("palantir.offscreen.wake", UVec2::new(8, 8));

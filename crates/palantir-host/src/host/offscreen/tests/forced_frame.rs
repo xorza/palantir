@@ -53,7 +53,7 @@ fn partial(rects: &[Rect]) -> Damage {
 fn a_forced_frame_paints_its_decision_and_keeps_the_screen() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.forced", SIZE);
@@ -103,7 +103,7 @@ fn a_forced_frame_paints_its_decision_and_keeps_the_screen() {
 fn a_forced_frame_stales_the_backdrops_its_change_touches() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.forced_backdrop", SIZE);

@@ -206,7 +206,56 @@ fn paint_bar(ui: &mut Recorder, ink: RgbaF32, points: &[Vec2]) {
 
 #[cfg(test)]
 mod tests {
-    use crate::pages::custom_widget::stepper::StepKeys;
+    use palantir::glam::{UVec2, Vec2};
+    use palantir::{Configure, DrawnPaint, DrawnPath, Harness, Rect, TextShaper, WidgetId};
+
+    use crate::pages::custom_widget::stepper::{StepKeys, Stepper};
+
+    /// At the window's origin, past 3 px of room for the ring: a button of 32 with a bar 12 long
+    /// at its middle, 8 px of gap, the number at the middle of its 40, 8 more, and a button with
+    /// two bars. "42" of size 14 is 2 × 7 wide, so it starts 13 into the 40.
+    #[test]
+    fn a_stepper_draws_its_number_between_its_buttons() {
+        let id = WidgetId::from_hash("stepper");
+        let mut h = Harness::builder(UVec2::new(200, 60))
+            .shaper(TextShaper::mono())
+            .build();
+        h.frame(|ui| {
+            Stepper::new(42).id(id).show(ui);
+        });
+
+        let bars = |name: &str| -> Vec<Vec<Vec2>> {
+            let drawn = h.drawn(id.with(name));
+            let points = drawn.iter().filter_map(|drawn| match &drawn.paint {
+                DrawnPaint::Stroke {
+                    path: DrawnPath::Points(points),
+                    ..
+                } => Some(points.clone()),
+                _ => None,
+            });
+            points.collect()
+        };
+        let bar = |from, to| vec![Vec2::from(from), Vec2::from(to)];
+        assert_eq!(bars("minus"), [bar((13.0, 19.0), (25.0, 19.0))]);
+        assert_eq!(
+            bars("plus"),
+            [
+                bar((101.0, 19.0), (113.0, 19.0)),
+                bar((107.0, 13.0), (107.0, 25.0)),
+            ]
+        );
+
+        let value = h.drawn(id.with("value"));
+        let [drawn] = value.as_slice() else {
+            panic!("one run: {value:?}");
+        };
+        let DrawnPaint::Text { text, font, .. } = &drawn.paint else {
+            panic!("the number is text: {drawn:?}");
+        };
+        assert_eq!(text, "42");
+        assert_eq!(font.font_size, 14.0);
+        assert_eq!(drawn.rect, Rect::new(56.0, 10.5, 14.0, 17.0));
+    }
 
     /// A step lands in the range from inside it, past either end and from a value outside it, by
     /// 5 in 0..=100; Home and End give the ends.

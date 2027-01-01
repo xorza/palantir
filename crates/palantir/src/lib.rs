@@ -140,8 +140,8 @@ pub use palantir_host::{
 #[cfg(feature = "winit")]
 pub use palantir_render::SurfaceError;
 pub use palantir_render::{
-    DeviceRequirements, DeviceRequirementsError, Gpu, GpuRequestError, GpuWait, PowerPreference,
-    RenderTarget, RequestedGpu, TargetFormat,
+    DeviceRequirements, DeviceRequirementsError, Drawn, DrawnFill, DrawnPaint, DrawnPath, Gpu,
+    GpuRequestError, GpuWait, PowerPreference, RenderTarget, RequestedGpu, TargetFormat,
 };
 pub use palantir_widgets::{
     AllowedSplits, BarMode, Block, Button, Canvas, CanvasLayout, CanvasScope, Checkbox,

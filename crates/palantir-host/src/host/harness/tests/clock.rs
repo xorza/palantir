@@ -6,6 +6,7 @@ use crate::driver::agent_window::AgentWindow;
 use crate::host::harness::tests::support::{self, INSIDE, SURFACE};
 use crate::host::harness::*;
 use crate::internals::recorded_app;
+use palantir_core::TextShaper;
 use palantir_core::internals::Ui;
 use palantir_core::parts::UiResources;
 use palantir_core::suite_internals::{Heard, panic_probe};
@@ -103,7 +104,10 @@ fn settle_counts_the_frames_a_motion_takes() {
     let slot = AnimationSlot::new("idle-count");
     let tween = AnimationSpec::duration(Duration::from_millis(50), Easing::Linear);
     let tick = Duration::from_millis(16);
-    let mut harness = Harness::builder(SURFACE).mono().frame_dt(tick).build();
+    let mut harness = Harness::builder(SURFACE)
+        .shaper(TextShaper::mono())
+        .frame_dt(tick)
+        .build();
     let to = cell::Cell::new(0.0_f32);
     let mut record = |ui: &mut Ui| {
         let _ = ui.animate(

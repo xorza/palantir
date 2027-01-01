@@ -8,7 +8,7 @@ use palantir_core::internals::Ui;
 use palantir_core::suite_internals::ONE_COLOR;
 use palantir_core::{
     Chrome, ClipMode, Configure, Corners, Fit, IconHandle, IconPaint, IconTable, Image,
-    ImageHandle, ImagePaint, Mesh, Rect, RgbaF32, Shape, Sizing, SrgbaU8, Stroke,
+    ImageHandle, ImagePaint, Mesh, Rect, RgbaF32, Shape, Sizing, SrgbaU8, Stroke, TextShaper,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{QuadPipeline, RoundedClip, headless_test_gpu};
@@ -99,7 +99,7 @@ fn a_rounded_clip_is_laid_out_as_the_shader_reads_it() {
 fn harness() -> Harness {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.set_pixel_snap(false);

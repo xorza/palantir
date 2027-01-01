@@ -44,7 +44,6 @@ pub struct TextSystem {
     /// One widget's rows always hold ordinals `0..k` (created in record order, removed
     /// only as a suffix or whole), so probing from 0 to the first miss finds them.
     entries: FxHashMap<TextRunSlot, TextReuseEntry>,
-    shapes_buffers: bool,
     font_epoch: u32,
     /// The layout run now going, stamped on rows verified in it
     /// ([`TextReuseEntry::verified_in`]). Counts from 1, so a row stamped 0 is verified in none;
@@ -55,7 +54,6 @@ pub struct TextSystem {
 impl TextSystem {
     pub fn new(shaper: TextShaper) -> Self {
         Self {
-            shapes_buffers: shaper.shapes_buffers(),
             font_epoch: ShaperParts::of(&shaper).font_epoch(),
             shaper,
             entries: FxHashMap::default(),
@@ -172,17 +170,15 @@ impl TextSystem {
         let Self {
             shaper,
             entries,
-            shapes_buffers,
             font_epoch: _,
             run: layout_run,
         } = self;
-        let shapes_buffers = *shapes_buffers;
         let entry = Self::refresh(entries, shaper, run, *layout_run);
         if !wrap_policy.truncates() {
             entry.natural.supersede(shaper);
         }
         let measured = |key, extent: TextExtent, stable_from_w| RunMeasure {
-            shaped: shaped(shapes_buffers, key, extent),
+            shaped: ShapedText { extent, key },
             size: wrap_policy.content_size(extent.size),
             stable_from_w,
         };
@@ -269,16 +265,6 @@ impl TextSystem {
             entry.root = ShaperParts::of(shaper).root(request, WrapFloor::Scan);
         }
         entry
-    }
-}
-
-/// Pairs an extent with the buffer key the renderer resolves it through, derived from the
-/// request so it can't drift; mono shapes no buffer, so it carries `None`.
-#[inline]
-fn shaped(shapes_buffers: bool, key: TextShapeKey, extent: TextExtent) -> ShapedText {
-    ShapedText {
-        extent,
-        key: shapes_buffers.then_some(key),
     }
 }
 
@@ -399,7 +385,7 @@ pub(crate) mod suite_internals {
     impl TextSystem {
         /// Over the mono-fallback shaper; named, not `Default`, because mono is a choice.
         pub fn mono() -> Self {
-            Self::new(TextShaper::test_mono())
+            Self::new(TextShaper::mono())
         }
 
         pub fn cosmic() -> Self {
@@ -428,7 +414,7 @@ pub(crate) mod suite_internals {
             let shaped = self.measure(&run, shape.max_width);
             TestMeasure {
                 size: shaped.shaped.extent.size,
-                key: shaped.shaped.key,
+                key: Some(shaped.shaped.key),
                 intrinsic_min: root.intrinsic_min,
             }
         }

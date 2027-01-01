@@ -562,7 +562,7 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{AgentWindow, Harness, Key, PointerButton, Shortcut, WidgetId};
+    use palantir::{AgentWindow, Harness, Key, PointerButton, Shortcut, TextShaper, WidgetId};
 
     use crate::app::{Action, FirstLight, View};
     use crate::graph::{Graph, Input, Kind, Node, NodeId};
@@ -573,7 +573,7 @@ mod tests {
 
     fn opened() -> (Harness<Action>, FirstLight) {
         let mut h = Harness::builder(UVec2::new(1440, 900))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Process, h.assets());
@@ -720,7 +720,7 @@ mod tests {
     #[test]
     fn the_pictures_follow_the_night() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Process, h.assets());

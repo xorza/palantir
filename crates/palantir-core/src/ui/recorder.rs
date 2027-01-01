@@ -547,17 +547,8 @@ impl Recorder {
         self.parts.window.parts.input.holds_keys(id)
     }
 
-    /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
-    /// empty while another widget holds a press of any button, as
-    /// [`Response::is_hovered`](crate::Response::is_hovered) reads. A change of it asks for a frame,
-    /// also one that a layout made by moving what lies under a still pointer.
-    #[inline]
-    pub fn is_hover_within(&self, ancestor: WidgetId) -> bool {
-        self.parts.window.parts.input.is_hover_within(ancestor)
-    }
-
     /// The topmost widget that senses the pointer where it is, a held press or not: what a carried
-    /// item drops on. In a drag a [hover](Self::is_hover_within) stays with the widget that holds
+    /// item drops on. In a drag a [hover](Window::is_hover_within) stays with the widget that holds
     /// the press, so this alone says what lies under the pointer; a target found by its rect ignores
     /// what lies on top. [`Window::is_within`](crate::Window::is_within) of it says whether a drop
     /// lands inside a container. A disabled widget is one too, as it covers what is behind it; one
@@ -653,7 +644,7 @@ impl Recorder {
 
     /// Pointer position in logical pixels (surface space), or `None` off-surface. `&mut`, as each
     /// move asks for a frame then, so what is drawn from it follows. For hover styling prefer
-    /// [`Self::is_hover_within`].
+    /// [`Window::is_hover_within`].
     #[inline]
     pub const fn pointer_pos(&mut self) -> Option<Vec2> {
         self.parts.window.parts.input.pointer_pos()

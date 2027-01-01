@@ -16,7 +16,7 @@ use palantir_core::internals::{ScrollTargets, Ui};
 use palantir_core::parts::DisplayFacts;
 use palantir_core::{
     Align, Configure, Display, InputEvent, Key, PointerButton, Size, SizeSpec, Sizing, Spacing,
-    SystemScale, TranslateScale, Visibility, WheelDelta, WidgetId,
+    SystemScale, TextShaper, TranslateScale, Visibility, WheelDelta, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -1261,7 +1261,10 @@ fn a_scroll_that_hugs_its_content_leaves_the_wheel_to_the_page() {
                 fixed_block(ui, WidgetId::from_hash("rest"), 100.0, 800.0);
             });
     };
-    let mut h = Harness::builder(SURFACE).mono().pixel_snap(false).build();
+    let mut h = Harness::builder(SURFACE)
+        .shaper(TextShaper::mono())
+        .pixel_snap(false)
+        .build();
     h.prime(2, build);
     h.hover(Vec2::new(50.0, 40.0));
     let view = scroll_viewport(h.ui(), id).h;

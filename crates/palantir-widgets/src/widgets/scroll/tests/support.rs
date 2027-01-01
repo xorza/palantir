@@ -7,7 +7,8 @@ use crate::widgets::panel::Panel;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::{Asked, ScrollState};
 use crate::widgets::scroll::zoom_config::ZoomConfig;
-use palantir_core::internals::{Endpoint, Ui};
+use palantir_core::internals::Ui;
+use palantir_core::parts::Endpoint;
 use palantir_core::{Configure, Recording, Size, WidgetId, ZoomFactor};
 use palantir_host::Harness;
 

@@ -3,11 +3,11 @@
 use glam::UVec2;
 use glam::Vec2;
 
-use palantir_core::internals::{Plane, Ui};
-use palantir_core::parts::{Damage, Libm, RenderPlan};
+use palantir_core::internals::Ui;
+use palantir_core::parts::{Damage, Libm, Plane, RenderPlan};
 use palantir_core::{
-    ClipMode, Configure, CubicBezier, Rect, RgbaF32, Shape, Stroke, SystemScale, TranslateScale,
-    WidgetId,
+    ClipMode, Configure, CubicBezier, Rect, RgbaF32, Shape, Stroke, SystemScale, TextShaper,
+    TranslateScale, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::parts::{FrameScene, Frontend};
@@ -96,7 +96,7 @@ fn stroke_bbox_inflates_after_transform_with_physical_fringe() {
 
     for case in cases {
         let mut h = Harness::builder(UVec2::splat(400))
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(case.display_scale).unwrap())
             .build();
         h.frame(|ui| {

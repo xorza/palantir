@@ -2,7 +2,9 @@ use glam::UVec2;
 
 use palantir_core::internals::Ui;
 use palantir_core::parts::{BackdropKey, BlurPlan, DirtyBackdrops, PlaneBackdrop, URect};
-use palantir_core::{Configure, Display, Material, Rect, RgbaF32, Shape, Sizing, WidgetId};
+use palantir_core::{
+    Configure, Display, Material, Rect, RgbaF32, Shape, Sizing, TextShaper, WidgetId,
+};
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::BackdropSource::{Capture, Clear, Held, Hidden};
 use palantir_render::internals::{BackdropRow, BackdropSource, BackdropTicket, TicketResult};
@@ -389,7 +391,7 @@ fn a_backdrop_whose_key_moves_takes_a_new_result() {
     let blue = RgbaF32::srgb(0.1, 0.3, 1.0);
     let red = RgbaF32::srgb(1.0, 0.2, 0.1);
     let mut h = Harness::builder(UVec2::new(200, 200))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build();
     let sources = |h: &Harness| -> Vec<(u32, BackdropSource)> {
@@ -429,7 +431,7 @@ fn backdrops_past_the_edge_take_no_ticket() {
 /// their rows on it.
 fn canvas_sources(frames: &[&[(Rect, Fill)]]) -> Vec<(u32, BackdropSource)> {
     let mut h = Harness::builder(UVec2::new(200, 200))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build();
     for shapes in frames {

@@ -2,7 +2,7 @@
 
 use crate::host::harness::tests::support::{self, SURFACE};
 use crate::host::harness::*;
-use palantir_core::{FramePaint, Size, UserScale};
+use palantir_core::{FramePaint, Size, TextShaper, UserScale};
 
 #[test]
 fn resize_and_set_system_scale_move_the_surface_between_frames() {
@@ -47,7 +47,7 @@ fn resize_and_set_system_scale_move_the_surface_between_frames() {
 #[test]
 fn the_builder_seeds_the_system_preferences() {
     let mut seeded = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_color_scheme(ColorScheme::Light)
         .system_reductions(Reductions::ALL)
         .build();
@@ -55,7 +55,7 @@ fn the_builder_seeds_the_system_preferences() {
     assert_eq!(seeded.ui().system_reductions(), Reductions::ALL);
     seeded.frame(|_| {});
     assert_eq!(seeded.ui().reductions(), Reductions::ALL);
-    let plain = Harness::builder(SURFACE).mono().build();
+    let plain = Harness::builder(SURFACE).shaper(TextShaper::mono()).build();
     assert_eq!(plain.ui().system_color_scheme(), None);
     assert_eq!(plain.ui().system_reductions(), Reductions::NONE);
 }
@@ -63,7 +63,7 @@ fn the_builder_seeds_the_system_preferences() {
 #[test]
 fn scale_makes_the_surface_physical_and_positions_logical() {
     let harness = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     let display = harness.ui().display();
@@ -79,7 +79,7 @@ fn scale_makes_the_surface_physical_and_positions_logical() {
 #[test]
 fn user_scale_multiplies_onto_the_dpr() {
     let mut harness = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     harness.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());

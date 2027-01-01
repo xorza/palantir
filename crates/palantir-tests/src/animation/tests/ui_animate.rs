@@ -12,7 +12,7 @@ use palantir_core::suite_internals::look_plan;
 use palantir_core::widget::{Leaf, Selection, Widget};
 use palantir_core::{
     Animated, AnimatedLook, AnimationRequest, AnimationSpec, ColorScheme, Configure, Easing,
-    MotionRole, Preference, Reduction, Reductions, Sense, UiPreferences, WidgetId,
+    MotionRole, Preference, Reduction, Reductions, Sense, TextShaper, UiPreferences, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_host::internals::recorded_app;
@@ -234,7 +234,7 @@ fn reduced_motion_and_a_hidden_span_snap_every_transition() {
 #[test]
 fn a_look_follows_a_theme_change_and_fades_a_state_change() {
     let mut h = Harness::builder(UVec2::new(100, 100))
-        .mono()
+        .shaper(TextShaper::mono())
         .frame_dt(Duration::from_millis(16))
         .build();
     let id = WidgetId::from_hash("themed-leaf");

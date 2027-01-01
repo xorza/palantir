@@ -107,8 +107,7 @@ impl TruncatedRun {
     fn drag_frame(self, text: &mut TextSystem, shaper: &TextShaper, step: u32) -> ShapedText {
         let measured = self.measure(text, drag_width(step));
         shaper.render_ensure(
-            TextShapeRequest::for_key(TEXT, measured.key.expect("the bench shapes through cosmic"))
-                .expect("the bench fixture has text"),
+            TextShapeRequest::for_key(TEXT, measured.key).expect("the bench fixture has text"),
         );
         frame_end(text, shaper);
         measured

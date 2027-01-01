@@ -84,7 +84,7 @@ impl LoweredShadow {
 
     /// A drop shadow is the offset source inflated by its [halo](LoweredShadowGeometry::halo), an
     /// inset one stays inside the source.
-    pub(crate) fn paint_rect(self, source: Rect) -> Rect {
+    pub fn paint_rect(self, source: Rect) -> Rect {
         if self.inset() {
             return source;
         }

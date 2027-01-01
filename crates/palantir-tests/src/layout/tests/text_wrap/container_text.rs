@@ -37,7 +37,7 @@ fn container_text_is_paint_only_and_wraps_to_final_inner_width() {
             _ => None,
         })
         .collect();
-    assert_eq!(draw_keys, [shaped.buffer_key()]);
+    assert_eq!(draw_keys, [shaped.key]);
     let leaf = h.frame_value(|ui| Text::new("leaf-only").show(ui).node(ui));
     assert_eq!(h.ui().plane_layout(Layer::Main).runs.len(), 1);
     assert_eq!(h.ui().node_texts(Layer::Main, leaf).len(), 1);
@@ -68,7 +68,7 @@ fn container_text_replays_at_its_width_and_reshapes_at_another() {
         let [shaped] = texts[..] else {
             panic!("the container owns one run, not {texts:?}");
         };
-        (shaped.extent.size, shaped.buffer_key())
+        (shaped.extent.size, shaped.key)
     };
     let replays = |h: &mut Harness| {
         h.frames()
@@ -253,7 +253,7 @@ fn container_and_child_text_keep_independent_order_across_cache_hit() {
         let ([above, below], [child]) = (&*parent, &*child) else {
             panic!("two runs around one: {parent:?}, {child:?}");
         };
-        ([above.buffer_key(), below.buffer_key()], child.buffer_key())
+        ([above.key, below.key], child.key)
     };
     let (first_parent_keys, first_child_key) = keys(&h, &first_scene);
     assert_ne!(first_parent_keys[0], first_child_key);

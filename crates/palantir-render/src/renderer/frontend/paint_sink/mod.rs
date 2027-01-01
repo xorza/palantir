@@ -1,8 +1,9 @@
 //! The encoder's output surface.
 //!
 //! [`PaintSink`] is the one interface the [`Encoder`] paints through. In production the only sink
-//! is `ComposeSession`, which composes each call straight into a `RenderBuffer`; tests and
-//! benches add a capturing sink (`capture`).
+//! of a painted frame is `ComposeSession`, which composes each call straight into a
+//! `RenderBuffer`; `DrawnSink` keeps a widget's draws for a test to read, and tests and benches
+//! add a capturing sink (`capture`).
 //!
 //! A sink implements the raw half, one method per payload kind. The encoder calls the provided
 //! [`PaintSink::draw`] gate, which fades a [`PaintPayload`], tests `is_noop` and forwards it with
@@ -57,11 +58,19 @@ use crate::renderer::frontend::payload::draw_text_payload::DrawTextPayload;
 use crate::renderer::frontend::payload::push_clip_payload::PushClipPayload;
 use crate::renderer::frontend::payload::spin::Spin;
 use palantir_core::TranslateScale;
+use palantir_core::parts::{NodeId, Tree};
 
 /// Sink for one frame's lowered paint operations, in authoring order. The required methods are
 /// what a sink implements, each draw with its paint animation's turn, `None` when still; the
 /// provided [`Self::draw`] gate is what the encoder paints through, and no sink overrides it.
 pub(crate) trait PaintSink {
+    /// The draws until the next call are those of `node`, a node of `tree`. Only a sink that says
+    /// who drew what reads it.
+    #[inline]
+    fn painter(&mut self, tree: &Tree, node: NodeId) {
+        let _ = (tree, node);
+    }
+
     /// Push a clip region. `payload.corners` is zero for a rect clip.
     fn push_clip(&mut self, payload: PushClipPayload);
 

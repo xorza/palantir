@@ -23,8 +23,8 @@ use palantir_core::widget::DOUBLE_CLICK_INTERVAL;
 use palantir_core::{
     AnimationRequest, AnimationSpec, App, Chrome, ClipMode, Commands, Configure, Frame, FramePaint,
     Gradient, Key, Modifiers, PointerButton, Recording, Rect, Reductions, Response, RgbaF32, Shape,
-    Shortcut, ShortcutMods, Sizing, SrgbaU8, SystemScale, UiCommands, WheelDelta, WidgetId, Window,
-    WindowCommand, WindowConfig, WindowToken,
+    Shortcut, ShortcutMods, Sizing, SrgbaU8, SystemScale, TextShaper, UiCommands, WheelDelta,
+    WidgetId, Window, WindowCommand, WindowConfig, WindowToken,
 };
 use palantir_render::GpuWait;
 use palantir_render::internals::{SOFT_ROWS, headless_test_gpu, isolated_headless_test_gpu};
@@ -50,7 +50,7 @@ fn each_depth_builds_what_it_names() {
         (HarnessDepth::Compose, vec![tile_rect]),
     ] {
         let mut h = Harness::builder(UVec2::new(64, 32))
-            .mono()
+            .shaper(TextShaper::mono())
             .depth(depth)
             .build();
         let quads = |h: &Harness| -> Vec<Rect> {
@@ -70,7 +70,9 @@ fn each_depth_builds_what_it_names() {
         assert!(!still.repaint_requested);
         assert_eq!(quads(&h), built, "a still frame builds nothing new");
     }
-    let mut recording = Harness::builder(UVec2::new(64, 32)).mono().build();
+    let mut recording = Harness::builder(UVec2::new(64, 32))
+        .shaper(TextShaper::mono())
+        .build();
     recording.frame(tile);
     panic_probe::assert_panics_with("builds no draw list", || recording.paint_full());
 }
@@ -81,7 +83,7 @@ fn each_depth_builds_what_it_names() {
 #[test]
 fn a_composing_window_evicts_its_idle_rows() {
     let mut h = Harness::builder(UVec2::new(64, 32))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build();
     for i in 0..300u32 {
@@ -816,7 +818,9 @@ impl App for Stepping {
 /// woken. The wake waits until a frame takes it, and the settle after it shows the result.
 #[test]
 fn a_settle_after_the_wake_shows_what_a_worker_sent() {
-    let mut h = Harness::builder(UVec2::new(64, 32)).mono().build();
+    let mut h = Harness::builder(UVec2::new(64, 32))
+        .shaper(TextShaper::mono())
+        .build();
     let (send, sent) = mpsc::channel();
     let mut app = Inbox { sent, taken: None };
     let waker = h.ui().waker();
@@ -848,7 +852,7 @@ fn a_settle_after_the_wake_shows_what_a_worker_sent() {
 fn a_settle_runs_the_frames_wakes_ask_for_up_to_its_bound() {
     let settled = |steps, bound| {
         let mut h = Harness::builder(UVec2::new(64, 32))
-            .mono()
+            .shaper(TextShaper::mono())
             .settle_frames(NonZeroU32::new(bound).unwrap())
             .build();
         let mut app = Stepping {
@@ -874,7 +878,7 @@ fn a_settle_runs_the_frames_wakes_ask_for_up_to_its_bound() {
 fn a_settle_with_a_limit_ends_there_and_the_next_goes_on() {
     let harness = || {
         Harness::builder(UVec2::new(64, 32))
-            .mono()
+            .shaper(TextShaper::mono())
             .settle_frames(NonZeroU32::MAX)
             .build()
     };
@@ -1230,7 +1234,7 @@ fn a_session_reads_with_no_frame_and_queries_with_one() {
 fn a_new_display_reads_back_the_new_size_and_scale() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(8, 6))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;

@@ -234,7 +234,7 @@ fn pictures(ui: &mut Ui, state: &State) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{AgentWindow, Harness, Key};
+    use palantir::{AgentWindow, Harness, Key, TextShaper};
 
     use crate::app::Showcase;
     use crate::pages;
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn the_volume_steps_by_click_and_by_key() {
         let mut h = Harness::builder(UVec2::new(1000, 680))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = Showcase::open(pages::named("Custom widget"), h.assets());

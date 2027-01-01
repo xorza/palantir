@@ -83,7 +83,7 @@ fn gradients(ui: &mut Ui, count: u32) {
 fn a_purge_takes_the_undrawn_gradient_rows() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let target = gpu.target("palantir.test.purge.rows", UVec2::new(260, 20));
     let rows = |host: &OffscreenHost| {
@@ -180,7 +180,7 @@ fn blur_bytes(host: &OffscreenHost) -> u64 {
 fn purge_and_repaint(gpu: &TestGpu, size: UVec2, glass: Rect, purge: bool) -> (usize, Image) {
     let (red, blue) = (RgbaF32::srgb(1.0, 0.2, 0.0), RgbaF32::srgb(0.0, 0.3, 1.0));
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .swapchain_present()
         .build();
     let target = gpu.target("palantir.test.purge.glass", size);
@@ -225,7 +225,7 @@ fn a_purge_after_a_window_closed_drops_the_scratch_its_glass_read() {
     const WIDE: Rect = Rect::new(8.0, 16.0, 600.0, 32.0);
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let target = gpu.target("palantir.test.purge.scratch", UVec2::new(720, 64));
     host.frame(
@@ -262,7 +262,7 @@ fn a_purge_moves_items_off_a_page_no_submit_drew() {
     let gpu = headless_test_gpu();
     let paint = |purge: bool| {
         let mut host = OffscreenHost::builder(gpu.handles())
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .build();
         host.set_window_bg(RgbaF32::WHITE);
         if purge {

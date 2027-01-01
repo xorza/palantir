@@ -16,7 +16,7 @@ use palantir_render::internals::headless_test_gpu;
 fn an_image_split_over_frames_paints_as_a_whole_one() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let ahead = Image::blank(UVec2::new(2048, 1020));
     let mut split = Image::blank(UVec2::new(2048, 8));
@@ -58,7 +58,7 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
 fn an_image_updated_out_of_sight_waits_for_one_frame() {
     let gpu = headless_test_gpu();
     for (presents, want) in [(true, [0, 0, 0]), (false, [0, 8192, 8192])] {
-        let mut builder = OffscreenHost::builder(gpu.handles()).shaper(TextShaper::test_mono());
+        let mut builder = OffscreenHost::builder(gpu.handles()).shaper(TextShaper::mono());
         if !presents {
             builder = builder.swapchain_present();
         }

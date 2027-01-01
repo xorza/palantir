@@ -139,7 +139,7 @@ fn button(ui: &mut Ui, state: &State) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, Harness};
+    use palantir::{AgentWindow, Harness, TextShaper};
 
     use crate::app::Showcase;
     use crate::pages;
@@ -150,7 +150,7 @@ mod tests {
     fn the_field_takes_every_size_offered() {
         for (texel, name) in TEXELS {
             let mut h = Harness::builder(UVec2::new(1280, 2000))
-                .mono()
+                .shaper(TextShaper::mono())
                 .actions()
                 .build();
             let mut app = Showcase::open(pages::named("Colors"), h.assets());

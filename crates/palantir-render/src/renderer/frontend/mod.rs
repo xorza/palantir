@@ -2,18 +2,25 @@
 //! `RenderBuffer` (physical-px quads and scissor groups). No GPU handles.
 
 pub(crate) mod composer;
+pub(crate) mod drawn;
+mod drawn_sink;
 pub(crate) mod encoder;
 pub(crate) mod paint_sink;
 pub(crate) mod payload;
 
 use crate::renderer::backdrop_captures::BackdropTicket;
 use crate::renderer::frontend::composer::Composer;
+use crate::renderer::frontend::drawn::Drawn;
+use crate::renderer::frontend::drawn_sink::DrawnSink;
 use crate::renderer::frontend::encoder::Encoder;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::row_table::RowTable;
+use palantir_core::WidgetId;
 use palantir_core::parts::{
-    Cascade, Forest, FrameLayout, FrameStamp, PlaneBackdrop, RenderPlan, TextureLimit, paint, tracy,
+    Cascade, Forest, FrameLayout, FrameStamp, PlaneBackdrop, RecorderParts, RenderPlan,
+    TextureLimit, WindowParts, paint, tracy,
 };
+use palantir_core::widget::Recorder;
 
 /// What a frame builds: the plan it paints by, each backdrop's ticket, planes and backdrops in
 /// paint order, and the row table its gradients take rows in.
@@ -33,7 +40,30 @@ pub struct FrameScene<'a> {
     pub stamp: FrameStamp,
 }
 
-impl FrameScene<'_> {
+impl<'a> FrameScene<'a> {
+    /// The scene `recorder` last recorded.
+    pub const fn of(recorder: &'a Recorder) -> Self {
+        let RecorderParts { window, forest, .. } = RecorderParts::of(recorder);
+        let window = WindowParts::of(window);
+        Self {
+            forest,
+            layout: &window.input.arranged.layout,
+            cascade: &window.input.arranged.cascade,
+            stamp: window.clock.stamp(),
+        }
+    }
+
+    /// What the widget `id` and all under it drew, in paint order; empty for one the scene does
+    /// not hold.
+    pub fn drawn(&self, id: WidgetId) -> Vec<Drawn> {
+        let Some(at) = self.cascade.endpoint(id) else {
+            return Vec::new();
+        };
+        let mut sink = DrawnSink::new(&self.forest.record_store, self.stamp.display.logical_rect());
+        Encoder::default().encode_widget(self, at, &mut sink);
+        sink.into_drawn()
+    }
+
     /// How many paint rows draw on the surface, over every plane: a child marker draws nothing,
     /// and a frame culls a row off the surface however it repaints.
     pub fn visible_row_count(&self) -> usize {
@@ -119,37 +149,34 @@ impl Frontend {
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::renderer::frontend::FrameScene;
-    use palantir_core::parts::{TextureLimit, WindowParts};
-    use palantir_core::widget::Recorder;
+    use palantir_core::parts::TextureLimit;
     use std::num::NonZeroU32;
 
     /// No `wgpu::Device` to query; 8192 is `wgpu::Limits::default`'s `max_texture_dimension_2d`.
     pub(crate) const TEST_TEXTURE_LIMIT: TextureLimit =
         TextureLimit::from_device(NonZeroU32::new(8192).unwrap());
-
-    impl<'a> FrameScene<'a> {
-        /// The scene of `recorder` as the presenter draws it, for a test or a bench that builds its
-        /// draw list alone.
-        pub fn of(recorder: &'a Recorder) -> Self {
-            let window = WindowParts::of(recorder);
-            Self {
-                forest: recorder.forest(),
-                layout: &window.input.arranged.layout,
-                cascade: &window.input.arranged.cascade,
-                stamp: window.clock.stamp(),
-            }
-        }
-    }
 }
 
 #[cfg(feature = "suite-internals")]
 pub(crate) mod suite_internals {
     use crate::renderer::frontend::composer::paint_order::suite_internals::GroupCloses;
+    use crate::renderer::frontend::drawn::Drawn;
+    use crate::renderer::frontend::drawn_sink::DrawnSink;
+    use crate::renderer::frontend::encoder::Encoder;
     use crate::renderer::frontend::internals::TEST_TEXTURE_LIMIT;
     use crate::renderer::frontend::{BuildPlan, FrameScene, Frontend};
     use crate::renderer::row_table::RowTable;
     use palantir_core::parts::RenderPlan;
+
+    impl FrameScene<'_> {
+        /// What every widget drew, by the walk a painted frame takes.
+        pub fn drawn_whole(self, plan: RenderPlan) -> Vec<Drawn> {
+            let mut sink =
+                DrawnSink::new(&self.forest.record_store, self.stamp.display.logical_rect());
+            Encoder::default().encode_capturing(self, plan, &mut RowTable::default(), &mut sink);
+            sink.into_drawn()
+        }
+    }
 
     impl Frontend {
         /// A frontend attached at `TEST_TEXTURE_LIMIT`.

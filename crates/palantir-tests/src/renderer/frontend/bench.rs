@@ -13,7 +13,7 @@ use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::parts::{Damage, DamageRegion, RenderPlan};
 use palantir_core::{
     Brush, Chrome, Configure, CubicBezier, FramePaint, Gradient, Rect, RgbaF32, Shape, Sizing,
-    Stroke,
+    Stroke, TextShaper,
 };
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::bench::backends::Backend;
@@ -65,7 +65,7 @@ impl ChromeBench {
     fn new() -> Self {
         Self {
             h: Harness::builder(PHYSICAL)
-                .mono()
+                .shaper(TextShaper::mono())
                 .depth(HarnessDepth::Compose)
                 .build(),
             start: Instant::now(),
@@ -183,7 +183,7 @@ fn partial_nodes(group: &mut CaseGroup<'_>) {
     for count in [NODE_COLS * NODE_COLS, NODE_DAMAGED] {
         group.bench_function(Backend::Cpu.case(&format!("partial_node_{count}")), |b| {
             let mut h = Harness::builder(NODE_SURFACE)
-                .mono()
+                .shaper(TextShaper::mono())
                 .depth(HarnessDepth::Compose)
                 .build();
             let _ = h.frame(|ui| node_of_cubics(ui, count));

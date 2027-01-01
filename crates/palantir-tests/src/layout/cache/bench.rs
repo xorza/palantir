@@ -23,8 +23,8 @@ use crate::internals::cache_fixture::{
 };
 use palantir_core::internals::Ui;
 use palantir_core::{
-    Border, Chrome, ClipMode, ColorScheme, Configure, RgbaF32, Sizing, SystemScale, TextStyle,
-    TextWrap,
+    Border, Chrome, ClipMode, ColorScheme, Configure, RgbaF32, Sizing, SystemScale, TextShaper,
+    TextStyle, TextWrap,
 };
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
@@ -110,7 +110,7 @@ const SURFACE: glam::UVec2 = glam::UVec2::new(1280, 800);
 /// The surface every arm renders at, with mono-fallback text.
 fn mono() -> Harness {
     Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build()
 }
@@ -302,7 +302,7 @@ pub(crate) fn integration(c: &mut Criterion) {
     bench_broad_localized(
         &mut group,
         "broad/localized",
-        || Harness::builder(SURFACE).mono().build(),
+        || Harness::builder(SURFACE).shaper(TextShaper::mono()).build(),
         BroadChange::FillWeight,
     );
     bench_broad_localized(

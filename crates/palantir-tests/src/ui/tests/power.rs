@@ -8,7 +8,7 @@ use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{FrameProcessing, WindowParts};
 use palantir_core::suite_internals::Under;
-use palantir_core::{Configure, Preference, Reduction, Reductions, WidgetId};
+use palantir_core::{Configure, Preference, Reduction, Reductions, TextShaper, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Button, Spinner};
 
@@ -54,7 +54,7 @@ fn power_moves_with_the_record_and_follows_the_system_through_system() {
 
 fn reduced_at(millihertz: u32) -> Harness {
     Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .refresh_millihertz(NonZeroU32::new(millihertz).unwrap())
         .system_reductions(Reductions {
             power: Reduction::Reduced,
@@ -99,7 +99,7 @@ fn reduced_power_spaces_frames_by_whole_refresh_periods() {
         );
     }
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .refresh_millihertz(NonZeroU32::new(60_000).unwrap())
         .build();
     assert_eq!(frame_times(&mut h, 3), [Duration::ZERO; 3]);
@@ -122,7 +122,7 @@ fn the_frame_rate_pick_decides_the_cap_apart_from_the_power() {
     assert_eq!(h.frame(|_| {}).earliest_repaint_at, None);
 
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .refresh_millihertz(NonZeroU32::new(60_000).unwrap())
         .build();
     frame_rate(&mut h, Preference::Fixed(Reduction::Reduced));

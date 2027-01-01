@@ -777,6 +777,36 @@ DragValueTheme
         pub fn editor(&self) -> TextEditTheme
         pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
 
+Drawn
+    struct Drawn: Clone, Debug, PartialEq
+        pub by: WidgetId
+        pub rect: Rect
+        pub paint: DrawnPaint
+
+DrawnFill
+    enum DrawnFill: Clone, Copy, Debug, PartialEq
+        Solid(RgbaF32)
+        Gradient
+
+DrawnPaint
+    #[non_exhaustive]
+    enum DrawnPaint: Clone, Debug, PartialEq
+        Box { corners: Corners, fill: DrawnFill, border: Border, has_material: bool }
+        Triangle { fill: DrawnFill, border: Border, has_material: bool }
+        Text { text: String, font: GlyphFont, color: RgbaF32 }
+        Stroke { path: DrawnPath, width: f32, cap: LineCap, color: RgbaF32 }
+        Shadow { shadow: Shadow }
+        Image { tint: RgbaF32 }
+        Icon { tint: RgbaF32 }
+        Effect { time_s: f32 }
+        Mesh
+
+DrawnPath
+    enum DrawnPath: Clone, Debug, PartialEq
+        Cubic(CubicBezier)
+        Arc { center: Vec2, radius: f32, start: f32, sweep: f32 }
+        Points(Vec<Vec2>)
+
 Easing
     enum Easing: Clone, Copy, Debug, Deserialize<'de>, Eq, PartialEq, Serialize
         Linear
@@ -1245,6 +1275,7 @@ Harness
             pub fn insert_text(&mut self, text: &str) -> InputDelta
             pub const fn session<'h, T: App<Action = A>>(&'h mut self, app: &'h mut T) -> HarnessSession<'h, T>
             pub fn widgets(&self, filter: Option<&str>) -> Vec<InspectedWidget>
+            pub fn drawn(&self, id: WidgetId) -> Vec<Drawn>
             pub fn rect(&self, id: WidgetId) -> Option<Rect>
             pub fn layout_rect(&self, id: WidgetId) -> Option<Rect>
             pub fn point_in(&self, id: WidgetId, local: Vec2) -> Vec2
@@ -3186,6 +3217,7 @@ TextShaper
     struct TextShaper: Clone, Debug, Default
         pub fn new() -> Self
         pub fn with_fonts(scope: FontScope) -> Self
+        pub fn mono() -> Self
         pub fn load_font(&self, bytes: impl Into<Cow<'static, [u8]>>) -> Result<FontFamily, FontLoadError>
         pub fn has_font(&self, family: FontFamily) -> bool
         pub fn font_families(&self) -> Vec<FontFamily>
@@ -3513,6 +3545,7 @@ Window
         pub fn probe_text<'a>(&'a self, run: TextRun<'a>) -> TextProbe<'a>
         pub const fn focused(&self) -> Option<WidgetId>
         pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
+        pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn display(&self) -> Display
         pub fn arranged_scale(&self) -> Option<f32>
         pub const fn record_frame_idx(&self) -> u64
@@ -3908,7 +3941,6 @@ widget::Recorder
         pub fn tracked<P: 'static, T: Copy + PartialEq + 'static>(&mut self, props: P, read: fn(&P, &Window) -> T) -> T
         pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>)
         pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
-        pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn drop_target(&self) -> Option<WidgetId>
         pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
         pub const fn focus(&mut self, id: WidgetId)

@@ -12,6 +12,7 @@ use crate::text::font_family::FontFamily;
 use crate::text::font_scope::FontScope;
 use crate::text::glyphs::TextGlyphs;
 use crate::text::key::{TextShapeKey, WrapBound};
+use crate::text::mono;
 use crate::text::probe::{ProbedShape, TextProbe};
 use crate::text::request::TextShapeRequest;
 use crate::text::resolved_shape::ResolvedShape;
@@ -41,9 +42,8 @@ pub(super) struct ShaperInner {
     /// The measurer and owner of the shared frame clock (`CosmicMeasure::frame`); held
     /// outright, as a shaper always has a font system, mono included.
     cosmic: CosmicMeasure,
-    /// Measure through the deterministic mono metric ([`crate::text::mono`]); only
-    /// [`TextShaper::test_mono`] sets it. [`Self::root`] and [`Self::resolve`] mint no buffer.
-    #[cfg(feature = "internals")]
+    /// Measure through the [`mono`] metric; only [`TextShaper::mono`] sets it. [`Self::root`] and
+    /// [`Self::resolve`] then shape no buffer.
     mono: bool,
     /// Total dispatches: `TextSystem` reuse misses plus every bypass [`ShaperParts::layout`] call
     /// (the cosmic cache may still hit). Test builds only.
@@ -55,7 +55,6 @@ impl ShaperInner {
     const fn new(cosmic: CosmicMeasure) -> Self {
         Self {
             cosmic,
-            #[cfg(feature = "internals")]
             mono: false,
             #[cfg(feature = "internals")]
             measure_calls: 0,
@@ -67,25 +66,13 @@ impl ShaperInner {
     }
 
     pub(super) const fn is_mono(&self) -> bool {
-        #[cfg(feature = "internals")]
-        {
-            self.mono
-        }
-        #[cfg(not(feature = "internals"))]
-        {
-            false
-        }
+        self.mono
     }
 
     pub(super) fn root(&mut self, request: TextShapeRequest<'_>, floor: WrapFloor) -> TextRoot {
         self.tally_dispatch();
-        #[cfg(feature = "internals")]
-        #[expect(
-            clippy::absolute_paths,
-            reason = "a gated statement names the path inline instead of a cfg'd import"
-        )]
         if self.mono {
-            return crate::text::mono::root(request, floor);
+            return mono::root(request, floor);
         }
         self.cosmic.root(request, floor)
     }
@@ -96,15 +83,10 @@ impl ShaperInner {
         bound: WrapBound,
     ) -> ResolvedShape {
         self.tally_dispatch();
-        #[cfg(feature = "internals")]
-        #[expect(
-            clippy::absolute_paths,
-            reason = "a gated statement names the path inline instead of a cfg'd import"
-        )]
         if self.mono {
             return ResolvedShape {
                 key: request.key,
-                extent: crate::text::mono::resolve(request, bound),
+                extent: mono::resolve(request, bound),
             };
         }
         self.cosmic.resolve(request, bound)
@@ -112,7 +94,7 @@ impl ShaperInner {
 
     /// Runs `body` where measuring shapes buffers.
     fn shaping(&mut self, body: impl FnOnce(&mut CosmicMeasure)) {
-        if !self.is_mono() {
+        if !self.mono {
             body(&mut self.cosmic);
         }
     }
@@ -150,6 +132,14 @@ impl TextShaper {
     /// Cosmic-backed shaper over the faces `scope` names.
     pub fn with_fonts(scope: FontScope) -> Self {
         Self::over(CosmicMeasure::new(scope))
+    }
+
+    /// A shaper that measures every glyph as half its font size wide, so a test works out a layout
+    /// by hand. It shapes no text, so a frame painted with it shows none.
+    pub fn mono() -> Self {
+        let shaper = Self::new();
+        shaper.parts.inner.borrow_mut().mono = true;
+        shaper
     }
 
     /// The shaper around a measurer built elsewhere (`FontScan::join`).
@@ -220,10 +210,6 @@ impl TextShaper {
             .shaping(|cosmic| cosmic.release(key));
     }
 
-    pub(crate) fn shapes_buffers(&self) -> bool {
-        !self.parts.inner.borrow().is_mono()
-    }
-
     /// Lays glyphs out and rasterizes them directly: the exclusive render-side lease, in
     /// [`PlacedGlyph`](crate::PlacedGlyph) and [`RasterImage`](crate::RasterImage) terms. Real
     /// glyphs under mono too.
@@ -247,6 +233,11 @@ impl ShaperParts {
     #[inline]
     pub fn of(shaper: &TextShaper) -> &Self {
         &shaper.parts
+    }
+
+    /// Whether it is a [`TextShaper::mono`], whose boxes are not the glyphs' own.
+    pub fn is_mono(&self) -> bool {
+        self.inner.borrow().is_mono()
     }
 
     pub fn family_keys(&self) -> FamilyKeys {
@@ -335,15 +326,6 @@ pub(crate) mod internals {
             self.parts.inner.borrow().measure_calls
         }
 
-        /// Deterministic mono shaper for tests and headless tools: every glyph is
-        /// `font_size * 0.5` wide. Only measurement is mono; font loading, family resolution and
-        /// [`Self::glyphs`] are real.
-        pub fn test_mono() -> Self {
-            let shaper = Self::new();
-            shaper.parts.inner.borrow_mut().mono = true;
-            shaper
-        }
-
         pub fn cosmic_cache_len(&self) -> usize {
             self.parts.inner.borrow().cosmic.cache_len()
         }
@@ -365,18 +347,16 @@ pub(crate) mod suite_internals {
     use crate::text::extent::TextExtent;
     use crate::text::probe::Caret;
     use crate::text::request::suite_internals::TestShape;
-    use crate::text::shaped_text::ShapedText;
     use crate::text::text_pos::TextPos;
     use crate::text::wrap::TextWrap;
     use glam::Vec2;
     use std::cell::Ref;
 
     impl TextShaper {
-        /// The extent and the key of the buffer a layout probe shaped under ([`ShapedText`]); not
-        /// a `TestMeasure`, which would invent two
-        /// of the probe's fields.
-        pub fn measure(&self, text: &str, shape: TestShape) -> ShapedText {
-            let mut shaped = self.probe_layout(text, shape, |probe| ShapedText {
+        /// The extent and the key of the buffer a layout probe shaped under; not a `TestMeasure`,
+        /// which would invent two of the probe's fields.
+        pub fn measure(&self, text: &str, shape: TestShape) -> ProbedText {
+            let mut shaped = self.probe_layout(text, shape, |probe| ProbedText {
                 extent: TextExtent::inked_within(probe.size()),
                 key: probe.shaped_key(),
             });
@@ -446,6 +426,21 @@ pub(crate) mod suite_internals {
         /// A shaper over an empty font database, so a case can watch a family arrive.
         pub fn with_no_fonts() -> Self {
             Self::over(CosmicMeasure::with_no_fonts())
+        }
+    }
+
+    /// What [`TextShaper::measure`] answers.
+    #[derive(Clone, Copy, Debug)]
+    pub struct ProbedText {
+        pub extent: TextExtent,
+        /// `None` where the probe shaped no buffer: for nothing to shape, and under mono.
+        pub key: Option<TextShapeKey>,
+    }
+
+    impl ProbedText {
+        /// The key of the buffer this run shaped under; panics where none was shaped.
+        pub const fn buffer_key(&self) -> TextShapeKey {
+            self.key.expect("this fixture shapes a buffer")
         }
     }
 

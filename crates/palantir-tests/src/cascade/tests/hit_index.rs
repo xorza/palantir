@@ -2,8 +2,8 @@
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::{Plane, ScrollTargets};
-use palantir_core::parts::sense;
+use palantir_core::internals::ScrollTargets;
+use palantir_core::parts::{Plane, sense};
 use palantir_core::{Configure, Layer, Recording, Rect, Sense, Sizing, Visibility, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::Panel;

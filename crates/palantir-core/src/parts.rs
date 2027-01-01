@@ -77,7 +77,9 @@ pub use crate::primitives::paint::material::lens_optics::{
 };
 pub use crate::primitives::paint::raster_image::RasterOutcome;
 pub use crate::primitives::text::interned_text::InternedText;
+pub use crate::scene::endpoint::Endpoint;
 pub use crate::scene::forest::Forest;
+pub use crate::scene::plane::Plane;
 pub use crate::scene::tree::Tree;
 pub use crate::scene::tree::iter::TreeItem;
 pub use crate::scene::tree::node_id::NodeId;

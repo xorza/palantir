@@ -6,12 +6,12 @@ use crate::internals::cache_fixture::{
 };
 use crate::layout::cache::tests::reuse::assert_snapshot_is_linear;
 use palantir_core::internals::Ui;
-use palantir_core::{Layer, SystemScale};
+use palantir_core::{Layer, SystemScale, TextShaper};
 use palantir_host::Harness;
 
 fn first_frame(build: fn(&mut Ui)) -> Harness {
     let mut h = Harness::builder(glam::UVec2::new(1280, 800))
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     let _ = h.frame(build);
@@ -59,7 +59,7 @@ fn adversarial_workloads_retain_one_row_per_node() {
 fn localized_change_hits_unchanged_sibling_subtrees() {
     for change in [BroadChange::FillWeight, BroadChange::LeafHeight] {
         let mut h = Harness::builder(glam::UVec2::new(1280, 800))
-            .mono()
+            .shaper(TextShaper::mono())
             .system_scale(SystemScale::new(2.0).unwrap())
             .build();
         let _ = h.frame(|ui| build_broad_variant(ui, None));

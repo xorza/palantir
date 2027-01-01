@@ -54,7 +54,7 @@ fn a_held_table_paints_what_a_fresh_bake_paints() {
     let gpu = headless_test_gpu();
     let host = || {
         let mut host = OffscreenHost::builder(gpu.handles())
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .build();
         host.set_window_bg(RgbaF32::WHITE);
         host
@@ -94,7 +94,7 @@ fn a_held_table_paints_what_a_fresh_bake_paints() {
 fn a_build_places_its_tables_on_its_submits_frame() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let target = gpu.target("palantir.test.cutouts.frame", UVec2::new(340, 240));
     let first = (0..30).map(|i| (i, 6.0, 3.0, 40.0 * (i % 6) as f32, 40.0 * (i / 6) as f32));

@@ -64,7 +64,7 @@ impl Default for LayoutRig {
 impl LayoutRig {
     /// A rig on the mono shaper, whose metrics a test computes by hand.
     pub fn new() -> Self {
-        Self::over(TextShaper::test_mono())
+        Self::over(TextShaper::mono())
     }
 
     /// A rig on the cosmic shaper with the bundled faces, the one that ships, for what the mono

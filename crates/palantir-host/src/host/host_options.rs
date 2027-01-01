@@ -73,14 +73,14 @@ mod tests {
         let mut loads = 0;
         options.shaper_or_else(|| {
             loads += 1;
-            TextShaper::test_mono()
+            TextShaper::mono()
         });
         assert_eq!(loads, 1, "no shaper set, so the scope loads");
 
-        options.shaper = Some(TextShaper::test_mono());
+        options.shaper = Some(TextShaper::mono());
         options.shaper_or_else(|| {
             loads += 1;
-            TextShaper::test_mono()
+            TextShaper::mono()
         });
         assert_eq!(loads, 1, "the set shaper is used");
     }

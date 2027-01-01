@@ -54,6 +54,11 @@ impl RecorderParts {
         ShownFrame(recorder)
     }
 
+    /// The recorder whose frame `shown` is.
+    pub const fn of_shown(shown: ShownFrame<'_>) -> &Recorder {
+        shown.0
+    }
+
     /// Open the pass: clear what the record is about to refill.
     ///
     /// Each reset is per *pass* because the record re-asserts it; a paint-only frame runs none and

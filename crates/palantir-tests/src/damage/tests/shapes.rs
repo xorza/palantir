@@ -4,8 +4,8 @@ use glam::{UVec2, Vec2};
 use palantir_core::widget::Leaf;
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
-use palantir_core::internals::{Plane, RASTER_SLACK_PX, Ui};
-use palantir_core::parts::{Damage, Libm, TEXT_SCALE_STEP};
+use palantir_core::internals::{RASTER_SLACK_PX, Ui};
+use palantir_core::parts::{Damage, Libm, Plane, TEXT_SCALE_STEP};
 use palantir_core::{
     AnimationSpec, Chrome, Configure, GlyphFont, Layer, LineCap, Rect, RgbaF32, Shape, Size,
     Stroke, Visibility, WidgetId,

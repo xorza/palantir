@@ -1049,7 +1049,7 @@ mod screenshot_tests {
     use palantir_core::internals::Ui;
     use palantir_core::parts::ScreenshotId;
     use palantir_core::{
-        Chrome, Configure, Rect, RgbaF32, Screenshot, ScreenshotError, Size, Sizing,
+        Chrome, Configure, Rect, RgbaF32, Screenshot, ScreenshotError, Size, Sizing, TextShaper,
     };
     use palantir_render::TargetFormat;
     use palantir_render::internals::headless_test_gpu;
@@ -1082,7 +1082,7 @@ mod screenshot_tests {
             let gpu = headless_test_gpu();
             let window = Harness::builder(PHYSICAL)
                 .system_scale(SystemScale::new(scale).unwrap())
-                .mono()
+                .shaper(TextShaper::mono())
                 .depth(HarnessDepth::Gpu {
                     gpu: gpu.handles(),
                     format: TargetFormat::new(format),

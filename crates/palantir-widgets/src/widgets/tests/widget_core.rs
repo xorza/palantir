@@ -47,7 +47,7 @@ use palantir_core::suite_internals::{NoopPaint, id_recipe, panic_probe, spacing}
 use palantir_core::widget::ConfigureDefaults;
 use palantir_core::{
     Axis, Border, Chrome, ColorCoords, ColorModel, Configure, Layer, RgbaF32, Sense, Size, Sizing,
-    Spacing, TranslateScale, WidgetId,
+    Spacing, TextShaper, TranslateScale, WidgetId,
 };
 use palantir_host::{Harness, HarnessDepth};
 
@@ -213,7 +213,7 @@ fn spacings_validate_their_kinds_authored_or_themed() {
 #[test]
 fn a_border_past_an_f16_lane_draws() {
     let mut h = Harness::builder(UVec2::new(64, 48))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build();
     h.frame(|ui| {

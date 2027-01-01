@@ -204,7 +204,7 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::{UVec2, Vec2};
-    use palantir::{Harness, InputEvent, PointerButton, PointerKind};
+    use palantir::{Harness, InputEvent, PointerButton, PointerKind, TextShaper};
 
     use crate::app::{Action, Showcase};
     use crate::pages;
@@ -235,7 +235,7 @@ mod tests {
     fn a_drag_turns_the_cube_by_its_travel_whatever_the_frames() {
         for moves in [1_u8, 10] {
             let mut h = Harness::builder(UVec2::new(1000, 800))
-                .mono()
+                .shaper(TextShaper::mono())
                 .actions()
                 .build();
             let mut app = Showcase::open(pages::named("GPU view"), h.assets());

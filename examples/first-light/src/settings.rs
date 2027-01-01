@@ -292,7 +292,7 @@ fn footer(ui: &mut Ui, sheet: Sheet) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, Harness, InputEvent, Key, KeyText, Modifiers};
+    use palantir::{AgentWindow, Harness, InputEvent, Key, KeyText, Modifiers, TextShaper};
 
     use crate::app::{FirstLight, Ui, View};
     use crate::plan::{Filter, Plan, Run};
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn a_change_holds_and_a_reset_is_undone() {
         let mut h = Harness::builder(UVec2::new(1280, 800))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Tonight, h.assets());
@@ -373,7 +373,7 @@ mod tests {
         ] {
             let mut said = String::new();
             let mut h = Harness::builder(UVec2::new(100, 100))
-                .mono()
+                .shaper(TextShaper::mono())
                 .actions()
                 .build();
             h.frame(|ui: &mut Ui| {
@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn every_press_of_a_frame_scales() {
         let mut h = Harness::builder(UVec2::new(1280, 800))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Tonight, h.assets());

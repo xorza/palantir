@@ -603,7 +603,7 @@ impl RecordStore {
         Span::new(start as u32, (self.effect_images.len() - start) as u32)
     }
 
-    pub(crate) const fn families(&self) -> &FamilyKeys {
+    pub const fn families(&self) -> &FamilyKeys {
         &self.families
     }
 

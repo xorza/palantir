@@ -3,7 +3,8 @@
 use glam::UVec2;
 use glam::Vec2;
 
-use palantir_core::internals::{CascadeCtx, CascadeInputHash, Plane, Ui};
+use palantir_core::internals::{CascadeCtx, CascadeInputHash, Ui};
+use palantir_core::parts::Plane;
 use palantir_core::suite_internals::INTER;
 use palantir_core::{
     Chrome, ClipMode, Configure, Layer, LineCap, Recording, Rect, RgbaF32, Shape, Stroke,

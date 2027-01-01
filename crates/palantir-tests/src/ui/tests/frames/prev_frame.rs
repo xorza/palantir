@@ -1,8 +1,9 @@
 //! The snapshot a frame leaves for the next one to diff against.
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::{Plane, Ui};
-use palantir_core::{Chrome, Configure, Rect, RgbaF32, SystemScale, WidgetId};
+use palantir_core::internals::Ui;
+use palantir_core::parts::Plane;
+use palantir_core::{Chrome, Configure, Rect, RgbaF32, SystemScale, TextShaper, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Button, Panel};
 
@@ -112,7 +113,7 @@ fn the_arranged_scale_moves_with_the_frame_not_the_write() {
     let h = Harness::cold(glam::UVec2::new(200, 100));
     assert_eq!(h.ui().arranged_scale(), None, "nothing laid out yet");
     let mut h = Harness::builder(glam::UVec2::new(200, 100))
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});

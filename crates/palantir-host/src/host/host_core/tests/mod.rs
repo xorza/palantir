@@ -54,7 +54,7 @@ fn each_window_reads_its_own_gpu_sample() {
     let mut core = HostCore::new(
         gpu.handles(),
         &OPTIONS,
-        TextShaper::test_mono(),
+        TextShaper::mono(),
         SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
@@ -92,7 +92,7 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
     let mut core = HostCore::new(
         gpu.handles(),
         &OPTIONS,
-        TextShaper::test_mono(),
+        TextShaper::mono(),
         SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
@@ -151,7 +151,7 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
     let mut core = HostCore::new(
         gpu.handles(),
         &OPTIONS,
-        TextShaper::test_mono(),
+        TextShaper::mono(),
         SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
@@ -258,7 +258,7 @@ fn a_debug_mark_goes_with_its_flag() {
         let mut core = HostCore::new(
             gpu.handles(),
             &OPTIONS,
-            TextShaper::test_mono(),
+            TextShaper::mono(),
             SystemPreferences::NONE,
             AheadBuilds::UpFront,
         );
@@ -349,7 +349,7 @@ fn a_closing_window_gives_back_its_cutout_tables() {
     let mut core = HostCore::new(
         gpu.handles(),
         &OPTIONS,
-        TextShaper::test_mono(),
+        TextShaper::mono(),
         SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
@@ -401,7 +401,7 @@ fn an_attach_keeps_the_timing_and_the_image_store() {
         let mut core = HostCore::new(
             first.handles(),
             &options,
-            TextShaper::test_mono(),
+            TextShaper::mono(),
             SystemPreferences::NONE,
             AheadBuilds::UpFront,
         );
@@ -455,7 +455,7 @@ fn attaching_a_new_device_reaches_every_window() {
     let mut core = HostCore::new(
         first.handles(),
         &OPTIONS,
-        TextShaper::test_mono(),
+        TextShaper::mono(),
         SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
@@ -490,7 +490,7 @@ fn two_windows_take_turns_on_one_backend() {
     let mut core = HostCore::new(
         gpu.handles(),
         &OPTIONS,
-        TextShaper::test_mono(),
+        TextShaper::mono(),
         SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
@@ -573,7 +573,7 @@ impl Pair {
         let mut core = HostCore::new(
             gpu.handles(),
             &OPTIONS,
-            TextShaper::test_mono(),
+            TextShaper::mono(),
             SystemPreferences::NONE,
             AheadBuilds::UpFront,
         );

@@ -523,7 +523,7 @@ mod tests {
     use std::convert::Infallible;
 
     use palantir::glam::UVec2;
-    use palantir::{Harness, Locator, Panel, Ui};
+    use palantir::{Harness, Locator, Panel, TextShaper, Ui};
 
     use crate::demo::{Demo, LINES_SHOWN, Source};
 
@@ -582,7 +582,9 @@ mod tests {
                 }
             });
         }
-        let mut h = Harness::builder(UVec2::new(800, 2400)).mono().build();
+        let mut h = Harness::builder(UVec2::new(800, 2400))
+            .shaper(TextShaper::mono())
+            .build();
         let buttons = |h: &Harness| -> Vec<String> {
             let shown = h.widgets(Some("Show")).into_iter();
             shown.map(|button| button.text).collect()

@@ -40,3 +40,4 @@ pub use device::power_preference::PowerPreference;
 pub use device::requested_gpu::RequestedGpu;
 pub use gpu::surface::render_target::RenderTarget;
 pub use gpu::texel::TargetFormat;
+pub use renderer::frontend::drawn::{Drawn, DrawnFill, DrawnPaint, DrawnPath};

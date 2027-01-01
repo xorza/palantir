@@ -12,7 +12,7 @@ use palantir_core::parts::Damage;
 use palantir_core::widget::{Layout, PlaceCtx, Widget};
 use palantir_core::{
     Chrome, Configure, Fit, GlyphFont, Key, Layer, PaintAnimation, Rect, RgbaF32, Shape, Size,
-    SizeSpec, Sizing, Stroke, TextWrap, TranslateScale, WidgetId,
+    SizeSpec, Sizing, Stroke, TextShaper, TextWrap, TranslateScale, WidgetId,
 };
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
@@ -352,9 +352,7 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
             });
         });
         let rect = h.rect(label).unwrap();
-        let key = h.ui().plane_layout(Layer::Main).runs[0]
-            .unwrap()
-            .buffer_key();
+        let key = h.ui().plane_layout(Layer::Main).runs[0].unwrap().key;
         if let Some((prev_rect, prev_key)) = prev
             && prev_key != key
         {
@@ -411,7 +409,7 @@ fn a_hair_of_zoom_moves_far_content() {
 #[test]
 fn a_huge_scale_holds_the_frame() {
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build();
     let mut oracle = Oracle::default();

@@ -42,7 +42,8 @@ impl TextEncoder {
     /// frame that replays what the last one drew never touches cosmic. Every encoded row's age is
     /// the shaper's clock as it reads now, the clock the sweep at the submit's end reads. Drops
     /// every encoded row first where the shaper's font database moved, as stale templates would
-    /// paint the wrong glyphs.
+    /// paint the wrong glyphs. Under mono it emits nothing, as the glyphs' own widths are not those
+    /// the runs' boxes were measured by.
     pub(crate) fn encode_batch(
         &mut self,
         pool: &mut AtlasPool,
@@ -56,6 +57,9 @@ impl TextEncoder {
             scale,
             interned_text,
         } = batch;
+        if ShaperParts::of(shaper).is_mono() {
+            return;
+        }
         let font_epoch = ShaperParts::of(shaper).font_epoch();
         if self.font_epoch != font_epoch {
             self.font_epoch = font_epoch;

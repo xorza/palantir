@@ -6,8 +6,8 @@ use std::convert::Infallible;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::SURFACE;
-use palantir_core::internals::{Plane, Ui};
-use palantir_core::parts::{NodeId, WindowParts};
+use palantir_core::internals::Ui;
+use palantir_core::parts::{NodeId, Plane, WindowParts};
 use palantir_core::widget::Leaf;
 use palantir_core::{Configure, Layer, Recording, Rect, WidgetId};
 use palantir_host::Harness;

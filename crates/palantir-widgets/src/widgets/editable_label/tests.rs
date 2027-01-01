@@ -14,7 +14,8 @@ use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::parts::UiParts;
 use palantir_core::{
     Align, App, Chrome, ColorScheme, Commands, Configure, EditEnd, Frame, HAlign, InputEvent, Key,
-    KeyText, PointerButton, Response, Sizing, SlotDefaults, Spacing, Ui, WidgetId, Window,
+    KeyText, PointerButton, Response, Sizing, SlotDefaults, Spacing, TextShaper, Ui, WidgetId,
+    Window,
 };
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
@@ -49,7 +50,7 @@ fn harness<A: 'static>() -> Harness<A> {
     let surface = UVec2::new(300, 100);
     Harness::builder(surface)
         .actions()
-        .mono()
+        .shaper(TextShaper::mono())
         .pixel_snap(false)
         .build()
         .with_fixture_font_size()

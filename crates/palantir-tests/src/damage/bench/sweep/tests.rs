@@ -21,8 +21,8 @@ use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::internals::{MergePolicy, Ui};
 use palantir_core::parts::{DAMAGE_RECT_CAP, Damage, DamageRegion, RenderPlan};
 use palantir_core::{
-    Assets, Chrome, Commands, Configure, Material, Paint, Rect, RgbaF32, Shape, Sizing, WidgetId,
-    Window,
+    Assets, Chrome, Commands, Configure, Material, Paint, Rect, RgbaF32, Shape, Sizing, TextShaper,
+    WidgetId, Window,
 };
 use palantir_host::Harness;
 use palantir_host::internals::{PresentFacts, PresentStrategy, promote_share, rows_per_mpx};
@@ -576,7 +576,9 @@ fn a_stage_scales_rects_and_adds_the_backdrops_they_touch() {
 #[test]
 fn a_scene_counts_the_rows_that_draw_on_the_surface() {
     let count = |far_blocks: u32| {
-        let mut h = Harness::builder(glam::UVec2::new(100, 100)).mono().build();
+        let mut h = Harness::builder(glam::UVec2::new(100, 100))
+            .shaper(TextShaper::mono())
+            .build();
         let block = |canvas: &mut CanvasScope<'_, Ui>, salt: u32, at: (f32, f32)| {
             canvas.at(at, |ui| {
                 Block::new()
@@ -607,7 +609,9 @@ fn a_scene_counts_the_rows_that_draw_on_the_surface() {
 #[test]
 fn a_scene_reads_the_share_its_backdrops_hold() {
     let share = |backdrop_count| {
-        let mut h = Harness::builder(glam::UVec2::new(100, 100)).mono().build();
+        let mut h = Harness::builder(glam::UVec2::new(100, 100))
+            .shaper(TextShaper::mono())
+            .build();
         let record = |ui: &mut Ui| {
             Canvas::new()
                 .id_salt("share-backdrops")
@@ -842,7 +846,7 @@ fn a_session_repeats_on_a_stepped_clock() {
         let harness = Harness::builder(BENCH_SURFACE)
             .actions()
             .system_scale(BENCH_DPR)
-            .mono()
+            .shaper(TextShaper::mono())
             .build();
         session(harness, &mut SmallScene::default())
     };
@@ -863,7 +867,7 @@ fn a_session_records_what_its_script_damages() {
     let harness = Harness::builder(BENCH_SURFACE)
         .actions()
         .system_scale(BENCH_DPR)
-        .mono()
+        .shaper(TextShaper::mono())
         .build();
     let mut scene = SmallScene::default();
     let captured = session(harness, &mut scene);

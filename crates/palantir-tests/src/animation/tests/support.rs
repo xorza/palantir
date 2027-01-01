@@ -4,7 +4,7 @@ use glam::UVec2;
 use palantir_core::internals::{AnimationRow, MotionRow, Spring};
 use palantir_core::parts::Libm;
 use palantir_core::widget::Animatable;
-use palantir_core::{AnimationSlot, AnimationSpec, Configure, Easing, WidgetId};
+use palantir_core::{AnimationSlot, AnimationSpec, Configure, Easing, TextShaper, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::Block;
 use std::time::Duration;
@@ -56,7 +56,7 @@ pub(super) struct AnimationUi {
 
 pub(super) fn setup_animation_ui(salt: &'static str) -> AnimationUi {
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .frame_dt(Duration::from_millis(16))
         .build();
     let id = widget_id(salt);

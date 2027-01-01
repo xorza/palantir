@@ -23,7 +23,8 @@ use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
 use palantir_core::parts::Libm;
 use palantir_core::{
-    Configure, InputEvent, PointerButton, Sense, Sizing, SystemScale, WheelDelta, WidgetId,
+    Configure, InputEvent, PointerButton, Sense, Sizing, SystemScale, TextShaper, WheelDelta,
+    WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
@@ -112,7 +113,10 @@ struct Grid {
 
 impl Grid {
     fn new() -> Self {
-        let mut h = Harness::builder(SIZE).mono().system_scale(SCALE).build();
+        let mut h = Harness::builder(SIZE)
+            .shaper(TextShaper::mono())
+            .system_scale(SCALE)
+            .build();
         // Two frames: the first builds the cascade, the second latches the scroll target.
         h.frame(build_ui);
         let centers = array::from_fn(|cell| {

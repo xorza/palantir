@@ -280,15 +280,8 @@ impl<A: 'static> HarnessBuilder<A> {
 pub(crate) mod internals {
     use crate::host::harness::harness_builder::HarnessBuilder;
     use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-    use palantir_core::TextShaper;
 
     impl<A: 'static> HarnessBuilder<A> {
-        /// Shape with the mono fallback: deterministic metrics that tests compute by hand, wrong
-        /// for a width that follows a label.
-        pub fn mono(self) -> Self {
-            self.shaper(TextShaper::test_mono())
-        }
-
         /// Present as the winit host does, through [`PresentStrategy::DirectAdaptive`], so a bench
         /// measures what the desktop pays.
         pub const fn swapchain_present(mut self) -> Self {

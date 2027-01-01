@@ -328,14 +328,16 @@ fn line(ui: &mut Ui, name: &'static str, control: impl FnOnce(&mut Ui)) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{DebugOverlayConfig, Harness, WindowSettings};
+    use palantir::{DebugOverlayConfig, Harness, TextShaper, WindowSettings};
 
     use crate::look::{Edit, Look};
 
     /// Each thing drawn over the window turns itself on and off, and no other.
     #[test]
     fn an_overlay_toggles_its_own_flag() {
-        let h = Harness::builder(UVec2::new(16, 16)).mono().build();
+        let h = Harness::builder(UVec2::new(16, 16))
+            .shaper(TextShaper::mono())
+            .build();
         let mut assets = h.assets();
         let mut window = WindowSettings::default();
         let mut look = Look::new(&mut assets, &mut window);

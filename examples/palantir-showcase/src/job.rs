@@ -86,6 +86,7 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 mod tests {
+    use palantir::TextShaper;
     use std::sync::atomic::AtomicU16;
     use std::sync::{Arc, mpsc};
     use std::thread;
@@ -98,7 +99,9 @@ mod tests {
 
     #[test]
     fn the_worker_counts_every_step() {
-        let h = Harness::builder(UVec2::new(16, 16)).mono().build();
+        let h = Harness::builder(UVec2::new(16, 16))
+            .shaper(TextShaper::mono())
+            .build();
         let mut job = Job::stepping(h.window().waker(), Duration::ZERO);
         let worker = job.worker.take().expect("a started job holds its worker");
         worker.join().expect("the worker counts and never panics");

@@ -297,6 +297,15 @@ impl Window {
         self.parts.input.is_focus_within(ancestor)
     }
 
+    /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,
+    /// empty while another widget holds a press of any button, as
+    /// [`Response::is_hovered`](crate::Response::is_hovered) reads. A change of it asks for a frame,
+    /// also one that a layout made by moving what lies under a still pointer.
+    #[inline]
+    pub fn is_hover_within(&self, ancestor: WidgetId) -> bool {
+        self.parts.input.is_hover_within(ancestor)
+    }
+
     /// Active `Display` (physical surface size and both scale factors).
     #[inline]
     pub const fn display(&self) -> Display {

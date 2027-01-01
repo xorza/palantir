@@ -148,7 +148,7 @@ impl Tree {
     }
 
     #[inline]
-    pub(crate) fn parent_of(&self, i: usize) -> Option<NodeId> {
+    pub fn parent_of(&self, i: usize) -> Option<NodeId> {
         let parent = self.cur.nodes.parent()[i];
         (parent != NodeId::NONE).then_some(parent)
     }

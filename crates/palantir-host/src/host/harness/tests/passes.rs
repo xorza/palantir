@@ -3,6 +3,7 @@
 use crate::host::harness::tests::support::{self, SURFACE};
 use crate::host::harness::*;
 use palantir_core::FramePaint;
+use palantir_core::TextShaper;
 use palantir_core::parts::{FrameProcessing, RecordPass};
 
 #[test]
@@ -19,7 +20,10 @@ fn warm_constructors_run_one_pass_and_cold_runs_two() {
     assert_eq!(passes.take(), 1, "a warm frame 1 records once");
     assert_eq!(report.processing, FrameProcessing::SingleLayout);
 
-    let mut cold = Harness::builder(SURFACE).mono().cold(true).build();
+    let mut cold = Harness::builder(SURFACE)
+        .shaper(TextShaper::mono())
+        .cold(true)
+        .build();
     let mut order = Vec::new();
     cold.frame(|ui| {
         passes.0 += 1;
@@ -37,7 +41,7 @@ fn warm_constructors_run_one_pass_and_cold_runs_two() {
 
     // The other settings keep it cold.
     let mut scaled = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .cold(true)
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();

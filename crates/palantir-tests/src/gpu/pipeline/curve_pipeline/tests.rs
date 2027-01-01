@@ -4,7 +4,9 @@ use glam::{UVec2, Vec2};
 use half::f16;
 
 use palantir_core::internals::Ui;
-use palantir_core::{CubicBezier, Dash, LineCap, LineJoin, Rect, RgbaF32, Shape, Size, Stroke};
+use palantir_core::{
+    CubicBezier, Dash, LineCap, LineJoin, Rect, RgbaF32, Shape, Size, Stroke, TextShaper,
+};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, HarnessDepth};
 use palantir_render::internals::{
@@ -105,7 +107,7 @@ struct Canvas {
 impl Canvas {
     fn new() -> Self {
         let mut window = Harness::builder(UVec2::splat(SIDE as u32))
-            .mono()
+            .shaper(TextShaper::mono())
             .depth(HarnessDepth::gpu_float(headless_test_gpu().handles()))
             .build();
         window.ui_mut().theme_mut().window_bg = RgbaF32::BLACK;

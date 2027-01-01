@@ -15,6 +15,7 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::layout::align::HAlign;
 use crate::text::hard_lines::leading_break;
 use crate::text::key::TextShapeKey;
+use crate::text::mono;
 use crate::text::probe::text_row::{PlacedGrapheme, TextRow};
 use crate::text::run::TextRun;
 use crate::text::shaper::ShaperInner;
@@ -96,19 +97,13 @@ impl<'a> TextProbe<'a> {
         self.text.is_empty() || self.key.is_none()
     }
 
-    /// Caret-x for a layout with no shaped buffer. Production reaches this for runs that shape
-    /// nothing: the block is zero-width and the only position is its origin. The mono metric
-    /// also lands here, answered by `mono` (named by full path; its module is gated out of
-    /// production). Anything else is a wiring bug: the gate asks which metric measured the run,
+    /// Caret-x for a layout with no shaped buffer: of a run that shapes nothing, whose block is
+    /// zero-width and whose only position is its origin, and of one under the [`mono`] metric.
+    /// Anything else is a wiring bug: the gate asks which metric measured the run,
     /// not whether the text is empty, so a cosmic run that lost its buffer trips the assertion.
     fn unshaped_caret_x(&self, byte_offset: usize) -> f32 {
-        #[cfg(feature = "internals")]
-        #[expect(
-            clippy::absolute_paths,
-            reason = "a gated statement names the path inline instead of a cfg'd import"
-        )]
         if let Some(key) = self.key.filter(|_| self.inner.is_mono()) {
-            return crate::text::mono::single_line_caret_x(self.text, byte_offset, key.font_size());
+            return mono::single_line_caret_x(self.text, byte_offset, key.font_size());
         }
         assert!(
             self.shapes_nothing(),
@@ -118,15 +113,10 @@ impl<'a> TextProbe<'a> {
         0.0
     }
 
-    /// [`Self::unshaped_caret_x`]'s inverse; production answers byte 0.
+    /// [`Self::unshaped_caret_x`]'s inverse: byte 0 for a run that shapes nothing.
     fn unshaped_hit(&self, target_x: f32) -> TextPos {
-        #[cfg(feature = "internals")]
-        #[expect(
-            clippy::absolute_paths,
-            reason = "a gated statement names the path inline instead of a cfg'd import"
-        )]
         if let Some(key) = self.key.filter(|_| self.inner.is_mono()) {
-            return crate::text::mono::hit(self.text, target_x, key.font_size());
+            return mono::hit(self.text, target_x, key.font_size());
         }
         assert!(
             self.shapes_nothing(),

@@ -17,8 +17,8 @@ use palantir_core::widget::{HandlerCtx, Leaf, Widget, WidgetInput};
 use palantir_core::{
     App, Click, Commands, Configure, DragPhase, Frame, InputEvent, Key, KeyFilter, KeyText,
     Modifiers, OpenEdit, PointerButton, PointerEvent, PointerWake, Rect, Response, Screenshot,
-    ScreenshotError, Sense, Shortcut, Sizing, TabEnd, Ui, UserScale, WheelDelta, WidgetId, Window,
-    WindowCommand, WindowSettings, WindowToken, ZoomFactor,
+    ScreenshotError, Sense, Shortcut, Sizing, TabEnd, TextShaper, Ui, UserScale, WheelDelta,
+    WidgetId, Window, WindowCommand, WindowSettings, WindowToken, ZoomFactor,
 };
 use palantir_host::internals::{MAX_CARRIED_FRAMES, MAX_ROUNDS};
 use palantir_host::{AgentWindow, Harness, HarnessDepth};
@@ -31,7 +31,10 @@ const INSIDE: Vec2 = Vec2::new(10.0, 20.0);
 const OUTSIDE: Vec2 = Vec2::new(150.0, 150.0);
 
 fn harness<A: 'static>() -> Harness<A> {
-    Harness::builder(SURFACE).actions::<A>().mono().build()
+    Harness::builder(SURFACE)
+        .actions::<A>()
+        .shaper(TextShaper::mono())
+        .build()
 }
 
 const A: WidgetId = WidgetId::named("a");
@@ -1244,7 +1247,9 @@ impl App for Countdown {
 #[test]
 fn actions_left_over_in_a_first_frame_take_the_next() {
     for cold in [false, true] {
-        let builder = Harness::builder(SURFACE).actions::<u32>().mono();
+        let builder = Harness::builder(SURFACE)
+            .actions::<u32>()
+            .shaper(TextShaper::mono());
         let mut h = builder.cold(cold).build();
         let mut app = Countdown::default();
         assert!(h.frame_app(&mut app).repaint_requested, "cold: {cold}");
@@ -1433,7 +1438,7 @@ fn a_cold_window_updates_before_it_records() {
     let mut app = Scripted::new(|_: &mut Ui<()>| (), |_, (), _| ());
     let mut h = Harness::builder(SURFACE)
         .actions::<()>()
-        .mono()
+        .shaper(TextShaper::mono())
         .cold(true)
         .build();
     assert_eq!(app.frame(&mut h), (vec![0], 2), "a warmup and a record");

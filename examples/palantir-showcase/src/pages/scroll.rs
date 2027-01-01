@@ -184,7 +184,7 @@ fn halves(ui: &mut Ui, state: &State) {
 #[cfg(test)]
 mod tests {
     use palantir::glam::UVec2;
-    use palantir::{Harness, Scroll};
+    use palantir::{Harness, Scroll, TextShaper};
 
     use crate::app::{Action, Showcase};
     use crate::pages;
@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn the_button_scrolls_no_more_than_it_takes() {
         let mut h = Harness::builder(UVec2::new(1000, 800))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = Showcase::open(pages::named("Scroll & zoom"), h.assets());

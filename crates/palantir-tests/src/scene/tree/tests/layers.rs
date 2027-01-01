@@ -8,8 +8,8 @@
 use glam::{UVec2, Vec2};
 
 use crate::scene::tree::tests::support::SURFACE;
-use palantir_core::internals::{BoxGeometry, ClosedGeometry, Origin, Placement, Plane, Ui};
-use palantir_core::parts::{ClosedPaint, LoweredPaint, ShapeRecord};
+use palantir_core::internals::{BoxGeometry, ClosedGeometry, Origin, Placement, Ui};
+use palantir_core::parts::{ClosedPaint, LoweredPaint, Plane, ShapeRecord};
 use palantir_core::{
     Chrome, Configure, Layer, Recording, Rect, RectShape, RgbaF32, Sense, Shape, Sizing, WidgetId,
 };

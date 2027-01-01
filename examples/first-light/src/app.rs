@@ -346,7 +346,9 @@ mod tests {
 
     use palantir::glam::UVec2;
     use palantir::internals::{HiddenFragments, headless_test_gpu, main_pass_counts};
-    use palantir::{AgentWindow, Harness, HarnessDepth, Shortcut, UserScale, WindowCommand};
+    use palantir::{
+        AgentWindow, Harness, HarnessDepth, Shortcut, TextShaper, UserScale, WindowCommand,
+    };
 
     use crate::app::{Action, FirstLight, View, WINDOW};
     use crate::look::NIGHT;
@@ -355,7 +357,7 @@ mod tests {
 
     fn opened(view: View) -> (Harness<Action>, FirstLight) {
         let mut h = Harness::builder(UVec2::new(1280, 800))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(view, h.assets());
@@ -512,7 +514,10 @@ mod tests {
             (UVec2::new(1980, 1350), 300),
         ] {
             for view in View::ALL {
-                let mut h = Harness::builder(size).mono().actions().build();
+                let mut h = Harness::builder(size)
+                    .shaper(TextShaper::mono())
+                    .actions()
+                    .build();
                 let mut app = FirstLight::open(view, h.assets());
                 h.session(&mut app).settle().unwrap();
                 for _ in UserScale::LADDER {
@@ -538,7 +543,10 @@ mod tests {
     #[test]
     fn a_text_size_waits_for_its_room() {
         let (small, large) = (UVec2::new(1000, 680), UVec2::new(1980, 1350));
-        let mut h = Harness::builder(large).mono().actions().build();
+        let mut h = Harness::builder(large)
+            .shaper(TextShaper::mono())
+            .actions()
+            .build();
         let mut app = FirstLight::open(View::Tonight, h.assets());
         app.settings.scale = UserScale::new(3.0).unwrap();
         for (size, percent) in [(large, 300), (small, 150), (large, 300), (small, 150)] {

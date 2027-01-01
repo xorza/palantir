@@ -1,6 +1,5 @@
-//! Deterministic placeholder shaping for the mono fallback: every glyph is `font_size * 0.5` wide,
-//! so layout tests state widths as arithmetic. Reached only through
-//! [`TextShaper::test_mono`](crate::text::shaper::TextShaper), so the module is test-gated.
+//! The mono metric: every glyph is `font_size * 0.5` wide, so a layout test states widths as
+//! arithmetic. Reached only through [`TextShaper::mono`](crate::TextShaper::mono).
 
 use crate::primitives::geometry::size::Size;
 use crate::text::extent::{self, TextExtent};

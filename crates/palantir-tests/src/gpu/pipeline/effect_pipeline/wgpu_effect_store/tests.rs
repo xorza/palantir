@@ -39,7 +39,7 @@ fn give_stock_themes(host: &mut OffscreenHost) {
 fn host() -> (OffscreenHost, OwnedTarget) {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .time(OffscreenTime::Manual)
         .build();
     give_stock_themes(&mut host);
@@ -283,7 +283,7 @@ fn a_theme_said_from_the_first_record_is_the_one_whose_effects_build() {
 fn a_recovery_builds_again_what_the_registry_wants() {
     let lost = isolated_headless_test_gpu();
     let mut host = OffscreenHost::builder(lost.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .time(OffscreenTime::Manual)
         .build();
     give_stock_themes(&mut host);
@@ -340,7 +340,7 @@ fn a_recovery_builds_again_what_the_registry_wants() {
 fn a_new_format_builds_the_loaded_effects() {
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .time(OffscreenTime::Manual)
         .build();
     let wgsl = "fn effect(input: EffectInput) -> EffectOutput {

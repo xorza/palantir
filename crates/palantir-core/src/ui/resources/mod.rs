@@ -147,7 +147,7 @@ pub(crate) mod suite_internals {
         /// (deterministic metrics), a memory clipboard, and no texture cap.
         pub fn isolated_mono() -> Self {
             Self::new(
-                TextShaper::test_mono(),
+                TextShaper::mono(),
                 Clipboard::memory(),
                 ImageRegistry::default(),
                 EffectRegistry::default(),

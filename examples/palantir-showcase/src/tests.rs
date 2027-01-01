@@ -1,8 +1,11 @@
+use std::collections::HashSet;
+
 use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{HiddenFragments, headless_test_gpu, main_pass_counts};
 use palantir::{
     AgentWindow, ColorScheme, Harness, HarnessDepth, Key, Locator, PointerButton, Preference,
-    Reduction, Scroll, Sense, Shortcut, ShortcutMods, UiPreferences, UserScale, Vsync,
+    Reduction, Scroll, Sense, Shortcut, ShortcutMods, TextShaper, UiPreferences, UserScale, Vsync,
+    WidgetId,
 };
 
 use crate::app::{self, Action, Showcase};
@@ -12,7 +15,10 @@ use crate::style::ACCENTS;
 use crate::{bar, rail};
 
 fn mono(size: UVec2) -> Harness<Action> {
-    Harness::builder(size).mono().actions().build()
+    Harness::builder(size)
+        .shaper(TextShaper::mono())
+        .actions()
+        .build()
 }
 
 /// Run frames until the app has nothing left to show.
@@ -46,6 +52,36 @@ fn every_page_fits_its_window() {
             let shown = h.layout_rect(app::PAGE_ID).expect("the page shows");
             assert_eq!(shown.max().x, width as f32, "{name} at {width}");
             assert_eq!(h.shown().explicit_id_collision_count(), 0, "{name}");
+        }
+    }
+}
+
+/// What a widget drew, as a test asks for it, is its part of what the whole frame paints: for each
+/// widget of each page that drew something or can be found by name, the draws of the widgets under
+/// it, in the same order.
+#[test]
+fn each_widget_lists_its_part_of_the_frame() {
+    for (page, name) in Showcase::page_names().enumerate() {
+        let mut h = mono(UVec2::new(1280, 900));
+        let mut app = Showcase::open(page, h.assets());
+        settle(&mut h, &mut app);
+        let whole = h.drawn_whole();
+        let mut seen = HashSet::new();
+        let painters: Vec<WidgetId> = whole
+            .iter()
+            .map(|drawn| drawn.by)
+            .filter(|by| seen.insert(*by))
+            .collect();
+        assert!(painters.len() > 20, "{name}: {} painters", painters.len());
+        let named = h.widgets(None).into_iter().map(|widget| widget.id);
+        for id in painters.iter().copied().chain(named) {
+            let under: HashSet<WidgetId> = painters
+                .iter()
+                .copied()
+                .filter(|painter| h.shown().is_within(*painter, id))
+                .collect();
+            let part = whole.iter().filter(|drawn| under.contains(&drawn.by));
+            assert!(h.drawn(id).iter().eq(part), "{name}: {id:?}");
         }
     }
 }

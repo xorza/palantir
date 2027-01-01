@@ -360,7 +360,7 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::UVec2;
-    use palantir::{Harness, Preference, Reduction};
+    use palantir::{Harness, Preference, Reduction, TextShaper};
 
     use crate::app::Showcase;
     use crate::pages;
@@ -370,7 +370,7 @@ mod tests {
     fn a_sync_takes_its_time_whatever_the_motion() {
         for motion in [Reduction::Unreduced, Reduction::Reduced] {
             let mut h = Harness::builder(UVec2::new(1000, 2400))
-                .mono()
+                .shaper(TextShaper::mono())
                 .actions()
                 .build();
             let mut app = Showcase::open(pages::named("Controls"), h.assets());

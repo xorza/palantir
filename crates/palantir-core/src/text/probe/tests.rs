@@ -31,7 +31,7 @@ fn probing_a_run_maps_bytes_and_positions_both_ways() {
     }
 
     const EM: f32 = 8.0; // 16 px font, mono half-width advance.
-    let shaper = TextShaper::test_mono();
+    let shaper = TextShaper::mono();
 
     {
         let probe = ShaperParts::of(&shaper).layout(&run("hello", None));
@@ -90,7 +90,7 @@ fn probing_a_run_maps_bytes_and_positions_both_ways() {
 /// Wrapping runs bind their width, so the same text reflows to a greater height.
 #[test]
 fn a_wrapping_run_binds_its_width_and_a_single_line_run_does_not() {
-    let shaper = TextShaper::test_mono();
+    let shaper = TextShaper::mono();
     let run = |wrap, max_width| TextRun {
         text: "hello world",
         font: GlyphFont {
@@ -144,7 +144,7 @@ fn a_wrapping_run_binds_its_width_and_a_single_line_run_does_not() {
 /// text.
 #[test]
 fn an_unusable_face_probes_to_nothing() {
-    let shaper = TextShaper::test_mono();
+    let shaper = TextShaper::mono();
     let run = |font_size, line_height| TextRun {
         text: "hello",
         font: GlyphFont {
@@ -185,7 +185,7 @@ fn an_unusable_face_probes_to_nothing() {
 #[test]
 fn a_run_builds_from_its_text_and_font() {
     let font = GlyphFont::new(16.0).with_line_height(20.0);
-    let shaper = TextShaper::test_mono();
+    let shaper = TextShaper::mono();
     let new = TextRun::new("abc d", font);
     let fields = TextRun {
         text: "abc d",

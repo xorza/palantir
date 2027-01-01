@@ -8,7 +8,7 @@ use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{ImeArea, RecorderParts, WindowParts, WindowPlace};
 use palantir_core::{
-    Configure, Size, SystemScale, UserScale, WidgetId, WindowCommand, WindowGeometry,
+    Configure, Size, SystemScale, TextShaper, UserScale, WidgetId, WindowCommand, WindowGeometry,
     WindowPlacement, WindowToken,
 };
 use palantir_host::Harness;
@@ -117,7 +117,7 @@ fn the_windows_place_outlasts_a_frame_and_its_close_request_does_not() {
 #[test]
 fn the_window_reads_the_hosts_facts_and_the_shared_clipboard() {
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});
@@ -140,7 +140,7 @@ fn the_window_reads_the_hosts_facts_and_the_shared_clipboard() {
 #[test]
 fn window_geometry_reports_the_platform_space_not_the_ui_space() {
     let mut h = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     h.frame(|_| {});
@@ -150,7 +150,7 @@ fn window_geometry_reports_the_platform_space_not_the_ui_space() {
     place_mut(&mut h).restored_size = None;
 
     let mut zoomed = Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(2.0).unwrap())
         .build();
     zoomed.edit_settings(|settings| settings.user_scale = UserScale::new(1.25).unwrap());

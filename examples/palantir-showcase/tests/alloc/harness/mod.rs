@@ -23,7 +23,7 @@ use palantir::UiCommands;
 use palantir::glam::UVec2;
 use palantir::internals::SHAPED_BUFFER_RING_FRAMES;
 use palantir::internals::Ui;
-use palantir::{Harness, HarnessDepth};
+use palantir::{Harness, HarnessDepth, TextShaper};
 
 use crate::allocator;
 use crate::allocator::AuditResult;
@@ -36,13 +36,13 @@ const SURFACE: UVec2 = UVec2::new(800, 600);
 /// Mono-fallback harness for the alloc audits: private arena, fresh caches, no font
 /// loading.
 pub(crate) fn new_ui() -> Harness {
-    Harness::builder(SURFACE).mono().build()
+    Harness::builder(SURFACE).shaper(TextShaper::mono()).build()
 }
 
 /// [`new_ui`] that composes each frame's draw list too.
 pub(crate) fn new_compose() -> Harness {
     Harness::builder(SURFACE)
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build()
 }

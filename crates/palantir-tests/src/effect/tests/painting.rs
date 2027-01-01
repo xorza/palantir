@@ -5,7 +5,7 @@ use crate::effect::tests::*;
 use glam::Vec2;
 use palantir_core::parts::RgbaF16;
 use palantir_core::suite_internals::image_handle;
-use palantir_core::{ClipMode, Sizing};
+use palantir_core::{ClipMode, Sizing, TextShaper};
 use palantir_host::internals::recorded_app;
 use palantir_widgets::Canvas;
 
@@ -14,7 +14,7 @@ use palantir_widgets::Canvas;
 fn painted(paint: impl Fn(&mut Ui), at: &[(u32, u32)]) -> Vec<SrgbaU8> {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(160, 40))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets()
@@ -90,7 +90,7 @@ fn each_blend_paints_its_exact_value() {
 fn a_rounded_clip_cuts_an_effect_by_its_coverage() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(40, 32))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.set_pixel_snap(false);
@@ -539,7 +539,7 @@ fn an_effect_past_its_node_meets_its_ancestors_clip() {
 fn a_recovered_device_paints_the_loaded_effects() {
     let gpu = isolated_headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(16, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets()
@@ -583,7 +583,7 @@ fn a_recovered_device_paints_the_loaded_effects() {
 fn a_reload_repaints_the_unchanged_shapes() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(16, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets()
@@ -828,7 +828,7 @@ fn an_effect_that_cannot_paint_panics() {
 fn the_time_reaches_the_effect() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(16, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     let timed = "
@@ -939,7 +939,7 @@ fn solid(hex: u32) -> Image {
 
 fn pair_window(gpu: &Gpu) -> Harness {
     let h = Harness::builder(UVec2::new(32, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.clone()))
         .build();
     h.assets()
@@ -1169,7 +1169,7 @@ fn stores(got: SrgbaU8, color: RgbaF32) -> bool {
 fn a_backdrop_effect_reads_under_its_reach_and_clamps_past_it() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(32, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets().load_effect(SHIFT, reaching_shift()).unwrap();
@@ -1348,7 +1348,7 @@ fn a_backdrop_effect_blurs_as_a_material() {
     let gpu = headless_test_gpu();
     let row = |backdrop: &dyn Fn(&mut Ui)| {
         let mut h = Harness::builder(UVec2::new(32, 16))
-            .mono()
+            .shaper(TextShaper::mono())
             .depth(HarnessDepth::gpu_float(gpu.handles()))
             .build();
         h.assets()
@@ -1517,7 +1517,7 @@ fn an_effect_that_names_itself_paints_itself() {
 fn a_reach_past_the_window_reads_its_edge() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(32, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets().load_effect(SHIFT, reaching_shift()).unwrap();
@@ -1543,7 +1543,7 @@ fn a_reach_past_the_window_reads_its_edge() {
 fn a_turn_turns_an_effect_as_a_quad() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(32, 32))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets()
@@ -1573,7 +1573,7 @@ fn a_turn_turns_an_effect_as_a_quad() {
 fn the_reach_runs_from_the_exact_rect() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(32, 16))
-        .mono()
+        .shaper(TextShaper::mono())
         .pixel_snap(false)
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
@@ -1605,7 +1605,7 @@ fn the_reach_runs_from_the_exact_rect() {
 fn a_turned_backdrop_effect_reads_through_its_turn() {
     let gpu = headless_test_gpu();
     let mut h = Harness::builder(UVec2::new(32, 32))
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::gpu(gpu.handles()))
         .build();
     h.assets()

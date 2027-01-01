@@ -169,7 +169,7 @@ fn invalid_metrics_measure_to_nothing_without_a_shaping_dispatch() {
         ("NaN line height", 16.0, f32::NAN),
         ("infinite line height", 16.0, f32::INFINITY),
     ];
-    let mono = TextShaper::test_mono();
+    let mono = TextShaper::mono();
     let cosmic = TextShaper::new();
     for (label, font_size, line_height) in cases {
         let params = shape(font_size).leading(line_height);

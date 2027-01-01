@@ -254,7 +254,7 @@ mod tests {
     use std::time::Duration;
 
     use palantir::glam::UVec2;
-    use palantir::{AgentWindow, Harness, PlayStep, Shortcut, WindowCommand};
+    use palantir::{AgentWindow, Harness, PlayStep, Shortcut, TextShaper, WindowCommand};
 
     use crate::app::{INSPECTOR_WINDOW, MAIN_WINDOW, Showcase};
     use crate::pages::windows::Micros;
@@ -285,7 +285,7 @@ mod tests {
             (true, Some("Close"), true),
         ] {
             let mut h = Harness::builder(UVec2::new(1000, 680))
-                .mono()
+                .shaper(TextShaper::mono())
                 .actions()
                 .build();
             let mut app = Showcase::open(0, h.assets());

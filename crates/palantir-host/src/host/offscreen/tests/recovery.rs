@@ -340,7 +340,7 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
     const CHECKER: [u32; 2] = [0xd23f7a, 0x2f6fd0];
     let gpu = isolated_headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let mut blocks = recorded_app(|ui: &mut Ui| {
         Canvas::new().auto_id().show(ui, |canvas| {
@@ -370,7 +370,7 @@ fn a_loss_inside_a_frame_that_grows_a_buffer_submits_nothing_that_panics() {
 fn a_screenshot_asked_before_the_loss_lands_after_it() {
     let first = isolated_headless_test_gpu();
     let mut host = OffscreenHost::builder(first.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let region = Rect::new(2.0, 2.0, 8.0, 6.0);
     let [id, whole] =
@@ -437,7 +437,7 @@ fn a_screenshot_asked_before_the_loss_lands_after_it() {
 fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     let large = headless_test_gpu();
     let mut host = OffscreenHost::builder(large.handles())
-        .shaper(TextShaper::test_mono())
+        .shaper(TextShaper::mono())
         .build();
     let wide = Image::blank(UVec2::new(4096, 1));
     let fits = Image::blank(UVec2::new(2048, 1));
@@ -515,7 +515,7 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
     for loss in [false, true] {
         let first = isolated_headless_test_gpu();
         let mut host = OffscreenHost::builder(first.handles())
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .build();
         let mut app = streamed(&host);
         let mut target = first.target("palantir.test.recovery.stream", size);

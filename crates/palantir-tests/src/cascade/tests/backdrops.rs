@@ -6,6 +6,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{BlurPlan, PlaneBackdrop, URect};
 use palantir_core::{
     ClipMode, Configure, Lens, Material, Paint, Rect, RgbaF32, Shadow, Shape, Sizing, SystemScale,
+    TextShaper,
 };
 use palantir_host::Harness;
 use palantir_render::parts::FrameScene;
@@ -35,7 +36,7 @@ fn listed_under(scale: f32, clip: Option<f32>, rect: Rect, filter: &Material) ->
 /// surface of 200² physical px at `scale`.
 fn listed_drawn(scale: f32, clip: Option<f32>, draw: impl Fn(&mut Ui)) -> Listed {
     let mut h = Harness::builder(UVec2::splat(200))
-        .mono()
+        .shaper(TextShaper::mono())
         .system_scale(SystemScale::new(scale).unwrap())
         .build();
     h.frame(|ui: &mut Ui| {

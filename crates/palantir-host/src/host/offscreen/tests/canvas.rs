@@ -82,7 +82,7 @@ fn a_canvas_paints_what_the_backbuffer_paints() {
     mesh.add_triangle(a, b, c);
     let host = |traffic, out| {
         let mut host = OffscreenHost::builder(gpu.handles())
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .swapchain_present()
             .build();
         host.set_window_bg(RgbaF32::BLACK);

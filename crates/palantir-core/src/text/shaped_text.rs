@@ -8,20 +8,6 @@ use crate::text::key::TextShapeKey;
 #[derive(Clone, Copy, Debug)]
 pub struct ShapedText {
     pub extent: TextExtent,
-    /// The buffer the renderer replays; `None` where the run shaped none (never in production,
-    /// every run under the gated mono metric).
-    pub key: Option<TextShapeKey>,
-}
-
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::text::key::TextShapeKey;
-    use crate::text::shaped_text::ShapedText;
-
-    impl ShapedText {
-        /// The key of the buffer this run shaped under; panics where none was shaped.
-        pub const fn buffer_key(&self) -> TextShapeKey {
-            self.key.expect("this fixture shapes a buffer")
-        }
-    }
+    /// What the renderer shapes the run by, or finds it shaped under.
+    pub key: TextShapeKey,
 }

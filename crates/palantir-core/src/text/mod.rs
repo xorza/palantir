@@ -4,11 +4,10 @@
 //!
 //! - [`cosmic::CosmicMeasure`]: real shaping via `cosmic-text` with a per-key shaped-buffer cache,
 //!   replayed by the wgpu backend through [`placed_glyph`]. Each render run carries its
-//!   record-local source span so an encoded-cache miss can restore an evicted buffer. The only
-//!   production backend.
-//! - `mono`: deterministic placeholder metric behind the test/internals-only
-//!   `TextShaper::test_mono`. Every glyph is `font_size * 0.5` wide and no shaped buffer is
-//!   minted, so the renderer drops those runs. It replaces measurement, not the font system.
+//!   record-local source span so an encoded-cache miss can restore an evicted buffer.
+//! - `mono`: the metric of `TextShaper::mono`, for tests. Every glyph is `font_size * 0.5` wide
+//!   and measuring shapes no buffer. It replaces measurement, not the font system: the renderer
+//!   shapes what it paints through `cosmic`.
 //!
 //! There is no `TextMeasure` trait: the render path needs `CosmicMeasure`'s shaped buffers and
 //! font system, which mono cannot provide.
@@ -39,7 +38,6 @@ pub(crate) mod glyph_font;
 pub(crate) mod glyphs;
 pub(crate) mod hard_lines;
 pub(crate) mod key;
-#[cfg(feature = "internals")]
 mod mono;
 pub(crate) mod placed_glyph;
 pub(crate) mod probe;

@@ -74,8 +74,8 @@ use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow
 use crate::host::host_device::HostDevice;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use palantir_core::parts::{
-    FrameCause, MAX_ANIMATION_DT, RecordedFrame, WindowDirectory, WindowParts, assets,
-    inspected_widget, pointer_kind, sense, shortcut, window_command,
+    FrameCause, MAX_ANIMATION_DT, RecordedFrame, RecorderParts, WindowDirectory, WindowParts,
+    assets, inspected_widget, pointer_kind, sense, shortcut, window_command,
 };
 use palantir_core::{
     App, Assets, ColorScheme, FrameReport, InputDelta, InputEvent, InspectedWidget, Modifiers,
@@ -83,8 +83,8 @@ use palantir_core::{
     Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings, WindowToken,
     ZoomFactor,
 };
-use palantir_render::parts::{OwnedTarget, RowTable, render_target};
-use palantir_render::{Gpu, GpuWait, TargetFormat};
+use palantir_render::parts::{FrameScene, OwnedTarget, RowTable, render_target};
+use palantir_render::{Drawn, Gpu, GpuWait, TargetFormat};
 
 /// One window with no desktop: its frames, its input and its clock, stepped by the caller. See
 /// the module doc for the rules a frame follows.
@@ -684,6 +684,32 @@ impl<A: 'static> Harness<A> {
         inspected_widget::visible(self.shown(), filter)
     }
 
+    /// What the widget `id` and all under it drew in the last frame, in paint order; empty for one
+    /// the frame does not hold. What lies wholly outside the window or a clip is left out.
+    /// A popup or another layer opened inside it is not under it: ask by an id of its own.
+    ///
+    /// ```
+    /// # use palantir_core::glam::UVec2;
+    /// # use palantir_core::{Chrome, Configure, RgbaF32, WidgetId};
+    /// # use palantir_host::Harness;
+    /// # use palantir_render::{DrawnFill, DrawnPaint};
+    /// # use palantir_widgets::Block;
+    /// let id = WidgetId::from_hash("lamp");
+    /// let green = RgbaF32::hex(0x22cc66);
+    /// let mut h = Harness::new(UVec2::new(200, 100));
+    /// h.frame(|ui| {
+    ///     Block::new().id(id).size(20.0).chrome(Chrome::from(green)).show(ui);
+    /// });
+    /// let drawn = h.drawn(id);
+    /// let DrawnPaint::Box { fill: DrawnFill::Solid(fill), .. } = drawn[0].paint else {
+    ///     panic!("a lamp is a box")
+    /// };
+    /// assert_eq!(fill.to_srgba8(), green.to_srgba8());
+    /// ```
+    pub fn drawn(&self, id: WidgetId) -> Vec<Drawn> {
+        FrameScene::of(RecorderParts::of_shown(self.shown())).drawn(id)
+    }
+
     /// `id`'s visible rect in the last frame: after transforms and clips, what the pointer hits.
     /// [`Self::layout_rect`] is the rect a layout test means; the two differ only under a
     /// transform or a clip.
@@ -1202,7 +1228,7 @@ pub(crate) mod suite_internals {
     use crate::host::harness::{Harness, HarnessPaint};
     use crate::host::window_frames::frame_spec::FrameSpec;
     use glam::{UVec2, Vec2};
-    use palantir_core::internals::Endpoint;
+    use palantir_core::parts::Endpoint;
     use palantir_core::parts::{
         Damage, DamageRegion, NodeId, RecordPass, RecordedFrame, RenderPlan, UiParts, UiResources,
     };
@@ -1210,8 +1236,9 @@ pub(crate) mod suite_internals {
     use palantir_core::widget::Animatable;
     use palantir_core::{
         App, Commands, Frame, FrameReport, InputDelta, InputEvent, Layer, LoopPolicy, Rect,
-        TranslateScale, Ui, WidgetId, Window, WindowToken,
+        TextShaper, TranslateScale, Ui, WidgetId, Window, WindowToken,
     };
+    use palantir_render::Drawn;
     use palantir_render::internals::{AtlasFormat, Encoder, PageList, PaintCapture};
     use palantir_render::parts::{FrameScene, Frontend, RowTable};
     use std::cell::RefCell;
@@ -1236,7 +1263,7 @@ pub(crate) mod suite_internals {
         pub fn acting<A: 'static>(size: UVec2) -> Harness<A> {
             Self::builder(size)
                 .actions()
-                .mono()
+                .shaper(TextShaper::mono())
                 .build()
                 .with_fixture_font_size()
         }
@@ -1244,7 +1271,7 @@ pub(crate) mod suite_internals {
         /// [`Self::mono`] with a cold recorder: frame 1 runs the warmup pass.
         pub fn cold(size: UVec2) -> Self {
             Self::builder(size)
-                .mono()
+                .shaper(TextShaper::mono())
                 .cold(true)
                 .build()
                 .with_fixture_font_size()
@@ -1506,12 +1533,24 @@ pub(crate) mod suite_internals {
             self.encode(Damage::Partial(region.unmeasured()))
         }
 
+        /// What every widget of the last frame drew, by the walk a painted frame takes.
+        pub fn drawn_whole(&self) -> Vec<Drawn> {
+            FrameScene::of(self.ui()).drawn_whole(self.plan(Damage::Full))
+        }
+
         fn encode(&self, damage: Damage) -> PaintCapture {
-            let plan = RenderPlan {
+            Encoder::default().capture(
+                FrameScene::of(self.ui()),
+                self.plan(damage),
+                &mut RowTable::default(),
+            )
+        }
+
+        fn plan(&self, damage: Damage) -> RenderPlan {
+            RenderPlan {
                 clear: self.ui().theme().window_bg,
                 damage,
-            };
-            Encoder::default().capture(FrameScene::of(self.ui()), plan, &mut RowTable::default())
+            }
         }
 
         /// Run a frame of an app that shows `state` and moves it by its actions, which are handed

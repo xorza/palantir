@@ -11,7 +11,7 @@ use crate::widgets::scroll::tests::bars::support::{boxed, theme, thumb_rects};
 use crate::widgets::scroll::tests::support::{scroll_content, scroll_viewport};
 use palantir_core::internals::Ui;
 use palantir_core::parts::FrameProcessing;
-use palantir_core::{Chrome, ClipMode, Configure, RgbaF32, Size, Sizing, WidgetId};
+use palantir_core::{Chrome, ClipMode, Configure, RgbaF32, Size, Sizing, TextShaper, WidgetId};
 use palantir_host::{Harness, HarnessDepth};
 
 /// A never-recorded scroll has no arranged viewport or measured content (the thumb ratio's
@@ -131,7 +131,7 @@ fn cold_mount_fits_reserves_gutter_but_paints_no_thumb() {
 /// draw lists hold quads and clips, and are one.
 fn assert_composes_alike(surface: UVec2, build: impl Fn(&mut Ui)) {
     let mut h = Harness::builder(surface)
-        .mono()
+        .shaper(TextShaper::mono())
         .depth(HarnessDepth::Compose)
         .build();
     let drawn = |h: &Harness| {

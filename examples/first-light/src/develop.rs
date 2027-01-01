@@ -297,7 +297,9 @@ mod tests {
 
     use palantir::glam::{UVec2, Vec2};
     use palantir::internals::headless_test_gpu;
-    use palantir::{AgentWindow, Harness, HarnessDepth, Key, PointerButton, Size, SrgbaU8};
+    use palantir::{
+        AgentWindow, Harness, HarnessDepth, Key, PointerButton, Size, SrgbaU8, TextShaper,
+    };
 
     use crate::app::{FirstLight, View};
     use crate::curve::{self, Curve, Plane};
@@ -315,7 +317,7 @@ mod tests {
     #[test]
     fn the_curve_bends_under_the_pointer() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());
@@ -344,7 +346,7 @@ mod tests {
     #[test]
     fn the_prints_follow_the_graph_and_the_recipe() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());
@@ -383,7 +385,7 @@ mod tests {
     #[test]
     fn a_preset_sets_the_recipe() {
         let mut h = Harness::builder(UVec2::new(1440, 900))
-            .mono()
+            .shaper(TextShaper::mono())
             .actions()
             .build();
         let mut app = FirstLight::open(View::Develop, h.assets());

@@ -2,19 +2,17 @@
 
 No stock widget is built on a hidden call, but nearly every stock widget is tested with them. So an
 app can write a widget as good as ours and cannot test it as well. This gives authors a small public
-way to test, has our widgets use nothing else, and then needs one test feature instead of two.
+way to test, has our widgets use nothing else, and then needs one test feature instead of two. The
+first step, the public test kit, is in: `TextShaper::mono`, `Harness::drawn` and
+`Window::is_hover_within`.
 
 ## What is wrong
 
 **The widgets' tests use what an author cannot.** The ship lanes compile the widgets with both test
 features off, so their code stands on the public API. Their tests reach hidden helpers about 3,600
-times, in 100 files. Nothing therefore shows that the public API can test a widget, and it cannot:
-
-- text has no fixed width, so a test cannot work out a layout by hand;
-- nothing tells what a widget drew, short of a screenshot on a GPU.
-
-The rest is habit. By a rough sort, of each hundred uses 27 have a public call that says the same and
-44 are shorthand a test module can hold. About 24 are the two gaps, and 5 look inside the engine.
+times, in 100 files, so nothing shows that the public API can test a widget. By a rough sort, of each
+hundred uses 24 are what the kit now gives, 27 have a public call that says the same, 44 are
+shorthand a test module can hold, and 5 look inside the engine.
 
 Flutter had this gap: its own tests checked painting with a private helper, authors [asked for
 it](https://github.com/flutter/flutter/issues/59413), and it [moved to
@@ -30,58 +28,7 @@ finds 21 that read such a counter.
 
 ## What changes
 
-### A test kit in the public API
-
-```rust
-impl TextShaper {
-    /// Measures every glyph as half its font size wide, so a test works out a layout by hand. It
-    /// shapes no text, so a frame painted with it shows none.
-    pub fn mono() -> Self;
-}
-
-impl<A: 'static> Harness<A> {
-    /// What the widget `id` and all under it drew in the last frame, in paint order. Empty for one
-    /// the frame does not hold. What lies wholly outside the window or a clip is left out.
-    pub fn drawn(&self, id: WidgetId) -> Vec<Drawn>;
-}
-
-/// One draw, in the window's logical points, as it stood at the frame's time.
-pub struct Drawn {
-    /// The widget that drew it: the one asked for, or one inside it.
-    pub by: WidgetId,
-    /// Where it lies, before its clips and before a paint animation turns it.
-    pub rect: Rect,
-    pub paint: DrawnPaint,
-}
-
-/// Each variant is `#[non_exhaustive]` too, so a field can join it later.
-#[non_exhaustive]
-pub enum DrawnPaint {
-    /// A box, its chrome's or a shape's. The focus ring is two with no fill.
-    Box { corners: Corners, fill: DrawnFill, border: Border, has_material: bool },
-    Triangle { fill: DrawnFill, border: Border, has_material: bool },
-    /// The whole run, also where the widget cuts it short.
-    Text { text: String, font: GlyphFont, color: RgbaF32 },
-    Stroke { path: DrawnPath, width: f32, cap: LineCap, color: RgbaF32 },
-    Shadow { shadow: Shadow },
-    Image { tint: RgbaF32 },
-    Icon { tint: RgbaF32 },
-    /// `time_s` is how far its paint animation is.
-    Effect { time_s: f32 },
-    Mesh,
-}
-
-pub enum DrawnFill { Solid(RgbaF32), Gradient }
-
-pub enum DrawnPath {
-    Cubic(CubicBezier),
-    Arc { center: Vec2, radius: f32, start: f32, sweep: f32 },
-    Points(Vec<Vec2>),
-}
-```
-
-`Window::is_hover_within` joins `is_focus_within`, so a harness answers it, and `Recorder`'s goes, as
-it derefs to `Window`.
+### The widgets' tests use the kit
 
 A test of the slider's fill, before and after:
 
@@ -96,25 +43,6 @@ let drawn = h.drawn(id.with("fill"));
 assert!(matches!(&drawn[..], [Drawn { paint: DrawnPaint::Box { fill: DrawnFill::Solid(got), .. }, .. }]
     if got.to_srgba8() == ACCENT.to_srgba8()));
 ```
-
-A frame keeps colors in half floats, so a test compares them in 8 bits; every 8-bit color comes
-through a half float unchanged.
-
-**How `drawn` is made.** The encoder starts at the asked widget instead of the roots, under the clips
-and transforms of the widgets around it, and paints into a sink that keeps `Drawn`:
-
-```
-Harness::drawn(id) ─► Cascade::endpoint(id)
-                   ─► render parts::drawn(FrameScene, Endpoint) -> Vec<Drawn>
-                        ├─► PlaneCtx::enter(node)        each widget around it, outermost first
-                        └─► PlaneCtx::encode_node(node)  the same walk a frame paints by
-                              └─► DrawnSink: PaintSink
-```
-
-- `PlaneCtx::enter` pushes a node's clip and transform. It is cut out of `encode_node`, which then
-  calls it too, so there is one rule.
-- `PaintSink::painter(&mut self, node: NodeId) {}` is new and says whose draws follow. Only
-  `DrawnSink` fills it in, so a painted frame pays nothing.
 
 ### The behavior an author rewrites
 
@@ -183,6 +111,8 @@ palantir-render, -host ─► parts                              (shipped, not e
   painted. Refused: making `Tree`, `NodeId`, `ShapeRecord` and the lowered types public, which is what
   removing the feature alone would take. It would freeze the recorder's storage, and our tests would
   still break with each change of it.
+- **Mono paints no text.** Its boxes are not the glyphs' own, so a frame would show words past them.
+  The GPU text pass skips a mono shaper's runs; the recorded frame keeps them, as `drawn` lists them.
 - **`drawn` runs the encoder's own walk, from the asked widget.** So what a test reads is what is
   painted. Refused: the output of a whole frame, whose draws do not say which widget made them; a
   second walk of the tree in core, which worked in a trial and would be a second home for the rules
@@ -232,32 +162,26 @@ rig lacked:
 | 4 | a cache hit or the engine's scratch | `palantir-tests` |
 | 2 | a window of 100.25 px | a box of that size inside the window |
 
-`drawn`'s walk ran in a throwaway copy too: for each of 5,736 nodes on the showcase's 25 pages, the
-draws from that node were exactly its part of the whole frame's, in the same order. The lane for the
-widgets' tests refuses them today with 133 errors; it takes about 10 s from scratch and 2 s after an
-edit of core.
+The lane for the widgets' tests refused them with 133 errors before the kit; it takes about 10 s from
+scratch and 2 s after an edit of core.
 
-Not tried: the `Drawn` types over that walk, the probe layout, and merging the two features' modules.
+Not tried: the probe layout, and merging the two features' modules.
 
 ## Plan
 
 Each step leaves the gate green.
 
-1. **The kit.** `PlaneCtx::enter` and `PaintSink::painter`, then `Harness::drawn`, `TextShaper::mono`
-   in place of `test_mono` and `HarnessBuilder::mono`, and `is_hover_within`, each with its tests and
-   `API_SURFACE.md`. A test of the showcase's stepper uses them. One test holds `drawn` of every
-   widget of every showcase page to its part of `encode_paint`.
-2. **The keys.** `AxisKeys`, `Travel` and `Edit::step` become public, and the stepper moves onto them,
+1. **The keys.** `AxisKeys`, `Travel` and `Edit::step` become public, and the stepper moves onto them,
    which mends it. The `widget` module's doc names the stepper's folder, where it names a file that is
    gone.
-3. **The widgets' layout tests** onto the rig in `tests_kit`.
-4. **The widgets' other tests** onto public calls and `drawn`, folder by folder; the white-box ones to
+2. **The widgets' layout tests** onto the rig in `tests_kit`.
+3. **The widgets' other tests** onto public calls and `drawn`, folder by folder; the white-box ones to
    `palantir-tests`, in a batch of their own. Then no test of the widgets needs a feature, and
    `gate-kit` joins the gate and CI. The crate keeps `internals` for the fixtures `palantir-tests`
    and the benches reach.
-5. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
+4. **One feature.** The two composer counters leave their loops, `suite-internals` folds into
    `internals`, and about 40 helpers only their own crate uses become `test_internals`.
-6. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.
+5. **The documents.** The decisions go to `AGENTS.md`, this file and the lines on it in `TODO.md` go.
 
 ## Left out
 
@@ -268,6 +192,6 @@ Each step leaves the gate green.
 - **A name for a widget that shows no text**, as an icon button, for the inspector and a test to find
   it by. AccessKit needs the same value, so it belongs to that work.
 - **Darkroom's use of `internals`**: it takes a test GPU and the bench kit. Eight calls to `mono` go
-  with step 1; the rest is another question.
+  when its palantir moves; the rest is another question.
 - **What an app that hosts palantir in its own window lacks**: the changed rectangles to present, a
   clipboard of its own, a clear background. None is asked for yet.

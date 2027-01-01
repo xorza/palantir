@@ -6,8 +6,8 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig};
-use palantir_core::internals::{Plane, Ui};
-use palantir_core::parts::{BackdropKey, BlurPlan};
+use palantir_core::internals::Ui;
+use palantir_core::parts::{BackdropKey, BlurPlan, Plane};
 use palantir_core::{
     ClipMode, Configure, Layer, Material, PaintAnimation, PaintCurve, Recording, Rect, RectShape,
     RgbaF32, Shape, Sizing, WidgetId,

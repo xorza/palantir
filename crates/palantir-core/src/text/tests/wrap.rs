@@ -259,7 +259,7 @@ fn an_empty_run_is_answered_at_the_boundary_and_shapes_nothing() {
     );
 
     // Both metrics answer alike through the probe edge: zero extent, no buffer key, no dispatch.
-    for shaper in [TextShaper::new(), TextShaper::test_mono()] {
+    for shaper in [TextShaper::new(), TextShaper::mono()] {
         let calls = shaper.measure_calls();
         let measured = shaper.measure("", params);
         assert_eq!(measured.extent.size, Size::ZERO);
@@ -463,7 +463,7 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
         });
         assert_eq!(
             probed.shaped_key(),
-            painted,
+            Some(painted),
             "{wrap:?}: probe and paint must share one shaped buffer",
         );
 
@@ -476,11 +476,10 @@ fn a_probe_shapes_under_the_key_the_paint_committed() {
             .wrapped(WrapBound::new(width, HAlign::Auto, LineFit::Wrap));
         match wrap {
             TextWrap::Wrap => {
-                assert_eq!(Some(raw), painted, "Wrap commits the width it was offered");
+                assert_eq!(raw, painted, "Wrap commits the width it was offered");
             }
             _ => assert_ne!(
-                Some(raw),
-                painted,
+                raw, painted,
                 "{wrap:?}: a raw bind must differ, or this case proves nothing",
             ),
         }

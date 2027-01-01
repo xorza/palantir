@@ -36,6 +36,7 @@ use palantir_core::parts::{
 };
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::{Corners, ImageDownsample, ImageFilter, Rect};
+use std::iter;
 use std::time::Duration;
 
 /// One shape of a node's paint stream: its owner, its index in the owner's shapes, the record, and
@@ -103,6 +104,25 @@ struct FillItem {
     shadow: LoweredShadow,
     backdrop: Option<BackdropLook>,
     animation: DrawAnimation,
+}
+
+/// What [`PlaneCtx::enter`] opened, for [`Self::leave`] to close.
+#[derive(Clone, Copy, Debug)]
+struct Entered {
+    clip: bool,
+    transform: bool,
+}
+
+impl Entered {
+    #[inline]
+    fn leave(self, out: &mut impl PaintSink) {
+        if self.transform {
+            out.pop_transform();
+        }
+        if self.clip {
+            out.pop_clip();
+        }
+    }
 }
 
 /// Where a backdrop is recorded: by its owner, as its shape at `shape_idx`.
@@ -499,9 +519,6 @@ impl PlaneCtx<'_, '_> {
                 ..
             } => {
                 let shaped = self.layout.shaped(self.tree, shape_idx);
-                let Some(key) = shaped.key else {
-                    return;
-                };
                 // `None`: the bbox is placed in the owner's padded inner rect via
                 // `Align::place_in`; `Some(origin)`: at `owner.min + origin`. Shared with the
                 // cascade (`TextAnchor::bbox_local`), so damage agrees with paint.
@@ -520,7 +537,7 @@ impl PlaneCtx<'_, '_> {
                         rect,
                         ink: shaped.extent.ink,
                         color: *color,
-                        text: ShapedTextRef::new(key, text),
+                        text: ShapedTextRef::new(shaped.key, text),
                     },
                     animation,
                 );
@@ -575,15 +592,14 @@ impl PlaneCtx<'_, '_> {
 
         let rect = self.layout.rect[id.idx()];
 
-        // Clip is in parent space (pre-transform); the transform applies inside it, to children
-        // only. Chrome paints before the clip is pushed: `Tree::open_node` folds its border into
-        // the padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None`
-        // only when every part is no-op. The focus ring paints last, over the content, in the
-        // chrome's space.
-        let clip = self.tree.cur.nodes.attrs()[id.idx()].clip_mode().is_clip();
+        // Chrome paints before the node is entered: `Tree::open_node` folds its border into the
+        // padding that deflates the clip, and chrome self-clips via its SDF. Chrome is `None` only
+        // when every part is no-op. The focus ring paints last, over the content, in the chrome's
+        // space.
         let chrome = self.tree.chrome(id);
 
         if let Some(chrome) = chrome {
+            out.painter(self.tree, id);
             let geometry = PlacedClosed::Box(PlacedBox {
                 rect,
                 corners: chrome.corners,
@@ -601,24 +617,7 @@ impl PlaneCtx<'_, '_> {
             );
         }
 
-        if clip {
-            let mask_rect = self.tree.cur.nodes.layout()[id.idx()].inner_rect(rect);
-            out.push_clip(match self.tree.rounded_corners(id, rect) {
-                Some(corners) => PushClipPayload {
-                    rect: mask_rect,
-                    corners,
-                },
-                None => PushClipPayload::rect(mask_rect),
-            });
-        }
-
-        let transform = self.tree.anchored_transform(id, rect);
-
-        // The body paints inside the node's transform; chrome stays in parent space, so a transform
-        // pans/zooms content while the chrome stays anchored.
-        if let Some(t) = transform {
-            out.push_transform(t);
-        }
+        let entered = self.enter(id, out);
         let tree = self.tree;
         // The node's paint rows: the chrome's where it has one, then one an item.
         let rows = &self.cascade.paint_arena.rows_of(id.idx())[usize::from(chrome.is_some())..];
@@ -640,6 +639,7 @@ impl PlaneCtx<'_, '_> {
                         idx,
                         record,
                     };
+                    out.painter(tree, id);
                     self.emit_one_shape(item, out);
                 }
                 TreeItem::Child(child) => {
@@ -647,18 +647,54 @@ impl PlaneCtx<'_, '_> {
                 }
             }
         }
-        if transform.is_some() {
-            out.pop_transform();
-        }
-
-        if clip {
-            out.pop_clip();
-        }
+        entered.leave(out);
 
         if let Some(chrome) = chrome
             && chrome.ring
         {
+            out.painter(tree, id);
             self.paint_ring(rect, chrome.corners, out);
+        }
+    }
+
+    /// Opens the clip and the transform `id` lays over its content. The clip is in the parent's
+    /// space; the transform applies inside it, to the content only, so it pans and zooms the
+    /// content while the chrome stays anchored.
+    #[inline]
+    fn enter(&self, id: NodeId, out: &mut impl PaintSink) -> Entered {
+        let rect = self.layout.rect[id.idx()];
+        let clip = self.tree.cur.nodes.attrs()[id.idx()].clip_mode().is_clip();
+        if clip {
+            let mask_rect = self.tree.cur.nodes.layout()[id.idx()].inner_rect(rect);
+            out.push_clip(match self.tree.rounded_corners(id, rect) {
+                Some(corners) => PushClipPayload {
+                    rect: mask_rect,
+                    corners,
+                },
+                None => PushClipPayload::rect(mask_rect),
+            });
+        }
+        let transform = self.tree.anchored_transform(id, rect);
+        if let Some(t) = transform {
+            out.push_transform(t);
+        }
+        Entered {
+            clip,
+            transform: transform.is_some(),
+        }
+    }
+
+    /// Paints `id` and its subtree as its plane's walk does, under what the nodes around it open.
+    pub(super) fn encode_alone(&mut self, id: NodeId, out: &mut impl PaintSink) {
+        let mut around: Vec<NodeId> = iter::successors(self.tree.parent_of(id.idx()), |at| {
+            self.tree.parent_of(at.idx())
+        })
+        .collect();
+        around.reverse();
+        let entered: Vec<Entered> = around.iter().map(|&at| self.enter(at, out)).collect();
+        self.encode_node(id, out);
+        for entered in entered.into_iter().rev() {
+            entered.leave(out);
         }
     }
 

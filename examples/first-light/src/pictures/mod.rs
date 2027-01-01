@@ -232,6 +232,7 @@ mod test_internals {
 
 #[cfg(test)]
 mod tests {
+    use palantir::TextShaper;
     use std::time::Duration;
 
     use palantir::Harness;
@@ -246,7 +247,9 @@ mod tests {
     /// preset, after a wake; then it rests, and the last order again gives it no work.
     #[test]
     fn the_newest_order_wins() {
-        let mut h = Harness::builder(UVec2::new(16, 16)).mono().build();
+        let mut h = Harness::builder(UVec2::new(16, 16))
+            .shaper(TextShaper::mono())
+            .build();
         let mut assets = h.assets();
         let mut pictures = Pictures::default();
         assert!(!pictures.is_busy());

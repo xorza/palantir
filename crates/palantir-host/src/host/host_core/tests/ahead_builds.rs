@@ -56,7 +56,7 @@ impl Rig {
         let mut core = HostCore::new(
             shaded(gpu),
             &OPTIONS,
-            TextShaper::test_mono(),
+            TextShaper::mono(),
             SystemPreferences::NONE,
             ahead,
         );

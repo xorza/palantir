@@ -2,7 +2,8 @@
 
 use glam::UVec2;
 
-use palantir_core::internals::{Plane, Ui, widget_id};
+use palantir_core::internals::{Ui, widget_id};
+use palantir_core::parts::Plane;
 use palantir_core::{Chrome, Configure, Layer, Rect, RgbaF32, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::Panel;

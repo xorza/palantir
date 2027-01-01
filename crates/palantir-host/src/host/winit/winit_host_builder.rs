@@ -180,7 +180,7 @@ mod tests {
             .collect_gpu_stats(true)
             .pixel_snap(false)
             .fonts(FontScope::Bundled)
-            .shaper(TextShaper::test_mono())
+            .shaper(TextShaper::mono())
             .system_clipboard(false);
         let defaults = WinitHost::<Inert>::builder(WindowToken(3));
 

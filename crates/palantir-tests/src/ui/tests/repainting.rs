@@ -9,16 +9,16 @@ use std::time::Duration;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::{Plane, Ui};
+use palantir_core::internals::Ui;
 use palantir_core::parts::{
-    Damage, FrameCause, FrameProcessing, RecordPass, RenderPlan, TextureLimit, UiResources,
+    Damage, FrameCause, FrameProcessing, Plane, RecordPass, RenderPlan, TextureLimit, UiResources,
     WindowParts,
 };
 use palantir_core::suite_internals::{Under, image_handle};
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, FramePaint, Gradient, Image,
     InputEvent, Key, Layer, Preference, Recording, Rect, Reduction, RgbaF32, Shape, Size, Sizing,
-    SrgbaU8, UserScale, WidgetId, WindowSettings,
+    SrgbaU8, TextShaper, UserScale, WidgetId, WindowSettings,
 };
 use palantir_host::Harness;
 use palantir_host::internals::WindowFrames;
@@ -183,7 +183,7 @@ fn a_step_and_a_delayed_repaint_within_a_refresh_are_one_frame() {
     let ms = Duration::from_millis;
     let frames = |hz: u32, after: u64| {
         let mut h = Harness::builder(SURFACE)
-            .mono()
+            .shaper(TextShaper::mono())
             .refresh_millihertz(NonZeroU32::new(hz * 1000).unwrap())
             .build();
         let mut frame = |at: Duration| {

@@ -202,6 +202,18 @@ impl TextShapeKey {
         }
     }
 
+    /// The face the run is shaped in, its two lengths on the key's 1/64 px grid. `keys` is the
+    /// table of the shaper the key was minted for.
+    pub fn font(self, keys: &FamilyKeys) -> GlyphFont {
+        GlyphFont {
+            font_size: self.font_size(),
+            line_height: self.line_height(),
+            family: keys.family(self.family()),
+            weight: self.weight(),
+            slant: self.slant(),
+        }
+    }
+
     pub(super) const fn family(self) -> FamilyKey {
         FamilyKey::from_raw(self.family_q)
     }
