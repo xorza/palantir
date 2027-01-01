@@ -3359,6 +3359,7 @@ Ui
             pub fn on_keys(&mut self, map: impl ToAction<KeyPress, A>)
             pub fn on_pointer(&mut self, wake: PointerWake, map: impl ToAction<PointerEvent, A>)
             pub fn on_close_request(&mut self, map: impl ToAction<(), A>)
+            pub fn map<B: 'static, R>(&mut self, map: impl ToAction<B, A>, body: impl FnOnce(&mut Ui<B>) -> R) -> R
         impl<A: Debug> Debug for Ui<A>
 
 UiCommands

@@ -36,13 +36,18 @@ pub(crate) mod value_event;
 pub(crate) mod window;
 pub(crate) mod window_settings;
 
+use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
-use crate::ui::recorder::Recorder;
-use crate::ui::ui_parts::UiParts;
+use bytemuck::TransparentWrapper;
 
-/// A record in progress whose rows give an `A`, the app's [action](crate::App::Action). An app names
-/// the type once, in an alias:
+use crate::ui::recorder::Recorder;
+use crate::ui::routing::row_store::MapAt;
+use crate::ui::routing::to_action::ToAction;
+use crate::ui::ui_parts::Held;
+
+/// A record in progress whose rows give an `A`: the app's [action](crate::App::Action), or that of a
+/// page under a [map](Self::map). An app names the type once, in an alias:
 ///
 /// ```
 /// enum Action { Save }
@@ -52,9 +57,61 @@ use crate::ui::ui_parts::UiParts;
 /// Derefs to the [`Recorder`], so what records a widget takes that, and compiles once for every app;
 /// only what runs a caller's body keeps the action. As GPUI's `Context<'a, T>` derefs to its `App`
 /// ([`context.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/app/context.rs)).
-#[derive(Debug)]
+#[derive(Debug, TransparentWrapper)]
+#[repr(transparent)]
+#[transparent(Held)]
 pub struct Ui<A> {
-    pub(crate) parts: UiParts<A>,
+    held: Held,
+    /// What the rows give, which nothing held names.
+    action: PhantomData<fn() -> A>,
+}
+
+impl<A: 'static> Ui<A> {
+    /// Record `body`, whose rows give a `B`, and have `map` make this `Ui`'s action of each. So a page
+    /// with an enum of its own names no other, and the app says once which page it is:
+    ///
+    /// ```
+    /// # use palantir_core::{Key, Ui};
+    /// enum Edit { Undo }
+    /// enum Action { Canvas(Edit), Close }
+    ///
+    /// fn record(ui: &mut Ui<Action>) {
+    ///     ui.map(Action::Canvas, canvas);
+    ///     ui.on_key(Key::Escape, |_| Action::Close);
+    /// }
+    ///
+    /// fn canvas(ui: &mut Ui<Edit>) {
+    ///     ui.on_key(Key::Backspace, |_| Edit::Undo);
+    /// }
+    /// ```
+    ///
+    /// It takes every row of `body`, those in an overlay too, and adds no node and no id. Maps nest,
+    /// the innermost first. A row on a [`Response`](crate::Response) that `body` returns is this
+    /// `Ui`'s.
+    pub fn map<B: 'static, R>(
+        &mut self,
+        map: impl ToAction<B, A>,
+        body: impl FnOnce(&mut Ui<B>) -> R,
+    ) -> R {
+        let held = Self::peel_mut(self);
+        let outer = held.0.rows.open_map(map);
+        let open = OpenMap { held, outer };
+        body(Ui::wrap_mut(open.held))
+    }
+}
+
+/// A map whose body records. It closes as this drops, so by a panic an app catches too, after which a
+/// map left open would take the rows around it.
+struct OpenMap<'a> {
+    held: &'a mut Held,
+    /// The map around it.
+    outer: Option<MapAt>,
+}
+
+impl Drop for OpenMap<'_> {
+    fn drop(&mut self) {
+        self.held.0.rows.close_map(self.outer);
+    }
 }
 
 impl<A> Deref for Ui<A> {
@@ -62,14 +119,14 @@ impl<A> Deref for Ui<A> {
 
     #[inline]
     fn deref(&self) -> &Recorder {
-        &self.parts.recorder
+        &self.held.0.recorder
     }
 }
 
 impl<A> DerefMut for Ui<A> {
     #[inline]
     fn deref_mut(&mut self) -> &mut Recorder {
-        &mut self.parts.recorder
+        &mut self.held.0.recorder
     }
 }
 

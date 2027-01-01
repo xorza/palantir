@@ -1,5 +1,7 @@
 //! [`UiParts`]: what a `Ui` holds, for palantir's own crates.
 
+use std::marker::PhantomData;
+
 use crate::common::tracy;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::layout::align::Align;
@@ -19,45 +21,51 @@ use crate::ui::window::window_parts::WindowParts;
 
 /// What a [`Ui`] holds: the insides that only palantir's crates reach.
 #[derive(Debug)]
-pub struct UiParts<A> {
+pub struct UiParts {
     pub recorder: Recorder,
     /// Of the running record; empty between two.
-    pub rows: RowStore<A>,
+    pub rows: RowStore,
 }
 
-impl<A> UiParts<A> {
-    pub fn open(window: Window) -> Ui<A> {
+/// The parts as a [`Ui`] wraps them. Crate-private, so that no app reaches them, or a `Ui` of another
+/// action, through the `Ui`'s [`TransparentWrapper`](bytemuck::TransparentWrapper).
+#[derive(Debug)]
+pub(crate) struct Held(pub(crate) UiParts);
+
+impl UiParts {
+    pub fn open<A>(window: Window) -> Ui<A> {
         let parts = Self {
             recorder: RecorderParts::open(window),
             rows: RowStore::default(),
         };
-        Ui { parts }
+        Ui {
+            held: Held(parts),
+            action: PhantomData,
+        }
     }
 
     #[inline]
-    pub const fn of(ui: &Ui<A>) -> &Self {
-        &ui.parts
+    pub const fn of<A>(ui: &Ui<A>) -> &Self {
+        &ui.held.0
     }
 
     #[inline]
-    pub const fn of_mut(ui: &mut Ui<A>) -> &mut Self {
-        &mut ui.parts
+    pub const fn of_mut<A>(ui: &mut Ui<A>) -> &mut Self {
+        &mut ui.held.0
     }
 
     /// Open the record of `frame` under the settings its window holds, for an app with none of its
     /// own.
-    pub const fn of_frame(Frame(ui): Frame<'_, A>) -> &mut Ui<A> {
+    pub const fn of_frame<A>(Frame(ui): Frame<'_, A>) -> &mut Ui<A> {
         ui
     }
-}
 
-impl<A: 'static> UiParts<A> {
     /// One pass of `app`'s record in `ui`: open it, run it under the viewport's node, and seal the
     /// tree.
-    pub fn record_pass<T: App<Action = A>>(ui: &mut Ui<A>, app: &T, pass: RecordPass) {
+    pub fn record_pass<T: App>(ui: &mut Ui<T::Action>, app: &T, pass: RecordPass) {
         tracy::zone!("UiParts::record_pass");
-        ui.parts.rows.clear();
-        ui.parts.recorder.parts.open_pass(pass);
+        ui.held.0.rows.clear();
+        ui.held.0.recorder.parts.open_pass(pass);
         // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
         // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
         let viewport_id = ui.resolve_ident(IdRecipe::Verbatim(WidgetId::VIEWPORT));
@@ -75,6 +83,6 @@ impl<A: 'static> UiParts<A> {
             frame_stats_readout::record(ui);
         }
         ui.close_node();
-        ui.parts.recorder.parts.forest.post_record();
+        ui.held.0.recorder.parts.forest.post_record();
     }
 }

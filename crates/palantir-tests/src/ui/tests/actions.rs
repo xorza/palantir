@@ -116,6 +116,124 @@ fn every_row(ui: &mut Ui<String>) {
     ui.on_key_release(Key::Home, |()| "home up".to_owned());
 }
 
+/// An app's action, with that of a page in it, and in that one the action of a part.
+#[derive(Debug, PartialEq)]
+enum Nested {
+    Page(Page),
+    Own,
+}
+
+#[derive(Debug, PartialEq)]
+enum Page {
+    Part(usize, Part),
+    Own,
+}
+
+#[derive(Debug, PartialEq)]
+enum Part {
+    Click,
+    Key,
+}
+
+/// Each row's action goes out through the maps it was recorded in, innermost first, in an overlay of
+/// the body too, and a row after a body gives the action from ahead of it. Two maps of one closure
+/// keep what each captured.
+#[test]
+fn a_map_takes_the_rows_of_its_body() {
+    let mut h = harness::<Nested>();
+    let record = |ui: &mut Ui<Nested>, over: bool| {
+        let inner = ui.map(Nested::Page, |ui| {
+            for idx in [3, 4] {
+                let part = |ui: &mut Ui<Part>| {
+                    if idx == 3 {
+                        let block = Block::new().id(A).size(40.0).show(ui);
+                        block.on_click(ui, |_| Part::Click);
+                    } else if over {
+                        Modal::new().show(ui, |ui| {
+                            let block = Block::new().id(B).size(40.0).show(ui);
+                            block.on_click(ui, |_| Part::Click);
+                        });
+                    }
+                    ui.on_key(Key::Home, |_| Part::Key);
+                };
+                ui.map(move |part| Page::Part(idx, part), part);
+            }
+            ui.on_key(Key::End, |_| Page::Own);
+            7
+        });
+        assert_eq!(inner, 7);
+        ui.on_key(Key::End, |_| Nested::Own);
+    };
+    let part = |idx, part| Nested::Page(Page::Part(idx, part));
+    assert_eq!(h.acts(|ui| record(ui, false)), []);
+    h.click(INSIDE);
+    h.key(Shortcut::key(Key::Home));
+    h.key(Shortcut::key(Key::End));
+    let keys = [
+        part(3, Part::Click),
+        part(3, Part::Key),
+        part(4, Part::Key),
+        Nested::Page(Page::Own),
+        Nested::Own,
+    ];
+    assert_eq!(h.acts(|ui| record(ui, false)), keys);
+    assert_eq!(h.acts(|ui| record(ui, true)), []);
+    h.click(B);
+    assert_eq!(h.acts(|ui| record(ui, true)), [part(4, Part::Click)]);
+}
+
+/// A response its body returns takes the app's own row outside the map, over two record passes as
+/// over one.
+#[test]
+fn a_response_out_of_a_map_takes_the_rows_around_it() {
+    for relayout in [false, true] {
+        let mut h = harness::<Nested>();
+        let record = |ui: &mut Ui<Nested>| {
+            if relayout {
+                ui.request_relayout();
+            }
+            let block = ui.map(Nested::Page, |ui| {
+                let block = Block::new().id(A).size(40.0).show(ui);
+                block.on_click(ui, |_| Page::Own)
+            });
+            block.on_click(ui, |_| Nested::Own);
+        };
+        assert_eq!(h.acts(record), []);
+        h.click(INSIDE);
+        let clicked = [Nested::Page(Page::Own), Nested::Own];
+        assert_eq!(h.acts(record), clicked, "relayout: {relayout}");
+    }
+}
+
+/// Each map adds its digit, so the order of the maps shows where no type tells them apart. One whose
+/// body panicked takes no row after it.
+#[test]
+fn a_map_ends_with_its_body() {
+    let mut h = harness::<u32>();
+    let record = |ui: &mut Ui<u32>| {
+        ui.map(
+            |n| 10 * n + 1,
+            |ui| {
+                ui.map(
+                    |n| 10 * n + 2,
+                    |ui: &mut Ui<u32>| ui.on_key(Key::Home, |_| 3),
+                );
+                panic_probe::assert_panics_with("a body that fails", || {
+                    ui.map(
+                        |n: u32| 10 * n + 9,
+                        |_: &mut Ui<u32>| panic!("a body that fails"),
+                    );
+                });
+                ui.on_key(Key::Home, |_| 4);
+            },
+        );
+        ui.on_key(Key::Home, |_| 5);
+    };
+    assert!(h.acts(record).is_empty());
+    h.key(Shortcut::key(Key::Home));
+    assert_eq!(h.acts(record), [321, 41, 5]);
+}
+
 /// A container's rows are its own response's, and what its body returned comes through a chain of
 /// them.
 #[test]

@@ -40,10 +40,10 @@ const MAX_WHOLES: u32 = 64;
 /// handlers ask for.
 pub struct Dispatcher<A> {
     /// What the record on the screen left.
-    shown: Routing<A>,
+    shown: Routing,
     /// What the record before the one on the screen left, for what a record ends. Its buffers are
     /// the next record's.
-    before: Routing<A>,
+    before: Routing,
     /// What the rows and the commands gave that no `update` took yet.
     pub actions: Vec<A>,
     /// What the widgets' handlers ask for, empty between edges.
@@ -99,13 +99,13 @@ impl<A: 'static> Dispatcher<A> {
     }
 
     /// Lend the record about to run the buffers of the one before the one on the screen.
-    pub const fn lend(&mut self, routes: &mut Routes, rows: &mut RowStore<A>) {
+    pub const fn lend(&mut self, routes: &mut Routes, rows: &mut RowStore) {
         mem::swap(&mut self.before.routes, routes);
         mem::swap(&mut self.before.rows, rows);
     }
 
     /// Take what the record left as the one on the screen, and keep that as the one before.
-    pub const fn take(&mut self, routes: &mut Routes, rows: &mut RowStore<A>) {
+    pub const fn take(&mut self, routes: &mut Routes, rows: &mut RowStore) {
         mem::swap(&mut self.before, &mut self.shown);
         mem::swap(&mut self.shown.routes, routes);
         mem::swap(&mut self.shown.rows, rows);
@@ -256,7 +256,7 @@ impl<A: 'static> Dispatcher<A> {
         }
         let Self { shown, actions, .. } = self;
         match route.to {
-            Taker::Row(slot) => actions.extend(shown.rows.run(slot, came, window)),
+            Taker::Row(slot) => shown.rows.run(slot, came, window, actions),
             Taker::Handler(at) => {
                 self.handled = true;
                 let commands = &mut self.commands;

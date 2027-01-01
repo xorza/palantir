@@ -134,9 +134,19 @@ cascade.
   element](https://developer.mozilla.org/en-US/docs/Glossary/Void_element) "cannot have any child
   nodes". Refused: putting them nowhere, by which a child vanishes with nothing said; a scope type
   for a leaf's body, which copies every drawing call of `Recorder` onto a second type.
-- **An app with an enum for each pane wraps it in the closure**, `move |_| Action::Pane(pane,
-  PaneAction::Fit)`. Refused: a `map` over a subtree, as iced's `Element::map`, which needs the
-  subtree as a value.
+- **A page with an enum of its own records under a map**, `ui.map(Action::Page, |ui| …)`, so its rows
+  name no app. As iced's
+  [`Element::map`](https://docs.rs/iced_core/0.14.0/iced_core/struct.Element.html), but over the handle
+  a body records through and not a value it returns, as The Composable Architecture scopes its
+  [`Store`](https://github.com/pointfreeco/swift-composable-architecture/blob/main/Sources/ComposableArchitecture/Store.swift).
+  Elm's [docs](https://github.com/elm/html/blob/master/src/Html.elm) say to pass things in as arguments
+  first; here that is a closure at each row, which names the app again. Refused: a `map` on `Commands`
+  too, for the few calls a page's `update` wraps by hand.
+- **On its way out an action's type is checked as it runs**, into each map and into the app's list: a
+  `Ui` of every action holds the same, so that `map` can lend it as another. The signature of `map`
+  keeps the types together for an app. Refused: a `Ui<'_, A>` that borrows its recorder, with a typed
+  store for each map. The compiler then checks all of it, and every helper of every app writes the
+  lifetime.
 
 ## Rows and edges
 

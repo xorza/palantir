@@ -47,7 +47,7 @@ use crate::ui::window::Window;
 /// }
 /// ```
 ///
-/// Its action is the app's, and no other:
+/// Its action is that of its `Ui`, and no other:
 ///
 /// ```compile_fail,E0308
 /// # use palantir_core::{Response, Ui};
@@ -233,8 +233,8 @@ impl<E: EndEvent, R> Response<E, R> {
 impl<A: 'static> Ui<A> {
     /// Have `row` take what `on` waits for, heard where the record stands.
     fn row(&mut self, on: Awaited, row: impl Fn(Came<'_>, &Window) -> Option<A> + 'static) {
-        let slot = self.parts.rows.push(row);
-        self.parts.recorder.route(on, Taker::Row(slot));
+        let slot = self.held.0.rows.push(row);
+        self.held.0.recorder.route(on, Taker::Row(slot));
     }
 
     fn key_row(&mut self, on: KeyMatch, map: impl ToAction<KeyPress, A>) {

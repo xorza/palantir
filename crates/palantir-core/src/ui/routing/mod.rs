@@ -20,32 +20,13 @@ pub(crate) mod row_store;
 pub(crate) mod to_action;
 pub(crate) mod widget_input;
 
-use std::fmt;
-
 use crate::ui::routing::routes::Routes;
 use crate::ui::routing::row_store::RowStore;
 
 /// Both halves of what one record leaves, never apart outside the record that writes them: the
-/// [`Routes`], and the closures of the rows, which name the app's action.
-struct Routing<A> {
+/// [`Routes`], and the closures of the rows and of the maps around them.
+#[derive(Debug, Default)]
+struct Routing {
     routes: Routes,
-    rows: RowStore<A>,
-}
-
-impl<A> Default for Routing<A> {
-    fn default() -> Self {
-        Self {
-            routes: Routes::default(),
-            rows: RowStore::default(),
-        }
-    }
-}
-
-impl<A> fmt::Debug for Routing<A> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Routing")
-            .field("routes", &self.routes)
-            .field("rows", &self.rows)
-            .finish()
-    }
+    rows: RowStore,
 }

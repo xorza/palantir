@@ -62,6 +62,27 @@ fn tracked_reads_alloc_free() {
     });
 }
 
+/// Maps of one closure in a map, each with a row of its own.
+#[test]
+fn nested_maps_alloc_free() {
+    Audit::new().run(|ui| {
+        ui.map(
+            |_: u32| unreachable!("no input comes"),
+            |ui| {
+                for idx in 0..32_u32 {
+                    ui.map(
+                        move |count: u8| idx + u32::from(count),
+                        |ui| {
+                            let block = Block::new().id_salt(idx).size(4.0).show(ui);
+                            block.on_click(ui, |click| click.count);
+                        },
+                    );
+                }
+            },
+        );
+    });
+}
+
 #[test]
 fn nested_vstack_64_alloc_free() {
     Audit::new().run(|ui| {

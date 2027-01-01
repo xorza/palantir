@@ -3,8 +3,7 @@
 `ui.map(Action::Process, |ui| …)` runs a body whose rows give the page's own action, and wraps each
 one on its way to `App::update`.
 
-A prototype of the core part passes the action tests and two of its own, and the process page of
-`first-light` runs on it. The full gate has not run on it.
+The core of it is in. What follows is what the apps do with it, and the design they build on.
 
 ## The problem
 
@@ -95,7 +94,7 @@ map, as `PAGES` holds them all as one type of fn.
 it has as a `Ui<B>`, with no second recorder and no move.
 
 ```rust
-// ui/mod.rs
+// ui/mod.rs, and `Held` in ui/ui_parts.rs
 #[derive(Debug, TransparentWrapper)]
 #[repr(transparent)]
 #[transparent(Held)]
@@ -163,8 +162,9 @@ WindowFrames<A> ─┬→ Ui<A> → Held → UiParts ─┬→ Recorder
                                    └→ Vec<A>
 
 record    Ui::map → RowStore::open_map → body(&mut Ui<B>) → RowStore::close_map
+                    the last as `OpenMap` drops, so after a panic too
           on_*    → RowStore::push, which keeps the map it is within
-dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::give ─┬→ Maps::run → Way::give → …
+dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::send ─┬→ Maps::run → Way::send → …
                                                                     └→ Vec<A>
 ```
 
@@ -197,8 +197,7 @@ dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::give ─┬�
 - **It maps the handle a body records through, not a value it returns**, as The Composable Architecture
   scopes the
   [`Store`](https://github.com/pointfreeco/swift-composable-architecture/blob/main/Sources/ComposableArchitecture/Store.swift)
-  a view acts through. So the reason `ui/AGENTS.md` refuses a map, that it needs the subtree as a
-  value, does not hold for it.
+  a view acts through. So it needs no subtree as a value.
 - **Refused: a `Ui<'_, A>` that borrows its recorder**, with a typed store in each map. The compiler
   then checks the whole way, but each helper of each app writes the lifetime, which `ui/AGENTS.md`
   refuses already.
@@ -211,15 +210,10 @@ dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::give ─┬�
 
 Each batch leaves the gate green.
 
-1. **Core**: `Ui`, `Held`, `UiParts`, `RowStore` and `Ui::map` as declared. Tests: maps in maps, a modal
-   in the body, a row after the map, a response out of the map, a second record pass, and a warm frame
-   with a map that allocates nothing. `cargo surface`. In `ui/AGENTS.md`, the decisions above replace
-   **An app with an enum for each pane wraps it in the closure**, and **The compiler checks the
-   action's type** says where a map erases it.
-2. **`first-light`**: the shared helpers of `look` and `chart`, then the process and develop pages.
-3. **The showcase's helpers**: `Demo` with its own copy and unfold, and `demo` and `style` over
+1. **`first-light`**: the shared helpers of `look` and `chart`, then the process and develop pages.
+2. **The showcase's helpers**: `Demo` with its own copy and unfold, and `demo` and `style` over
    `Recorder` or any action. `Action::Copy`, `Action::Unfold` and `Showcase::unfolded` go. Tests: Copy
    puts the code on the clipboard, and a demo left unfolded is folded once its page opens again.
-4. **The showcase's pages**: a map each, and the rows without the outer case.
-5. **Darkroom**: the node palette.
-6. **This file goes**, and its line in `TODO.md`.
+3. **The showcase's pages**: a map each, and the rows without the outer case.
+4. **Darkroom**: the node palette.
+5. **This file goes**, and its line in `TODO.md`.
