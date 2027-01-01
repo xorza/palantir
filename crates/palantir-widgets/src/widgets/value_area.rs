@@ -95,8 +95,8 @@ impl HandleAt {
 }
 
 impl ValueArea<'_> {
-    #[track_caller]
     /// An area that takes the keys of `scope`.
+    #[track_caller]
     pub(crate) fn new(scope: KeyFilter) -> Self {
         Self {
             widget: Widget::new()

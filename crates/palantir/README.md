@@ -265,6 +265,11 @@ interaction test costs microseconds, so UI behavior stays a plain `cargo test`.
 - **Ask what happened** — the actions the input gave, a widget's arranged rect
   and response, the widget at a point, the visible widgets and their text, and
   the clipboard.
+- **Ask what it drew** — `drawn(id)` lists the boxes, texts and strokes a widget
+  painted, each with its place and colors, so the look of a widget of your own
+  has a test with no GPU and no image to compare.
+- **Work sizes out by hand** — under `TextShaper::mono()` every glyph is half its
+  font size wide, whatever the font.
 - **Own the clock** — step animations frame by frame, or move past the
   double-click interval. Every run is deterministic.
 - **Pick the surface** — size, DPI scale, user scale, pixel snap, refresh

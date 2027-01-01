@@ -6,8 +6,8 @@
 //!   replayed by the wgpu backend through [`placed_glyph`]. Each render run carries its
 //!   record-local source span so an encoded-cache miss can restore an evicted buffer.
 //! - `mono`: the metric of `TextShaper::mono`, for tests. Every glyph is `font_size * 0.5` wide
-//!   and measuring shapes no buffer. It replaces measurement, not the font system: the renderer
-//!   shapes what it paints through `cosmic`.
+//!   and measuring shapes no buffer. It replaces measurement, not the font system, which still
+//!   lays out the glyphs an app draws itself; the renderer paints none of the runs it measured.
 //!
 //! There is no `TextMeasure` trait: the render path needs `CosmicMeasure`'s shaped buffers and
 //! font system, which mono cannot provide.
