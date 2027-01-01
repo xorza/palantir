@@ -1,125 +1,84 @@
 use crate::widgets::text_edit::tests::*;
-use palantir_core::parts::reduction;
-use palantir_core::{FramePaint, Reductions};
+use palantir_core::{FramePaint, Reduction, Reductions};
 
-/// "Painted" means the caret rect is present and its `PaintAnimation` (if any)
-/// samples visible now. On a focused, unselected editor the caret is the only
-/// rounded rect with `local_rect: Some(...)`.
-fn caret_painted(ui: &Ui, leaf: NodeId) -> bool {
-    use palantir_core::internals::{BoxGeometry, ClosedGeometry};
-    use palantir_core::parts::{ClosedPaint, LoweredPaint, TreeItem};
-
-    let tree = ui.tree(Layer::Main);
-    let now = ui.now();
-    let mut paint_animations = tree.paint_animations.cursor();
-    // The caret is on the block child carrying the field's alignment; see [`block_of`].
-    tree.tree_items(block_of(ui, leaf))
-        .filter_map(|item| match item {
-            TreeItem::ShapeRecord(idx, s) => Some((idx, s)),
-            TreeItem::Child(_) => None,
-        })
-        .any(|(idx, s)| {
-            let is_caret = matches!(
-                s,
-                ShapeRecord::Closed {
-                    geometry: ClosedGeometry::Box(BoxGeometry {
-                        local_rect: Some(_),
-                        ..
-                    }),
-                    paint: ClosedPaint::Fill(LoweredPaint { .. })
-                }
-            );
-            is_caret && paint_animations.sample(idx, now).alpha > 0.0
-        })
+/// Whether the field `id`, with nothing selected, paints its caret at the frame's time.
+fn caret_painted(h: &Harness, id: WidgetId) -> bool {
+    !boxes(h, id).is_empty()
 }
 
 /// Caret blink: visible the first half-period, hidden the second, repeating.
 /// Reset to visible by any caret / selection / text change; off when unfocused.
 #[test]
 fn caret_blinks_on_and_off_while_focused() {
-    fn body(ui: &mut Ui, buf: &mut String) -> NodeId {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                TextEdit::live(ui, WidgetId::from_hash("blink-ed"), buf)
-                    .size((180.0, 40.0))
-                    .show(ui)
-                    .node(ui)
-            })
-            .inner
+    const ID: WidgetId = WidgetId::named("blink-ed");
+
+    fn body(ui: &mut Ui, buf: &mut String) {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            field::live(ui, ID, buf).size((180.0, 40.0)).show(ui);
+        });
     }
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
 
-    // The editor's node is the same on each frame; a paint-only frame records none.
-    let leaf = h
-        .set_time(Duration::from_secs_f32(0.0))
-        .frame_value(|ui| body(ui, &mut buf));
-    assert!(
-        !caret_painted(h.ui(), leaf),
-        "unfocused editor paints no caret",
-    );
+    h.set_time(Duration::ZERO).frame(|ui| body(ui, &mut buf));
+    assert!(!caret_painted(&h, ID), "unfocused editor paints no caret");
 
     // Click focuses; caret at byte 0. A fresh frame at t=0 drains the click: phase 0, visible.
     h.click(Vec2::new(20.0, 20.0));
-    h.set_time(Duration::from_secs_f32(0.0)).frame(|ui| {
-        body(ui, &mut buf);
-    });
-    assert!(
-        caret_painted(h.ui(), leaf),
-        "freshly focused: caret visible"
-    );
+    h.set_time(Duration::from_secs_f32(0.0))
+        .frame(|ui| body(ui, &mut buf));
+    assert!(caret_painted(&h, ID), "freshly focused: caret visible");
 
-    h.set_time(Duration::from_secs_f32(0.3)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    h.set_time(Duration::from_secs_f32(0.3))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        caret_painted(h.ui(), leaf),
+        caret_painted(&h, ID),
         "first half of blink cycle: caret visible",
     );
 
-    h.set_time(Duration::from_secs_f32(0.7)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    h.set_time(Duration::from_secs_f32(0.7))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        !caret_painted(h.ui(), leaf),
+        !caret_painted(&h, ID),
         "second half of blink cycle: caret hidden",
     );
 
-    h.set_time(Duration::from_secs_f32(1.2)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    h.set_time(Duration::from_secs_f32(1.2))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        caret_painted(h.ui(), leaf),
+        caret_painted(&h, ID),
         "after a full period: caret visible again",
     );
 
     // Typing during a hidden phase must snap the caret back on.
-    h.set_time(Duration::from_secs_f32(1.7)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    h.set_time(Duration::from_secs_f32(1.7))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        !caret_painted(h.ui(), leaf),
+        !caret_painted(&h, ID),
         "precondition: hidden phase before keystroke",
     );
     h.key(Key::Char('a'));
-    h.set_time(Duration::from_secs_f32(1.75)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    h.set_time(Duration::from_secs_f32(1.75))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        caret_painted(h.ui(), leaf),
+        caret_painted(&h, ID),
         "keystroke resets blink: caret immediately visible",
     );
+
+    // The blink runs for 30 s from the keystroke. 30.75 s after it is a half-period parity hides.
+    h.set_time(Duration::from_secs_f32(32.5))
+        .frame(|ui| body(ui, &mut buf));
+    assert!(caret_painted(&h, ID), "settled once 30 s are over");
 
     // Long idle: blink stops scheduling and the caret stays visible, so an unattended editor
     // doesn't repaint at 2 Hz forever. t=100s is past `BLINK_STOP_AFTER_IDLE` on an odd
     // half-period, so parity says hidden and the settle overrides it.
-    let report = h.set_time(Duration::from_secs_f32(100.0)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    let report = h
+        .set_time(Duration::from_secs_f32(100.0))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        caret_painted(h.ui(), leaf),
+        caret_painted(&h, ID),
         "long-idle blink stops on the visible phase",
     );
     assert_eq!(
@@ -132,33 +91,28 @@ fn caret_blinks_on_and_off_while_focused() {
 /// essential, not decoration: visible at 0.3 s, hidden at 0.7 s, visible at 1.2 s.
 #[test]
 fn caret_blinks_under_reduced_motion_and_power() {
-    for (motion, power) in [(true, false), (false, true)] {
-        let mut h = Harness::mono(NARROW);
+    let id = WidgetId::from_hash("blink-ed");
+    let (kept, reduced) = (Reduction::Unreduced, Reduction::Reduced);
+    for (motion, power) in [(reduced, kept), (kept, reduced)] {
+        let mut h = harness_kit::mono(NARROW);
         h.set_system_reductions(Reductions {
-            motion: reduction::of(motion),
-            power: reduction::of(power),
+            motion,
+            power,
             ..Reductions::NONE
         });
         let mut buf = String::new();
         let mut body = |ui: &mut Ui| {
-            TextEdit::live(ui, WidgetId::from_hash("blink-ed"), &mut buf)
-                .size((180.0, 40.0))
-                .show(ui)
-                .node(ui)
+            field::live(ui, id, &mut buf).size((180.0, 40.0)).show(ui);
         };
-        let leaf = h.set_time(Duration::ZERO).frame_value(&mut body);
+        h.set_time(Duration::ZERO).frame(&mut body);
         h.click(Vec2::new(20.0, 20.0));
-        h.set_time(Duration::ZERO).frame(|ui| {
-            body(ui);
-        });
+        h.set_time(Duration::ZERO).frame(&mut body);
         for (at, shown) in [(0.3, true), (0.7, false), (1.2, true)] {
-            h.set_time(Duration::from_secs_f32(at)).frame(|ui| {
-                body(ui);
-            });
+            h.set_time(Duration::from_secs_f32(at)).frame(&mut body);
             assert_eq!(
-                caret_painted(h.ui(), leaf),
+                caret_painted(&h, id),
                 shown,
-                "motion {motion}, power {power}, at {at} s"
+                "motion {motion:?}, power {power:?}, at {at} s"
             );
         }
     }
@@ -168,58 +122,40 @@ fn caret_blinks_under_reduced_motion_and_power() {
 /// `caret_moved` with `edited` and `focus_gained` false.
 #[test]
 fn caret_motion_alone_resets_blink() {
-    fn body(ui: &mut Ui, buf: &mut String) -> NodeId {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                TextEdit::live(ui, WidgetId::from_hash("caret-move-blink"), buf)
-                    .size((180.0, 40.0))
-                    .show(ui)
-                    .node(ui)
-            })
-            .inner
+    const ID: WidgetId = WidgetId::named("caret-move-blink");
+
+    fn body(ui: &mut Ui, buf: &mut String) {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            field::live(ui, ID, buf).size((180.0, 40.0)).show(ui);
+        });
     }
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     // Long enough that a click near the left edge is short of the end.
     let mut buf = String::from("abcdefghij");
 
-    // The editor's node is the same on each frame; a paint-only frame records none.
-    let leaf = h
-        .set_time(Duration::from_secs_f32(0.0))
-        .frame_value(|ui| body(ui, &mut buf));
+    h.set_time(Duration::ZERO).frame(|ui| body(ui, &mut buf));
     h.click(Vec2::new(20.0, 20.0));
-    h.set_time(Duration::from_secs_f32(0.0)).frame(|ui| {
-        body(ui, &mut buf);
-    });
-    let caret_at_click = h
-        .state::<TextEditState>(WidgetId::from_hash("caret-move-blink"))
-        .unwrap()
-        .edit
-        .caret
-        .byte;
+    h.set_time(Duration::from_secs_f32(0.0))
+        .frame(|ui| body(ui, &mut buf));
+    let caret_at_click = h.state::<TextEditState>(ID).unwrap().edit.caret.byte;
     assert!(
         caret_at_click < buf.len(),
         "click must land short of the end for `End` to move the caret",
     );
 
     // 0.7s past the focus reset: the hidden phase.
-    h.set_time(Duration::from_secs_f32(0.7)).frame(|ui| {
-        body(ui, &mut buf);
-    });
+    h.set_time(Duration::from_secs_f32(0.7))
+        .frame(|ui| body(ui, &mut buf));
     assert!(
-        !caret_painted(h.ui(), leaf),
+        !caret_painted(&h, ID),
         "precondition: hidden phase before the caret moves",
     );
 
     h.key(Key::End);
-    h.set_time(Duration::from_secs_f32(0.75)).frame(|ui| {
-        body(ui, &mut buf);
-    });
-    let state = h
-        .state::<TextEditState>(WidgetId::from_hash("caret-move-blink"))
-        .unwrap()
-        .clone();
+    h.set_time(Duration::from_secs_f32(0.75))
+        .frame(|ui| body(ui, &mut buf));
+    let state = h.state::<TextEditState>(ID).unwrap().clone();
     assert_eq!(buf, "abcdefghij", "`End` must not edit the buffer");
     assert_eq!(
         state.edit.caret.byte,
@@ -227,7 +163,7 @@ fn caret_motion_alone_resets_blink() {
         "`End` moves caret to the end"
     );
     assert!(
-        caret_painted(h.ui(), leaf),
+        caret_painted(&h, ID),
         "caret movement alone resets blink: caret immediately visible",
     );
 }
@@ -240,13 +176,13 @@ fn caret_animation_does_not_damage_between_quantum_boundaries() {
     // A single recording site keeps the Panel's auto-id stable.
     fn record(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("anim-damage"), buf)
+            field::live(ui, WidgetId::from_hash("anim-damage"), buf)
                 .size((180.0, 40.0))
                 .show(ui);
         });
     }
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
 
     h.set_time(Duration::from_secs_f32(0.0))
@@ -288,13 +224,13 @@ fn caret_animation_does_not_damage_between_quantum_boundaries() {
 fn focus_gain_resets_blink_even_without_caret_change() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("refocus-blink"), buf)
+            field::live(ui, WidgetId::from_hash("refocus-blink"), buf)
                 .size((180.0, 40.0))
                 .show(ui);
         });
     }
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
 
     // Warm up unfocused, past `BLINK_STOP_AFTER_IDLE`, so a stale
@@ -320,12 +256,12 @@ fn focus_gain_resets_blink_even_without_caret_change() {
 /// blink freezes on the last phase.
 #[test]
 fn focused_text_edit_schedules_blink_wake() {
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
 
     let mut scene = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("blink-wake"), &mut buf)
+            field::live(ui, WidgetId::from_hash("blink-wake"), &mut buf)
                 .size((180.0, 40.0))
                 .show(ui);
         });

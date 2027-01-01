@@ -1,13 +1,13 @@
 use std::fmt::Display;
 
-use crate::tests_kit::harness_kit::{HarnessKit as _, Moves};
+use crate::tests_kit::harness_kit::Moves;
+use crate::tests_kit::taking::Taking;
 use crate::tests_kit::typed::Typed;
 use crate::tests_kit::typed::Typed::{Changed, Committed, Ended};
 use crate::widgets::drag_value::DragValue;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::text_edit::tests::*;
-use palantir_core::{Commands, EditEnd, OpenEdit, Shortcut, Window};
-use palantir_host::suite_internals::Taking;
+use palantir_core::{Commands, EditEnd, OpenEdit, Shortcut};
 
 const EDITOR: &str = "response-editor";
 
@@ -99,10 +99,10 @@ fn a_field_gives_each_edit_commit_and_end_once() {
     ];
     let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
-        let mut h = Harness::acting(SMALL);
+        let mut h = harness_kit::acting(SMALL);
         let mut text = String::from("a");
         assert_eq!(frame(&mut h, &mut text), [], "{label}: idle");
-        h.ui_mut().focus(id);
+        h.focus(id);
         assert_eq!(frame(&mut h, &mut text), [], "{label}: the focus");
         for (step, want) in steps.iter().zip(want) {
             match *step {
@@ -115,7 +115,7 @@ fn a_field_gives_each_edit_commit_and_end_once() {
                 SelectAll => {
                     h.key(Shortcut::ctrl('a'));
                 }
-                Blur => h.ui_mut().clear_focus(),
+                Blur => h.command(UiCommands::clear_focus),
             }
             assert_eq!(frame(&mut h, &mut text), *want, "{label}: {step:?}");
         }
@@ -126,10 +126,10 @@ fn a_field_gives_each_edit_commit_and_end_once() {
 /// again and left hands over both texts, and the app that takes them shows the last.
 #[test]
 fn the_edges_of_one_frame_act_in_order() {
-    let mut h = Harness::acting(SMALL);
+    let mut h = harness_kit::acting(SMALL);
     let mut text = String::from("a");
     frame(&mut h, &mut text);
-    h.ui_mut().focus(WidgetId::from_hash(EDITOR));
+    h.focus(WidgetId::from_hash(EDITOR));
     frame(&mut h, &mut text);
     h.key(Key::Char('x'));
     h.key(Key::Enter);
@@ -147,23 +147,23 @@ fn the_edges_of_one_frame_act_in_order() {
         Ended(EditEnd::Canceled),
     ];
     assert_eq!(got, want);
-    assert_eq!(h.ui().focused(), None);
+    assert_eq!(h.window().focused(), None);
 }
 
 /// Disabling a focused editor takes the focus out on the disabling frame, and what was typed for it
 /// after that goes nowhere: the session drops with no event.
 #[test]
 fn disabling_a_focused_editor_drops_its_session() {
-    let mut h = Harness::acting(SMALL);
+    let mut h = harness_kit::acting(SMALL);
     let id = WidgetId::from_hash(EDITOR);
     let mut text = String::new();
     frame(&mut h, &mut text);
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::Char('x'));
     assert_eq!(frame(&mut h, &mut text), [changed("x")]);
     let got = h.frame_moving(&mut text, |ui, text| field(ui, text, true));
     assert_eq!(got, []);
-    assert!(h.ui().focused().is_none(), "the focus went out");
+    assert!(h.window().focused().is_none(), "the focus went out");
     h.key(Key::Char('y'));
     let got = h.frame_moving(&mut text, |ui, text| field(ui, text, true));
     assert_eq!(got, []);
@@ -185,7 +185,7 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
             .input_scope(KeyFilter::ACCELERATOR | KeyFilter::FOCUS)
             .show(ui, |ui| {
                 ui.on_shortcut(probe, |_| ());
-                TextEdit::live(ui, field, buf).size((180.0, 40.0)).show(ui);
+                field::live(ui, field, buf).size((180.0, 40.0)).show(ui);
             });
     };
     let shift = Modifiers::SHIFT;
@@ -208,22 +208,22 @@ fn a_focused_field_yields_the_keys_it_does_not_act_on() {
         (Key::Char('s'), ctrl, ShortcutMods::CTRL, true),
     ] {
         let probe = Shortcut::new(probe_mods, key);
-        let mut h = Harness::acting(SMALL);
+        let mut h = harness_kit::acting(SMALL);
         let mut buf = String::from("hello");
         h.frame(|ui| scene(ui, &mut buf, probe));
-        h.ui_mut().focus(field);
+        h.focus(field);
         // Settles the scope path, which resolves against the previous frame's cascade.
         h.frame(|ui| scene(ui, &mut buf, probe));
         h.hold_modifiers(mods);
         h.key(key);
-        let at_root = h.acts(|ui| scene(ui, &mut buf, probe));
+        let at_root = h.frame_actions(|ui| scene(ui, &mut buf, probe));
         assert_eq!(
             at_root.len(),
             usize::from(reaches_root),
             "{key:?} under {mods:?}"
         );
         assert_eq!(
-            h.ui().focused(),
+            h.window().focused(),
             Some(field),
             "{key:?}: the field keeps focus"
         );
@@ -355,7 +355,7 @@ fn a_field_holds_its_draft_from_an_app_that_takes_commits() {
     ];
     let id = WidgetId::from_hash(EDITOR);
     for (label, steps, want) in cases {
-        let mut h = Harness::acting(SMALL);
+        let mut h = harness_kit::acting(SMALL);
         let mut cur = "a";
         let frame = |h: &mut Harness<Typed>, cur: &str| {
             h.frame(|ui| field(ui, cur, false));
@@ -366,7 +366,7 @@ fn a_field_holds_its_draft_from_an_app_that_takes_commits() {
             .iter()
             .map(|step| {
                 match *step {
-                    Focus => h.ui_mut().focus(id),
+                    Focus => h.focus(id),
                     Type(c) => {
                         h.key(Key::Char(c));
                     }
@@ -381,7 +381,7 @@ fn a_field_holds_its_draft_from_an_app_that_takes_commits() {
                         h.key(Key::Char('a'));
                         h.hold_modifiers(Modifiers::NONE);
                     }
-                    Blur => h.ui_mut().clear_focus(),
+                    Blur => h.command(UiCommands::clear_focus),
                     Value(value) => cur = value,
                 }
                 let given = frame(&mut h, cur);
@@ -415,8 +415,7 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                 let mut given = Vec::new();
                 let mut app = Taking::new(
                     (),
-                    |(), typed: Option<String>, _: &Window, commands: &mut Commands<_>| match typed
-                    {
+                    |(), typed: Option<String>, commands: &mut Commands<_>| match typed {
                         Some(text) => given.push(text),
                         None => commands.focus(field),
                     },
@@ -436,16 +435,16 @@ fn the_key_that_moved_focus_to_a_field_is_not_the_fields() {
                         });
                     },
                 );
-                let mut h = Harness::acting(UVec2::new(200, 200));
-                h.frame_app(&mut app);
-                h.ui_mut().focus(button);
-                h.frame_app(&mut app);
+                let mut h = harness_kit::acting(UVec2::new(200, 200));
+                h.frame_taking(&mut app);
+                h.focus(button);
+                h.frame_taking(&mut app);
                 h.key(key);
                 for _ in 0..3 {
-                    h.frame_app(&mut app);
+                    h.frame_taking(&mut app);
                 }
-                assert_eq!(h.ui().focused(), Some(field), "{label}");
-                assert_eq!(TextEdit::draft(h.ui(), field), Some("x"), "{label}");
+                assert_eq!(h.window().focused(), Some(field), "{label}");
+                assert_eq!(TextEdit::draft(h.window(), field), Some("x"), "{label}");
                 assert_eq!(given, [""; 0], "{label}");
             }
         }
@@ -513,7 +512,7 @@ fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
     ];
     let id = WidgetId::from_hash(EDITOR);
     for (label, show, open) in shows {
-        let mut h = Harness::acting::<Told>(SMALL);
+        let mut h = harness_kit::acting::<Told>(SMALL);
         h.set_clipboard_text("12");
         let mut text = "5".to_owned();
         let mut frame = |h: &mut Harness<Told>| {
@@ -538,11 +537,11 @@ fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
         h.key(Shortcut::ctrl('S'));
         assert_eq!(frame(&mut h), ["save"], "{label}: nothing typed since");
 
-        assert!(TextEdit::in_session(h.ui(), id), "{label}: still open");
+        assert!(TextEdit::in_session(h.window(), id), "{label}: still open");
         h.key(Shortcut::ctrl('V'));
         h.key(Key::Char('3'));
         let given = [frame(&mut h), frame(&mut h)].concat();
-        assert_eq!(TextEdit::draft(h.ui(), id), Some("7123"), "{label}");
+        assert_eq!(TextEdit::draft(h.window(), id), Some("7123"), "{label}");
         assert_eq!(given.last().unwrap(), "change 7123", "{label}");
     }
 }

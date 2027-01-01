@@ -162,3 +162,15 @@ impl TextEditState {
         self.edit.select_all_on_release = false;
     }
 }
+
+#[cfg(test)]
+pub(crate) mod test_internals {
+    use crate::widgets::text_edit::field_state::TextEditState;
+
+    impl TextEditState {
+        /// The draft, where the last record gave another value than it.
+        pub(crate) fn untaken(&self) -> Option<&str> {
+            (self.draft != self.cur).then_some(self.draft.as_str())
+        }
+    }
+}

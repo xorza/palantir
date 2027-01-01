@@ -1,18 +1,14 @@
-use crate::tests_kit::harness_kit::HarnessKit as _;
 use crate::tests_kit::typed::Typed;
 use crate::widgets::text_edit::tests::*;
-use palantir_core::{KeyText, PointerButton, Recording};
+use palantir_core::PointerButton;
 
 #[test]
 fn multiline_enter_inserts_newline() {
     let mut h = Harness::new(UVec2::new(300, 160));
     let mut buf = String::from("abc");
     let edit_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().focus(edit_id);
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, state| {
-            state.edit.caret = TextPos::downstream(3);
-        });
+    h.focus(edit_id);
+    place_caret(&mut h, edit_id, 3);
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.key(Key::Enter);
     h.frame(Field::MULTILINE.scene(&mut buf));
@@ -55,28 +51,34 @@ fn a_typed_line_separator_is_a_space_in_one_line() {
 #[test]
 fn a_single_line_field_shows_a_value_on_one_line() {
     let id = WidgetId::from_hash("single-line");
-    let mut h = Harness::acting(UVec2::new(300, 80));
+    let mut h = harness_kit::acting(UVec2::new(300, 80));
     let mut text = String::from("first\r\nsecond\nthird");
     let given = h.frame_moving(&mut text, |ui, text| {
         Typed::rows(TextEdit::new(text.as_str()).id(id).show(ui), ui);
     });
     assert_eq!(given, []);
-    assert_eq!(TextEdit::draft(h.ui(), id), Some("first second third"));
+    assert_eq!(TextEdit::draft(h.window(), id), Some("first second third"));
 }
 
-/// Paste in multi-line mode preserves clipboard newlines.
+/// Paste in multi-line mode preserves clipboard newlines, and is an undo step of its own, apart
+/// from what was typed before it.
 #[test]
 fn multiline_paste_keeps_newlines() {
     let mut h = Harness::new(UVec2::new(300, 200));
     h.set_clipboard_text("line1\nline2\nline3");
     let mut buf = String::new();
     let edit_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().focus(edit_id);
+    h.focus(edit_id);
+    h.frame(Field::MULTILINE.scene(&mut buf));
+    h.key(Key::Char('a'));
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::CTRL);
     h.key(Key::Char('v'));
     h.frame(Field::MULTILINE.scene(&mut buf));
-    assert_eq!(buf, "line1\nline2\nline3");
+    assert_eq!(buf, "aline1\nline2\nline3");
+    h.key(Key::Char('z'));
+    h.frame(Field::MULTILINE.scene(&mut buf));
+    assert_eq!(buf, "a");
     let state = h.state::<TextEditState>(edit_id).unwrap().clone();
     assert_eq!(state.edit.caret.byte, buf.len());
 }
@@ -87,11 +89,8 @@ fn multiline_selection_crosses_newline() {
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = String::from("first\nsecond");
     let edit_id = WidgetId::from_hash("ml-ed");
-    h.ui_mut().focus(edit_id);
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, state| {
-            state.edit.caret = TextPos::downstream(3);
-        });
+    h.focus(edit_id);
+    place_caret(&mut h, edit_id, 3);
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.hold_modifiers(Modifiers::SHIFT);
     h.key(Key::ArrowDown);
@@ -118,11 +117,8 @@ fn vertical_moves_keep_a_goal_column() {
     let edit_id = WidgetId::from_hash("ml-ed");
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = "abcdef\nab\nabcdef".to_owned();
-    h.ui_mut().focus(edit_id);
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, state| {
-            state.edit.caret = TextPos::downstream(5);
-        });
+    h.focus(edit_id);
+    place_caret(&mut h, edit_id, 5);
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.frame(Field::MULTILINE.scene(&mut buf));
     for (key, after) in [
@@ -146,11 +142,10 @@ fn carets_after(text: &str, from: TextPos, keys: &[Key]) -> Vec<TextPos> {
     let edit_id = WidgetId::from_hash("ml-ed");
     let mut h = Harness::new(UVec2::new(300, 200));
     let mut buf = text.to_owned();
-    h.ui_mut().focus(edit_id);
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, state| {
-            state.edit.caret = from;
-        });
+    h.focus(edit_id);
+    h.command(|commands| {
+        commands.change_state::<TextEditState>(edit_id, move |state| state.edit.caret = from);
+    });
     h.frame(Field::MULTILINE.scene(&mut buf));
     h.frame(Field::MULTILINE.scene(&mut buf));
     keys.iter()
@@ -235,7 +230,7 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
     let mut buf = text;
     let mut frame_at = |h: &mut Harness, secs| {
         h.set_time(Duration::from_secs(secs)).frame(|ui| {
-            TextEdit::live(ui, edit_id, &mut buf)
+            field::live(ui, edit_id, &mut buf)
                 .multiline(true)
                 .size((200.0, 30.0))
                 .show(ui);
@@ -247,13 +242,9 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
             view.last_caret_change.as_secs(),
         )
     };
-    h.ui_mut().focus(edit_id);
+    h.focus(edit_id);
     frame_at(&mut h, 1);
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, state| {
-            state.edit.caret = TextPos::downstream(n);
-        });
-    h.frames_mut().request_frame();
+    place_caret(&mut h, edit_id, n);
     let second = frame_at(&mut h, 2);
     assert_eq!(second, (TextPos::downstream(n), 13.59375, 2));
     h.press(
@@ -269,8 +260,8 @@ fn a_caret_that_changes_its_side_alone_is_followed() {
 fn a_field_wraps_for_the_width_of_its_own_frame() {
     let id = WidgetId::from_hash("wraps");
     let height = |h: &mut Harness| {
-        h.step(|ui| {
-            TextEdit::live(ui, id, &mut "aaaa ".repeat(8))
+        h.frame(|ui| {
+            field::live(ui, id, &mut "aaaa ".repeat(8))
                 .multiline(true)
                 .width(Sizing::FILL)
                 .show(ui);
@@ -278,7 +269,7 @@ fn a_field_wraps_for_the_width_of_its_own_frame() {
         h.rect(id).unwrap().size.h
     };
     let settled = |width: u32| {
-        let mut h = Harness::mono(UVec2::new(width, 200));
+        let mut h = harness_kit::mono(UVec2::new(width, 200));
         let first = height(&mut h);
         for _ in 0..3 {
             assert_eq!(height(&mut h), first, "{width} from the first frame");
@@ -286,7 +277,7 @@ fn a_field_wraps_for_the_width_of_its_own_frame() {
         first
     };
     let (one, two) = (settled(500), settled(260));
-    let mut h = Harness::mono(UVec2::new(500, 200));
+    let mut h = harness_kit::mono(UVec2::new(500, 200));
     height(&mut h);
     for (width, want) in [(260, two), (500, one)] {
         h.resize(UVec2::new(width, 200));
@@ -306,7 +297,7 @@ fn a_field_records_again_for_a_height_only_where_its_text_pans() {
         let mut passes = 0;
         h.frame(|ui| {
             passes += 1;
-            TextEdit::live(ui, id, &mut String::from("one\ntwo"))
+            field::live(ui, id, &mut String::from("one\ntwo"))
                 .multiline(true)
                 .size((width, height))
                 .show(ui);
@@ -315,11 +306,9 @@ fn a_field_records_again_for_a_height_only_where_its_text_pans() {
         (scroll.y, passes)
     };
     let mut h = Harness::new(UVec2::new(300, 200));
-    h.ui_mut().focus(id);
+    h.focus(id);
     shown(&mut h, 200.0, 80.0);
-    h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
-        state.edit.caret = TextPos::downstream(7);
-    });
+    place_caret(&mut h, id, 7);
     shown(&mut h, 200.0, 80.0);
     for (width, height, scroll, records) in [
         (200.0, 60.0, 0.0, 1),

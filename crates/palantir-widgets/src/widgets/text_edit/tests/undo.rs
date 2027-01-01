@@ -42,7 +42,7 @@ fn a_typed_word_after_a_space_starts_its_own_group() {
 #[test]
 fn a_pause_closes_the_typing_group() {
     for (gap_ms, after_undo) in [(300, "ab"), (299, "")] {
-        let mut keys = FieldKeys::new(Clipboard::memory());
+        let mut keys = FieldKeys::new();
         let mut s = String::new();
         let mut state = EditState::default();
         for (c, at_ms) in [('a', 0), ('b', 10), ('c', 10 + gap_ms)] {
@@ -58,7 +58,7 @@ fn a_pause_closes_the_typing_group() {
 /// each its own group, 128 undos and any after them leave the first.
 #[test]
 fn the_history_is_bounded_in_groups() {
-    let mut keys = FieldKeys::new(Clipboard::memory());
+    let mut keys = FieldKeys::new();
     let mut s = String::new();
     let mut state = EditState::default();
     for at in 0..129 {
@@ -266,7 +266,7 @@ fn the_history_sees_the_buffer_exactly() {
 /// undone after it.
 #[test]
 fn redo_is_ctrl_shift_z_alone() {
-    let keys = FieldKeys::new(Clipboard::memory());
+    let mut keys = FieldKeys::new();
     let mut s = String::new();
     let mut state = EditState::default();
     keys.apply(&mut s, &mut state, press(Key::Char('a')));

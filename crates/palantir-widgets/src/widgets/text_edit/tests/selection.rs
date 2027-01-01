@@ -180,7 +180,7 @@ fn selection_state_transitions() {
 fn drag_select_extends_selection() {
     // Press at offset 1, drag to 4 selects [1..4]. Mono 8 px/char, pad-left 8: offset N is at
     // x = 8 + 8N.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("hello");
 
     h.frame(Field::PADDED.scene(&mut buf));
@@ -203,14 +203,14 @@ fn drag_select_extends_selection() {
 #[test]
 fn a_short_move_selects_though_the_pointer_leaves_after_it() {
     for leaves in [false, true] {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = String::from("hello");
         h.frame(Field::PADDED.scene(&mut buf));
         h.press(Vec2::new(19.0, 20.0), PointerButton::Left);
         h.frame(Field::PADDED.scene(&mut buf));
         h.on_input(InputEvent::PointerMoved(Vec2::new(22.0, 20.0)));
         if leaves {
-            h.pointer_left();
+            h.on_input(InputEvent::PointerLeft);
         }
         h.frame(Field::PADDED.scene(&mut buf));
         h.release(PointerButton::Left);
@@ -224,7 +224,7 @@ fn a_short_move_selects_though_the_pointer_leaves_after_it() {
 fn click_without_drag_clears_prior_selection() {
     // Ctrl+A then a press elsewhere collapses the selection. The focusing click is beyond
     // DOUBLE_CLICK_RADIUS of the later press, since every press counts toward a multi-press run.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("hello");
 
     h.frame(Field::PADDED.scene(&mut buf));

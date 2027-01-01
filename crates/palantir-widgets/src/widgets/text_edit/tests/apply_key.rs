@@ -1,5 +1,4 @@
 use crate::widgets::text_edit::tests::*;
-use palantir_core::Recording;
 
 #[test]
 fn apply_key_cases() {
@@ -289,16 +288,16 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
     const FAMILY: &str = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
     let id = WidgetId::from_hash("typed-run");
     let record = |ui: &mut Ui, buf: &mut String, cap: usize| {
-        TextEdit::live(ui, id, buf)
+        field::live(ui, id, buf)
             .max_chars(cap)
             .size((180.0, 40.0))
             .show(ui);
     };
     for (cap, want) in [(3, ""), (4, ""), (5, FAMILY)] {
-        let mut h = Harness::mono(SMALL);
+        let mut h = harness_kit::mono(SMALL);
         let mut buf = String::new();
         h.frame(|ui| record(ui, &mut buf, cap));
-        h.ui_mut().focus(id);
+        h.focus(id);
         for c in FAMILY.chars() {
             h.key(Key::Char(c));
         }
@@ -306,10 +305,10 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
         assert_eq!(buf, want, "cap {cap}");
     }
 
-    let mut h = Harness::mono(SMALL);
+    let mut h = harness_kit::mono(SMALL);
     let mut buf = String::new();
     h.frame(|ui| record(ui, &mut buf, 20));
-    h.ui_mut().focus(id);
+    h.focus(id);
     for c in "ab cd".chars() {
         h.key(Key::Char(c));
     }
@@ -327,18 +326,17 @@ fn a_run_of_typed_presses_is_inserted_at_once() {
 fn max_chars_caps_typing_and_paste_through_show() {
     let id = WidgetId::from_hash("capped");
     let record = |ui: &mut Ui, buf: &mut String| {
-        TextEdit::live(ui, id, buf)
+        field::live(ui, id, buf)
             .max_chars(5)
             .size((180.0, 40.0))
             .show(ui);
     };
-    let mut h = Harness::mono(SMALL);
+    let mut h = harness_kit::mono(SMALL);
     let mut buf = String::from("ab");
     h.frame(|ui| record(ui, &mut buf));
     h.click(id);
     h.frame(|ui| record(ui, &mut buf));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(id, |_, s| s.edit.caret = TextPos::downstream(2));
+    place_caret(&mut h, id, 2);
 
     for c in ['c', 'd'] {
         h.key(Key::Char(c));
@@ -443,7 +441,7 @@ fn the_command_modifier_reaches_the_document_ends() {
     );
     for mods in [Modifiers::ALT, Modifiers::CTRL | Modifiers::ALT] {
         assert_eq!(
-            key(&mut s, &mut state, KeyPress::with(Key::End, mods)),
+            key(&mut s, &mut state, chord(Key::End, mods)),
             KeyOutcome::Probe(ProbeMotion {
                 target: ProbeTarget::RowEnd,
                 motion: CaretMove::Collapse,
@@ -467,14 +465,14 @@ fn the_command_modifier_and_alt_act_on_a_word() {
         (both, 1, 5, "one twothree", "one wo three"),
         (Modifiers::NONE, 1, 5, "one twothree", "one wo three"),
     ] {
-        let keys = FieldKeys::new(Clipboard::memory());
-        let chord = |key| KeyPress::with(key, mods);
+        let mut keys = FieldKeys::new();
+        let held = |key| chord(key, mods);
         let mut s = String::from("one two");
         let mut state = EditState::default();
-        keys.apply(&mut s, &mut state, chord(Key::ArrowRight));
+        keys.apply(&mut s, &mut state, held(Key::ArrowRight));
         assert_eq!(state.caret.byte, right, "{mods:?}: right from 0");
         state.caret = TextPos::downstream(6);
-        keys.apply(&mut s, &mut state, chord(Key::ArrowLeft));
+        keys.apply(&mut s, &mut state, held(Key::ArrowLeft));
         assert_eq!(state.caret.byte, left, "{mods:?}: left from 6");
 
         for (caret, key, want) in [(8, Key::Backspace, backspaced), (4, Key::Delete, deleted)] {
@@ -483,15 +481,15 @@ fn the_command_modifier_and_alt_act_on_a_word() {
                 caret: TextPos::downstream(caret),
                 ..EditState::default()
             };
-            keys.apply(&mut s, &mut state, chord(key));
+            keys.apply(&mut s, &mut state, held(key));
             assert_eq!(s, want, "{mods:?}: {key:?} from {caret}");
         }
     }
 
     let mut s = String::from("one two");
     let mut state = EditState::default();
-    let extend = KeyPress::with(Key::ArrowRight, Modifiers::ALT | Modifiers::SHIFT);
-    FieldKeys::new(Clipboard::memory()).apply(&mut s, &mut state, extend);
+    let extend = chord(Key::ArrowRight, Modifiers::ALT | Modifiers::SHIFT);
+    FieldKeys::new().apply(&mut s, &mut state, extend);
     assert_eq!(
         (state.caret.byte, state.selection),
         (3, Some(0)),
@@ -502,7 +500,7 @@ fn the_command_modifier_and_alt_act_on_a_word() {
 /// Redo is Ctrl+Shift+Z; Ctrl+Y redoes nothing.
 #[test]
 fn redo_is_ctrl_shift_z() {
-    let keys = FieldKeys::new(Clipboard::memory());
+    let mut keys = FieldKeys::new();
     let mut s = String::from("a");
     let mut state = EditState {
         caret: TextPos::downstream(1),
@@ -606,15 +604,15 @@ fn the_arrows_go_by_the_direction_of_the_line() {
         let mut h = Harness::new(SMALL);
         let mut buf = String::from(text);
         let mut record = |ui: &mut Ui| {
-            TextEdit::live(ui, id, &mut buf).multiline(true).show(ui);
+            field::live(ui, id, &mut buf).multiline(true).show(ui);
         };
         h.frame(&mut record);
-        h.ui_mut().focus(id);
+        h.focus(id);
         h.frame(&mut record);
-        h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
-            state.edit.caret = TextPos::downstream(caret);
-            state.edit.selection = selection;
-        });
+        match selection {
+            Some(anchor) => select(&mut h, id, anchor, caret),
+            None => place_caret(&mut h, id, caret),
+        }
         h.hold_modifiers(mods);
         h.key(key);
         h.frame(&mut record);

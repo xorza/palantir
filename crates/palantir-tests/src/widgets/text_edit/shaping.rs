@@ -1,13 +1,18 @@
-//! Per-line halign tests with real cosmic shaping (`cosmic_ui`). They assert the block-local half
-//! of alignment: a shaped run is a block with its left edge at x = 0 and the owner places it, so
-//! halign shows here only as the offset of a narrow line relative to the widest.
+//! What a field asks of the shaper: the runs it shapes, and how often. They assert the block-local
+//! half of alignment: a shaped run is a block with its left edge at x = 0 and the owner places it,
+//! so halign shows here only as the offset of a narrow line relative to the widest.
 
-use crate::widgets::text_edit::tests::*;
-use palantir_core::internals::LineAlign;
+use glam::UVec2;
+use palantir_core::internals::{LineAlign, Ui};
+use palantir_core::parts::{NodeId, ShapeRecord};
 use palantir_core::suite_internals::TestShape;
 use palantir_core::{
-    Align, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, Recording, TextShaper,
+    Align, Configure, FontFamily, FontSlant, FontWeight, GlyphFont, HAlign, Layer, Recording,
+    TextPos, TextShaper, TextStyleOverrides, WidgetId,
 };
+use palantir_host::Harness;
+use palantir_widgets::internals::TextEditState;
+use palantir_widgets::{Panel, TextEdit, WidgetsTheme};
 
 const FS: f32 = 16.0;
 const LINE_HEIGHT: f32 = 19.2;
@@ -26,6 +31,12 @@ fn shape(wrap: f32, halign: HAlign) -> TestShape {
     })
     .width(wrap)
     .halign(halign)
+}
+
+/// The node a field records its text on, its one child.
+fn block_of(h: &Harness, field: NodeId) -> NodeId {
+    let mut children = h.ui().tree(Layer::Main).children(field);
+    children.next().expect("the field records one block").id
 }
 
 const ALL: [HAlign; 3] = [HAlign::Left, HAlign::Center, HAlign::Right];
@@ -128,14 +139,14 @@ fn an_empty_buffer_caret_is_at_the_block_origin() {
 /// aligned entry while the encoder paints an unaligned one.
 #[test]
 fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
-    use palantir_core::Layer;
     let mut h = cosmic_ui();
-    let mut buf = String::from("hi\nyo");
+    let buf = String::from("hi\nyo");
     let mut record = |ui: &mut Ui| {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::live(ui, WidgetId::from_hash("fits-ml"), &mut buf)
+                TextEdit::new(buf.as_str())
+                    .id(WidgetId::from_hash("fits-ml"))
                     .multiline(true)
                     .text_align(Align::TOP_RIGHT)
                     .size((300.0, 120.0))
@@ -146,7 +157,7 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
     };
     h.frame_value(&mut record);
     let node = h.frame_value(&mut record);
-    let node = block_of(h.ui(), node);
+    let node = block_of(&h, node);
     let texts = h.ui().node_texts(Layer::Main, node);
     assert_eq!(texts.len(), 1, "one text on the block");
     let key = texts[0].key;
@@ -168,10 +179,11 @@ fn rendered_buffer_uses_per_line_align_even_when_content_fits() {
 #[test]
 fn stable_multiline_holds_constant_per_frame_cost() {
     let mut h = cosmic_ui();
-    let mut buf = String::from("hi\nyo");
+    let buf = String::from("hi\nyo");
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("stable-ml"), &mut buf)
+            TextEdit::new(buf.as_str())
+                .id(WidgetId::from_hash("stable-ml"))
                 .multiline(true)
                 .text_align(Align::TOP_RIGHT)
                 .size((300.0, 120.0))
@@ -202,15 +214,14 @@ fn stable_multiline_holds_constant_per_frame_cost() {
 /// placeholder would render left-aligned.
 #[test]
 fn placeholder_per_line_aligns_under_wrap() {
-    use palantir_core::Layer;
-    use palantir_core::parts::ShapeRecord;
     let mut h = cosmic_ui();
-    let mut buf = String::new();
+    let buf = String::new();
     let mut record = |ui: &mut Ui| {
         Panel::hstack()
             .auto_id()
             .show(ui, |ui| {
-                TextEdit::live(ui, WidgetId::from_hash("ph-ml"), &mut buf)
+                TextEdit::new(buf.as_str())
+                    .id(WidgetId::from_hash("ph-ml"))
                     .multiline(true)
                     .text_align(Align::TOP_RIGHT)
                     .placeholder("type a paragraph here — long enough to actually wrap")
@@ -224,7 +235,7 @@ fn placeholder_per_line_aligns_under_wrap() {
     let node = h.frame_value(&mut record);
     let store = h.ui().record_store();
     let interned_text = store.text.interned();
-    let node = block_of(h.ui(), node);
+    let node = block_of(&h, node);
     let tree = h.ui().tree(Layer::Main);
     let shape_align = tree.shapes_of(node).find_map(|s| match s {
         ShapeRecord::Text { align, text, .. } => {
@@ -252,40 +263,55 @@ fn placeholder_per_line_aligns_under_wrap() {
     );
 }
 
-/// End-to-end: the widget right-aligns each line on screen.
 #[test]
-fn multiline_widget_right_aligns_each_line() {
-    let mut h = cosmic_ui();
-    let id = WidgetId::from_hash("ml-right");
-    let mut buf = String::from("short\na much longer line here");
-    let mut record = |ui: &mut Ui| {
-        Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("ml-right"), &mut buf)
-                .multiline(true)
-                .text_align(Align::TOP_RIGHT)
-                .size((300.0, 120.0))
+fn stable_editor_uses_one_direct_layout_probe() {
+    for (multiline, selected) in [(false, false), (true, true)] {
+        let mut h = Harness::new(UVec2::new(400, 80));
+        let id = WidgetId::from_hash((multiline, selected));
+        let text = String::from("editable text across two lines\nwith a selection");
+        let text_len = text.len();
+        let mut record = |ui: &mut Ui| {
+            TextEdit::new(text.as_str())
+                .id(id)
+                .multiline(multiline)
+                .size((240.0, 60.0))
                 .show(ui);
-        });
-    };
-    h.frame(&mut record);
-    h.ui_mut()
-        .with_state::<TextEditState, _>(id, |_, s| s.edit.caret = TextPos::downstream(5));
-    h.frame(&mut record);
-    let wrap = 290.0;
-    let block = h
-        .ui()
-        .shaper()
-        .measure(&buf, shape(wrap, HAlign::Right))
-        .extent
-        .size
-        .w;
-    let caret_short = h
-        .ui()
-        .shaper()
-        .cursor_xy(&buf, 5, shape(wrap, HAlign::Right))
-        .x;
-    // "short" is the narrow line, so right-align carries its caret to the block's
-    // right edge: the long line's extent, 22727/128 px, ceiled to 178.
-    assert_eq!(caret_short, 22727.0 / 128.0);
-    assert_eq!(block, caret_short.ceil());
+        };
+        h.prime(2, &mut record);
+        if selected {
+            h.ui_mut().focus(id);
+            h.ui_mut().with_state::<TextEditState, _>(id, |_, state| {
+                state.edit.selection = Some(0);
+                state.edit.caret = TextPos::downstream(text_len);
+            });
+            h.frame(&mut record);
+        }
+        let before = h.ui().shaper().measure_calls();
+        h.frame(&mut record);
+        assert_eq!(
+            h.ui().shaper().measure_calls() - before,
+            1,
+            "multiline={multiline}, selected={selected}: measurement, caret, and selection must share one direct layout probe",
+        );
+    }
+}
+
+/// A face too small to draw is never shaped.
+#[test]
+fn a_face_too_small_to_draw_reaches_no_shaper() {
+    for (font_size, line_height_factor, calls) in [(16.0, 1.2, 1), (0.0, 1.2, 0), (16.0, 0.0, 0)] {
+        let mut h = Harness::new(UVec2::new(400, 80));
+        let mut style = h.ui_mut().theme_part::<WidgetsTheme>().text_edit.clone();
+        style.looks.normal.text = TextStyleOverrides::NONE
+            .with_font_size(font_size)
+            .with_line_height_factor(line_height_factor);
+        let mut record = |ui: &mut Ui| {
+            TextEdit::new("text").auto_id().style(&style).show(ui);
+        };
+        h.prime(2, &mut record);
+        let before = h.ui().shaper().measure_calls();
+        h.frame(&mut record);
+        let label = format!("{font_size} pt, {line_height_factor}");
+        assert_eq!(h.ui().shaper().measure_calls() - before, calls, "{label}");
+    }
 }

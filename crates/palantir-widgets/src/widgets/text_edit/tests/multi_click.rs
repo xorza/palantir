@@ -8,7 +8,7 @@ use palantir_core::{InputEvent, PointerButton, PointerKind};
 fn double_and_triple_click_select_word_and_all() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("multi-ed"), buf)
+            field::live(ui, WidgetId::from_hash("multi-ed"), buf)
                 .size((280.0, 40.0))
                 .show(ui);
         });
@@ -18,7 +18,7 @@ fn double_and_triple_click_select_word_and_all() {
 
     let edit_id = WidgetId::from_hash("multi-ed");
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("hello world");
 
     h.set_time(Duration::from_secs_f32(0.0))
@@ -94,7 +94,7 @@ fn double_and_triple_click_select_word_and_all() {
 fn a_double_click_takes_the_word_under_the_pointer() {
     let editor = WidgetId::from_hash("ed");
     for (x, word) in [(8.0 + 2.75 * 8.0, 0..3), (8.0 + 3.25 * 8.0, 3..4)] {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = String::from("foo-bar");
         h.frame(Field::PADDED.scene(&mut buf));
         let at = h.point_in(editor, Vec2::new(x, 20.0));
@@ -116,9 +116,9 @@ fn a_double_click_takes_the_word_under_the_pointer() {
 fn a_selection_anchors_at_its_press_when_the_move_lands_in_the_same_frame() {
     let id = WidgetId::from_hash("anchor-ed");
     let mut buf = String::from("abcdef");
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let record = |ui: &mut Ui, buf: &mut String| {
-        TextEdit::live(ui, id, buf)
+        field::live(ui, id, buf)
             .padding(0.0)
             .size((280.0, 40.0))
             .show(ui);

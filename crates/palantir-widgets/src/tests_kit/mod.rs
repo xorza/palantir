@@ -3,6 +3,7 @@
 
 pub(crate) mod axis_sizing;
 pub(crate) mod face;
+pub(crate) mod field;
 pub(crate) mod given;
 pub(crate) mod harness_kit;
 pub(crate) mod layout_rig;

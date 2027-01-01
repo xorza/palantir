@@ -4,8 +4,7 @@ use crate::widgets::block::Block;
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::tests::*;
-use palantir_core::internals::ScrollTargets;
-use palantir_core::{InputEvent, PointerButton, Recording, WheelDelta};
+use palantir_core::{InputEvent, PointerButton, WheelDelta};
 
 /// Fixed-size editor: scroll stays at zero while text fits, grows to keep the caret visible on
 /// overflow, and snaps back when the caret returns home. Mono fallback (8 px/char at 16 px
@@ -15,7 +14,7 @@ use palantir_core::{InputEvent, PointerButton, Recording, WheelDelta};
 fn scroll_keeps_caret_inside_visible_inner_rect() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("scroll-ed"), buf)
+            field::live(ui, WidgetId::from_hash("scroll-ed"), buf)
                 .size((280.0, 40.0))
                 .show(ui);
         });
@@ -23,12 +22,11 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
 
     let edit_id = WidgetId::from_hash("scroll-ed");
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
 
     let mut buf = String::from("hello");
     h.frame(|ui| body(ui, &mut buf));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(5));
+    place_caret(&mut h, edit_id, 5);
     h.frame(|ui| body(ui, &mut buf));
     let scroll = h
         .state::<TextEditState>(edit_id)
@@ -42,8 +40,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
     // caret-width sliver: scroll.x = (800 + 1.5) - (262 - 1.5) = 541.
     let mut long = "a".repeat(100);
     h.frame(|ui| body(ui, &mut long));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(100));
+    place_caret(&mut h, edit_id, 100);
     h.frame(|ui| body(ui, &mut long));
     let scroll = h
         .state::<TextEditState>(edit_id)
@@ -55,8 +52,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
     assert_eq!(scroll.y, 0.0, "single-line never scrolls y");
 
     // Caret home: scroll.x snaps back to show the text start.
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(0));
+    place_caret(&mut h, edit_id, 0);
     h.frame(|ui| body(ui, &mut long));
     let scroll = h
         .state::<TextEditState>(edit_id)
@@ -75,7 +71,7 @@ fn scroll_keeps_caret_inside_visible_inner_rect() {
 fn hug_width_editor_shows_full_text_after_growth() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("hug-ed"), buf)
+            field::live(ui, WidgetId::from_hash("hug-ed"), buf)
                 .height(40.0)
                 .show(ui);
         });
@@ -83,20 +79,17 @@ fn hug_width_editor_shows_full_text_after_growth() {
 
     let edit_id = WidgetId::from_hash("hug-ed");
 
-    let mut h = Harness::mono(WIDE);
+    let mut h = harness_kit::mono(WIDE);
 
     let mut buf = String::from("1");
     h.frame(|ui| body(ui, &mut buf));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(1));
+    place_caret(&mut h, edit_id, 1);
     h.frame(|ui| body(ui, &mut buf));
 
     // Grow the buffer with the caret pinned at the end. The first frame sees last
     // frame's narrower rect and scrolls left chasing the caret: the transient.
     buf.push_str("2345");
-    h.ui_mut().with_state::<TextEditState, _>(edit_id, |_, s| {
-        s.edit.caret = TextPos::downstream(buf.len());
-    });
+    place_caret(&mut h, edit_id, buf.len());
     h.frame(|ui| body(ui, &mut buf));
     // Settle: the widened rect is now visible to update_scroll.
     h.frame(|ui| body(ui, &mut buf));
@@ -120,7 +113,7 @@ fn hug_width_editor_shows_full_text_after_growth() {
 fn click_hit_test_compensates_for_scroll() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("hit-ed"), buf)
+            field::live(ui, WidgetId::from_hash("hit-ed"), buf)
                 .size((280.0, 40.0))
                 .show(ui);
         });
@@ -128,12 +121,11 @@ fn click_hit_test_compensates_for_scroll() {
 
     let edit_id = WidgetId::from_hash("hit-ed");
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = "a".repeat(100);
 
     h.frame(|ui| body(ui, &mut buf));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(100));
+    place_caret(&mut h, edit_id, 100);
     h.frame(|ui| body(ui, &mut buf));
     // Scrolled to the end: 100 mono glyphs of 8 px plus the 1.5 px caret room
     // at each end, past the 280 - 2 × 9 = 262 px inner rect.
@@ -166,7 +158,7 @@ fn click_hit_test_compensates_for_scroll() {
 fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     fn body(ui: &mut Ui, buf: &mut String) {
         Panel::hstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, WidgetId::from_hash("wheel-ed"), buf)
+            field::live(ui, WidgetId::from_hash("wheel-ed"), buf)
                 .multiline(true)
                 .padding(10.0)
                 .size((280.0, 100.0))
@@ -176,7 +168,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
 
     let edit_id = WidgetId::from_hash("wheel-ed");
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
     for i in 0..100 {
         writeln!(buf, "line{i}").unwrap();
@@ -184,8 +176,7 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
 
     // Caret at the top, so a caret-follow would pull the view to zero.
     h.frame(|ui| body(ui, &mut buf));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(0));
+    place_caret(&mut h, edit_id, 0);
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
         h.state::<TextEditState>(edit_id)
@@ -249,10 +240,8 @@ fn wheel_pans_a_multiline_editor_and_the_caret_does_not_snap_it_back() {
     );
 
     // Moving the caret *does* pull the view back: the wheel didn't disable it.
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(0));
-    h.ui_mut()
-        .with_state::<TextEditState, _>(edit_id, |_, s| s.edit.caret = TextPos::downstream(1));
+    place_caret(&mut h, edit_id, 0);
+    place_caret(&mut h, edit_id, 1);
     h.frame(|ui| body(ui, &mut buf));
     assert_eq!(
         h.state::<TextEditState>(edit_id)
@@ -278,26 +267,16 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
                 .id(page)
                 .size((300.0, 200.0))
                 .show(ui, |ui| {
-                    TextEdit::live(ui, edit_id, buf)
-                        .size((280.0, 40.0))
-                        .show(ui);
+                    field::live(ui, edit_id, buf).size((280.0, 40.0)).show(ui);
                     Block::new().id_salt("filler").size((280.0, 600.0)).show(ui);
                 });
         });
     };
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     // 100 glyphs at 8 px overflow the 262 px inner width.
     let mut long = "a".repeat(100);
     h.prime(2, |ui| body(ui, &mut long));
     h.hover(Vec2::new(50.0, 20.0));
-    assert_eq!(
-        h.ui().input().scroll_targets(),
-        ScrollTargets {
-            x: Some(edit_id),
-            y: Some(page),
-        },
-    );
-
     h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(0.0, 10.0))));
     h.frame(|ui| body(ui, &mut long));
     assert_eq!(
@@ -330,51 +309,44 @@ fn a_vertical_wheel_over_a_field_scrolls_the_page_behind_it() {
     );
 }
 
-/// With no row under the pointer that pans y, a single-line field takes a plain
-/// vertical wheel turn as horizontal movement (done by routing; the field reads
-/// only x). A field whose text fits senses no wheel axis, with a row of its wheel too.
+/// With no row under the pointer that pans y, a single-line field takes a plain vertical wheel turn
+/// as horizontal movement (done by routing; the field reads only x). A field whose text fits leaves
+/// the wheel to what is behind it, also with a row of its own for it, which hears nothing.
 #[test]
 fn a_lone_field_with_overflowing_text_pans_on_a_vertical_wheel() {
     let edit_id = WidgetId::from_hash("lone-ed");
-    let mut with_row = Harness::mono(NARROW);
-    with_row.prime(2, |ui| {
-        TextEdit::live(ui, edit_id, &mut String::from("hello"))
-            .size((280.0, 40.0))
-            .show(ui)
-            .on_scroll(ui, |_| unreachable!("nothing turns the wheel"));
-    });
-    with_row.hover(Vec2::new(50.0, 20.0));
-    assert_eq!(
-        with_row.ui().input().scroll_targets(),
-        ScrollTargets::default()
-    );
+    for (text, heard, behind) in [
+        ("hello", 0, Vec2::new(7.0, 5.0)),
+        (&"a".repeat(100), 1, Vec2::new(0.0, 5.0)),
+    ] {
+        let page = WidgetId::from_hash("page behind");
+        let mut h: Harness<()> = harness_kit::acting(NARROW);
+        let mut record = |ui: &mut Ui<()>| {
+            Scroll::both().id(page).size((290.0, 60.0)).show(ui, |ui| {
+                TextEdit::new(text)
+                    .id(edit_id)
+                    .size((280.0, 40.0))
+                    .show(ui)
+                    .on_scroll(ui, |_| ());
+                Block::new().auto_id().size((600.0, 600.0)).show(ui);
+            });
+        };
+        h.prime(2, &mut record);
+        h.hover(Vec2::new(50.0, 20.0));
+        h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(7.0, 5.0))));
+        assert_eq!(h.frame_actions(&mut record).len(), heard, "{text}");
+        assert_eq!(Scroll::offset(h.window(), page), behind, "{text}");
+    }
 
     let body = |ui: &mut Ui, buf: &mut String| {
         Panel::vstack().auto_id().show(ui, |ui| {
-            TextEdit::live(ui, edit_id, buf)
-                .size((280.0, 40.0))
-                .show(ui);
+            field::live(ui, edit_id, buf).size((280.0, 40.0)).show(ui);
         });
     };
-    let mut h = Harness::mono(NARROW);
-    let mut short = String::from("hello");
-    h.prime(2, |ui| body(ui, &mut short));
-    h.hover(Vec2::new(50.0, 20.0));
-    assert_eq!(
-        h.ui().input().scroll_targets(),
-        ScrollTargets::default(),
-        "five glyphs fit, so the field leaves the wheel to what is behind it",
-    );
-
+    let mut h = harness_kit::mono(NARROW);
     let mut long = "a".repeat(100);
     h.prime(2, |ui| body(ui, &mut long));
-    assert_eq!(
-        h.ui().input().scroll_targets(),
-        ScrollTargets {
-            x: Some(edit_id),
-            y: None,
-        },
-    );
+    h.hover(Vec2::new(50.0, 20.0));
     // One line a notch; a swipe never turns.
     for (turn, x) in [
         (WheelDelta::pixels(Vec2::new(0.0, 50.0)), 0.0),
@@ -397,9 +369,7 @@ fn a_caret_stays_in_sight_as_the_box_narrows() {
     let id = WidgetId::from_hash("narrowing");
     let body = |ui: &mut Ui, buf: &mut String, wide: bool| {
         Panel::hstack().auto_id().width(280.0).show(ui, |ui| {
-            TextEdit::live(ui, id, buf)
-                .size((Sizing::FILL, 40.0))
-                .show(ui);
+            field::live(ui, id, buf).size((Sizing::FILL, 40.0)).show(ui);
             if !wide {
                 Block::new().auto_id().size((40.0, 40.0)).show(ui);
             }
@@ -407,10 +377,10 @@ fn a_caret_stays_in_sight_as_the_box_narrows() {
     };
     let offset = |h: &Harness| h.state::<TextEditState>(id).unwrap().view.scroll.offset().x;
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = "a".repeat(100);
     h.frame(|ui| body(ui, &mut buf, true));
-    h.ui_mut().focus(id);
+    h.focus(id);
     h.key(Key::End);
     h.frame(|ui| body(ui, &mut buf, true));
     assert_eq!(offset(&h), 541.0, "premise");

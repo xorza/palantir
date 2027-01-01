@@ -3,13 +3,10 @@
 //! 1 px stroke folded in: effective (9, 5), inner rect 262×30.
 
 use crate::widgets::canvas::Canvas;
-use palantir_core::{Recording, Size};
+use palantir_core::Size;
 
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::text_edit::tests::*;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
-use palantir_core::internals::{BoxGeometry, ClosedGeometry, LINE_HEIGHT_FACTOR};
-use palantir_core::parts::{ClosedPaint, LoweredPaint, extent};
 use palantir_core::{Align, PointerButton, TranslateScale};
 
 const EDIT_W: f32 = 280.0;
@@ -35,22 +32,19 @@ fn frame(
     buf: &mut String,
     text_align: Option<Align>,
     placeholder: Option<&'static str>,
-) -> NodeId {
-    let mut node: Option<NodeId> = None;
-    let mut record = |ui: &mut Ui| {
+) {
+    h.frame(|ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            let mut e = TextEdit::live(ui, EDIT_ID, buf).size((EDIT_W, EDIT_H));
+            let mut e = field::live(ui, EDIT_ID, buf).size((EDIT_W, EDIT_H));
             if let Some(a) = text_align {
                 e = e.text_align(a);
             }
             if let Some(p) = placeholder {
                 e = e.placeholder(p);
             }
-            node = Some(e.show(ui).node(ui));
+            e.show(ui);
         });
-    };
-    h.frame(&mut record);
-    node.unwrap()
+    });
 }
 
 /// Two frames: the first warms the cascade so `response.rect` is real, the second is read.
@@ -59,60 +53,28 @@ fn warmup_then(
     buf: &mut String,
     text_align: Option<Align>,
     placeholder: Option<&'static str>,
-) -> NodeId {
+) {
     frame(h, buf, text_align, placeholder);
-    frame(h, buf, text_align, placeholder)
+    frame(h, buf, text_align, placeholder);
 }
 
 /// The id every field below is recorded under.
 const EDIT_ID: WidgetId = WidgetId::named("align-ed");
 
-/// Where the block child (see [`PaintInput::record`](crate::widgets::text_edit::paint_input::PaintInput::record))
-/// was arranged, relative to its field's corner.
-fn block_at(ui: &Ui, field: NodeId) -> Vec2 {
-    let tree = ui.tree(Layer::Main);
-    let of = |node: NodeId| {
-        ui.response_for(tree.cur.nodes.widget_id()[node.idx()])
-            .layout_rect
-            .expect("arranged")
-    };
-    of(block_of(ui, field)).min - of(field).min
-}
-
-/// Where the text and the caret start, in the field's own coordinates.
+/// Where the text and the caret of the field start, from its corner.
 #[derive(Debug)]
 struct Origins {
     text: Option<Vec2>,
     caret: Option<Vec2>,
 }
 
-/// [`Origins`] of the field at `node`. Paint order is wash, text, caret: the caret is the last rounded rect with a `local_rect`.
-fn shape_origins(ui: &Ui, node: NodeId) -> Origins {
-    let at = block_at(ui, node);
-    let block = block_of(ui, node);
-    let tree = ui.tree(Layer::Main);
-    let mut text_origin = None;
-    let mut caret_origin = None;
-    for s in tree.shapes_of(block) {
-        match s {
-            ShapeRecord::Text {
-                local_origin: Some(o),
-                ..
-            } => text_origin = Some(*o + at),
-            ShapeRecord::Closed {
-                geometry:
-                    ClosedGeometry::Box(BoxGeometry {
-                        local_rect: Some(r),
-                        ..
-                    }),
-                paint: ClosedPaint::Fill(LoweredPaint { .. }),
-            } => caret_origin = Some(Vec2::new(r.min.x, r.min.y) + at),
-            _ => {}
+impl Origins {
+    fn of(h: &Harness) -> Self {
+        let corner = h.rect(EDIT_ID).expect("arranged").min;
+        Self {
+            text: shown_text(h, EDIT_ID).map(|words| words.rect.min - corner),
+            caret: boxes(h, EDIT_ID).last().map(|caret| caret.min - corner),
         }
-    }
-    Origins {
-        text: text_origin,
-        caret: caret_origin,
     }
 }
 
@@ -123,12 +85,10 @@ fn shape_origins(ui: &Ui, node: NodeId) -> Origins {
 #[test]
 fn the_first_frame_aligns_like_the_ones_after_it() {
     let settled = {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = String::from("abcd");
-        let node = warmup_then(&mut h, &mut buf, Some(Align::CENTER), None);
-        shape_origins(h.ui(), node)
-            .text
-            .expect("text shape emitted")
+        warmup_then(&mut h, &mut buf, Some(Align::CENTER), None);
+        Origins::of(&h).text.expect("text shape emitted")
     };
     assert_eq!(
         settled.x,
@@ -136,12 +96,10 @@ fn the_first_frame_aligns_like_the_ones_after_it() {
         "centered in the inner width, the caret reserve split around it",
     );
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("abcd");
-    let node = frame(&mut h, &mut buf, Some(Align::CENTER), None);
-    let first = shape_origins(h.ui(), node)
-        .text
-        .expect("text shape emitted");
+    frame(&mut h, &mut buf, Some(Align::CENTER), None);
+    let first = Origins::of(&h).text.expect("text shape emitted");
     assert_eq!(
         first.x, settled.x,
         "first frame painted x = {} where the settled frame paints {}",
@@ -157,10 +115,10 @@ fn the_first_frame_aligns_like_the_ones_after_it() {
 #[test]
 fn single_line_default_is_left_vcenter() {
     // No `.text_align(...)`: mode default `Align::LEFT`. "abcd" (32 × 20): dx = 0, dy = (inner height − block height) / 2.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("abcd");
-    let node = warmup_then(&mut h, &mut buf, None, None);
-    let origin = shape_origins(h.ui(), node).text;
+    warmup_then(&mut h, &mut buf, None, None);
+    let origin = Origins::of(&h).text;
     let o = origin.expect("text shape emitted for non-empty buffer");
     assert_eq!(o.x, PAD_L, "x = {}", o.x);
     let dy = (INNER_H - BLOCK_H) * 0.5;
@@ -186,10 +144,10 @@ fn single_line_text_align_table() {
         (Align::BOTTOM_RIGHT, rx, by, "BOTTOM_RIGHT"),
     ];
     for &(align, dx, dy, label) in cases {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = String::from("abcd");
-        let node = warmup_then(&mut h, &mut buf, Some(align), None);
-        let origin = shape_origins(h.ui(), node).text;
+        warmup_then(&mut h, &mut buf, Some(align), None);
+        let origin = Origins::of(&h).text;
         let o = origin.expect("text shape emitted");
         assert_eq!(
             o.x,
@@ -211,17 +169,17 @@ fn single_line_text_align_table() {
 #[test]
 fn caret_tracks_aligned_text() {
     // Caret at end of "abcd", HAlign::Right: it shifts by the text's `ALIGN_W − TEXT_W_4CH` too.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("abcd");
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
     h.click(Vec2::new(260.0, 20.0));
     h.key(Key::End);
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
-    let node = frame(&mut h, &mut buf, Some(Align::RIGHT), None);
+    frame(&mut h, &mut buf, Some(Align::RIGHT), None);
     let Origins {
         text: text_origin,
         caret: caret_origin,
-    } = shape_origins(h.ui(), node);
+    } = Origins::of(&h);
     let t = text_origin.expect("text shape");
     let c = caret_origin.expect("caret rect emitted while focused");
     let dx = ALIGN_W - TEXT_W_4CH; // 227
@@ -247,19 +205,17 @@ fn caret_tracks_aligned_text() {
 fn empty_focused_caret_vcenters_against_one_line() {
     // An empty buffer measures height 0; the widget floors it at one line's block, as "abcd"
     // measures.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
     frame(&mut h, &mut buf, None, None);
     h.click(Vec2::new(50.0, 20.0));
     frame(&mut h, &mut buf, None, None);
-    let node = frame(&mut h, &mut buf, None, None);
-    let caret_origin = shape_origins(h.ui(), node).caret;
+    frame(&mut h, &mut buf, None, None);
+    let caret_origin = Origins::of(&h).caret;
     let c = caret_origin.expect("focused empty editor still paints caret");
     let line_height = 1229.0 / 64.0;
-    assert_eq!(
-        line_height,
-        (16.0 * LINE_HEIGHT_FACTOR * 64.0).round() / 64.0
-    );
+    let factor = harness_kit::theme().base.text.line_height_factor;
+    assert_eq!(line_height, (16.0 * factor * 64.0).round() / 64.0);
     assert_eq!(BLOCK_H, line_height.ceil());
     let dy = (INNER_H - BLOCK_H) * 0.5;
     assert_eq!(c.x, PAD_L, "caret.x = {}", c.x);
@@ -269,10 +225,10 @@ fn empty_focused_caret_vcenters_against_one_line() {
 #[test]
 fn placeholder_uses_own_measured_size_for_alignment() {
     // Pin: empty and unfocused renders the placeholder, offset from its text ("wxyz"), not the empty buffer.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::new();
-    let node = warmup_then(&mut h, &mut buf, Some(Align::RIGHT), Some("wxyz"));
-    let origin = shape_origins(h.ui(), node).text;
+    warmup_then(&mut h, &mut buf, Some(Align::RIGHT), Some("wxyz"));
+    let origin = Origins::of(&h).text;
     let o = origin.expect("placeholder paints when unfocused + empty");
     let dx = ALIGN_W - TEXT_W_4CH;
     assert_eq!(
@@ -294,7 +250,7 @@ fn a_click_lands_in_aligned_text() {
         (Align::CENTER, 124.0),
         (Align::RIGHT, 236.0),
     ] {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = String::from("abcd");
         frame(&mut h, &mut buf, Some(align), None);
         h.press(Vec2::new(start + 10.0, 20.0), PointerButton::Left);
@@ -313,27 +269,27 @@ fn a_click_lands_in_aligned_text() {
 fn a_resized_field_records_again_only_where_its_text_pans() {
     let shown = |h: &mut Harness, align: Align| {
         let mut passes = 0;
-        let node = h.frame_value(|ui| {
+        h.frame(|ui| {
             passes += 1;
-            TextEdit::live(ui, EDIT_ID, &mut String::from("abcd"))
+            field::live(ui, EDIT_ID, &mut String::from("abcd"))
                 .text_align(align)
                 .size((Sizing::FILL, Sizing::fixed(EDIT_H)))
-                .show(ui)
-                .node(ui)
+                .show(ui);
         });
         let state = h.state::<TextEditState>(EDIT_ID).unwrap();
+        let block = FieldEdit::block_id(EDIT_ID);
         let look = (
-            block_at(h.ui(), node).x,
+            h.layout_rect(block).unwrap().min.x - h.layout_rect(EDIT_ID).unwrap().min.x,
             state.view.scroll.offset().x,
-            h.ui().ime_area().map(|caret| caret.min.x),
+            h.window().ime_area().map(|caret| caret.min.x),
         );
         (look, passes)
     };
     for align in [Align::LEFT, Align::CENTER, Align::RIGHT] {
         for focused in [false, true] {
-            let mut h = Harness::mono(UVec2::new(200, 100));
+            let mut h = harness_kit::mono(UVec2::new(200, 100));
             if focused {
-                h.ui_mut().focus(EDIT_ID);
+                h.focus(EDIT_ID);
             }
             shown(&mut h, align);
             if focused {
@@ -384,10 +340,10 @@ fn align_overflow_clamps_to_zero() {
         (Align::RIGHT, 0.0),
         (Align::CENTER, CARET_W),
     ] {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = "a".repeat(100);
-        let node = warmup_then(&mut h, &mut buf, Some(align), None);
-        let origin = shape_origins(h.ui(), node).text;
+        warmup_then(&mut h, &mut buf, Some(align), None);
+        let origin = Origins::of(&h).text;
         let o = origin.expect("text shape");
         assert_eq!(
             o.x,
@@ -402,7 +358,7 @@ fn align_overflow_clamps_to_zero() {
 #[test]
 fn selection_rects_offset_matches_text() {
     // The wash uses the text's block offset: under Right, x = PAD_L + (ALIGN_W − TEXT_W_4CH).
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("abcd");
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
     frame(&mut h, &mut buf, Some(Align::RIGHT), None);
@@ -412,50 +368,31 @@ fn selection_rects_offset_matches_text() {
     h.key(Key::ArrowRight);
     h.key(Key::ArrowRight);
     h.hold_modifiers(Modifiers::NONE);
-    let node = frame(&mut h, &mut buf, Some(Align::RIGHT), None);
+    frame(&mut h, &mut buf, Some(Align::RIGHT), None);
 
-    let at = block_at(h.ui(), node);
-    let block = block_of(h.ui(), node);
-    let first_rounded = h
-        .ui()
-        .tree(Layer::Main)
-        .shapes_of(block)
-        .find_map(|s| match s {
-            ShapeRecord::Closed {
-                geometry: ClosedGeometry::Box(BoxGeometry { local_rect, .. }),
-                paint: ClosedPaint::Fill(LoweredPaint { .. }),
-            } => *local_rect,
-            _ => None,
-        });
-    let r = first_rounded.expect("selection wash rect present");
+    let corner = h.rect(EDIT_ID).unwrap().min;
+    let [wash, _] = boxes(&h, EDIT_ID)[..] else {
+        panic!("a wash and a caret");
+    };
     let dx = ALIGN_W - TEXT_W_4CH;
-    assert_eq!(
-        r.min.x + at.x,
-        PAD_L + dx,
-        "selection wash must align with right-aligned text: x = {}",
-        r.min.x + at.x
-    );
+    assert_eq!(wash.min.x - corner.x, PAD_L + dx);
 }
 
 #[test]
 fn multiline_default_is_top_left() {
     // `multiline(true)` defaults to `Align::TOP_LEFT`: the origin sits at padding.
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = String::from("abcd");
-    let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
         Panel::hstack().auto_id().show(ui, |ui| {
-            node = Some(
-                TextEdit::live(ui, EDIT_ID, &mut buf)
-                    .multiline(true)
-                    .size((EDIT_W, 80.0))
-                    .show(ui)
-                    .node(ui),
-            );
+            field::live(ui, EDIT_ID, &mut buf)
+                .multiline(true)
+                .size((EDIT_W, 80.0))
+                .show(ui);
         });
     };
     h.prime(2, &mut record);
-    let origin = shape_origins(h.ui(), node.unwrap()).text;
+    let origin = Origins::of(&h).text;
     let o = origin.expect("text shape");
     assert_eq!(o.x, PAD_L, "x = {}", o.x);
     assert_eq!(o.y, PAD_T, "y = {}", o.y);
@@ -473,25 +410,20 @@ fn a_multiline_block_aligns_in_the_field() {
         (Align::TOP_RIGHT, slack, ALIGN_W),
     ] {
         for text in ["ab\nabcd", ""] {
-            let mut h = Harness::mono(NARROW);
+            let mut h = harness_kit::mono(NARROW);
             let mut buf = String::from(text);
-            h.ui_mut().focus(EDIT_ID);
+            h.focus(EDIT_ID);
             let mut record = |ui: &mut Ui| {
-                Panel::hstack()
-                    .auto_id()
-                    .show(ui, |ui| {
-                        TextEdit::live(ui, EDIT_ID, &mut buf)
-                            .multiline(true)
-                            .text_align(align)
-                            .size((EDIT_W, 80.0))
-                            .show(ui)
-                            .node(ui)
-                    })
-                    .inner
+                Panel::hstack().auto_id().show(ui, |ui| {
+                    field::live(ui, EDIT_ID, &mut buf)
+                        .multiline(true)
+                        .text_align(align)
+                        .size((EDIT_W, 80.0))
+                        .show(ui);
+                });
             };
-            h.frame_value(&mut record);
-            let node = h.frame_value(&mut record);
-            let Origins { text: run, caret } = shape_origins(h.ui(), node);
+            h.prime(2, &mut record);
+            let Origins { text: run, caret } = Origins::of(&h);
             if text.is_empty() {
                 let caret = caret.expect("a focused field paints its caret");
                 assert_eq!(caret.x, PAD_L + empty_x, "{align:?}");
@@ -502,7 +434,7 @@ fn a_multiline_block_aligns_in_the_field() {
             if !text.is_empty() {
                 let at = Vec2::new(PAD_L + text_x + 10.0, PAD_T + 9.0);
                 h.press(at, PointerButton::Left);
-                h.frame_value(&mut record);
+                h.frame(&mut record);
                 let caret = h.state::<TextEditState>(EDIT_ID).unwrap().edit.caret;
                 assert_eq!(caret.byte, 1, "{align:?}: hit tests");
             }
@@ -519,52 +451,40 @@ fn a_full_row_keeps_room_for_its_caret() {
     let field = |h: &mut Harness, buf: &mut String, width: f32, caret_width: f32| {
         let style = TextEditTheme {
             caret_width,
-            ..h.ui_mut().theme_part::<WidgetsTheme>().text_edit.clone()
+            ..harness_kit::theme().widgets.text_edit
         };
-        h.frame_value(|ui| {
-            Panel::hstack()
-                .auto_id()
-                .show(ui, |ui| {
-                    TextEdit::live(ui, EDIT_ID, buf)
-                        .multiline(true)
-                        .style(&style)
-                        .size((width, 80.0))
-                        .show(ui)
-                        .node(ui)
-                })
-                .inner
-        })
+        h.frame(|ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                field::live(ui, EDIT_ID, buf)
+                    .multiline(true)
+                    .style(&style)
+                    .size((width, 80.0))
+                    .show(ui);
+            });
+        });
     };
 
     let mut h = Harness::new(NARROW);
-    h.ui_mut().focus(EDIT_ID);
+    h.focus(EDIT_ID);
     let mut end_of_row = |count: usize, inner: f32| {
         let mut buf = "w".repeat(count);
-        h.ui_mut()
-            .with_state::<TextEditState, _>(EDIT_ID, |_, state| {
-                state.edit.caret = TextPos::downstream(0);
-            });
+        place_caret(&mut h, EDIT_ID, 0);
         field(&mut h, &mut buf, 2.0 * PAD_L + inner, CARET_W);
         h.key(Key::End);
-        let node = field(&mut h, &mut buf, 2.0 * PAD_L + inner, CARET_W);
-        shape_origins(h.ui(), node).caret.expect("focused").x - PAD_L
+        field(&mut h, &mut buf, 2.0 * PAD_L + inner, CARET_W);
+        Origins::of(&h).caret.expect("focused").x - PAD_L
     };
     let [nineteen, twenty] = [19, 20].map(|count| end_of_row(count, 300.0));
     assert!(twenty > nineteen, "premise: both on one row");
     assert_eq!(end_of_row(40, twenty.ceil()), nineteen);
 
-    let mut h = Harness::mono(NARROW);
+    let mut h = harness_kit::mono(NARROW);
     let mut buf = format!("{} abcd\n{}", "a".repeat(27), "b".repeat(31));
-    for (width, rows) in [(EDIT_W - 2.0, 3), (EDIT_W + 4.0, 2)] {
+    // Three rows of 1229/64 px, 57.6, and two, 38.4, up to whole pixels.
+    for (width, height) in [(EDIT_W - 2.0, 58.0), (EDIT_W + 4.0, 39.0)] {
         field(&mut h, &mut buf, width, 5.0);
-        let node = field(&mut h, &mut buf, width, 5.0);
-        let block = block_of(h.ui(), node);
-        let painted = h.ui().node_texts(Layer::Main, block)[0].extent.size.h;
-        assert_eq!(
-            painted,
-            extent::block_height(1229.0 / 64.0, rows),
-            "{width}"
-        );
+        field(&mut h, &mut buf, width, 5.0);
+        assert_eq!(h.words(EDIT_ID).rect.size.h, height, "{width}");
     }
 }
 
@@ -573,26 +493,21 @@ fn a_full_row_keeps_room_for_its_caret() {
 #[test]
 fn text_origin_invariant_under_ancestor_transform_zoom() {
     fn run(scale: f32) -> Vec2 {
-        let mut h = Harness::mono(NARROW);
+        let mut h = harness_kit::mono(NARROW);
         let mut buf = String::from("abcd");
-        let mut node: Option<NodeId> = None;
         let mut record = |ui: &mut Ui| {
             Canvas::new()
                 .auto_id()
                 .transform(TranslateScale::new(Vec2::ZERO, scale))
                 .show(ui, |canvas| {
                     let ui = canvas.ui();
-                    node = Some(
-                        TextEdit::live(ui, WidgetId::from_hash("zoom-ed"), &mut buf)
-                            .size((EDIT_W, EDIT_H))
-                            .show(ui)
-                            .node(ui),
-                    );
+                    field::live(ui, EDIT_ID, &mut buf)
+                        .size((EDIT_W, EDIT_H))
+                        .show(ui);
                 });
         };
         h.prime(2, &mut record);
-        let origin = shape_origins(h.ui(), node.unwrap()).text;
-        origin.expect("text shape emitted for non-empty buffer")
+        Origins::of(&h).text.expect("a text") / scale
     }
     let unscaled = run(1.0);
     for &scale in &[2.0_f32, 0.5, 1.7] {
@@ -622,27 +537,20 @@ fn text_origin_invariant_under_ancestor_transform_zoom() {
 /// the caret reserve's lead.
 #[test]
 fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
-    let mut h = Harness::mono(WIDE);
+    let mut h = harness_kit::mono(WIDE);
     let text = Size::new(TEXT_W_4CH, BLOCK_H);
     let at = Vec2::new(200.0, 40.0);
-    let corner = h
-        .ui_mut()
-        .theme_part::<WidgetsTheme>()
-        .text_edit
-        .corner_centering(text, at);
+    let style = harness_kit::theme().widgets.text_edit;
+    let corner = style.corner_centering(text, at);
 
     let mut buf = String::from("abcd");
-    let mut node: Option<NodeId> = None;
     let mut record = |ui: &mut Ui| {
         Canvas::new().auto_id().show(ui, |canvas| {
-            node = canvas.at(corner, |ui| {
-                Some(
-                    TextEdit::live(ui, EDIT_ID, &mut buf)
-                        .text_align(Align::CENTER)
-                        .size(Sizing::HUG)
-                        .show(ui)
-                        .node(ui),
-                )
+            canvas.at(corner, |ui| {
+                field::live(ui, EDIT_ID, &mut buf)
+                    .text_align(Align::CENTER)
+                    .size(Sizing::HUG)
+                    .show(ui);
             });
         });
     };
@@ -655,12 +563,42 @@ fn a_field_placed_by_its_own_text_centers_that_text_where_it_was_asked() {
         "the field was put at {:?} having been placed at {corner:?}",
         field.unwrap().min
     );
-    let origin = shape_origins(h.ui(), node.unwrap())
-        .text
-        .expect("text shape emitted");
-    let center = field.unwrap().min + origin + Vec2::new(text.w, text.h) * 0.5;
-    assert_eq!(
-        center, at,
-        "the glyphs centered on {center:?} for a field asked to center them on {at:?}"
-    );
+    let words = h.words(EDIT_ID).rect;
+    assert_eq!((words.size, words.center()), (text, at));
+}
+
+/// Each line of a multi-line field aligns on its own. The short line is 4993/128 px wide and the
+/// long 22727/128, its block 178: at the left it starts at 9, and at the right the block ends the
+/// caret's room short of the inner edge, 9 + 282 - 3 = 288, where the caret after the short line
+/// stands too.
+#[test]
+fn each_line_of_a_field_aligns_on_its_own() {
+    let text = "short\na much longer line here";
+    let caret_x = |align: Align, byte: usize| {
+        let real = Harness::new(UVec2::new(800, 200));
+        let mut h = harness_kit::dressed(real, harness_kit::theme());
+        let mut buf = String::from(text);
+        let mut record = |ui: &mut Ui| {
+            field::live(ui, EDIT_ID, &mut buf)
+                .multiline(true)
+                .text_align(align)
+                .size((300.0, 120.0))
+                .show(ui);
+        };
+        h.focus(EDIT_ID);
+        h.frame(&mut record);
+        place_caret(&mut h, EDIT_ID, byte);
+        h.frame(&mut record);
+        Origins::of(&h).caret.expect("focused").x
+    };
+    let (short, long) = (4993.0 / 128.0, 22727.0 / 128.0);
+    assert_eq!(caret_x(Align::TOP_LEFT, text.len()), 9.0 + long);
+    assert_eq!(caret_x(Align::TOP_LEFT, 5), 9.0 + short);
+    for byte in [5, text.len()] {
+        assert_eq!(
+            caret_x(Align::TOP_RIGHT, byte),
+            288.0 - 178.0 + long,
+            "{byte}"
+        );
+    }
 }
