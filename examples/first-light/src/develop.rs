@@ -2,10 +2,10 @@
 //! difference.
 
 use palantir::glam::Vec2;
-use palantir::widget::Recorder;
+use palantir::widget::{AxisKeys, Recorder, Travel};
 use palantir::{
     Align, Axis, Border, Button, Canvas, Chrome, Click, ClipMode, Configure, Drag, DragPhase, Fit,
-    ImageHandle, ImagePaint, Key, KeyFilter, Lens, Material, Paint, Panel, PointerButton,
+    ImageHandle, ImagePaint, Key, KeyPress, Lens, Material, Paint, Panel, PointerButton,
     RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Shape, Sizing, Slider, Text, WidgetId, fmt,
 };
 
@@ -61,8 +61,8 @@ pub enum DevelopAction {
         drag: Drag,
         way: f32,
     },
-    /// The handle goes this much of its way on.
-    Nudge(f32),
+    /// A key pressed on the handle.
+    Key(KeyPress),
 }
 
 impl Develop {
@@ -95,7 +95,16 @@ impl Develop {
                 }
                 self.split = (self.lifted + drag.travel.x / way).clamp(0.0, 1.0);
             }
-            DevelopAction::Nudge(by) => self.split = (self.split + by).clamp(0.0, 1.0),
+            DevelopAction::Key(press) => {
+                let split = match AxisKeys::SPLITTER_X.travel(press) {
+                    Some(Travel::Steps(steps)) => self.split + 0.01 * steps as f32,
+                    Some(Travel::Pages(pages)) => self.split + 0.1 * pages as f32,
+                    Some(Travel::Start) => 0.0,
+                    Some(Travel::End) => 1.0,
+                    None => return,
+                };
+                self.split = split.clamp(0.0, 1.0);
+            }
         }
     }
 
@@ -160,8 +169,8 @@ impl Develop {
         });
     }
 
-    /// The handle on the line where before meets after: it goes where it is dragged, and an arrow key
-    /// moves it a hundredth of its way.
+    /// The handle on the line where before meets after: it goes where it is dragged, and by a
+    /// splitter's keys, an arrow a hundredth of its way.
     pub(crate) fn handle(&self, ui: &mut Ui) {
         let id = WidgetId::from_hash("first_light::develop::handle");
         let Some(size) = ui.tracked_size(id) else {
@@ -219,7 +228,7 @@ fn knob(ui: &mut Ui, way: f32) {
         // Round, for the ring the keyboard's focus draws along it.
         .chrome(Chrome::rounded(RgbaF32::TRANSPARENT, 0.5 * HANDLE))
         .focusable(true)
-        .input_scope(KeyFilter::CARET)
+        .input_scope(AxisKeys::SPLITTER_X.scope())
         .show(ui, |canvas| {
             let ui = canvas.ui();
             ui.add_shape(Shape::circle(), glass);
@@ -228,8 +237,8 @@ fn knob(ui: &mut Ui, way: f32) {
                     .map(|(x, y)| Vec2::splat(0.5 * HANDLE) + Vec2::new(side * x, y));
                 chart::line(ui, &arrow, INK, 2.0);
             }
-            for (key, by) in [(Key::ArrowLeft, -0.01), (Key::ArrowRight, 0.01)] {
-                ui.on_key(key, move |_| DevelopAction::Nudge(by));
+            for key in [Key::ArrowLeft, Key::ArrowRight, Key::Home, Key::End] {
+                ui.on_key(key, DevelopAction::Key);
             }
         })
         .on_drag(ui, PointerButton::Left, move |drag| DevelopAction::Slide {
@@ -298,7 +307,8 @@ mod tests {
     use palantir::glam::{UVec2, Vec2};
     use palantir::internals::headless_test_gpu;
     use palantir::{
-        AgentWindow, Harness, HarnessDepth, Key, PointerButton, Size, SrgbaU8, TextShaper,
+        AgentWindow, Harness, HarnessDepth, Key, PointerButton, Shortcut, ShortcutMods, Size,
+        SrgbaU8, TextShaper,
     };
 
     use crate::app::{FirstLight, View};
@@ -404,7 +414,7 @@ mod tests {
     }
 
     /// Before stands left of the handle and after right of it, wherever it is dragged: Silver, which has
-    /// no color, meets the picture as it came there. An arrow moves the handle too, once for each press.
+    /// no color, meets the picture as it came there. A splitter's keys move the handle too.
     #[test]
     fn the_handle_parts_before_from_after() {
         let gpu = headless_test_gpu();
@@ -439,6 +449,21 @@ mod tests {
         h.key(Key::ArrowRight);
         h.frame_app(&mut app);
         assert!((app.develop().split - before - 0.01).abs() < 1e-5);
+        let shift = |key| Shortcut::new(ShortcutMods::SHIFT, key);
+        let ctrl = |key| Shortcut::new(ShortcutMods::CTRL, key);
+        for (press, split) in [
+            (Key::Home.into(), 0.0),
+            (shift(Key::ArrowRight), 0.1),
+            (ctrl(Key::ArrowRight), 0.1),
+            (Key::ArrowLeft.into(), 0.09),
+            (Key::End.into(), 1.0),
+            (Key::ArrowRight.into(), 1.0),
+        ] {
+            h.key(press);
+            h.frame_app(&mut app);
+            let now = app.develop().split;
+            assert!((now - split).abs() < 1e-6, "{press:?}: {now}");
+        }
 
         // Pulled as far as it goes it stops at the panel: 1000 less 344, 20 at the edge and its half.
         for (to, x) in [(990.0, 604.0), (0.0, 32.0)] {
