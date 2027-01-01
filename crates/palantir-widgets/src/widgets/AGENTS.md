@@ -298,6 +298,13 @@ API", hold here too.
   ([APG spin button](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/)), a splitter the
   window splitter's
   ([APG window splitter](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/)).
+- **How a key moves a value is public** (`AxisKeys`), as two widgets that answer one key differently
+  read as a bug. A set is key pairs, and the keys it claims come of them, so a widget can have a set
+  of its own, as the color field and the scroll do; a pair of characters is read as typed, so the
+  Shift that types a `+` is no larger step. Refused: an enum of the roles, which leaves each other
+  set to write the matching again.
+- **A press asks for steps, pages or an end, one of them** (`Travel`). Refused: a struct of the
+  three, which can hold a mix or nothing.
 - **A step is a snap and the arrow unit**, from `min` or from zero, as HTML's step base
   ([HTML `step`](https://html.spec.whatwg.org/multipage/input.html#the-step-attribute)), applied
   where every write passes.

@@ -105,9 +105,11 @@ and so do the submodules of `primitives`:
   does not re-export, so what an app cannot name it cannot call, which the compiler checks: Rust has
   no visibility between `pub(crate)` and `pub`
   ([reference](https://doc.rust-lang.org/reference/visibility-and-privacy.html)). A test holds the
-  types that leak through an exported signature to none (`internals::boundary`). Refused: plain
-  `pub`, the frame's insides for an app to read past; `#[doc(hidden)]`, a convention that tools
-  honor and the compiler does not
+  types that leak through an exported signature to none (`internals::boundary`). Render and the host
+  are halves of one engine, and what they share is the recorded frame; an app that draws its own has
+  `GpuPaint` and effects. Refused: a public renderer interface, which freezes the tree, the layout
+  and the lowering for a user nobody has named; plain `pub`, the frame's insides for an app to read
+  past; `#[doc(hidden)]`, a convention that tools honor and the compiler does not
   ([cargo-semver-checks](https://predr.ag/blog/checking-semver-for-doc-hidden-items/)).
 - **An app's handle is a newtype over its insides, and the inner type gives them**, as
   `WindowParts::of(&window)`, as Slint's `Window(pub(crate) WindowInner)`
@@ -509,9 +511,10 @@ dev-depends on itself: the edge made cargo build each crate's unit tests after i
   name. The methods of a helper type stay together, unless one needs the other gate. Refused: one
   module with a gate on each test-only item; every helper in `tests`, which opens it to the crate.
 - **A counter tests or benches read is a `Probe`**, kept under `internals`, so a bench runs with the
-  counters live; a shipped build holds none. One bumped in a loop over what it counts slows that
-  loop, so it is a `#[cfg(test)]` field that its own crate's tests read. Refused: a second feature
-  for the counters of tests alone, which split the hidden helpers in two for the few that read one.
+  counters live, for 0.3 to 1.1 % of a frame; a shipped build holds none. One bumped in a loop over
+  what it counts slows that loop, so it is a `#[cfg(test)]` field that its own crate's tests read.
+  Refused: a second feature for the counters of tests alone, which split the hidden helpers in two
+  for the few that read one.
 - **A crate's `internals`** holds the fixtures it shares, **`bench.rs`** sits at the place of the
   code it measures, and core's **`golden`** compares images under `feature = "png"`. The test and
   bench GPUs sit in render's `gpu`, which `clippy.toml` keeps the wgpu types in; a process holds one

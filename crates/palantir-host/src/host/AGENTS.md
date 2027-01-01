@@ -50,6 +50,22 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 - **A harness read mirrors a `Ui` read under its name**, as test sugar: `Harness::rect` and
   `Harness::layout_rect` read a `Response`'s `rect` and `layout_rect`. Refused: a name of the
   harness's own for a read the `Ui` already names, which a reader maps back.
+- **A test asks what a widget painted, never how the engine keeps it** (`Harness::drawn`), so an app
+  tests the look of its widget as we test ours. As Flutter moved the paint checker of its own tests
+  into the public `flutter_test` ([#101035](https://github.com/flutter/flutter/pull/101035)), which
+  authors had [asked for](https://github.com/flutter/flutter/issues/59413). Refused: a public
+  `Tree`, `NodeId` and shape records, with which each change to how a frame is stored breaks an
+  app's tests.
+- **`drawn` runs the encoder's own walk, from the asked widget**, so a test reads what is painted,
+  and each draw names the widget that made it. Refused: the output of a whole frame, whose draws
+  name no widget; a second walk in core, a second home for the rules of placing, fading and
+  skipping. Cost: a gradient is told only as one, as the frame keeps its ramp baked.
+- **Text a test can measure by hand is a shaper**, `TextShaper::mono()`, which every host's builder
+  takes as any other. It paints no text, as its boxes are not the glyphs' own; `drawn` lists it.
+  Refused: a setter on the harness's builder, a second spelling.
+- **A test sets a theme and compares a color by the calls an app has**, `assets().load_theme`,
+  `edit_settings` and `to_srgba8`. Refused: a call that skips a theme's fade, which no app shows; a
+  color conversion for tests, which would tell how the frame stores one.
 - **A test asks a close as the desktop does**, `Harness::request_close`, and the app answers it
   through its `on_close_request` row, so what an app does with unsaved work has a test. Refused: a
   close that skips the app, which no desktop makes.

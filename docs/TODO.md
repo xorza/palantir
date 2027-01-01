@@ -2,9 +2,9 @@
 
 ## Architecture
 
-- accessibility through AccessKit
+- accessibility through AccessKit, and with it a name for a widget that shows no text, which the
+  inspector and a test find it by
 - prototype: build content once its size is known, no relayout
-- a public way to test a widget, and one test feature ([proposal](review-suite-internals.md))
 
 ## API
 
