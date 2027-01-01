@@ -121,7 +121,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.images;
     FITTED.show_with(
         ui,
-        app,
         |ui| fitted(ui, state),
         |ui| {
             choice(ui, "Fit", state.fit, &FITS, |v| {
@@ -134,7 +133,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     TILED.show_with(
         ui,
-        app,
         |ui| tiled(ui, state),
         |ui| {
             knob(ui, "Copies", state.copies, 1.0..=12.0, "", |v| {
@@ -142,11 +140,10 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    LARGER.show(ui, app, |ui| larger(ui, state));
-    SMALLER.show(ui, app, |ui| smaller(ui, state));
+    LARGER.show(ui, |ui| larger(ui, state));
+    SMALLER.show(ui, |ui| smaller(ui, state));
     STREAMED.show_with(
         ui,
-        app,
         |ui| streamed(ui, state),
         |ui| {
             let now = match &state.night {

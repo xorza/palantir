@@ -94,7 +94,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let width = app::page_width(ui);
     PANE.show_with(
         ui,
-        app,
         |ui| {
             picture(ui, PANE, width - CONTROLS_WIDTH);
             pane(ui, state);
@@ -115,7 +114,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 .on_change(ui, |on| Action::Materials(Edit::Held(on)));
         },
     );
-    FLOATS.show(ui, app, |ui| {
+    FLOATS.show(ui, |ui| {
         picture(ui, FLOATS, width);
         floats(ui);
     });
@@ -123,7 +122,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let is_less = app.window.preferences.transparency == less;
     PLAIN.show_with(
         ui,
-        app,
         |ui| {
             picture(ui, PLAIN, width - CONTROLS_WIDTH);
             plain(ui);

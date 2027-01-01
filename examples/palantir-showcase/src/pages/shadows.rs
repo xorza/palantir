@@ -81,7 +81,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.shadows;
     DROP.show_with(
         ui,
-        app,
         |ui| drop(ui, state),
         |ui| {
             choice(ui, "Color", state.color, &COLORS, |v| {
@@ -103,7 +102,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     INSET.show_with(
         ui,
-        app,
         |ui| inset(ui, state),
         |ui| {
             knob(ui, "Depth", state.depth, 0.0..=20.0, " px", |v| {
@@ -111,7 +109,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    STACKED.show(ui, app, stacked);
+    STACKED.show(ui, stacked);
 }
 
 fn drop(ui: &mut Ui, state: &State) {

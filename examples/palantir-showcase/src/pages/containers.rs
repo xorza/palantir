@@ -63,11 +63,10 @@ const GRID: Demo = Demo::new("A grid", SOURCE, "fn grid")
 
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.containers;
-    STACKS.show(ui, app, stacks);
-    PLACED.show(ui, app, placed);
+    STACKS.show(ui, stacks);
+    PLACED.show(ui, placed);
     WRAPPED.show_with(
         ui,
-        app,
         |ui| wrapped(ui, state),
         |ui| {
             knob(ui, "Width", state.width, 140.0..=360.0, " px", |v| {
@@ -88,7 +87,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     GRID.show_with(
         ui,
-        app,
         |ui| grid(ui, state),
         |ui| {
             knob(ui, "Width", state.grid_width, 240.0..=360.0, " px", |v| {

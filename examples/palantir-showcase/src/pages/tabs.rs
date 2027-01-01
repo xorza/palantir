@@ -77,7 +77,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.tabs;
     VIEW.show_with(
         ui,
-        app,
         |ui| view(ui, state),
         |ui| {
             let next = POOL.into_iter().find(|page| !state.pages.contains(page));
@@ -89,7 +88,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     STRIP.show_with(
         ui,
-        app,
         |ui| strip(ui, state),
         |ui| {
             knob(ui, "Width", state.width, 160.0..=360.0, " px", |v| {

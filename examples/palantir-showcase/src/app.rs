@@ -4,6 +4,7 @@ use std::mem;
 use std::time::Duration;
 use std::vec;
 
+use palantir::widget::Recorder;
 use palantir::{
     App, Assets, BarMode, Commands, Configure, EditEnd, FocusPolicy, FontWeight, Frame, HAlign,
     Key, Panel, Scroll, Shortcut, ShortcutMods, Sizing, Text, TextWrap, WidgetId, Window,
@@ -42,10 +43,6 @@ pub enum Action {
     Search(String),
     EndSearch(EditEnd),
     Look(look::Edit),
-    /// Put a demo's code on the clipboard.
-    Copy(&'static str),
-    /// Show the whole code of the demo of this title, or its first lines again.
-    Unfold(&'static str),
     /// What a click on nothing does to the focus, as the focus page sets it.
     FocusPolicy(FocusPolicy),
     Controls(controls::Edit),
@@ -91,8 +88,6 @@ pub struct Showcase {
     pub(crate) search: String,
     /// The page was opened from the keyboard, so the rail scrolls to its name.
     is_name_sought: bool,
-    /// The title of the demo whose code shows whole.
-    pub(crate) unfolded: Option<&'static str>,
     pub(crate) look: Look,
     pub(crate) icons: bar::Icons,
     pub(crate) pages: Pages,
@@ -106,7 +101,7 @@ const BAR_TOP: f32 = 16.0;
 const PAGE_TOP: f32 = BAR_TOP + bar::HEIGHT + 24.0;
 
 /// How wide the demos of a page are in this window, for a drawing that has to know before the layout.
-pub(crate) fn page_width(ui: &Ui) -> f32 {
+pub(crate) fn page_width(ui: &Recorder) -> f32 {
     let room = ui.display().logical_size().w - rail::WIDTH - 2.0 * MARGIN;
     room.min(PAGE_WIDTH)
 }
@@ -124,7 +119,6 @@ impl Showcase {
             page,
             search: String::new(),
             is_name_sought: true,
-            unfolded: None,
         }
     }
 
@@ -166,11 +160,6 @@ impl Showcase {
             Action::EndSearch(EditEnd::Canceled) => self.search.clear(),
             Action::EndSearch(EditEnd::Blurred) => {}
             Action::Look(edit) => self.look.update(edit, &mut self.assets, &mut self.window),
-            Action::Copy(code) => commands.copy_text(code),
-            Action::Unfold(title) => {
-                let is_open = self.unfolded == Some(title);
-                self.unfolded = (!is_open).then_some(title);
-            }
             Action::FocusPolicy(policy) => self.window.focus_policy = policy,
             Action::Controls(edit) => self.pages.controls.update(edit, now),
             Action::Colors(edit) => self.pages.colors.update(edit),
@@ -201,7 +190,6 @@ impl Showcase {
 
     const fn open_page(&mut self, page: usize) {
         self.page = page;
-        self.unfolded = None;
         // The focus page sets another.
         self.window.focus_policy = FocusPolicy::ClearOnMiss;
     }

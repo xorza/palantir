@@ -131,10 +131,9 @@ const SECTIONS: Demo = Demo::new("Sections that open", SOURCE, "fn sections");
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.controls;
     let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
-    FORM.show(ui, app, |ui| form(ui, state));
+    FORM.show(ui, |ui| form(ui, state));
     BUTTONS.show_with(
         ui,
-        app,
         |ui| buttons(ui, state, &accent),
         |ui| {
             Switch::new(state.disabled)
@@ -143,9 +142,9 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 .on_change(ui, |on| Action::Controls(Edit::Disabled(on)));
         },
     );
-    VALUES.show(ui, app, |ui| values(ui, state));
-    PROGRESS.show(ui, app, |ui| progress(ui, state));
-    SECTIONS.show(ui, app, |ui| sections(ui, state));
+    VALUES.show(ui, |ui| values(ui, state));
+    PROGRESS.show(ui, |ui| progress(ui, state));
+    SECTIONS.show(ui, |ui| sections(ui, state));
 }
 
 fn form(ui: &mut Ui, state: &State) {

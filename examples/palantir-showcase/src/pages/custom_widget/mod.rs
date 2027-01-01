@@ -95,7 +95,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.custom_widget;
     USE.show_with(
         ui,
-        app,
         |ui| stepper(ui, state),
         |ui| {
             knob(ui, "Step", state.step, 1.0..=25.0, "", |v| {
@@ -103,10 +102,9 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    WIDGET.show_code(ui, app);
+    WIDGET.show_code(ui);
     NOTES_DEMO.show_with(
         ui,
-        app,
         |ui| notes(ui, state),
         |ui| {
             choice(ui, "Columns", state.columns, &COLUMNS, |v| {
@@ -119,7 +117,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     PICTURES_DEMO.show_with(
         ui,
-        app,
         |ui| pictures(ui, state),
         |ui| {
             knob(

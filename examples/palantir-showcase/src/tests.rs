@@ -154,6 +154,30 @@ fn a_page_opened_from_the_keyboard_scrolls_into_view() {
     assert_eq!(shown(&mut h), Some(27.0), "the whole name shows");
 }
 
+/// A page left with the code of a demo unfolded opens with it folded again.
+#[test]
+fn a_page_opens_with_its_code_folded() {
+    let mut h = mono(UVec2::new(1280, 6000));
+    let mut app = Showcase::open(pages::named("Controls"), h.assets());
+    settle(&mut h, &mut app);
+    let buttons = |h: &Harness<Action>| -> Vec<String> {
+        let shown = h.widgets(Some("Show ")).into_iter();
+        shown.map(|button| button.text).collect()
+    };
+    let folded = buttons(&h);
+    assert!(folded[0].starts_with("Show all "), "{folded:?}");
+    h.click(Locator::from(folded[0].as_str()).with_nth(0));
+    settle(&mut h, &mut app);
+    assert_eq!(buttons(&h)[0], "Show less");
+    assert_eq!(buttons(&h)[1..], folded[1..]);
+    for key in [Key::ArrowDown, Key::ArrowUp] {
+        h.key(Shortcut::new(ShortcutMods::ALT, key));
+        settle(&mut h, &mut app);
+    }
+    assert_eq!(PAGES[app.page].name, "Controls");
+    assert_eq!(buttons(&h), folded);
+}
+
 /// Open the Look sheet over Home, which has none of the sheet's words.
 fn look_sheet() -> (Harness<Action>, Showcase) {
     let mut h = mono(UVec2::new(1280, 800));

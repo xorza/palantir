@@ -63,7 +63,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.shapes;
     TRIANGLE.show_with(
         ui,
-        app,
         |ui| triangle(ui, state),
         |ui| {
             knob(ui, "Radius", state.radius, 0.0..=40.0, " px", |v| {
@@ -74,8 +73,8 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    BASIC.show(ui, app, basic);
-    MESHES.show(ui, app, |ui| {
+    BASIC.show(ui, basic);
+    MESHES.show(ui, |ui| {
         figure(ui, "One color", (160.0, 160.0), |ui| {
             ui.add_shape(Shape::mesh(&state.star), RgbaF32::WHITE);
         });

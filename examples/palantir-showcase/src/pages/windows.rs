@@ -114,7 +114,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.windows;
     SHARED.show_with(
         ui,
-        app,
         |ui| shared(ui, state),
         |ui| {
             let is_open = ui.is_window_open(INSPECTOR_WINDOW);
@@ -128,14 +127,14 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             note(ui, "Or press F8.");
         },
     );
-    JOB.show(ui, app, |ui| job(ui, state));
-    CLOSE.show(ui, app, |ui| {
+    JOB.show(ui, |ui| job(ui, state));
+    CLOSE.show(ui, |ui| {
         Checkbox::new(state.has_changes)
             .label("There are changes to lose")
             .show(ui)
             .on_change(ui, |on| Action::Windows(Edit::HasChanges(on)));
     });
-    COST.show(ui, app, cost);
+    COST.show(ui, cost);
 }
 
 pub(crate) const fn toggle_inspector(is_open: bool) -> Action {

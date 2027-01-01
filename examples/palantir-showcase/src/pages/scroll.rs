@@ -85,7 +85,7 @@ const HALVES: Demo = Demo::new("Two halves", SOURCE, "fn halves")
 
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.scroll;
-    LIST.show_with(ui, app, list, |ui| {
+    LIST.show_with(ui, list, |ui| {
         let last = f64::from(ITEMS - 1);
         knob(ui, "Item", state.sought, 0.0..=last, "", |v| {
             Action::Scroll(Edit::Sought(v))
@@ -94,7 +94,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             .show(ui)
             .on_click(ui, |_| Action::Scroll(Edit::Reveal));
     });
-    BOARD.show_with(ui, app, board, |ui| {
+    BOARD.show_with(ui, board, |ui| {
         let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, BOARD_ID));
         readout(ui, "Zoom", zoom);
         let clicked = match state.clicked {
@@ -106,7 +106,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             .show(ui)
             .on_click(ui, |_| Action::Scroll(Edit::ResetBoard));
     });
-    HALVES.show(ui, app, |ui| halves(ui, state));
+    HALVES.show(ui, |ui| halves(ui, state));
 }
 
 fn list(ui: &mut Ui) {

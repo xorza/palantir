@@ -2,13 +2,12 @@
 //! glass and the cards on it.
 
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     AnimationSpec, Border, Brush, ButtonTheme, Chrome, ColorScheme, Configure, Corners, Gradient,
     Material, Metrics, Paint, Palette, Panel, RgbaF32, Shadow, Shape, SizeSpec, Spacing,
-    StatefulLook, TextStyleOverrides, Theme, WidgetLook, WidgetsTheme,
+    StatefulLook, TextStyleOverrides, Theme, Ui, WidgetLook, WidgetsTheme,
 };
-
-use crate::app::Ui;
 
 /// The colors the demos paint with, in either scheme. Each has 3:1 or more against the stage and
 /// 4.5:1 under [`INK_ON_COLOR`], as WCAG asks of a shape and of its label.
@@ -94,7 +93,7 @@ const LIGHT: Colors = Colors {
 };
 
 /// The colors of the scheme that shows.
-pub(crate) fn colors(ui: &Ui) -> &'static Colors {
+pub(crate) fn colors(ui: &Recorder) -> &'static Colors {
     colors_of(ui.color_scheme())
 }
 
@@ -277,7 +276,11 @@ pub(crate) fn accent_button(palette: &Palette) -> ButtonTheme {
 }
 
 /// A button with no box of its own until it is hovered, its label in the ink and in `text`.
-pub(crate) fn flat_button(ui: &mut Ui, corners: f32, text: TextStyleOverrides) -> ButtonTheme {
+pub(crate) fn flat_button(
+    ui: &mut Recorder,
+    corners: f32,
+    text: TextStyleOverrides,
+) -> ButtonTheme {
     let colors = colors(ui);
     let look = |fill: RgbaF32| WidgetLook {
         chrome: Chrome::rounded(fill, corners),
@@ -306,7 +309,7 @@ pub(crate) fn flat_button(ui: &mut Ui, corners: f32, text: TextStyleOverrides) -
 
 /// The ground under everything: one color, and three soft lights that fall on it. They hold still,
 /// so a window in which nothing happens paints nothing.
-pub(crate) fn ground(ui: &mut Ui) {
+pub(crate) fn ground(ui: &mut Recorder) {
     let colors = colors(ui);
     ui.add_shape(Shape::rect(), colors.ground);
     for (light, color) in LIGHTS.into_iter().zip(colors.lights) {
@@ -341,12 +344,12 @@ const LIGHTS: [Light; 3] = [
 ];
 
 /// A pane that lies on the ground: clear, lit along its top edge, over its shadow.
-pub(crate) fn card(
-    ui: &mut Ui,
+pub(crate) fn card<A>(
+    ui: &mut Ui<A>,
     id: &'static str,
     size: impl Into<SizeSpec>,
     corners: f32,
-    body: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui<A>),
 ) {
     let colors = colors(ui);
     let paint = Paint::from(colors.card)
@@ -365,12 +368,12 @@ pub(crate) fn card(
 
 /// A pane that floats: glass, which blurs what is under it. It holds its backdrop dark or light
 /// enough to read the dim text by, whatever passes under it.
-pub(crate) fn glass(
-    ui: &mut Ui,
+pub(crate) fn glass<A>(
+    ui: &mut Ui<A>,
     id: &'static str,
     size: impl Into<SizeSpec>,
     corners: impl Into<Corners>,
-    body: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui<A>),
 ) {
     let colors = colors(ui);
     let frost = Material::blur(22.0);

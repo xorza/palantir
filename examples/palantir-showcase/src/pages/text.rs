@@ -79,10 +79,9 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (TextWrap::Truncate, "Cut"),
     ];
     let state = &app.pages.text;
-    FACES.show(ui, app, faces);
+    FACES.show(ui, faces);
     WRAPPED.show_with(
         ui,
-        app,
         |ui| wrapped(ui, state),
         |ui| {
             choice(ui, "Out of room", state.wrap, &WRAPS, |v| {
@@ -96,11 +95,11 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    LABEL.show(ui, app, label);
-    LOADED.show(ui, app, |ui| loaded(ui, state));
-    CARET.show(ui, app, caret);
-    TABLE.show(ui, app, table);
-    CHAT.show(ui, app, chat);
+    LABEL.show(ui, label);
+    LOADED.show(ui, |ui| loaded(ui, state));
+    CARET.show(ui, caret);
+    TABLE.show(ui, table);
+    CHAT.show(ui, chat);
 }
 
 fn faces(ui: &mut Ui) {

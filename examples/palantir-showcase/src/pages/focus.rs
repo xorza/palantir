@@ -97,7 +97,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.focus;
     FORM.show_with(
         ui,
-        app,
         |ui| form(ui, state),
         |ui| {
             let from = match (ui.focused(), ui.is_focus_visible()) {
@@ -124,9 +123,9 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             );
         },
     );
-    ORDER.show(ui, app, order);
-    ARROWS.show(ui, app, |ui| toolbar(ui, state));
-    BY_CODE.show(ui, app, |ui| by_code(ui, state));
+    ORDER.show(ui, order);
+    ARROWS.show(ui, |ui| toolbar(ui, state));
+    BY_CODE.show(ui, |ui| by_code(ui, state));
 }
 
 fn form(ui: &mut Ui, state: &State) {

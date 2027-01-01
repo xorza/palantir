@@ -98,7 +98,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.gradients;
     LINEAR.show_with(
         ui,
-        app,
         |ui| linear(ui, state),
         |ui| {
             row(ui, |ui| {
@@ -121,7 +120,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     RADIAL.show_with(
         ui,
-        app,
         |ui| radial(ui, state),
         |ui| {
             knob(ui, "Reach", state.reach, 0.05..=1.0, "", |v| {
@@ -134,7 +132,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     CONIC.show_with(
         ui,
-        app,
         |ui| conic(ui, state),
         |ui| {
             knob(ui, "Start", state.start, 0.0..=360.0, "°", |v| {
@@ -142,7 +139,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    STOPS.show(ui, app, stops);
+    STOPS.show(ui, stops);
 }
 
 fn linear(ui: &mut Ui, state: &State) {

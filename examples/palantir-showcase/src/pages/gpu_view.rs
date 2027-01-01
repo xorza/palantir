@@ -57,7 +57,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let is_turning = state.cube.borrow().spin.is_turning();
     CUBE.show_with(
         ui,
-        app,
         |ui| view(ui, state),
         |ui| {
             Switch::new(is_turning)
@@ -66,7 +65,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 .on_change(ui, |on| Action::GpuView(Edit::Spin(on)));
         },
     );
-    PAINT.show_code(ui, app);
+    PAINT.show_code(ui);
 }
 
 pub(crate) fn view(ui: &mut Ui, state: &State) {

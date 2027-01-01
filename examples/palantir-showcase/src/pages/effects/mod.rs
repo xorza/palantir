@@ -126,10 +126,9 @@ const PRESSES: Demo = Demo::new("A press that spreads", SOURCE, "fn presses")
 
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.effects;
-    SKY.show(ui, app, sky);
+    SKY.show(ui, sky);
     HALO.show_with(
         ui,
-        app,
         |ui| halo(ui, state),
         |ui| {
             knob(ui, "Glow", state.glow, 2.0..=20.0, " px", |v| {
@@ -139,7 +138,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     PICTURE.show_with(
         ui,
-        app,
         |ui| picture(ui, state),
         |ui| {
             knob(ui, "Bend", state.bend, 0.0..=16.0, " px", |v| {
@@ -155,7 +153,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             );
         },
     );
-    PRESSES.show(ui, app, presses);
+    PRESSES.show(ui, presses);
 }
 
 fn sky(ui: &mut Ui) {

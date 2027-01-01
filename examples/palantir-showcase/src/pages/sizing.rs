@@ -114,7 +114,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.sizing;
     LINE.show_with(
         ui,
-        app,
         |ui| line(ui, state),
         |ui| {
             choice(ui, "First", state.first, &SIZINGS, |v| {
@@ -139,7 +138,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     BOUNDS.show_with(
         ui,
-        app,
         |ui| bounds(ui, state),
         |ui| {
             knob(
@@ -154,7 +152,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     ALIGN.show_with(
         ui,
-        app,
         |ui| align(ui, state),
         |ui| {
             choice(ui, "The panel's align", state.align, &ALIGNS, |v| {
@@ -164,7 +161,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     MARGIN.show_with(
         ui,
-        app,
         |ui| margin(ui, state),
         |ui| {
             knob(
@@ -179,7 +175,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     HIDDEN.show_with(
         ui,
-        app,
         |ui| hidden(ui, state),
         |ui| {
             choice(ui, "The orange one", state.visibility, &VISIBILITY, |v| {

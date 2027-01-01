@@ -3,8 +3,8 @@
 `ui.map(Action::Process, |ui| …)` runs a body whose rows give the page's own action, and wraps each
 one on its way to `App::update`.
 
-The core of it is in, and `first-light` is on it. What follows is what the other apps do with it, and
-the design they build on.
+The core of it is in, `first-light` is on it, and the helpers of the showcase take any action. What
+follows is what the pages and Darkroom do with it, and the design they build on.
 
 ## The problem
 
@@ -81,12 +81,9 @@ fn knob<T: Numeric + Display, A: 'static>(ui: &mut Ui<A>, …, edit: impl ToActi
 | showcase | 142 | 24 pages, a map each but for the focus page | the rail, the bar, the home page |
 | Darkroom | 6 | the node palette | the canvas, the viewer and the library chips, whose rows give many kinds |
 
-**A demo of the showcase gives no action of its own.** Each page holds its demos, 96 in all, and today
-each demo gives the app's `Copy` and `Unfold`, so a map could go no further out than one demo's body.
-The code panel does both itself instead: a handler copies, and whether it is unfolded is its own state.
-`Demo::show` is then generic over the action, and takes no `&Showcase`. The focus page, two of whose
-knobs set the app's own policy and look, maps the bodies of its demos. Each page's `show` opens its own
-map, as `PAGES` holds them all as one type of fn.
+**A demo of the showcase gives no action of its own**, so a map goes around a whole page. The focus
+page, two of whose knobs set the app's own policy and look, maps the bodies of its demos. Each page's
+`show` opens its own map, as `PAGES` holds them all as one type of fn.
 
 ## How it works
 
@@ -177,8 +174,6 @@ dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::send ─┬�
   [docs](https://github.com/elm/html/blob/master/src/Html.elm) warn that most projects need no map, as
   passing things in as arguments is easier; here that argument is the closure of each row. Refused: the
   core without the showcase; no map, which ties each page to its app.
-- **Two demos of a page may show their whole code at once**, as each keeps its own state; today one
-  opened folds the other. Leaving the page folds all, as now: a widget that is gone keeps no state.
 - **The app's type is checked at two downcasts, no longer by the compiler**: an action into its map, and
   the last one into the app's list. This is the real cost of the design. The signature of `map` still
   holds the types together for an app, and a mistake inside palantir panics.
@@ -210,9 +205,6 @@ dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::send ─┬�
 
 Each batch leaves the gate green.
 
-1. **The showcase's helpers**: `Demo` with its own copy and unfold, and `demo` and `style` over
-   `Recorder` or any action. `Action::Copy`, `Action::Unfold` and `Showcase::unfolded` go. Tests: Copy
-   puts the code on the clipboard, and a demo left unfolded is folded once its page opens again.
-2. **The showcase's pages**: a map each, and the rows without the outer case.
-3. **Darkroom**: the node palette.
-4. **This file goes**, and its line in `TODO.md`.
+1. **The showcase's pages**: a map each, and the rows without the outer case.
+2. **Darkroom**: the node palette.
+3. **This file goes**, and its line in `TODO.md`.

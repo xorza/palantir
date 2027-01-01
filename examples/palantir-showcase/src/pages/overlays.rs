@@ -107,11 +107,10 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     ];
     let state = &app.pages.overlays;
     let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
-    MENUS.show_with(ui, app, menus, |ui| readout(ui, "Picked", state.picked));
-    BAR.show_with(ui, app, menu_bar, |ui| readout(ui, "Picked", state.picked));
+    MENUS.show_with(ui, menus, |ui| readout(ui, "Picked", state.picked));
+    BAR.show_with(ui, menu_bar, |ui| readout(ui, "Picked", state.picked));
     BESIDE.show_with(
         ui,
-        app,
         |ui| beside(ui, state),
         |ui| {
             choice(ui, "Side", state.side, &SIDES, |v| {
@@ -128,7 +127,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     DIALOG.show_with(
         ui,
-        app,
         |ui| {
             Button::new("Delete all…")
                 .show(ui)
@@ -141,7 +139,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     );
     TIPS.show_with(
         ui,
-        app,
         |ui| tips(ui, state),
         |ui| {
             knob(ui, "Delay", state.tip_delay_ms, 0.0..=1500.0, " ms", |v| {

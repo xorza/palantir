@@ -80,7 +80,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.clip;
     CUT.show_with(
         ui,
-        app,
         |ui| cut(ui, state),
         |ui| {
             choice(ui, "Cut", state.mode, &MODES, |v| {
@@ -91,10 +90,9 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    HELD.show(ui, app, held);
+    HELD.show(ui, held);
     MOVED.show_with(
         ui,
-        app,
         |ui| moved(ui, state),
         |ui| {
             knob(ui, "To the right", state.right, -40.0..=80.0, " px", |v| {

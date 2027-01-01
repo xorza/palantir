@@ -113,7 +113,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.motion;
     EASED.show_with(
         ui,
-        app,
         |ui| eased(ui, state),
         |ui| {
             Button::new("Send them over")
@@ -130,16 +129,15 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             note(ui, "The spring keeps its own time.");
         },
     );
-    CURVES.show(ui, app, |ui| {
+    CURVES.show(ui, |ui| {
         for (easing, name) in EASINGS {
             figure(ui, name, (150.0, 130.0), |ui| curve(ui, easing));
         }
     });
-    CARDS.show(ui, app, |ui| cards(ui, state));
-    TURNING.show(ui, app, turning);
+    CARDS.show(ui, |ui| cards(ui, state));
+    TURNING.show(ui, turning);
     REPEATS.show_with(
         ui,
-        app,
         |ui| repeats(ui, state),
         |ui| {
             Button::new("Play again")
@@ -147,7 +145,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 .on_click(ui, |_| Action::Motion(Edit::Replay));
         },
     );
-    SPINNERS.show(ui, app, spinners);
+    SPINNERS.show(ui, spinners);
 }
 
 fn eased(ui: &mut Ui, state: &State) {

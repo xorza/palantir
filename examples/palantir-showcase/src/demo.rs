@@ -4,13 +4,14 @@
 use std::fmt::Display;
 use std::ops::RangeInclusive;
 
+use palantir::widget::{On, Recorder, WidgetInput};
 use palantir::{
     Align, Axis, BarMode, Button, Chrome, ClipMode, ComboBox, Configure, Corners, FontFamily,
-    FontWeight, HAlign, Justify, Numeric, Panel, RadioGroup, RadioLook, RgbaF32, Scroll, SizeSpec,
-    Sizing, Slider, Text, TextInput, TextStyleOverrides, TextWrap, VAlign, fmt,
+    FontWeight, HAlign, Justify, Numeric, Panel, PointerButton, RadioGroup, RadioLook, RgbaF32,
+    Scroll, SizeSpec, Sizing, Slider, Text, TextInput, TextStyleOverrides, TextWrap, ToAction, Ui,
+    VAlign, WidgetId, fmt,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::style::{self, INK_ON_COLOR};
 
 /// A page's own file, which its demos show their functions out of.
@@ -34,6 +35,10 @@ pub(crate) struct Demo {
     stage: Stage,
     ground: Option<RgbaF32>,
 }
+
+/// Whether a demo's code shows whole, which its button keeps.
+#[derive(Debug, Default)]
+struct Unfolded(bool);
 
 /// What a demo stands on.
 #[derive(Clone, Copy, Debug)]
@@ -103,24 +108,23 @@ impl Demo {
         self
     }
 
-    pub(crate) fn show(self, ui: &mut Ui, app: &Showcase, body: impl FnOnce(&mut Ui)) {
-        self.frame(ui, app, |ui| self.stage(ui, false, body));
+    pub(crate) fn show<A>(self, ui: &mut Ui<A>, body: impl FnOnce(&mut Ui<A>)) {
+        self.frame(ui, |ui| self.stage(ui, false, body));
     }
 
     /// The code alone, for what the demo before it shows at work.
-    pub(crate) fn show_code(self, ui: &mut Ui, app: &Showcase) {
-        self.titled(ui, |ui| self.code(ui, app, CORNER));
+    pub(crate) fn show_code<A>(self, ui: &mut Ui<A>) {
+        self.titled(ui, |ui| self.code(ui, CORNER));
     }
 
     /// [`Self::show`], with `controls` in a column at its right.
-    pub(crate) fn show_with(
+    pub(crate) fn show_with<A>(
         self,
-        ui: &mut Ui,
-        app: &Showcase,
-        body: impl FnOnce(&mut Ui),
-        controls: impl FnOnce(&mut Ui),
+        ui: &mut Ui<A>,
+        body: impl FnOnce(&mut Ui<A>),
+        controls: impl FnOnce(&mut Ui<A>),
     ) {
-        self.frame(ui, app, |ui| {
+        self.frame(ui, |ui| {
             Panel::hstack().width(Sizing::FILL).show(ui, |ui| {
                 self.stage(ui, true, body);
                 Panel::vstack()
@@ -132,14 +136,14 @@ impl Demo {
         });
     }
 
-    fn frame(self, ui: &mut Ui, app: &Showcase, stage: impl FnOnce(&mut Ui)) {
+    fn frame<A>(self, ui: &mut Ui<A>, stage: impl FnOnce(&mut Ui<A>)) {
         self.titled(ui, |ui| {
             stage(ui);
-            self.code(ui, app, 0.0);
+            self.code(ui, 0.0);
         });
     }
 
-    fn titled(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+    fn titled<A>(self, ui: &mut Ui<A>, body: impl FnOnce(&mut Ui<A>)) {
         Panel::vstack()
             .id_salt(self.title)
             .width(Sizing::FILL)
@@ -153,7 +157,7 @@ impl Demo {
             });
     }
 
-    fn stage(self, ui: &mut Ui, has_controls: bool, body: impl FnOnce(&mut Ui)) {
+    fn stage<A>(self, ui: &mut Ui<A>, has_controls: bool, body: impl FnOnce(&mut Ui<A>)) {
         let right = if has_controls { 0.0 } else { CORNER };
         let color = match self.ground {
             Some(ground) => ground,
@@ -199,11 +203,14 @@ impl Demo {
         }
     }
 
-    /// The function's text, and the way to have it.
-    fn code(self, ui: &mut Ui, app: &Showcase, top_corners: f32) {
+    /// The function's text, and the way to have it. It sees to its buttons itself and gives no action,
+    /// so a demo stands on any page.
+    fn code(self, ui: &mut Recorder, top_corners: f32) {
         let colors = style::colors(ui);
         let is_long = self.line_count >= LONG;
-        let is_whole = !is_long || app.unfolded == Some(self.title);
+        let unfold = WidgetId::from_hash(("showcase::demo::unfold", self.file, self.title));
+        let is_unfolded = ui.state::<Unfolded>(unfold).is_some_and(|code| code.0);
+        let is_whole = !is_long || is_unfolded;
         let code = self.code;
         Panel::vstack()
             .width(Sizing::FILL)
@@ -235,15 +242,24 @@ impl Demo {
                             } else {
                                 fmt!(ui, "Show all {} lines", self.line_count)
                             };
-                            Button::new(label)
-                                .style(&flat)
-                                .show(ui)
-                                .on_click(ui, move |_| Action::Unfold(self.title));
+                            Button::new(label).id(unfold).style(&flat).show(ui).handle(
+                                ui,
+                                On::Input(unfold),
+                                (),
+                                |(), code: &mut Unfolded, input, _| {
+                                    if let WidgetInput::Click(PointerButton::Left, _) = input {
+                                        code.0 = !code.0;
+                                    }
+                                },
+                            );
                         }
-                        Button::new("Copy")
-                            .style(&flat)
-                            .show(ui)
-                            .on_click(ui, move |_| Action::Copy(code));
+                        let copy = Button::new("Copy").style(&flat).show(ui);
+                        let id = copy.id;
+                        copy.handle(ui, On::Input(id), code, |code, (): &mut (), input, ctx| {
+                            if let WidgetInput::Click(PointerButton::Left, _) = input {
+                                ctx.commands.copy_text(*code);
+                            }
+                        });
                     });
                 let shown = if is_whole { code } else { &code[..self.fold] };
                 Scroll::horizontal()
@@ -330,7 +346,7 @@ impl Lines {
 }
 
 /// The title of a demo, or of a part of one.
-pub(crate) fn heading(ui: &mut Ui, title: &'static str) {
+pub(crate) fn heading(ui: &mut Recorder, title: &'static str) {
     Text::new(title)
         .id_salt(title)
         .font_size(18.0)
@@ -339,7 +355,7 @@ pub(crate) fn heading(ui: &mut Ui, title: &'static str) {
 }
 
 /// A sentence, in the ink of what is read second.
-pub(crate) fn note(ui: &mut Ui, text: &'static str) {
+pub(crate) fn note(ui: &mut Recorder, text: &'static str) {
     Text::new(text)
         .id_salt(text)
         .color(style::colors(ui).dim)
@@ -350,7 +366,7 @@ pub(crate) fn note(ui: &mut Ui, text: &'static str) {
 }
 
 /// A name and what it is now, at the two ends of a line.
-pub(crate) fn readout<'a>(ui: &mut Ui, name: &'static str, value: impl Into<TextInput<'a>>) {
+pub(crate) fn readout<'a>(ui: &mut Recorder, name: &'static str, value: impl Into<TextInput<'a>>) {
     Panel::hstack()
         .id_salt((name, "readout"))
         .width(Sizing::FILL)
@@ -366,13 +382,13 @@ pub(crate) fn readout<'a>(ui: &mut Ui, name: &'static str, value: impl Into<Text
 
 /// A slider under its name and its value. It moves in whole steps over a wide range, and in
 /// hundredths over a narrow one.
-pub(crate) fn knob<T: Numeric + Display>(
-    ui: &mut Ui,
+pub(crate) fn knob<T: Numeric + Display, A: 'static>(
+    ui: &mut Ui<A>,
     name: &'static str,
     value: T,
     range: RangeInclusive<f64>,
     unit: &'static str,
-    edit: impl Fn(T) -> Action + 'static,
+    edit: impl ToAction<T, A>,
 ) {
     let is_wide = range.end() - range.start() >= 10.0;
     Panel::vstack()
@@ -396,12 +412,12 @@ pub(crate) fn knob<T: Numeric + Display>(
 
 /// One of a few things to pick, under its name: side by side while there are three or fewer, else in a
 /// list that drops down.
-pub(crate) fn choice<T: Copy + PartialEq + 'static, const N: usize>(
-    ui: &mut Ui,
+pub(crate) fn choice<T: Copy + PartialEq + 'static, A: 'static, const N: usize>(
+    ui: &mut Ui<A>,
     name: &'static str,
     picked: T,
     options: &'static [(T, &'static str); N],
-    edit: impl Fn(T) -> Action + 'static,
+    edit: impl ToAction<T, A>,
 ) {
     Panel::vstack()
         .id_salt((name, "choice"))
@@ -424,11 +440,11 @@ pub(crate) fn choice<T: Copy + PartialEq + 'static, const N: usize>(
 
 /// One of a few things to pick, side by side.
 #[track_caller]
-pub(crate) fn segments<T: Copy + PartialEq + 'static>(
-    ui: &mut Ui,
+pub(crate) fn segments<T: Copy + PartialEq + 'static, A: 'static>(
+    ui: &mut Ui<A>,
     picked: T,
     options: &'static [(T, &'static str)],
-    edit: impl Fn(T) -> Action + 'static,
+    edit: impl ToAction<T, A>,
 ) {
     RadioGroup::new(&picked)
         .auto_id()
@@ -449,7 +465,7 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
 
 /// A line of things, centered on it.
 #[track_caller]
-pub(crate) fn row(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+pub(crate) fn row<A>(ui: &mut Ui<A>, body: impl FnOnce(&mut Ui<A>)) {
     Panel::wrap_hstack()
         .auto_id()
         .width(Sizing::FILL)
@@ -460,11 +476,11 @@ pub(crate) fn row(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 }
 
 /// A drawing over its caption, for a demo of several.
-pub(crate) fn figure(
-    ui: &mut Ui,
+pub(crate) fn figure<A>(
+    ui: &mut Ui<A>,
     caption: &'static str,
     size: (f32, f32),
-    body: impl FnOnce(&mut Ui),
+    body: impl FnOnce(&mut Ui<A>),
 ) {
     Panel::vstack()
         .id_salt(caption)
@@ -480,12 +496,17 @@ pub(crate) fn figure(
 }
 
 /// The ground of a container, so that a demo of layout shows where it ends.
-pub(crate) fn tray(ui: &Ui) -> Chrome {
+pub(crate) fn tray(ui: &Recorder) -> Chrome {
     Chrome::rounded(style::colors(ui).tray, 10.0)
 }
 
 /// A colored box with a word in it, for the demos of layout.
-pub(crate) fn tile(ui: &mut Ui, label: &'static str, color: RgbaF32, size: impl Into<SizeSpec>) {
+pub(crate) fn tile(
+    ui: &mut Recorder,
+    label: &'static str,
+    color: RgbaF32,
+    size: impl Into<SizeSpec>,
+) {
     Panel::zstack()
         .id_salt(label)
         .size(size)
@@ -499,6 +520,11 @@ pub(crate) fn tile(ui: &mut Ui, label: &'static str, color: RgbaF32, size: impl 
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
+
+    use palantir::glam::UVec2;
+    use palantir::{Harness, Locator, Panel, Ui};
+
     use crate::demo::{Demo, LINES_SHOWN, Source};
 
     const SOURCE: Source = Source {
@@ -531,5 +557,55 @@ mod tests {
         let shown = &DEMO.code[..DEMO.fold];
         assert_eq!(shown.lines().count(), LINES_SHOWN);
         assert!(shown.ends_with("\n11"), "{shown}");
+    }
+
+    /// From 17 lines on a demo has a button, which unfolds its own code and no other's. One that was
+    /// out of the record for a frame comes back folded. Copy takes the whole code of its demo, folded
+    /// or not.
+    #[test]
+    fn a_demo_sees_to_its_own_buttons() {
+        const LINES: Source = Source {
+            file: "a.rs",
+            text: "fn a() {\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n}\n\n\
+                fn b() {\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n}\n\n\
+                fn c() {\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n}\n\n",
+        };
+        const DEMOS: [Demo; 3] = [
+            Demo::new("A", LINES, "fn a"),
+            Demo::new("B", LINES, "fn b"),
+            Demo::new("C", LINES, "fn c"),
+        ];
+        fn demos(ui: &mut Ui<Infallible>) {
+            Panel::vstack().show(ui, |ui| {
+                for demo in DEMOS {
+                    demo.show(ui, |_| {});
+                }
+            });
+        }
+        let mut h = Harness::builder(UVec2::new(800, 2400)).mono().build();
+        let buttons = |h: &Harness| -> Vec<String> {
+            let shown = h.widgets(Some("Show")).into_iter();
+            shown.map(|button| button.text).collect()
+        };
+        h.frame(demos);
+        assert_eq!(DEMOS.map(|demo| demo.line_count), [16, 17, 18]);
+        assert_eq!(buttons(&h), ["Show all 17 lines", "Show all 18 lines"]);
+        for (at, left) in [
+            ("Show all 18 lines", ["Show all 17 lines", "Show less"]),
+            ("Show all 17 lines", ["Show less", "Show less"]),
+            ("Show less", ["Show all 17 lines", "Show less"]),
+        ] {
+            h.click(Locator::from(at).with_nth(0));
+            h.frame(demos);
+            assert_eq!(buttons(&h), left, "after {at:?}");
+        }
+        for (idx, demo) in DEMOS.into_iter().enumerate() {
+            h.click(Locator::from("Copy").with_nth(idx));
+            h.frame(demos);
+            assert_eq!(h.clipboard_text().as_deref(), Some(demo.code));
+        }
+        h.frame(|_| {});
+        h.frame(demos);
+        assert_eq!(buttons(&h), ["Show all 17 lines", "Show all 18 lines"]);
     }
 }

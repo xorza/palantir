@@ -84,7 +84,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.strokes;
     ZIGZAG.show_with(
         ui,
-        app,
         |ui| zigzag(ui, state),
         |ui| {
             knob(ui, "Width", state.width, 1.0..=28.0, " px", |v| {
@@ -98,11 +97,10 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    THIN.show(ui, app, thin);
-    CURVES.show(ui, app, curves);
+    THIN.show(ui, thin);
+    CURVES.show(ui, curves);
     DASHED.show_with(
         ui,
-        app,
         |ui| dashed(ui, state),
         |ui| {
             knob(ui, "Dash", state.dash, 0.0..=40.0, " px", |v| {
@@ -113,7 +111,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    COLORS.show(ui, app, colors);
+    COLORS.show(ui, colors);
 }
 
 fn zigzag(ui: &mut Ui, state: &State) {

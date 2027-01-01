@@ -76,7 +76,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.icons;
     ONE.show_with(
         ui,
-        app,
         |ui| one(ui, state),
         |ui| {
             knob(ui, "Size", state.size, 12.0..=160.0, " px", |v| {
@@ -90,10 +89,10 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    SIZES.show(ui, app, |ui| sizes(ui, state));
-    ART.show(ui, app, |ui| art(ui, state));
-    FADED.show(ui, app, |ui| faded(ui, state));
-    POINTERS.show(ui, app, pointers);
+    SIZES.show(ui, |ui| sizes(ui, state));
+    ART.show(ui, |ui| art(ui, state));
+    FADED.show(ui, |ui| faded(ui, state));
+    POINTERS.show(ui, pointers);
 }
 
 fn one(ui: &mut Ui, state: &State) {

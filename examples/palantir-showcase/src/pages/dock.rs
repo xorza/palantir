@@ -102,8 +102,8 @@ const PANES: Demo = Demo::new("What the panes hold", SOURCE, "impl DockTabs for 
 
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.dock;
-    DOCK.show(ui, app, |ui| dock(ui, state));
-    PANES.show(ui, app, |ui| {
+    DOCK.show(ui, |ui| dock(ui, state));
+    PANES.show(ui, |ui| {
         note(
             ui,
             "A closed tab comes back into the pane that was used last.",

@@ -76,10 +76,9 @@ const BUTTON: Demo = Demo::new("A button that opens it", SOURCE, "fn button");
 
 pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.colors;
-    PICKERS.show(ui, app, |ui| pickers(ui, state));
+    PICKERS.show(ui, |ui| pickers(ui, state));
     PARTS.show_with(
         ui,
-        app,
         |ui| parts(ui, state),
         |ui| {
             knob(ui, "Size of a texel", state.texel, 1.0..=24.0, " px", |v| {
@@ -87,7 +86,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             });
         },
     );
-    BUTTON.show(ui, app, |ui| button(ui, state));
+    BUTTON.show(ui, |ui| button(ui, state));
 }
 
 fn pickers(ui: &mut Ui, state: &State) {

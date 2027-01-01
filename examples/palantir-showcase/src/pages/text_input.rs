@@ -131,7 +131,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.text_input;
     FIELD.show_with(
         ui,
-        app,
         |ui| field(ui, state),
         |ui| {
             choice(ui, "Align", state.align, &ALIGNS, |v| {
@@ -150,12 +149,11 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 .on_change(ui, |on| Action::TextInput(Edit::SelectsAll(on)));
         },
     );
-    CLIPBOARD.show(ui, app, |ui| clipboard(ui, state));
-    RENAME.show(ui, app, |ui| rename(ui, state));
-    REPORTS.show_with(ui, app, |ui| reports(ui, state), |ui| log(ui, state));
+    CLIPBOARD.show(ui, |ui| clipboard(ui, state));
+    RENAME.show(ui, |ui| rename(ui, state));
+    REPORTS.show_with(ui, |ui| reports(ui, state), |ui| log(ui, state));
     COMPOSED.show_with(
         ui,
-        app,
         |ui| composed(ui, state),
         |ui| {
             let composing = ui.focused().and_then(|field| ui.ime_preedit(field));

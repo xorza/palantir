@@ -57,5 +57,10 @@ pictures.
   exception, as palantir's own traits are its subject.
 - **A page reads the app and changes nothing in it.** `PAGES` lists each with its function, and
   `Showcase` alone holds the state of all, so a page is added by its file, a row and a case.
+- **A demo sees to its Copy and Show all itself**, by a handler of each button, and whether its code
+  shows whole is the button's own state, which goes with the page. So a demo gives no action and knows
+  no app. Cost: several on a page may show whole at once, and the rail's name of the page that shows
+  folds none of them, as it leaves an expander or a scroll where it was. Refused: an action of the app
+  for each, which no page with an action of its own could give.
 - **The frame benches and the integration tests run over these pages**, and no page holds code for them
   but the ids they point at.
