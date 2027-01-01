@@ -1,5 +1,6 @@
 //! The anchored body a popup test records, and the main-panel probe under it.
 
+use crate::tests_kit::harness_kit;
 use glam::{UVec2, Vec2};
 
 use crate::widgets::panel::Panel;
@@ -53,7 +54,7 @@ pub(super) fn heard(
     act: impl FnOnce(&mut Harness<Heard>),
 ) -> Vec<Heard> {
     let config = config.into();
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(|ui| record_body(ui, config));
     act(&mut h);
     h.frame(|ui| record_body(ui, config));

@@ -1,6 +1,7 @@
 //! An overlay opened inside another overlay's body records above it and works there: the
 //! dropdown in a dialog, in a popup and in a context menu, and a dialog in a dialog.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
 use crate::widgets::combo_box::ComboBox;
@@ -9,9 +10,7 @@ use crate::widgets::menu::Menu;
 use crate::widgets::modal::Modal;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use palantir_core::internals::Ui;
 use palantir_core::{Anchor, Configure, Sizing, WidgetId};
-use palantir_host::Harness;
 
 static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
 
@@ -73,37 +72,31 @@ fn a_dropdown_opens_and_picks_inside_every_overlay() {
         Opener::ModalInModal,
     ] {
         let mut selected = OPTIONS[0];
-        let mut h = Harness::acting(UVec2::new(400, 300));
+        let mut h = harness_kit::acting(UVec2::new(400, 300));
         if matches!(opener, Opener::Menu) {
             h.command(|commands| Menu::open_at(commands, MENU_TRIGGER, Vec2::new(20.0, 20.0)));
         }
-        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
-        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
+        h.frame_moving(&mut selected, |ui, selected| record(ui, opener, selected));
+        h.frame_moving(&mut selected, |ui, selected| record(ui, opener, selected));
         h.click(COMBO);
-        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
+        h.frame_moving(&mut selected, |ui, selected| record(ui, opener, selected));
 
         let list = ComboBox::menu_id(COMBO);
         let rows = h
             .rect(list)
             .unwrap_or_else(|| panic!("{opener:?}: the list opened"));
-        let cascade = h.ui().cascade();
-        let (trigger_at, list_at) = (
-            cascade.endpoint(COMBO).expect("the trigger recorded"),
-            cascade.endpoint(list).expect("the list recorded"),
-        );
-        assert!(
-            list_at.plane > trigger_at.plane,
-            "{opener:?}: the list {:?} paints above its opener {:?}",
-            list_at.plane,
-            trigger_at.plane,
-        );
         // Four fifths down the list is inside its last of three rows, past the bottom padding.
         let last_row = Vec2::new(
             rows.min.x + rows.size.w * 0.5,
             rows.min.y + rows.size.h * 0.8,
         );
+        let hit = h.hit_at(last_row).expect("the last row");
+        assert!(
+            h.window().is_within(hit, list),
+            "{opener:?}: the list takes the pointer over its opener"
+        );
         h.click(last_row);
-        h.frame_over(&mut selected, |ui, selected| record(ui, opener, selected));
+        h.frame_moving(&mut selected, |ui, selected| record(ui, opener, selected));
         assert_eq!(selected, "Three", "{opener:?}: the last row was picked");
         assert!(
             h.rect(list).is_none(),

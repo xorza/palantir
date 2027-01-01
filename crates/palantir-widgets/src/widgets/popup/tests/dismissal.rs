@@ -1,5 +1,7 @@
 //! What closes a popup, and how long it takes to settle.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
+use crate::tests_kit::taking::Taking;
 use glam::Vec2;
 
 use crate::widgets::menu::menu_item::MenuItem;
@@ -9,11 +11,10 @@ use crate::widgets::popup::tests::support::{
     ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
 };
 use palantir_core::{
-    Anchor, ClickOutside, Configure, Key, Layer, OverlayClose, PointerButton, Sense, Sizing, Ui,
+    Anchor, ClickOutside, Commands, Configure, Key, OverlayClose, PointerButton, Sense, Sizing, Ui,
     WidgetId,
 };
 use palantir_host::Harness;
-use palantir_host::suite_internals::Taking;
 
 #[test]
 fn click_inside_popup_does_not_dismiss() {
@@ -63,13 +64,14 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
         main_escapes: u32,
     }
     let main = WidgetId::from_hash("main-bg");
-    let mut app = Taking::replacing(
+    let mut app = Taking::new(
         Scene {
             open: true,
             main_clicks: 0,
             main_escapes: 0,
         },
-        move |ui, &scene| {
+        |scene, next, _: &mut Commands<Scene>| *scene = next,
+        move |ui: &mut Ui<Scene>, &scene: &Scene| {
             Panel::vstack()
                 .id(main)
                 .size(Sizing::FILL)
@@ -103,32 +105,32 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
     );
     let outside = Vec2::new(300.0, 300.0);
     for escape in [false, true] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         app.state = Scene {
             open: true,
             main_clicks: 0,
             main_escapes: 0,
         };
-        h.frame_app(&mut app);
-        h.frame_app(&mut app);
+        h.frame_taking(&mut app);
+        h.frame_taking(&mut app);
         if escape {
             h.key(Key::Escape);
         } else {
             h.click(outside);
         }
-        h.frame_app(&mut app);
+        h.frame_taking(&mut app);
         let closed = Scene {
             open: false,
             main_clicks: 0,
             main_escapes: 0,
         };
         assert_eq!(app.state, closed, "escape {escape}");
-        let records = h.ui().tree(Layer::Popup).cur.nodes.len();
-        assert_eq!(records, 0, "escape {escape}: gone in the same frame");
+        let shown = h.rect(WidgetId::from_hash("test-popup"));
+        assert_eq!(shown, None, "escape {escape}: gone in the same frame");
 
         h.key(Key::Escape);
         h.click(outside);
-        h.frame_app(&mut app);
+        h.frame_taking(&mut app);
         let under = Scene {
             open: false,
             main_clicks: 1,
@@ -142,26 +144,30 @@ fn a_dismissed_popup_is_gone_in_its_frame_and_gives_the_input_back() {
 #[test]
 fn a_click_that_closes_and_the_one_after_it_both_land() {
     let at = Vec2::new(300.0, 300.0);
-    let mut app = Taking::replacing((true, false), |ui, &(open, clicked)| {
-        Panel::vstack()
-            .auto_id()
-            .size(Sizing::FILL)
-            .sense(Sense::CLICK)
-            .show(ui, |ui| {
-                if open {
-                    Popup::new()
-                        .id(WidgetId::from_hash("test-popup"))
-                        .show(ui, |_| {})
-                        .on_close(ui, move |_| (false, clicked));
-                }
-            })
-            .on_click(ui, move |_| (open, true));
-    });
-    let mut h = Harness::acting(SURFACE);
-    h.frame_app(&mut app);
+    let mut app = Taking::new(
+        (true, false),
+        |state, next, _: &mut Commands<(bool, bool)>| *state = next,
+        |ui: &mut Ui<(bool, bool)>, &(open, clicked): &(bool, bool)| {
+            Panel::vstack()
+                .auto_id()
+                .size(Sizing::FILL)
+                .sense(Sense::CLICK)
+                .show(ui, |ui| {
+                    if open {
+                        Popup::new()
+                            .id(WidgetId::from_hash("test-popup"))
+                            .show(ui, |_| {})
+                            .on_close(ui, move |_| (false, clicked));
+                    }
+                })
+                .on_click(ui, move |_| (open, true));
+        },
+    );
+    let mut h = harness_kit::acting(SURFACE);
+    h.frame_taking(&mut app);
     h.click(at);
     h.click(at);
-    h.frame_app(&mut app);
+    h.frame_taking(&mut app);
     assert_eq!(app.state, (false, true));
 }
 
@@ -170,7 +176,7 @@ fn a_click_that_closes_and_the_one_after_it_both_land() {
 #[test]
 fn a_clicked_row_closes_the_overlay_it_sits_in() {
     let row = WidgetId::from_hash("row");
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let mut record = |ui: &mut Ui<&'static str>| {
         Popup::new()
             .anchor(Anchor::at_point(Vec2::new(10.0, 10.0)))
@@ -187,7 +193,7 @@ fn a_clicked_row_closes_the_overlay_it_sits_in() {
             .on_close(ui, |_| "outer");
     };
     h.frame(&mut record);
-    let at = h.center_of(row);
+    let at = h.center(row);
     h.click(at);
     h.frame(&mut record);
     assert_eq!(h.take_actions(), ["inner"]);
@@ -252,14 +258,14 @@ fn a_press_outside_that_slips_still_dismisses() {
                 shown.on_close(ui, Some);
                 under.left.is_held()
             };
-            let mut h = Harness::acting(SURFACE);
+            let mut h = harness_kit::acting(SURFACE);
             h.prime(2, |ui| {
                 record(ui);
             });
             h.press(slip.from, PointerButton::Left);
-            assert!(!h.frame_value(record), "{what}: the press");
+            assert!(!h.record_value(record), "{what}: the press");
             h.hover(slip.to);
-            assert!(!h.frame_value(record), "{what}: the slip");
+            assert!(!h.record_value(record), "{what}: the slip");
             assert_eq!(h.take_actions(), [], "{what}: before it lifts");
             if slip.canceled {
                 h.on_input(InputEvent::PointerCanceled(PointerButton::Left));
@@ -267,7 +273,7 @@ fn a_press_outside_that_slips_still_dismisses() {
                 h.release(PointerButton::Left);
             }
             let want = slip.dismisses.then_some(Some(OverlayClose::Dismissed));
-            assert!(!h.frame_value(record), "{what}: the end");
+            assert!(!h.record_value(record), "{what}: the end");
             assert_eq!(h.take_actions(), Vec::from_iter(want), "{what}");
         }
     }

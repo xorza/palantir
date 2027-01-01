@@ -1,20 +1,17 @@
 //! `Tooltip` tests: fake pointer hover and the `Ui` frame clock over several frames.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
-use crate::theme::Theme;
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::slider::Slider;
 use crate::widgets::tooltip::{LastTooltip, Tooltip, TooltipState};
-use palantir_core::internals::Ui;
-use palantir_core::parts::FrameProcessing;
 use palantir_core::{
-    Anchor, Chrome, ColorScheme, Configure, Key, KeyFilter, Layer, PointerButton, Rect, Response,
-    Size, Sizing, Spacing, WidgetId,
+    Anchor, Chrome, Configure, Key, KeyFilter, PointerButton, Rect, Response, Size, Sizing,
+    Spacing, WidgetId,
 };
 use palantir_host::Harness;
 
@@ -48,12 +45,12 @@ fn tooltip_near_right_edge_keeps_natural_width() {
     let ui = visible_tooltip_at(350.0, TEXT);
     let bubble_id = Tooltip::bubble_id(WidgetId::from_hash("edge-trigger"));
     let reference_bubble = reference
-        .ui()
+        .shown()
         .response_for(bubble_id)
         .rect
         .expect("reference tooltip bubble");
     let bubble = ui
-        .ui()
+        .shown()
         .response_for(bubble_id)
         .rect
         .expect("edge tooltip bubble");
@@ -69,27 +66,23 @@ fn content_growth_and_shrink_reposition_without_input_or_settling() {
         "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron",
     );
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let trigger_id = WidgetId::from_hash("dynamic-tooltip-trigger");
     let trigger = Rect::new(350.0, 250.0, 40.0, 24.0);
     let snapshot = hovered(trigger_id, trigger);
     let bubble_id = Tooltip::bubble_id(trigger_id);
     let frame = |h: &mut Harness, text: &str| {
-        let report = h.frame_recorded(|ui| {
+        let passes = h.count_passes(|ui| {
             Tooltip::on(&snapshot, text).delay(Duration::ZERO).show(ui);
         });
-        assert_eq!(
-            report.processing,
-            FrameProcessing::SingleLayout,
-            "tooltip placement must be single-pass"
-        );
+        assert_eq!(passes, 1, "tooltip placement must be single-pass");
         h.rect(bubble_id).expect("tooltip bubble arranged")
     };
 
     let small = frame(&mut h, &short);
     let large = frame(&mut h, &long);
     let shrunk = frame(&mut h, &short);
-    let above_edge = trigger.min.y - h.ui_mut().theme_part::<WidgetsTheme>().tooltip.gap;
+    let above_edge = trigger.min.y - harness_kit::theme().widgets.tooltip.gap;
 
     assert_eq!(small.max().y, above_edge);
     assert_eq!(large.max().y, above_edge);
@@ -114,36 +107,27 @@ fn tooltip_breaks_long_tokens_inside_bubble() {
     );
     let bubble_id = Tooltip::bubble_id(WidgetId::from_hash("edge-trigger"));
     let bubble = ui.rect(bubble_id).expect("tooltip bubble");
-    let shaped = ui.ui().plane_layout(Layer::Tooltip).runs[0].expect("tooltip text shaped");
+    let shaped = ui.words(bubble_id).rect;
     // Forty-two 6 px chars a line, broken mid-token, inside 26 px of padding and border; two
     // 14.40625 px lines, a block of 28.8125 rounded up to 29.
-    assert_eq!(shaped.extent.size, Size::new(252.0, 29.0));
+    assert_eq!(shaped.size, Size::new(252.0, 29.0));
     assert_eq!(bubble.size.w, 252.0 + 26.0);
-    let padding = Theme::stock(ColorScheme::Dark).widgets.tooltip.padding;
-    assert!(
-        shaped.extent.size.w <= bubble.size.w - padding.sums().w,
-        "text width {} must fit inside bubble width {}",
-        shaped.extent.size.w,
-        bubble.size.w,
-    );
 }
 
-/// The bubble's text names only its 12 px size, so the leading is `BaseTheme::text`'s, set after
-/// the theme was built: "tip" at 2x leads at 12 * 2 = 24 px, not the stock 14.40625, and stays 3 *
-/// 6 wide.
+/// The bubble's text names only its 12 px size, so the leading is `BaseTheme::text`'s: "tip" at 2x
+/// leads at 12 * 2 = 24 px, not the stock 14.40625, and stays 3 * 6 wide.
 #[test]
 fn tooltip_text_inherits_the_ambient_leading() {
-    let mut h = Harness::mono(SURFACE);
-    h.ui_mut().theme_mut().text.line_height_factor = 2.0;
-    let snapshot = hovered(
-        WidgetId::from_hash("leading-trigger"),
-        Rect::new(40.0, 40.0, 40.0, 24.0),
-    );
+    let mut theme = harness_kit::theme();
+    theme.base.text.line_height_factor = 2.0;
+    let mut h: Harness = harness_kit::themed(SURFACE, theme);
+    let trigger_id = WidgetId::from_hash("leading-trigger");
+    let snapshot = hovered(trigger_id, Rect::new(40.0, 40.0, 40.0, 24.0));
     h.frame(|ui| {
         Tooltip::on(&snapshot, "tip").delay(Duration::ZERO).show(ui);
     });
-    let shaped = h.ui().plane_layout(Layer::Tooltip).runs[0].expect("tooltip text shaped");
-    assert_eq!(shaped.extent.size, Size::new(18.0, 24.0));
+    let shaped = h.words(Tooltip::bubble_id(trigger_id)).rect;
+    assert_eq!(shaped.size, Size::new(18.0, 24.0));
 }
 
 /// The bubble takes its box from [`Configure`] like any widget (so it has `margin`). Its id
@@ -151,11 +135,15 @@ fn tooltip_text_inherits_the_ambient_leading() {
 #[test]
 fn configure_reaches_the_bubble_and_explicit_id_beats_the_derived_one() {
     let trigger_id = WidgetId::from_hash("unbounded-tooltip-trigger");
-    let snapshot = hovered(trigger_id, Rect::new(40.0, 40.0, 40.0, 24.0));
+    let trigger = Rect::new(40.0, 100.0, 40.0, 24.0);
+    let snapshot = hovered(trigger_id, trigger);
+    // 50 chars of 6 px: 300 on one line, past the theme's 280.
+    let text = "a tip of fifty characters, past the widest a theme";
+    assert_eq!(text.len(), 50);
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
-        Tooltip::on(&snapshot, "tip")
+        Tooltip::on(&snapshot, text)
             .chrome(Chrome::NONE)
             .padding(Spacing::ZERO)
             .margin(7.0)
@@ -165,47 +153,48 @@ fn configure_reaches_the_bubble_and_explicit_id_beats_the_derived_one() {
     });
 
     let derived = Tooltip::bubble_id(trigger_id);
-    let bubble = h.node_of(derived).expect("tooltip bubble node");
-    assert_eq!(bubble.plane.layer, Layer::Tooltip);
-    let tree = h.ui().tree(Layer::Tooltip);
-    let idx = bubble.node.idx();
-    assert_eq!(tree.cur.nodes.layout()[idx].padding, Spacing::ZERO);
-    assert_eq!(tree.cur.nodes.layout()[idx].margin, Spacing::all(7.0));
-    assert_eq!(tree.bounds(bubble.node).max_size, Size::INF);
+    let bubble = h.layout_rect(derived).expect("tooltip bubble");
+    // One 14.40625 px line, a block rounded up to 15, with no padding around it.
+    assert_eq!(bubble.size, Size::new(300.0, 15.0));
+    assert_eq!(h.words(derived).rect, bubble);
+    let gap = harness_kit::theme().widgets.tooltip.gap;
+    assert_eq!(bubble.min.y, trigger.max().y + gap + 7.0, "its margin");
+    assert_eq!(h.drawn(derived).len(), 1, "the text alone, with no panel");
+    assert_eq!(
+        h.rect(derived.with("frame")),
+        None,
+        "nor the theme's material in a frame around it"
+    );
 
     // Same trigger, caller-set id: the derived one must not appear.
     let explicit = WidgetId::from_hash("my-own-bubble");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
         Tooltip::on(&snapshot, "tip")
             .id(explicit)
             .delay(Duration::ZERO)
             .show(ui);
     });
+    assert_eq!(h.words(explicit).text, "tip");
     assert_eq!(
-        h.node_of(explicit).map(|at| at.plane.layer),
-        Some(Layer::Tooltip),
-        "an explicit id must reach the recorded bubble",
-    );
-    assert_eq!(
-        h.node_of(derived),
+        h.rect(derived),
         None,
         "the trigger-derived id must not also be recorded",
     );
 }
 
 fn visible_tooltip_at(trigger_x: f32, text: &'static str) -> Harness {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let trigger_id = WidgetId::from_hash("edge-trigger");
     let snapshot = hovered(trigger_id, Rect::new(trigger_x, 40.0, 40.0, 24.0));
     for why in [
         "measured placement resolves in the layout pass",
         "a measured tooltip stays single-pass",
     ] {
-        let report = h.frame_recorded(|ui| {
+        let passes = h.count_passes(|ui| {
             Tooltip::on(&snapshot, text).delay(Duration::ZERO).show(ui);
         });
-        assert_eq!(report.processing, FrameProcessing::SingleLayout, "{why}");
+        assert_eq!(passes, 1, "{why}");
     }
     h
 }
@@ -215,10 +204,10 @@ fn visible_tooltip_at(trigger_x: f32, text: &'static str) -> Harness {
 #[test]
 fn empty_label_records_no_bubble() {
     let empty = visible_tooltip_at(20.0, "");
-    let baseline = empty.ui().tree(Layer::Tooltip).cur.nodes.len();
+    let bubble_id = Tooltip::bubble_id(WidgetId::from_hash("edge-trigger"));
+    assert_eq!(empty.rect(bubble_id), None);
     assert!(
         !empty
-            .ui()
             .state::<TooltipState>(WidgetId::from_hash("edge-trigger"))
             .is_some_and(TooltipState::is_visible),
         "an empty tooltip must never become visible",
@@ -232,12 +221,7 @@ fn empty_label_records_no_bubble() {
             .is_visible(),
         "control: the same fixture with text turns its row visible",
     );
-    assert_eq!(
-        shown.ui().tree(Layer::Tooltip).cur.nodes.len(),
-        baseline + 3,
-        "the same fixture with text records the bubble, the frame its material draws in, and its \
-         label beyond the empty one ({baseline} records)",
-    );
+    assert_eq!(shown.words(bubble_id).text, "tip");
 }
 
 /// The bubble shows at its delay and no sooner, after an uptime where an `f32` second would lose
@@ -255,10 +239,10 @@ fn tooltip_delay_keeps_subsecond_precision_after_long_uptime() {
             })
             .repaint_at
     };
-    let state = |h: &Harness| *h.ui().state::<TooltipState>(trigger_id).unwrap();
+    let state = |h: &Harness| *h.state::<TooltipState>(trigger_id).unwrap();
     let started_at = Duration::from_secs(1 << 24);
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let wake = record_at(&mut h, started_at, ms(250));
     assert_eq!(wake, Some(started_at + ms(250)));
     assert_eq!(state(&h).hover_started_at(), Some(started_at));
@@ -269,7 +253,7 @@ fn tooltip_delay_keeps_subsecond_precision_after_long_uptime() {
     record_at(&mut h, started_at + ms(250), ms(250));
     assert!(state(&h).is_visible());
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     record_at(&mut h, started_at, ms(250));
     let wake = record_at(&mut h, started_at + ms(50), ms(100));
     assert_eq!(wake, Some(started_at + ms(100)));
@@ -277,7 +261,7 @@ fn tooltip_delay_keeps_subsecond_precision_after_long_uptime() {
 
 #[test]
 fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let trigger_id = WidgetId::from_hash("transient-trigger");
     let root_id = WidgetId::from_hash("root");
     let record = |ui: &mut Ui| {
@@ -289,11 +273,11 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
 
     h.frame(record);
     assert!(
-        h.ui().state::<TooltipState>(trigger_id).is_none(),
+        h.state::<TooltipState>(trigger_id).is_none(),
         "an idle trigger must not materialize a state row",
     );
     assert!(
-        h.ui().singleton::<LastTooltip>().is_none(),
+        h.window().singleton::<LastTooltip>().is_none(),
         "nothing has been visible yet, so the singleton holds no value either",
     );
 
@@ -303,15 +287,14 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
     h.frame(record);
     h.advance(Duration::from_millis(600)).frame(record);
 
-    assert!(h.ui().state::<TooltipState>(trigger_id).is_some());
+    assert!(h.state::<TooltipState>(trigger_id).is_some());
     assert!(
-        h.ui()
-            .state::<TooltipState>(trigger_id.with("tooltip"))
+        h.state::<TooltipState>(trigger_id.with("tooltip"))
             .is_none(),
         "per-trigger state must not use an unrecorded synthetic id",
     );
     assert!(
-        h.ui().singleton::<LastTooltip>().is_some(),
+        h.window().singleton::<LastTooltip>().is_some(),
         "the intentional global singleton must exist",
     );
 
@@ -319,15 +302,18 @@ fn tooltip_state_is_swept_with_trigger_while_global_state_persists() {
         Panel::vstack().id(root_id).show(ui, |_ui| {});
     });
 
-    assert!(h.ui().state::<TooltipState>(trigger_id).is_none());
-    assert!(h.ui().singleton::<LastTooltip>().is_some());
+    assert!(h.state::<TooltipState>(trigger_id).is_none());
+    assert!(h.window().singleton::<LastTooltip>().is_some());
 }
 
 /// Hovering throughout, over frames of a fixed dt: invisible until `time >= delay`, then visible;
 /// moving off the trigger hides it.
 #[test]
 fn delay_gates_visibility() {
-    let mut h = Harness::mono(SURFACE);
+    // No warmup, so a new hover waits the delay out again.
+    let mut theme = harness_kit::theme();
+    theme.widgets.tooltip.warmup = Duration::ZERO;
+    let mut h: Harness = harness_kit::themed(SURFACE, theme);
 
     let mut captured: Option<WidgetId> = None;
     let record_at_secs = |h: &mut Harness, secs: f32, captured: &mut Option<WidgetId>| {
@@ -382,31 +368,18 @@ fn delay_gates_visibility() {
         "the first visible frame is the 0.4 s one"
     );
     assert!(h.state::<TooltipState>(trigger_id).unwrap().is_visible());
-    assert_eq!(
-        h.ui().tree(Layer::Tooltip).cur.nodes.len(),
-        3,
-        "the Tooltip layer holds the bubble, the frame its material draws in, and its label",
-    );
+    assert_eq!(h.words(Tooltip::bubble_id(trigger_id)).text, "tip");
 
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().tooltip.warmup = Duration::ZERO;
     t += 0.1;
     h.hover(Vec2::new(350.0, 250.0));
     record_at_secs(&mut h, t, &mut captured);
-    assert!(
-        !h.ui()
-            .state::<TooltipState>(trigger_id)
-            .unwrap()
-            .is_visible()
-    );
+    assert!(!h.state::<TooltipState>(trigger_id).unwrap().is_visible());
 
     t += 0.1;
     h.hover(trigger_id);
     record_at_secs(&mut h, t, &mut captured);
     assert!(
-        !h.ui()
-            .state::<TooltipState>(trigger_id)
-            .unwrap()
-            .is_visible(),
+        !h.state::<TooltipState>(trigger_id).unwrap().is_visible(),
         "zero warmup must not bypass the delay on a new hover",
     );
 }
@@ -418,7 +391,7 @@ fn tooltip_inside_popup_records_without_panic() {
     use crate::widgets::popup::Popup;
     use palantir_core::ClickOutside;
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
 
     let popup_anchor = Vec2::new(40.0, 40.0);
     let mut captured: Option<WidgetId> = None;
@@ -461,12 +434,12 @@ fn tooltip_inside_popup_records_without_panic() {
         "tooltip on a popup-nested trigger must become visible after the delay ({state:?})",
     );
 
-    // The bubble records into the Tooltip layer, a root distinct from the Popup.
+    assert_eq!(h.words(Tooltip::bubble_id(trigger_id)).text, "tip");
+    let popup = WidgetId::from_hash("popup");
     assert_eq!(
-        h.ui().tree(Layer::Tooltip).cur.nodes.len(),
-        3,
-        "the Tooltip layer holds the bubble raised inside the popup, the frame its material draws \
-         in, and its label",
+        h.words(popup).text,
+        "hi",
+        "the bubble is on a layer of its own"
     );
 }
 
@@ -475,23 +448,24 @@ fn tooltip_inside_popup_records_without_panic() {
 #[test]
 fn when_disabled_reaches_a_disabled_trigger() {
     let visible_after_hover = |allow: bool| {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         let trigger_id = WidgetId::from_hash("disabled-trigger");
         let record = |h: &mut Harness, secs: f32| {
-            h.set_time(Duration::from_secs_f32(secs)).frame_value(|ui| {
-                Panel::vstack()
-                    .id(WidgetId::from_hash("root"))
-                    .size(Sizing::FILL)
-                    .show(ui, |ui| {
-                        let r = Button::new("save").id(trigger_id).disabled(true).show(ui);
-                        Tooltip::on(&r, "nothing to save yet")
-                            .when_disabled(allow)
-                            .delay(Duration::from_millis(300))
-                            .show(ui);
-                        r.disabled
-                    })
-                    .inner
-            })
+            h.set_time(Duration::from_secs_f32(secs))
+                .record_value(|ui| {
+                    Panel::vstack()
+                        .id(WidgetId::from_hash("root"))
+                        .size(Sizing::FILL)
+                        .show(ui, |ui| {
+                            let r = Button::new("save").id(trigger_id).disabled(true).show(ui);
+                            Tooltip::on(&r, "nothing to save yet")
+                                .when_disabled(allow)
+                                .delay(Duration::from_millis(300))
+                                .show(ui);
+                            r.disabled
+                        })
+                        .inner
+                })
         };
 
         assert!(record(&mut h, 0.0), "fixture: the trigger is disabled");
@@ -503,8 +477,7 @@ fn when_disabled_reaches_a_disabled_trigger() {
         }
         // No row is the off answer: a never-activating tooltip stores nothing. The
         // `true` row is the control that the id is the one a visible tooltip writes.
-        h.ui()
-            .state::<TooltipState>(trigger_id)
+        h.state::<TooltipState>(trigger_id)
             .is_some_and(TooltipState::is_visible)
     };
 
@@ -522,7 +495,7 @@ fn when_disabled_reaches_a_disabled_trigger() {
 /// bound instead of panicking.
 #[test]
 fn an_authored_min_above_the_themed_max_width_wins() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let trigger_id = WidgetId::from_hash("wide-tip-trigger");
     let snapshot = hovered(trigger_id, Rect::new(20.0, 40.0, 40.0, 24.0));
     h.prime(2, |ui| {
@@ -556,7 +529,7 @@ fn a_press_or_escape_dismisses_until_the_pointer_leaves() {
         visible
     };
     for dismiss in ["press", "escape"] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         assert!(show(&mut h, true), "{dismiss}: shown");
         if dismiss == "press" {
             h.press(Vec2::new(120.0, 112.0), PointerButton::Left);
@@ -594,10 +567,10 @@ fn escape_hides_a_tooltip_over_any_scope() {
                     });
                 };
                 let shown = |h: &Harness| h.rect(Tooltip::bubble_id(hovered)).is_some();
-                let mut h = Harness::mono(SURFACE);
+                let mut h = harness_kit::mono(SURFACE);
                 h.frame(record);
                 if let Some(focus) = focus {
-                    h.ui_mut().focus(focus);
+                    h.focus(focus);
                 }
                 h.hover(hovered);
                 h.prime(2, record);
@@ -619,7 +592,7 @@ fn a_held_trigger_shows_no_tooltip() {
     let id = WidgetId::from_hash("held-slider");
     let [on, off] = [Vec2::new(60.0, 9.0), Vec2::new(60.0, 200.0)];
     let frame = |h: &mut Harness, delay: Duration| {
-        h.frame_value(|ui| {
+        h.record_value(|ui| {
             let slider = Slider::new(0.5, 0.0..=1.0)
                 .id(id)
                 .size((200.0, 18.0))
@@ -629,7 +602,7 @@ fn a_held_trigger_shows_no_tooltip() {
         })
     };
     let zero = Duration::ZERO;
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     frame(&mut h, zero);
     h.hover(on);
     assert!(frame(&mut h, zero), "premise");
@@ -646,7 +619,7 @@ fn a_held_trigger_shows_no_tooltip() {
     h.hover(on);
     assert!(frame(&mut h, zero), "returned");
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     frame(&mut h, ms(500));
     h.press(on, PointerButton::Left);
     h.release(PointerButton::Left);
@@ -677,13 +650,12 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
     };
     let record = |ui: &mut Ui, ids: &[WidgetId]| record_some(ui, ids, ids);
     let visible = |h: &Harness, id: WidgetId| {
-        h.ui()
-            .state::<TooltipState>(id)
+        h.state::<TooltipState>(id)
             .is_some_and(TooltipState::is_visible)
     };
     // `a`'s tooltip on show since 0.5 s, with no frame after it.
     let shown = |ids: &[WidgetId]| {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| record(ui, ids));
         h.hover(a);
         h.frame(|ui| record(ui, ids));
@@ -697,7 +669,7 @@ fn a_tooltip_read_for_long_keeps_the_next_one_warm() {
         h.set_time(ms(3000)).frame(|ui| record(ui, &ids));
         assert_eq!([a, b].map(|id| visible(&h, id)), [false, true]);
         assert_eq!(
-            h.ui().singleton(),
+            h.window().singleton(),
             Some(&LastTooltip::Shown {
                 trigger: b,
                 bubble: Tooltip::bubble_id(b)

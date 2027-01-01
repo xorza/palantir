@@ -1,58 +1,64 @@
 //! Row pitch, the shortcut gutter, separators, radius, and per-instance overrides of each.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use std::time::Duration;
 
 use glam::Vec2;
 
 use crate::theme::Theme;
-use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::block::Block;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_item_theme::MenuItemTheme;
 use crate::widgets::menu::menu_separator::MenuSeparator;
 use crate::widgets::menu::menu_theme::MenuTheme;
-use crate::widgets::menu::tests::support::{SURFACE, TRIGGER_ID, menu_body, menu_rows};
+use crate::widgets::menu::tests::support::{SURFACE, TRIGGER_ID};
 use crate::widgets::separator::separator_theme::SeparatorTheme;
-use palantir_core::internals::Ui;
-use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
-    Chrome, ColorScheme, Configure, FontFamily, Layer, Material, RgbaF32, Shortcut, Size,
-    SlotDefaults, Spacing, TextStyleOverrides, WidgetId,
+    Chrome, Configure, FontFamily, Material, Rect, RgbaF32, Shortcut, Size, SlotDefaults, Spacing,
+    SrgbaU8, TextStyleOverrides, WidgetId,
 };
 use palantir_host::Harness;
+use palantir_render::{DrawnPaint, DrawnPath};
+
+/// A window in `theme` with a menu of `rows` open.
+fn open(theme: Theme, rows: impl Fn(&mut Ui)) -> Harness {
+    let mut h = harness_kit::themed(SURFACE, theme);
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
+    h.prime(2, |ui| {
+        Menu::for_id(TRIGGER_ID).show(ui, &rows);
+    });
+    h
+}
 
 /// `menu.gap` is the row pitch, `menu.item.gap` the label-to-shortcut floor; each moves only its
 /// own axis.
 #[test]
 fn theme_gaps_drive_row_pitch_and_shortcut_gutter() {
-    fn menu(ui: &mut Ui) {
-        Menu::for_id(TRIGGER_ID).show(ui, |ui| {
-            MenuItem::new("Copy").shortcut(Shortcut::ctrl('C')).show(ui);
-            MenuItem::new("Paste").show(ui);
+    let ids = ["copy", "paste"].map(WidgetId::from_hash);
+    let rows = |gap: f32, item_gap: f32| {
+        let mut theme = harness_kit::theme();
+        // Hug the content, or the theme's 160 px floor absorbs the widened gutter.
+        theme.widgets.menu.min_width = 0.0;
+        theme.widgets.menu.gap += gap;
+        theme.widgets.menu.item.gap += item_gap;
+        let h = open(theme, |ui| {
+            let copy = MenuItem::new("Copy").id(ids[0]);
+            copy.shortcut(Shortcut::ctrl('C')).show(ui);
+            MenuItem::new("Paste").id(ids[1]).show(ui);
         });
-    }
-
-    let mut h = Harness::mono(SURFACE);
-    // Hug the content, or the theme's 160 px floor absorbs the widened gutter.
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.min_width = 0.0;
-    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
-    h.frame(menu);
-    let before = menu_rows(&h, TRIGGER_ID);
-    assert_eq!(before.len(), 2, "two rows recorded");
-
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.gap += 6.0;
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.item.gap += 10.0;
-    h.frame(menu);
-    let after = menu_rows(&h, TRIGGER_ID);
+        ids.map(|id| h.layout_rect(id).expect("a row"))
+    };
+    let before = rows(0.0, 0.0);
+    let after = rows(6.0, 10.0);
 
     for (i, (a, b)) in after.iter().zip(&before).enumerate() {
-        assert_eq!(a.rect.size.w - b.rect.size.w, 10.0, "row {i} width");
-        assert_eq!(a.rect.size.h, b.rect.size.h, "row {i} height");
+        assert_eq!(a.size.w - b.size.w, 10.0, "row {i} width");
+        assert_eq!(a.size.h, b.size.h, "row {i} height");
     }
-    let pitch_before = before[1].rect.min.y - before[0].rect.min.y;
-    let pitch_after = after[1].rect.min.y - after[0].rect.min.y;
+    let pitch = |rows: [Rect; 2]| rows[1].min.y - rows[0].min.y;
     assert_eq!(
-        pitch_after - pitch_before,
+        pitch(after) - pitch(before),
         6.0,
         "row pitch grows by the menu gap delta",
     );
@@ -61,54 +67,39 @@ fn theme_gaps_drive_row_pitch_and_shortcut_gutter() {
 /// `MenuSeparator` wears `menu.separator`, never `theme.separator`.
 #[test]
 fn menu_separator_theme_drives_rule_geometry_and_color() {
-    fn menu(ui: &mut Ui) {
-        Menu::for_id(TRIGGER_ID).show(ui, |ui| {
-            MenuItem::new("Copy").show(ui);
-            MenuSeparator::new().show(ui);
-            MenuItem::new("Paste").show(ui);
-        });
-    }
-
-    let mut h = Harness::mono(SURFACE);
+    let ids = ["copy", "rule", "paste"].map(WidgetId::from_hash);
     let rule = RgbaF32::hex(0xff00ff);
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.separator = SeparatorTheme {
+    let mut theme = harness_kit::theme();
+    theme.widgets.menu.separator = SeparatorTheme {
         color: rule,
         thickness: 3.0,
         margin: Spacing::xy(0.0, 7.0),
     };
-    h.ui_mut()
-        .theme_part_mut::<WidgetsTheme>()
-        .separator
-        .thickness = 11.0;
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().separator.color = RgbaF32::hex(0x00ff00);
+    theme.widgets.separator.thickness = 11.0;
+    theme.widgets.separator.color = RgbaF32::hex(0x00ff00);
+    let h = open(theme, |ui| {
+        MenuItem::new("Copy").id(ids[0]).show(ui);
+        MenuSeparator::new().id(ids[1]).show(ui);
+        MenuItem::new("Paste").id(ids[2]).show(ui);
+    });
+    let [first, separator, second] = ids.map(|id| h.layout_rect(id).expect("a row"));
 
-    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
-    h.frame(menu);
-    let rows = menu_rows(&h, TRIGGER_ID);
-    assert_eq!(rows.len(), 3, "two rows plus the separator between them");
-    let [first, separator, second] = [rows[0], rows[1], rows[2]];
-
-    assert_eq!(separator.rect.size.h, 3.0, "thickness is the rule's height");
+    assert_eq!(separator.size.h, 3.0, "thickness is the rule's height");
     assert_eq!(
-        separator.rect.min.y - first.rect.max().y,
+        separator.min.y - first.max().y,
         7.0,
         "margin.top clears the row above",
     );
     assert_eq!(
-        second.rect.min.y - separator.rect.max().y,
+        second.min.y - separator.max().y,
         7.0,
         "margin.bottom clears the row below",
     );
-
-    let chrome = h
-        .ui()
-        .tree(Layer::Menu)
-        .chrome(separator.node)
-        .expect("separator chrome");
-    let LoweredBrush::Solid(fill) = chrome.fill else {
-        panic!("the menu rule paints a solid fill");
-    };
-    assert_eq!(fill, RgbaF16::of(rule), "rule color comes off the menu");
+    assert_eq!(
+        h.face(ids[1]).map(|face| face.fill),
+        Some(rule.to_srgba8()),
+        "rule color comes off the menu"
+    );
 }
 
 /// A live row's hint takes the theme's shortcut ink; a disabled row's dims with its label, and a
@@ -127,60 +118,35 @@ fn a_disabled_rows_hint_dims_with_its_label() {
             }
         });
     };
-    let mut h = Harness::mono(SURFACE);
-    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
-    theme.menu.item.shortcut = TextStyleOverrides::NONE
+    let mut theme = harness_kit::theme();
+    let item = &mut theme.widgets.menu.item;
+    item.shortcut = TextStyleOverrides::NONE
         .with_color(RgbaF32::hex(0x00ff00))
         .with_family(FontFamily::MONO);
-    theme.menu.item.unselected.disabled.text = theme
-        .menu
-        .item
-        .unselected
-        .disabled
-        .text
-        .with_color(RgbaF32::hex(0xff00ff));
-    theme.menu.item.unselected.hovered.text = theme
-        .menu
-        .item
-        .unselected
-        .hovered
-        .text
-        .with_color(RgbaF32::hex(0x0000ff));
+    for (look, ink) in [
+        (&mut item.unselected.disabled, 0xff00ff),
+        (&mut item.unselected.hovered, 0x0000ff),
+    ] {
+        look.text = look.text.with_color(RgbaF32::hex(ink));
+    }
+    let mut h = harness_kit::themed(SURFACE, theme);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
     h.frame(menu);
     h.frame(menu);
-    let text_of = |h: &Harness, id: WidgetId| {
-        let node = h.ui().forest().node_for_widget_id(Layer::Menu, id);
-        h.ui()
-            .tree(Layer::Menu)
-            .shapes_of(node)
-            .find_map(|shape| match shape {
-                ShapeRecord::Text { color, font, .. } => Some((*color, font.family)),
-                _ => None,
-            })
-            .expect("one text shape")
-    };
-    let hint_color = |h: &Harness, id: WidgetId| text_of(h, id.with("shortcut")).0;
+    let family = |h: &Harness, id: WidgetId| h.words(id).font.family;
+    let hint_color = |h: &Harness, id: WidgetId| h.words(id.with("shortcut")).color;
     for row in rows {
-        let (hint, label) = (
-            text_of(&h, row.with("shortcut")),
-            text_of(&h, row.with("label")),
-        );
-        assert_ne!(hint.1, label.1, "the hint's own face");
+        assert_eq!(family(&h, row.with("shortcut")), FontFamily::MONO);
+        assert_ne!(family(&h, row.with("label")), FontFamily::MONO);
     }
     assert_eq!(
-        text_of(&h, rows[0].with("shortcut")).1,
-        text_of(&h, rows[1].with("shortcut")).1,
-        "one face, live or disabled"
-    );
-    assert_eq!(
         hint_color(&h, rows[0]),
-        RgbaF16::of(RgbaF32::hex(0x00ff00)),
+        RgbaF32::hex(0x00ff00).to_srgba8(),
         "live"
     );
     assert_eq!(
         hint_color(&h, rows[1]),
-        RgbaF16::of(RgbaF32::hex(0xff00ff)),
+        RgbaF32::hex(0xff00ff).to_srgba8(),
         "disabled"
     );
     let live = h.rect(rows[0]).expect("the live row arranged").center();
@@ -195,7 +161,7 @@ fn a_disabled_rows_hint_dims_with_its_label() {
     }
     assert_eq!(
         hint_color(&h, rows[0]),
-        RgbaF16::of(RgbaF32::hex(0x0000ff)),
+        RgbaF32::hex(0x0000ff).to_srgba8(),
         "hovered"
     );
 }
@@ -204,109 +170,96 @@ fn a_disabled_rows_hint_dims_with_its_label() {
 /// `padding`/`margin` fill where the builder was silent and an explicit value wins.
 #[test]
 fn per_instance_style_overrides_global_menu_theme() {
+    let mut global = harness_kit::theme();
+    global.widgets.menu.material = None;
+    let stock = &global.widgets.menu;
     let custom = MenuTheme {
         padding: Spacing::all(13.0),
+        gap: 0.0,
         min_width: 220.0,
         item: MenuItemTheme {
             defaults: SlotDefaults {
                 padding: Spacing::all(9.0),
                 margin: Spacing::xy(2.0, 6.0),
-                ..Theme::stock(ColorScheme::Dark).widgets.menu.item.defaults
+                ..stock.item.defaults
             },
-            ..Theme::stock(ColorScheme::Dark).widgets.menu.item
+            ..stock.item.clone()
         },
         separator: SeparatorTheme {
             thickness: 5.0,
-            ..Theme::stock(ColorScheme::Dark).widgets.separator
+            margin: Spacing::ZERO,
+            ..global.widgets.separator.clone()
         },
         material: Some(Material::frosted(7.0)),
-        ..Theme::stock(ColorScheme::Dark).widgets.menu
+        ..stock.clone()
     };
-
-    let mut h = Harness::mono(SURFACE);
-    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
-    h.frame(|ui| {
-        Menu::for_id(TRIGGER_ID).style(&custom).show(ui, |ui| {
-            MenuItem::new("Copy").style(&custom.item).show(ui);
-            MenuSeparator::new().style(&custom.separator).show(ui);
+    let ids = ["copy", "rule", "bare"].map(WidgetId::from_hash);
+    let menu = Menu::menu_id(TRIGGER_ID);
+    let show = |ui: &mut Ui, styled: bool| {
+        let of = |id: usize| ids[id].with(styled);
+        let menu = Menu::for_id(TRIGGER_ID).style(styled.then_some(&custom));
+        menu.show(ui, |ui| {
+            let item = styled.then_some(&custom.item);
+            let separator = styled.then_some(&custom.separator);
+            MenuItem::new("Copy").id(of(0)).style(item).show(ui);
+            MenuSeparator::new().id(of(1)).style(separator).show(ui);
             MenuItem::new("Bare")
-                .style(&custom.item)
+                .id(of(2))
+                .style(item)
                 .padding(Spacing::ZERO)
                 .margin(Spacing::ZERO)
                 .show(ui);
         });
-    });
-
-    let body = menu_body(&h, TRIGGER_ID);
-    let rows = menu_rows(&h, TRIGGER_ID);
-    let tree = h.ui().tree(Layer::Menu);
-    let layout = tree.cur.nodes.layout();
-    // Recorded padding is the styled 13 plus the panel's 1 px stroke, which `Tree` folds in.
-    assert_eq!(
-        layout[body.idx()].padding,
-        Spacing::all(14.0),
-        "panel padding"
-    );
-    assert_eq!(
-        h.ui().plane_layout(Layer::Menu).rect[body.idx()].size.w,
-        220.0,
-        "width floor"
-    );
-    assert_eq!(
-        layout[rows[0].node.idx()].padding,
-        Spacing::all(9.0),
-        "row padding"
-    );
-    assert_eq!(
-        layout[rows[0].node.idx()].margin,
-        Spacing::xy(2.0, 6.0),
-        "row margin"
-    );
-    assert_eq!(rows[1].rect.size.h, 5.0, "rule thickness");
-    // The style's material draws under its panel, as the first shape of the menu's frame.
-    let frame = h
-        .node_of(Menu::menu_id(TRIGGER_ID).with("frame"))
-        .expect("the menu wears its style's material in a frame")
-        .node;
-    let first = tree.cur.nodes.shape_span()[frame.idx()].start;
-    let ShapeRecord::Closed {
-        paint: ClosedPaint::Fill(paint),
-        ..
-    } = &tree.shapes[first as usize]
-    else {
-        panic!("the frame's first shape is the panel");
     };
-    let worn = paint
-        .material
-        .expect("the panel's shape wears the material");
-    assert_eq!(
-        worn.capture.sigma, 7.0,
-        "the style's material, not the global one"
-    );
-    assert_eq!(
-        layout[rows[2].node.idx()].padding,
-        Spacing::ZERO,
-        "explicit row padding wins over the theme's 9"
-    );
-    assert_eq!(
-        layout[rows[2].node.idx()].margin,
-        Spacing::ZERO,
-        "explicit row margin wins over the theme's 2/6"
-    );
+    let mut h = harness_kit::themed(SURFACE, global.clone());
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
+    h.frame(|ui| show(ui, true));
 
-    let default = Theme::stock(ColorScheme::Dark).widgets.menu;
-    let global = &h.ui_mut().theme_part::<WidgetsTheme>().menu;
-    assert_eq!(global.padding, default.padding);
-    assert_eq!(global.min_width, default.min_width);
-    assert_eq!(global.item.defaults.padding, default.item.defaults.padding);
-    assert_eq!(global.separator.thickness, default.separator.thickness);
+    let body = h.layout_rect(menu).expect("the menu");
+    let [copy, rule, bare] = ids.map(|id| h.layout_rect(id.with(true)).expect("a row"));
+    assert_eq!(body.size.w, 220.0, "width floor");
+    // The styled 13 and the panel's 1 px stroke, then the row's margin.
+    assert_eq!(copy.min - body.min, Vec2::new(14.0 + 2.0, 14.0 + 6.0));
+    assert_eq!(copy.size.w, 220.0 - 2.0 * (14.0 + 2.0));
+    assert_eq!(rule.min.y - copy.max().y, 6.0, "the row's margin below");
+    assert_eq!(rule.size.h, 5.0, "rule thickness");
+    // No padding and no margin of its own: as wide as the panel's inside, and a text line less than
+    // the styled row by its 9 px on two edges.
+    assert_eq!(bare.min, Vec2::new(body.min.x + 14.0, rule.max().y));
+    assert_eq!(bare.size.w, 220.0 - 2.0 * 14.0);
+    assert_eq!(copy.size.h - bare.size.h, 2.0 * 9.0);
+    // The style's material, where the theme's menu wears none.
+    let wears = |h: &Harness, by: WidgetId| {
+        let drawn = h.drawn_by(by).into_iter();
+        let boxes = drawn.filter_map(|drawn| match drawn.paint {
+            DrawnPaint::Box { has_material, .. } => Some(has_material),
+            _ => None,
+        });
+        boxes.collect::<Vec<_>>()
+    };
+    assert_eq!(wears(&h, menu.with("frame")), [true]);
+
+    // The next menu with no style takes the theme's.
+    h.frame(|ui| show(ui, false));
+    let plain = h.layout_rect(menu).expect("the menu");
+    let [copy, rule, _] = ids.map(|id| h.layout_rect(id.with(false)).expect("a row"));
+    let theme = &global.widgets.menu;
+    let edge = theme.padding.left() + theme.panel.paint.border.width;
+    assert_eq!(plain.size.w, theme.min_width);
+    assert_eq!(
+        copy.min.x - plain.min.x,
+        edge + theme.item.defaults.margin.left()
+    );
+    assert_eq!(rule.size.h, theme.separator.thickness);
+    assert_eq!(wears(&h, menu), [false]);
 }
 
 /// The menu body takes its box from [`Configure`] (including `margin`) and its panel from
 /// `chrome`; an explicit `.id(...)` beats the id derived from the trigger.
 #[test]
 fn explicit_zero_padding_and_minimum_override_menu_theme() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
+    let row = WidgetId::from_hash("row");
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(|ui| {
         Menu::for_id(TRIGGER_ID)
@@ -314,40 +267,39 @@ fn explicit_zero_padding_and_minimum_override_menu_theme() {
             .padding(Spacing::ZERO)
             .margin(5.0)
             .min_size(Size::ZERO)
-            .show(ui, |_| {});
+            .show(ui, |ui| {
+                Block::new().id(row).size(10.0).show(ui);
+            });
     });
 
     let derived = Menu::menu_id(TRIGGER_ID);
-    let menu = h.node_of(derived).expect("context menu body node");
-    assert_eq!(menu.plane.layer, Layer::Menu);
-    let tree = h.ui().tree(Layer::Menu);
-    let idx = menu.node.idx();
-    assert_eq!(tree.cur.nodes.layout()[idx].padding, Spacing::ZERO);
-    assert_eq!(tree.cur.nodes.layout()[idx].margin, Spacing::all(5.0));
-    assert_eq!(tree.bounds(menu.node).min_size, Size::ZERO);
-    assert!(
-        tree.chrome(menu.node).is_none(),
+    // Its margin in from the point it opened at, and no larger than its 10 px row.
+    let want = Some(Rect::new(65.0, 65.0, 10.0, 10.0));
+    assert_eq!(h.layout_rect(derived), want);
+    assert_eq!(h.layout_rect(row), want);
+    assert_eq!(
+        h.drawn_by(derived),
+        [],
         "the caller's empty chrome wins over the theme's panel"
     );
     assert_eq!(
-        h.node_of(derived.with("frame")),
+        h.rect(derived.with("frame")),
         None,
         "and wears none of the theme's material"
     );
 
     let explicit = WidgetId::from_hash("my-own-menu-body");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(|ui| {
         Menu::for_id(TRIGGER_ID).id(explicit).show(ui, |_| {});
     });
-    assert_eq!(
-        h.node_of(explicit).map(|at| at.plane.layer),
-        Some(Layer::Menu),
+    assert!(
+        h.rect(explicit).is_some(),
         "an explicit id must reach the recorded menu body",
     );
     assert_eq!(
-        h.node_of(derived),
+        h.rect(derived),
         None,
         "the trigger-derived id must not also be recorded",
     );
@@ -358,8 +310,8 @@ fn explicit_zero_padding_and_minimum_override_menu_theme() {
 fn separators_take_their_call_site_ids() {
     use crate::widgets::panel::Panel;
 
-    let mut h = Harness::mono(SURFACE);
-    let ids = h.frame_value(|ui| {
+    let mut h = harness_kit::mono(SURFACE);
+    let ids = h.record_value(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("seps"))
             .show(ui, |ui| {
@@ -385,39 +337,21 @@ fn the_picked_row_wears_the_selected_look() {
             }
         });
     };
-    let mut h = Harness::mono(SURFACE);
-    let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
+    let mut theme = harness_kit::theme();
+    let item = &mut theme.widgets.menu.item;
     for (pack, ink) in [
-        (&mut theme.menu.item.unselected, 0x00ff00),
-        (&mut theme.menu.item.selected, 0xff00ff),
+        (&mut item.unselected, 0x00ff00),
+        (&mut item.selected, 0xff00ff),
     ] {
         pack.normal.text = pack.normal.text.with_color(RgbaF32::hex(ink));
     }
+    let mut h = harness_kit::themed(SURFACE, theme);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
     h.frame(menu);
     h.frame(menu);
-    let label_color = |h: &Harness, id: WidgetId| {
-        let node = h
-            .ui()
-            .forest()
-            .node_for_widget_id(Layer::Menu, id.with("label"));
-        h.ui()
-            .tree(Layer::Menu)
-            .shapes_of(node)
-            .find_map(|shape| match shape {
-                ShapeRecord::Text { color, .. } => Some(*color),
-                _ => None,
-            })
-            .expect("the label records one text shape")
-    };
-    assert_eq!(
-        label_color(&h, rows[0]),
-        RgbaF16::of(RgbaF32::hex(0x00ff00))
-    );
-    assert_eq!(
-        label_color(&h, rows[1]),
-        RgbaF16::of(RgbaF32::hex(0xff00ff))
-    );
+    let label_color = |id: WidgetId| h.words(id.with("label")).color;
+    assert_eq!(label_color(rows[0]), RgbaF32::hex(0x00ff00).to_srgba8());
+    assert_eq!(label_color(rows[1]), RgbaF32::hex(0xff00ff).to_srgba8());
 }
 
 /// Every row keeps the check gutter left of its label; a checked row ticks it in its label's ink
@@ -426,87 +360,72 @@ fn the_picked_row_wears_the_selected_look() {
 /// `check_width` is the tick's stroke.
 #[test]
 fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
-    use palantir_core::parts::StrokeGeometry;
+    /// A tick, its points from the corner of its gutter.
+    #[derive(Debug, PartialEq)]
+    struct Tick {
+        points: Vec<Vec2>,
+        width: f32,
+        ink: SrgbaU8,
+    }
 
-    let rows = [
-        WidgetId::from_hash("off"),
-        WidgetId::from_hash("on"),
-        WidgetId::from_hash("picked"),
-    ];
-    let menu = |ui: &mut Ui| {
-        Menu::for_id(TRIGGER_ID).show(ui, |ui| {
-            for (id, (checked, picked)) in
-                rows.into_iter()
-                    .zip([(false, false), (true, false), (false, true)])
-            {
-                MenuItem::new("Row")
-                    .id(id)
-                    .checked(checked)
-                    .selected(picked)
-                    .show(ui);
-            }
-        });
-    };
+    let rows = ["off", "on", "picked"].map(WidgetId::from_hash);
     let ink = RgbaF32::hex(0x00ff00);
     let picked_ink = RgbaF32::hex(0xff00ff);
-    let mut h = Harness::mono(SURFACE);
-    let item = &mut h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.item;
-    item.unselected.normal.text = item.unselected.normal.text.with_color(ink);
-    item.selected.normal.text = item.selected.normal.text.with_color(picked_ink);
-    assert_eq!(item.check_size, 14.0, "the stock gutter is Body 14");
-    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
-    h.frame(menu);
-    h.frame(menu);
-
-    let ticks = |h: &mut Harness, row: WidgetId, ink: RgbaF32| -> Vec<Vec<Vec2>> {
-        let theme = h.ui_mut().theme_part::<WidgetsTheme>();
-        let width = theme.menu.item.check_width;
-        let node = h
-            .ui()
-            .forest()
-            .node_for_widget_id(Layer::Menu, row.with("check"));
-        let store = h.ui().record_store();
-        h.ui()
-            .tree(Layer::Menu)
-            .shapes_of(node)
-            .map(|shape| match shape {
-                ShapeRecord::Stroke {
-                    geometry: StrokeGeometry::Polyline(polyline),
-                    stroke,
-                } => {
-                    assert_eq!(
-                        stroke.color,
-                        RgbaF16::of(ink),
-                        "the tick takes the label's ink"
-                    );
-                    assert_eq!(stroke.width, width);
-                    store.polyline_points[polyline.points.range()].to_vec()
-                }
-                other => panic!("the gutter holds the tick alone, not {other:?}"),
-            })
-            .collect()
+    let menu = |edit: fn(&mut MenuItemTheme)| {
+        let mut theme = harness_kit::theme();
+        let item = &mut theme.widgets.menu.item;
+        item.unselected.normal.text = item.unselected.normal.text.with_color(ink);
+        item.selected.normal.text = item.selected.normal.text.with_color(picked_ink);
+        edit(item);
+        open(theme, |ui| {
+            let states = [(false, false), (true, false), (false, true)];
+            for (id, (checked, picked)) in rows.into_iter().zip(states) {
+                let item = MenuItem::new("Row").id(id);
+                item.checked(checked).selected(picked).show(ui);
+            }
+        })
+    };
+    let ticks = |h: &Harness, row: WidgetId| -> Vec<Tick> {
+        let gutter = row.with("check");
+        let corner = h.layout_rect(gutter).expect("gutter arranged").min;
+        let drawn = h.drawn(gutter).into_iter().map(|drawn| match drawn.paint {
+            DrawnPaint::Stroke {
+                path: DrawnPath::Points(points),
+                width,
+                color,
+                ..
+            } => Tick {
+                points: points.into_iter().map(|point| point - corner).collect(),
+                width,
+                ink: color.to_srgba8(),
+            },
+            other => panic!("the gutter holds the tick alone, not {other:?}"),
+        });
+        drawn.collect()
     };
     // Label inset from its row: the row's left padding, the gutter, then the gap after it.
     let label_inset = |h: &Harness, row: WidgetId| {
         let label = h.rect(row.with("label")).expect("label arranged");
         label.min.x - h.rect(row).expect("row arranged").min.x
     };
-    let item = h.ui_mut().theme_part::<WidgetsTheme>().menu.item.clone();
+    let item = harness_kit::theme().widgets.menu.item;
+    assert_eq!(item.check_size, 14.0, "the stock gutter is Body 14");
+    assert_eq!(item.check_width, 2.0);
     let inset = item.defaults.padding.left() + 14.0 + item.check_gap;
 
-    assert_eq!(
-        ticks(&mut h, rows[0], ink),
-        Vec::<Vec<Vec2>>::new(),
-        "a plain row paints no tick"
-    );
     // Stock points in 14ths of the side, at 14 px: (2.5, 7.5), (5.5, 10.5), (11.5, 3.5).
-    let stock_tick = vec![vec![
-        Vec2::new(2.5, 7.5),
-        Vec2::new(5.5, 10.5),
-        Vec2::new(11.5, 3.5),
-    ]];
-    assert_eq!(ticks(&mut h, rows[1], ink), stock_tick, "checked");
-    assert_eq!(ticks(&mut h, rows[2], picked_ink), stock_tick, "picked");
+    let tick = |scale: f32, width: f32, ink: RgbaF32| {
+        let points = [(2.5, 7.5), (5.5, 10.5), (11.5, 3.5)];
+        Tick {
+            points: points.map(|point| Vec2::from(point) * scale).to_vec(),
+            width,
+            ink: ink.to_srgba8(),
+        }
+    };
+    let h = menu(|_| {});
+    assert_eq!(ticks(&h, rows[0]), [], "a plain row paints no tick");
+    assert_eq!(ticks(&h, rows[1]), [tick(1.0, 2.0, ink)], "checked");
+    assert_eq!(ticks(&h, rows[2]), [tick(1.0, 2.0, picked_ink)], "picked");
     for row in rows {
         assert_eq!(label_inset(&h, row), inset, "row {row:?} keeps the gutter");
         let gutter = h.rect(row.with("check")).expect("gutter arranged");
@@ -520,54 +439,26 @@ fn checked_and_picked_rows_tick_the_gutter_every_row_keeps() {
     }
 
     // Twice the side: twice each point, and the label moves by the 14 px the gutter grew.
-    h.ui_mut()
-        .theme_part_mut::<WidgetsTheme>()
-        .menu
-        .item
-        .check_size = 28.0;
-    h.frame(menu);
-    assert_eq!(
-        ticks(&mut h, rows[1], ink)[0],
-        vec![
-            Vec2::new(5.0, 15.0),
-            Vec2::new(11.0, 21.0),
-            Vec2::new(23.0, 7.0)
-        ],
-    );
+    let h = menu(|item| item.check_size = 28.0);
+    assert_eq!(ticks(&h, rows[1]), [tick(2.0, 2.0, ink)]);
     assert_eq!(label_inset(&h, rows[0]), inset + 14.0);
 
     // The gap moves the label alone, the tick staying where it was.
-    h.ui_mut()
-        .theme_part_mut::<WidgetsTheme>()
-        .menu
-        .item
-        .check_gap += 5.0;
-    h.frame(menu);
-    assert_eq!(label_inset(&h, rows[0]), inset + 14.0 + 5.0);
-    assert_eq!(ticks(&mut h, rows[1], ink)[0][0], Vec2::new(5.0, 15.0));
+    let h = menu(|item| item.check_gap += 5.0);
+    assert_eq!(label_inset(&h, rows[0]), inset + 5.0);
+    assert_eq!(ticks(&h, rows[1]), [tick(1.0, 2.0, ink)]);
 
-    // `ticks` holds the stroke to the theme's width: 2 px stock, then 3 px.
-    assert_eq!(item.check_width, 2.0);
-    h.ui_mut()
-        .theme_part_mut::<WidgetsTheme>()
-        .menu
-        .item
-        .check_width = 3.0;
-    h.frame(menu);
-    assert_eq!(ticks(&mut h, rows[1], ink).len(), 1);
+    let h = menu(|item| item.check_width = 3.0);
+    assert_eq!(ticks(&h, rows[1]), [tick(1.0, 3.0, ink)]);
 }
 
 /// In a row taller than its text the label and the shortcut stand in the middle, the latter in a
 /// smaller size of its own.
 #[test]
 fn a_taller_row_centers_its_parts() {
-    let mut h = Harness::mono(SURFACE);
-    h.ui_mut()
-        .theme_part_mut::<WidgetsTheme>()
-        .menu
-        .item
-        .shortcut
-        .font_size = Some(9.0);
+    let mut theme = harness_kit::theme();
+    theme.widgets.menu.item.shortcut.font_size = Some(9.0);
+    let mut h = harness_kit::themed(SURFACE, theme);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 20.0)));
     let row = WidgetId::from_hash("row");
     h.frame(|ui: &mut Ui| {

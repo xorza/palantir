@@ -1,17 +1,17 @@
 //! Which chrome a popup body paints.
 
-use crate::theme::widgets_theme::WidgetsTheme;
+use crate::tests_kit::face::Face;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use crate::widgets::block::Block;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::popup_theme::PopupTheme;
 use crate::widgets::popup::tests::support::{ANCHOR, SURFACE};
 use glam::Vec2;
-use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord};
 use palantir_core::{
-    Anchor, Border, Chrome, ClipMode, Configure, Corners, Layer, Material, RgbaF32, Spacing,
-    WidgetId,
+    Anchor, Border, Chrome, ClipMode, Configure, Material, RgbaF32, Size, Spacing, WidgetId,
 };
 use palantir_host::Harness;
+use palantir_render::DrawnPaint;
 
 type Step = for<'a> fn(Popup<'a>, &'a PopupTheme) -> Popup<'a>;
 
@@ -20,10 +20,10 @@ type Step = for<'a> fn(Popup<'a>, &'a PopupTheme) -> Popup<'a>;
 /// in-tree containers' `panel_chrome` never reaches a popup.
 #[test]
 fn the_theme_popup_slot_is_the_last_resort() {
-    let theme_fill = RgbaF32::srgb(0.1, 0.2, 0.3);
+    let theme_fill = RgbaF32::hex(0x1a334d);
     let theme_padding = Spacing::all(7.0);
     let id = WidgetId::from_hash("chrome-popup");
-    let style_fill = RgbaF32::srgb(0.2, 0.7, 0.4);
+    let style_fill = RgbaF32::hex(0x33b366);
     let style = PopupTheme {
         panel: Chrome::new(style_fill),
         material: None,
@@ -46,58 +46,51 @@ fn the_theme_popup_slot_is_the_last_resort() {
         ),
     ];
     for (label, build, want, padding) in cases {
-        let mut h = Harness::mono(SURFACE);
-        let theme = h.ui_mut().theme_part_mut::<WidgetsTheme>();
-        theme.popup.panel = Chrome::new(theme_fill);
-        theme.popup.material = None;
-        theme.popup.padding = theme_padding;
-        theme.panel_chrome = Some(Chrome::new(RgbaF32::srgb(0.0, 1.0, 0.0)));
+        let mut theme = harness_kit::theme();
+        theme.widgets.popup.panel = Chrome::new(theme_fill);
+        theme.widgets.popup.material = None;
+        theme.widgets.popup.padding = theme_padding;
+        theme.widgets.panel_chrome = Some(Chrome::new(RgbaF32::srgb(0.0, 1.0, 0.0)));
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         h.frame(|ui| {
-            build(Popup::new().anchor(Anchor::at_point(ANCHOR)).id(id), &style).show(ui, |_| {});
+            let popup = Popup::new().anchor(Anchor::at_point(ANCHOR)).id(id);
+            build(popup, &style).show(ui, |ui| {
+                Block::new().id(id.with("body")).size(10.0).show(ui);
+            });
         });
-        let body = h.node_of(id).expect("popup body recorded");
-        assert_eq!(body.plane.layer, Layer::Popup);
-        let tree = h.ui().tree(Layer::Popup);
-        assert_eq!(
-            tree.cur.nodes.layout()[body.node.idx()].padding,
-            padding,
-            "{label}"
-        );
-        let fill = tree.chrome(body.node).map(|chrome| chrome.fill);
-        match want {
-            None => assert!(fill.is_none(), "{label}: {fill:?}, want no chrome"),
-            Some(want) => {
-                let want = RgbaF16::of(want);
-                assert!(
-                    matches!(fill, Some(LoweredBrush::Solid(got)) if got == want),
-                    "{label}: {fill:?}, want {want:?}",
-                );
-            }
-        }
+        let [popup, body] = [id, id.with("body")].map(|id| h.layout_rect(id).unwrap());
+        let [left, top, ..] = padding.to_array();
+        let sums = padding.sums();
+        let padded = Size::new(body.size.w + sums.w, body.size.h + sums.h);
+        assert_eq!(body.min - popup.min, Vec2::new(left, top), "{label}");
+        assert_eq!(popup.size, padded, "{label}");
+        let fill = h.face(id).map(|face| face.fill);
+        assert_eq!(fill, want.map(RgbaF32::to_srgba8), "{label}");
     }
 }
 
-/// A slot with a material draws its panel as a shape (paint over the material) in a frame around
-/// the popup's node: the frame fills the popup's rect, the popup keeps its id and holds the body,
-/// padded by the slot's padding and the border (5 + 2 = 7), clipped to the panel's corners, rows
-/// stacked at the gap of 3. Layout matches a slot without a material, whose panel paints as the
-/// node's chrome in no frame; so does a caller's chrome over a slot with a material, which wears
-/// none.
+/// A slot with a material draws its panel over the material, in a frame around the popup that fills
+/// the popup's rect; the popup keeps its id and holds the body, padded by the slot's padding and the
+/// border (5 + 2 = 7), rows stacked at the gap of 3. Layout matches a slot without a material, whose
+/// panel the popup itself draws, in no frame; so does a caller's chrome over a slot with a material,
+/// which wears none.
 #[test]
 fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
     let id = WidgetId::from_hash("material-popup");
     let body_id = WidgetId::from_hash("material-popup-body");
     let next_id = WidgetId::from_hash("material-popup-next");
-    let fill = RgbaF32::srgb(0.1, 0.2, 0.3).with_alpha(0.5);
+    let fill = RgbaF32::hex(0x1a334d).with_alpha(0.5);
     let panel = Chrome::rounded(fill, 6.0).with_border(Border::new(RgbaF32::WHITE, 2.0));
     let layout = |material: Option<Material>, own: Option<&Chrome>| {
-        let mut h = Harness::mono(SURFACE);
+        let wears = material.is_some() && own.is_none();
+        let mut theme = harness_kit::theme();
+        theme.widgets.panel_clip = ClipMode::Rounded;
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         let style = PopupTheme {
             panel: panel.clone(),
             material,
             padding: Spacing::all(5.0),
         };
-        h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_clip = ClipMode::Rounded;
         h.frame(|ui| {
             let popup = Popup::new()
                 .anchor(Anchor::at_point(ANCHOR))
@@ -114,60 +107,24 @@ fn a_material_draws_under_the_panel_in_a_frame_around_the_popup() {
                 }
             });
         });
-        let rect = |id| {
-            let node = h.node_of(id).expect("recorded").node;
-            h.ui().plane_layout(Layer::Popup).rect[node.idx()]
-        };
-        let popup = h.node_of(id).expect("the popup recorded").node;
-        let tree = h.ui().tree(Layer::Popup);
-        assert_eq!(
-            tree.cur.nodes.layout()[popup.idx()].padding,
-            Spacing::all(7.0),
-            "the padding and the border"
-        );
-        assert_eq!(
-            tree.cur.nodes.attrs()[popup.idx()].clip_mode(),
-            ClipMode::Rounded
-        );
-        if let Some(frame) = h.node_of(id.with("frame")) {
-            assert!(own.is_none(), "a chrome the caller sets wears no material");
-            assert_eq!(
-                rect(id.with("frame")),
-                rect(id),
-                "the popup fills its frame"
-            );
-            assert_eq!(
-                tree.chrome(popup).map(|row| row.corners),
-                Some(Corners::all(6.0)),
-                "the corners the popup clips to"
-            );
-            assert!(
-                tree.chrome(frame.node).is_none(),
-                "the panel paints as a shape"
-            );
-            let first = tree.cur.nodes.shape_span()[frame.node.idx()].start;
-            let ShapeRecord::Closed {
-                paint: ClosedPaint::Fill(paint),
-                ..
-            } = &tree.shapes[first as usize]
-            else {
-                panic!("the frame's first shape is the panel");
-            };
-            assert!(
-                paint.material.is_some(),
-                "the panel's shape wears the material"
-            );
-            assert!(
-                matches!(paint.fill, LoweredBrush::Solid(got) if got == RgbaF16::of(fill)),
-                "the panel's own fill: {:?}",
-                paint.fill
-            );
+        let rect = |id| h.layout_rect(id).expect("recorded");
+        // A panel over a material paints in a frame around the popup.
+        let (by, bare) = if wears {
+            (id.with("frame"), id)
         } else {
-            let row = tree
-                .chrome(popup)
-                .expect("the panel paints as the node's chrome");
-            assert!(matches!(row.fill, LoweredBrush::Solid(got) if got == RgbaF16::of(fill)));
-        }
+            (id, id.with("frame"))
+        };
+        let [drawn] = &*h.drawn_by(by) else {
+            panic!("the panel alone");
+        };
+        assert_eq!(drawn.rect, rect(id), "the popup fills its frame");
+        let face = Face::new(panel.corners, fill, panel.paint.border);
+        assert_eq!(Face::read(drawn), Some(face));
+        let DrawnPaint::Box { has_material, .. } = drawn.paint else {
+            panic!("a box, not {drawn:?}");
+        };
+        assert_eq!(has_material, wears);
+        assert_eq!(h.drawn_by(bare), [], "one panel");
         [rect(id), rect(body_id), rect(next_id)]
     };
     let frost = || Some(Material::frosted(4.0));

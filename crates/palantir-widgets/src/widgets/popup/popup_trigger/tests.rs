@@ -1,3 +1,4 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use std::convert::Infallible;
 use std::vec::Drain;
 
@@ -7,7 +8,6 @@ use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use palantir_core::internals::Ui;
 use palantir_core::parts::UiParts;
 use palantir_core::{Configure, Key, Rect, Response, Sizing, UiCommands, WidgetId, Window};
 use palantir_host::Harness;
@@ -36,48 +36,48 @@ fn trigger_center(h: &Harness) -> Vec2 {
 /// A click opens the popup; a second lands outside and dismisses it, each in the click's own frame.
 #[test]
 fn a_click_toggles_and_the_body_runs_only_while_open() {
-    let mut h = Harness::mono(SURFACE);
-    assert_eq!(h.frame_value(|ui| scene(ui, false)), None);
-    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    let mut h = harness_kit::mono(SURFACE);
+    assert_eq!(h.record_value(|ui| scene(ui, false)), None);
+    assert!(!PopupTrigger::is_open(h.window(), TRIGGER_ID));
 
     let at = trigger_center(&h);
     h.click(at);
-    let opened = h.frame_value(|ui| scene(ui, false));
+    let opened = h.record_value(|ui| scene(ui, false));
     assert_eq!(opened, Some(7), "the click opens it");
-    assert!(PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    assert!(PopupTrigger::is_open(h.window(), TRIGGER_ID));
 
-    let steady = h.frame_value(|ui| scene(ui, false));
+    let steady = h.record_value(|ui| scene(ui, false));
     assert_eq!(steady, Some(7), "it stays open");
 
     h.click(at);
-    let closed = h.frame_value(|ui| scene(ui, false));
+    let closed = h.record_value(|ui| scene(ui, false));
     assert_eq!(closed, None, "a second click closes it");
-    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    assert!(!PopupTrigger::is_open(h.window(), TRIGGER_ID));
 }
 
 /// A programmatic open shows in the next record; a disabled trigger closes an open popup without
 /// running its body.
 #[test]
 fn open_close_and_a_disabled_trigger() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
         scene(ui, false);
     });
 
     h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
-    assert_eq!(h.frame_value(|ui| scene(ui, false)), Some(7));
+    assert_eq!(h.record_value(|ui| scene(ui, false)), Some(7));
 
-    let disabled = h.frame_value(|ui| scene(ui, true));
+    let disabled = h.record_value(|ui| scene(ui, true));
     assert_eq!(disabled, None, "disabled closes it");
-    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
-    let enabled = h.frame_value(|ui| scene(ui, false));
+    assert!(!PopupTrigger::is_open(h.window(), TRIGGER_ID));
+    let enabled = h.record_value(|ui| scene(ui, false));
     assert_eq!(enabled, None, "and it stays closed once enabled again");
 
     h.command(|commands| {
         PopupTrigger::open(commands, TRIGGER_ID);
         PopupTrigger::close(commands, TRIGGER_ID);
     });
-    assert_eq!(h.frame_value(|ui| scene(ui, false)), None);
+    assert_eq!(h.record_value(|ui| scene(ui, false)), None);
 }
 
 /// A closed popup answers under the id it opens by, one that its place in the record gives as well.
@@ -88,13 +88,13 @@ fn a_closed_popup_has_the_id_it_opens_under() {
         let shown = PopupTrigger::on(&trigger).id_salt("panel").show(ui, |_| ());
         (shown.id, shown.inner.is_some())
     };
-    let mut h = Harness::mono(SURFACE);
-    let (closed, open) = h.frame_value(scene);
+    let mut h = harness_kit::mono(SURFACE);
+    let (closed, open) = h.record_value(scene);
     assert!(!open);
     assert_ne!(closed, PopupTrigger::popup_id(TRIGGER_ID));
     h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
-    assert_eq!(h.frame_value(scene), (closed, true));
-    assert!(h.ui().rect(closed).is_some());
+    assert_eq!(h.record_value(scene), (closed, true));
+    assert!(h.rect(closed).is_some());
 }
 
 /// A keyboard-opened popup takes focus and returns it to the trigger on Escape; a click-opened
@@ -112,34 +112,38 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
         });
     };
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(record);
     h.key(Key::Tab);
     h.frame(record);
-    assert_eq!(h.ui().focused(), Some(TRIGGER_ID));
+    assert_eq!(h.window().focused(), Some(TRIGGER_ID));
     h.key(Key::Enter);
     h.frame(record);
-    assert!(PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    assert!(PopupTrigger::is_open(h.window(), TRIGGER_ID));
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(item),
         "the keyboard's open moves focus in"
     );
     h.key(Key::Escape);
     h.frame(record);
     h.frame(record);
-    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
-    assert_eq!(h.ui().focused(), Some(TRIGGER_ID), "closing gives it back");
+    assert!(!PopupTrigger::is_open(h.window(), TRIGGER_ID));
+    assert_eq!(
+        h.window().focused(),
+        Some(TRIGGER_ID),
+        "closing gives it back"
+    );
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(record);
     let at = trigger_center(&h);
     h.click(at);
     h.frame(record);
-    assert!(PopupTrigger::is_open(h.ui(), TRIGGER_ID));
+    assert!(PopupTrigger::is_open(h.window(), TRIGGER_ID));
     h.frame(record);
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(TRIGGER_ID),
         "a click's open leaves focus"
     );
@@ -147,17 +151,17 @@ fn a_keyboard_open_moves_focus_in_and_a_click_open_does_not() {
     h.key(Key::Escape);
     h.frame(record);
     h.frame(record);
-    assert!(!PopupTrigger::is_open(h.ui(), TRIGGER_ID));
-    assert_eq!(h.ui().focused(), Some(TRIGGER_ID));
-    assert!(!h.ui().is_focus_visible(), "a click shows no ring");
+    assert!(!PopupTrigger::is_open(h.window(), TRIGGER_ID));
+    assert_eq!(h.window().focused(), Some(TRIGGER_ID));
+    assert!(!h.window().is_focus_visible(), "a click shows no ring");
     h.key(Key::Enter);
     h.frame(record);
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(item),
         "the key's open moves focus in"
     );
-    assert!(h.ui().is_focus_visible(), "and its ring shows");
+    assert!(h.window().is_focus_visible(), "and its ring shows");
 }
 
 /// A popup and a context menu on one trigger keep a row each, and a close from outside gives the
@@ -196,7 +200,7 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
 
     for (this, other) in [(popup, menu), (menu, popup)] {
         let name = this.name;
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.frame(record);
         h.command(this.open);
         h.frame(record);
@@ -208,7 +212,7 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
 
         h.key(Key::Char('x'));
         assert_eq!(
-            h.acts(record),
+            h.frame_actions(record),
             [],
             "{name}: premise, the open overlay holds the keys"
         );
@@ -218,7 +222,7 @@ fn an_outside_close_gives_the_keys_back_and_each_kind_keeps_its_row() {
         h.frame(record);
         h.key(Key::Char('x'));
         assert_eq!(
-            h.acts(record),
+            h.frame_actions(record),
             [()],
             "{name}: the next key reaches the main layer"
         );
@@ -269,7 +273,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
     let id = TRIGGER_ID;
     let row = WidgetId::from_hash("move-row");
     for by_key in [false, true] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.frame_app(&mut Mover);
         if by_key {
             h.key(Key::Tab);
@@ -283,7 +287,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
         let below = h.rect(Menu::menu_id(id)).expect("premise: open").min;
         assert_ne!(below, POINT);
         if by_key {
-            assert_eq!(h.ui().focused(), Some(row), "premise: on its row");
+            assert_eq!(h.window().focused(), Some(row), "premise: on its row");
             h.key(Key::Enter);
         } else {
             h.click(row);
@@ -295,7 +299,7 @@ fn a_menu_reopened_by_its_own_row_stands() {
         }
         h.key(Key::Escape);
         h.frame_app(&mut Mover);
-        assert!(!Menu::is_open(h.ui(), id), "by key {by_key}");
+        assert!(!Menu::is_open(h.window(), id), "by key {by_key}");
     }
 }
 
@@ -320,7 +324,7 @@ fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
     };
     let passes = |h: &mut Harness| {
         let mut passes = 0;
-        let report = h.step(|ui| {
+        let report = h.frame(|ui| {
             passes += 1;
             scene(ui);
         });
@@ -328,14 +332,14 @@ fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
         passes
     };
     let narrow = UVec2::new(300, 300);
-    let mut fresh = Harness::mono(narrow);
+    let mut fresh = harness_kit::mono(narrow);
     fresh.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     assert_eq!(passes(&mut fresh), 2, "the trigger got its first rect");
     let want = fresh.rect(body).expect("the popup shows at once");
     assert_eq!(passes(&mut fresh), 1);
     assert_eq!(fresh.rect(body), Some(want));
 
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     passes(&mut h);
     h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     assert_eq!(passes(&mut h), 1);
@@ -348,7 +352,7 @@ fn a_popup_follows_its_trigger_in_the_frame_that_moves_it() {
 /// A trigger whose rect no layout gives, here a copy an app moved, asks for no pass.
 #[test]
 fn a_trigger_rect_of_the_apps_own_asks_for_no_pass() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let mut passes = 0;
     let mut scene = |ui: &mut Ui| {
         passes += 1;
@@ -364,7 +368,7 @@ fn a_trigger_rect_of_the_apps_own_asks_for_no_pass() {
     h.frame(&mut scene);
     h.command(|commands| PopupTrigger::open(commands, TRIGGER_ID));
     for _ in 0..3 {
-        assert!(!h.step(&mut scene).repaint_requested);
+        assert!(!h.frame(&mut scene).repaint_requested);
     }
     assert_eq!(passes, 4);
 }

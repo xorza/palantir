@@ -1,39 +1,49 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use glam::{UVec2, Vec2};
 
-use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::modal::Modal;
 use crate::widgets::modal::modal_theme::ModalTheme;
 use crate::widgets::popup::Popup;
-use palantir_core::parts::{ClosedPaint, LoweredBrush, RgbaF16, ShapeRecord, reduction};
 use palantir_core::{
-    Anchor, Chrome, ClickOutside, Configure, Key, Layer, Material, OverlayClose, Rect, Reductions,
-    RgbaF32, Size, Spacing, Ui, WidgetId,
+    Anchor, Chrome, ClickOutside, Configure, Key, Layer, Material, OverlayClose, Rect, Reduction,
+    Reductions, RgbaF32, Size, Sizing, Spacing, Ui, WidgetId,
 };
-use palantir_host::Harness;
+use palantir_render::{DrawnFill, DrawnPaint};
 
+/// A card with no padding and no minimum of its own is the 10 px of its body, where the theme's is
+/// larger by both.
 #[test]
 fn explicit_zero_padding_and_minimum_override_card_theme() {
-    let mut h = Harness::mono(UVec2::new(400, 300));
-    let root_id = WidgetId::from_hash("modal-explicit-zero");
-    h.frame(|ui| {
-        Modal::new()
-            .id(root_id)
-            .chrome(Chrome::NONE)
-            .padding(Spacing::ZERO)
-            .min_size(Size::ZERO)
-            .show(ui, |_| {});
-    });
+    let root = WidgetId::from_hash("modal-explicit-zero");
+    let body = WidgetId::from_hash("modal-body");
+    let card = |bare: bool| {
+        let mut h = harness_kit::mono(UVec2::new(400, 300));
+        h.frame(|ui| {
+            let modal = Modal::new().id(root).size(Sizing::HUG).chrome(Chrome::NONE);
+            let modal = if bare {
+                modal.padding(Spacing::ZERO).min_size(Size::ZERO)
+            } else {
+                modal
+            };
+            modal.show(ui, |ui| {
+                Block::new().id(body).size(10.0).show(ui);
+            });
+        });
+        [root.with("panel"), body].map(|id| h.layout_rect(id).unwrap())
+    };
+    let [panel, body] = card(true);
+    assert_eq!(panel, body);
+    assert_eq!(body.size, Size::new(10.0, 10.0));
 
-    let panel_id = root_id.with("panel");
-    let panel = h.node_of(panel_id).expect("modal panel node");
-    assert_eq!(panel.plane.layer, Layer::Modal);
-    let tree = h.ui().tree(Layer::Modal);
+    let theme = harness_kit::theme().widgets.modal;
+    let [panel, body] = card(false);
+    assert_eq!(panel.size.w, theme.min_width, "the theme's floor");
     assert_eq!(
-        tree.cur.nodes.layout()[panel.node.idx()].padding,
-        Spacing::ZERO
+        body.min - panel.min,
+        Vec2::new(theme.padding.left(), theme.padding.top())
     );
-    assert_eq!(tree.bounds(panel.node).min_size, Size::ZERO);
 }
 
 /// A modal takes no placement, so its barrier covers the screen; the root paints the scrim. The
@@ -48,11 +58,9 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     let custom = RgbaF32::srgba(0.2, 0.4, 0.6, 0.5);
     let dimmer = RgbaF32::BLACK.with_alpha(0.75);
     let themed = Chrome::new(RgbaF32::BLACK.with_alpha(128.0 / 255.0));
-    let stock = Harness::mono(SURFACE)
-        .ui_mut()
-        .theme_part::<WidgetsTheme>()
-        .modal
-        .clone();
+    let stock = harness_kit::theme().widgets.modal;
+    assert_eq!(stock.scrim, themed);
+    assert_eq!(stock.scrim_material, None);
     let blurred = |fallback: RgbaF32| ModalTheme {
         scrim: Chrome::new(custom),
         scrim_material: Some(Material::blur(8.0).with_fallback(fallback)),
@@ -60,14 +68,7 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
     };
     // The scrim's fill, and whether it wears its material.
     for (label, scrim, style, reduced, fill, reads) in [
-        (
-            "themed",
-            None,
-            None,
-            false,
-            themed.paint.fill.clone(),
-            false,
-        ),
+        ("themed", None, None, false, themed.paint.fill, false),
         (
             "a color",
             Some(Chrome::from(custom)),
@@ -101,21 +102,15 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
             false,
         ),
     ] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.set_system_reductions(Reductions {
-            transparency: reduction::of(reduced),
+            transparency: if reduced {
+                Reduction::Reduced
+            } else {
+                Reduction::Unreduced
+            },
             ..Reductions::NONE
         });
-        assert_eq!(
-            h.ui_mut().theme_part::<WidgetsTheme>().modal.scrim,
-            themed,
-            "{label}"
-        );
-        assert_eq!(
-            h.ui_mut().theme_part::<WidgetsTheme>().modal.scrim_material,
-            None,
-            "{label}"
-        );
         h.frame(|ui| {
             let modal = Modal::new().id(id).style(style.as_ref());
             match &scrim {
@@ -125,41 +120,29 @@ fn the_barrier_root_covers_the_whole_surface_in_the_scrim() {
             .show(ui, |_| {});
         });
 
-        let barrier = h.node_of(id).expect("modal barrier recorded");
-        assert_eq!(barrier.plane.layer, Layer::Modal);
-        assert_eq!(
-            h.ui().plane_layout(Layer::Modal).rect[barrier.node.idx()],
-            Rect::new(0.0, 0.0, SURFACE.x as f32, SURFACE.y as f32),
-        );
-        let tree = h.ui().tree(Layer::Modal);
-        // A scrim over a material paints as the first shape of a frame around the root.
-        let (painted, scrim_node) = if let Some(frame) = h.node_of(id.with("frame")) {
-            assert!(style.is_some(), "{label}: a frame only over a material");
-            let first = tree.cur.nodes.shape_span()[frame.node.idx()].start;
-            let ShapeRecord::Closed {
-                paint: ClosedPaint::Fill(paint),
-                ..
-            } = &tree.shapes[first as usize]
-            else {
-                panic!("{label}: the scrim's shape is the frame's first");
-            };
-            (paint.fill, frame.node)
+        let whole = Rect::new(0.0, 0.0, SURFACE.x as f32, SURFACE.y as f32);
+        assert_eq!(h.layout_rect(id), Some(whole), "{label}");
+        // A scrim over a material paints in a frame around the root.
+        let by = if style.is_some() {
+            id.with("frame")
         } else {
-            let row = tree
-                .chrome(barrier.node)
-                .expect("the barrier paints a scrim");
-            (row.fill, barrier.node)
+            id
         };
-        let want = RgbaF16::of(fill.as_solid().expect("a solid scrim"));
-        assert!(
-            matches!(painted, LoweredBrush::Solid(fill) if fill == want),
-            "{label}: scrim {painted:?}, want {want:?}",
-        );
-        let scrim_backdrops = tree
-            .backdrops
-            .iter()
-            .filter(|entry| entry.node == scrim_node);
-        assert_eq!(scrim_backdrops.count(), usize::from(reads), "{label}");
+        let [scrim] = &*h.drawn_by(by) else {
+            panic!("{label}: one scrim");
+        };
+        assert_eq!(scrim.rect, whole, "{label}");
+        let DrawnPaint::Box {
+            fill: DrawnFill::Solid(painted),
+            has_material,
+            ..
+        } = scrim.paint
+        else {
+            panic!("{label}: a solid scrim, not {scrim:?}");
+        };
+        let want = fill.as_solid().expect("a solid scrim");
+        assert_eq!(painted.to_srgba8(), want.to_srgba8(), "{label}");
+        assert_eq!(has_material, reads, "{label}");
     }
 }
 
@@ -187,12 +170,12 @@ fn a_barrier_click_or_escape_dismisses_unless_blocked() {
                         OverlayClose::Requested => "Requested",
                     });
             };
-            let mut h = Harness::acting(UVec2::new(400, 300));
+            let mut h = harness_kit::acting(UVec2::new(400, 300));
             h.frame(&mut record);
             if by_escape {
                 h.key(Key::Escape);
             } else {
-                let at = h.center_of(under);
+                let at = h.center(under);
                 h.click(at);
             }
             h.frame(&mut record);
@@ -220,7 +203,7 @@ fn escape_closes_only_the_topmost_overlay() {
                 .show(ui, |_| {})
                 .on_close(ui, |_| "modal");
         };
-        let mut h = Harness::acting(UVec2::new(400, 300));
+        let mut h = harness_kit::acting(UVec2::new(400, 300));
         h.frame(scene);
         h.key(Key::Escape);
         h.frame(scene);
@@ -231,10 +214,10 @@ fn escape_closes_only_the_topmost_overlay() {
 /// The stock `modal.min_width` (280) is a default, so an authored `max_size` below it wins.
 #[test]
 fn an_authored_max_below_the_themed_min_width_wins() {
-    let mut h = Harness::mono(UVec2::new(400, 300));
+    let mut h = harness_kit::mono(UVec2::new(400, 300));
     let root_id = WidgetId::from_hash("narrow-modal");
     assert!(
-        h.ui_mut().theme_part::<WidgetsTheme>().modal.min_width > 240.0,
+        harness_kit::theme().widgets.modal.min_width > 240.0,
         "fixture: the stock floor is above 240"
     );
     h.prime(2, |ui| {
@@ -325,7 +308,7 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
         ..Shown::default()
     };
 
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, |ui| open.record(ui));
     assert_eq!(h.take_actions(), [""; 0], "no modal, no cancel");
     // The modal opens with no input: its frame takes a second pass, which drops the menu.
@@ -334,13 +317,13 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
         ..open
     };
     let mut passes = 0;
-    let report = h.step(|ui| {
+    let report = h.frame(|ui| {
         passes += 1;
         with_modal.record(ui);
     });
     assert_eq!(passes, 2, "the modal's frame records twice");
     assert_eq!(
-        h.ui().response_for(menu).rect,
+        h.shown().response_for(menu).rect,
         Some(Rect::new(300.0, 10.0, 0.0, 0.0)),
         "collapsed at its anchor, so it paints nothing"
     );
@@ -365,7 +348,7 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
     // A modal recorded ahead of the menu closes it in its one pass: no second pass, and no
     // barrier, as the menu records collapsed. With no overlay open, one pass too.
     for menu in [true, false] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         let before = Shown {
             menu,
             modal_first: true,
@@ -389,26 +372,34 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
 
     // The focus on a row of the menu goes to the modal's first Tab stop, in either order.
     for modal_first in [true, false] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         let before = Shown {
             menu: true,
             modal_first,
             ..Shown::default()
         };
         h.prime(2, |ui| before.record(ui));
-        h.ui_mut().focus(row);
+        h.focus(row);
         h.frame(|ui| before.record(ui));
-        assert_eq!(h.ui().focused(), Some(row), "modal first: {modal_first}");
+        assert_eq!(
+            h.window().focused(),
+            Some(row),
+            "modal first: {modal_first}"
+        );
         let opening = Shown {
             modal: true,
             ..before
         };
         h.frame(|ui| opening.record(ui));
-        assert_eq!(h.ui().focused(), Some(button), "modal first: {modal_first}");
+        assert_eq!(
+            h.window().focused(),
+            Some(button),
+            "modal first: {modal_first}"
+        );
     }
 
     // A modal recorded inside a popup's body keeps that popup.
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     for modal in [false, true, true] {
         let body = Shown {
             modal,
@@ -428,7 +419,7 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
 #[test]
 fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
     let menu = WidgetId::from_hash("menu");
-    let mut h = Harness::acting(UVec2::new(400, 300));
+    let mut h = harness_kit::acting(UVec2::new(400, 300));
     let quiet = Shown {
         menu: true,
         ..Shown::default()
@@ -438,16 +429,19 @@ fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
         ..quiet
     };
     h.prime(2, |ui| quiet.record(ui));
-    let report = h.step(|ui| quiet.record(ui));
+    let report = h.frame(|ui| quiet.record(ui));
     assert!(!report.repaint_requested, "a quiet frame");
 
-    // Pass A asks a second pass and shows no modal; pass B shows it first.
+    // Pass A shows no modal and asks a second pass, by a popup beside a widget new in the frame;
+    // pass B shows the modal first.
     let mut passes = 0;
-    let report = h.step(|ui| {
+    let report = h.frame(|ui| {
         passes += 1;
         if passes == 1 {
-            ui.request_relayout();
             quiet.record(ui);
+            let target = Block::new().auto_id().size(10.0).show(ui);
+            let popup = Popup::new().auto_id().beside(&target, Anchor::below);
+            popup.show(ui, |_| {});
         } else {
             modal.record(ui);
         }
@@ -456,9 +450,9 @@ fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
     let shown = h.rect(menu).expect("both passes keep the menu").size;
     assert_ne!(shown, Size::ZERO);
     assert!(report.repaint_requested, "the cancel needs the next frame");
-    h.step(|ui| modal.record(ui));
+    h.frame(|ui| modal.record(ui));
     assert_eq!(h.rect(menu).expect("collapsed").size, Size::ZERO);
-    h.step(|ui| modal.record(ui));
+    h.frame(|ui| modal.record(ui));
     assert_eq!(h.take_actions(), ["menu"]);
 }
 
@@ -470,7 +464,7 @@ fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
     use crate::widgets::menu::menu_item::MenuItem;
 
     let [trigger, row, button] = ["trigger", "row", "button"].map(WidgetId::from_hash);
-    let mut h = Harness::mono(UVec2::new(400, 300));
+    let mut h = harness_kit::mono(UVec2::new(400, 300));
     let scene = |ui: &mut Ui<!>, dialog: bool| {
         let shown = Button::new("menu").id(trigger).show(ui);
         Menu::below(&shown).show(ui, |ui| {
@@ -489,11 +483,15 @@ fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
     h.frame(|ui| scene(ui, false));
     h.key(Key::Enter);
     h.prime(2, |ui| scene(ui, false));
-    assert_eq!(h.ui().focused(), Some(row), "premise: the menu has focus");
+    assert_eq!(
+        h.window().focused(),
+        Some(row),
+        "premise: the menu has focus"
+    );
 
     h.prime(2, |ui| scene(ui, true));
-    assert!(!Menu::is_open(h.ui(), trigger));
-    assert_eq!(h.ui().focused(), Some(button), "the dialog takes focus");
+    assert!(!Menu::is_open(h.window(), trigger));
+    assert_eq!(h.window().focused(), Some(button), "the dialog takes focus");
     h.prime(2, |ui| scene(ui, false));
-    assert_eq!(h.ui().focused(), Some(trigger));
+    assert_eq!(h.window().focused(), Some(trigger));
 }

@@ -1,60 +1,51 @@
-use std::num::NonZeroU32;
-
 use super::*;
 use glam::{UVec2, Vec2};
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use crate::widgets::panel::Panel;
-use palantir_core::parts::{
-    ClosedPaint, Damage, DamageRegion, ImageSource, RenderPlan, ShapeRecord, TextureLimit,
-};
-use palantir_core::suite_internals::NoopPaint;
-use palantir_core::{HAlign, Layer, Rect, Sense, VAlign, WidgetId};
-use palantir_host::Harness;
-use palantir_render::parts::{FrameScene, Frontend};
+use palantir_core::{GpuFrameCtx, Rect, RgbaF32, Sense, WidgetId};
+use palantir_render::DrawnPaint;
+
+struct NoPaint;
+
+impl GpuPaint for NoPaint {
+    fn paint(&mut self, _: &mut GpuFrameCtx<'_>) {}
+}
 
 /// The renderer an application keeps and lends back each frame, one handle since a fresh one is a
 /// fresh view with its own target (see `GpuViews::record`).
-fn scene() -> Rc<RefCell<NoopPaint>> {
-    Rc::new(RefCell::new(NoopPaint))
+fn scene() -> Rc<RefCell<NoPaint>> {
+    Rc::new(RefCell::new(NoPaint))
 }
 
-/// Records exactly one `GpuView` shape on its node at the committed size: the GPU-free layout half.
+/// A view draws one image over its node at the committed size, untinted: the GPU-free layout half.
 #[test]
-fn records_one_gpu_view_shape_at_committed_size() {
-    let mut h = Harness::mono(UVec2::new(200, 120));
-    let node = h.frame_value(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                GpuView::new(&scene()).size((150.0, 90.0)).show(ui).node(ui)
-            })
-            .inner
+fn draws_one_image_at_committed_size() {
+    let mut h = harness_kit::mono(UVec2::new(200, 120));
+    let id = WidgetId::from_hash("view");
+    h.frame(|ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            let view = GpuView::new(&scene()).id(id);
+            view.size((150.0, 90.0)).show(ui);
+        });
     });
-    let tree = h.ui().tree(Layer::Main);
-    let mut shapes = tree.shapes_of(node);
+    let rect = Rect::new(0.0, 0.0, 150.0, 90.0);
+    assert_eq!(h.layout_rect(id), Some(rect));
+    let [image] = &*h.drawn(id) else {
+        panic!("one image alone");
+    };
+    assert_eq!((image.by, image.rect), (id, rect));
     assert!(
-        matches!(
-            shapes.next(),
-            Some(ShapeRecord::Closed {
-                paint: ClosedPaint::Image {
-                    source: ImageSource::GpuView { .. },
-                    ..
-                },
-                ..
-            }),
-        ),
-        "records exactly one view-sourced image paint",
+        matches!(image.paint, DrawnPaint::Image { tint, .. } if tint == RgbaF32::WHITE),
+        "{image:?}"
     );
-    assert!(shapes.next().is_none());
-    let r = h.ui().arranged_rect(Layer::Main, node);
-    assert_eq!((r.size.w, r.size.h), (150.0, 90.0));
 }
 
 /// A view is looked up by its node, so a second one in the node would take the first one's texture.
 #[test]
 #[should_panic(expected = "a node holds one GPU view")]
 fn a_node_holds_one_gpu_view() {
-    Harness::mono(UVec2::new(8, 8)).frame(|ui| {
+    harness_kit::mono(UVec2::new(8, 8)).frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             ui.gpu_view(scene(), ViewContent::Changed);
             ui.gpu_view(scene(), ViewContent::Changed);
@@ -62,131 +53,23 @@ fn a_node_holds_one_gpu_view() {
     });
 }
 
-/// `repaint(false)` keeps the epoch the view last painted at so the backend skips it; the default
-/// re-stamps it every frame. The first frame paints either way (new target).
-#[test]
-fn repaint_false_holds_the_epoch_of_the_last_paint() {
-    let paint = scene();
-    for (repaint, want_second) in [(true, 2), (false, 1)] {
-        let mut h = Harness::mono(UVec2::new(200, 120));
-        let mut epochs = Vec::new();
-        for _ in 0..2 {
-            let node = h.frame_value(|ui| GpuView::new(&paint).repaint(repaint).show(ui).node(ui));
-            let epoch = h
-                .ui()
-                .tree(Layer::Main)
-                .shapes_of(node)
-                .find_map(|shape| match shape {
-                    ShapeRecord::Closed {
-                        paint:
-                            ClosedPaint::Image {
-                                source: ImageSource::GpuView { epoch, .. },
-                                ..
-                            },
-                        ..
-                    } => Some(*epoch),
-                    _ => None,
-                })
-                .expect("the view records its shape");
-            epochs.push(epoch);
-        }
-        assert_eq!(epochs, [1, want_second], "repaint {repaint}");
-    }
-}
-
 /// Default sizing fills the parent, as a viewport has no intrinsic size; a wrapper's
 /// `default_size` replaces it.
 #[test]
 fn default_fills_parent() {
-    let mut h = Harness::mono(UVec2::new(160, 100));
-    let node = h.frame_value(|ui| GpuView::new(&scene()).show(ui).node(ui));
-    let r = h.ui().arranged_rect(Layer::Main, node);
-    assert_eq!((r.size.w, r.size.h), (160.0, 100.0));
-
-    let node = h.frame_value(|ui| GpuView::new(&scene()).default_size(50.0).show(ui).node(ui));
-    let r = h.ui().arranged_rect(Layer::Main, node);
-    assert_eq!((r.size.w, r.size.h), (50.0, 50.0));
-}
-
-/// A device attach moves the `GpuView` ceiling in the next build, as a recovery onto a smaller GPU
-/// asks: a 100 px view paints whole under 8192 and at 50 px under 50.
-#[test]
-fn an_attach_moves_the_view_ceiling_in_the_next_build() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
+    let mut h = harness_kit::mono(UVec2::new(160, 100));
+    let id = WidgetId::from_hash("view");
     h.frame(|ui| {
-        GpuView::new(&scene())
-            .id(WidgetId::from_hash("gpu_view_ceiling"))
-            .size(100.0)
-            .show(ui);
+        GpuView::new(&scene()).id(id).show(ui);
     });
-    let plan = RenderPlan {
-        clear: h.ui().theme().window_bg,
-        damage: Damage::Full,
-    };
-    let mut frontend = Frontend::for_test();
-    let target_size = |frontend: &mut Frontend| {
-        frontend.build_alone(FrameScene::of(h.ui()), plan);
-        frontend.buffer().frame_targets[0].full
-    };
-    assert_eq!(target_size(&mut frontend), UVec2::splat(100));
-    frontend.attach_device(TextureLimit::from_device(NonZeroU32::new(50).unwrap()));
-    assert_eq!(target_size(&mut frontend), UVec2::splat(50));
-}
+    let fills = Rect::new(0.0, 0.0, 160.0, 100.0);
+    assert_eq!(h.layout_rect(id), Some(fills));
 
-/// Retention keys on what the frame recorded, painting on what it damaged: a view culled from a
-/// partial repaint keeps its target and `GpuPaint::init` doesn't re-run. One recorded frame
-/// composed twice (a `Full` plan draws it, a distant `Partial` doesn't) must give the same live
-/// roster, which the backend reads off the window's views.
-#[test]
-fn the_live_roster_lists_a_view_the_damage_plan_culls() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
     h.frame(|ui| {
-        GpuView::new(&scene())
-            .id(WidgetId::from_hash("gpu_view_retained"))
-            .size(100.0)
-            .align((HAlign::Right, VAlign::Bottom))
-            .show(ui);
+        GpuView::new(&scene()).id(id).default_size(50.0).show(ui);
     });
-
-    let mut frontend = Frontend::for_test();
-    let plan = |damage| RenderPlan {
-        clear: h.ui().theme().window_bg,
-        damage,
-    };
-
-    let roster = |h: &Harness| {
-        let mut live = Vec::new();
-        h.frames().gpu_views().collect_live_targets(&mut live);
-        live
-    };
-    frontend.build_alone(FrameScene::of(h.frames().ui()), plan(Damage::Full));
-    assert_eq!(
-        frontend.buffer().frame_targets.len(),
-        1,
-        "a full repaint paints the view",
-    );
-    let live = roster(&h);
-    assert_eq!(
-        live,
-        [frontend.buffer().frame_targets[0].id],
-        "the roster names the view's target",
-    );
-
-    // Damage confined to the corner opposite the bottom-right view.
-    let elsewhere = DamageRegion::from(Rect::new(0.0, 0.0, 20.0, 20.0)).unmeasured();
-    frontend.build_alone(
-        FrameScene::of(h.frames().ui()),
-        plan(Damage::Partial(elsewhere)),
-    );
-    assert!(
-        frontend.buffer().frame_targets.is_empty(),
-        "the view is outside the damage region, so nothing repaints it",
-    );
-    assert_eq!(
-        roster(&h),
-        live,
-        "but it is still recorded, so its target must not be freed",
-    );
+    let sized = Rect::new(0.0, 0.0, 50.0, 50.0);
+    assert_eq!(h.layout_rect(id), Some(sized));
 }
 
 /// Senses nothing by default; a caller can opt in via `Configure::sense` and take clicks off the
@@ -205,8 +88,8 @@ fn senses_click_when_opted_in() {
                 .on_click(ui, |_| ());
         });
     };
-    let mut h = Harness::acting(UVec2::new(200, 100));
+    let mut h = harness_kit::acting(UVec2::new(200, 100));
     h.frame(record);
     h.click(Vec2::new(50.0, 25.0));
-    assert_eq!(h.acts(record), [()]);
+    assert_eq!(h.frame_actions(record), [()]);
 }

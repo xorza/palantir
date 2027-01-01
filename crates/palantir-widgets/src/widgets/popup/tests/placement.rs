@@ -1,5 +1,6 @@
 //! Where the body lands: sizing, the upward flip near an edge, and cross-frame stability.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
 use crate::widgets::block::Block;
@@ -7,9 +8,7 @@ use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::SURFACE;
 use crate::widgets::scroll::Scroll;
-use palantir_core::internals::Ui;
-use palantir_core::parts::FrameProcessing;
-use palantir_core::{Anchor, Chrome, Configure, Layer, Rect, Size, Sizing, WidgetId};
+use palantir_core::{Anchor, Chrome, Configure, Rect, Size, Sizing, WidgetId};
 use palantir_host::Harness;
 
 /// Lower than [`SURFACE`], so a popup runs out of room below its anchor.
@@ -38,7 +37,7 @@ fn popup_body_sizing_matches_sizing_mode() {
         ),
     ];
     for &(sw, sh, expected_size, expected_min) in cases {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
@@ -79,7 +78,7 @@ fn popup_body_sizing_matches_sizing_mode() {
 fn popup_near_bottom_flips_upward_and_stays() {
     let anchor = Vec2::new(20.0, 280.0); // 20 px of room below.
     let content = Size::new(120.0, 200.0); // Body wants ~200 tall.
-    let mut h = Harness::mono(LOW_SURFACE);
+    let mut h = harness_kit::mono(LOW_SURFACE);
     let scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
@@ -115,7 +114,7 @@ fn popup_near_bottom_flips_upward_and_stays() {
 #[test]
 fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
     let anchor = Vec2::new(20.0, 100.0);
-    let mut h = Harness::mono(LOW_SURFACE);
+    let mut h = harness_kit::mono(LOW_SURFACE);
     h.frame(|ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
@@ -150,7 +149,7 @@ fn popup_too_tall_for_both_sides_takes_the_roomier_one() {
 fn popup_with_scroll_settles_in_one_frame() {
     // Anchor near the right edge so any body-width change between passes would drift.
     let anchor = Vec2::new(380.0, 20.0);
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let scene = |ui: &mut Ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("main-bg"))
@@ -177,22 +176,12 @@ fn popup_with_scroll_settles_in_one_frame() {
             });
     };
     let body_id = WidgetId::from_hash("scroll-popup");
-    let body_rect = |ui: &Ui| {
-        ui.response_for(body_id)
-            .rect
-            .expect("popup body has a rect")
-    };
+    let body_rect = |h: &Harness| h.rect(body_id).expect("popup body has a rect");
     h.frame(scene);
-    let first = body_rect(h.ui());
+    let first = body_rect(&h);
     let viewport_id = WidgetId::from_hash("popup-scroll").with("viewport");
-    let viewport = h
-        .ui()
-        .cascade()
-        .endpoint(viewport_id)
-        .expect("popup scroll viewport endpoint");
-    assert_eq!(viewport.plane.layer, Layer::Popup);
     assert_eq!(
-        h.ui().scroll_content(viewport_id),
+        h.window().scroll_content(viewport_id),
         Some(Size::new(80.0, 300.0))
     );
     // Later input frames must hit the same rect.
@@ -200,7 +189,7 @@ fn popup_with_scroll_settles_in_one_frame() {
         h.hover(Vec2::new(50.0, 50.0));
         h.frame(scene);
         assert_eq!(
-            body_rect(h.ui()),
+            body_rect(&h),
             first,
             "popup must hold its settled position from the opening frame on",
         );
@@ -245,10 +234,10 @@ fn dynamic_body_size_repositions_at_every_viewport_edge_without_settling() {
     ];
 
     for (edge, anchor, small_min, large_min) in cases {
-        let mut h = Harness::mono(LOW_SURFACE);
+        let mut h = harness_kit::mono(LOW_SURFACE);
         let body_id = WidgetId::from_hash("dynamic-popup");
         let frame = |h: &mut Harness, size: Size| {
-            let report = h.frame_recorded(|ui| {
+            let passes = h.count_passes(|ui| {
                 let popup = match edge {
                     Edge::Top => Popup::new().anchor(Anchor::above(anchor)),
                     Edge::Right => Popup::new().anchor(Anchor::right_of(anchor)),
@@ -266,11 +255,7 @@ fn dynamic_body_size_repositions_at_every_viewport_edge_without_settling() {
                             .show(ui, |_| {});
                     });
             });
-            assert_eq!(
-                report.processing,
-                FrameProcessing::SingleLayout,
-                "{edge:?} must converge in one pass"
-            );
+            assert_eq!(passes, 1, "{edge:?} must converge in one pass");
             h.rect(body_id).expect("popup body arranged")
         };
 
@@ -299,9 +284,7 @@ fn dynamic_body_size_repositions_at_every_viewport_edge_without_settling() {
 
 /// The arranged rect of the popup body recorded under `id`.
 fn body_rect(h: &Harness, id: WidgetId) -> Rect {
-    let body = h.node_of(id).expect("popup body recorded");
-    assert_eq!(body.plane.layer, Layer::Popup);
-    h.ui().plane_layout(Layer::Popup).rect[body.node.idx()]
+    h.layout_rect(id).expect("popup body recorded")
 }
 
 /// An open popup stays where its first frame landed it: near the bottom edge a 200 px body in a
@@ -327,7 +310,7 @@ fn an_open_popup_stays_where_it_landed() {
                 });
         }
     };
-    let mut h = Harness::mono(LOW_SURFACE);
+    let mut h = harness_kit::mono(LOW_SURFACE);
     let anchor = Vec2::new(20.0, 280.0);
     h.frame(scene(anchor, 200.0));
     assert_eq!(
@@ -352,7 +335,7 @@ fn an_open_popup_stays_where_it_landed() {
 #[test]
 fn a_point_popup_that_opened_upward_keeps_its_height_limit() {
     let id = WidgetId::from_hash("tall-menu");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     for frame in 1..=3 {
         h.frame(|ui| {
             Popup::new()
@@ -389,7 +372,7 @@ fn a_popup_follows_the_widget_it_names() {
     );
     let frame = |h: &mut Harness, named: bool| {
         let mut passes = 0;
-        let report = h.step(|ui| {
+        let report = h.frame(|ui| {
             passes += 1;
             Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
                 Block::new().auto_id().size((Sizing::FILL, 10.0)).show(ui);
@@ -415,7 +398,7 @@ fn a_popup_follows_the_widget_it_names() {
         (true, (2, 360.0), (2, 260.0)),
         (false, (1, 0.0), (1, 270.0)),
     ] {
-        let mut h = Harness::mono(LOW_SURFACE);
+        let mut h = harness_kit::mono(LOW_SURFACE);
         assert_eq!(frame(&mut h, named), opened, "named {named}: opened");
         assert_eq!(frame(&mut h, named), (1, 360.0), "named {named}: still");
         h.resize(UVec2::new(300, 300));

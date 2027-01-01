@@ -1,7 +1,7 @@
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
 
 use crate::theme::Theme;
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::Button;
 use crate::widgets::canvas::Canvas;
 use crate::widgets::combo_box::combo_box_theme::ComboBoxTheme;
@@ -9,11 +9,9 @@ use crate::widgets::combo_box::{ComboBox, option_id};
 use crate::widgets::edit::Edit;
 use crate::widgets::menu::Menu;
 use crate::widgets::panel::Panel;
-use palantir_core::internals::Ui;
-use palantir_core::parts::{FrameProcessing, LoweredBrush, RgbaF16};
 use palantir_core::{
-    ClipMode, ColorScheme, Configure, Layer, RgbaF32, Size, Sizing, Spacing, TranslateScale,
-    WheelDelta, WidgetId,
+    ClipMode, ColorScheme, Configure, RgbaF32, Size, Sizing, Spacing, TranslateScale, WheelDelta,
+    WidgetId,
 };
 use palantir_host::Harness;
 
@@ -31,7 +29,7 @@ fn a_value_no_option_equals_shows_its_own_label() {
     );
     let missing = "Missing";
     let picks = [OPTIONS[0], OPTIONS[1], missing];
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
@@ -78,7 +76,7 @@ fn a_labeled_dropdown_reads_the_projected_field() {
         WidgetId::from_hash("other"),
         WidgetId::from_hash("literal"),
     );
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack()
             .id(WidgetId::from_hash("root"))
@@ -119,9 +117,9 @@ fn an_option_names_an_entry_of_the_apps_table() {
     let names = ["First", "Second", "Third"].map(String::from);
     let id = WidgetId::from_hash("combo-table");
     let mut picked = 0_usize;
-    let mut h = Harness::acting::<Edit<usize>>(SURFACE);
+    let mut h = harness_kit::acting::<Edit<usize>>(SURFACE);
     let mut frame = |h: &mut Harness<Edit<usize>>| {
-        h.frame_over(&mut picked, |ui, picked| {
+        h.frame_moving(&mut picked, |ui, picked| {
             ComboBox::new(picked, 0..names.len(), |idx| names[*idx].as_str())
                 .id(id)
                 .show(ui)
@@ -139,13 +137,13 @@ fn an_option_names_an_entry_of_the_apps_table() {
     frame(&mut h);
     h.click(third);
     assert_eq!(frame(&mut h), [], "the option selected is no pick");
-    assert!(!ComboBox::is_open(h.ui(), id), "and closes the list");
+    assert!(!ComboBox::is_open(h.window(), id), "and closes the list");
 }
 
 #[test]
 fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let id = WidgetId::from_hash("combo");
     // No option's own value: a pick takes a second pass, which scrolls the list to it.
     let mut selected = "None";
@@ -166,8 +164,8 @@ fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
     h.command(|commands| ComboBox::open(commands, id));
 
     assert_eq!(
-        h.frame_recorded(|ui| build(ui, &mut selected)).processing,
-        FrameProcessing::SingleLayout,
+        h.count_passes(|ui| build(ui, &mut selected)),
+        1,
         "dropdown placement must converge in one pass"
     );
 
@@ -195,9 +193,10 @@ fn a_clipped_triggers_list_takes_its_whole_width() {
     for (scale, want) in [(1.0, 300.0), (0.5, 150.0), (2.0, 400.0)] {
         let id = WidgetId::from_hash("combo");
         let selected = "A";
-        let mut h = Harness::mono(SURFACE);
         // No floor of the theme's own, which is over 150.
-        h.ui_mut().theme_part_mut::<WidgetsTheme>().menu.min_width = 0.0;
+        let mut theme = harness_kit::theme();
+        theme.widgets.menu.min_width = 0.0;
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         let mut build = |ui: &mut Ui| {
             Canvas::new()
                 .id(WidgetId::from_hash("clip"))
@@ -237,12 +236,10 @@ fn trigger_geometry_follows_the_combo_box_theme() {
     let id = WidgetId::from_hash("geom-combo");
 
     let measure = |arrow: Size, gap: f32, instance: Option<&ComboBoxTheme>| {
-        let mut h = Harness::mono(SURFACE);
-        h.ui_mut()
-            .theme_part_mut::<WidgetsTheme>()
-            .combo_box
-            .arrow_size = arrow;
-        h.ui_mut().theme_part_mut::<WidgetsTheme>().combo_box.gap = gap;
+        let mut theme = harness_kit::theme();
+        theme.widgets.combo_box.arrow_size = arrow;
+        theme.widgets.combo_box.gap = gap;
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         let selected = options[0];
         h.frame(|ui| {
             Panel::hstack()
@@ -289,7 +286,7 @@ fn trigger_geometry_follows_the_combo_box_theme() {
 fn trigger_chrome_follows_button_style() {
     let options = ["One"];
     let id = WidgetId::from_hash("styled-combo");
-    let custom = RgbaF32::srgb(0.9, 0.2, 0.1);
+    let custom = RgbaF32::hex(0xe6331a);
     let mut restyled = Theme::stock(ColorScheme::Dark).widgets.button;
     restyled.unselected.normal.chrome.paint.fill = custom.into();
     assert_ne!(
@@ -305,17 +302,15 @@ fn trigger_chrome_follows_button_style() {
         "premise: the custom fill differs from the stock one",
     );
     for style in [None, Some(&restyled)] {
-        let mut h = Harness::mono(SURFACE);
-        let themed = h
-            .ui_mut()
-            .theme_part::<WidgetsTheme>()
+        let mut h = harness_kit::mono(SURFACE);
+        let themed = harness_kit::theme()
+            .widgets
             .button
             .unselected
             .normal
             .chrome
             .paint
-            .fill
-            .clone();
+            .fill;
         let selected = options[0];
         h.frame(|ui| {
             ComboBox::new(&selected, options, |text| *text)
@@ -329,19 +324,8 @@ fn trigger_chrome_follows_button_style() {
                 .as_solid()
                 .expect("the stock button rests on a solid fill"),
         };
-        let trigger = h.node_of(id).expect("trigger recorded").node;
-        let fill = h
-            .ui()
-            .tree(Layer::Main)
-            .chrome(trigger)
-            .expect("the trigger paints chrome")
-            .fill;
-        let want = RgbaF16::of(want);
-        assert!(
-            matches!(fill, LoweredBrush::Solid(got) if got == want),
-            "styled {}: {fill:?}, want {want:?}",
-            style.is_some(),
-        );
+        let fill = h.face(id).expect("the trigger paints chrome").fill;
+        assert_eq!(fill, want.to_srgba8(), "styled {}", style.is_some());
     }
 }
 
@@ -358,12 +342,11 @@ fn the_dropdown_takes_the_menu_theme_it_documents() {
         menu.gap = gap;
         menu.item.defaults.padding = menu.item.defaults.padding + Spacing::all(row);
 
-        let mut h = Harness::mono(SURFACE);
+        let mut theme = harness_kit::theme();
         if !styled {
-            let mut theme = Theme::stock(ColorScheme::Dark);
             theme.widgets.menu = menu.clone();
-            h.set_scheme_theme(ColorScheme::Dark, theme).unwrap();
         }
+        let mut h: Harness = harness_kit::themed(SURFACE, theme);
         let selected = options[0];
         let mut build = |ui: &mut Ui| {
             Canvas::new()
@@ -412,7 +395,7 @@ fn disabling_an_open_trigger_closes_its_list() {
     let list = ComboBox::menu_id(combo);
     let mut selected = OPTIONS[0];
     let mut record = |h: &mut Harness<Edit<&'static str>>, disabled: bool| {
-        h.frame_over(&mut selected, |ui, selected| {
+        h.frame_moving(&mut selected, |ui, selected| {
             Panel::vstack().auto_id().show(ui, |ui| {
                 ComboBox::new(selected, OPTIONS, |text| *text)
                     .id(combo)
@@ -422,7 +405,7 @@ fn disabling_an_open_trigger_closes_its_list() {
             });
         })
     };
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     record(&mut h, false);
     record(&mut h, false);
     h.click(combo);
@@ -458,17 +441,21 @@ fn a_click_that_closes_the_list_gives_focus_back() {
                 Button::new("other").id(other).show(ui);
             });
         };
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, &mut record);
         h.click(combo);
         h.frame(&mut record);
-        assert!(ComboBox::is_open(h.ui(), combo));
-        assert_eq!(h.ui().focused(), Some(combo), "a click focuses the trigger");
-        h.click(h.center_of(if outside { other } else { combo }));
+        assert!(ComboBox::is_open(h.window(), combo));
+        assert_eq!(
+            h.window().focused(),
+            Some(combo),
+            "a click focuses the trigger"
+        );
+        h.click(h.center(if outside { other } else { combo }));
         h.frame(&mut record);
-        assert!(!ComboBox::is_open(h.ui(), combo), "outside {outside}");
+        assert!(!ComboBox::is_open(h.window(), combo), "outside {outside}");
         h.frame(&mut record);
-        assert_eq!(h.ui().focused(), Some(combo), "outside {outside}");
+        assert_eq!(h.window().focused(), Some(combo), "outside {outside}");
     }
 }
 
@@ -483,9 +470,9 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     static OPTIONS: [&str; 3] = ["A", "B", "C"];
     static MISSING: &str = "Missing";
     let id = WidgetId::from_hash("combo-keys");
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
-        h.frame_over(selected, |ui, selected| {
+        h.frame_moving(selected, |ui, selected| {
             ComboBox::new(selected, OPTIONS, |text| *text)
                 .id(id)
                 .show(ui)
@@ -523,7 +510,7 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
             let what = format!("{start}: {mods:?} {key:?}");
             frame(&mut h, &mut selected);
             assert_eq!(
-                h.ui().focused(),
+                h.window().focused(),
                 Some(id),
                 "{what}: the combo box holds focus"
             );
@@ -531,14 +518,18 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
             h.key(key);
             assert_eq!(frame(&mut h, &mut selected), [], "{what}");
             h.hold_modifiers(Modifiers::NONE);
-            assert!(ComboBox::is_open(h.ui(), id), "{what} opens it");
+            assert!(ComboBox::is_open(h.window(), id), "{what} opens it");
             assert!(
-                !Menu::is_open(h.ui(), id),
+                !Menu::is_open(h.window(), id),
                 "{what}: the combo's row is its own, not a menu's"
             );
             frame(&mut h, &mut selected);
-            assert_eq!(h.ui().focused(), row(&h, lands), "{what} lands on {lands}");
-            assert!(h.ui().focused().is_some(), "{what}: a row holds focus");
+            assert_eq!(
+                h.window().focused(),
+                row(&h, lands),
+                "{what} lands on {lands}"
+            );
+            assert!(h.window().focused().is_some(), "{what}: a row holds focus");
             h.command(|commands| ComboBox::close(commands, id));
             frame(&mut h, &mut selected);
         }
@@ -547,7 +538,7 @@ fn the_keys_open_a_closed_list_and_change_no_pick() {
     let mut selected = OPTIONS[1];
     h.command(|commands| ComboBox::open(commands, id));
     frame(&mut h, &mut selected);
-    assert!(ComboBox::is_open(h.ui(), id), "an outside open records");
+    assert!(ComboBox::is_open(h.window(), id), "an outside open records");
     assert!(h.rect(ComboBox::menu_id(id)).is_some());
 }
 
@@ -565,24 +556,24 @@ fn a_key_opens_a_combo_a_click_focused_on_its_row() {
             .show(ui);
     };
     for (key, row) in [(Key::End, 2), (Key::Home, 0)] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, &mut record);
         h.click(id);
         h.prime(2, &mut record);
-        assert!(ComboBox::is_open(h.ui(), id));
+        assert!(ComboBox::is_open(h.window(), id));
         assert_eq!(
-            h.ui().focused(),
+            h.window().focused(),
             Some(id),
             "a click leaves focus on the combo"
         );
-        assert!(!h.ui().is_focus_visible(), "a click shows no ring");
+        assert!(!h.window().is_focus_visible(), "a click shows no ring");
         h.key(Key::Escape);
         h.prime(2, &mut record);
-        assert!(!ComboBox::is_open(h.ui(), id));
+        assert!(!ComboBox::is_open(h.window(), id));
         h.key(key);
         h.prime(2, &mut record);
-        assert_eq!(h.ui().focused(), Some(option_id(list, row)), "{key:?}");
-        assert!(h.ui().is_focus_visible(), "{key:?}: the ring shows");
+        assert_eq!(h.window().focused(), Some(option_id(list, row)), "{key:?}");
+        assert!(h.window().is_focus_visible(), "{key:?}: the ring shows");
     }
 }
 
@@ -595,9 +586,9 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     static OPTIONS: [&str; 3] = ["A", "B", "C"];
     let id = WidgetId::from_hash("combo-walk");
     let mut selected = OPTIONS[0];
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     let frame = |h: &mut Harness<Edit<&'static str>>, selected: &mut &'static str| {
-        h.frame_over(selected, |ui, selected| {
+        h.frame_moving(selected, |ui, selected| {
             ComboBox::new(selected, OPTIONS, |text| *text)
                 .id(id)
                 .show(ui)
@@ -607,25 +598,25 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
     frame(&mut h, &mut selected);
     h.key(Key::Tab);
     frame(&mut h, &mut selected);
-    assert_eq!(h.ui().focused(), Some(id), "Tab reaches the combo box");
+    assert_eq!(h.window().focused(), Some(id), "Tab reaches the combo box");
 
     h.key(Key::Enter);
     frame(&mut h, &mut selected);
-    assert!(ComboBox::is_open(h.ui(), id));
-    let first = h.ui().focused().expect("focus moved into the list");
+    assert!(ComboBox::is_open(h.window(), id));
+    let first = h.window().focused().expect("focus moved into the list");
     assert_ne!(first, id);
 
     h.key(Key::Tab);
     frame(&mut h, &mut selected);
-    let second = h.ui().focused().expect("a row holds focus");
+    let second = h.window().focused().expect("a row holds focus");
     assert_ne!(second, first, "Tab moves to the next row");
     h.key(Key::ArrowDown);
     frame(&mut h, &mut selected);
-    let third = h.ui().focused().expect("a row holds focus");
+    let third = h.window().focused().expect("a row holds focus");
     assert!(third != first && third != second, "Down moves to the third");
     h.key(Key::ArrowUp);
     frame(&mut h, &mut selected);
-    assert_eq!(h.ui().focused(), Some(second), "Up moves back");
+    assert_eq!(h.window().focused(), Some(second), "Up moves back");
 
     h.key(Key::Enter);
     assert_eq!(
@@ -634,9 +625,12 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
         "Enter picks the second row"
     );
     frame(&mut h, &mut selected);
-    assert!(!ComboBox::is_open(h.ui(), id), "the pick closes the list");
+    assert!(
+        !ComboBox::is_open(h.window(), id),
+        "the pick closes the list"
+    );
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(id),
         "focus goes back to the combo box"
     );
@@ -648,7 +642,7 @@ fn the_keyboard_alone_picks_from_the_dropdown() {
 fn the_label_and_the_arrow_stand_at_the_ends_of_the_trigger() {
     static OPTIONS: [&str; 2] = ["A", "B"];
     let id = WidgetId::from_hash("ends");
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
         Panel::vstack().auto_id().show(ui, |ui| {
             ComboBox::new(&OPTIONS[0], OPTIONS, |text| *text)
@@ -686,17 +680,17 @@ fn the_list_and_a_context_menu_on_the_combo_do_not_collide() {
                 });
             });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(record);
     h.command(|commands| ComboBox::open(commands, id));
     h.command(|commands| Menu::open_at(commands, id, Vec2::new(200.0, 200.0)));
     h.frame(record);
     h.frame(record);
-    assert!(ComboBox::is_open(h.ui(), id));
-    assert!(Menu::is_open(h.ui(), id));
-    assert_eq!(
-        h.shown().explicit_id_collision_count(),
-        0,
+    assert!(ComboBox::is_open(h.window(), id));
+    assert!(Menu::is_open(h.window(), id));
+    assert_ne!(
+        ComboBox::menu_id(id),
+        Menu::menu_id(id),
         "two overlays, two ids"
     );
     assert!(h.rect(ComboBox::menu_id(id)).is_some(), "the list records");
@@ -725,7 +719,7 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     let frame = |h: &mut Harness, pick: usize| h.frame(|ui| record(ui, pick));
     // By a click, whose frame records twice, or by a call, whose frame does so for the pick alone.
     let open_by = |pick: usize, by_call: bool| {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| record(ui, pick));
         if by_call {
             h.command(|commands| ComboBox::open(commands, id));
@@ -763,17 +757,17 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     h.key(Key::End);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focused(), Some(option_id(list, 39)));
+    assert_eq!(h.window().focused(), Some(option_id(list, 39)));
     assert!(inside(&h, 39), "End brings the last row in");
     h.key(Key::ArrowUp);
     frame(&mut h, 0);
     h.key(Key::ArrowUp);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focused(), Some(option_id(list, 37)));
+    assert_eq!(h.window().focused(), Some(option_id(list, 37)));
     h.key(Key::Home);
     frame(&mut h, 0);
     frame(&mut h, 0);
-    assert_eq!(h.ui().focused(), Some(option_id(list, 0)));
+    assert_eq!(h.window().focused(), Some(option_id(list, 0)));
     assert!(inside(&h, 0), "and Home the first");
 
     for by_call in [false, true] {
@@ -783,7 +777,7 @@ fn a_long_list_scrolls_and_opens_at_its_pick() {
     }
 
     // Three rows hug: each a row's height, two gaps, and the menu's padding and border.
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     let mut short = |ui: &mut Ui| {
         ComboBox::new(&"A", ["A", "B", "C"], |text| *text)
             .id(id)

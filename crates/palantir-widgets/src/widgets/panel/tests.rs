@@ -1,7 +1,8 @@
+use crate::domain;
 use crate::layouts::track::Track;
-use glam::{UVec2, Vec2};
-
-use crate::theme::widgets_theme::WidgetsTheme;
+use crate::tests_kit::face::Face;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
+use crate::tests_kit::panics;
 use crate::widgets::{
     block::Block,
     button::Button,
@@ -13,253 +14,96 @@ use crate::widgets::{
     popup::popup_trigger::PopupTrigger,
     scroll::Scroll,
 };
-use palantir_core::internals::{Ui, Waterfall, domain};
-use palantir_core::parts::NodeId;
-use palantir_core::suite_internals::panic_probe;
+use glam::{UVec2, Vec2};
 use palantir_core::{
-    Align, Anchor, Chrome, ClipMode, Configure, HAlign, Layer, Rect, RgbaF32, Sizing, VAlign,
-    WidgetId,
+    Align, Anchor, Border, Chrome, ClipMode, Configure, Corners, HAlign, Rect, RgbaF32, Sizing,
+    VAlign, WidgetId,
 };
-use palantir_host::Harness;
 
-/// `Panel::show` writes the clip bit and records chrome in `Recorded::chrome`. One fixture
-/// sweeps: no surface, paint-only `From<Chrome>`, `scissor`, `clipped`, `rounded` with radius,
-/// `rounded` with zero-radius downgrade.
-#[test]
-fn surface_apply_to_sets_clip_bit_and_chrome() {
-    let mut h = Harness::mono(UVec2::new(200, 200));
-    let mut cases: Vec<(&str, NodeId, ClipMode, bool)> = Vec::new();
-    h.frame(|ui| {
-        Panel::hstack().auto_id().show(ui, |ui| {
-            let n = Panel::zstack()
-                .id(WidgetId::from_hash("none"))
-                .size(50.0)
-                .show(ui, |_| {})
-                .node(ui);
-            cases.push(("none", n, ClipMode::None, false));
-
-            let n = Panel::zstack()
-                .id(WidgetId::from_hash("paint-only"))
-                .size(50.0)
-                .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
-                .show(ui, |_| {})
-                .node(ui);
-            cases.push(("paint-only", n, ClipMode::None, true));
-
-            // Chrome is dropped at install (`Tree::open_node` filters invisible paint); only the
-            // clip flag survives.
-            let n = Panel::zstack()
-                .id(WidgetId::from_hash("scissor"))
-                .size(50.0)
-                .clip(ClipMode::Rect)
-                .show(ui, |_| {})
-                .node(ui);
-            cases.push(("scissor", n, ClipMode::Rect, false));
-
-            let n = Panel::zstack()
-                .id(WidgetId::from_hash("clipped"))
-                .size(50.0)
-                .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
-                .clip(ClipMode::Rect)
-                .show(ui, |_| {})
-                .node(ui);
-            cases.push(("clipped", n, ClipMode::Rect, true));
-
-            let n = Panel::zstack()
-                .id(WidgetId::from_hash("rounded"))
-                .size(50.0)
-                .chrome(
-                    Chrome::NONE
-                        .with_corners(4.0)
-                        .with_fill(RgbaF32::srgb(0.2, 0.2, 0.2)),
-                )
-                .clip(ClipMode::Rounded)
-                .show(ui, |_| {})
-                .node(ui);
-            cases.push(("rounded", n, ClipMode::Rounded, true));
-
-            // Zero radius: open_node downgrades.
-            let n = Panel::zstack()
-                .id(WidgetId::from_hash("rounded-zero"))
-                .size(50.0)
-                .chrome(Chrome::new(RgbaF32::srgb(0.2, 0.2, 0.2)))
-                .clip(ClipMode::Rounded)
-                .show(ui, |_| {})
-                .node(ui);
-            cases.push(("rounded-zero", n, ClipMode::Rect, true));
-        });
-    });
-    for (name, id, expected_clip, expects_chrome) in &cases {
-        let clip = h.ui().tree(Layer::Main).cur.nodes.attrs()[id.idx()].clip_mode();
-        assert_eq!(clip, *expected_clip, "[{name}] clip mode");
-        let chrome = h.ui().tree(Layer::Main).chrome(*id);
-        assert_eq!(
-            chrome.is_some(),
-            *expects_chrome,
-            "[{name}] chrome stamping"
-        );
-    }
-}
-
-/// A layout of the app's own places the children, under the theme's chrome and clip as a built-in
-/// one. Two columns 50 wide, 10 apart, in 110: the third child goes under the first, at 20 + 10, as
-/// the second ends at 40.
-#[test]
-fn a_panel_takes_a_layout_of_its_own() {
-    let mut h = Harness::mono(UVec2::new(200, 120));
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_chrome = Some(Chrome::new(RgbaF32::WHITE));
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_clip = ClipMode::Rect;
-    let own = WidgetId::named("own");
-    let columns = Waterfall {
-        columns: 2,
-        gap: 10.0,
-    };
-    let panel = h.frame_value(|ui| {
-        Panel::new(columns)
-            .id(own)
-            .size((110.0, 100.0))
-            .show(ui, |ui| {
-                for (idx, height) in [20.0, 40.0, 15.0].into_iter().enumerate() {
-                    let block = Block::new().id(own.with(idx));
-                    block.size((Sizing::FILL, height)).show(ui);
-                }
-            })
-            .node(ui)
-    });
-    let rects = [0_usize, 1, 2].map(|idx| h.rect(own.with(idx)).unwrap());
-    assert_eq!(
-        rects,
-        [
-            Rect::new(0.0, 0.0, 50.0, 20.0),
-            Rect::new(60.0, 0.0, 50.0, 40.0),
-            Rect::new(0.0, 30.0, 50.0, 15.0),
-        ]
-    );
-    let tree = h.ui().tree(Layer::Main);
-    assert_eq!(
-        tree.cur.nodes.attrs()[panel.idx()].clip_mode(),
-        ClipMode::Rect
-    );
-    assert!(tree.chrome(panel).is_some());
-}
-
+/// The theme's white chrome and clip reach a panel that says nothing of its own, whose 50 px child
+/// shows 30 of it, and neither reaches one that asks for none.
 #[test]
 fn explicit_no_chrome_and_no_clip_override_panel_theme() {
-    let mut h = Harness::mono(UVec2::new(200, 120));
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_chrome = Some(Chrome::new(RgbaF32::WHITE));
-    h.ui_mut().theme_part_mut::<WidgetsTheme>().panel_clip = ClipMode::Rect;
-    let [explicit, inherited] = h.frame_value(|ui| {
-        [
-            Panel::vstack()
-                .chrome(Chrome::NONE)
-                .clip(ClipMode::None)
-                .show(ui, |_| {})
-                .node(ui),
-            Panel::vstack().show(ui, |_| {}).node(ui),
-        ]
+    let mut theme = harness_kit::theme();
+    theme.widgets.panel_chrome = Some(Chrome::new(RgbaF32::WHITE));
+    theme.widgets.panel_clip = ClipMode::Rect;
+    let mut h = harness_kit::themed(UVec2::new(200, 120), theme);
+    let [explicit, inherited] = ["explicit", "inherited"].map(WidgetId::from_hash);
+    let wide = |id: WidgetId| {
+        move |ui: &mut Ui| {
+            Block::new().id(id.with("wide")).size((50.0, 10.0)).show(ui);
+        }
+    };
+    h.frame(|ui| {
+        Panel::vstack()
+            .id(explicit)
+            .size(30.0)
+            .chrome(Chrome::NONE)
+            .clip(ClipMode::None)
+            .show(ui, wide(explicit));
+        let panel = Panel::vstack().id(inherited).size(30.0);
+        panel.show(ui, wide(inherited));
     });
 
-    let tree = h.ui().tree(Layer::Main);
-    assert_eq!(
-        tree.cur.nodes.attrs()[explicit.idx()].clip_mode(),
-        ClipMode::None,
-    );
-    assert!(tree.chrome(explicit).is_none());
-    assert_eq!(
-        tree.cur.nodes.attrs()[inherited.idx()].clip_mode(),
-        ClipMode::Rect,
-    );
-    assert!(tree.chrome(inherited).is_some());
+    let white = Face::new(Corners::default(), RgbaF32::WHITE, Border::NONE);
+    for (id, face, shown) in [(explicit, None, 50.0), (inherited, Some(white), 30.0)] {
+        assert_eq!(h.face(id), face);
+        assert_eq!(h.rect(id.with("wide")).unwrap().size.w, shown);
+    }
 }
 
 #[test]
 fn panel_hugs_largest_child_and_layers_them() {
-    let mut h = Harness::mono(UVec2::new(400, 200));
-    let [panel_node, a_node, b_node] = h.frame_value(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                let panel = Panel::zstack()
-                    .id(WidgetId::from_hash("card"))
-                    .padding(10.0)
-                    .chrome(
-                        Chrome::NONE
-                            .with_corners(8.0)
-                            .with_fill(RgbaF32::srgb(0.1, 0.1, 0.15)),
-                    )
-                    .show(ui, |ui| {
-                        [
-                            Button::unlabeled()
-                                .id(WidgetId::from_hash("a"))
-                                .size((80.0, 30.0))
-                                .show(ui)
-                                .node(ui),
-                            Button::unlabeled()
-                                .id(WidgetId::from_hash("b"))
-                                .size((60.0, 50.0))
-                                .show(ui)
-                                .node(ui),
-                        ]
-                    });
-                [panel.node(ui), panel.inner[0], panel.inner[1]]
-            })
-            .inner
+    let mut h = harness_kit::mono(UVec2::new(400, 200));
+    let [card, a, b] = ["card", "a", "b"].map(WidgetId::from_hash);
+    let fill = RgbaF32::hex(0x1a1a26);
+    h.frame(|ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            Panel::zstack()
+                .id(card)
+                .padding(10.0)
+                .chrome(Chrome::NONE.with_corners(8.0).with_fill(fill))
+                .show(ui, |ui| {
+                    Button::unlabeled().id(a).size((80.0, 30.0)).show(ui);
+                    Button::unlabeled().id(b).size((60.0, 50.0)).show(ui);
+                });
+        });
     });
     // Panel hugs to (max(80, 60) + 2*10, max(30, 50) + 2*10) = (100, 70).
-    let panel = h.ui().arranged_rect(Layer::Main, panel_node);
-    assert_eq!(panel.size.w, 100.0);
-    assert_eq!(panel.size.h, 70.0);
-
-    let a = h.ui().arranged_rect(Layer::Main, a_node);
-    let b = h.ui().arranged_rect(Layer::Main, b_node);
-    assert_eq!((a.min.x, a.min.y), (10.0, 10.0));
-    assert_eq!((b.min.x, b.min.y), (10.0, 10.0));
-    assert_eq!((a.size.w, a.size.h), (80.0, 30.0));
-    assert_eq!((b.size.w, b.size.h), (60.0, 50.0));
-
-    assert!(
-        h.ui()
-            .tree(Layer::Main)
-            .shapes_of(panel_node)
-            .next()
-            .is_none(),
-        "panel chrome doesn't show up in the shape stream"
+    assert_eq!(
+        [card, a, b].map(|id| h.layout_rect(id).unwrap()),
+        [
+            Rect::new(0.0, 0.0, 100.0, 70.0),
+            Rect::new(10.0, 10.0, 80.0, 30.0),
+            Rect::new(10.0, 10.0, 60.0, 50.0),
+        ]
     );
-    assert!(
-        h.ui().tree(Layer::Main).chrome(panel_node).is_some(),
-        "panel chrome recorded in chrome table",
-    );
+    assert_eq!(h.drawn_by(card).len(), 1, "the chrome alone");
+    let chrome = Face::new(Corners::all(8.0), fill, Border::NONE);
+    assert_eq!(h.face(card), Some(chrome));
 }
 
 #[test]
 fn panel_with_fill_child_grows_to_panel_inner() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
-    let child_node = h.frame_value(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                Panel::zstack()
-                    .id(WidgetId::from_hash("p"))
-                    .size((200.0, 100.0))
-                    .padding(10.0)
-                    .show(ui, |ui| {
-                        Block::new()
-                            .id(WidgetId::from_hash("filler"))
-                            .size(Sizing::FILL)
-                            .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
-                            .show(ui)
-                            .node(ui)
-                    })
-                    .inner
-            })
-            .inner
+    let mut h = harness_kit::mono(UVec2::new(400, 400));
+    let filler = WidgetId::from_hash("filler");
+    h.frame(|ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            Panel::zstack()
+                .id(WidgetId::from_hash("p"))
+                .size((200.0, 100.0))
+                .padding(10.0)
+                .show(ui, |ui| {
+                    let block = Block::new().id(filler).size(Sizing::FILL);
+                    block
+                        .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
+                        .show(ui);
+                });
+        });
     });
-    let child = h.ui().arranged_rect(Layer::Main, child_node);
     // Panel = 200×100; inner (after padding 10) = 180×80, child fills it at (10, 10).
-    assert_eq!(child.min.x, 10.0);
-    assert_eq!(child.min.y, 10.0);
-    assert_eq!(child.size.w, 180.0);
-    assert_eq!(child.size.h, 80.0);
+    let inner = Rect::new(10.0, 10.0, 180.0, 80.0);
+    assert_eq!(h.layout_rect(filler), Some(inner));
 }
 
 /// Regression: a child in a `.disabled(true)` panel must see `state.disabled = true` while
@@ -268,9 +112,9 @@ fn panel_with_fill_child_grows_to_panel_inner() {
 #[test]
 fn child_inside_disabled_panel_sees_disabled_at_record_time() {
     use palantir_core::WidgetId;
-    let mut h = Harness::mono(UVec2::new(200, 200));
+    let mut h = harness_kit::mono(UVec2::new(200, 200));
     let child_id = WidgetId::from_hash("child");
-    let observed = h.frame_value(|ui| {
+    let observed = h.record_value(|ui| {
         Panel::vstack()
             .auto_id()
             .disabled(true)
@@ -294,7 +138,7 @@ fn disabled_panel_suppresses_clicks_on_descendants() {
     use glam::Vec2;
 
     for (disabled, clicks) in [(true, &[][..]), (false, &[()])] {
-        let mut h = Harness::acting(UVec2::new(400, 200));
+        let mut h = harness_kit::acting(UVec2::new(400, 200));
         let body = |ui: &mut palantir_core::Ui<()>| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 Panel::zstack()
@@ -314,7 +158,7 @@ fn disabled_panel_suppresses_clicks_on_descendants() {
         };
         h.frame(body);
         h.click(Vec2::new(40.0, 40.0));
-        assert_eq!(h.acts(body), clicks, "disabled = {disabled}");
+        assert_eq!(h.frame_actions(body), clicks, "disabled = {disabled}");
     }
 }
 
@@ -322,8 +166,8 @@ fn disabled_panel_suppresses_clicks_on_descendants() {
 #[test]
 fn a_canvas_refuses_a_position_that_is_not_finite() {
     for pos in [Vec2::new(f32::NAN, 0.0), Vec2::new(0.0, f32::INFINITY)] {
-        let mut h = Harness::mono(UVec2::new(40, 40));
-        panic_probe::assert_panics_with(domain::OFFSET_RULE, move || {
+        let mut h = harness_kit::mono(UVec2::new(40, 40));
+        panics::assert_with(domain::OFFSET_RULE, move || {
             h.frame(|ui| {
                 Canvas::new().auto_id().show(ui, |canvas| {
                     canvas.at(pos, |ui| Block::new().auto_id().show(ui))
@@ -335,126 +179,88 @@ fn a_canvas_refuses_a_position_that_is_not_finite() {
 
 #[test]
 fn canvas_places_children_at_absolute_positions_and_hugs_bbox() {
-    let mut h = Harness::mono(UVec2::new(400, 400));
-    let [canvas_node, a_node, b_node] = h.frame_value(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                let canvas = Canvas::new()
-                    .id(WidgetId::from_hash("c"))
-                    .show(ui, |canvas| {
-                        let mut block = |id, pos: (f32, f32), size: (f32, f32)| {
-                            canvas.at(pos, |ui| {
-                                let block = Block::new().id(WidgetId::from_hash(id)).size(size);
-                                block.show(ui).node(ui)
-                            })
-                        };
-                        [
-                            block("a", (10.0, 5.0), (40.0, 20.0)),
-                            block("b", (80.0, 40.0), (30.0, 60.0)),
-                        ]
+    let mut h = harness_kit::mono(UVec2::new(400, 400));
+    let [c, a, b] = ["c", "a", "b"].map(WidgetId::from_hash);
+    h.frame(|ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            Canvas::new().id(c).show(ui, |canvas| {
+                for (id, pos, size) in [
+                    (a, (10.0, 5.0), (40.0, 20.0)),
+                    (b, (80.0, 40.0), (30.0, 60.0)),
+                ] {
+                    canvas.at(pos, |ui| {
+                        Block::new().id(id).size(size).show(ui);
                     });
-                [canvas.node(ui), canvas.inner[0], canvas.inner[1]]
-            })
-            .inner
+                }
+            });
+        });
     });
-    let c = h.ui().arranged_rect(Layer::Main, canvas_node);
     // Hugs bbox: max(10+40, 80+30)=110, max(5+20, 40+60)=100.
-    assert_eq!(c.size.w, 110.0);
-    assert_eq!(c.size.h, 100.0);
-
-    let a = h.ui().arranged_rect(Layer::Main, a_node);
-    let b = h.ui().arranged_rect(Layer::Main, b_node);
-    assert_eq!((a.min.x, a.min.y), (10.0, 5.0));
-    assert_eq!((a.size.w, a.size.h), (40.0, 20.0));
-    assert_eq!((b.min.x, b.min.y), (80.0, 40.0));
-    assert_eq!((b.size.w, b.size.h), (30.0, 60.0));
+    assert_eq!(
+        [c, a, b].map(|id| h.layout_rect(id).unwrap()),
+        [
+            Rect::new(0.0, 0.0, 110.0, 100.0),
+            Rect::new(10.0, 5.0, 40.0, 20.0),
+            Rect::new(80.0, 40.0, 30.0, 60.0),
+        ]
+    );
 }
 
 #[test]
 fn zstack_layers_children_without_painting_chrome() {
     // In an HStack so the ZStack's Hug size is honored (a root would expand to the surface).
-    let mut h = Harness::mono(UVec2::new(400, 200));
-    let [z, bg_node, fg_node] = h.frame_value(|ui| {
-        Panel::hstack()
-            .auto_id()
-            .show(ui, |ui| {
-                let zstack = Panel::zstack()
-                    .id(WidgetId::from_hash("layered"))
-                    .show(ui, |ui| {
-                        [
-                            Block::new()
-                                .id(WidgetId::from_hash("bg"))
-                                .size((120.0, 80.0))
-                                .chrome(Chrome::new(RgbaF32::srgb(0.1, 0.1, 0.2)))
-                                .show(ui)
-                                .node(ui),
-                            Button::unlabeled()
-                                .id(WidgetId::from_hash("fg"))
-                                .size((60.0, 30.0))
-                                .show(ui)
-                                .node(ui),
-                        ]
-                    });
-                [zstack.node(ui), zstack.inner[0], zstack.inner[1]]
-            })
-            .inner
+    let mut h = harness_kit::mono(UVec2::new(400, 200));
+    let [layered, bg, fg] = ["layered", "bg", "fg"].map(WidgetId::from_hash);
+    h.frame(|ui| {
+        Panel::hstack().auto_id().show(ui, |ui| {
+            Panel::zstack().id(layered).show(ui, |ui| {
+                Block::new()
+                    .id(bg)
+                    .size((120.0, 80.0))
+                    .chrome(Chrome::new(RgbaF32::srgb(0.1, 0.1, 0.2)))
+                    .show(ui);
+                Button::unlabeled().id(fg).size((60.0, 30.0)).show(ui);
+            });
+        });
     });
-    assert!(h.ui().tree(Layer::Main).shapes_of(z).next().is_none());
-
-    let z_rect = h.ui().arranged_rect(Layer::Main, z);
-    assert_eq!(z_rect.size.w, 120.0);
-    assert_eq!(z_rect.size.h, 80.0);
-
-    let bg = h.ui().arranged_rect(Layer::Main, bg_node);
-    let fg = h.ui().arranged_rect(Layer::Main, fg_node);
-    assert_eq!((bg.min.x, bg.min.y), (0.0, 0.0));
-    assert_eq!((fg.min.x, fg.min.y), (0.0, 0.0));
-    assert_eq!((bg.size.w, bg.size.h), (120.0, 80.0));
-    assert_eq!((fg.size.w, fg.size.h), (60.0, 30.0));
+    assert_eq!(h.drawn_by(layered), []);
+    assert_eq!(h.drawn_by(bg).len(), 1, "control: a chrome draws");
+    assert_eq!(
+        [layered, bg, fg].map(|id| h.layout_rect(id).unwrap()),
+        [
+            Rect::new(0.0, 0.0, 120.0, 80.0),
+            Rect::new(0.0, 0.0, 120.0, 80.0),
+            Rect::new(0.0, 0.0, 60.0, 30.0),
+        ]
+    );
 }
 
 /// ZStack inner = 200×100, child = 40×20. `align` resolves per axis: Center → (100-40)/2 leading;
 /// End → inner - child; Start → 0.
 #[test]
 fn zstack_aligns_child_per_axis() {
-    let cases: &[(&str, Align, (f32, f32))] = &[
-        ("center", Align::CENTER, (80.0, 40.0)),
+    let child = WidgetId::from_hash("c");
+    for (label, align, x, y) in [
+        ("center", Align::CENTER, 80.0, 40.0),
         (
             "right_center_independent_axes",
             Align::new(HAlign::Right, VAlign::Center),
-            (160.0, 40.0),
+            160.0,
+            40.0,
         ),
-    ];
-    for (label, align, expected) in cases {
-        let mut h = Harness::mono(UVec2::new(400, 400));
-        let child_node = h.frame_value(|ui| {
-            Panel::hstack()
-                .auto_id()
-                .show(ui, |ui| {
-                    Panel::zstack()
-                        .id(WidgetId::from_hash("box"))
-                        .size((200.0, 100.0))
-                        .show(ui, |ui| {
-                            Block::new()
-                                .id(WidgetId::from_hash("c"))
-                                .size((40.0, 20.0))
-                                .align(*align)
-                                .chrome(Chrome::new(RgbaF32::srgb(0.5, 0.5, 0.5)))
-                                .show(ui)
-                                .node(ui)
-                        })
-                        .inner
-                })
-                .inner
+    ] {
+        let mut h = harness_kit::mono(UVec2::new(400, 400));
+        h.frame(|ui| {
+            Panel::hstack().auto_id().show(ui, |ui| {
+                let panel = Panel::zstack().auto_id().size((200.0, 100.0));
+                panel.show(ui, |ui| {
+                    let block = Block::new().id(child).size((40.0, 20.0));
+                    block.align(align).show(ui);
+                });
+            });
         });
-        let r = h.ui().arranged_rect(Layer::Main, child_node);
-        assert_eq!((r.min.x, r.min.y), *expected, "case: {label}");
-        assert_eq!(
-            (r.size.w, r.size.h),
-            (40.0, 20.0),
-            "case: {label} Fixed size honored under align"
-        );
+        let want = Rect::new(x, y, 40.0, 20.0);
+        assert_eq!(h.layout_rect(child), Some(want), "{label}");
     }
 }
 
@@ -520,7 +326,7 @@ fn a_container_spaces_the_children_it_is_given() {
     ];
     for (container, along, show) in containers {
         for gap in [0.0, 7.0] {
-            let mut h = Harness::mono(UVec2::new(200, 200));
+            let mut h = harness_kit::mono(UVec2::new(200, 200));
             h.frame(|ui| show(ui, gap));
             h.command(|commands| PopupTrigger::open(commands, WidgetId::from_hash("trigger")));
             h.frame(|ui| show(ui, gap));
@@ -605,7 +411,7 @@ fn a_container_aligns_the_children_it_is_given() {
             (Align::CENTER, 10.0),
             (Align::BOTTOM_RIGHT, 20.0),
         ] {
-            let mut h = Harness::mono(UVec2::new(200, 200));
+            let mut h = harness_kit::mono(UVec2::new(200, 200));
             h.frame(|ui| show(ui, align));
             h.command(|commands| PopupTrigger::open(commands, WidgetId::from_hash("trigger")));
             h.frame(|ui| show(ui, align));

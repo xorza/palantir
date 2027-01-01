@@ -1,17 +1,16 @@
 //! What opens the menu, what dismisses it, and what an item reports.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::Vec2;
 
-use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::menu::tests::support::{SURFACE, TRIGGER_ID, menu_body};
+use crate::widgets::menu::tests::support::{SURFACE, TRIGGER_ID};
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
-use palantir_core::internals::Ui;
 use palantir_core::{
     Anchor, Axis, Configure, Key, Layer, Modifiers, Rect, Sense, Shortcut, Sizing, Spacing,
     WidgetId, Window,
@@ -20,41 +19,44 @@ use palantir_host::Harness;
 
 #[test]
 fn secondary_click_opens_menu_at_pointer() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(build);
-    assert!(!menu_open(h.ui()), "menu starts closed");
+    assert!(!menu_open(h.window()), "menu starts closed");
 
     h.right_click(Vec2::new(60.0, 20.0));
     h.frame(build);
-    assert!(menu_open(h.ui()), "secondary click on trigger opens menu");
+    assert!(
+        menu_open(h.window()),
+        "secondary click on trigger opens menu"
+    );
 }
 
 #[test]
 fn outside_click_dismisses_menu() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(build);
     h.right_click(Vec2::new(60.0, 20.0));
     h.frame(build);
-    assert!(menu_open(h.ui()));
+    assert!(menu_open(h.window()));
 
     // Click far from both trigger and any plausible menu body location.
     h.click(Vec2::new(380.0, 380.0));
     h.frame(build);
-    assert!(!menu_open(h.ui()), "outside click closes the menu");
+    assert!(!menu_open(h.window()), "outside click closes the menu");
 }
 
 #[test]
 fn item_click_dismisses_and_gives_its_action() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(build);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(build);
-    assert!(menu_open(h.ui()));
+    assert!(menu_open(h.window()));
 
     h.click(COPY_ROW);
     h.frame(build);
     assert_eq!(h.take_actions(), ["Copy"]);
-    assert!(!menu_open(h.ui()), "item click auto-closes the menu");
+    assert!(!menu_open(h.window()), "item click auto-closes the menu");
 }
 
 /// Pressing a `MenuItem`'s shortcut while the menu is open fires the item and closes the menu. A
@@ -62,13 +64,13 @@ fn item_click_dismisses_and_gives_its_action() {
 #[test]
 fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
     for hint in [false, true] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.frame(|ui| build_copy(ui, hint));
         h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
         h.frame(|ui| build_copy(ui, hint));
-        assert!(menu_open(h.ui()));
+        assert!(menu_open(h.window()));
         assert!(
-            h.node_of(COPY_ROW.with("shortcut")).is_some(),
+            h.rect(COPY_ROW.with("shortcut")).is_some(),
             "hint {hint}: the chord shows on the row",
         );
 
@@ -79,45 +81,41 @@ fn shortcut_press_fires_item_and_dismisses_unless_only_hinted() {
         let want: &[&str] = if hint { &[] } else { &["Copy"] };
         let got = h.take_actions();
         assert_eq!(got, want, "hint {hint}: the press clicks the row");
-        assert_eq!(menu_open(h.ui()), hint, "hint {hint}: the menu stays open");
+        assert_eq!(
+            menu_open(h.window()),
+            hint,
+            "hint {hint}: the menu stays open"
+        );
     }
 }
 
 #[test]
 fn escape_dismisses_menu() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(build);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(build);
-    assert!(menu_open(h.ui()));
+    assert!(menu_open(h.window()));
 
     h.key(Key::Escape);
     h.frame(build);
-    assert!(!menu_open(h.ui()), "Esc closes the menu");
+    assert!(!menu_open(h.window()), "Esc closes the menu");
 }
 
 /// The menu body hugs its content width (`theme.min_width` floor) instead of spanning the
 /// surface; guards `Fill` cross-axis on inner cells leaking `INF` up through the Hug container.
 #[test]
 fn menu_body_width_does_not_span_surface() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(build);
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     h.frame(build);
 
     let body_id = Menu::menu_id(TRIGGER_ID);
-    let rect = h
-        .ui()
-        .cascade()
-        .endpoint(body_id)
-        .map(|at| h.ui().cascade().entry(at).rect)
-        .expect("menu body recorded");
+    let rect = h.rect(body_id).expect("menu body recorded");
     // The rows are narrower than the theme's floor, so the body sits at it: hugging, not
     // spanning the 400 px surface.
-    assert_eq!(
-        rect.size.w,
-        h.ui_mut().theme_part::<WidgetsTheme>().menu.min_width
-    );
+    assert_eq!(rect.size.w, harness_kit::theme().widgets.menu.min_width);
     assert_eq!(rect.size.w, 208.0);
 }
 
@@ -155,28 +153,31 @@ fn menu_open(window: &Window) -> bool {
     Menu::is_open(window, TRIGGER_ID)
 }
 
-/// A menu raised from inside a popup records above it rather than panicking: the composition of
-/// every text field in an overlay, right-clicked. A menu sharing [`Layer::Popup`] with its popup
-/// would push a layer onto itself: a debug assertion in debug, and in release a menu recorded
-/// underneath its parent, occluded and un-hittable.
-///
-/// Asserted on the tree the body lands in: a menu on the popup's own layer would still be open.
+/// A menu raised from inside a popup lands above it, and takes the pointer where the two overlap:
+/// the composition of every text field in an overlay, right-clicked. `popup::tests::layers` holds
+/// the layer itself.
 #[test]
 fn a_menu_raised_inside_a_popup_lands_above_it() {
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(nested);
-    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
+    h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(20.0, 40.0)));
     h.frame(nested);
 
-    assert!(menu_open(h.ui()), "the menu did not open inside the popup");
-    let body = Menu::menu_id(TRIGGER_ID);
-    let held = |layer| h.ui().tree(layer).cur.nodes.widget_id().contains(&body);
-    assert!(held(Layer::Menu), "the menu body is not on the menu layer");
     assert!(
-        !held(Layer::Popup),
-        "the menu body is on the layer of the popup that raised it",
+        menu_open(h.window()),
+        "the menu did not open inside the popup"
+    );
+    let at = h.center(NESTED_ROW);
+    let popup = WidgetId::from_hash("host");
+    assert!(h.rect(popup).unwrap().contains(at), "premise: they overlap");
+    assert_eq!(h.hit_at(at), Some(NESTED_ROW), "the menu is on top");
+    assert!(
+        !h.window().is_within(NESTED_ROW, popup),
+        "the menu is no part of the popup that raised it",
     );
 }
+
+const NESTED_ROW: WidgetId = WidgetId::named("nested-row");
 
 fn nested(ui: &mut Ui) {
     Panel::vstack()
@@ -192,7 +193,7 @@ fn nested(ui: &mut Ui) {
                         .size((120.0, 40.0))
                         .show(ui);
                     Menu::context(&trigger).show(ui, |ui| {
-                        MenuItem::new("Copy").show(ui);
+                        MenuItem::new("Copy").id(NESTED_ROW).show(ui);
                     });
                 });
         });
@@ -216,7 +217,7 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
             .inner
             .is_some()
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(|ui| {
         scene(ui, false);
     });
@@ -225,15 +226,15 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
         scene(ui, false);
     });
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(TRIGGER_ID),
         "premise: Tab focuses the trigger"
     );
 
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
-    assert!(h.frame_value(|ui| scene(ui, false)));
+    assert!(h.record_value(|ui| scene(ui, false)));
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(copy),
         "the keyboard's open focuses the first row"
     );
@@ -244,21 +245,21 @@ fn a_keyboard_open_focuses_the_first_row_and_a_disabled_trigger_closes() {
     h.frame(|ui| {
         scene(ui, false);
     });
-    assert!(!menu_open(h.ui()));
+    assert!(!menu_open(h.window()));
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(TRIGGER_ID),
         "closing gives focus back"
     );
 
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 60.0)));
     assert!(
-        !h.frame_value(|ui| scene(ui, true)),
+        !h.record_value(|ui| scene(ui, true)),
         "the body does not run under a disabled trigger"
     );
-    assert!(!menu_open(h.ui()), "a disabled trigger closes its menu");
+    assert!(!menu_open(h.window()), "a disabled trigger closes its menu");
     assert!(
-        !h.frame_value(|ui| scene(ui, false)),
+        !h.record_value(|ui| scene(ui, false)),
         "and it stays closed once enabled again"
     );
 }
@@ -292,19 +293,19 @@ fn below_scene(top: f32) -> impl FnMut(&mut Ui) -> bool {
 /// opens nothing.
 #[test]
 fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
-    let body = |h: &Harness| h.ui().plane_layout(Layer::Menu).rect[menu_body(h, TRIGGER_ID).idx()];
+    let body = |h: &Harness| h.layout_rect(Menu::menu_id(TRIGGER_ID)).unwrap();
     for (top, flips) in [(40.0, false), (340.0, true)] {
         let mut scene = below_scene(top);
-        let mut h = Harness::mono(SURFACE);
-        h.frame_value(&mut scene);
+        let mut h = harness_kit::mono(SURFACE);
+        h.record_value(&mut scene);
         let at = Vec2::new(80.0, top + 20.0);
         h.right_click(at);
         assert!(
-            !h.frame_value(&mut scene),
+            !h.record_value(&mut scene),
             "{top}: a right-click opens nothing"
         );
         h.click(at);
-        assert!(h.frame_value(&mut scene), "{top}: a click opens it");
+        assert!(h.record_value(&mut scene), "{top}: a click opens it");
         let rect = body(&h);
         assert_eq!(rect.min.x, 20.0, "{top}");
         if flips {
@@ -313,8 +314,8 @@ fn a_menu_below_toggles_on_a_click_and_hangs_from_its_trigger() {
             assert_eq!(rect.min.y, top + 40.0, "{top}: below the foot");
         }
         h.click(at);
-        h.frame_value(&mut scene);
-        assert!(!menu_open(h.ui()), "{top}: a second click closes it");
+        h.record_value(&mut scene);
+        assert!(!menu_open(h.window()), "{top}: a second click closes it");
     }
 }
 
@@ -330,45 +331,30 @@ fn a_menu_opened_at_a_point_stands_there_until_a_row_is_clicked() {
             MenuItem::new("Copy").id(row).show(ui);
         });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.frame(record);
     h.key(Key::Tab);
     h.frame(record);
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(TRIGGER_ID),
         "premise: the keyboard holds focus"
     );
     h.command(|commands| Menu::open_at(commands, TRIGGER_ID, Vec2::new(60.0, 70.0)));
     h.prime(2, record);
-    assert_eq!(h.node_of(menu).map(|at| at.plane.layer), Some(Layer::Menu));
     assert_eq!(
         h.rect(menu).map(|rect| rect.min),
         Some(Vec2::new(60.0, 70.0))
     );
     assert_eq!(
-        h.ui().focused(),
+        h.window().focused(),
         Some(row),
         "the keyboard focus lands on the first row"
     );
-    let at = h.center_of(row);
+    let at = h.center(row);
     h.click(at);
     h.frame(record);
-    assert!(!menu_open(h.ui()), "a clicked row closes it");
-}
-
-/// The ids `menu`'s body recorded, its direct children in order.
-fn rows_of(h: &Harness, menu: WidgetId) -> Vec<WidgetId> {
-    let body = h.node_of(menu).expect("the menu records");
-    let records = &h.ui().tree(body.plane).cur.nodes;
-    let end = records.subtree_end()[body.node.idx()].end() as usize;
-    let mut row = body.node.idx() + 1;
-    let mut rows = Vec::new();
-    while row < end {
-        rows.push(records.widget_id()[row]);
-        row = records.subtree_end()[row].end() as usize;
-    }
-    rows
+    assert!(!menu_open(h.window()), "a clicked row closes it");
 }
 
 /// How a menu the pointer opens below is built and opened, and the rows Down and Up enter it on.
@@ -392,7 +378,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
     let id = TRIGGER_ID;
     let rows = |ui: &mut Ui| {
         for label in LABELS {
-            MenuItem::new(label).id_salt(label).show(ui);
+            MenuItem::new(label).id(id.with(label)).show(ui);
         }
     };
     for how in [
@@ -440,7 +426,7 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
         for (key, want) in [(Key::ArrowDown, 0_usize), (Key::ArrowUp, 2)] {
             let want = if how == PointerOpened::Combo { 1 } else { want };
             let label = format!("{how:?} {key:?}");
-            let mut h = Harness::mono(SURFACE);
+            let mut h = harness_kit::mono(SURFACE);
             h.prime(2, &mut record);
             if how == PointerOpened::Context {
                 h.right_click(id);
@@ -450,24 +436,24 @@ fn the_first_arrow_enters_a_menu_the_pointer_opened() {
             h.frame(&mut record);
             h.frame(&mut record);
             assert!(h.rect(menu).is_some(), "{label}: premise: open");
-            assert_eq!(h.ui().focused(), focus_before, "{label}: a click open");
-            assert!(!h.ui().is_focus_visible(), "{label}");
+            assert_eq!(h.window().focused(), focus_before, "{label}: a click open");
+            assert!(!h.window().is_focus_visible(), "{label}");
 
             h.key(key);
             h.frame(&mut record);
             let row = if how == PointerOpened::Combo {
                 menu.with(("option", want))
             } else {
-                rows_of(&h, menu)[want]
+                id.with(LABELS[want])
             };
-            assert_eq!(h.ui().focused(), Some(row), "{label}: the row");
-            assert!(h.ui().is_focus_visible(), "{label}: the ring");
+            assert_eq!(h.window().focused(), Some(row), "{label}: the row");
+            assert!(h.window().is_focus_visible(), "{label}: the ring");
 
             h.key(Key::Escape);
             h.frame(&mut record);
             h.frame(&mut record);
             assert!(h.rect(menu).is_none(), "{label}: Escape closes it");
-            assert_eq!(h.ui().focused(), focus_before, "{label}: after Escape");
+            assert_eq!(h.window().focused(), focus_before, "{label}: after Escape");
         }
     }
 }
@@ -495,13 +481,13 @@ fn an_open_menu_stills_the_arrow_group_under_it() {
         }
     };
     for (open, want) in [(false, b), (true, a)] {
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| record(ui, open));
-        h.ui_mut().focus(a);
+        h.focus(a);
         h.frame(|ui| record(ui, open));
         h.key(Key::ArrowDown);
         h.frame(|ui| record(ui, open));
-        assert_eq!(h.ui().focused(), Some(want), "menu open {open}");
+        assert_eq!(h.window().focused(), Some(want), "menu open {open}");
     }
 }
 
@@ -533,7 +519,7 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
                 });
             });
         };
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui| record(ui, false));
         h.command(|commands| Menu::open(commands, TRIGGER_ID));
         h.frame(|ui| record(ui, false));
@@ -545,7 +531,7 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
         );
         h.prime(2, |ui| record(ui, true));
         assert!(
-            !menu_open(h.ui()),
+            !menu_open(h.window()),
             "{shown:?}: a disabled trigger closes it"
         );
         assert_eq!(h.rect(menu), None, "{shown:?}");
@@ -556,7 +542,7 @@ fn an_outside_open_drops_the_menu_from_its_trigger_whoever_shows_it() {
 /// button, as `Menu::show` says of a menu the pointer opens, and Down enters it.
 #[test]
 fn a_context_menu_after_a_tab_leaves_the_focus_where_it_is() {
-    let [button, area] = ["tabbed", "context-area"].map(WidgetId::from_hash);
+    let [button, area, first] = ["tabbed", "context-area", "first"].map(WidgetId::from_hash);
     let record = |ui: &mut Ui| {
         Button::new("b").id(button).show(ui);
         let trigger = Block::new()
@@ -565,23 +551,23 @@ fn a_context_menu_after_a_tab_leaves_the_focus_where_it_is() {
             .size((80.0, 40.0))
             .show(ui);
         Menu::context(&trigger).show(ui, |ui| {
-            MenuItem::new("One").show(ui);
+            MenuItem::new("One").id(first).show(ui);
             MenuItem::new("Two").show(ui);
         });
     };
-    let mut h = Harness::mono(SURFACE);
+    let mut h = harness_kit::mono(SURFACE);
     h.prime(2, record);
     h.key(Key::Tab);
     h.frame(record);
-    assert_eq!(h.ui().focused(), Some(button));
-    assert!(h.ui().is_focus_visible());
+    assert_eq!(h.window().focused(), Some(button));
+    assert!(h.window().is_focus_visible());
     h.right_click(area);
     h.prime(2, record);
     let menu = Menu::menu_id(area);
     assert!(h.rect(menu).is_some(), "open");
-    assert_eq!(h.ui().focused(), Some(button));
-    assert!(!h.ui().is_focus_visible());
+    assert_eq!(h.window().focused(), Some(button));
+    assert!(!h.window().is_focus_visible());
     h.key(Key::ArrowDown);
     h.frame(record);
-    assert_eq!(h.ui().focused(), Some(rows_of(&h, menu)[0]));
+    assert_eq!(h.window().focused(), Some(first));
 }

@@ -1,26 +1,27 @@
 //! What the layers below see while a popup is open, per click-outside mode.
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::Vec2;
 
+use crate::tests_kit::typed::Typed;
 use crate::widgets::button::Button;
 use crate::widgets::panel::Panel;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::tests::support::{
     ANCHOR, BODY_H, BODY_W, DISMISSED, Heard, SURFACE, heard,
 };
-use palantir_core::internals::Ui;
+use crate::widgets::text_edit::TextEdit;
 use palantir_core::{
     Anchor, ClickOutside, Configure, InputEvent, Key, OverlayClose, PointerButton, Sense, Sizing,
     Ui as Acting, WheelDelta, WidgetId, ZoomFactor,
 };
-use palantir_host::Harness;
 
 /// Pointer gestures outside the popup body must be absorbed by the barrier, not leak to a `Main`
 /// widget. `None` is the control: the burst reaches `Main` there.
 #[test]
 fn outside_pointer_gestures_do_not_leak_to_main() {
     for (mode, leaks) in [(Some(ClickOutside::Block), false), (None, true)] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         let bg_id = WidgetId::from_hash("scroll-bg");
         let scene = |ui: &mut Acting<&'static str>| {
             Panel::vstack()
@@ -59,7 +60,11 @@ fn outside_pointer_gestures_do_not_leak_to_main() {
         ] {
             h.on_input(input);
             let want = leaks.then_some(edge);
-            assert_eq!(h.acts(scene), Vec::from_iter(want), "{mode:?}: {input:?}");
+            assert_eq!(
+                h.frame_actions(scene),
+                Vec::from_iter(want),
+                "{mode:?}: {input:?}"
+            );
         }
     }
 }
@@ -92,7 +97,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
         (Some(ClickOutside::Dismiss), true, false),
         (None, true, true),
     ] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         let scene = |ui: &mut Acting<()>| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
@@ -118,7 +123,7 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
         h.frame(scene);
         h.key(Key::F5);
         assert_eq!(
-            h.acts(scene).len(),
+            h.frame_actions(scene).len(),
             usize::from(main_reads_key),
             "{mode:?}, disabled {disabled}: whether Main still takes the keyboard under the popup",
         );
@@ -130,26 +135,24 @@ fn only_pass_through_leaves_the_keyboard_to_the_layers_below() {
 /// `>=`, or hoisting the scope above the body, breaks typing.
 #[test]
 fn text_edit_inside_a_popup_receives_typing() {
-    use crate::widgets::text_edit::TextEdit;
-
     let field = WidgetId::from_hash("popup-field");
     let mut buf = String::new();
-    let scene = |ui: &mut Ui, buf: &mut String| {
+    let scene = |ui: &mut Ui<Typed>, buf: &String| {
         Popup::new()
             .anchor(Anchor::at_point(Vec2::ZERO))
             .id(WidgetId::from_hash("host"))
             .show(ui, |ui| {
-                TextEdit::live(ui, field, buf).show(ui);
+                Typed::rows(TextEdit::new(buf.as_str()).id(field).show(ui), ui);
             });
     };
 
-    let mut h = Harness::mono(SURFACE);
-    h.frame(|ui| scene(ui, &mut buf));
-    h.ui_mut().focus(field);
-    h.frame(|ui| scene(ui, &mut buf));
+    let mut h = harness_kit::acting(SURFACE);
+    h.frame_moving(&mut buf, scene);
+    h.focus(field);
+    h.frame_moving(&mut buf, scene);
 
     h.type_text("x");
-    h.frame(|ui| scene(ui, &mut buf));
+    h.frame_moving(&mut buf, scene);
 
     assert_eq!(
         buf, "x",
@@ -172,8 +175,7 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
     /// One popup with one focused field, sent Escape. `falls_through` picks the archetype.
     fn open(falls_through: bool) -> Escaped {
         let field = WidgetId::from_hash("filter-field");
-        let mut buf = String::new();
-        let scene = |ui: &mut Acting<OverlayClose>, buf: &mut String| {
+        let scene = |ui: &mut Acting<OverlayClose>| {
             Panel::vstack()
                 .id(WidgetId::from_hash("main-bg"))
                 .size(Sizing::FILL)
@@ -183,7 +185,8 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
                         .id(WidgetId::from_hash("filter-popup"))
                         .click_outside(ClickOutside::Dismiss)
                         .show(ui, |ui| {
-                            TextEdit::live(ui, field, buf)
+                            TextEdit::new("")
+                                .id(field)
                                 .escape_falls_through(falls_through)
                                 .show(ui);
                         })
@@ -191,30 +194,21 @@ fn a_field_decides_whether_escape_closes_the_popup_around_it() {
                 });
         };
 
-        let mut h = Harness::acting(SURFACE);
-        h.frame(|ui| {
-            scene(ui, &mut buf);
-        });
-        h.ui_mut().focus(field);
+        let mut h = harness_kit::acting(SURFACE);
+        h.frame(scene);
+        h.focus(field);
         // Two settling frames: the scope resolves from the previous cascade.
-        h.frame(|ui| {
-            scene(ui, &mut buf);
-        });
-        h.frame(|ui| {
-            scene(ui, &mut buf);
-        });
-        assert_eq!(h.ui().focused(), Some(field), "the field holds focus");
+        h.frame(scene);
+        h.frame(scene);
+        assert_eq!(h.window().focused(), Some(field), "the field holds focus");
 
         h.key(Key::Escape);
-        h.frame(|ui| scene(ui, &mut buf));
+        h.frame(scene);
         Escaped {
             dismissed: h.take_actions() == [OverlayClose::Dismissed],
-            focus: h.ui().focused(),
+            focus: h.window().focused(),
         }
     }
-
-    use crate::widgets::text_edit::TextEdit;
-    use palantir_core::Key;
 
     let field = WidgetId::from_hash("filter-field");
 

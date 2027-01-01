@@ -2,6 +2,7 @@
 
 use crate::tests_kit::face::Face;
 use crate::tests_kit::taking::{Shows, Takes, Taking};
+use crate::tests_kit::words::Words;
 use crate::theme::Theme;
 use glam::{UVec2, Vec2};
 use palantir_core::{Border, ColorScheme, Commands, Corners, TextShaper, Ui as AppUi, WidgetId};
@@ -72,6 +73,10 @@ pub(crate) trait HarnessKit<A: 'static> {
     /// What the last record of a frame of `record` returned.
     fn record_value<R>(&mut self, record: impl FnMut(&mut Ui<A>) -> R) -> R;
 
+    /// A frame of `record`, and how many times it recorded: once, or twice where the first asked
+    /// for another layout.
+    fn count_passes(&mut self, record: impl FnMut(&mut Ui<A>)) -> u32;
+
     /// `frames` frames of `record`, the clock moving `dt` before each.
     fn run_frames(&mut self, frames: u32, dt: Duration, record: impl FnMut(&mut Ui<A>));
 
@@ -83,6 +88,9 @@ pub(crate) trait HarnessKit<A: 'static> {
 
     /// The first box of one color the widget `id` itself drew.
     fn face(&self, id: WidgetId) -> Option<Face>;
+
+    /// The one text the widget `id` and its children drew.
+    fn words(&self, id: WidgetId) -> Words;
 
     /// The corners of the focus ring the widget `id` wears, or `None` where it wears none.
     fn ring(&self, id: WidgetId) -> Option<Corners>;
@@ -126,6 +134,15 @@ impl<A: 'static> HarnessKit<A> for Harness<A> {
         last.expect("a frame that recorded")
     }
 
+    fn count_passes(&mut self, mut record: impl FnMut(&mut Ui<A>)) -> u32 {
+        let mut passes = 0;
+        self.frame(|ui| {
+            passes += 1;
+            record(ui);
+        });
+        passes
+    }
+
     fn run_frames(&mut self, frames: u32, dt: Duration, mut record: impl FnMut(&mut Ui<A>)) {
         for _ in 0..frames {
             self.advance(dt);
@@ -145,6 +162,13 @@ impl<A: 'static> HarnessKit<A> for Harness<A> {
 
     fn face(&self, id: WidgetId) -> Option<Face> {
         self.drawn_by(id).iter().find_map(Face::read)
+    }
+
+    fn words(&self, id: WidgetId) -> Words {
+        let mut words: Vec<_> = self.drawn(id).iter().filter_map(Words::read).collect();
+        let only = words.pop().expect("a drawn text");
+        assert_eq!(words, [], "one text alone");
+        only
     }
 
     fn ring(&self, id: WidgetId) -> Option<Corners> {

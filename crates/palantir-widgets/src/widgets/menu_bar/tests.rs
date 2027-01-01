@@ -1,12 +1,12 @@
 use super::*;
+use crate::tests_kit::harness_kit::{self, HarnessKit as _};
 use glam::UVec2;
 
 use crate::theme::Theme;
 use crate::widgets::menu::menu_item::MenuItem;
-use palantir_core::parts::{LoweredBrush, RgbaF16};
 use palantir_core::{
-    ColorScheme, Engagement, InputEvent, KeyText, Layer, Palette, PressState, Reduction,
-    Reductions, Size, Spacing,
+    ColorScheme, Engagement, InputEvent, KeyText, Palette, PressState, Reduction, Reductions, Size,
+    Spacing,
 };
 use palantir_host::Harness;
 
@@ -57,24 +57,19 @@ fn frame(h: &mut Rig) {
 }
 
 fn open(h: &Rig) -> Option<u16> {
-    let open = h.ui().state::<MenuBarRow>(BAR)?.open?;
+    let open = h.state::<MenuBarRow>(BAR)?.open?;
     (0..MENUS.len() as u16).find(|&idx| title(idx) == open.title)
 }
 
 fn recorded(h: &Rig, idx: u16) -> bool {
-    h.ui()
-        .tree(Layer::Menu)
-        .cur
-        .nodes
-        .widget_id()
-        .contains(&Menu::menu_id(title(idx)))
+    h.rect(Menu::menu_id(title(idx))).is_some()
 }
 
 /// One click opens a title's menu, one on another title moves to its menu, and one on the open
 /// title closes it.
 #[test]
 fn a_click_opens_switches_and_closes() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     assert_eq!(open(&h), None);
 
@@ -84,7 +79,7 @@ fn a_click_opens_switches_and_closes() {
     assert!(recorded(&h, 0));
 
     // The open menu's barrier lies over the titles, so aim by position.
-    h.click(h.center_of(title(2)));
+    h.click(h.center(title(2)));
     frame(&mut h);
     assert_eq!(open(&h), Some(2), "one click on View moves to it");
     assert!(
@@ -92,7 +87,7 @@ fn a_click_opens_switches_and_closes() {
         "only View's menu records"
     );
 
-    h.click(h.center_of(title(2)));
+    h.click(h.center(title(2)));
     frame(&mut h);
     assert_eq!(open(&h), None, "a click on the open title closes it");
 }
@@ -101,7 +96,7 @@ fn a_click_opens_switches_and_closes() {
 /// open, a move opens nothing.
 #[test]
 fn a_move_onto_a_title_switches_only_while_a_menu_is_open() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.hover(title(1));
     frame(&mut h);
@@ -109,14 +104,14 @@ fn a_move_onto_a_title_switches_only_while_a_menu_is_open() {
 
     h.click(title(0));
     frame(&mut h);
-    h.hover(h.center_of(title(1)));
+    h.hover(h.center(title(1)));
     frame(&mut h);
     assert_eq!(open(&h), Some(1));
     assert!(
         recorded(&h, 1) && !recorded(&h, 0),
         "Edit's menu records at once"
     );
-    h.hover(h.center_of(title(2)));
+    h.hover(h.center(title(2)));
     frame(&mut h);
     assert_eq!(open(&h), Some(2));
 }
@@ -142,7 +137,7 @@ fn focus_follows_the_open_menu() {
             Handover::Open,
         ] {
             let label = format!("{handover:?}, keyboard {by_keyboard}");
-            let mut h = Harness::acting(SURFACE);
+            let mut h = harness_kit::acting(SURFACE);
             h.prime(2, build);
             h.hover(Vec2::new(500.0, 300.0));
             if by_keyboard {
@@ -155,7 +150,7 @@ fn focus_follows_the_open_menu() {
             frame(&mut h);
             frame(&mut h);
             assert_eq!(open(&h), Some(0), "{label}: premise");
-            let edit = h.center_of(title(1));
+            let edit = h.center(title(1));
             match handover {
                 Handover::Hover => {
                     h.hover(edit);
@@ -176,10 +171,13 @@ fn focus_follows_the_open_menu() {
                 frame(&mut h);
                 assert_eq!(open(&h), Some(1), "{label}: Edit stays open");
             }
-            let focus = h.ui().focused();
+            let focus = h.window().focused();
             // With the ring showing, the new menu takes focus from its title.
-            if h.ui().is_focus_visible() {
-                assert!(h.ui().is_focus_within(Menu::menu_id(title(1))), "{label}");
+            if h.window().is_focus_visible() {
+                assert!(
+                    h.window().is_focus_within(Menu::menu_id(title(1))),
+                    "{label}"
+                );
             } else {
                 assert_eq!(focus, Some(title(1)), "{label}");
             }
@@ -187,7 +185,7 @@ fn focus_follows_the_open_menu() {
             frame(&mut h);
             frame(&mut h);
             assert_eq!(open(&h), None, "{label}: Escape");
-            assert_eq!(h.ui().focused(), Some(title(1)), "{label}: Escape");
+            assert_eq!(h.window().focused(), Some(title(1)), "{label}: Escape");
         }
     }
 }
@@ -195,22 +193,22 @@ fn focus_follows_the_open_menu() {
 /// `MenuBar::open` of a label the bar does not show leaves the focus where it is.
 #[test]
 fn opening_a_missing_menu_moves_no_focus() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.click(title(0));
     frame(&mut h);
     h.command(|commands| MenuBar::open(commands, BAR, "Help"));
-    assert_eq!(h.ui().focused(), Some(title(0)));
+    assert_eq!(h.window().focused(), Some(title(0)));
 }
 
 /// A menu the keyboard opens under a resting pointer stays open: only a move switches it.
 #[test]
 fn a_resting_pointer_over_another_title_does_not_switch() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.hover(title(1));
     frame(&mut h);
-    h.ui_mut().focus(title(0));
+    h.focus(title(0));
     frame(&mut h);
     h.key(Key::Enter);
     frame(&mut h);
@@ -225,7 +223,7 @@ fn a_resting_pointer_over_another_title_does_not_switch() {
 #[test]
 fn the_arrows_move_between_menus_and_wrap() {
     for opened_by in ["click", "keyboard"] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.prime(2, build);
         if opened_by == "click" {
             h.click(title(0));
@@ -233,13 +231,13 @@ fn the_arrows_move_between_menus_and_wrap() {
             // Tab reaches the first title, so the menu takes focus.
             h.key(Key::Tab);
             frame(&mut h);
-            assert_eq!(h.ui().focused(), Some(title(0)));
+            assert_eq!(h.window().focused(), Some(title(0)));
             h.key(Key::Enter);
         }
         frame(&mut h);
         frame(&mut h);
         assert_eq!(open(&h), Some(0), "{opened_by}");
-        let in_menu = h.ui().focused().is_some_and(|focus| focus != title(0));
+        let in_menu = h.window().focused().is_some_and(|focus| focus != title(0));
         assert_eq!(
             in_menu,
             opened_by == "keyboard",
@@ -258,7 +256,7 @@ fn the_arrows_move_between_menus_and_wrap() {
             assert!(recorded(&h, want), "{opened_by} {key:?}: its menu records");
             if opened_by == "keyboard" {
                 assert!(
-                    h.ui().is_focus_within(Menu::menu_id(title(want))),
+                    h.window().is_focus_within(Menu::menu_id(title(want))),
                     "{opened_by} {key:?}: the menu's row takes focus"
                 );
             }
@@ -270,7 +268,7 @@ fn the_arrows_move_between_menus_and_wrap() {
 /// they do not activate.
 #[test]
 fn a_held_enter_opens_a_menu_and_picks_nothing() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.key(Key::Tab);
     frame(&mut h);
@@ -287,7 +285,10 @@ fn a_held_enter_opens_a_menu_and_picks_nothing() {
     }
     assert_eq!(open(&h), Some(0), "the menu stays open");
     assert_eq!(h.take_actions(), [""; 0]);
-    assert!(h.ui().is_focus_within(Menu::menu_id(title(0))), "premise");
+    assert!(
+        h.window().is_focus_within(Menu::menu_id(title(0))),
+        "premise"
+    );
     h.key_up(Key::Enter);
     h.key(Key::Enter);
     frame(&mut h);
@@ -298,20 +299,20 @@ fn a_held_enter_opens_a_menu_and_picks_nothing() {
 /// menubar does: "Quit", where Up lands, sits below "New", where Down lands.
 #[test]
 fn down_and_up_open_a_title_on_its_first_and_last_row() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.key(Key::Tab);
     frame(&mut h);
-    assert_eq!(h.ui().focused(), Some(title(0)));
+    assert_eq!(h.window().focused(), Some(title(0)));
     let mut landed = Vec::new();
     for key in [Key::ArrowDown, Key::ArrowUp] {
         h.key(key);
         frame(&mut h);
         frame(&mut h);
         assert_eq!(open(&h), Some(0), "{key:?} opens the menu");
-        let row = h.ui().focused().expect("a row takes focus");
+        let row = h.window().focused().expect("a row takes focus");
         assert!(
-            h.ui().is_focus_within(Menu::menu_id(title(0))),
+            h.window().is_focus_within(Menu::menu_id(title(0))),
             "{key:?}: focus is in the menu"
         );
         landed.push(h.rect(row).expect("the row is arranged").min.y);
@@ -319,7 +320,11 @@ fn down_and_up_open_a_title_on_its_first_and_last_row() {
         frame(&mut h);
         frame(&mut h);
         assert_eq!(open(&h), None, "{key:?}: Escape closes");
-        assert_eq!(h.ui().focused(), Some(title(0)), "{key:?}: focus returns");
+        assert_eq!(
+            h.window().focused(),
+            Some(title(0)),
+            "{key:?}: focus returns"
+        );
     }
     assert!(landed[1] > landed[0], "Up lands below Down: {landed:?}");
 }
@@ -327,7 +332,7 @@ fn down_and_up_open_a_title_on_its_first_and_last_row() {
 /// A picked row reports and closes the menu; Esc and a click outside close it too.
 #[test]
 fn a_pick_escape_or_an_outside_click_closes_the_menu() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.click(title(1));
     frame(&mut h);
@@ -359,7 +364,7 @@ fn a_pick_escape_or_an_outside_click_closes_the_menu() {
 /// A menu whose title the bar stops recording closes with it.
 #[test]
 fn a_menu_the_bar_drops_closes() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.click(title(2));
     frame(&mut h);
@@ -374,7 +379,7 @@ fn a_menu_the_bar_drops_closes() {
 /// menu.
 #[test]
 fn a_menu_dropped_before_the_open_one_leaves_it_open() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
     h.click(title(2));
     frame(&mut h);
@@ -430,23 +435,16 @@ fn the_open_title_wears_the_open_look() {
 /// padding: on the 600 px surface, x = 0 to 600, the first title at `bar_padding.left`.
 #[test]
 fn the_bar_spans_its_parent_on_the_band() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     frame(&mut h);
-    let theme = h.ui_mut().theme_part::<WidgetsTheme>().menu_bar.clone();
+    let theme = harness_kit::theme().widgets.menu_bar;
     let band = h.rect(BAR).expect("the bar arranged");
     assert_eq!((band.min.x, band.size.w), (0.0, 600.0));
     let first = h.rect(title(0)).expect("the first title arranged");
     let [left, top, ..] = theme.bar_padding.to_array();
     assert_eq!((first.min.x, first.min.y), (left, top));
-    let chrome = h
-        .ui()
-        .tree(Layer::Main)
-        .chrome(h.node_for_widget_id(BAR))
-        .expect("the bar paints its band");
-    let LoweredBrush::Solid(fill) = chrome.fill else {
-        panic!("the band is a solid fill");
-    };
-    assert_eq!(fill, RgbaF16::of(Palette::DARK.surround));
+    let fill = h.face(BAR).expect("the bar paints its band").fill;
+    assert_eq!(fill, Palette::DARK.surround.to_srgba8());
 }
 
 /// `menu_style` restyles the menus the titles drop: a padding 9 px wider on each edge makes the
@@ -466,9 +464,9 @@ fn menu_style_restyles_the_menus() {
                     });
                 });
         };
-        let mut h = Harness::mono(SURFACE);
+        let mut h = harness_kit::mono(SURFACE);
         h.frame(&mut scene);
-        let at = h.center_of(title(0));
+        let at = h.center(title(0));
         h.click(at);
         h.frame(&mut scene);
         h.rect(Menu::menu_id(title(0)))
@@ -483,13 +481,13 @@ fn menu_style_restyles_the_menus() {
 /// by label, a label the bar does not show opens nothing, and `close` closes it.
 #[test]
 fn open_close_and_is_open_drive_the_bar_from_outside() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.prime(2, build);
-    assert!(!MenuBar::is_open(h.ui(), BAR));
+    assert!(!MenuBar::is_open(h.window(), BAR));
     h.command(|commands| MenuBar::open(commands, BAR, "Edit"));
     frame(&mut h);
     assert_eq!(open(&h), Some(1));
-    assert!(recorded(&h, 1) && MenuBar::is_open(h.ui(), BAR));
+    assert!(recorded(&h, 1) && MenuBar::is_open(h.window(), BAR));
     h.command(|commands| MenuBar::open(commands, BAR, "View"));
     frame(&mut h);
     assert_eq!(open(&h), Some(2));
@@ -497,7 +495,7 @@ fn open_close_and_is_open_drive_the_bar_from_outside() {
     h.command(|commands| MenuBar::close(commands, BAR));
     frame(&mut h);
     assert_eq!(open(&h), None);
-    assert!(!recorded(&h, 2) && !MenuBar::is_open(h.ui(), BAR));
+    assert!(!recorded(&h, 2) && !MenuBar::is_open(h.window(), BAR));
     h.command(|commands| MenuBar::open(commands, BAR, "Help"));
     frame(&mut h);
     assert_eq!(open(&h), None, "a label the bar does not show");
@@ -509,7 +507,7 @@ fn open_close_and_is_open_drive_the_bar_from_outside() {
 #[test]
 fn a_focus_that_rests_on_a_title_opens_no_menu() {
     for (label, escape, want) in [("View", true, Some(2)), ("Help", false, None)] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.prime(2, build);
         h.click(title(0));
         frame(&mut h);
@@ -519,7 +517,7 @@ fn a_focus_that_rests_on_a_title_opens_no_menu() {
             frame(&mut h);
             frame(&mut h);
         }
-        assert_eq!(h.ui().focused(), Some(title(0)), "premise");
+        assert_eq!(h.window().focused(), Some(title(0)), "premise");
         h.command(|commands| MenuBar::open(commands, BAR, label));
         for _ in 0..2 {
             frame(&mut h);
@@ -535,18 +533,10 @@ fn a_focus_that_rests_on_a_title_opens_no_menu() {
 fn an_opening_modal_closes_the_menu_and_its_open_look_in_its_frame() {
     use crate::widgets::modal::Modal;
 
-    let title_fill = |h: &Rig| {
-        h.ui()
-            .tree(Layer::Main)
-            .chrome(h.node_for_widget_id(title(1)))
-            .map(|chrome| match chrome.fill {
-                LoweredBrush::Solid(fill) => fill,
-                other @ LoweredBrush::Gradient { .. } => panic!("a title fills solid: {other:?}"),
-            })
-    };
+    let title_fill = |h: &Rig| h.face(title(1)).map(|face| face.fill);
     for (modal_first, want_passes) in [(false, 2), (true, 1)] {
         // Reduced motion snaps the title's look, so each frame paints the look its state picks.
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.set_system_reductions(Reductions {
             motion: Reduction::Reduced,
             ..Reductions::NONE
@@ -596,12 +586,12 @@ fn a_title_under_a_dialog_the_menu_opened_switches_nothing() {
         });
     };
     for shows in [true, false] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         h.prime(2, |ui| record(ui, shows));
         h.click(title(0));
         h.prime(2, |ui| record(ui, shows));
         assert_eq!(open(&h), Some(0), "premise: File is open");
-        let edit = h.center_of(title(1));
+        let edit = h.center(title(1));
         for step in 0..2_u8 {
             h.hover(edit + Vec2::new(f32::from(step), 0.0));
             h.prime(2, |ui| record(ui, shows));
@@ -616,7 +606,7 @@ fn a_title_under_a_dialog_the_menu_opened_switches_nothing() {
 #[test]
 fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
     for arrow in [Key::ArrowLeft, Key::ArrowRight] {
-        let mut h = Harness::acting(SURFACE);
+        let mut h = harness_kit::acting(SURFACE);
         let frame = |h: &mut Rig| {
             h.frame(|ui| {
                 build_first(ui, 1);
@@ -628,11 +618,14 @@ fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
         h.key(Key::Enter);
         frame(&mut h);
         frame(&mut h);
-        let row = h.ui().focused();
-        assert!(h.ui().is_focus_within(Menu::menu_id(title(0))), "premise");
+        let row = h.window().focused();
+        assert!(
+            h.window().is_focus_within(Menu::menu_id(title(0))),
+            "premise"
+        );
         h.key(arrow);
         frame(&mut h);
-        assert_eq!(h.ui().focused(), row, "{arrow:?}");
+        assert_eq!(h.window().focused(), row, "{arrow:?}");
         assert_eq!(open(&h), Some(0), "{arrow:?}");
         h.key(Key::Escape);
         frame(&mut h);
@@ -643,7 +636,7 @@ fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
 /// In a bar taller than its titles they stand in the middle of what the padding leaves.
 #[test]
 fn a_taller_bar_centers_its_titles() {
-    let mut h = Harness::acting(SURFACE);
+    let mut h = harness_kit::acting(SURFACE);
     h.frame(|ui: &mut Ui| {
         let bar = MenuBar::new().id(BAR).size((Sizing::FILL, 60.0));
         bar.padding(Spacing::new(0.0, 10.0, 0.0, 4.0))
