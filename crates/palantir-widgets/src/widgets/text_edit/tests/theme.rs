@@ -89,20 +89,24 @@ fn a_texts_own_color_wins_over_the_themes() {
 /// and in a field.
 #[test]
 fn a_face_that_is_no_length_panics() {
-    for (font_size, line_height_factor) in [
-        (-1.0, 1.2),
-        (f32::NAN, 1.2),
-        (f32::INFINITY, 1.2),
-        (16.0, -1.0),
-        (16.0, f32::NAN),
-        (16.0, f32::INFINITY),
+    const SIZE: &str = "a length must be finite, not negative, and at most 8192";
+    const LEADING: &str =
+        "a line height factor must not be negative, and finite over the largest font size";
+    for (rule, font_size, line_height_factor) in [
+        (SIZE, -1.0, 1.2),
+        (SIZE, f32::NAN, 1.2),
+        (SIZE, f32::INFINITY, 1.2),
+        (SIZE, 8193.0, 1.2),
+        (LEADING, 16.0, -1.0),
+        (LEADING, 16.0, f32::NAN),
+        (LEADING, 16.0, f32::INFINITY),
     ] {
         let style = TextStyle {
             font_size,
             line_height_factor,
             ..TextStyle::stock(ColorScheme::Dark)
         };
-        panics::assert_with(LENGTH_RULE, || {
+        panics::assert_with(rule, || {
             harness_kit::mono(NARROW).frame(|ui| {
                 Text::new("label").auto_id().style(&style).show(ui);
             });
@@ -111,7 +115,7 @@ fn a_face_that_is_no_length_panics() {
             .with_font_size(font_size)
             .with_line_height_factor(line_height_factor);
         let style = reading(overrides);
-        panics::assert_with(LENGTH_RULE, || {
+        panics::assert_with(rule, || {
             harness_kit::mono(NARROW).frame(|ui| {
                 TextEdit::new("").auto_id().style(&style).show(ui);
             });

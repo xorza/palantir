@@ -9,6 +9,7 @@ use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::menu::menu_item_theme::MenuItemTheme;
 use crate::widgets::text::Text;
 use crate::widgets::tick;
+use crate::widgets::valid;
 use palantir_core::widget::{
     Activation, ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
@@ -54,8 +55,13 @@ impl<'a> MenuItem<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`]'s `item`.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a MenuItemTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

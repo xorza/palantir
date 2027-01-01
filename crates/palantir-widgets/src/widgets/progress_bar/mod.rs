@@ -40,8 +40,13 @@ impl<'a> ProgressBar<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::progress_bar`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ProgressBarTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
@@ -57,8 +62,6 @@ impl<'a> ProgressBar<'a> {
         let mut widget = self.widget.default_size((Sizing::FILL, thickness));
         let track = Chrome::rounded(theme.track, radius);
         let fill_chrome = Chrome::rounded(theme.fill, radius);
-        // The fill records in a closure, where a panic loses the caller's line.
-        valid::chrome(&fill_chrome);
 
         let id = widget.resolve(ui);
         widget.show(ui, Some(&track), Stack::row(), |ui| {

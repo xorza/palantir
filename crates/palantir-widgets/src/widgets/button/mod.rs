@@ -5,6 +5,7 @@ pub(crate) mod button_theme;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::button_theme::ButtonTheme;
 use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::valid;
 use palantir_core::widget::{Activation, Leaf, Recorder, Selection, Widget};
 use palantir_core::{Align, Configure, Response, Sense, Shape, TextInput, TextWrap};
 
@@ -50,8 +51,13 @@ impl<'a> Button<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::button`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ButtonTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

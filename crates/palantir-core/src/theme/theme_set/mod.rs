@@ -190,8 +190,8 @@ impl ThemeSet {
         });
     }
 
-    /// Whether the shaper takes each face of the theme, and `effects` paints every effect it names.
-    /// The first slot that fails names the error.
+    /// Whether the shaper takes each face of the theme, each of its values holds its kind, and
+    /// `effects` paints every effect it names. The first slot that fails names the error.
     pub(crate) fn check(&self, effects: &EffectRegistry) -> Result<(), ThemeError> {
         if let Some(face) = self.refused_face(1.0) {
             return Err(ThemeError::Face {
@@ -209,7 +209,10 @@ impl ThemeSet {
                 };
             }
         });
-        checked
+        checked?;
+        self.base.check_values()?;
+        self.parts.iter().try_for_each(PartSlot::check_values)?;
+        Ok(())
     }
 
     /// The first text slot, its font sizes scaled by `factor`, that makes a face the shaper refuses.

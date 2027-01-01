@@ -308,8 +308,13 @@ impl<'a> Scroll<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::scrollbar`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

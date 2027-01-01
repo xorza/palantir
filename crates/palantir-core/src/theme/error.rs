@@ -7,6 +7,7 @@ use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::math::domain;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
+use crate::theme::theme_value_error::ThemeValueError;
 
 /// Why a theme did not load: a text slot makes a face that does not shape, or a press slot or a
 /// surface's material names an effect it cannot paint. A theme file is read slot by slot, with
@@ -40,6 +41,14 @@ pub enum ThemeError {
         /// The lanes the material holds.
         got: u8,
     },
+    /// A color or a number of the theme breaks its kind, as only a theme built in code can.
+    Value(ThemeValueError),
+}
+
+impl From<ThemeValueError> for ThemeError {
+    fn from(error: ThemeValueError) -> Self {
+        Self::Value(error)
+    }
 }
 
 impl fmt::Display for ThemeError {
@@ -76,6 +85,7 @@ impl fmt::Display for ThemeError {
                 effect.name(),
                 MaterialEffect::MAX_LANES
             ),
+            Self::Value(error) => write!(f, "the theme's {error}"),
             Self::MaterialParams { effect, want, got } => write!(
                 f,
                 "the theme's material effect `{}` takes {want} parameter lanes, and its material \

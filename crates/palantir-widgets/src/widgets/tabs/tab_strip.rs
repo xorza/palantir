@@ -21,6 +21,7 @@ use crate::widgets::tabs::tab_move::TabMove;
 use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tabs_theme::CloseShown;
 use crate::widgets::tabs::tabs_theme::TabsTheme;
+use crate::widgets::valid;
 use palantir_core::widget::domain::EPS;
 use palantir_core::widget::{
     ConfigureDefaults, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
@@ -133,14 +134,24 @@ impl<'a> TabStrip<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::tabs`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a TabsTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`] for the overflow menu.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
-        self.menu_style = s.into();
+        self.menu_style = valid::style(s);
         self
     }
 

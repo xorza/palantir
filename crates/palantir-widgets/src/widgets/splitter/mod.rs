@@ -16,6 +16,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::splitter::split_half::SplitHalf;
 use crate::widgets::splitter::split_size::SplitSize;
 use crate::widgets::splitter::splitter_theme::SplitterTheme;
+use crate::widgets::valid;
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{
     AxisKeys, ConfigureDefaults, HandlerCtx, Leaf, On, Travel, Widget, WidgetInput,
@@ -147,8 +148,13 @@ impl<'a> Splitter<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::splitter`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a SplitterTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

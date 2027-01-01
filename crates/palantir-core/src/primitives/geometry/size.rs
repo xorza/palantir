@@ -197,21 +197,12 @@ impl<'de> ::serde::Deserialize<'de> for Size {
     }
 }
 
-/// Per axis, as `f32` blends, an overshoot below zero held at zero. An infinite axis, the "no
-/// bound" of [`Size::INF`], has no blend, so a lerp against one switches at `t = 0.5` and motion
-/// takes the target at once, its offset zero.
+/// Per axis, as `f32` blends, an overshoot below zero held at zero. Motion takes an infinite
+/// target, the "no bound" of [`Size::INF`], at once, its offset zero.
 impl Lerp for Size {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
-        let axis = |a: f32, b: f32| {
-            if a.is_finite() && b.is_finite() {
-                domain::raised_to(f32::lerp(&a, &b, t), 0.0)
-            } else if t < 0.5 {
-                a
-            } else {
-                b
-            }
-        };
+        let axis = |a: f32, b: f32| domain::raised_to(f32::lerp(&a, &b, t), 0.0);
         Self::new(axis(a.w, b.w), axis(a.h, b.h))
     }
 }

@@ -11,6 +11,12 @@ API", hold here too.
 - **Theme**: `style(s)` takes the slot, a second slot `<slot>_style`; an override of one axis is a
   named setter. A `Text`'s slot is a whole `TextStyle`, and an app holds its tiers as values of it.
   Refused: a `style` of partial overrides on `Text` alone.
+- **A style is checked whole where it is given**, so a bad value panics at the app's own line, in the
+  frame that gives it and not in the one that first hovers. `show` is too late: a widget records in
+  closures, through which no `#[track_caller]` passes. The check runs in each frame, over all eight
+  looks of a button. Refused: the line in the log beside the panic, as Flutter names
+  [the relevant widget](https://docs.flutter.dev/testing/common-errors), two places to read; a
+  check of a widget's own, a second list of its fields.
 - **One part of a slot has a setter where a one-off is common**: `chrome` on a float, `scrim` on a
   modal, the text axes on `TextEdit` and `EditableLabel` as on `Text`. A chrome set so wears no
   material. Refused: `style(s)` alone, for which one color takes a clone of the theme's slot; one

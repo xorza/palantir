@@ -20,6 +20,7 @@ use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
+use crate::widgets::valid;
 use palantir_core::widget::{
     Activation, HandlerCtx, Leaf, On, Recorder, Selection, Widget, WidgetInput,
 };
@@ -100,22 +101,37 @@ where
     /// Per-instance override of [`WidgetsTheme::combo_box`], the widget's
     /// own geometry. [`Self::button_style`] restyles the trigger chrome, [`Self::menu_style`] the
     /// list.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ComboBoxTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
     /// Per-instance override of [`WidgetsTheme::button`], which the trigger
     /// paints as.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn button_style(mut self, s: impl Into<Option<&'a ButtonTheme>>) -> Self {
-        self.button_style = s.into();
+        self.button_style = valid::style(s);
         self
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`], which the list is a
     /// menu in.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
-        self.menu_style = s.into();
+        self.menu_style = valid::style(s);
         self
     }
 

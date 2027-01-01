@@ -62,7 +62,7 @@ fn default_theme_text() -> String {
 }
 
 /// The values each number is set to in turn. `8192.0` is the largest length a file holds
-/// (`domain::MAX_FILE_LENGTH`), and `1e30` one far past it.
+/// (`domain::MAX_BOUNDED_LENGTH`), and `1e30` one far past it.
 const SUSPECTS: [&str; 8] = [
     "NaN", "inf", "-inf", "-1.0", "0.0", "1e-30", "8192.0", "1e30",
 ];
@@ -410,6 +410,19 @@ fn the_walk_finds_the_theme_numbers() {
             .iter()
             .all(|span| base[span.clone()].parse::<f64>().is_ok())
     );
+}
+
+/// No number of the theme loads as NaN, so each field names its kind by a file reader or holds it by
+/// type. `#[derive(ThemeSlots)]` checks a style built in code by the reader's kind, so a number that
+/// named none would go unchecked there too.
+#[test]
+fn every_number_names_its_kind() {
+    let base = default_theme_text();
+    for span in numbers(&base) {
+        let document = format!("{}NaN{}", &base[..span.start], &base[span.end..]);
+        let loads = ron::from_str::<Theme>(&document).is_ok();
+        assert!(!loads, "`{}` takes NaN", line_of(&base, span.start));
+    }
 }
 
 /// Fits the per-test budget: the whole walk takes about 1.2 s on one thread in the debug test

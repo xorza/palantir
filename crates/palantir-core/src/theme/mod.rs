@@ -19,6 +19,7 @@ pub(crate) mod text_style_overrides;
 pub(crate) mod theme_part;
 pub(crate) mod theme_set;
 pub(crate) mod theme_slots;
+pub(crate) mod theme_value_error;
 
 #[cfg(test)]
 mod tests;

@@ -8,6 +8,7 @@ use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{Configure, Recording, Response, RgbaF32, UiCommands, WidgetId, Window};
 
@@ -53,8 +54,13 @@ impl<'a> ColorButton<'a> {
 
     /// Per-instance override of [`WidgetsTheme::color_picker`] for the
     /// chip and the popup. The picker keeps the style it was handed with.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

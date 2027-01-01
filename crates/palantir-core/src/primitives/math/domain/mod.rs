@@ -23,8 +23,8 @@
 //! | [`turn`] | `0..1` | wrapped; non-finite is `0` |
 //! | [`one_turn`] | `0..=2π` | wrapped; non-finite is NaN |
 //!
-//! Theme files are checked on load by the same predicates, and a file's lengths and offsets also
-//! by [`MAX_FILE_LENGTH`]. A font size and a line height are a kind of their own,
+//! Themes and styles are checked by the same predicates, and their lengths and offsets also by
+//! [`MAX_BOUNDED_LENGTH`]. A font size and a line height are a kind of their own,
 //! [`is_font_length`], which the shaper and a theme file check alike. [`EPS`] is the one
 //! epsilon for "can the eye resolve this". Everything is `const fn` because the setters that call
 //! it are. [`vec2`] holds the per-axis twins. A type above `math` holds its own check, as a color
@@ -37,11 +37,11 @@ use std::f64::consts::TAU;
 /// Float comparisons at UI tolerance, below 8-bit color precision and sub-pixel resolution.
 pub const EPS: f32 = 1.0e-4;
 
-/// The largest magnitude of a length or offset a file holds, in logical px. wgpu's default
+/// The largest magnitude of a length or offset a theme holds, in logical px. wgpu's default
 /// `max_texture_dimension_2d` is 8192, so no window is larger and no part past it can show. Seven
-/// such values sum below the largest [length lane](is_length_lane), the largest finite f16, so a sum packed into
-/// an f16 lane stays finite; two lengths at the lane bound would overflow.
-const MAX_FILE_LENGTH: f32 = 8192.0;
+/// such values sum below the largest [length lane](is_length_lane), the largest finite f16, so a
+/// sum packed into an f16 lane stays finite; two lengths at the lane bound would overflow.
+const MAX_BOUNDED_LENGTH: f32 = 8192.0;
 
 /// The largest finite f16, the bound of a `lane`.
 pub const MAX_LANE: f32 = half::f16::MAX.to_f32_const();
@@ -52,9 +52,12 @@ const LANE_LIMIT: f32 =
     MAX_LANE + (MAX_LANE - half::f16::from_bits(half::f16::MAX.to_bits() - 1).to_f32_const()) / 2.0;
 
 pub const OFFSET_RULE: &str = "an offset must be finite";
-pub const FILE_LENGTH_RULE: &str =
-    "a length in a file must be finite, not negative, and at most 8192";
-pub(crate) const FILE_OFFSET_RULE: &str = "an offset in a file must be finite and within ±8192";
+pub const BOUNDED_LENGTH_RULE: &str = "a length must be finite, not negative, and at most 8192";
+pub(crate) const BOUNDED_EXTENT_RULE: &str =
+    "an extent must be a length of at most 8192, or infinite";
+pub(crate) const BOUNDED_OFFSET_RULE: &str = "an offset must be finite and within ±8192";
+pub(crate) const LINE_HEIGHT_FACTOR_RULE: &str =
+    "a line height factor must not be negative, and finite over the largest font size";
 pub const FONT_LENGTH_RULE: &str =
     "font size and line height must be finite and above the UI epsilon";
 pub const LENGTH_RULE: &str = "a length must be finite and not negative";
@@ -137,8 +140,19 @@ pub(crate) const fn extent(v: f32) -> f32 {
 }
 
 #[inline]
-pub(crate) const fn is_file_length(v: f32) -> bool {
-    is_length(v) && v <= MAX_FILE_LENGTH
+pub(crate) const fn is_bounded_length(v: f32) -> bool {
+    is_length(v) && v <= MAX_BOUNDED_LENGTH
+}
+
+/// True if a font of any size up to [`MAX_BOUNDED_LENGTH`] has a finite line height by `v`.
+#[inline]
+pub(crate) const fn is_line_height_factor(v: f32) -> bool {
+    is_length(v) && is_length(v * MAX_BOUNDED_LENGTH)
+}
+
+#[inline]
+pub(crate) const fn is_bounded_extent(v: f32) -> bool {
+    is_bounded_length(v) || v == f32::INFINITY
 }
 
 /// True if `v` is a font length, a font size or a line height the shaper accepts: finite and
@@ -149,8 +163,8 @@ pub const fn is_font_length(v: f32) -> bool {
 }
 
 #[inline]
-pub(crate) const fn is_file_offset(v: f32) -> bool {
-    is_offset(v) && v.abs() <= MAX_FILE_LENGTH
+pub(crate) const fn is_bounded_offset(v: f32) -> bool {
+    is_offset(v) && v.abs() <= MAX_BOUNDED_LENGTH
 }
 
 /// True if `v` is a *length lane*: a [length](is_length) that is a [lane](is_lane) too, as a

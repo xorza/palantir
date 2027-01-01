@@ -110,8 +110,13 @@ impl<'a> Tooltip<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::tooltip`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a TooltipTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
@@ -142,7 +147,6 @@ impl<'a> Tooltip<'a> {
             material: theme.material.as_ref(),
         }
         .unless(self.chrome.as_ref());
-        panel.assert_valid();
         let delay = self.delay.unwrap_or(theme.delay);
         let warmup = theme.warmup;
         let gap = theme.gap;

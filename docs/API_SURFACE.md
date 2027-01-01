@@ -1999,6 +1999,7 @@ PaintError
         BackdropBlur
         Luminance
         EffectParams
+        impl From<PaintError> for ThemeValueError
 
 PaintRepeat
     enum PaintRepeat: Clone, Copy, Debug, Eq, PartialEq
@@ -2320,7 +2321,7 @@ RadioGroup
         pub const fn axis(self, axis: Axis) -> Self
         pub const fn gap(self, gap: f32) -> Self
         pub fn child_align(self, align: impl Into<Align>) -> Self
-        pub const fn look(self, look: RadioLook<'a>) -> Self
+        pub fn look(self, look: RadioLook<'a>) -> Self
         impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T>
             pub fn show<U: Recording>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>)) -> Response<Edit<T>>
         impl<'a, T: Debug> Debug for RadioGroup<'a, T>
@@ -3292,13 +3293,14 @@ Theme
         impl From<Theme> for ThemeSet
 
 ThemeError
-    enum ThemeError: Clone, Copy, Debug, Display, Error, PartialEq
+    enum ThemeError: Clone, Copy, Debug, Display, Error, From<ThemeValueError>, PartialEq
         Face { font_size: f32, line_height_factor: f32 }
         UnloadedPress(EffectName<PressParams>)
         NotPress(EffectName<PressParams>)
         UnloadedMaterial(MaterialEffect)
         NotMaterial(MaterialEffect)
         MaterialParams { effect: MaterialEffect, want: u8, got: u8 }
+        Value(ThemeValueError)
 
 ThemeSet
     struct ThemeSet: Clone, Debug, From<Theme>, PartialEq
@@ -3774,6 +3776,23 @@ widget::Barrier
         Root(ClickOutside)
         Surface(WidgetId, ClickOutside)
 
+widget::BrokenNumber
+    enum BrokenNumber: Clone, Copy, Debug, Display, Eq, Error, PartialEq
+        Length
+        Extent
+        Positive
+        Fraction
+        Offset
+        Angle
+        FontSize
+        LineHeightFactor
+        impl From<BrokenNumber> for ThemeValueError
+
+widget::BrokenValue
+    enum BrokenValue: Clone, Copy, Debug, Eq, PartialEq
+        Number(BrokenNumber)
+        Paint(PaintError)
+
 widget::ConfigureDefaults
     trait ConfigureDefaults: Configure
         fn default_id(self, id: WidgetId) -> Self { .. }
@@ -4003,12 +4022,20 @@ widget::ThemeSlots
     trait ThemeSlots
         fn each_slot(&self, _: &mut dyn FnMut(ThemeSlot<'_>)) { .. }
         fn each_text_mut(&mut self, _: &mut dyn FnMut(ThemeText<'_>)) { .. }
+        fn check_values(&self) -> Result<(), ThemeValueError> { .. }
 
 widget::ThemeText
     enum ThemeText<'a>: Debug
         Style(&'a mut TextStyle)
         Overrides(&'a mut TextStyleOverrides)
         Size(&'a mut f32)
+
+widget::ThemeValueError
+    struct ThemeValueError: Clone, Copy, Debug, Display, Eq, Error, From<BrokenNumber>, From<PaintError>, PartialEq
+        pub field: Option<&'static str>
+        pub broken: BrokenValue
+        pub const fn in_field(self, name: &'static str) -> Self
+        impl From<ThemeValueError> for ThemeError
 
 widget::Travel
     enum Travel: Clone, Copy, Debug, Eq, PartialEq
@@ -4125,6 +4152,12 @@ widget::file::angle
 widget::file::corners
     fn corners<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Corners, D::Error>
 
+widget::file::extent
+    fn extent<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
+
+widget::file::extent2
+    fn extent2<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Size, D::Error>
+
 widget::file::font_size
     fn font_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error>
 
@@ -4166,6 +4199,51 @@ widget::file::size
 
 widget::is_hard_break
     const fn is_hard_break(c: char) -> bool
+
+widget::value_check
+    mod
+
+widget::value_check::angle
+    const fn angle(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::corners
+    fn corners(value: Corners) -> Result<(), BrokenNumber>
+
+widget::value_check::extent
+    const fn extent(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::extent2
+    fn extent2(value: Size) -> Result<(), BrokenNumber>
+
+widget::value_check::font_size
+    fn font_size(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::fraction
+    const fn fraction(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::length
+    const fn length(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::margin
+    fn margin(value: Spacing) -> Result<(), BrokenNumber>
+
+widget::value_check::offset
+    const fn offset(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::offset2
+    fn offset2(value: Vec2) -> Result<(), BrokenNumber>
+
+widget::value_check::offset_points3
+    fn offset_points3(value: [Vec2; 3]) -> Result<(), BrokenNumber>
+
+widget::value_check::padding
+    fn padding(value: Spacing) -> Result<(), BrokenNumber>
+
+widget::value_check::positive
+    const fn positive(value: f32) -> Result<(), BrokenNumber>
+
+widget::value_check::size
+    fn size(value: Size) -> Result<(), BrokenNumber>
 
 ```
 

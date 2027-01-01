@@ -99,8 +99,13 @@ impl<'a> Popup<'a> {
 
     /// Per-instance override of [`WidgetsTheme::popup`]: the panel and
     /// padding a caller leaves unset. [`Self::chrome`] still wins.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a PopupTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
@@ -238,7 +243,6 @@ impl<'a> Popup<'a> {
                 material: slot.material.as_ref(),
             })
             .unless(chrome.as_ref());
-        panel.assert_valid();
         // Resolved before the layer switch so the body and barrier ids are scoped to the
         // trigger's site, not the side layer's root.
         let id = widget.resolve(ui.recorder());

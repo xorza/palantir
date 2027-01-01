@@ -62,8 +62,13 @@ impl<'a> Modal<'a> {
 
     /// Per-instance override of [`WidgetsTheme::modal`]; [`Self::chrome`] and
     /// [`Self::scrim`] still win.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ModalTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
@@ -148,8 +153,6 @@ impl<'a> Modal<'a> {
             material: theme.material.as_ref(),
         }
         .unless(self.chrome.as_ref());
-        dim.assert_valid();
-        panel_box.assert_valid();
         let theme_padding = theme.padding;
         let theme_min_width = theme.min_width;
 

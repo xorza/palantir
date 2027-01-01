@@ -19,6 +19,7 @@ use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::field_edit::Face;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
+use crate::widgets::valid;
 use palantir_core::widget::{AxisKeys, Leaf, On, Recorder, Widget};
 use palantir_core::{
     Align, Border, Chrome, ClipMode, Configure, EditEnd, KeyFilter, Layers, Recording, Response,
@@ -181,8 +182,13 @@ impl<'a, T: Numeric> DragValue<'a, T> {
 
     /// Per-instance override of [`WidgetsTheme::drag_value`], covering
     /// the chip and the editor.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a DragValueTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

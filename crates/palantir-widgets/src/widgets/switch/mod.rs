@@ -10,6 +10,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::switch::switch_theme::SwitchTheme;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleBox, ToggleFace, ToggleRow};
+use crate::widgets::valid;
 use palantir_core::widget::{Leaf, Lerp, Recorder, Widget};
 use palantir_core::{AnimationRequest, Chrome, Configure, Recording, Response, Spacing, TextInput};
 
@@ -44,8 +45,13 @@ impl<'a> Switch<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::switch`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a SwitchTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

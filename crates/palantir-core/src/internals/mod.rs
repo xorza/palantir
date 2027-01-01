@@ -111,7 +111,7 @@ pub mod contract {
 
 pub mod domain {
     pub use crate::primitives::math::domain::{
-        ANGLE_RULE, EXTENT_RULE, FILE_LENGTH_RULE, FONT_LENGTH_RULE, FRACTION_RULE, LANE_RULE,
+        ANGLE_RULE, BOUNDED_LENGTH_RULE, EXTENT_RULE, FONT_LENGTH_RULE, FRACTION_RULE, LANE_RULE,
         LENGTH_RULE, OFFSET_RULE, POSITIVE_RULE, is_approx_zero,
     };
 }

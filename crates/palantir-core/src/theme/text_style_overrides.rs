@@ -182,7 +182,7 @@ impl TextStyleOverrides {
                 .apply(&TextStyle::stock(ColorScheme::Dark))
                 .metrics_valid(),
             (Some(px), None) => domain::is_font_length(px),
-            (None, Some(factor)) => factor.is_finite() && factor > 0.0,
+            (None, Some(factor)) => factor > 0.0 && domain::is_line_height_factor(factor),
             (None, None) => true,
         }
     }

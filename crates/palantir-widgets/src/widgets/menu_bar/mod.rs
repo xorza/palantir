@@ -14,6 +14,7 @@ use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::menu_bar::menu_bar_theme::MenuBarTheme;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
+use crate::widgets::valid;
 use palantir_core::widget::{
     Activation, ConfigureDefaults, HandlerCtx, Leaf, On, OverlayScope, Selection, Widget,
     WidgetInput,
@@ -248,15 +249,25 @@ impl<'a> MenuBar<'a> {
 
     /// Per-instance override of [`WidgetsTheme::menu_bar`], the bar and
     /// its titles; [`Self::menu_style`] restyles the menus.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a MenuBarTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`] for the menus the
     /// titles drop.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
-        self.menu_style = s.into();
+        self.menu_style = valid::style(s);
         self
     }
 

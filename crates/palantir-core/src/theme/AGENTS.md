@@ -22,6 +22,11 @@
   [`#[reflect(ignore)]`](https://docs.rs/bevy_reflect/latest/bevy_reflect/derive.Reflect.html).
   Refused: an impl in core for each type an app may hold, a list with no end; one for every
   `Option<T>`, as a blend walks two values side by side and `None` would have fewer text slots.
+- **A field names its kind once, by its file reader**, and the derive reads it from there
+  (`#[serde(deserialize_with = "palantir::widget::file::length")]`) to check a theme built in code
+  (`ThemeSlots::check_values`). A test holds each number of the stock theme to naming one. Refused:
+  an attribute of the derive's own, which drifts from the reader's; a compile error for a number
+  that names none, as an app's part need not be read from a file.
 - **A blend belongs to the set, not to a part**: a part's overrides blend from the ambient text,
   which the base holds.
 - **A theme file names only fields palantir knows**: every type a file reaches derives

@@ -29,13 +29,3 @@ pub const fn offset(v: Vec2) -> Vec2 {
 pub(crate) const fn is_lane(v: Vec2) -> bool {
     domain::is_lane(v.x) && domain::is_lane(v.y)
 }
-
-#[inline]
-pub(crate) const fn is_file_length(v: Vec2) -> bool {
-    domain::is_file_length(v.x) && domain::is_file_length(v.y)
-}
-
-#[inline]
-pub(crate) const fn is_file_offset(v: Vec2) -> bool {
-    domain::is_file_offset(v.x) && domain::is_file_offset(v.y)
-}

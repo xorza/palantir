@@ -13,6 +13,7 @@ use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::slider::slider_theme::SliderTheme;
+use crate::widgets::valid;
 use palantir_core::widget::{AxisKeys, ConfigureDefaults, Leaf, On, Recorder, Widget};
 use palantir_core::{
     Chrome, Configure, Corners, KeyPress, Response, Sense, Sizing, Spacing, VAlign,
@@ -108,8 +109,13 @@ impl<'a, T: Numeric> Slider<'a, T> {
     }
 
     /// Per-instance override of [`WidgetsTheme::slider`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a SliderTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

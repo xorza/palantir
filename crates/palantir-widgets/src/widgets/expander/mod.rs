@@ -9,6 +9,7 @@ use crate::widgets::arrow;
 use crate::widgets::edit::Edit;
 use crate::widgets::expander::expander_theme::ExpanderTheme;
 use crate::widgets::text::Text;
+use crate::widgets::valid;
 use palantir_core::widget::{
     Activation, ConfigureDefaults, HandlerCtx, Leaf, Lerp, On, Widget, WidgetInput,
 };
@@ -86,8 +87,13 @@ impl<'a> Expander<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::expander`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ExpanderTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

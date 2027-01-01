@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::theme_part::ThemePart;
 use crate::theme::theme_slots::{ThemeSlot, ThemeSlots, ThemeText};
+use crate::theme::theme_value_error::ThemeValueError;
 
 const WRONG_PART: &str = "a part is read as the type it was made as";
 
@@ -90,6 +91,10 @@ impl ThemeSlots for PartSlot {
 
     fn each_text_mut(&mut self, visit: &mut dyn FnMut(ThemeText<'_>)) {
         self.writable().each_text_mut(visit);
+    }
+
+    fn check_values(&self) -> Result<(), ThemeValueError> {
+        self.part.check_values()
     }
 }
 

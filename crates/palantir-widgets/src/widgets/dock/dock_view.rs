@@ -33,6 +33,7 @@ use crate::widgets::tabs::tab_operation::TabOperation;
 use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::tabs::tabs_theme::TabsTheme;
 use crate::widgets::text::Text;
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Configure, CursorIcon, Layer, Layers, PointerButton, Recording, Response, Size, Sizing, Ui,
@@ -232,21 +233,36 @@ impl<'a, T: DockTab> DockView<'a, T> {
 
     /// Per-instance override of [`WidgetsTheme::dock`]: the drop wash and the
     /// carried chip.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a DockTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
     /// Per-instance override of [`WidgetsTheme::tabs`] for every pane's strip.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn tabs_style(mut self, s: impl Into<Option<&'a TabsTheme>>) -> Self {
-        self.tabs_style = s.into();
+        self.tabs_style = valid::style(s);
         self
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`] for the tab menus and
     /// the strips' overflow menus.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn menu_style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
-        self.menu_style = s.into();
+        self.menu_style = valid::style(s);
         self
     }
 }

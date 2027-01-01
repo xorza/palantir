@@ -32,6 +32,7 @@ pub struct TooltipTheme {
     pub padding: Spacing,
     /// Cap on the bubble's outer size. Width gates wrap; height is usually `INF`, which
     /// round-trips because `Size`'s serde maps non-finite to `None`.
+    #[serde(deserialize_with = "palantir_core::widget::file::extent2")]
     pub max_size: Size,
     /// How long the pointer rests on the trigger before the bubble shows; seconds in a file.
     #[serde(with = "palantir_core::widget::file::seconds")]

@@ -189,7 +189,8 @@ impl Assets {
     /// A [`ThemeError`] when a text slot over the theme's ambient text makes a face the shaper
     /// refuses, a press slot names an effect not loaded, or not one over
     /// [`PressParams`](crate::PressParams), or a slot's material is not loaded, is not a
-    /// material's, or takes another count of parameter lanes than the material holds.
+    /// material's, or takes another count of parameter lanes than the material holds, or when a
+    /// color or a number of a theme built in code breaks its kind.
     ///
     /// [`WindowSettings`]: crate::WindowSettings
     pub fn load_theme(&mut self, theme: impl Into<ThemeSet>) -> Result<LoadedTheme, ThemeError> {

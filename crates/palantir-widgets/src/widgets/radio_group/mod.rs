@@ -22,6 +22,7 @@ use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Align, Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, Recording, Rect, Response,
@@ -134,8 +135,16 @@ impl<'a, T> RadioGroup<'a, T> {
     }
 
     /// How the options draw, and the slot each reads. Default `RadioLook::Pip(None)`.
-    pub const fn look(mut self, look: RadioLook<'a>) -> Self {
-        self.look = look;
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the look's style breaks its kind.
+    #[track_caller]
+    pub fn look(mut self, look: RadioLook<'a>) -> Self {
+        self.look = match look {
+            RadioLook::Pip(style) => RadioLook::Pip(valid::style(style)),
+            RadioLook::Segment(style) => RadioLook::Segment(valid::style(style)),
+        };
         self
     }
 }

@@ -16,6 +16,7 @@ use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
     Axis, Chrome, Configure, Layer, OverlayClose, Recording, Response, UiCommands, WidgetId, Window,
@@ -230,8 +231,13 @@ impl<'a> Menu<'a> {
 
     /// Per-instance override of [`WidgetsTheme::menu`]. Restyles the panel
     /// only.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a MenuTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

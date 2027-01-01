@@ -5,6 +5,7 @@ pub(crate) mod separator_theme;
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::separator::separator_theme::SeparatorTheme;
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{Align, Axis, Chrome, Configure, HAlign, Response, RgbaF32, Sizing, VAlign};
 
@@ -51,8 +52,13 @@ impl<'a> Separator<'a> {
 
     /// Per-instance override of [`WidgetsTheme::separator`];
     /// [`Self::color`] and [`Configure::size`] still win.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a SeparatorTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

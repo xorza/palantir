@@ -3,6 +3,8 @@ use crate::internals::panic_probe;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::math::domain::EPS;
 use crate::primitives::math::lerp::Lerp as _;
+use crate::primitives::paint::error::PaintError;
+use crate::primitives::value_check::BrokenNumber;
 use crate::text::font_family::FontFamily;
 use crate::theme::base_theme::BaseTheme;
 use crate::theme::color_scheme::ColorScheme;
@@ -14,6 +16,7 @@ use crate::theme::theme_part::ThemePart as _;
 use crate::theme::theme_part::test_internals::{Badge, Hinge};
 use crate::theme::theme_set::{SCALED_TEXT_METRICS_ERROR, TEXT_SCALE_ERROR, ThemeSet};
 use crate::theme::theme_slots::ThemeSlot;
+use crate::theme::theme_value_error::{BrokenValue, ThemeValueError};
 
 const RED: RgbaF32 = RgbaF32::new(1.0, 0.0, 0.0, 1.0);
 
@@ -209,5 +212,38 @@ fn a_text_axis_one_end_leaves_to_the_ambient_blends_from_it() {
     assert_eq!(
         TextStyleOverrides::lerp(&TextStyleOverrides::NONE, &named, 0.5),
         named
+    );
+}
+
+/// A theme built in code is read by no file reader, so its load checks each value: the base's, then
+/// the parts', each named by its field.
+#[test]
+fn a_check_names_the_value_that_breaks_its_kind() {
+    let effects = EffectRegistry::default();
+    let mut base = BaseTheme::stock(ColorScheme::Dark);
+    base.focus_ring.width = -1.0;
+    let red = TextStyleOverrides::NONE.with_color(RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0));
+    let part = Badge {
+        label: red,
+        ..badge()
+    };
+    let value = |field, broken| {
+        Err(ThemeError::Value(ThemeValueError {
+            field: Some(field),
+            broken,
+        }))
+    };
+    assert_eq!(
+        ThemeSet::new(base).with(part.clone()).check(&effects),
+        value("width", BrokenValue::Number(BrokenNumber::Length))
+    );
+    let refused = dark().with(part).check(&effects);
+    assert_eq!(
+        refused,
+        value("label", BrokenValue::Paint(PaintError::Color))
+    );
+    assert_eq!(
+        refused.unwrap_err().to_string(),
+        format!("the theme's `label`: {}", PaintError::Color)
     );
 }

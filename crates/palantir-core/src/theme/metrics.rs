@@ -4,8 +4,10 @@
 
 use crate::animation::animation_spec::AnimationSpec;
 use crate::primitives::paint::material::Material;
+use crate::primitives::value_check;
 use crate::theme::float_material::FloatMaterial;
 use crate::theme::theme_slots::{ThemeSlot, ThemeSlots, ThemeText};
+use crate::theme::theme_value_error::ThemeValueError;
 use glam::Vec2;
 
 /// The type, spacing, rounding, line, shadow, float material and transition steps the recipes of a
@@ -70,6 +72,14 @@ impl ThemeSlots for TextSteps {
         for step in [&mut self.caption, &mut self.body, &mut self.title] {
             visit(ThemeText::Size(step));
         }
+    }
+
+    #[inline]
+    fn check_values(&self) -> Result<(), ThemeValueError> {
+        [self.caption, self.body, self.title]
+            .into_iter()
+            .try_for_each(value_check::font_size)
+            .map_err(ThemeValueError::from)
     }
 }
 

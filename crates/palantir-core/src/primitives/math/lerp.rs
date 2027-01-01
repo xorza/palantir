@@ -26,18 +26,22 @@ pub trait Lerp: Sized {
     }
 }
 
-/// `a + (b − a)·t`, which can miss `b` at `t = 1` by a rounding and makes a NaN of two equal
-/// infinities, so both ends and an equal pair return an end.
+/// `a + (b − a)·t`, which can miss `b` at `t = 1` by a rounding, so both ends and an equal pair
+/// return an end. An infinite end, the "no bound" of an extent, has no blend: it switches at
+/// `t = 0.5`, as a type with none does.
 impl Lerp for f32 {
     #[inline]
     fn lerp(a: &Self, b: &Self, t: f32) -> Self {
         let (a, b) = (*a, *b);
+        let gap = b - a;
         if t == 0.0 {
             a
         } else if t == 1.0 || a == b {
             b
+        } else if gap.is_infinite() {
+            if t < 0.5 { a } else { b }
         } else {
-            a + (b - a) * t
+            a + gap * t
         }
     }
 }
@@ -64,10 +68,10 @@ mod tests {
     use glam::Vec2;
 
     /// `0.32 + (1.32 − 0.32)·1` rounds to `1.3199999`, one ulp short of `1.32`, so the end needs
-    /// its own case; two equal infinities would make `∞ − ∞ = NaN`. Between the ends the blend is
-    /// linear.
+    /// its own case; an infinite end would make `∞ − ∞ = NaN`, so it switches halfway. Between the
+    /// ends the blend is linear.
     #[test]
-    fn scalars_end_exactly_and_keep_an_equal_pair() {
+    fn scalars_end_exactly_and_an_infinite_end_switches() {
         assert_ne!(0.32_f32 + (1.32_f32 - 0.32) * 1.0, 1.32);
         assert_eq!(f32::lerp(&0.32, &1.32, 1.0), 1.32);
         assert_eq!(f32::lerp(&0.32, &1.32, 0.0), 0.32);
@@ -75,6 +79,9 @@ mod tests {
             f32::lerp(&f32::INFINITY, &f32::INFINITY, 0.3),
             f32::INFINITY
         );
+        for (a, b) in [(f32::INFINITY, 200.0), (200.0, f32::INFINITY)] {
+            assert_eq!([0.49, 0.5].map(|t| f32::lerp(&a, &b, t)), [a, b]);
+        }
         // 2 + (10 − 2)·¼ = 4.
         assert_eq!(f32::lerp(&2.0, &10.0, 0.25), 4.0);
         // Through the trait: `Vec2::lerp(a, b, t)` by value is glam's own, which is not exact

@@ -123,7 +123,7 @@ fn scale_text_reaches_every_font_size() {
 
 /// What core says of a font size a theme file cannot hold.
 const FONT_LENGTH_RULE: &str = "font size and line height must be finite and above the UI epsilon";
-const FILE_LENGTH_RULE: &str = "a length in a file must be finite, not negative, and at most 8192";
+const BOUNDED_LENGTH_RULE: &str = "a length must be finite, not negative, and at most 8192";
 
 #[test]
 fn theme_deserialization_rejects_invalid_text_metrics() {
@@ -203,7 +203,7 @@ fn theme_deserialization_rejects_invalid_text_metrics() {
         );
         let error = ron::from_str::<Theme>(&valid.replacen(from, past, 1)).expect_err(past);
         assert!(
-            error.to_string().contains(FILE_LENGTH_RULE),
+            error.to_string().contains(BOUNDED_LENGTH_RULE),
             "{past}: {error}"
         );
     }

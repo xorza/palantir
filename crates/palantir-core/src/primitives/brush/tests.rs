@@ -415,15 +415,15 @@ fn every_gradient_variant_round_trips_and_files_refuse_bad_geometry() {
         ("Linear((angle:inf))", domain::ANGLE_RULE),
         (
             "Radial((center:(NaN,0.5),radius:(0.5,0.5),spread:Pad))",
-            domain::FILE_OFFSET_RULE,
+            domain::BOUNDED_OFFSET_RULE,
         ),
         (
             "Radial((center:(0.5,0.5),radius:(-0.5,0.5),spread:Pad))",
-            domain::FILE_LENGTH_RULE,
+            domain::BOUNDED_LENGTH_RULE,
         ),
         (
             "Conic((center:(0.5,inf),start_angle:0.0))",
-            domain::FILE_OFFSET_RULE,
+            domain::BOUNDED_OFFSET_RULE,
         ),
         (
             "Conic((center:(0.5,0.5),start_angle:NaN))",

@@ -7,6 +7,7 @@ use glam::Vec2;
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::spinner::spinner_theme::SpinnerTheme;
+use crate::widgets::valid;
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
 use palantir_core::{
@@ -45,8 +46,13 @@ impl<'a> Spinner<'a> {
 
     /// Per-instance override of [`WidgetsTheme::spinner`]; [`Self::color`],
     /// [`Self::stroke_width`] and a fixed size still win.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a SpinnerTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

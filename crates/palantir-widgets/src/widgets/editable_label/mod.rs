@@ -11,6 +11,7 @@ use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
+use crate::widgets::valid;
 use palantir_core::widget::{HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter, Layers,
@@ -100,8 +101,13 @@ impl<'a> EditableLabel<'a> {
 
     /// Per-instance override of [`WidgetsTheme::text_edit`], for the
     /// label and its editor.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a TextEditTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

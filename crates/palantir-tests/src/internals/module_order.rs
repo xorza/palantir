@@ -81,11 +81,12 @@ const GPU_ORDER: [&[&str]; 9] = [
 const GPU_OUTSIDE: [&str; 5] = ["mod", "tests", "bench", "test_gpu", "bench_gpu"];
 
 /// `primitives`' submodules in order, as `AGENTS.md` draws it.
-const PRIMITIVES_ORDER: [&[&str]; 8] = [
+const PRIMITIVES_ORDER: [&[&str]; 9] = [
     &["math", "preference", "reduction"],
     &["packed"],
     &["color"],
     &["geometry"],
+    &["value_check"],
     &["file"],
     &["brush", "identity", "layout", "text"],
     &["effect"],

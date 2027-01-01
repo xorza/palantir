@@ -25,6 +25,7 @@ use crate::widgets::texel_grid;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
     Axis, ColorModel, Configure, PointerButton, Recording, Response, RgbaF32, Sense, Sizing,
@@ -128,8 +129,13 @@ impl<'a> ColorPicker<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::color_picker`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

@@ -1,6 +1,5 @@
 //! [`MaterialBox`]: the box a themed float records in.
 
-use crate::widgets::valid;
 use palantir_core::{Chrome, Material};
 
 /// A theme slot's box: its chrome, over the material it wears, if any.
@@ -20,20 +19,6 @@ impl<'a> MaterialBox<'a> {
                 material: None,
             },
             None => self,
-        }
-    }
-
-    /// [`Widget::record_material`](palantir_core::widget::Widget::record_material)'s check, for a
-    /// float's `show` to run at its caller: the float records in a closure, which names no caller.
-    ///
-    /// # Panics
-    ///
-    /// Unless the chrome and the material hold their kinds.
-    #[track_caller]
-    pub(crate) fn assert_valid(&self) {
-        valid::chrome(self.chrome);
-        if let Some(material) = self.material {
-            valid::material(material);
         }
     }
 }

@@ -55,8 +55,8 @@ host    driver → host
 and so do the submodules of `primitives`:
 
 ```text
-{math, preference, reduction} → packed → color → geometry → file
-       → {brush, identity, layout, text} → effect → {paint, input}
+{math, preference, reduction} → packed → color → geometry → value_check
+       → file → {brush, identity, layout, text} → effect → {paint, input}
 ```
 
 - **The order is stated one level down only where layers exist**, in `primitives`, `gpu`, `ui`,
@@ -420,7 +420,12 @@ Every public input meets two questions, as WPF asks them: *validation* of the va
    ([C-VALIDATE](https://rust-lang.github.io/api-guidelines/dependability.html#c-validate):
    static enforcement first).
 3. **Plain data stays plain**, checked where it enters a widget, a shape or a node.
-4. **A theme file is checked on load** by the same predicates as a call site.
+4. **A theme is held to one set of kinds**, `primitives::value_check`, whether a file or code made
+   it: a file as it is read, a style built in code where a widget is given it, a whole theme as it
+   loads. Its lengths stop at 8192 px, more than any window shows, so the sums a widget makes of
+   them still pack. A paint built in code is held to what it packs, as a paint given to a widget
+   is: a corner radius of 9999 px is a usual pill. Refused: lengths in code held to "finite" alone,
+   which let a knob of 140,000 px through to a panic inside palantir.
 5. **An index into a list that changes is coerced**; a handle the crate minted that names nothing
    panics.
 

@@ -9,6 +9,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::PointedValue;
 use crate::widgets::texel_grid;
 use crate::widgets::unit_axis;
+use crate::widgets::valid;
 use crate::widgets::value_area::{AreaValue, HandleAt, ValueArea};
 use palantir_core::widget::{AxisKeys, Recorder, Travel, Widget};
 use palantir_core::{
@@ -79,8 +80,13 @@ impl<'a, T> ColorStrip<'a, T> {
 
     /// Per-instance override of
     /// [`WidgetsTheme::color_picker`](crate::WidgetsTheme::color_picker).
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
-        self.area.style = s.into();
+        self.area.style = valid::style(s);
         self
     }
 }

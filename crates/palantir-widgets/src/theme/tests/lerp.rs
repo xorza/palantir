@@ -113,7 +113,8 @@ fn the_midpoint_of_a_built_pair_blends_every_value() {
     assert_eq!(mid.widgets.tabs, a.widgets.tabs);
 }
 
-/// A value with no blend shows `a`'s below `t = 0.5` and `b`'s from it.
+/// A value with no blend shows `a`'s below `t = 0.5` and `b`'s from it, an infinite width among them:
+/// `∞ + (200 − ∞)·t` is no number.
 #[test]
 fn values_with_no_blend_switch_halfway() {
     let mut a = Theme::stock(ColorScheme::Dark);
@@ -122,6 +123,8 @@ fn values_with_no_blend_switch_halfway() {
     b.widgets.panel_clip = ClipMode::Rect;
     a.widgets.tabs.close_shown = CloseShown::Always;
     b.widgets.tabs.close_shown = CloseShown::SelectedOrHovered;
+    a.widgets.tabs.max_width = f32::INFINITY;
+    b.widgets.tabs.max_width = 200.0;
     a.widgets.spinner.period = Duration::from_secs(1);
     b.widgets.spinner.period = Duration::from_secs(2);
     a.widgets.tooltip.delay = Duration::from_millis(500);
@@ -142,6 +145,10 @@ fn values_with_no_blend_switch_halfway() {
         assert_eq!(mix.widgets.panel_clip, want.widgets.panel_clip, "{t}");
         assert_eq!(
             mix.widgets.tabs.close_shown, want.widgets.tabs.close_shown,
+            "{t}"
+        );
+        assert_eq!(
+            mix.widgets.tabs.max_width, want.widgets.tabs.max_width,
             "{t}"
         );
         assert_eq!(

@@ -39,6 +39,7 @@ use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_geometry::{GeometryInput, TextGeometry};
 use crate::widgets::text_edit::view_state::{SeenEdit, ViewUpdateInput};
+use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, On, Recorder, Widget};
 use palantir_core::{
     Align, ClipMode, Configure, FontFamily, FontSlant, FontWeight, KeyFilter, KeyScope, Layers,
@@ -125,8 +126,13 @@ impl<'a> TextEdit<'a> {
     /// `..ui.theme_part::<WidgetsTheme>().text_edit.clone()`.
     /// Buffer font/leading/color live on the per-state `text` overrides
     /// ([`palantir_core::TextStyleOverrides`]).
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a TextEditTheme>>) -> Self {
-        self.field.style = s.into();
+        self.field.style = valid::style(s);
         self
     }
 

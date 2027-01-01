@@ -106,11 +106,13 @@ pub mod widget {
     pub use crate::primitives::layout::room::Room;
     pub use crate::primitives::math::animatable::Animatable;
     pub use crate::primitives::math::lerp::Lerp;
+    pub use crate::primitives::value_check::BrokenNumber;
     pub use crate::text::hard_lines::is_hard_break;
     pub use crate::theme::look::look_plan::LookPlan;
     pub use crate::theme::selection::Selection;
     pub use crate::theme::theme_part::ThemePart;
     pub use crate::theme::theme_slots::{ThemeSlot, ThemeSlots, ThemeText};
+    pub use crate::theme::theme_value_error::{BrokenValue, ThemeValueError};
     pub use crate::ui::end_event::EndEvent;
     pub use crate::ui::recorder::Recorder;
     pub use crate::ui::routing::handler::{EventHandler, Handler, HandlerCtx};
@@ -163,14 +165,24 @@ pub mod widget {
         };
     }
 
+    /// The checks of a number by its kind, each of the [reader](mod@file) of the same name:
+    /// `#[derive(ThemeSlots)]` calls the one a field's reader names, and a
+    /// [`ThemeSlots::check_values`] written by hand calls them itself.
+    pub mod value_check {
+        pub use crate::primitives::value_check::{
+            angle, corners, extent, extent2, font_size, fraction, length, margin, offset,
+            offset_points3, offset2, padding, positive, size,
+        };
+    }
+
     /// Readers of the numbers a file holds, for `#[serde(deserialize_with = ...)]` on a field of a
     /// theme part, as the stock theme checks its own: a file is untrusted, and a value outside its
     /// kind fails the load where a setter would panic. [`seconds`](file::seconds) is for
     /// `#[serde(with = ...)]`.
     pub mod file {
         pub use crate::primitives::file::{
-            angle, corners, font_size, fraction, length, margin, offset, offset_points3, offset2,
-            padding, positive, seconds, size,
+            angle, corners, extent, extent2, font_size, fraction, length, margin, offset,
+            offset_points3, offset2, padding, positive, seconds, size,
         };
     }
 }

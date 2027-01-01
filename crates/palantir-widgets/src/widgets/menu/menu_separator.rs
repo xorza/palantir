@@ -3,6 +3,7 @@
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::separator::Separator;
 use crate::widgets::separator::separator_theme::SeparatorTheme;
+use crate::widgets::valid;
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{Configure, Response};
 
@@ -35,8 +36,13 @@ impl<'a> MenuSeparator<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`]'s `separator`.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a SeparatorTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

@@ -10,7 +10,6 @@ use crate::widgets::glyph;
 use crate::widgets::glyph::GlyphPaint;
 use crate::widgets::text::Text;
 use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
-use crate::widgets::valid;
 use palantir_core::widget::{Activation, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput};
 use palantir_core::{
     Chrome, Configure, Corners, PointerButton, Response, Sense, Sizing, TextInput, TextStyle,
@@ -99,8 +98,6 @@ impl ToggleRow<'_> {
         if let Some(radius) = pill {
             look.chrome.corners = Corners::all(radius);
         }
-        // The box wears it inside the row's body, a closure, where a panic loses the caller's line.
-        valid::chrome(&look.chrome);
         let row = Stack::row().gap(theme.gap).child_align(VAlign::Center);
 
         widget.record(ui, None, row, |ui| {

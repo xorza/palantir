@@ -1,6 +1,7 @@
 //! The standalone text leaf: labels, paragraphs and headings.
 
 use crate::domain;
+use crate::widgets::valid;
 use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{
     Align, Configure, FontFamily, FontSlant, FontWeight, Response, RgbaF32, Shape, TextInput,
@@ -61,8 +62,13 @@ impl<'a> Text<'a> {
 
     /// Per-instance override of [`BaseTheme::text`](palantir_core::BaseTheme::text);
     /// `.style(&heading).color(red)` is that bundle in red.
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a TextStyle>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

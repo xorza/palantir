@@ -71,8 +71,8 @@ pub struct TabsTheme {
     /// Chip width floor.
     #[serde(deserialize_with = "palantir_core::widget::file::length")]
     pub min_width: f32,
-    /// Chip width ceiling, so a long title ellipsizes.
-    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    /// Chip width ceiling, so a long title ellipsizes; infinite for none.
+    #[serde(deserialize_with = "palantir_core::widget::file::extent")]
     pub max_width: f32,
     /// Look pack for the chip's close button.
     pub close: StatefulLook,

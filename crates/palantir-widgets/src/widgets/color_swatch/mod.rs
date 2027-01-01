@@ -42,8 +42,13 @@ impl<'a> ColorSwatch<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::color_picker`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a ColorPickerTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 
@@ -79,8 +84,6 @@ impl<'a> ColorSwatch<'a> {
             .chip
             .plan(&response, Selection::Unselected, ui.theme().text);
         let look = widget.wear(ui, plan);
-        // The body paints the chrome in a closure, where a panic loses the caller's line.
-        valid::chrome(&look.chrome);
         // The frame paints the look over the checker; the widget over it keeps its corners, which the
         // focus ring follows, and draws its presses over both.
         let Chrome { corners, paint } = look.chrome;

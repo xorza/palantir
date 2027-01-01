@@ -8,6 +8,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::tick;
 use crate::widgets::toggle_row;
 use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
+use crate::widgets::valid;
 use palantir_core::widget::{Recorder, Widget};
 use palantir_core::{Configure, Response, TextInput};
 
@@ -53,8 +54,13 @@ impl<'a> Checkbox<'a> {
     }
 
     /// Per-instance override of [`WidgetsTheme::checkbox`].
+    ///
+    /// # Panics
+    ///
+    /// When a color or a number of the style breaks its kind.
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a CheckboxTheme>>) -> Self {
-        self.style = s.into();
+        self.style = valid::style(s);
         self
     }
 

@@ -51,6 +51,11 @@ impl<'a> PopupTrigger<'a> {
 
     /// Per-instance override of [`WidgetsTheme::popup`](crate::WidgetsTheme::popup). See
     /// [`Popup::style`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Popup::style`].
+    #[track_caller]
     pub fn style(mut self, s: impl Into<Option<&'a PopupTheme>>) -> Self {
         self.popup = self.popup.style(s);
         self

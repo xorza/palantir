@@ -55,8 +55,8 @@ pub struct ColorPickerTheme {
     pub checker_light: RgbaF32,
     /// Dark square of the same checker.
     pub checker_dark: RgbaF32,
-    /// Side of one checker square in logical px.
-    #[serde(deserialize_with = "palantir_core::widget::file::positive")]
+    /// Side of one checker square in logical px, at least 1 as it paints.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
     pub checker_cell: f32,
     /// What a `ColorButton`, a `ColorSwatch` and the preview chip wear in each
     /// state, as a button does: the chip's color is the chrome's fill, under its border.

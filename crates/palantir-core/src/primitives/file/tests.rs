@@ -18,7 +18,7 @@ fn each_scalar_rule_holds_its_ends() {
     type Rule = fn(&mut ron::Deserializer<'static>) -> Result<f32, ron::Error>;
     let rows: [(&str, Rule, &[&'static str], &[&'static str]); 5] = [
         (
-            domain::FILE_LENGTH_RULE,
+            domain::BOUNDED_LENGTH_RULE,
             |d| file::length(d),
             &["0.0", "8192.0"],
             &["-1.0", "8192.001", "1e30", "inf", "NaN"],
@@ -36,7 +36,7 @@ fn each_scalar_rule_holds_its_ends() {
             &["-0.5", "1.5", "NaN"],
         ),
         (
-            domain::FILE_OFFSET_RULE,
+            domain::BOUNDED_OFFSET_RULE,
             |d| file::offset(d),
             &["-8192.0", "8192.0"],
             &["-8192.001", "8192.001", "inf", "-inf", "NaN"],
@@ -79,20 +79,20 @@ fn vector_rules_check_every_axis() {
     );
     // An axis left out reads as unbounded, which no file length is.
     let error = check(|d| file::size(d), "(w: Some(10.0))").expect_err("a missing axis");
-    assert!(error.contains(domain::FILE_LENGTH_RULE), "{error}");
+    assert!(error.contains(domain::BOUNDED_LENGTH_RULE), "{error}");
     let error =
         check(|d| file::size(d), "(w: Some(10.0), h: Some(8193.0))").expect_err("a long axis");
-    assert!(error.contains(domain::FILE_LENGTH_RULE), "{error}");
+    assert!(error.contains(domain::BOUNDED_LENGTH_RULE), "{error}");
     assert!(check(|d| file::offset2(d), "(-8193.0, 0.0)").is_err());
     assert!(check(|d| file::padding(d), "8192.0").is_ok());
     // A spacing is checked as packed: 8193 rounds to the f16 8192, and 8200 is the next lane value.
     let error = check(|d| file::padding(d), "(1.0, 8200.0)").expect_err("a long edge");
-    assert!(error.contains(domain::FILE_LENGTH_RULE), "{error}");
+    assert!(error.contains(domain::BOUNDED_LENGTH_RULE), "{error}");
     let error = check(|d| file::margin(d), "-8200.0").expect_err("a long edge");
-    assert!(error.contains(domain::FILE_OFFSET_RULE), "{error}");
+    assert!(error.contains(domain::BOUNDED_OFFSET_RULE), "{error}");
     assert!(check(|d| file::corners(d), "8192.0").is_ok());
     let error = check(|d| file::corners(d), "(0.0, 0.0, 0.0, 8200.0)").expect_err("a long radius");
-    assert!(error.contains(domain::FILE_LENGTH_RULE), "{error}");
+    assert!(error.contains(domain::BOUNDED_LENGTH_RULE), "{error}");
     assert!(
         check(
             |d| file::offset_points3(d),
@@ -105,5 +105,5 @@ fn vector_rules_check_every_axis() {
         "((0.0, 0.0), (NaN, 1.0), (2.0, 0.0))",
     )
     .expect_err("a NaN point");
-    assert!(error.contains(domain::FILE_OFFSET_RULE), "{error}");
+    assert!(error.contains(domain::BOUNDED_OFFSET_RULE), "{error}");
 }
