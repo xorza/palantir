@@ -1,5 +1,4 @@
-use crate::gpu::frame::schedule::ColorLoad;
-use crate::gpu::frame::schedule::{RenderStep, RunSpan, Schedule};
+use crate::gpu::frame::schedule::{ColorLoad, RenderStep, RunSpan, Schedule};
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::draw_run::{DrawRun, Lane};
 use crate::renderer::render_buffer::paint_tier::PaintTier;
@@ -19,6 +18,11 @@ const fn run(lane: Lane, at: u32, scissor: Option<URect>, bounds: URect) -> Draw
     }
 }
 
+const ALL: RunSpan = RunSpan {
+    from: 0,
+    barrier: None,
+};
+
 fn frame(runs: &[DrawRun]) -> RenderBuffer {
     let mut buffer = RenderBuffer::new();
     buffer.display = Display::from_physical(UVec2::splat(100), 1.0);
@@ -32,15 +36,14 @@ fn walk(
     runs: RunSpan,
     load: ColorLoad,
 ) -> Vec<RenderStep> {
-    let mut steps = Vec::new();
     Schedule {
         buffer,
         damage_scissor: damage,
         runs,
         load,
     }
-    .for_each_step(&mut |step| steps.push(step));
-    steps
+    .steps()
+    .collect()
 }
 
 /// Runs draw in listed order. A scissored run draws under its scissor; an unscissored one keeps
@@ -60,7 +63,7 @@ fn runs_draw_as_listed_each_under_a_scissor_that_holds_it() {
     let more = run(Lane::Quad, 1, Some(a), URect::new(30, 30, 10, 10));
     let buffer = frame(&[quads, text, image, more]);
     assert_eq!(
-        walk(&buffer, None, RunSpan::ALL, ColorLoad::Load),
+        walk(&buffer, None, ALL, ColorLoad::Load),
         [
             RenderStep::SetScissor(a),
             RenderStep::Draw(quads),
@@ -73,9 +76,10 @@ fn runs_draw_as_listed_each_under_a_scissor_that_holds_it() {
     );
 }
 
-/// A partial walk opens with the damage and the clear and cuts each scissor by the damage: a
-/// scissored run inside keeps its own, one across takes the overlap, an unscissored one the
-/// scissor in force does not hold takes the damage, and runs past it draw nothing.
+/// A partial walk opens with the damage and the clear and cuts each scissor by the damage: an
+/// unscissored run inside draws under the opening scissor, a scissored one keeps its own, one across
+/// takes the overlap, an unscissored one the scissor in force does not hold takes the damage, and
+/// runs past it, wherever they are listed, draw nothing.
 #[test]
 fn the_damage_skips_what_it_misses_and_cuts_each_scissor() {
     let damage = URect::new(0, 0, 40, 40);
@@ -99,12 +103,14 @@ fn the_damage_skips_what_it_misses_and_cuts_each_scissor() {
         URect::new(60, 60, 30, 30),
     );
     let apart = run(Lane::Quad, 2, None, URect::new(50, 0, 10, 10));
-    let buffer = frame(&[inside, across, whole, past, apart]);
+    let bare = run(Lane::Quad, 3, None, URect::new(20, 20, 10, 10));
+    let buffer = frame(&[past, bare, apart, inside, across, whole]);
     assert_eq!(
-        walk(&buffer, Some(damage), RunSpan::ALL, ColorLoad::Load),
+        walk(&buffer, Some(damage), ALL, ColorLoad::Load),
         [
             RenderStep::SetScissor(damage),
             RenderStep::PreClear,
+            RenderStep::Draw(bare),
             RenderStep::SetScissor(URect::new(5, 5, 10, 10)),
             RenderStep::Draw(inside),
             RenderStep::SetScissor(URect::new(30, 30, 10, 10)),
@@ -128,9 +134,9 @@ fn only_a_loading_partial_walk_from_the_first_run_clears() {
         from: 1,
         barrier: None,
     };
-    assert!(clears(damage, RunSpan::ALL, ColorLoad::Load));
-    assert!(!clears(None, RunSpan::ALL, ColorLoad::Load));
-    assert!(!clears(damage, RunSpan::ALL, ColorLoad::Clear));
+    assert!(clears(damage, ALL, ColorLoad::Load));
+    assert!(!clears(None, ALL, ColorLoad::Load));
+    assert!(!clears(damage, ALL, ColorLoad::Clear));
     assert!(!clears(damage, resumed, ColorLoad::Load));
 }
 
@@ -152,7 +158,7 @@ fn a_walk_broken_at_a_barrier_draws_the_whole_walk_once() {
             .filter(|step| !matches!(step, RenderStep::SetScissor(_)))
             .collect()
     };
-    let whole = draws(walk(&buffer, damage, RunSpan::ALL, ColorLoad::Load));
+    let whole = draws(walk(&buffer, damage, ALL, ColorLoad::Load));
     assert_eq!(
         whole,
         [

@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
+use crate::host::winit::system_report::{WatchEvent, WatchSink};
 
 /// How long a sign-out waits for the app's answer: the time Windows gives an app before it shows the
 /// person that one holds the shutdown
@@ -23,8 +24,10 @@ pub(super) const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
 /// (<https://learn.microsoft.com/windows/win32/shutdown/wm-queryendsession>); a hook on the app's
 /// windows, as winit's sees posted messages alone; `ShutdownBlockReasonCreate`, whose text a person
 /// reads and palantir writes none.
-pub(super) struct OnQuery {
-    pub(super) on_quit: Box<dyn Fn(QuitReply)>,
+#[derive(Debug)]
+pub(super) struct OnQuery<'a> {
+    /// Takes each query, as a [`WatchEvent::QuitAsked`].
+    pub(super) sink: &'a WatchSink,
     pub(super) answers: Sender<QueryEvent>,
     /// At most an answer a query, and the stop.
     pub(super) events: Receiver<QueryEvent>,
@@ -48,7 +51,7 @@ pub(super) enum QueryEvent {
 #[derive(Clone, Copy, Debug)]
 struct TimedOut;
 
-impl OnQuery {
+impl OnQuery<'_> {
     /// Whether the session may end. An app that does not answer in time may hold unsaved work, so it
     /// refuses; a watch that stops has no app left to ask, so it agrees.
     pub(super) fn agrees(&self) -> bool {
@@ -76,9 +79,10 @@ impl OnQuery {
         let query = self.asked.get() + 1;
         self.asked.set(query);
         let answers = self.answers.clone();
-        (self.on_quit)(QuitReply::new(move |answer| {
+        let reply = QuitReply::new(move |answer| {
             answers.send(QueryEvent::Answered(query, answer)).ok();
-        }));
+        });
+        self.sink.send(WatchEvent::QuitAsked(reply));
         let deadline = Instant::now() + self.timeout;
         loop {
             match self.next_before(deadline) {
@@ -117,7 +121,18 @@ mod tests {
 
     use crate::host::winit::platform::session_query::{OnQuery, QueryEvent};
     use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
+    use crate::host::winit::system_report::{WatchEvent, WatchSink};
     use palantir_core::parts::thread;
+
+    /// A sink whose app answers each query by `on_quit`.
+    fn asks(on_quit: impl Fn(QuitReply) + Send + Sync + 'static) -> WatchSink {
+        WatchSink::new(move |event| {
+            let WatchEvent::QuitAsked(reply) = event else {
+                panic!("a query tells of nothing else: {event:?}");
+            };
+            on_quit(reply);
+        })
+    }
 
     /// The session ends as the app agrees, and where nobody is left to answer; an app that keeps a
     /// window open, or that does not answer in time, holds it, and its late answer is no later
@@ -127,10 +142,14 @@ mod tests {
         let short = Duration::from_millis(20);
         // Far over any stall of the machine, so an end before it is no timeout.
         let long = Duration::from_secs(60);
-        let (asked, asks) = mpsc::channel();
+        let (asked, replies) = mpsc::channel();
         let (answers, events) = mpsc::channel();
+        let quits = asks(|reply| reply.give(QuitAnswer::Quits));
+        let keeps_open = asks(|reply| reply.give(QuitAnswer::KeepsOpen));
+        let gone = asks(drop);
+        let silent = asks(move |reply| asked.send(reply).unwrap());
         let mut query = OnQuery {
-            on_quit: Box::new(|reply| reply.give(QuitAnswer::Quits)),
+            sink: &quits,
             answers: answers.clone(),
             events,
             asked: Cell::new(0),
@@ -138,16 +157,16 @@ mod tests {
             timeout: long,
         };
         assert!(query.agrees());
-        query.on_quit = Box::new(|reply| reply.give(QuitAnswer::KeepsOpen));
+        query.sink = &keeps_open;
         assert!(!query.agrees());
-        query.on_quit = Box::new(drop);
+        query.sink = &gone;
         assert!(query.agrees());
 
-        query.on_quit = Box::new(move |reply| asked.send(reply).unwrap());
+        query.sink = &silent;
         query.timeout = short;
         assert!(!query.agrees());
         // Late, so it answers no later query.
-        let late: QuitReply = asks.recv().unwrap();
+        let late: QuitReply = replies.recv().unwrap();
         late.give(QuitAnswer::Quits);
         assert!(!query.agrees());
 
@@ -167,8 +186,10 @@ mod tests {
         // Far over any stall of the machine, so an end before it is no timeout.
         let long = Duration::from_secs(60);
         let (answers, events) = mpsc::channel();
+        let quits = asks(|reply| reply.give(QuitAnswer::Quits));
+        let keeps_open = asks(|reply| reply.give(QuitAnswer::KeepsOpen));
         let mut query = OnQuery {
-            on_quit: Box::new(|reply| reply.give(QuitAnswer::KeepsOpen)),
+            sink: &keeps_open,
             answers: answers.clone(),
             events,
             asked: Cell::new(0),
@@ -180,7 +201,7 @@ mod tests {
         query.wait_out();
         assert!(started.elapsed() < long, "a refused end");
 
-        query.on_quit = Box::new(|reply| reply.give(QuitAnswer::Quits));
+        query.sink = &quits;
         assert!(query.agrees());
         query.timeout = Duration::from_millis(20);
         let started = Instant::now();

@@ -7,8 +7,9 @@ use std::rc::Rc;
 use crate::theme::base_theme::BaseTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::loaded_theme::LoadedTheme;
+use crate::theme::part_slot::PartSlot;
 use crate::theme::theme_part::ThemePart;
-use crate::theme::theme_set::{PartSlot, ThemeSet};
+use crate::theme::theme_set::ThemeSet;
 use crate::ui::window::theme_pair::ThemePair;
 use crate::ui::window::theme_transition::ThemeTransition;
 

@@ -360,6 +360,10 @@ impl Window {
 }
 
 /// The state-map id the one `S` of a `Ui` lives under: of its type, so no widget id meets it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "hashed into the id, and nothing is erased"
+)]
 pub(super) fn singleton_id<S: 'static>() -> WidgetId {
     WidgetId::from_hash(("palantir.singleton", TypeId::of::<S>()))
 }

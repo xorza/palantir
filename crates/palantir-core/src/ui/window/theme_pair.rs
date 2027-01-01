@@ -3,7 +3,8 @@
 use crate::theme::base_theme::BaseTheme;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::loaded_theme::LoadedTheme;
-use crate::theme::theme_set::{PartSlot, ThemeSet};
+use crate::theme::part_slot::PartSlot;
+use crate::theme::theme_set::ThemeSet;
 
 /// A window's theme for each [`ColorScheme`]; the resolved scheme picks the one its widgets read.
 #[derive(Debug)]

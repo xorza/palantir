@@ -26,8 +26,8 @@ fn tick<T: Animatable>(
 }
 
 /// A sweep keeps exactly the rows its pass ticked, in every typed map: a slot its caller stops
-/// asking for drops with its widget still recorded, a map that drains is dropped, and a row
-/// ticked again after its eviction starts fresh at its target.
+/// asking for drops with its widget still recorded, and a row ticked again after its eviction starts
+/// fresh at its target.
 #[test]
 fn a_sweep_keeps_the_rows_its_pass_ticked() {
     let mut map = AnimationMap::default();
@@ -58,10 +58,7 @@ fn a_sweep_keeps_the_rows_its_pass_ticked() {
     );
 
     map.sweep(PassStamp::new(3, 1));
-    assert!(
-        map.is_empty(),
-        "frame 3 ticked nothing, so no typed map is kept"
-    );
+    assert_eq!(rows(&mut map), [0, 0, 0], "frame 3 ticked nothing");
 
     // Kept, `y` would move from 2 toward 99. Evicted, its first tick snaps to 99.
     assert_eq!(tick(&mut map, 4, "a", "y", 99.0_f32), 99.0);
@@ -95,7 +92,7 @@ fn a_row_only_the_first_pass_ticked_does_not_outlive_the_second() {
         (0.0, true)
     );
     map.sweep(second);
-    assert!(map.is_empty());
+    assert_eq!(map.row_count::<f32>(), 0);
     let next = PassStamp::new(3, 1);
     assert_eq!(tick(&mut map, next, 0.0, AnimationSpec::FAST), (0.0, true));
 }

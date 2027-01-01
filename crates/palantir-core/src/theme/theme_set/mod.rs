@@ -8,13 +8,12 @@ use crate::primitives::effect::press_params::PressParams;
 use crate::primitives::math::lerp::Lerp;
 use crate::primitives::paint::material::material_effect::MaterialEffect;
 use crate::theme::base_theme::BaseTheme;
-use crate::theme::color_scheme::ColorScheme;
 use crate::theme::error::ThemeError;
+use crate::theme::part_slot::PartSlot;
 use crate::theme::text_style::TextStyle;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::theme::theme_part::{ErasedPart, ThemePart};
+use crate::theme::theme_part::ThemePart;
 use crate::theme::theme_slots::{ThemeSlot, ThemeSlots as _, ThemeText};
-use std::any::{Any, TypeId};
 use std::rc::Rc;
 
 /// A whole theme: a [`BaseTheme`], and one [`ThemePart`] of each type whose look the app sets. A
@@ -34,63 +33,8 @@ pub struct ThemeSet {
     parts: Vec<PartSlot>,
 }
 
-/// One part, with its type to find it by. Shared, as a widget holds its part across the
-/// `&mut Recorder` it records with, and a copy per widget would be a large one.
-#[derive(Clone, Debug)]
-pub(crate) struct PartSlot {
-    id: TypeId,
-    part: Rc<dyn ErasedPart>,
-}
-
 const TEXT_SCALE_ERROR: &str = "text scale factor must be finite and positive";
 const SCALED_TEXT_METRICS_ERROR: &str = "text scale would make font size or line height invalid";
-
-impl PartSlot {
-    pub(crate) fn new<T: ThemePart>(part: T) -> Self {
-        Self {
-            id: TypeId::of::<T>(),
-            part: Rc::new(part),
-        }
-    }
-
-    /// The part to write, as a copy of its own where something else holds it.
-    fn writable(&mut self) -> &mut dyn ErasedPart {
-        if Rc::get_mut(&mut self.part).is_none() {
-            self.part = self.part.copy();
-        }
-        Rc::get_mut(&mut self.part).expect("a part of its own")
-    }
-
-    /// Hold the values of `from`, in this slot's own buffers where nothing else holds them.
-    fn fill(&mut self, from: &Self) {
-        match Rc::get_mut(&mut self.part) {
-            Some(part) if self.id == from.id => part.copy_from(&*from.part),
-            _ => *self = from.copied(),
-        }
-    }
-
-    fn copied(&self) -> Self {
-        Self {
-            id: self.id,
-            part: self.part.copy(),
-        }
-    }
-
-    /// The stock part of the same type.
-    pub(crate) fn stock_of(&self, scheme: ColorScheme) -> Self {
-        Self {
-            id: self.id,
-            part: self.part.stock_of(scheme),
-        }
-    }
-}
-
-impl PartialEq for PartSlot {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-            && (Rc::ptr_eq(&self.part, &other.part) || self.part.equals(&*other.part))
-    }
-}
 
 impl PartialEq for ThemeSet {
     fn eq(&self, other: &Self) -> bool {
@@ -116,7 +60,7 @@ impl ThemeSet {
     #[must_use]
     pub fn with<T: ThemePart>(mut self, part: T) -> Self {
         let slot = PartSlot::new(part);
-        match self.parts.iter_mut().find(|held| held.id == slot.id) {
+        match self.parts.iter_mut().find(|held| held.is_like(&slot)) {
             Some(held) => *held = slot,
             None => self.parts.push(slot),
         }
@@ -156,19 +100,13 @@ impl ThemeSet {
 
     /// The slot that holds a part of the type `slot` does.
     pub(crate) fn slot_like(&self, slot: &PartSlot) -> Option<&PartSlot> {
-        self.slot(slot.id)
+        self.parts.iter().find(|held| held.is_like(slot))
     }
 
     /// The set's `T`, `None` where it holds none, so a window shows its [`ThemePart::stock`].
     #[inline]
     pub fn part<T: ThemePart>(&self) -> Option<Rc<T>> {
-        let part: Rc<dyn Any> = Rc::<dyn ErasedPart>::clone(&self.slot(TypeId::of::<T>())?.part);
-        Some(part.downcast().expect("a slot is found by its part's type"))
-    }
-
-    #[inline]
-    fn slot(&self, id: TypeId) -> Option<&PartSlot> {
-        self.parts.iter().find(|slot| slot.id == id)
+        self.parts.iter().find_map(PartSlot::get)
     }
 
     /// Hold `base` and no part, the list's capacity kept.
@@ -216,7 +154,7 @@ impl ThemeSet {
     pub(crate) fn blend(&mut self, from: &Self, to: &Self, t: f32) {
         BaseTheme::lerp_into(&from.base, &to.base, t, &mut self.base);
         for ((slot, from), to) in self.parts.iter_mut().zip(&from.parts).zip(&to.parts) {
-            slot.writable().blend(&*from.part, &*to.part, t);
+            slot.blend(from, to, t);
         }
     }
 
@@ -306,14 +244,14 @@ impl ThemeSet {
     pub(crate) fn each_slot(&self, visit: &mut dyn FnMut(ThemeSlot<'_>)) {
         self.base.each_slot(visit);
         for slot in &self.parts {
-            slot.part.each_slot(visit);
+            slot.each_slot(visit);
         }
     }
 
     fn each_text_mut(&mut self, visit: &mut dyn FnMut(ThemeText<'_>)) {
         self.base.each_text_mut(visit);
         for slot in &mut self.parts {
-            slot.writable().each_text_mut(visit);
+            slot.each_text_mut(visit);
         }
     }
 }
@@ -343,9 +281,9 @@ fn check_material(effect: MaterialEffect, effects: &EffectRegistry) -> Result<()
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
     use crate::theme::base_theme::BaseTheme;
+    use crate::theme::part_slot::PartSlot;
     use crate::theme::theme_part::ThemePart;
-    use crate::theme::theme_set::{PartSlot, ThemeSet};
-    use std::any::{Any, TypeId};
+    use crate::theme::theme_set::ThemeSet;
 
     impl ThemeSet {
         pub(crate) const fn base_mut(&mut self) -> &mut BaseTheme {
@@ -354,13 +292,10 @@ pub(crate) mod internals {
 
         /// The set's `T` to write.
         pub(crate) fn part_mut<T: ThemePart>(&mut self) -> &mut T {
-            let slot = self
-                .parts
+            self.parts
                 .iter_mut()
-                .find(|slot| slot.id == TypeId::of::<T>())
-                .expect("a part the window knows");
-            let part: &mut dyn Any = PartSlot::writable(slot);
-            part.downcast_mut().expect("a slot is found by its type")
+                .find_map(PartSlot::get_mut)
+                .expect("a part the window knows")
         }
 
         /// The blend a window shows at `t` on its way from `from` to `to`, which hold the same parts

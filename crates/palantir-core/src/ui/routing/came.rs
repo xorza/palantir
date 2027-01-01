@@ -1,13 +1,12 @@
 //! [`Came`]: what a route hands its taker.
 
-use std::any::Any;
-
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
+use crate::ui::routing::erased_event::ErasedEvent;
 use crate::ui::routing::route::EventSource;
 use crate::ui::routing::widget_input::WidgetInput;
 
@@ -19,7 +18,7 @@ pub(crate) enum Came<'a> {
     Bare,
     /// What a widget made: the one value here whose type palantir cannot name, as an app picks the
     /// `T` of an `Edit` and the event of a widget of its own.
-    Event(&'a dyn Any),
+    Event(ErasedEvent<'a>),
 }
 
 /// What came, as the kind the taker's route waits for.
@@ -81,9 +80,7 @@ impl<'a> Came<'a> {
 
     pub(crate) fn event<E: 'static>(self) -> &'a E {
         match self {
-            Self::Event(event) => event
-                .downcast_ref()
-                .expect("a route hands over the type it waits for"),
+            Self::Event(event) => event.get(),
             Self::Input(_) | Self::Bare => self.is_not("an event"),
         }
     }
@@ -93,7 +90,7 @@ impl<'a> Came<'a> {
         match self {
             Self::Event(event) => EventSource {
                 widget,
-                event: event.type_id(),
+                event: event.event_type(),
             },
             Self::Input(_) | Self::Bare => self.is_not("an event"),
         }

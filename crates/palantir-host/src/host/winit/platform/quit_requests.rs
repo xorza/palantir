@@ -1,7 +1,5 @@
 //! [`QuitRequests`]: the system's request to quit the app on macOS, answered in place of AppKit.
 
-use std::fmt;
-
 use objc2::rc::Retained;
 use objc2::{AllocAnyThread as _, DeclaredClass as _, define_class, msg_send, sel};
 use objc2_foundation::{
@@ -9,6 +7,7 @@ use objc2_foundation::{
 };
 
 use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
+use crate::host::winit::system_report::{WatchEvent, WatchSink};
 
 /// `kCoreEventClass`, `<AE/AppleEvents.h>`.
 const CORE_EVENT_CLASS: u32 = u32::from_be_bytes(*b"aevt");
@@ -41,10 +40,10 @@ pub(super) struct QuitRequests {
 }
 
 impl QuitRequests {
-    /// Run `on_quit` on the main thread at each request. Once the application has launched: AppKit
+    /// Send `sink` each request, on the main thread. Once the application has launched: AppKit
     /// sets its own handler as it launches, over any set before.
-    pub(super) fn follow(on_quit: impl Fn(QuitReply) + 'static) -> Self {
-        let observer = QuitObserver::new(on_quit);
+    pub(super) fn follow(sink: WatchSink) -> Self {
+        let observer = QuitObserver::new(sink);
         let manager = NSAppleEventManager::sharedAppleEventManager();
         // SAFETY: the observer answers the selector, which takes the event and the reply, and the
         // manager forgets it before the last share drops (`Drop`).
@@ -77,14 +76,9 @@ impl Drop for QuitRequests {
     }
 }
 
+#[derive(Debug)]
 struct ObserverIvars {
-    on_quit: Box<dyn Fn(QuitReply)>,
-}
-
-impl fmt::Debug for ObserverIvars {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ObserverIvars").finish_non_exhaustive()
-    }
+    sink: WatchSink,
 }
 
 define_class! {
@@ -98,16 +92,15 @@ define_class! {
     impl QuitObserver {
         #[unsafe(method(quitRequested:withReplyEvent:))]
         fn quit_requested(&self, _event: Option<&NSObject>, _reply: Option<&NSObject>) {
-            (self.ivars().on_quit)(Suspended::cur().reply());
+            let reply = Suspended::cur().reply();
+            self.ivars().sink.send(WatchEvent::QuitAsked(reply));
         }
     }
 }
 
 impl QuitObserver {
-    fn new(on_quit: impl Fn(QuitReply) + 'static) -> Retained<Self> {
-        let observer = Self::alloc().set_ivars(ObserverIvars {
-            on_quit: Box::new(on_quit),
-        });
+    fn new(sink: WatchSink) -> Retained<Self> {
+        let observer = Self::alloc().set_ivars(ObserverIvars { sink });
         // SAFETY: the instance is allocated and its ivars are set.
         unsafe { msg_send![super(observer), init] }
     }
@@ -162,8 +155,8 @@ fn refuse(reply: &NSAppleEventDescriptor) {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use objc2::msg_send;
     use objc2::rc::Retained;
@@ -171,21 +164,25 @@ mod tests {
 
     use crate::host::winit::platform::quit_requests;
     use crate::host::winit::platform::quit_requests::{ERROR_NUMBER, QuitObserver};
+    use crate::host::winit::system_report::{WatchEvent, WatchSink};
 
-    /// Each event the manager would send runs the closure once. That the manager sends it, a test
+    /// Each event the manager would send asks the sink once. That the manager sends it, a test
     /// process cannot show, as it runs no application.
     #[test]
     fn each_quit_event_asks_once() {
-        let asked = Rc::new(Cell::new(0));
-        let count = Rc::clone(&asked);
-        let observer = QuitObserver::new(move |_| count.set(count.get() + 1));
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&asked);
+        let observer = QuitObserver::new(WatchSink::new(move |event| {
+            assert!(matches!(event, WatchEvent::QuitAsked(_)), "{event:?}");
+            count.fetch_add(1, Ordering::Relaxed);
+        }));
         for want in 0..3 {
-            assert_eq!(asked.get(), want);
+            assert_eq!(asked.load(Ordering::Relaxed), want);
             let none: Option<&NSObject> = None;
             // SAFETY: the selector and its arguments are as the class declares them.
             let () = unsafe { msg_send![&*observer, quitRequested: none, withReplyEvent: none] };
         }
-        assert_eq!(asked.get(), 3);
+        assert_eq!(asked.load(Ordering::Relaxed), 3);
     }
 
     /// A refusal is error -128 in the reply, and none is written for a sender that takes no reply.

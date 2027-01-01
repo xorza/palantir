@@ -1,5 +1,5 @@
 //! Cross-frame widget state: dense `Vec<Option<T>>` stores indexed by `WidgetId` in a
-//! [`TypedStores`], one boxed store per distinct `T`. Allocation-free after warmup; each lend, return
+//! [`TypeSlots`], one boxed store per distinct `T`. Allocation-free after warmup; each lend, return
 //! and read looks its store up by type.
 //!
 //! A row is lent out by [`StateMap::lend`] and returned by [`StateMap::put`], so no `T::default()`
@@ -8,7 +8,9 @@
 //! When a widget stops being recorded, `Memory::sweep` reaches `sweep_removed` once per frame;
 //! each store `swap_remove`s the row and patches the swapped neighbor via `owners` in O(1).
 
-use crate::common::typed_stores::{Drained, TypedStore, TypedStores};
+use std::any::Any;
+
+use crate::common::type_slots::{self, TypeSlots};
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
 
 /// What a read or a lend of a lent row panics with.
@@ -17,7 +19,7 @@ pub const LENT_ROW: &str =
 
 #[derive(Debug, Default)]
 pub(crate) struct StateMap {
-    stores: TypedStores<WidgetIdSet>,
+    stores: TypeSlots<dyn StateRows>,
 }
 
 impl StateMap {
@@ -29,11 +31,11 @@ impl StateMap {
     /// While the row is lent already.
     #[track_caller]
     pub(crate) fn lend<T: 'static>(&mut self, id: WidgetId) -> Option<T> {
-        self.stores.get_or_default::<Store<T>>().lend(id)
+        self.store_of().lend(id)
     }
 
     pub(crate) fn put<T: 'static>(&mut self, id: WidgetId, value: T) {
-        self.stores.get_or_default::<Store<T>>().put(id, value);
+        self.store_of().put(id, value);
     }
 
     /// Store `value` as `id`'s, in its row or a new one.
@@ -43,7 +45,7 @@ impl StateMap {
     /// While the row is lent out: the lend's [`Self::put`] would overwrite `value`.
     #[track_caller]
     pub(crate) fn set<T: 'static>(&mut self, id: WidgetId, value: T) {
-        self.stores.get_or_default::<Store<T>>().set(id, value);
+        self.store_of().set(id, value);
     }
 
     /// Drop `id`'s row of `T`, returning its value if it had one.
@@ -53,7 +55,7 @@ impl StateMap {
     /// While the row is lent out.
     #[track_caller]
     pub(crate) fn remove<T: 'static>(&mut self, id: WidgetId) -> Option<T> {
-        self.stores.get_mut::<Store<T>>()?.remove(id)
+        self.stores.find_mut::<Store<T>>()?.remove(id)
     }
 
     /// # Panics
@@ -61,13 +63,26 @@ impl StateMap {
     /// While the row is lent out.
     #[track_caller]
     pub(super) fn try_get<T: 'static>(&self, id: WidgetId) -> Option<&T> {
-        self.stores.get::<Store<T>>()?.try_get(id)
+        self.stores.find::<Store<T>>()?.try_get(id)
     }
 
     pub(super) fn sweep_removed(&mut self, removed: &WidgetIdSet) {
-        self.stores.sweep(removed, Drained::Keep);
+        for store in self.stores.iter_mut() {
+            store.sweep(removed);
+        }
+    }
+
+    fn store_of<T: 'static>(&mut self) -> &mut Store<T> {
+        self.stores.store_of::<Store<T>>(|store| store).1
     }
 }
+
+/// The rows of one type of state, with the type erased.
+trait StateRows: Any {
+    fn sweep(&mut self, removed: &WidgetIdSet);
+}
+
+type_slots::upcasts!(dyn StateRows);
 
 #[derive(Debug)]
 struct Store<T> {
@@ -158,7 +173,7 @@ impl<T> Store<T> {
     }
 }
 
-impl<T: 'static> TypedStore<WidgetIdSet> for Store<T> {
+impl<T: 'static> StateRows for Store<T> {
     /// Drop the row of each removed widget; a lent row is dropped as it is, as a sweep runs when
     /// no body holds one. Walks the rows where they are the fewer, so the many small stores cost
     /// nothing in the frame a large page closes.
@@ -180,12 +195,6 @@ impl<T: 'static> TypedStore<WidgetIdSet> for Store<T> {
         for &id in removed {
             self.drop_row(id);
         }
-    }
-
-    /// Read only by the drop-drained sweep, which state doesn't use; an empty per-`T` store costs
-    /// one hashmap slot.
-    fn is_empty(&self) -> bool {
-        self.data.is_empty()
     }
 }
 

@@ -355,8 +355,8 @@ impl<'a> FramePainter<'a> {
         rec.counts()
     }
 
-    /// Dispatch each step of `schedule` ([`Schedule::for_each_step`]) to the pass; ordering lives
-    /// in the schedule module so tests assert it without a GPU.
+    /// Dispatch each step of `schedule` ([`Schedule::steps`]) to the pass; ordering lives in the
+    /// schedule module so tests assert it without a GPU.
     fn render_runs(&self, ctx: &mut DrawCtx<'a, '_>, schedule: Schedule<'a>) {
         tracy::zone!();
         let Self {
@@ -379,103 +379,107 @@ impl<'a> FramePainter<'a> {
         // same, as its layout takes it; the recorder elides it while it stays bound, which an
         // image's or an effect's group at its slot undoes.
         let atlas = |rec: &mut PassRecorder<'a>| rec.group(ATLAS_GROUP, pipelines.atlas());
-        schedule.for_each_step(&mut |step| match step {
-            RenderStep::PreClear => ctx.batch(BatchKind::PreClear, |ctx| {
-                // Through the recorder, so the viewport is pushed before the draw; else the clear
-                // quad reads stale immediates (zero on a partial pass's first PreClear) and
-                // clears nothing.
-                let solid = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
-                atlas(ctx.rec);
-                backend.programs.quad.draw_clear(ctx.rec, solid, idxs);
-            }),
-            RenderStep::SetScissor(r) => {
-                ctx.rec.scissor(URect {
-                    min: r.min - origin,
-                    size: r.size,
-                });
-            }
-            RenderStep::Draw(DrawRun {
-                lane: Lane::Quad,
-                rows,
-                ..
-            }) => {
-                for run in backend.programs.quad.runs(rows) {
-                    ctx.batch(run.key.batch_kind(), |ctx| {
-                        atlas(ctx.rec);
-                        backend.programs.quad.draw_run(
+        for step in schedule.steps() {
+            match step {
+                RenderStep::PreClear => ctx.batch(BatchKind::PreClear, |ctx| {
+                    // Through the recorder, so the viewport is pushed before the draw; else the clear
+                    // quad reads stale immediates (zero on a partial pass's first PreClear) and
+                    // clears nothing.
+                    let solid = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
+                    atlas(ctx.rec);
+                    backend.programs.quad.draw_clear(ctx.rec, solid, idxs);
+                }),
+                RenderStep::SetScissor(r) => {
+                    ctx.rec.scissor(URect {
+                        min: r.min - origin,
+                        size: r.size,
+                    });
+                }
+                RenderStep::Draw(DrawRun {
+                    lane: Lane::Quad,
+                    rows,
+                    ..
+                }) => {
+                    for run in backend.programs.quad.runs(rows) {
+                        ctx.batch(run.key.batch_kind(), |ctx| {
+                            atlas(ctx.rec);
+                            backend.programs.quad.draw_run(
+                                ctx.rec,
+                                pipelines,
+                                idxs,
+                                QuadRun {
+                                    draw: run.key,
+                                    instances: run.instances,
+                                },
+                            );
+                        });
+                    }
+                }
+                RenderStep::Draw(DrawRun {
+                    lane: Lane::Text,
+                    batch,
+                    ..
+                }) => ctx.batch(BatchKind::Text, |ctx| {
+                    backend.text.render_batch(ctx.rec, batch as usize, raster());
+                }),
+                RenderStep::Draw(DrawRun {
+                    lane: Lane::Tier(tier),
+                    rows: items,
+                    batch,
+                    ..
+                }) => {
+                    // The timing bucket and label come from the tier, so a new tier cannot reach the
+                    // pass untimed.
+                    ctx.batch(batch_kind(tier), |ctx| match tier {
+                        PaintTier::Mesh => {
+                            atlas(ctx.rec);
+                            backend.programs.mesh.draw_batch(
+                                ctx.rec,
+                                pipelines.mesh(),
+                                MeshBatch {
+                                    draws: buffer.meshes.draw(),
+                                    items,
+                                },
+                            );
+                        }
+                        PaintTier::Image => backend.programs.image.draw_batch(
                             ctx.rec,
-                            pipelines,
-                            idxs,
-                            QuadRun {
-                                draw: run.key,
-                                instances: run.instances,
+                            |form| pipelines.image(form),
+                            ImageBatch {
+                                ids: buffer.images.id(),
+                                keys: buffer.images.key(),
+                                items,
+                                idxs,
                             },
-                        );
+                            textures,
+                        ),
+                        PaintTier::Icon => {
+                            backend.icon.render_batch(ctx.rec, batch as usize, raster());
+                        }
+                        PaintTier::Curve => {
+                            atlas(ctx.rec);
+                            backend
+                                .programs
+                                .curve
+                                .draw_batch(ctx.rec, pipelines.curve(), items);
+                        }
+                        PaintTier::Effect => backend.programs.effect.draw_batch(
+                            ctx.rec,
+                            |key| pipelines.effect(key),
+                            EffectBatch {
+                                keys: buffer.effects.key(),
+                                instances: buffer.effects.instance(),
+                                kinds: self.effect_kinds,
+                                items,
+                                groups: &effect_groups,
+                                backdrops: backend.backdrops.groups(),
+                                idxs,
+                            },
+                        ),
                     });
                 }
             }
-            RenderStep::Draw(DrawRun {
-                lane: Lane::Text,
-                batch,
-                ..
-            }) => ctx.batch(BatchKind::Text, |ctx| {
-                backend.text.render_batch(ctx.rec, batch as usize, raster());
-            }),
-            RenderStep::Draw(DrawRun {
-                lane: Lane::Tier(tier),
-                rows: items,
-                batch,
-                ..
-            }) => {
-                // The timing bucket and label come from the tier, so a new tier cannot reach the
-                // pass untimed.
-                ctx.batch(batch_kind(tier), |ctx| match tier {
-                    PaintTier::Mesh => {
-                        atlas(ctx.rec);
-                        backend.programs.mesh.draw_batch(
-                            ctx.rec,
-                            pipelines.mesh(),
-                            MeshBatch {
-                                draws: buffer.meshes.draw(),
-                                items,
-                            },
-                        );
-                    }
-                    PaintTier::Image => backend.programs.image.draw_batch(
-                        ctx.rec,
-                        |form| pipelines.image(form),
-                        ImageBatch {
-                            ids: buffer.images.id(),
-                            keys: buffer.images.key(),
-                            items,
-                            idxs,
-                        },
-                        textures,
-                    ),
-                    PaintTier::Icon => backend.icon.render_batch(ctx.rec, batch as usize, raster()),
-                    PaintTier::Curve => {
-                        atlas(ctx.rec);
-                        backend
-                            .programs
-                            .curve
-                            .draw_batch(ctx.rec, pipelines.curve(), items);
-                    }
-                    PaintTier::Effect => backend.programs.effect.draw_batch(
-                        ctx.rec,
-                        |key| pipelines.effect(key),
-                        EffectBatch {
-                            keys: buffer.effects.key(),
-                            instances: buffer.effects.instance(),
-                            kinds: self.effect_kinds,
-                            items,
-                            groups: &effect_groups,
-                            backdrops: backend.backdrops.groups(),
-                            idxs,
-                        },
-                    ),
-                });
-            }
-        });
+        }
     }
 
     /// Draw the damage-rect debug overlay onto the swapchain texture after the

@@ -275,27 +275,26 @@ impl SaverStatuses {
 }
 
 impl SystemWatch {
-    /// Follow the system: `send` runs on the watch's thread with the desktop's settings, and with
-    /// the power-saver mode as the registrations answer at once; then with every change. It runs
-    /// there too while memory is low, at most once a
+    /// Follow the system: `sink` is sent the desktop's settings on the watch's thread, and the
+    /// power-saver mode as the registrations answer at once; then every change. It is sent to there
+    /// too while memory is low, at most once a
     /// [`LOW_MEMORY_COOLDOWN`](low_memory::LOW_MEMORY_COOLDOWN), and as a sign-out or a shutdown
     /// asks, whose answer holds it.
-    pub(super) fn follow(send: impl WatchSink) -> Self {
+    pub(super) fn follow(sink: WatchSink) -> Self {
         let thread_id = Arc::new(Handoff::new());
         let held = Arc::clone(&thread_id);
         let (queries, events) = mpsc::channel();
         let answers = queries.clone();
         let thread = thread::spawn("palantir-system", move || {
-            let quits = send.clone();
             let on_query = OnQuery {
-                on_quit: Box::new(move |reply| quits(WatchEvent::QuitAsked(reply))),
+                sink: &sink,
                 answers,
                 events,
                 asked: Cell::new(0),
                 leaving: Cell::new(false),
                 timeout: QUERY_TIMEOUT,
             };
-            if let Err(error) = follow_system(&held, &on_query, &send) {
+            if let Err(error) = follow_system(&held, &on_query, &sink) {
                 log::debug!("the system's settings are not followed: {error}");
             }
         });
@@ -327,11 +326,11 @@ impl Drop for SystemWatch {
 /// read, so no change falls between the two.
 fn follow_system(
     held: &Handoff<u32>,
-    on_query: &OnQuery,
-    send: &impl Fn(WatchEvent),
+    on_query: &OnQuery<'_>,
+    sink: &WatchSink,
 ) -> Result<(), Error> {
     let report_desktop = |ui: Option<&UISettings>| {
-        send(WatchEvent::Settings(SystemReport::Desktop(read_desktop(
+        sink.send(WatchEvent::Settings(SystemReport::Desktop(read_desktop(
             ui,
         ))));
     };
@@ -376,7 +375,7 @@ fn follow_system(
         if !unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
             match memory.wait() {
                 Ok(Woke::Message) => {}
-                Ok(Woke::LowMemory) => send(WatchEvent::LowMemory),
+                Ok(Woke::LowMemory) => sink.send(WatchEvent::LowMemory),
                 Err(error) => {
                     log::debug!("the watch's loop failed: {error}");
                     break;
@@ -392,7 +391,7 @@ fn follow_system(
                 let value =
                     u32::try_from(message.wParam.0).expect("the procedure posts a setting's DWORD");
                 statuses = statuses.with(setting, value);
-                send(WatchEvent::Settings(SystemReport::PowerSaver(
+                sink.send(WatchEvent::Settings(SystemReport::PowerSaver(
                     statuses.power(),
                 )));
             }
@@ -536,7 +535,7 @@ unsafe extern "system" fn window_proc(
     if message == WM_QUERYENDSESSION || message == WM_ENDSESSION {
         // SAFETY: null until `follow_system` files its `OnQuery`, which then outlives the window.
         let on_query = unsafe {
-            ptr::with_exposed_provenance::<OnQuery>(
+            ptr::with_exposed_provenance::<OnQuery<'_>>(
                 GetWindowLongPtrW(window, GWLP_USERDATA).cast_unsigned(),
             )
             .as_ref()
@@ -592,7 +591,7 @@ mod tests {
         WINDOW_CLASS, WM_DESKTOP_SETTINGS, WM_SAVER_SETTING, WM_STOP_WATCH, scheme_of, steps_of,
     };
     use crate::host::winit::quit_answer::QuitAnswer;
-    use crate::host::winit::system_report::{SystemReport, WatchEvent};
+    use crate::host::winit::system_report::{SystemReport, WatchEvent, WatchSink};
     use palantir_core::parts::{MutexExt as _, thread};
     use palantir_core::{ColorScheme, Reduction};
 
@@ -607,13 +606,13 @@ mod tests {
         let (sent, reports) = mpsc::channel();
         let (answer, answers) = mpsc::channel();
         let answers = Arc::new(Mutex::new(answers));
-        let watch = SystemWatch::follow(move |event| match event {
+        let watch = SystemWatch::follow(WatchSink::new(move |event| match event {
             WatchEvent::Settings(SystemReport::Desktop(settings)) => sent.send(settings).unwrap(),
             WatchEvent::Settings(SystemReport::PowerSaver(_)) | WatchEvent::LowMemory => {}
             WatchEvent::QuitAsked(reply) => {
                 reply.give(answers.lock_unpoisoned().recv().unwrap());
             }
-        });
+        }));
         let wait = Duration::from_secs(5);
         let first = reports.recv_timeout(wait).unwrap();
         // SAFETY: `GetDoubleClickTime` takes no argument.

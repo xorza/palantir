@@ -20,9 +20,7 @@ impl WorkPool {
                 store: 0,
             };
         }
-        let (store, free) = self
-            .0
-            .store_of::<FreeWorks<W>>(|| Box::new(FreeWorks::<W>::new()), |works| works);
+        let (store, free) = self.0.store_of::<FreeWorks<W>>(|works| works);
         Taken {
             work: free.pop().unwrap_or_default(),
             store,
@@ -32,12 +30,7 @@ impl WorkPool {
     pub(crate) fn give_back<W: 'static>(&mut self, taken: Taken<W>) {
         if size_of::<W>() > 0 {
             let Taken { work, store } = taken;
-            let free: &mut FreeWorks<W> = self
-                .0
-                .get_mut(store)
-                .downcast_mut()
-                .expect("a work goes back where it came from");
-            free.push(work);
+            self.0.at_mut::<FreeWorks<W>>(store).push(work);
         }
     }
 }

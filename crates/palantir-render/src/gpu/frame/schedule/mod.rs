@@ -1,11 +1,11 @@
 //! Per-frame render schedule: the ordered GPU steps painting the runs of a `RenderBuffer`.
-//! Production and tests share [`Schedule::for_each_step`], so asserted order can't drift from
+//! Production and tests share [`Schedule::steps`], so asserted order can't drift from
 //! issued order.
 
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::draw_run::DrawRun;
 use palantir_core::parts::URect;
-use std::fmt;
+use std::slice;
 
 /// What a main pass does with the color target's pixels before it paints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,28 +44,19 @@ pub(crate) struct Schedule<'a> {
     pub(crate) load: ColorLoad,
 }
 
-impl Schedule<'_> {
-    /// Walks `buffer.runs[from..barrier]` in order, emitting each [`RenderStep`] via `emit`.
+impl<'a> Schedule<'a> {
+    /// The steps that paint `buffer.runs[from..barrier]`, in order:
     ///
-    /// Ordering invariants:
-    ///
-    /// 1. With `damage_scissor` `Some`, the first steps are `SetScissor(damage_scissor)` then
-    ///    [`PreClear`], on a walk from the first run of a pass that loads.
-    /// 2. A run whose pixels miss the damage emits nothing.
+    /// 1. With `damage_scissor` `Some`, the first are `SetScissor(damage_scissor)` then
+    ///    [`RenderStep::PreClear`], on a walk from the first run of a pass that loads.
+    /// 2. A run whose pixels miss the damage has none.
     /// 3. A scissored run draws under its scissor cut by the damage; an unscissored one under the
     ///    scissor in force where that holds its pixels in the damage, else under the damage, or
     ///    the viewport on a full walk. Every scissor set lies inside the damage, so nothing
     ///    paints past it.
-    /// 4. `SetScissor` is a transition: [`PassState`] emits one only when the rect changes. The
-    ///    first scissor of each walk always emits.
-    ///
-    /// [`PreClear`]: RenderStep::PreClear
-    pub(crate) fn for_each_step(
-        self,
-        // `&mut dyn`: `PassState` holds the callback for the whole walk, so a generic is erased
-        // anyway.
-        emit: &mut dyn FnMut(RenderStep),
-    ) {
+    /// 4. A `SetScissor` changes the rect, as wgpu records every set as a real command. The first
+    ///    scissor of a walk always comes.
+    pub(crate) fn steps(self) -> Steps<'a> {
         let runs = &self.buffer.runs;
         let end = self
             .runs
@@ -73,124 +64,79 @@ impl Schedule<'_> {
             .map_or(runs.len(), |barrier| barrier as usize);
         debug_assert!(end <= runs.len(), "a barrier past the last run");
         let from = self.runs.from as usize;
-        let mut state = PassState {
-            emit,
-            cur_scissor: None,
-        };
         // Only a walk from the first run clears; one after a barrier paints over the walk before
         // it, and a pass that clears has nothing to clear again.
-        if let Some(damage) = self.damage_scissor {
-            state.scissor(damage);
-            if from == 0 && self.load == ColorLoad::Load {
-                state.push(RenderStep::PreClear);
-            }
-        }
+        let clears = self.damage_scissor.is_some() && from == 0 && self.load == ColorLoad::Load;
         let physical = self.buffer.display.physical_size();
-        let area = self
-            .damage_scissor
-            .unwrap_or_else(|| URect::new(0, 0, physical.x, physical.y));
-        for &run in &runs[from..end] {
-            let Some(pixels) = run
-                .bounds
-                .intersect(area)
-                .filter(|pixels| !pixels.is_paint_empty())
-            else {
+        Steps {
+            runs: runs[from..end].iter(),
+            area: self
+                .damage_scissor
+                .unwrap_or_else(|| URect::new(0, 0, physical.x, physical.y)),
+            opening: self.damage_scissor,
+            held: clears.then_some(RenderStep::PreClear),
+            scissor: self.damage_scissor,
+        }
+    }
+}
+
+/// The walk of [`Schedule::steps`].
+#[derive(Clone, Debug)]
+pub(crate) struct Steps<'a> {
+    runs: slice::Iter<'a, DrawRun>,
+    /// What the walk may paint: the damage, or the viewport.
+    area: URect,
+    /// The damage to set ahead of every other step.
+    opening: Option<URect>,
+    /// The step that follows the scissor given last.
+    held: Option<RenderStep>,
+    /// The scissor in force once the steps given so far ran.
+    scissor: Option<URect>,
+}
+
+impl Iterator for Steps<'_> {
+    type Item = RenderStep;
+
+    fn next(&mut self) -> Option<RenderStep> {
+        if let Some(damage) = self.opening.take() {
+            return Some(RenderStep::SetScissor(damage));
+        }
+        if let Some(step) = self.held.take() {
+            return Some(step);
+        }
+        while let Some(&run) = self.runs.next() {
+            let Some(scissor) = self.scissor_for(&run) else {
                 continue;
             };
-            match run.scissor {
-                Some(scissor) => {
-                    let Some(cut) = scissor.intersect(area) else {
-                        continue;
-                    };
-                    state.scissor(cut);
-                }
-                None => {
-                    if !state
-                        .cur_scissor
-                        .is_some_and(|cur| pixels.clamp_to(cur) == pixels)
-                    {
-                        state.scissor(area);
-                    }
-                }
+            let draw = RenderStep::Draw(run);
+            if self.scissor == Some(scissor) {
+                return Some(draw);
             }
-            state.push(RenderStep::Draw(run));
+            self.scissor = Some(scissor);
+            self.held = Some(draw);
+            return Some(RenderStep::SetScissor(scissor));
+        }
+        None
+    }
+}
+
+impl Steps<'_> {
+    /// The scissor `run` draws under; `None` where it paints nothing in the area.
+    fn scissor_for(&self, run: &DrawRun) -> Option<URect> {
+        let pixels = run
+            .bounds
+            .intersect(self.area)
+            .filter(|pixels| !pixels.is_paint_empty())?;
+        match run.scissor {
+            Some(scissor) => scissor.intersect(self.area),
+            None => Some(
+                self.scissor
+                    .filter(|&cur| pixels.clamp_to(cur) == pixels)
+                    .unwrap_or(self.area),
+            ),
         }
     }
 }
-
-/// The render-pass state one walk has set, and the single point steps are emitted from. A request
-/// for the scissor in force emits nothing, as wgpu records every set as a real command. Sound only
-/// because `SetScissor` is the only step touching it; tracked per walk.
-struct PassState<'a> {
-    emit: &'a mut dyn FnMut(RenderStep),
-    cur_scissor: Option<URect>,
-}
-
-impl fmt::Debug for PassState<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PassState")
-            .field("cur_scissor", &self.cur_scissor)
-            .finish_non_exhaustive()
-    }
-}
-
-impl PassState<'_> {
-    fn push(&mut self, step: RenderStep) {
-        (self.emit)(step);
-    }
-
-    fn scissor(&mut self, rect: URect) {
-        if self.cur_scissor != Some(rect) {
-            self.push(RenderStep::SetScissor(rect));
-            self.cur_scissor = Some(rect);
-        }
-    }
-}
-
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
-    use crate::gpu::frame::schedule::ColorLoad;
-    use crate::gpu::frame::schedule::{RenderStep, RunSpan, Schedule};
-    use crate::renderer::render_buffer::RenderBuffer;
-    use palantir_core::parts::URect;
-
-    /// What one schedule walk emitted: the step total and the scissor transitions
-    /// `PassState` deduplicates.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub(crate) struct WalkCounts {
-        pub(crate) steps: usize,
-        pub scissors: usize,
-    }
-
-    impl RunSpan {
-        pub(crate) const ALL: Self = Self {
-            from: 0,
-            barrier: None,
-        };
-    }
-
-    impl WalkCounts {
-        pub(crate) fn of(buffer: &RenderBuffer, damage: Option<URect>, runs: RunSpan) -> Self {
-            let mut counts = Self::default();
-            let schedule = Schedule {
-                buffer,
-                damage_scissor: damage,
-                runs,
-                load: ColorLoad::Load,
-            };
-            schedule.for_each_step(&mut |step| {
-                counts.steps += 1;
-                if let RenderStep::SetScissor(_) = step {
-                    counts.scissors += 1;
-                }
-            });
-            counts
-        }
-    }
-}
-
-#[cfg(feature = "internals")]
-pub(crate) mod bench;
 
 #[cfg(test)]
 mod tests;

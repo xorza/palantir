@@ -8,7 +8,6 @@ pub mod kind;
 
 use crate::bench::backends::Backends;
 use crate::gpu::backdrop::backdrop_blur;
-use crate::gpu::frame::schedule;
 use crate::gpu::pipeline::quad_pipeline::cutout_tables;
 use crate::gpu::raster::text_backend;
 use crate::gpu::resource::{self, shelf_packer};
@@ -24,6 +23,5 @@ pub fn atomic(c: &mut Criterion, backends: &Backends) {
     row_table::bench::atomic(c);
     resource::bench::atomic(c, backends);
     shelf_packer::bench::atomic(c);
-    schedule::bench::atomic(c);
     text_backend::bench::atomic(c, backends);
 }

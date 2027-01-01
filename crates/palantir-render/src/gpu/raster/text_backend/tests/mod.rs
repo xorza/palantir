@@ -331,7 +331,8 @@ fn a_turned_run_emits_its_unturned_quads_into_the_turned_buffer() {
     rig.tick();
 
     // A batch draws in emission order, back-to-back turned runs as one draw; a turned run that
-    // opens the next batch stays that batch's own.
+    // opens the next batch stays that batch's own. An empty batch draws nothing, and the last one
+    // starts past the quads of those before it and ends on a turned run.
     let flat_low = rig.row("File", 16.8, Vec2::new(20.0, 60.0));
     let turned_low = TextDrawRow {
         spin: Some(spin),
@@ -342,13 +343,11 @@ fn a_turned_run_emits_its_unturned_quads_into_the_turned_buffer() {
         &[
             &[flat, turned, turned_low, flat_low],
             slice::from_ref(&turned),
+            &[],
+            &[flat, turned, flat_low, turned_low],
         ],
     );
-    let draws = |batch_idx| {
-        let mut draws = Vec::new();
-        rig.backend.pass.for_each_draw(batch_idx, |d| draws.push(d));
-        draws
-    };
+    let draws = |batch_idx| rig.backend.pass.draws(batch_idx).collect::<Vec<_>>();
     assert_eq!(
         draws(0),
         [
@@ -358,6 +357,16 @@ fn a_turned_run_emits_its_unturned_quads_into_the_turned_buffer() {
         ]
     );
     assert_eq!(draws(1), [RasterDraw::Spun(Span::new(8, 4))]);
+    assert_eq!(draws(2), []);
+    assert_eq!(
+        draws(3),
+        [
+            RasterDraw::Flat(Span::new(8, 4)),
+            RasterDraw::Spun(Span::new(12, 4)),
+            RasterDraw::Flat(Span::new(12, 4)),
+            RasterDraw::Spun(Span::new(16, 4)),
+        ]
+    );
     rig.tick();
 
     rig.frame(1.0, &[slice::from_ref(&flat)]);

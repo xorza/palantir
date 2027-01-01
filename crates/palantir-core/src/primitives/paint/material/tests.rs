@@ -1,3 +1,4 @@
+use crate::internals::panic_probe;
 use crate::internals::srgb_reference;
 use crate::primitives::brush::Brush;
 use crate::primitives::color::RgbaF32;
@@ -466,8 +467,7 @@ fn a_ceiling_refuses_an_ink_too_dark_for_an_exact_bound() {
     assert!(RgbaF32::hex(0x747474).luminance() < 0.175);
     assert!(RgbaF32::hex(0x757575).luminance() > 0.175);
     for ink in [0x858585, 0x747474, 0x000000] {
-        let panic = std::panic::catch_unwind(|| ceiling(ink)).expect_err("too dark");
-        let message = panic.downcast_ref::<String>().map_or("", String::as_str);
+        let message = panic_probe::caught(|| ceiling(ink)).expect_err("too dark");
         assert!(
             message.starts_with("the ink is too dark for a ceiling"),
             "#{ink:06x}: {message}"

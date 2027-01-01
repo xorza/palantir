@@ -135,6 +135,14 @@ and so do the submodules of `primitives`:
   the record its damage base, its screenshots and its debug marks.
 - **The system clipboard is the host's**, behind core's `SystemClipboard`, as egui and iced keep
   arboard in their winit crates.
+- **A type is erased in a few files of core, one for each kind of value**: a store
+  (`common::type_slots`), an event (`ui::routing::erased_event`), an action on its way out
+  (`ui::routing::row_store`) and a theme part (`theme::part_slot`). An app picks those types, so the
+  sets are open. `clippy.toml` refuses the calls that cast back or tell a type elsewhere, and what
+  compares or hashes a type says so with an `expect`. Refused: one file for all, as the four go back
+  to their type by different rules; egui's
+  [`IdTypeMap`](https://docs.rs/egui/latest/src/egui/util/id_type_map.rs.html) is one file for one
+  job, its widget memory.
 - **The device is render's, and `GpuPaint` alone is core's with wgpu**, as `Window` keeps the
   callbacks: a paint gets wgpu's own `device` and `queue`, as
   [egui-wgpu](https://github.com/emilk/egui/blob/main/crates/egui-wgpu/src/renderer.rs) and

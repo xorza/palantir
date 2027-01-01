@@ -43,9 +43,9 @@ impl SystemFollow {
     /// Follow the system; `send` runs with each event, the first report included, on the thread it
     /// comes on. Waits at most [`FIRST_READ_TIMEOUT`] for the desktop's first report. On the main
     /// thread and in the running event loop, as AppKit asks.
-    pub(super) fn start(send: impl WatchSink) -> Self {
-        let (send, first) = tapped(send);
-        let watch = SystemWatch::follow(send);
+    pub(super) fn start(send: impl Fn(WatchEvent) + Send + Sync + 'static) -> Self {
+        let (sink, first) = tapped(send);
+        let watch = SystemWatch::follow(sink);
         let settings = first_read(&first, FIRST_READ_TIMEOUT);
         Self {
             followed: Followed::NONE.folded(SystemReport::Desktop(settings)),
@@ -68,16 +68,18 @@ impl SystemFollow {
     }
 }
 
-/// `send`, and the desktop's first report that went through it.
-fn tapped(send: impl WatchSink) -> (impl WatchSink, Receiver<DesktopSettings>) {
+/// The sink that runs `send`, and the desktop's first report that went through it.
+fn tapped(
+    send: impl Fn(WatchEvent) + Send + Sync + 'static,
+) -> (WatchSink, Receiver<DesktopSettings>) {
     let (first, read) = mpsc::sync_channel(1);
-    let tapped = move |event: WatchEvent| {
+    let tapped = WatchSink::new(move |event| {
         if let WatchEvent::Settings(SystemReport::Desktop(settings)) = event {
             // Full or closed past the first, which is all the start waits for.
             first.try_send(settings).ok();
         }
         send(event);
-    };
+    });
     (tapped, read)
 }
 
@@ -224,12 +226,12 @@ mod tests {
         let desktop = |settings| WatchEvent::Settings(SystemReport::Desktop(settings));
         let (watch, first) = system_follow::tapped(move |event| sent.send(event).unwrap());
         let watching = thread::spawn("test-watch", move || {
-            watch(WatchEvent::LowMemory);
-            watch(WatchEvent::Settings(SystemReport::PowerSaver(
+            watch.send(WatchEvent::LowMemory);
+            watch.send(WatchEvent::Settings(SystemReport::PowerSaver(
                 Reduction::Reduced,
             )));
-            watch(desktop(LIGHT));
-            watch(desktop(dark));
+            watch.send(desktop(LIGHT));
+            watch.send(desktop(dark));
         });
         assert_eq!(system_follow::first_read(&first, long), LIGHT);
         watching.join().unwrap();

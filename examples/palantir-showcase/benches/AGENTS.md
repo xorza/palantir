@@ -20,6 +20,11 @@ whole, and one atomic group per stage runs that stage alone over it, so a moved 
 stage. A case on made inputs covers what the page does not hold. Every case of a group has one id
 depth, so a filter on a level selects alike.
 
+**A part is timed inside its caller where its cost follows what the caller does with the result.**
+The draw schedule is, by `atomic/main_pass_host` and `atomic/record_pass`. Refused: a case of its
+own, which counted the steps over 64 to 512 made groups, where the page has 16 runs: the compiler
+dropped what the painter reads, and a walk that is faster in the pass read four times slower.
+
 ## Running
 
 ```sh

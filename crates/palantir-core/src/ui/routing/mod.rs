@@ -11,6 +11,7 @@
 
 pub(crate) mod came;
 pub(crate) mod dispatcher;
+pub(crate) mod erased_event;
 pub(crate) mod handler;
 pub(crate) mod handler_store;
 pub(crate) mod on;

@@ -70,7 +70,7 @@ pub(super) struct SystemWatch;
 
 impl SystemWatch {
     /// Follow nothing: the fallback shows, power stays full, and no warning or quit request comes.
-    pub(super) fn follow(_send: impl WatchSink) -> Self {
+    pub(super) fn follow(_sink: WatchSink) -> Self {
         Self
     }
 }

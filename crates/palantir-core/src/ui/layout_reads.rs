@@ -5,6 +5,7 @@ use std::fmt;
 
 use glam::Vec2;
 
+use crate::common::type_slots::{self, TypeSlots};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::window::Window;
 
@@ -19,7 +20,7 @@ const PLACE_SLACK: f32 = 1.0 / 32.0;
 /// widget made, and one center a widget that something is drawn to.
 #[derive(Default)]
 pub(crate) struct LayoutReads {
-    tracked: Vec<Box<dyn ReadList>>,
+    tracked: TypeSlots<dyn ReadList>,
     centers: Vec<CenterRead>,
 }
 
@@ -27,7 +28,7 @@ pub(crate) struct LayoutReads {
 impl fmt::Debug for LayoutReads {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LayoutReads")
-            .field("tracked", &self.tracked.len())
+            .field("tracked", &self.tracked)
             .field("centers", &self.centers.len())
             .finish()
     }
@@ -38,6 +39,8 @@ trait ReadList: Any {
     fn clear(&mut self);
     fn is_stale(&self, window: &Window) -> bool;
 }
+
+type_slots::upcasts!(dyn ReadList);
 
 /// What `read` gave of `props`.
 struct TrackedRead<P, T> {
@@ -67,7 +70,7 @@ struct CenterRead {
 
 impl LayoutReads {
     pub(crate) fn clear(&mut self) {
-        for list in &mut self.tracked {
+        for list in self.tracked.iter_mut() {
             list.clear();
         }
         self.centers.clear();
@@ -80,15 +83,8 @@ impl LayoutReads {
         read: fn(&P, &Window) -> T,
         value: T,
     ) {
-        let tracked = TrackedRead { props, read, value };
-        for list in &mut self.tracked {
-            let list: &mut dyn Any = list.as_mut();
-            if let Some(list) = list.downcast_mut::<Vec<TrackedRead<P, T>>>() {
-                list.push(tracked);
-                return;
-            }
-        }
-        self.tracked.push(Box::new(vec![tracked]));
+        let (_, list) = self.tracked.store_of::<Vec<TrackedRead<P, T>>>(|list| list);
+        list.push(TrackedRead { props, read, value });
     }
 
     pub(crate) fn center(&mut self, widget: WidgetId, within: WidgetId, center: Option<Vec2>) {

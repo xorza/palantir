@@ -3,15 +3,15 @@
 use std::convert::Infallible;
 use std::time::Duration;
 
-use palantir::glam::{BVec2, Vec2};
+use palantir::glam::{BVec2, UVec2, Vec2};
 use palantir::internals::Ui;
 use palantir::widget::{Layout, LenReq, MeasureCtx, Measured, PlaceCtx, Room, Widget};
 use palantir::{
     Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
-    ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, Menu, MenuItem, Modal,
-    Panel, Popup, ProgressBar, RadioGroup, RadioLook, Rect, RgbaF32, Scroll, Separator, Shortcut,
-    Size, Sizing, Slider, SlotDefaults, Spinner, SwatchRow, Switch, Text, TextEdit, Theme, Tooltip,
-    WidgetId,
+    ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, InputEvent, Menu,
+    MenuItem, Modal, Panel, PointerButton, Popup, ProgressBar, RadioGroup, RadioLook, Rect,
+    RgbaF32, Scroll, Separator, Shortcut, Size, Sizing, Slider, SlotDefaults, Spinner, SwatchRow,
+    Switch, Text, TextEdit, Theme, Tooltip, WidgetId,
 };
 use palantir::{Harness, Recording};
 use palantir::{Stack, ThemeSet, UiCommands};
@@ -159,6 +159,19 @@ fn expander_mid_reveal_alloc_free() {
     });
 }
 
+/// The only widget that animates, which comes and goes: its rows go with it, what held them stays, so
+/// its return allocates nothing.
+#[test]
+fn animated_widget_that_returns_alloc_free() {
+    let mut frame = 0usize;
+    Audit::new().warmup(16).run(move |ui| {
+        frame += 1;
+        if frame.is_multiple_of(2) {
+            Switch::new(true).id_salt("switch").show(ui);
+        }
+    });
+}
+
 #[test]
 fn damage_animated_rect_alloc_free() {
     let mut tick: u32 = 0;
@@ -220,6 +233,39 @@ fn rows_alloc_free() {
         }
         ui.on_shortcut(Shortcut::ctrl('S'), |_| none("save"));
         ui.on_close_request(|()| none("close"));
+    });
+}
+
+/// Each move of a drag runs the slider's handler, and its event reaches a row: the events of a run
+/// go back to their store for the next to fill.
+#[test]
+fn slider_drag_alloc_free() {
+    let mut h = Harness::builder(UVec2::new(400, 100))
+        .actions::<()>()
+        .mono()
+        .build();
+    let scene = |ui: &mut palantir::Ui<()>| {
+        Slider::new(0.0_f32, 0.0..=1.0)
+            .id_salt("slider")
+            .size((400.0, 20.0))
+            .show(ui)
+            .on_change(ui, |_| ());
+    };
+    h.prime(2, scene);
+    h.press(Vec2::new(10.0, 10.0), PointerButton::Left);
+    h.frame(scene);
+    h.take_actions();
+    let mut frame = 0usize;
+    Audit::new().run_frames(|| {
+        frame += 1;
+        let x = if frame.is_multiple_of(2) {
+            100.0
+        } else {
+            300.0
+        };
+        h.on_input(InputEvent::PointerMoved(Vec2::new(x, 10.0)));
+        h.frame(scene);
+        assert_eq!(h.take_actions().len(), 1, "one edit a move");
     });
 }
 

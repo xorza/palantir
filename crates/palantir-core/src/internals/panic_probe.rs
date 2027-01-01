@@ -66,6 +66,10 @@ pub fn panic_site<R>(fragment: &str, f: impl FnOnce() -> R) -> String {
         .expect("the panic hook records every quiet panic")
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "std hands a panic's payload over with its type erased"
+)]
 fn message_of(payload: &(dyn Any + Send)) -> &str {
     if let Some(message) = payload.downcast_ref::<&str>() {
         message

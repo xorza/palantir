@@ -3,9 +3,7 @@
 use crate::primitives::math::lerp::Lerp;
 use crate::theme::color_scheme::ColorScheme;
 use crate::theme::theme_slots::ThemeSlots;
-use std::any::Any;
 use std::fmt::Debug;
-use std::rc::Rc;
 
 /// One type's look in a [`ThemeSet`](crate::ThemeSet), read by
 /// [`Recorder::theme_part`](crate::widget::Recorder::theme_part). The stock widgets have one, and an
@@ -16,46 +14,6 @@ pub trait ThemePart: Clone + Debug + PartialEq + Lerp + ThemeSlots + 'static {
     /// No load checks it: the frame a widget first reads the part in panics where it names an effect
     /// or a material that is not loaded.
     fn stock(scheme: ColorScheme) -> Self;
-}
-
-/// What a set asks of a part whose type it does not know. Each `&dyn` it takes is a part of the same
-/// type as `self`.
-pub(crate) trait ErasedPart: Any + Debug + ThemeSlots {
-    fn stock_of(&self, scheme: ColorScheme) -> Rc<dyn ErasedPart>;
-    fn copy(&self) -> Rc<dyn ErasedPart>;
-    /// Become `from`, in the buffers this part holds.
-    fn copy_from(&mut self, from: &dyn ErasedPart);
-    /// Become the blend of `from` and `to` at `t`, in the buffers this part holds.
-    fn blend(&mut self, from: &dyn ErasedPart, to: &dyn ErasedPart, t: f32);
-    fn equals(&self, other: &dyn ErasedPart) -> bool;
-}
-
-impl<T: ThemePart> ErasedPart for T {
-    fn stock_of(&self, scheme: ColorScheme) -> Rc<dyn ErasedPart> {
-        Rc::new(T::stock(scheme))
-    }
-
-    fn copy(&self) -> Rc<dyn ErasedPart> {
-        Rc::new(self.clone())
-    }
-
-    fn copy_from(&mut self, from: &dyn ErasedPart) {
-        self.clone_from(typed(from));
-    }
-
-    fn blend(&mut self, from: &dyn ErasedPart, to: &dyn ErasedPart, t: f32) {
-        T::lerp_into(typed(from), typed(to), t, self);
-    }
-
-    fn equals(&self, other: &dyn ErasedPart) -> bool {
-        *self == *typed(other)
-    }
-}
-
-fn typed<T: ThemePart>(part: &dyn ErasedPart) -> &T {
-    (part as &dyn Any)
-        .downcast_ref()
-        .expect("two sets hold a part of one type in one place")
 }
 
 #[cfg(test)]

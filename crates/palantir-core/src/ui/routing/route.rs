@@ -1,7 +1,5 @@
 //! [`Route`]: what a record waits for, and who takes it.
 
-use std::any::TypeId;
-
 use crate::common::type_slots::Slot;
 use crate::input::Input;
 use crate::input::key_reader::KeyReader;
@@ -15,6 +13,7 @@ use crate::primitives::input::pointer_wake::PointerWake;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::overlay_close::OverlayClose;
+use crate::ui::routing::erased_event::EventType;
 use crate::ui::routing::handler_store::HandlerAt;
 use crate::ui::routing::widget_input::WidgetInput;
 
@@ -68,7 +67,7 @@ pub(crate) enum Taker {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct EventSource {
     pub(super) widget: WidgetId,
-    pub(super) event: TypeId,
+    pub(super) event: EventType,
 }
 
 /// An edge of one widget.
@@ -197,7 +196,7 @@ impl EventSource {
     pub(crate) const fn of<E: 'static>(widget: WidgetId) -> Self {
         Self {
             widget,
-            event: TypeId::of::<E>(),
+            event: EventType::of::<E>(),
         }
     }
 }

@@ -46,11 +46,12 @@ impl LayoutDef {
         list: impl IntoIterator<Item = EntryOf<L>>,
     ) -> Self {
         let (store, LayoutsOf { layouts, entries }) =
-            stores.store_of::<LayoutsOf<L>>(|| Box::new(LayoutsOf::<L>::EMPTY), |store| store);
+            stores.store_of::<LayoutsOf<L>>(|layouts| layouts);
         let start = entries.len();
         entries.extend(list);
         let list = Span::try_from(start..entries.len()).expect("a plane's lists end within u32");
         let mut hasher = Hasher::new();
+        #[expect(clippy::disallowed_methods, reason = "hashed, and nothing is erased")]
         TypeId::of::<L>().hash(&mut hasher);
         hasher.write(bytemuck::bytes_of(&layout));
         list.len.hash(&mut hasher);

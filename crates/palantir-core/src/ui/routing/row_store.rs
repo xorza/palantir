@@ -1,9 +1,14 @@
 //! [`RowStore`]: the closures of a record's rows and of the maps around them, their types erased.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "one store serves the `Ui` of each action"
+)]
+
 use std::any::Any;
 use std::marker::PhantomData;
 
-use crate::common::type_slots::{Slot, TypeSlots};
+use crate::common::type_slots::{self, Slot, TypeSlots};
 use crate::ui::routing::came::Came;
 use crate::ui::window::Window;
 
@@ -29,12 +34,16 @@ trait Rows: Any {
     fn run(&self, idx: u32, came: Came<'_>, window: &Window, way: Way<'_>);
 }
 
+type_slots::upcasts!(dyn Rows);
+
 /// The maps of one closure type, with the type erased.
 trait Maps: Any {
     fn clear(&mut self);
     /// Take `action`, an `Option` of what the map `idx` takes, and send what it makes on its `way`.
     fn run(&self, idx: u32, action: &mut dyn Any, way: Way<'_>);
 }
+
+type_slots::upcasts!(dyn Maps);
 
 struct Row<M> {
     make: M,
@@ -121,9 +130,7 @@ impl RowStore {
         A: 'static,
         M: Fn(Came<'_>, &Window) -> Option<A> + 'static,
     {
-        let (store, list) = self
-            .rows
-            .store_of::<Vec<Row<M>>>(|| Box::new(Vec::<Row<M>>::new()), |store| store);
+        let (store, list) = self.rows.store_of::<Vec<Row<M>>>(|rows| rows);
         let idx = u32::try_from(list.len()).expect("fewer rows than nodes");
         list.push(Row {
             make,
@@ -141,9 +148,7 @@ impl RowStore {
         B: 'static,
         M: Fn(B) -> A + 'static,
     {
-        let (store, list) = self
-            .maps
-            .store_of::<Vec<Map<B, M>>>(|| Box::new(Vec::<Map<B, M>>::new()), |store| store);
+        let (store, list) = self.maps.store_of::<Vec<Map<B, M>>>(|maps| maps);
         let idx = u32::try_from(list.len()).expect("fewer maps than a `u32` counts");
         list.push(Map {
             map,

@@ -4,7 +4,6 @@ mod desktop_watch;
 mod quit_requests;
 
 use std::ffi::c_void;
-use std::fmt;
 use std::sync::Mutex;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -31,8 +30,8 @@ use crate::host::winit::input::wheel_steps::WheelSteps;
 use crate::host::winit::platform::desktop_watch::DesktopWatch;
 use crate::host::winit::platform::quit_requests::QuitRequests;
 use crate::host::winit::system_report::{SystemReport, WatchEvent, WatchSink};
+use palantir_core::Key;
 use palantir_core::parts::{MutexExt as _, reduction, thread};
-use palantir_core::{Key, Reduction};
 
 /// Drops winit's default menu, which binds ⌘Q to `terminate:` and kills the process before the app
 /// can veto `CloseRequested`; ⌘Q then arrives as an ordinary key event. The quits that come from
@@ -171,21 +170,16 @@ pub(super) struct SystemWatch {
 }
 
 impl SystemWatch {
-    /// Follow the system, on the main thread: `send` runs with the desktop's settings before this
-    /// returns, and with the power-saver mode once its observer has joined; then with every change,
-    /// on the thread that posts it, with each warning on a libdispatch queue, and with each request
-    /// to quit on the main thread.
-    pub(super) fn follow(send: impl WatchSink) -> Self {
-        let (desktop, power, low_memory) = (send.clone(), send.clone(), send.clone());
+    /// Follow the system, on the main thread: `sink` is sent the desktop's settings before this
+    /// returns, and the power-saver mode once its observer has joined; then every change, on the
+    /// thread that posts it, each warning on a libdispatch queue, and each request to quit on the
+    /// main thread.
+    pub(super) fn follow(sink: WatchSink) -> Self {
         Self {
-            _desktop: DesktopWatch::follow(move |settings| {
-                desktop(WatchEvent::Settings(SystemReport::Desktop(settings)));
-            }),
-            _power_saver: PowerSaverWatch::follow(move |mode| {
-                power(WatchEvent::Settings(SystemReport::PowerSaver(mode)));
-            }),
-            _memory: MemoryPressureWatch::follow(move || low_memory(WatchEvent::LowMemory)),
-            _quits: QuitRequests::follow(move |reply| send(WatchEvent::QuitAsked(reply))),
+            _desktop: DesktopWatch::follow(sink.clone()),
+            _power_saver: PowerSaverWatch::follow(sink.clone()),
+            _memory: MemoryPressureWatch::follow(sink.clone()),
+            _quits: QuitRequests::follow(sink),
         }
     }
 }
@@ -204,13 +198,13 @@ struct PowerSaverWatch {
 }
 
 impl PowerSaverWatch {
-    /// Follow the mode: `on_change` runs with it once the observer has joined the center, then on
-    /// the thread that posts each change. The observer joins before the first read, so no change
-    /// falls between the two.
-    fn follow(on_change: impl Fn(Reduction) + Send + Sync + 'static) -> Self {
+    /// Follow the mode: `sink` is sent it once the observer has joined the center, then on the
+    /// thread that posts each change. The observer joins before the first read, so no change falls
+    /// between the two.
+    fn follow(sink: WatchSink) -> Self {
         let observer = PowerSaverObserver::alloc().set_ivars(ObserverIvars {
             reporting: Mutex::new(()),
-            on_change: Box::new(on_change),
+            sink,
         });
         // SAFETY: the instance is allocated and its ivars are set.
         let observer: Retained<PowerSaverObserver> = unsafe { msg_send![super(observer), init] };
@@ -249,17 +243,12 @@ impl Drop for PowerSaverWatch {
     }
 }
 
+#[derive(Debug)]
 struct ObserverIvars {
     /// Held over a read of the mode and its report, so a change on the thread that posts it cannot
     /// report between the two of the joining thread, whose older mode would then stand.
     reporting: Mutex<()>,
-    on_change: Box<dyn Fn(Reduction) + Send + Sync>,
-}
-
-impl fmt::Debug for ObserverIvars {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ObserverIvars").finish_non_exhaustive()
-    }
+    sink: WatchSink,
 }
 
 // SAFETY: the class holds no state but its ivars, which are `Send` and `Sync`, and the
@@ -288,7 +277,8 @@ impl PowerSaverObserver {
     fn report(&self) {
         let _reporting = self.ivars().reporting.lock_unpoisoned();
         let low_power = NSProcessInfo::processInfo().isLowPowerModeEnabled();
-        (self.ivars().on_change)(reduction::of(low_power));
+        let report = SystemReport::PowerSaver(reduction::of(low_power));
+        self.ivars().sink.send(WatchEvent::Settings(report));
     }
 }
 
@@ -314,9 +304,6 @@ struct DispatchSource(*mut DispatchObject);
 
 // SAFETY: libdispatch objects are thread-safe; the watch only cancels and releases it.
 unsafe impl Send for DispatchSource {}
-
-/// The context the source's handlers read: what a warning runs.
-type OnWarning = Box<dyn Fn() + Send + Sync>;
 
 /// `DISPATCH_MEMORYPRESSURE_WARN` and `DISPATCH_MEMORYPRESSURE_CRITICAL`, `<dispatch/source.h>`.
 const MEMORY_PRESSURE_WARN: usize = 0x02;
@@ -349,22 +336,22 @@ unsafe extern "C" {
 }
 
 unsafe extern "C" fn on_pressure(context: *mut c_void) {
-    // SAFETY: the context is the watch's `OnWarning`, which the cancel handler frees only after
+    // SAFETY: the context is the watch's `WatchSink`, which the cancel handler frees only after
     // every event handler has returned.
-    let on_warning = unsafe { &*context.cast::<OnWarning>() };
-    on_warning();
+    let sink = unsafe { &*context.cast::<WatchSink>() };
+    sink.send(WatchEvent::LowMemory);
 }
 
 /// The source's cancel handler, which libdispatch runs once, after the last event handler.
 unsafe extern "C" fn on_cancel(context: *mut c_void) {
-    // SAFETY: the context is the `OnWarning` the watch boxed and leaked, freed here alone.
-    drop(unsafe { Box::from_raw(context.cast::<OnWarning>()) });
+    // SAFETY: the context is the `WatchSink` the watch boxed and leaked, freed here alone.
+    drop(unsafe { Box::from_raw(context.cast::<WatchSink>()) });
 }
 
 impl MemoryPressureWatch {
-    /// Follow the pressure: `on_warning` runs on a libdispatch queue at each warning.
-    fn follow(on_warning: impl Fn() + Send + Sync + 'static) -> Self {
-        let context: Box<OnWarning> = Box::new(Box::new(on_warning));
+    /// Follow the pressure: `sink` is sent each warning on a libdispatch queue.
+    fn follow(sink: WatchSink) -> Self {
+        let context = Box::new(sink);
         // SAFETY: each call follows `<dispatch/source.h>`: a global queue, which is never
         // released; a source of the memory-pressure type over it, its context and both handlers
         // set before its first resume; the context lives until the cancel handler frees it.
@@ -415,11 +402,16 @@ pub(super) mod test_internals {
 
 #[cfg(test)]
 mod tests {
+    use std::ptr;
     use std::sync::mpsc::{self, Sender, TryRecvError};
     use std::time::Duration;
 
-    use crate::host::winit::platform::{self, MemoryPressureWatch};
+    use objc2_foundation::NSProcessInfo;
+
+    use crate::host::winit::platform::{self, MemoryPressureWatch, PowerSaverWatch};
+    use crate::host::winit::system_report::{SystemReport, WatchEvent, WatchSink};
     use palantir_core::Key;
+    use palantir_core::parts::reduction;
 
     /// One character is a key; a control character, as Return's, an arrow's of AppKit's private
     /// use, a dead key's nothing and two characters are none.
@@ -435,6 +427,31 @@ mod tests {
         ] {
             assert_eq!(platform::char_key(characters), want, "{characters:?}");
         }
+    }
+
+    /// The watch reports the system's power-saver mode once its observer has joined, and nothing else
+    /// while the mode stands.
+    #[test]
+    fn the_power_saver_watch_reports_the_mode() {
+        let (sent, events) = mpsc::channel();
+        let watch = PowerSaverWatch::follow(WatchSink::new(move |event| sent.send(event).unwrap()));
+        drop(watch);
+        let low_power = NSProcessInfo::processInfo().isLowPowerModeEnabled();
+        let events: Vec<_> = events.iter().map(|event| format!("{event:?}")).collect();
+        let mode = WatchEvent::Settings(SystemReport::PowerSaver(reduction::of(low_power)));
+        assert_eq!(events, [format!("{mode:?}")]);
+    }
+
+    /// The handler libdispatch runs at a warning sends one, through the context it is given.
+    #[test]
+    fn a_memory_warning_is_sent_once() {
+        let (sent, events) = mpsc::channel();
+        let sink = WatchSink::new(move |event| sent.send(event).unwrap());
+        // SAFETY: the context is a sink that outlives the call, as the handler takes it.
+        unsafe { platform::on_pressure(ptr::from_ref(&sink).cast_mut().cast()) };
+        drop(sink);
+        let events: Vec<_> = events.iter().map(|event| format!("{event:?}")).collect();
+        assert_eq!(events, ["LowMemory"]);
     }
 
     /// Sends once dropped, so a test waits on its drop rather than polling for it.
@@ -453,9 +470,9 @@ mod tests {
     fn a_dropped_watch_frees_its_handler() {
         let (dropped, freed) = mpsc::channel();
         let held = SignalsDrop(dropped);
-        let watch = MemoryPressureWatch::follow(move || {
+        let watch = MemoryPressureWatch::follow(WatchSink::new(move |_| {
             let _ = &held;
-        });
+        }));
         assert_eq!(
             freed.try_recv(),
             Err(TryRecvError::Empty),

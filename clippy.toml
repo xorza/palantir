@@ -139,6 +139,17 @@ disallowed-types = [
 ]
 
 disallowed-methods = [
+    # The ways back from an erased type, and the calls that tell one. Not `Any` and `TypeId` as
+    # types: a file that expects `disallowed_types` for wgpu's would be free of them, and a cast
+    # needs neither name.
+    { path = "std::any::TypeId::of", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::any::Any::type_id", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::any::Any::is", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::any::Any::downcast_ref", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::any::Any::downcast_mut", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::boxed::Box::downcast", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::rc::Rc::downcast", reason = "a type is erased and found again in the few files that hold it" },
+    { path = "std::sync::Arc::downcast", reason = "a type is erased and found again in the few files that hold it" },
     { path = "std::thread::spawn", reason = "spawn a named thread through `common::thread`" },
     { path = "std::thread::scope", reason = "spawn a named thread through `common::thread`" },
     # glam's own float paths call std. Its `libm` feature is off, as it also sends `floor`, `round`

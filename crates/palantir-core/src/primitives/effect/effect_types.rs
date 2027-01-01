@@ -1,5 +1,10 @@
 //! [`EffectTypes`]: an effect's parameter type and kind at run time.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "compares the types a name is used with"
+)]
+
 use std::any::{self, TypeId};
 use std::fmt;
 

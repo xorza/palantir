@@ -146,18 +146,18 @@ pub(super) struct SystemWatch {
 }
 
 impl SystemWatch {
-    /// Follow the settings, the pressure and the session: `send` runs on the watch's thread, with
-    /// each setting once its portal answers and then at each change, at each warning, and as the
-    /// session would end. A Settings portal that is missing states nothing, which is a report too,
-    /// so a start does not wait for it. `send` drops as the thread ends.
-    pub(super) fn follow(send: impl WatchSink) -> Self {
+    /// Follow the settings, the pressure and the session: on the watch's thread, `sink` is sent each
+    /// setting once its portal answers and then at each change, each warning, and a request to quit
+    /// as the session would end. A Settings portal that is missing states nothing, which is a report
+    /// too, so a start does not wait for it. `sink` drops as the thread ends.
+    pub(super) fn follow(sink: WatchSink) -> Self {
         let stop = Arc::new(Stop::default());
         let held = Arc::clone(&stop);
         let (ends, ended) = mpsc::channel();
         thread::spawn("palantir-system", move || {
             // zbus's own, which runs the connection on this thread too. Refused:
             // `common::executor`'s, beside which zbus starts a thread to run it.
-            zbus::block_on(follow_portals(&held, &send));
+            zbus::block_on(follow_portals(&held, &sink));
             drop::<Sender<Infallible>>(ends);
         });
         Self { stop, ended }
@@ -173,7 +173,7 @@ impl Drop for SystemWatch {
 }
 
 /// Follow every portal until `stop`, then give the answer the app owes one.
-async fn follow_portals(stop: &Stop, send: &impl Fn(WatchEvent)) {
+async fn follow_portals(stop: &Stop, sink: &WatchSink) {
     let connection = match stop.until(Connection::session()).await {
         Some(Ok(connection)) => connection,
         Some(Err(error)) => {
@@ -183,10 +183,10 @@ async fn follow_portals(stop: &Stop, send: &impl Fn(WatchEvent)) {
         None => return,
     };
     let connection = &connection;
-    let on_desktop = |settings| send(WatchEvent::Settings(SystemReport::Desktop(settings)));
-    let on_power = |mode| send(WatchEvent::Settings(SystemReport::PowerSaver(mode)));
-    let on_low_memory = || send(WatchEvent::LowMemory);
-    let on_quit = |reply| send(WatchEvent::QuitAsked(reply));
+    let on_desktop = |settings| sink.send(WatchEvent::Settings(SystemReport::Desktop(settings)));
+    let on_power = |mode| sink.send(WatchEvent::Settings(SystemReport::PowerSaver(mode)));
+    let on_low_memory = || sink.send(WatchEvent::LowMemory);
+    let on_quit = |reply| sink.send(WatchEvent::QuitAsked(reply));
     let owed = Cell::new(None);
     let followed = all([
         Box::pin(noted("the desktop's settings", async {

@@ -440,6 +440,17 @@ impl<'g, S: Scene> ArmRun<'g, S> {
         *n = n.wrapping_add(1);
         ran
     }
+
+    /// What the host took to record the main pass of the last frame.
+    fn main_pass_host_time(&self) -> Duration {
+        let stats = match &self.host {
+            ArmHost::Cpu(cpu) => cpu.h.ui().gpu_pass_stats(),
+            ArmHost::Gpu(gpu) => gpu.host.window().gpu_pass_stats(),
+        };
+        stats
+            .last_main_pass_cpu()
+            .expect("a frame painted on the device records a main pass")
+    }
 }
 
 /// `atomic/main_pass_batch/gpu/<kind>`: the device time of one batch kind of a whole repaint of
@@ -600,10 +611,11 @@ pub(crate) fn integration<S: Scene>(c: &mut Criterion, backends: &Backends) {
     group.finish();
 }
 
-/// The frame's stages alone over the scene: record, the main pass, and the main pass by batch
-/// kind.
+/// The frame's stages alone over the scene: record, and the main pass on the host, on the device
+/// and by batch kind.
 pub(crate) fn atomic<S: Scene>(c: &mut Criterion, backends: &Backends) {
     record::<S>(c);
+    main_pass_host::<S>(c, backends);
     main_pass::<S>(c, backends);
     main_pass_batch::<S>(c, backends);
 }
@@ -636,6 +648,31 @@ fn record<S: Scene>(c: &mut Criterion) {
             assert_eq!(paint != next_paint, arm != Arm::Cached);
             assert_eq!(layout != next_layout, arm == Arm::Partial);
             b.iter(&mut pass);
+        });
+    }
+    group.finish();
+}
+
+/// `atomic/main_pass_host/gpu/<arm>`: what the host takes to record the main pass over the scene, the
+/// walk of the draw schedule and the wgpu commands of each step, by the pass's own clock:
+/// `scrolling`, a whole repaint each frame, and `partial`, the counter's small rect. What a change to
+/// that path is worth on a real screen, where `atomic/record_pass` scales one part of it.
+fn main_pass_host<S: Scene>(c: &mut Criterion, backends: &Backends) {
+    let Some(backend) = backends.gpu() else {
+        return;
+    };
+    let mut group = Kind::Atomic.group(c, "main_pass_host", Scale::Sample);
+    for arm in [Arm::Partial, Arm::Scrolling] {
+        group.bench_function(backend.case(arm.label()), |b| {
+            let mut run = ArmRun::<S>::open(arm, backend, backends);
+            b.iter_custom(|iters| {
+                (0..iters)
+                    .map(|_| {
+                        run.step();
+                        run.main_pass_host_time()
+                    })
+                    .sum()
+            });
         });
     }
     group.finish();

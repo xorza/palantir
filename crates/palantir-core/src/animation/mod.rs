@@ -16,17 +16,17 @@ pub(crate) mod pass_stamp;
 pub(crate) mod phase;
 pub(crate) mod spring;
 
-use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped};
+use crate::animation::animation_map_typed::{AnimationClock, AnimationMapTyped, AnimationRows};
 use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::pass_stamp::PassStamp;
-use crate::common::typed_stores::{Drained, TypedStores};
+use crate::common::type_slots::TypeSlots;
 use crate::primitives::math::animatable::Animatable;
 
 /// Central animation table on [`crate::Ui`]; typed maps are allocated on demand by `TypeId`.
 #[derive(Debug, Default)]
 pub struct AnimationMap {
-    pub stores: TypedStores<PassStamp>,
+    stores: TypeSlots<dyn AnimationRows>,
 }
 
 impl AnimationMap {
@@ -53,7 +53,7 @@ impl AnimationMap {
     }
 
     fn typed_mut<T: Animatable>(&mut self) -> &mut AnimationMapTyped<T> {
-        self.stores.get_or_default::<AnimationMapTyped<T>>()
+        self.stores.store_of::<AnimationMapTyped<T>>(|map| map).1
     }
 
     /// Drop every row that `last`, the frame's last record pass, did not tick: a removed widget's, a
@@ -61,9 +61,12 @@ impl AnimationMap {
     /// keeps none, as what it recorded was never shown. Once per recorded frame, from
     /// `WindowFrames::record_frame`.
     ///
-    /// A typed map that drains to empty is dropped (`Drained::Drop`).
+    /// A store that drains stays: an empty one costs a walk of no rows. Refused: dropping it, as an
+    /// animated widget that comes and goes then allocates on each return.
     pub fn sweep(&mut self, last: PassStamp) {
-        self.stores.sweep(&last, Drained::Drop);
+        for rows in self.stores.iter_mut() {
+            rows.sweep(last);
+        }
     }
 }
 
@@ -77,21 +80,15 @@ pub(crate) mod suite_internals {
     use crate::primitives::math::animatable::Animatable;
 
     impl AnimationMap {
-        pub fn is_empty(&self) -> bool {
-            self.stores.is_empty()
-        }
-    }
-
-    impl AnimationMap {
         pub fn row_count<T: Animatable>(&self) -> usize {
             self.stores
-                .get::<AnimationMapTyped<T>>()
+                .find::<AnimationMapTyped<T>>()
                 .map_or(0, AnimationMapTyped::len)
         }
 
         /// What the row at `slot` of `id` shows, `None` for one at rest that never moved.
         pub fn shown<T: Animatable>(&self, id: WidgetId, slot: AnimationSlot) -> Option<T> {
-            let map = self.stores.get::<AnimationMapTyped<T>>()?;
+            let map = self.stores.find::<AnimationMapTyped<T>>()?;
             map.rows.get(&(id, slot)).map(AnimationRow::cur)
         }
     }

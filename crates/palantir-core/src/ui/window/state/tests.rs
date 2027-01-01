@@ -11,8 +11,9 @@ fn widget_id(n: u64) -> WidgetId {
 fn value_persists_across_frames() {
     let mut map = StateMap::default();
     assert!(map.try_get::<u32>(widget_id(1)).is_none());
-    assert!(
-        map.stores.is_empty(),
+    assert_eq!(
+        map.stores.len(),
+        0,
         "a missing probe must not create a typed store",
     );
     map.put(widget_id(1), 42u32);

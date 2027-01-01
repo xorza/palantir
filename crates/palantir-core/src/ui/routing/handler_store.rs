@@ -2,11 +2,13 @@
 
 use std::any::Any;
 use std::fmt;
+use std::marker::PhantomData;
 
-use crate::common::type_slots::{Slot, TypeSlots};
+use crate::common::type_slots::{self, Slot, TypeSlots};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::commands::UiCommands;
 use crate::ui::routing::came::Came;
+use crate::ui::routing::erased_event::{ErasedEvent, EventBatch};
 use crate::ui::routing::handler::{EventHandler, Handler, HandlerCtx};
 use crate::ui::window::Window;
 
@@ -25,24 +27,12 @@ pub(crate) struct HandlerAt {
 /// type can run meanwhile, as a whole in a whole of its own kind does.
 pub(super) struct Made {
     store: u32,
-    batch: Box<dyn Batch>,
+    batch: EventBatch,
 }
 
 impl Made {
-    pub(super) fn event(&self, idx: usize) -> Option<&dyn Any> {
-        self.batch.event(idx)
-    }
-}
-
-/// A `Vec` of events, with their type erased.
-trait Batch: Any {
-    fn event(&self, idx: usize) -> Option<&dyn Any>;
-}
-
-impl<E: 'static> Batch for Vec<E> {
-    fn event(&self, idx: usize) -> Option<&dyn Any> {
-        let event = self.get(idx)?;
-        Some(event)
+    pub(super) fn event(&self, idx: usize) -> Option<ErasedEvent<'_>> {
+        self.batch.get(idx)
     }
 }
 
@@ -56,28 +46,39 @@ trait Handling: Any {
         came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
-    ) -> Box<dyn Batch>;
+    ) -> EventBatch;
     /// Take back what [`Self::run`] gave, for a later run to fill.
-    fn put_back(&mut self, batch: Box<dyn Batch>);
+    fn put_back(&mut self, batch: EventBatch);
 }
 
-/// Handlers `F` of one type, a [`Handler`] or an [`EventHandler`], each with what its widget was
-/// shown with.
-struct Handlers<P, S, F, E> {
-    list: Vec<(P, F)>,
-    /// The `Vec<E>`s no run fills now, emptied: as many as runs of this type ever stood in one
+type_slots::upcasts!(dyn Handling);
+
+/// Handlers of one type, each with what its widget was shown with. `H` reads the input or the event
+/// off the [`Came`] and runs the widget's handler over it.
+struct Handlers<P, S, E, H> {
+    list: Vec<(P, H)>,
+    /// The batches no run fills now, emptied: as many as runs of this type ever stood in one
     /// another.
-    spare: Vec<Box<dyn Batch>>,
-    /// Hands a handler its argument, the input or the event: `F` alone decides which.
-    call: fn(F, &mut P, &mut S, Came<'_>, &mut HandlerCtx<'_, E>),
+    spare: Vec<EventBatch>,
+    runs: PhantomData<fn(S) -> E>,
 }
 
-impl<P, S, F, E> Handling for Handlers<P, S, F, E>
+impl<P, S, E, H> Default for Handlers<P, S, E, H> {
+    fn default() -> Self {
+        Self {
+            list: Vec::new(),
+            spare: Vec::new(),
+            runs: PhantomData,
+        }
+    }
+}
+
+impl<P, S, E, H> Handling for Handlers<P, S, E, H>
 where
     P: 'static,
     S: Default + 'static,
-    F: Copy + 'static,
     E: 'static,
+    H: Fn(&mut P, &mut S, Came<'_>, &mut HandlerCtx<'_, E>) + 'static,
 {
     fn clear(&mut self) {
         self.list.clear();
@@ -89,36 +90,24 @@ where
         came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
-    ) -> Box<dyn Batch> {
-        let Self { list, spare, call } = self;
-        let mut batch = match spare.pop() {
-            Some(batch) => batch,
-            None => Box::new(Vec::<E>::new()),
-        };
-        let events = events_of(batch.as_mut());
-        let (props, handler) = &mut list[at.slot.idx as usize];
+    ) -> EventBatch {
+        let mut batch = self.spare.pop().unwrap_or_else(EventBatch::new::<E>);
+        let (props, handler) = &mut self.list[at.slot.idx as usize];
         window.lend_state(at.whole, |window, state| {
             let ctx = &mut HandlerCtx {
                 window,
                 commands,
-                events,
+                events: batch.events(),
             };
-            call(*handler, props, state, came, ctx);
+            handler(props, state, came, ctx);
         });
         batch
     }
 
-    fn put_back(&mut self, mut batch: Box<dyn Batch>) {
-        events_of::<E>(batch.as_mut()).clear();
+    fn put_back(&mut self, mut batch: EventBatch) {
+        batch.clear();
         self.spare.push(batch);
     }
-}
-
-fn events_of<E: 'static>(batch: &mut dyn Batch) -> &mut Vec<E> {
-    let batch: &mut dyn Any = batch;
-    batch
-        .downcast_mut()
-        .expect("a store fills batches of its own type")
 }
 
 impl fmt::Debug for HandlerStore {
@@ -144,9 +133,13 @@ impl HandlerStore {
         props: P,
         handler: Handler<P, S, E>,
     ) -> HandlerAt {
-        self.hold(whole, props, handler, |handler, props, state, came, ctx| {
-            handler(props, state, came.input(), ctx);
-        })
+        self.hold(
+            whole,
+            props,
+            move |props: &mut P, state: &mut S, came: Came<'_>, ctx: &mut HandlerCtx<'_, E>| {
+                handler(props, state, came.input(), ctx);
+            },
+        )
     }
 
     /// [`Self::hold_input`] for a route of the events `V` another widget makes.
@@ -156,28 +149,23 @@ impl HandlerStore {
         props: P,
         handler: EventHandler<P, S, V, E>,
     ) -> HandlerAt {
-        self.hold(whole, props, handler, |handler, props, state, came, ctx| {
-            handler(props, state, came.event(), ctx);
-        })
+        self.hold(
+            whole,
+            props,
+            move |props: &mut P, state: &mut S, came: Came<'_>, ctx: &mut HandlerCtx<'_, E>| {
+                handler(props, state, came.event(), ctx);
+            },
+        )
     }
 
-    fn hold<P: 'static, S: Default + 'static, F: Copy + 'static, E: 'static>(
-        &mut self,
-        whole: WidgetId,
-        props: P,
-        handler: F,
-        call: fn(F, &mut P, &mut S, Came<'_>, &mut HandlerCtx<'_, E>),
-    ) -> HandlerAt {
-        let (store, handlers) = self.0.store_of::<Handlers<P, S, F, E>>(
-            || {
-                Box::new(Handlers {
-                    list: Vec::new(),
-                    spare: Vec::new(),
-                    call,
-                })
-            },
-            |store| store,
-        );
+    fn hold<P, S, E, H>(&mut self, whole: WidgetId, props: P, handler: H) -> HandlerAt
+    where
+        P: 'static,
+        S: Default + 'static,
+        E: 'static,
+        H: Fn(&mut P, &mut S, Came<'_>, &mut HandlerCtx<'_, E>) + 'static,
+    {
+        let (store, handlers) = self.0.store_of::<Handlers<P, S, E, H>>(|handlers| handlers);
         let idx = u32::try_from(handlers.list.len()).expect("fewer handlers than nodes");
         handlers.list.push((props, handler));
         HandlerAt {

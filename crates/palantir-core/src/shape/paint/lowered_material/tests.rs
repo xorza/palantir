@@ -1,5 +1,6 @@
 use crate::effect::effect_registry::{EffectRegistry, ResolvedMaterial};
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
+use crate::internals::panic_probe;
 use crate::internals::panic_probe::assert_panics_with;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::effect::backdrop_reach::BackdropReach;
@@ -63,7 +64,7 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
     ] {
         assert_eq!(material.validate(), Err(error));
         for entry in ["rect", "circle", "triangle"] {
-            let panic = std::panic::catch_unwind(|| match entry {
+            let message = panic_probe::caught(|| match entry {
                 "rect" => _ = DrawWith::prepare(&Shape::rect(), material.clone()),
                 "circle" => _ = DrawWith::prepare(&Shape::circle(), material.clone()),
                 _ => {
@@ -72,11 +73,6 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
                 }
             })
             .expect_err(entry);
-            let message = panic
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| panic.downcast_ref::<&str>().copied())
-                .unwrap_or_default();
             assert_eq!(message, error.to_string(), "{entry} {material:?}");
         }
     }

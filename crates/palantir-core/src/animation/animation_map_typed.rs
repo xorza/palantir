@@ -1,5 +1,6 @@
 //! The per-`T` animation table, and the one tick that advances a row in it.
 
+use std::any::Any;
 use std::collections::hash_map::Entry;
 
 use rustc_hash::FxHashMap;
@@ -9,7 +10,7 @@ use crate::animation::animation_row::{self, AnimationRow, MotionRow, Retarget};
 use crate::animation::animation_slot::AnimationSlot;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::animation::pass_stamp::PassStamp;
-use crate::common::typed_stores::TypedStore;
+use crate::common::type_slots;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::math::animatable::Animatable;
 
@@ -172,12 +173,17 @@ fn assert_finite<T: Animatable>(id: WidgetId, slot: AnimationSlot, target: &T) {
     );
 }
 
-impl<T: Animatable> TypedStore<PassStamp> for AnimationMapTyped<T> {
-    fn sweep(&mut self, last: &PassStamp) {
-        self.rows.retain(|_, row| row.ticked_at == *last);
-    }
-    fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+/// An [`AnimationMapTyped`], with the type erased.
+pub(super) trait AnimationRows: Any {
+    /// Drop every row `last` did not tick.
+    fn sweep(&mut self, last: PassStamp);
+}
+
+type_slots::upcasts!(dyn AnimationRows);
+
+impl<T: Animatable> AnimationRows for AnimationMapTyped<T> {
+    fn sweep(&mut self, last: PassStamp) {
+        self.rows.retain(|_, row| row.ticked_at == last);
     }
 }
 

@@ -3,7 +3,8 @@
 //!
 //! This cost scales with draw-step count, not pixels, and no other benchmark sees it. Every arm is
 //! a pair painting the same content, one paying per item and one paying once; the difference is
-//! the headroom for a change that collapses bind / draw / state-set count.
+//! the headroom for a change that collapses bind / draw / state-set count. What a real screen pays
+//! is `atomic/main_pass_host`.
 //!
 //! - `groups/per_item` vs `groups/single`: N rects, each cut by its cell's clip and so a quad run
 //!   under a scissor of its own, against the same N unclipped, folded into one run.

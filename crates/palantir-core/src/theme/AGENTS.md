@@ -8,6 +8,14 @@
 - **A window learns a part with the theme that holds it, or as a widget first reads it**, and then
   every theme it holds has that part, its stock look where the app gave none; so a blend walks two
   lists in step. Refused: parts registered before the first frame, a call an app forgets.
+- **A part is an `Rc`, copied as it is written where another holds it**: the app, the window and a
+  widget's body hold one for lifetimes of their own, and a copy for each widget would be a large
+  one. By hand, as dyn-clone's
+  [`rc_make_mut`](https://docs.rs/crate/dyn-clone/latest/source/src/lib.rs): std's `Rc::make_mut`
+  takes a `dyn` only through the unstable
+  [`CloneToUninit`](https://doc.rust-lang.org/std/clone/trait.CloneToUninit.html).
+- **`ThemeSlots` hands its slots to a visitor, `&mut dyn FnMut`.** Refused: a list of them, which
+  borrows the theme, so its buffer could not be kept and each theme change would allocate.
 - **A field that holds no slot may say so, `#[slots(skip)]`.** The derive asks each field's type what
   it holds, so a new type is never left out by oversight; but an app cannot answer for a type of
   another crate, so it marks the field, as with Bevy's

@@ -12,6 +12,7 @@ pub(crate) mod loaded_theme;
 pub(crate) mod look;
 pub(crate) mod metrics;
 pub(crate) mod palette;
+pub(crate) mod part_slot;
 pub(crate) mod selection;
 pub(crate) mod text_style;
 pub(crate) mod text_style_overrides;

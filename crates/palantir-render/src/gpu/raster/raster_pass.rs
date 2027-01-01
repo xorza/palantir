@@ -27,6 +27,7 @@ use palantir_core::parts::{LibmVec2, RasterOutcome, URect};
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::ops::Range;
+use std::slice;
 
 /// The tenants that raster into the pool, each with the names and the first capacity its pass
 /// takes.
@@ -164,6 +165,35 @@ pub(super) enum RasterDraw {
 struct SpunCut {
     at: u32,
     spun: Span,
+}
+
+/// The walk of [`RasterPass::draws`].
+#[derive(Clone, Debug)]
+pub(super) struct Draws<'a> {
+    cuts: slice::Iter<'a, SpunCut>,
+    /// The unturned quads no draw gave yet.
+    flat: Span,
+    /// The turned quads that follow the unturned ones given last.
+    held: Option<Span>,
+}
+
+impl Iterator for Draws<'_> {
+    type Item = RasterDraw;
+
+    fn next(&mut self) -> Option<RasterDraw> {
+        if let Some(spun) = self.held.take() {
+            return Some(RasterDraw::Spun(spun));
+        }
+        let cut = self.cuts.next();
+        let len = cut.map_or(self.flat.len, |cut| cut.at - self.flat.start);
+        if len == 0 {
+            return cut.map(|cut| RasterDraw::Spun(cut.spun));
+        }
+        let given = Span::new(self.flat.start, len);
+        self.flat = Span::new(given.start + len, self.flat.len - len);
+        self.held = cut.map(|cut| cut.spun);
+        Some(RasterDraw::Flat(given))
+    }
 }
 
 #[derive(Debug)]
@@ -401,20 +431,12 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
     }
 
     /// Batch `batch_idx`'s draws in the order its quads were emitted, none of them empty.
-    pub(super) fn for_each_draw(&self, batch_idx: usize, mut draw: impl FnMut(RasterDraw)) {
-        let flat = self.batch_span(batch_idx);
+    pub(super) fn draws(&self, batch_idx: usize) -> Draws<'_> {
         let cuts = Self::span_in(&self.cut_starts, self.cuts.len(), batch_idx, self.stem);
-        let mut at = flat.start;
-        for cut in &self.cuts[cuts.range()] {
-            if cut.at > at {
-                draw(RasterDraw::Flat(Span::new(at, cut.at - at)));
-            }
-            draw(RasterDraw::Spun(cut.spun));
-            at = cut.at;
-        }
-        let end = flat.start + flat.len;
-        if end > at {
-            draw(RasterDraw::Flat(Span::new(at, end - at)));
+        Draws {
+            cuts: self.cuts[cuts.range()].iter(),
+            flat: self.batch_span(batch_idx),
+            held: None,
         }
     }
 
@@ -453,7 +475,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         batch_idx: usize,
         pipelines: RasterPipelinePair<'a>,
     ) {
-        self.for_each_draw(batch_idx, |draw| {
+        for draw in self.draws(batch_idx) {
             let (pipeline, vertex_buf, span) = match draw {
                 RasterDraw::Flat(span) => (pipelines.flat, &self.vertex_buf.buffer, span),
                 RasterDraw::Spun(span) => (
@@ -468,7 +490,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
             rec.group(ATLAS_GROUP, pipelines.atlas);
             rec.vertex(0, vertex_buf);
             rec.draw(0..4, span.start..span.start + span.len);
-        });
+        }
     }
 
     /// Retire the atlas's non-drawing entries due at display frame `frame` and drop this frame's

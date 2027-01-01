@@ -3,6 +3,7 @@
 use std::any::Any;
 
 use crate::common::span::Span;
+use crate::common::type_slots;
 use crate::panels::kept_data::sealed::KeptWords as _;
 use crate::panels::layout::Layout;
 use crate::panels::layout_list::sealed::StoredList;
@@ -33,15 +34,19 @@ pub(crate) struct ListedLayout<L> {
 pub(crate) type EntryOf<L> = <<L as Layout>::List as StoredList>::Entry;
 
 impl<L: Layout> LayoutsOf<L> {
-    pub(crate) const EMPTY: Self = Self {
-        layouts: Vec::new(),
-        entries: Vec::new(),
-    };
-
     /// The layout at `idx` and its list.
     fn listed(&self, idx: usize) -> (&L, &L::List) {
         let ListedLayout { layout, list } = &self.layouts[idx];
         (layout, L::List::of(&self.entries[list.range()]))
+    }
+}
+
+impl<L: Layout> Default for LayoutsOf<L> {
+    fn default() -> Self {
+        Self {
+            layouts: Vec::new(),
+            entries: Vec::new(),
+        }
     }
 }
 
@@ -82,6 +87,8 @@ pub(crate) trait LayoutStore: Any {
         children: &mut PlacedChildren<'_>,
     );
 }
+
+type_slots::upcasts!(dyn LayoutStore);
 
 impl<L: Layout> LayoutStore for LayoutsOf<L> {
     fn clear(&mut self) {

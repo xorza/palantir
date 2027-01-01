@@ -1,5 +1,10 @@
 //! [`ChildData`]: what the panels of one plane give their children, for a layout to read.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a value's bytes carry its type, which a read checks"
+)]
+
 use std::any::TypeId;
 use std::hash::{Hash as _, Hasher as _};
 

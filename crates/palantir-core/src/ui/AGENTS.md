@@ -175,7 +175,7 @@ cascade.
   ([`button.rs`](https://github.com/iced-rs/iced/blob/master/widget/src/button.rs)). It is
   `'static`: it takes ids, never a borrow of the app. Refused: a row that takes the action itself
   beside one that takes a closure, two forms of each row, and an action that has to be `Clone`.
-- **Closures of one type share one `Vec`**, found by `TypeId` as `TypedStores` finds a widget's
+- **Closures of one type share one `Vec`**, found by `TypeId` as `TypeSlots` finds a widget's
   state, so a warm frame allocates nothing and no `unsafe` is needed. Refused: a `Box` a row, three
   times as slow to make.
 - **An event route names the type of its events**, beside the widget that makes them, as GPUI keeps a
@@ -191,8 +191,8 @@ cascade.
   reads.
 - **What comes to a row or a handler is one enum, `Came`**, as iced hands a widget one
   [`Event`](https://docs.rs/crate/iced_core/0.14.0/source/src/event.rs), and only an event a widget
-  made is a `&dyn Any` in it, as an app picks its type. A read of the wrong kind panics, in the one
-  method of `Came` for each kind. Refused: a click and a key as `&dyn Any` too, a cast where
+  made has its type erased, an `ErasedEvent`, as an app picks it. A read of the wrong kind panics, in
+  the one method of `Came` for each kind. Refused: a click and a key erased too, a cast where
   palantir knows the type; an enum of all events, which an app's own widget cannot join.
 - **A row's closure goes in one that reads what came**, written in the method that makes the row.
   Refused: the app's closure beside a plain `fn` that reads for it, one for each store. A store is

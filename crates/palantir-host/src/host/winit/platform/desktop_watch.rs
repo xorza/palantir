@@ -1,7 +1,6 @@
 //! [`DesktopWatch`]: the desktop's settings on macOS, through AppKit.
 
 use std::ffi::c_void;
-use std::fmt;
 use std::ptr;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -20,7 +19,7 @@ use objc2_foundation::{
     NSObject, NSObjectNSKeyValueObserverRegistration as _, NSString, ns_string,
 };
 
-use crate::host::winit::system_report::DesktopSettings;
+use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
 use palantir_core::parts::MutexExt as _;
 use palantir_core::parts::reduction;
 use palantir_core::{ColorScheme, Reduction};
@@ -37,18 +36,13 @@ pub(super) struct DesktopWatch {
 }
 
 impl DesktopWatch {
-    /// Follow the settings, on the main thread: `on_change` runs with them before this returns,
-    /// then on the thread that posts each change. The observer joins before the first read, so no
-    /// change falls between the two.
-    pub(super) fn follow(on_change: impl Fn(DesktopSettings) + Send + Sync + 'static) -> Self {
+    /// Follow the settings, on the main thread: `sink` is sent them before this returns, then on
+    /// the thread that posts each change. The observer joins before the first read, so no change
+    /// falls between the two.
+    pub(super) fn follow(sink: WatchSink) -> Self {
         let main = MainThreadMarker::new().expect("the event loop runs on the main thread");
         let application = NSApplication::sharedApplication(main);
-        let observer = DesktopObserver::alloc().set_ivars(ObserverIvars {
-            held: Mutex::default(),
-            on_change: Box::new(on_change),
-        });
-        // SAFETY: the instance is allocated and its ivars are set.
-        let observer: Retained<DesktopObserver> = unsafe { msg_send![super(observer), init] };
+        let observer = DesktopObserver::new(sink);
         // SAFETY: the observer answers the key path's method and the selector, and leaves both
         // before the watch drops its share (`Drop`).
         unsafe {
@@ -100,19 +94,12 @@ impl Drop for DesktopWatch {
     }
 }
 
+#[derive(Debug)]
 struct ObserverIvars {
     /// The settings as the last change left them. Held through each report, so two threads'
     /// reports arrive in the order of their changes.
     held: Mutex<DesktopSettings>,
-    on_change: Box<dyn Fn(DesktopSettings) + Send + Sync>,
-}
-
-impl fmt::Debug for ObserverIvars {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ObserverIvars")
-            .field("held", &self.held)
-            .finish_non_exhaustive()
-    }
+    sink: WatchSink,
 }
 
 define_class! {
@@ -155,13 +142,22 @@ define_class! {
 }
 
 impl DesktopObserver {
+    fn new(sink: WatchSink) -> Retained<Self> {
+        let observer = Self::alloc().set_ivars(ObserverIvars {
+            held: Mutex::default(),
+            sink,
+        });
+        // SAFETY: the instance is allocated and its ivars are set.
+        unsafe { msg_send![super(observer), init] }
+    }
+
     /// Change the settings held, and report them. `change` reads the system under the lock, so an
     /// older read never replaces a newer one.
     fn update(&self, change: impl FnOnce(&mut DesktopSettings)) {
-        let ObserverIvars { held, on_change } = self.ivars();
+        let ObserverIvars { held, sink } = self.ivars();
         let mut held = held.lock_unpoisoned();
         change(&mut held);
-        on_change(*held);
+        sink.send(WatchEvent::Settings(SystemReport::Desktop(*held)));
     }
 }
 
@@ -201,13 +197,42 @@ fn scheme_of(appearance: &NSAppearance) -> Option<ColorScheme> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
     use objc2_app_kit::{
         NSAppearance, NSAppearanceName, NSAppearanceNameAccessibilityHighContrastDarkAqua,
         NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSAppearanceNameVibrantLight,
     };
 
-    use crate::host::winit::platform::desktop_watch::scheme_of;
-    use palantir_core::ColorScheme;
+    use crate::host::winit::platform::desktop_watch::{DesktopObserver, scheme_of};
+    use crate::host::winit::system_report::{DesktopSettings, SystemReport, WatchEvent, WatchSink};
+    use palantir_core::{ColorScheme, Reduction};
+
+    /// Each change is reported with the settings the changes before it left.
+    #[test]
+    fn a_change_is_reported_over_the_settings_held() {
+        let (sent, events) = mpsc::channel();
+        let observer = DesktopObserver::new(WatchSink::new(move |event| sent.send(event).unwrap()));
+        observer.update(|held| held.motion = Reduction::Reduced);
+        observer.update(|held| held.color_scheme = Some(ColorScheme::Dark));
+        drop(observer);
+        let moved = DesktopSettings {
+            motion: Reduction::Reduced,
+            ..DesktopSettings::default()
+        };
+        let dark = DesktopSettings {
+            color_scheme: Some(ColorScheme::Dark),
+            ..moved
+        };
+        let want = [moved, dark].map(|settings| {
+            format!(
+                "{:?}",
+                WatchEvent::Settings(SystemReport::Desktop(settings))
+            )
+        });
+        let events: Vec<_> = events.iter().map(|event| format!("{event:?}")).collect();
+        assert_eq!(events, want);
+    }
 
     /// Each appearance is its nearest scheme: the two plain ones, a high-contrast one and a
     /// vibrant one.

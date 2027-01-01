@@ -1,8 +1,9 @@
 //! [`ThemeTransition`]: the blend a window shows while its theme moves to a new one.
 
 use crate::animation::phase::{Phase, PhaseEnd};
+use crate::theme::part_slot::PartSlot;
 use crate::theme::text_style_overrides::TextStyleOverrides;
-use crate::theme::theme_set::{PartSlot, ThemeSet};
+use crate::theme::theme_set::ThemeSet;
 
 /// A window's theme transition: the blend while one runs, under the spec of the theme it heads for.
 ///

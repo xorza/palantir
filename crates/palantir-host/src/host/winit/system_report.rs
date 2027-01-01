@@ -1,6 +1,8 @@
 //! [`WatchEvent`]: what a platform's watch of the system tells of, its settings as
 //! [`SystemReport`]s.
 
+use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::host::winit::quit_answer::QuitReply;
@@ -30,11 +32,28 @@ pub(crate) enum WatchEvent {
     QuitAsked(QuitReply),
 }
 
-/// What takes each [`WatchEvent`], from any thread the platform tells on, a copy for each of its
-/// watches.
-pub(super) trait WatchSink: Fn(WatchEvent) + Clone + Send + Sync + 'static {}
+/// Takes each [`WatchEvent`], from any thread the platform tells on. Shared, as on macOS the system
+/// frees what each watch holds in its own time, past `SystemWatch` too; a platform whose watches run
+/// in one thread lends them one. Cost: a watch could send another's event. Refused: a closure for
+/// each kind of event, which an Objective-C class, never generic, has to box.
+#[derive(Clone)]
+pub(super) struct WatchSink(Arc<dyn Fn(WatchEvent) + Send + Sync>);
 
-impl<F> WatchSink for F where F: Fn(WatchEvent) + Clone + Send + Sync + 'static {}
+impl WatchSink {
+    pub(super) fn new(send: impl Fn(WatchEvent) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(send))
+    }
+
+    pub(super) fn send(&self, event: WatchEvent) {
+        (self.0)(event);
+    }
+}
+
+impl fmt::Debug for WatchSink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WatchSink").finish_non_exhaustive()
+    }
+}
 
 /// The settings that changed.
 #[derive(Clone, Copy, Debug)]
