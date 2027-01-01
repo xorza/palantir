@@ -17,7 +17,11 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             .size(Sizing::FILL)
             .max_width(640.0)
             .align(Align::RIGHT)
-            .show(ui, |ui| gpu_view::view(ui, &app.pages.gpu_view));
+            .show(ui, |ui| {
+                ui.map(Action::GpuView, |ui| {
+                    gpu_view::view(ui, &app.pages.gpu_view);
+                });
+            });
         let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
         greeting(ui, &accent);
     });

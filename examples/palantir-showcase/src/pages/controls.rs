@@ -9,9 +9,11 @@ use palantir::{
     WidgetLook, WidgetsTheme, fmt,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, note, readout, row};
+use crate::look::Look;
 use crate::style::{self, INK_ON_COLOR, RED};
+
+type Ui = palantir::Ui<Edit>;
 
 /// Two options of the form and its field, which the benches point at.
 pub(crate) const ASK_ID: WidgetId = WidgetId::named("showcase::controls::ask");
@@ -128,9 +130,8 @@ const VALUES: Demo = Demo::new("Lists and numbers", SOURCE, "fn values")
 const PROGRESS: Demo = Demo::new("Work under way", SOURCE, "fn progress");
 const SECTIONS: Demo = Demo::new("Sections that open", SOURCE, "fn sections");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.controls;
-    let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
+pub(crate) fn show(ui: &mut Ui, state: &State, look: &Look) {
+    let accent = style::accent_button(&look.palette(ui.color_scheme()));
     FORM.show(ui, |ui| form(ui, state));
     BUTTONS.show_with(
         ui,
@@ -139,7 +140,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             Switch::new(state.disabled)
                 .label("Disabled")
                 .show(ui)
-                .on_change(ui, |on| Action::Controls(Edit::Disabled(on)));
+                .on_change(ui, Edit::Disabled);
         },
     );
     VALUES.show(ui, |ui| values(ui, state));
@@ -156,7 +157,7 @@ fn form(ui: &mut Ui, state: &State) {
                 Switch::new(state.airplane)
                     .label("Airplane mode")
                     .show(ui)
-                    .on_change(ui, |on| Action::Controls(Edit::Airplane(on)));
+                    .on_change(ui, Edit::Airplane);
                 // What is in a disabled panel is disabled with it.
                 Panel::vstack()
                     .gap(12.0)
@@ -165,11 +166,11 @@ fn form(ui: &mut Ui, state: &State) {
                         Switch::new(state.wifi)
                             .label("Wi-Fi")
                             .show(ui)
-                            .on_change(ui, |on| Action::Controls(Edit::Wifi(on)));
+                            .on_change(ui, Edit::Wifi);
                         Switch::new(state.bluetooth)
                             .label("Bluetooth")
                             .show(ui)
-                            .on_change(ui, |on| Action::Controls(Edit::Bluetooth(on)));
+                            .on_change(ui, Edit::Bluetooth);
                     });
             });
             group(ui, "Updates", |ui| {
@@ -191,7 +192,7 @@ fn form(ui: &mut Ui, state: &State) {
                             .label("Never")
                             .show(ui);
                     })
-                    .on_change(ui, |updates| Action::Controls(Edit::Updates(updates)));
+                    .on_change(ui, Edit::Updates);
             });
             group(ui, "Sound", |ui| {
                 let volume = fmt!(ui, "{:.0}%", 100.0 * state.volume);
@@ -199,7 +200,7 @@ fn form(ui: &mut Ui, state: &State) {
                 Slider::new(state.volume, 0.0..=1.0)
                     .width(Sizing::FILL)
                     .show(ui)
-                    .on_change(ui, |volume| Action::Controls(Edit::Volume(volume)));
+                    .on_change(ui, Edit::Volume);
                 Text::new("Name of the room")
                     .color(style::colors(ui).dim)
                     .show(ui);
@@ -207,7 +208,7 @@ fn form(ui: &mut Ui, state: &State) {
                     .id(NAME_ID)
                     .width(Sizing::FILL)
                     .show(ui)
-                    .on_change(ui, |name| Action::Controls(Edit::Name(name)));
+                    .on_change(ui, Edit::Name);
             });
         });
 }
@@ -292,18 +293,18 @@ fn values(ui: &mut Ui, state: &State) {
         ComboBox::new(&state.region, REGIONS, |region| *region)
             .width(180.0)
             .show(ui)
-            .on_change(ui, |region| Action::Controls(Edit::Region(region)));
+            .on_change(ui, Edit::Region);
         DragValue::new(state.fps)
             .range(24.0..=240.0)
             .speed(0.25)
             .suffix(" fps")
             .width(110.0)
             .show(ui)
-            .on_change(ui, |fps| Action::Controls(Edit::Fps(fps)));
+            .on_change(ui, Edit::Fps);
         Checkbox::new(state.metered)
             .label("Treat as metered")
             .show(ui)
-            .on_change(ui, |on| Action::Controls(Edit::Metered(on)));
+            .on_change(ui, Edit::Metered);
     });
 }
 
@@ -313,7 +314,7 @@ fn progress(ui: &mut Ui, state: &State) {
         Button::new("Sync")
             .disabled(done.is_some())
             .show(ui)
-            .on_click(ui, |_| Action::Controls(Edit::Sync));
+            .on_click(ui, |_| Edit::Sync);
         if let Some(done) = done {
             // The bar follows the clock, so each frame asks for the next.
             ui.request_repaint();
@@ -339,14 +340,14 @@ fn sections(ui: &mut Ui, state: &State) {
     Expander::new("Forgets its body while closed").show(ui, |ui| {
         TextEdit::new(&state.forgotten)
             .show(ui)
-            .on_change(ui, |text| Action::Controls(Edit::Forgotten(text)));
+            .on_change(ui, Edit::Forgotten);
     });
     Expander::new("Keeps its body while closed")
         .keep_body(true)
         .show(ui, |ui| {
             TextEdit::new(&state.kept)
                 .show(ui)
-                .on_change(ui, |text| Action::Controls(Edit::Kept(text)));
+                .on_change(ui, Edit::Kept);
         });
     note(
         ui,

@@ -3,8 +3,8 @@
 `ui.map(Action::Process, |ui| …)` runs a body whose rows give the page's own action, and wraps each
 one on its way to `App::update`.
 
-The core of it is in, `first-light` is on it, and the helpers of the showcase take any action. What
-follows is what the pages and Darkroom do with it, and the design they build on.
+The core of it is in, and `first-light` and the showcase are on it. What follows is what Darkroom does
+with it, and the design it builds on.
 
 ## The problem
 
@@ -15,8 +15,8 @@ each page says the outer case at every row:
 .on_change(ui, |volume| Action::Controls(Edit::Volume(volume)))
 ```
 
-The showcase has 142 such rows in 24 pages. Such a page cannot be shown in another
-app, or tested without its own.
+The showcase had 142 such rows in 24 pages. Such a page cannot be shown in another app, or tested
+without its own.
 
 ## The API
 
@@ -78,12 +78,12 @@ fn knob<T: Numeric + Display, A: 'static>(ui: &mut Ui<A>, …, edit: impl ToActi
 
 | | rows | under a map | stays |
 | --- | --- | --- | --- |
-| showcase | 142 | 24 pages, a map each but for the focus page | the rail, the bar, the home page |
+| showcase | 142 | 24 pages, a map each, in part on focus and materials | the rail, the bar, the home page |
 | Darkroom | 6 | the node palette | the canvas, the viewer and the library chips, whose rows give many kinds |
 
-**A demo of the showcase gives no action of its own**, so a map goes around a whole page. The focus
-page, two of whose knobs set the app's own policy and look, maps the bodies of its demos. Each page's
-`show` opens its own map, as `PAGES` holds them all as one type of fn.
+**A demo of the showcase gives no action of its own**, so a map goes around a whole page. `PAGES`
+opens it, so a page names neither the app nor its own case. The focus and materials pages, where a
+control sets what is the whole app's, open theirs around the rest.
 
 ## How it works
 
@@ -205,6 +205,5 @@ dispatch  Dispatcher::give → RowStore::run → Rows::run → Way::send ─┬�
 
 Each batch leaves the gate green.
 
-1. **The showcase's pages**: a map each, and the rows without the outer case.
-2. **Darkroom**: the node palette.
-3. **This file goes**, and its line in `TODO.md`.
+1. **Darkroom**: the node palette.
+2. **This file goes**, and its line in `TODO.md`.

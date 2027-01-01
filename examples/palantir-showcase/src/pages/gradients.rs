@@ -6,9 +6,10 @@ use palantir::{
     RadialGeometry, RgbaF32, Sizing, Spread, Stop, Text,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, figure, knob, row};
 use crate::style::{self, BLUE};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/gradients.rs",
@@ -85,7 +86,7 @@ const STOPS: Demo = Demo::new("Stops", SOURCE, "fn stops")
     .about("As many colors as you want, evenly spaced or each at a place of its own.")
     .figures();
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const BLENDS: [(Interpolation, &str); 2] = [
         (Interpolation::Oklab, "Oklab"),
         (Interpolation::Linear, "Light"),
@@ -95,7 +96,6 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (Spread::Repeat, "Repeat"),
         (Spread::Reflect, "Reflect"),
     ];
-    let state = &app.pages.gradients;
     LINEAR.show_with(
         ui,
         |ui| linear(ui, state),
@@ -104,39 +104,29 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 Text::new("From").color(style::colors(ui).dim).show(ui);
                 ColorButton::new(ColorPicker::new(state.from))
                     .show(ui)
-                    .on_change(ui, |color| Action::Gradients(Edit::From(color)));
+                    .on_change(ui, Edit::From);
                 Text::new("to").color(style::colors(ui).dim).show(ui);
                 ColorButton::new(ColorPicker::new(state.to))
                     .show(ui)
-                    .on_change(ui, |color| Action::Gradients(Edit::To(color)));
+                    .on_change(ui, Edit::To);
             });
-            knob(ui, "Angle", state.angle, 0.0..=360.0, "°", |v| {
-                Action::Gradients(Edit::Angle(v))
-            });
-            choice(ui, "Blend in", state.blend, &BLENDS, |v| {
-                Action::Gradients(Edit::Blend(v))
-            });
+            knob(ui, "Angle", state.angle, 0.0..=360.0, "°", Edit::Angle);
+            choice(ui, "Blend in", state.blend, &BLENDS, Edit::Blend);
         },
     );
     RADIAL.show_with(
         ui,
         |ui| radial(ui, state),
         |ui| {
-            knob(ui, "Reach", state.reach, 0.05..=1.0, "", |v| {
-                Action::Gradients(Edit::Reach(v))
-            });
-            choice(ui, "Past it", state.beyond, &BEYOND, |v| {
-                Action::Gradients(Edit::Beyond(v))
-            });
+            knob(ui, "Reach", state.reach, 0.05..=1.0, "", Edit::Reach);
+            choice(ui, "Past it", state.beyond, &BEYOND, Edit::Beyond);
         },
     );
     CONIC.show_with(
         ui,
         |ui| conic(ui, state),
         |ui| {
-            knob(ui, "Start", state.start, 0.0..=360.0, "°", |v| {
-                Action::Gradients(Edit::Start(v))
-            });
+            knob(ui, "Start", state.start, 0.0..=360.0, "°", Edit::Start);
         },
     );
     STOPS.show(ui, stops);

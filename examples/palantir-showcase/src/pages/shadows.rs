@@ -3,9 +3,10 @@
 use palantir::glam::Vec2;
 use palantir::{Block, Canvas, Chrome, Configure, Rect, RgbaF32, Shadow, Shape, Sizing};
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob};
 use crate::style::{BLUE, GREY, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/shadows.rs",
@@ -72,41 +73,42 @@ const STACKED: Demo = Demo::new("Several at once", SOURCE, "fn stacked")
     .drawing(220.0, 140.0)
     .over(GREY);
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const COLORS: [(RgbaF32, &str); 3] = [
         (RgbaF32::BLACK, "Black"),
         (BLUE, "Blue"),
         (VIOLET, "Violet"),
     ];
-    let state = &app.pages.shadows;
     DROP.show_with(
         ui,
         |ui| drop(ui, state),
         |ui| {
-            choice(ui, "Color", state.color, &COLORS, |v| {
-                Action::Shadows(Edit::Color(v))
-            });
-            knob(ui, "Offset", state.offset, 0.0..=40.0, " px", |v| {
-                Action::Shadows(Edit::Offset(v))
-            });
-            knob(ui, "Blur", state.blur, 0.0..=40.0, " px", |v| {
-                Action::Shadows(Edit::Blur(v))
-            });
-            knob(ui, "Spread", state.spread, -16.0..=16.0, " px", |v| {
-                Action::Shadows(Edit::Spread(v))
-            });
-            knob(ui, "Darkness", state.darkness, 0.0..=1.0, "", |v| {
-                Action::Shadows(Edit::Darkness(v))
-            });
+            choice(ui, "Color", state.color, &COLORS, Edit::Color);
+            knob(ui, "Offset", state.offset, 0.0..=40.0, " px", Edit::Offset);
+            knob(ui, "Blur", state.blur, 0.0..=40.0, " px", Edit::Blur);
+            knob(
+                ui,
+                "Spread",
+                state.spread,
+                -16.0..=16.0,
+                " px",
+                Edit::Spread,
+            );
+            knob(
+                ui,
+                "Darkness",
+                state.darkness,
+                0.0..=1.0,
+                "",
+                Edit::Darkness,
+            );
         },
     );
     INSET.show_with(
         ui,
         |ui| inset(ui, state),
         |ui| {
-            knob(ui, "Depth", state.depth, 0.0..=20.0, " px", |v| {
-                Action::Shadows(Edit::Depth(v))
-            });
+            knob(ui, "Depth", state.depth, 0.0..=20.0, " px", Edit::Depth);
         },
     );
     STACKED.show(ui, stacked);

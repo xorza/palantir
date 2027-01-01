@@ -7,9 +7,10 @@ use palantir::{
     TabGroupId, fmt,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, note};
 use crate::style::VIOLET;
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/dock.rs",
@@ -100,8 +101,7 @@ const DOCK: Demo = Demo::new("Panes of an editor", SOURCE, "fn dock")
 const PANES: Demo = Demo::new("What the panes hold", SOURCE, "impl DockTabs for Panes")
     .about("The view asks the app for the name and the body of each tab, and for the menu a right-click on it opens.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.dock;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     DOCK.show(ui, |ui| dock(ui, state));
     PANES.show(ui, |ui| {
         note(
@@ -114,17 +114,13 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                     .id_salt(tab)
                     .disabled(state.dock.find_tab(tab).is_some())
                     .show(ui)
-                    .on_click(ui, move |_| operate(DockOperation::OpenTab { tab }));
+                    .on_click(ui, move |_| Edit::Operate(DockOperation::OpenTab { tab }));
             }
             Button::new("Lay them out again")
                 .show(ui)
-                .on_click(ui, |_| Action::Dock(Edit::Reset));
+                .on_click(ui, |_| Edit::Reset);
         });
     });
-}
-
-const fn operate(operation: DockOperation<Tab>) -> Action {
-    Action::Dock(Edit::Operate(operation))
 }
 
 fn dock(ui: &mut Ui, state: &State) {
@@ -132,7 +128,7 @@ fn dock(ui: &mut Ui, state: &State) {
     DockView::new(&state.dock)
         .min_pane(120.0)
         .show(ui, &mut panes)
-        .on_event(ui, operate);
+        .on_event(ui, Edit::Operate);
 }
 
 #[derive(Debug)]
@@ -142,7 +138,7 @@ struct Panes {
 
 impl DockTabs for Panes {
     type Tab = Tab;
-    type Action = Action;
+    type Action = Edit;
 
     fn label(&mut self, ui: &mut Recorder, tab: Tab) -> InternedStr {
         ui.intern(tab.name())
@@ -161,9 +157,7 @@ impl DockTabs for Panes {
                         .show(ui);
                 }
                 Tab::Colors => {
-                    ColorPicker::new(color)
-                        .show(ui)
-                        .on_change(ui, |color| Action::Dock(Edit::Color(color)));
+                    ColorPicker::new(color).show(ui).on_change(ui, Edit::Color);
                 }
                 Tab::History => note(ui, "Pick a color in the other pane: the canvas shows it."),
                 Tab::Console => {
@@ -192,7 +186,7 @@ impl DockTabs for Panes {
             MenuItem::new(name)
                 .id_salt(name)
                 .show(ui)
-                .on_click(ui, move |_| operate(operation));
+                .on_click(ui, move |_| Edit::Operate(operation));
         }
     }
 }

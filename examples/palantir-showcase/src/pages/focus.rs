@@ -1,13 +1,15 @@
 //! Focus and keyboard: where the keys go, and how Tab and the arrows move that.
 
 use palantir::{
-    Axis, Button, Checkbox, Commands, Configure, FocusPolicy, Panel, Slider, Switch, TabEnd,
-    TextEdit, WidgetId,
+    Axis, Button, Checkbox, Configure, FocusPolicy, Panel, Slider, Switch, TabEnd, TextEdit,
+    UiCommands, WidgetId,
 };
 
-use crate::app::{Action, Showcase, Ui};
+use crate::app::{self, Action, Showcase};
 use crate::demo::{Demo, Source, choice, knob, readout, row};
 use crate::look;
+
+type Ui = palantir::Ui<Edit>;
 
 const FORM_ID: WidgetId = WidgetId::named("showcase::focus::form");
 const TARGET_ID: WidgetId = WidgetId::named("showcase::focus::target");
@@ -62,7 +64,7 @@ impl Default for State {
 }
 
 impl State {
-    pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
+    pub(crate) fn update(&mut self, edit: Edit, commands: &mut UiCommands) {
         match edit {
             Edit::Name(name) => self.name = name,
             Edit::Subscribe(on) => self.is_subscribed = on,
@@ -89,7 +91,8 @@ const ARROWS: Demo = Demo::new("The arrows in a toolbar", SOURCE, "fn toolbar").
 const BY_CODE: Demo = Demo::new("From code", SOURCE, "fn by_code")
     .about("The buttons send a command, which moves the focus once the frame is done.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+/// Two of the knobs set what is the whole app's, so the map is around the rest alone.
+pub(crate) fn show(ui: &mut app::Ui, app: &Showcase) {
     const POLICIES: [(FocusPolicy, &str); 2] = [
         (FocusPolicy::ClearOnMiss, "Drops it"),
         (FocusPolicy::PreserveOnMiss, "Keeps it"),
@@ -97,7 +100,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     let state = &app.pages.focus;
     FORM.show_with(
         ui,
-        |ui| form(ui, state),
+        |ui| ui.map(Action::Focus, |ui| form(ui, state)),
         |ui| {
             let from = match (ui.focused(), ui.is_focus_visible()) {
                 (None, _) => "nothing",
@@ -123,9 +126,11 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             );
         },
     );
-    ORDER.show(ui, order);
-    ARROWS.show(ui, |ui| toolbar(ui, state));
-    BY_CODE.show(ui, |ui| by_code(ui, state));
+    ui.map(Action::Focus, |ui| {
+        ORDER.show(ui, order);
+        ARROWS.show(ui, |ui| toolbar(ui, state));
+        BY_CODE.show(ui, |ui| by_code(ui, state));
+    });
 }
 
 fn form(ui: &mut Ui, state: &State) {
@@ -134,19 +139,19 @@ fn form(ui: &mut Ui, state: &State) {
             .placeholder("Your name")
             .size((300.0, 36.0))
             .show(ui)
-            .on_change(ui, |name| Action::Focus(Edit::Name(name)));
+            .on_change(ui, Edit::Name);
         Checkbox::new(state.is_subscribed)
             .label("Send me the news")
             .show(ui)
-            .on_change(ui, |on| Action::Focus(Edit::Subscribe(on)));
+            .on_change(ui, Edit::Subscribe);
         Switch::new(state.is_dark)
             .label("Dark letters")
             .show(ui)
-            .on_change(ui, |on| Action::Focus(Edit::Dark(on)));
+            .on_change(ui, Edit::Dark);
         Slider::new(state.volume, 0.0..=1.0)
             .size((300.0, 16.0))
             .show(ui)
-            .on_change(ui, |volume| Action::Focus(Edit::Volume(volume)));
+            .on_change(ui, Edit::Volume);
     });
 }
 
@@ -173,13 +178,13 @@ fn toolbar(ui: &mut Ui, state: &State) {
                     .id_salt(name)
                     .selected(is_on)
                     .show(ui)
-                    .on_click(ui, move |_| Action::Focus(edit.clone()));
+                    .on_click(ui, move |_| edit.clone());
             }
             TextEdit::new(&state.name)
                 .placeholder("A field among them")
                 .size((220.0, 36.0))
                 .show(ui)
-                .on_change(ui, |name| Action::Focus(Edit::Name(name)));
+                .on_change(ui, Edit::Name);
         });
 }
 
@@ -190,7 +195,7 @@ fn by_code(ui: &mut Ui, state: &State) {
             .select_all_on_focus(true)
             .size((220.0, 36.0))
             .show(ui)
-            .on_change(ui, |text| Action::Focus(Edit::Target(text)));
+            .on_change(ui, Edit::Target);
         for (name, edit) in [
             ("Focus the field", Edit::FocusField),
             ("Focus the form", Edit::EnterForm),
@@ -199,7 +204,7 @@ fn by_code(ui: &mut Ui, state: &State) {
             Button::new(name)
                 .id_salt(name)
                 .show(ui)
-                .on_click(ui, move |_| Action::Focus(edit.clone()));
+                .on_click(ui, move |_| edit.clone());
         }
     });
 }

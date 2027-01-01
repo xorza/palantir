@@ -11,9 +11,10 @@ use palantir::{
     WidgetId,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, figure, knob, note, row, tray};
 use crate::style::{self, BLUE, DEMO_COLORS, GREEN, ORANGE, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/motion.rs",
@@ -109,22 +110,21 @@ const EASINGS: [(Easing, &str); 3] = [
     (Easing::OutBack, "OutBack"),
 ];
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.motion;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     EASED.show_with(
         ui,
         |ui| eased(ui, state),
         |ui| {
             Button::new("Send them over")
                 .show(ui)
-                .on_click(ui, |_| Action::Motion(Edit::Send));
+                .on_click(ui, |_| Edit::Send);
             knob(
                 ui,
                 "Duration",
                 state.duration_ms,
                 100.0..=2000.0,
                 " ms",
-                |v| Action::Motion(Edit::Duration(v)),
+                Edit::Duration,
             );
             note(ui, "The spring keeps its own time.");
         },
@@ -142,7 +142,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         |ui| {
             Button::new("Play again")
                 .show(ui)
-                .on_click(ui, |_| Action::Motion(Edit::Replay));
+                .on_click(ui, |_| Edit::Replay);
         },
     );
     SPINNERS.show(ui, spinners);
@@ -204,8 +204,9 @@ fn cards(ui: &mut Ui, state: &State) {
                     .size((150.0, 90.0))
                     .chrome(Chrome::rounded(DEMO_COLORS[card], 14.0))
                     .show(ui)
-                    .on_drag(ui, PointerButton::Left, move |drag| {
-                        Action::Motion(Edit::Drag { card, drag })
+                    .on_drag(ui, PointerButton::Left, move |drag| Edit::Drag {
+                        card,
+                        drag,
                     })
             });
         }

@@ -6,9 +6,10 @@ use palantir::{
     Rect, Shape, Sizing, Stroke, Text, TranslateScale, fmt,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, figure, knob, tray};
 use crate::style::{self, BLUE, GREEN, ORANGE, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/clip.rs",
@@ -71,23 +72,25 @@ const MOVED: Demo = Demo::new("Moved and scaled", SOURCE, "fn moved")
     .about("The outer panel takes all it holds along, the frame and its clicks too.")
     .drawing(280.0, 200.0);
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const MODES: [(ClipMode, &str); 3] = [
         (ClipMode::None, "None"),
         (ClipMode::Rect, "Square"),
         (ClipMode::Rounded, "Round"),
     ];
-    let state = &app.pages.clip;
     CUT.show_with(
         ui,
         |ui| cut(ui, state),
         |ui| {
-            choice(ui, "Cut", state.mode, &MODES, |v| {
-                Action::Clip(Edit::Mode(v))
-            });
-            knob(ui, "Padding", state.padding, 0.0..=48.0, " px", |v| {
-                Action::Clip(Edit::Padding(v))
-            });
+            choice(ui, "Cut", state.mode, &MODES, Edit::Mode);
+            knob(
+                ui,
+                "Padding",
+                state.padding,
+                0.0..=48.0,
+                " px",
+                Edit::Padding,
+            );
         },
     );
     HELD.show(ui, held);
@@ -95,15 +98,16 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| moved(ui, state),
         |ui| {
-            knob(ui, "To the right", state.right, -40.0..=80.0, " px", |v| {
-                Action::Clip(Edit::Right(v))
-            });
-            knob(ui, "Down", state.down, -40.0..=80.0, " px", |v| {
-                Action::Clip(Edit::Down(v))
-            });
-            knob(ui, "Scale", state.scale, 0.5..=2.0, "×", |v| {
-                Action::Clip(Edit::Scale(v))
-            });
+            knob(
+                ui,
+                "To the right",
+                state.right,
+                -40.0..=80.0,
+                " px",
+                Edit::Right,
+            );
+            knob(ui, "Down", state.down, -40.0..=80.0, " px", Edit::Down);
+            knob(ui, "Scale", state.scale, 0.5..=2.0, "×", Edit::Scale);
         },
     );
 }
@@ -192,7 +196,7 @@ fn moved(ui: &mut Ui, state: &State) {
                     Text::new(fmt!(ui, "Clicked {} times", state.clicks)).show(ui);
                     Button::new("Click me")
                         .show(ui)
-                        .on_click(ui, |_| Action::Clip(Edit::Click));
+                        .on_click(ui, |_| Edit::Click);
                 });
         });
 }

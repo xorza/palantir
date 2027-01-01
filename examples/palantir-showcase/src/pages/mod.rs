@@ -2,7 +2,7 @@
 
 use palantir::Assets;
 
-use crate::app::{Showcase, Ui};
+use crate::app::{Action, Showcase, Ui};
 
 pub(crate) mod clip;
 pub(crate) mod colors;
@@ -74,43 +74,59 @@ pub(crate) const PAGES: [Page; 25] = [
         group: Some(Group::Widgets),
         name: "Controls",
         sentence: "What a person sets, picks and presses.",
-        show: controls::show,
+        show: |ui, app| {
+            ui.map(Action::Controls, |ui| {
+                controls::show(ui, &app.pages.controls, &app.look);
+            });
+        },
     },
     Page {
         group: Some(Group::Widgets),
         name: "Colors",
         sentence: "A picker, its parts, and the button that opens it.",
-        show: colors::show,
+        show: |ui, app| ui.map(Action::Colors, |ui| colors::show(ui, &app.pages.colors)),
     },
     Page {
         group: Some(Group::Widgets),
         name: "Tabs",
         sentence: "One page of many, and a strip of what is open.",
-        show: tabs::show,
+        show: |ui, app| ui.map(Action::Tabs, |ui| tabs::show(ui, &app.pages.tabs)),
     },
     Page {
         group: Some(Group::Widgets),
         name: "Dock",
         sentence: "Panes that a person splits, joins and resizes.",
-        show: dock::show,
+        show: |ui, app| ui.map(Action::Dock, |ui| dock::show(ui, &app.pages.dock)),
     },
     Page {
         group: Some(Group::Widgets),
         name: "Custom widget",
         sentence: "A widget of your own, from the parts palantir's are made of.",
-        show: custom_widget::show,
+        show: |ui, app| {
+            ui.map(Action::CustomWidget, |ui| {
+                custom_widget::show(ui, &app.pages.custom_widget);
+            });
+        },
     },
     Page {
         group: Some(Group::Widgets),
         name: "Overlays",
         sentence: "Menus, popups, dialogs and tooltips, which float over the page.",
-        show: overlays::show,
+        show: |ui, app| {
+            ui.map(Action::Overlays, |ui| {
+                overlays::show(ui, &app.pages.overlays, &app.look);
+            });
+        },
     },
     Page {
         group: Some(Group::Input),
         name: "Text input",
         sentence: "Fields, what an edit reports, and typing through an input method.",
-        show: text_input::show,
+        show: |ui, app| {
+            ui.map(Action::TextInput, |ui| {
+                text_input::show(ui, &app.pages.text_input);
+            });
+        },
     },
     Page {
         group: Some(Group::Input),
@@ -122,55 +138,63 @@ pub(crate) const PAGES: [Page; 25] = [
         group: Some(Group::Layout),
         name: "Sizing & spacing",
         sentence: "How wide a widget gets, and what is left around it.",
-        show: sizing::show,
+        show: |ui, app| ui.map(Action::Sizing, |ui| sizing::show(ui, &app.pages.sizing)),
     },
     Page {
         group: Some(Group::Layout),
         name: "Containers",
         sentence: "Stacks, a canvas, lines that wrap, and a grid.",
-        show: containers::show,
+        show: |ui, app| {
+            ui.map(Action::Containers, |ui| {
+                containers::show(ui, &app.pages.containers);
+            });
+        },
     },
     Page {
         group: Some(Group::Layout),
         name: "Text",
         sentence: "Faces, wrapping, a font of your own, and the letter under the pointer.",
-        show: text::show,
+        show: |ui, app| ui.map(Action::Text, |ui| text::show(ui, &app.pages.text)),
     },
     Page {
         group: Some(Group::Layout),
         name: "Clip & transform",
         sentence: "What a panel cuts off, and how it moves and scales all it holds.",
-        show: clip::show,
+        show: |ui, app| ui.map(Action::Clip, |ui| clip::show(ui, &app.pages.clip)),
     },
     Page {
         group: Some(Group::Layout),
         name: "Scroll & zoom",
         sentence: "A list, a wide board that zooms, and halves that resize.",
-        show: scroll::show,
+        show: |ui, app| ui.map(Action::Scroll, |ui| scroll::show(ui, &app.pages.scroll)),
     },
     Page {
         group: Some(Group::Paint),
         name: "Shapes",
         sentence: "Rectangles, circles and triangles, and a mesh of your own points.",
-        show: shapes::show,
+        show: |ui, app| ui.map(Action::Shapes, |ui| shapes::show(ui, &app.pages.shapes)),
     },
     Page {
         group: Some(Group::Paint),
         name: "Strokes",
         sentence: "Lines and curves, their joins, caps, dashes and colors.",
-        show: strokes::show,
+        show: |ui, app| ui.map(Action::Strokes, |ui| strokes::show(ui, &app.pages.strokes)),
     },
     Page {
         group: Some(Group::Paint),
         name: "Gradients",
         sentence: "Along a line, out from a point, and around one.",
-        show: gradients::show,
+        show: |ui, app| {
+            ui.map(Action::Gradients, |ui| {
+                gradients::show(ui, &app.pages.gradients);
+            });
+        },
     },
     Page {
         group: Some(Group::Paint),
         name: "Shadows",
         sentence: "Drop and inset shadows, on a shape or on any widget.",
-        show: shadows::show,
+        show: |ui, app| ui.map(Action::Shadows, |ui| shadows::show(ui, &app.pages.shadows)),
     },
     Page {
         group: Some(Group::Paint),
@@ -182,37 +206,41 @@ pub(crate) const PAGES: [Page; 25] = [
         group: Some(Group::Paint),
         name: "Effects",
         sentence: "Drawings the GPU works out pixel by pixel, from a function you write.",
-        show: effects::show,
+        show: |ui, app| ui.map(Action::Effects, |ui| effects::show(ui, &app.pages.effects)),
     },
     Page {
         group: Some(Group::Paint),
         name: "Icons",
         sentence: "SVGs drawn sharp at any size, their color, and the pointer's own shapes.",
-        show: icons::show,
+        show: |ui, app| ui.map(Action::Icons, |ui| icons::show(ui, &app.pages.icons)),
     },
     Page {
         group: Some(Group::Paint),
         name: "Images",
         sentence: "How an image fits its box, how it is made larger and smaller, and one too large for a frame.",
-        show: images::show,
+        show: |ui, app| ui.map(Action::Images, |ui| images::show(ui, &app.pages.images)),
     },
     Page {
         group: Some(Group::Runtime),
         name: "Motion",
         sentence: "Values that ease to where they go, drags, and drawings that turn by themselves.",
-        show: motion::show,
+        show: |ui, app| ui.map(Action::Motion, |ui| motion::show(ui, &app.pages.motion)),
     },
     Page {
         group: Some(Group::Runtime),
         name: "GPU view",
         sentence: "A picture your own GPU code draws, inside the page.",
-        show: gpu_view::show,
+        show: |ui, app| {
+            ui.map(Action::GpuView, |ui| {
+                gpu_view::show(ui, &app.pages.gpu_view);
+            });
+        },
     },
     Page {
         group: Some(Group::Runtime),
         name: "App & windows",
         sentence: "Two windows over one state, a thread that wakes them, and a close the app answers.",
-        show: windows::show,
+        show: |ui, app| ui.map(Action::Windows, |ui| windows::show(ui, &app.pages.windows)),
     },
 ];
 

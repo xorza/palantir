@@ -2,9 +2,10 @@
 
 use palantir::{Block, Chrome, Configure, Justify, Panel, Sizing, VAlign, Visibility};
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, tile, tray};
 use crate::style::{BLUE, GREEN, ORANGE, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/sizing.rs",
@@ -93,7 +94,7 @@ const MARGIN: Demo = Demo::new("Margin", SOURCE, "fn margin")
 const HIDDEN: Demo = Demo::new("Hidden or gone", SOURCE, "fn hidden")
     .about("A hidden widget keeps its place, and a collapsed one gives it up.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const JUSTIFY: [(Justify, &str); 5] = [
         (Justify::Start, "Start"),
         (Justify::Center, "Center"),
@@ -111,29 +112,29 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (Visibility::Hidden, "Hidden"),
         (Visibility::Collapsed, "Collapsed"),
     ];
-    let state = &app.pages.sizing;
     LINE.show_with(
         ui,
         |ui| line(ui, state),
         |ui| {
-            choice(ui, "First", state.first, &SIZINGS, |v| {
-                Action::Sizing(Edit::First(v))
-            });
-            choice(ui, "Second", state.second, &SIZINGS, |v| {
-                Action::Sizing(Edit::Second(v))
-            });
-            choice(ui, "Third", state.third, &SIZINGS, |v| {
-                Action::Sizing(Edit::Third(v))
-            });
-            choice(ui, "Where the rest goes", state.justify, &JUSTIFY, |v| {
-                Action::Sizing(Edit::Justify(v))
-            });
-            knob(ui, "Padding", state.padding, 0.0..=40.0, " px", |v| {
-                Action::Sizing(Edit::Padding(v))
-            });
-            knob(ui, "Gap", state.gap, 0.0..=40.0, " px", |v| {
-                Action::Sizing(Edit::Gap(v))
-            });
+            choice(ui, "First", state.first, &SIZINGS, Edit::First);
+            choice(ui, "Second", state.second, &SIZINGS, Edit::Second);
+            choice(ui, "Third", state.third, &SIZINGS, Edit::Third);
+            choice(
+                ui,
+                "Where the rest goes",
+                state.justify,
+                &JUSTIFY,
+                Edit::Justify,
+            );
+            knob(
+                ui,
+                "Padding",
+                state.padding,
+                0.0..=40.0,
+                " px",
+                Edit::Padding,
+            );
+            knob(ui, "Gap", state.gap, 0.0..=40.0, " px", Edit::Gap);
         },
     );
     BOUNDS.show_with(
@@ -146,7 +147,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 state.room,
                 160.0..=360.0,
                 " px",
-                |v| Action::Sizing(Edit::Room(v)),
+                Edit::Room,
             );
         },
     );
@@ -154,9 +155,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| align(ui, state),
         |ui| {
-            choice(ui, "The panel's align", state.align, &ALIGNS, |v| {
-                Action::Sizing(Edit::Align(v))
-            });
+            choice(ui, "The panel's align", state.align, &ALIGNS, Edit::Align);
         },
     );
     MARGIN.show_with(
@@ -169,7 +168,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 state.margin,
                 -60.0..=60.0,
                 " px",
-                |v| Action::Sizing(Edit::Margin(v)),
+                Edit::Margin,
             );
         },
     );
@@ -177,9 +176,13 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| hidden(ui, state),
         |ui| {
-            choice(ui, "The orange one", state.visibility, &VISIBILITY, |v| {
-                Action::Sizing(Edit::Visibility(v))
-            });
+            choice(
+                ui,
+                "The orange one",
+                state.visibility,
+                &VISIBILITY,
+                Edit::Visibility,
+            );
         },
     );
 }

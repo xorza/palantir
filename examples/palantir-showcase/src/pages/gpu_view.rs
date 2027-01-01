@@ -10,9 +10,10 @@ use palantir::{
     Switch, WidgetId,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::cube_renderer::CubeRenderer;
 use crate::demo::{Demo, Source};
+
+type Ui = palantir::Ui<Edit>;
 
 const VIEW_ID: WidgetId = WidgetId::named("showcase::gpu_view::view");
 
@@ -52,8 +53,7 @@ const PAINT: Demo = Demo::new("What paints it", SOURCE, "impl GpuPaint for Cube"
     "One call for each new device, and one for each frame that needs it. The rest is plain wgpu, in cube_renderer.rs.",
 );
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.gpu_view;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     let is_turning = state.cube.borrow().spin.is_turning();
     CUBE.show_with(
         ui,
@@ -62,7 +62,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             Switch::new(is_turning)
                 .label("Turn on its own")
                 .show(ui)
-                .on_change(ui, |on| Action::GpuView(Edit::Spin(on)));
+                .on_change(ui, Edit::Spin);
         },
     );
     PAINT.show_code(ui);
@@ -82,9 +82,7 @@ pub(crate) fn view(ui: &mut Ui, state: &State) {
         .repaint(is_turning || is_turned)
         .size(Sizing::FILL)
         .show(ui)
-        .on_drag(ui, PointerButton::Left, |drag| {
-            Action::GpuView(Edit::Orbit(drag))
-        });
+        .on_drag(ui, PointerButton::Left, Edit::Orbit);
 }
 
 /// What paints the cube. palantir calls it while it draws a frame, which is why it is shared.

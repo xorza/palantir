@@ -4,15 +4,18 @@ use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
 use palantir::{
-    BatchKind, Button, Checkbox, ColorButton, ColorPicker, Commands, Configure, FontWeight,
-    Justify, Modal, Panel, ProgressBar, RgbaF32, Sizing, Text, TextEdit, TextWrap, Waker,
-    WindowConfig, fmt,
+    BatchKind, Button, Checkbox, ColorButton, ColorPicker, Configure, FontWeight, Justify, Modal,
+    Panel, ProgressBar, RgbaF32, Sizing, Text, TextEdit, TextWrap, UiCommands, Waker, WindowConfig,
+    fmt,
 };
 
-use crate::app::{Action, INSPECTOR_WINDOW, MAIN_WINDOW, Showcase, Ui};
+use crate::app::{INSPECTOR_WINDOW, MAIN_WINDOW};
 use crate::demo::{Demo, Source, note, readout, row};
 use crate::job::Job;
+use crate::look::Look;
 use crate::style::{self, BLUE};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/windows.rs",
@@ -64,7 +67,7 @@ impl Default for State {
 }
 
 impl State {
-    pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
+    pub(crate) fn update(&mut self, edit: Edit, commands: &mut UiCommands) {
         match edit {
             Edit::Count(by) => self.count += by,
             Edit::Note(note) => self.note = note,
@@ -85,7 +88,7 @@ impl State {
         }
     }
 
-    fn close(&mut self, commands: &mut Commands<Action>) {
+    fn close(&mut self, commands: &mut UiCommands) {
         if self.has_changes {
             self.is_asking = true;
         } else {
@@ -110,8 +113,7 @@ const CLOSE: Demo = Demo::new("Before a window closes", SOURCE, "pub(crate) fn c
 const COST: Demo = Demo::new("What a frame costs the GPU", SOURCE, "fn cost")
     .about("As measured for the last frame, whole and by the kind of what it drew. It stands while nothing moves.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.windows;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     SHARED.show_with(
         ui,
         |ui| shared(ui, state),
@@ -132,17 +134,17 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         Checkbox::new(state.has_changes)
             .label("There are changes to lose")
             .show(ui)
-            .on_change(ui, |on| Action::Windows(Edit::HasChanges(on)));
+            .on_change(ui, Edit::HasChanges);
     });
     COST.show(ui, cost);
 }
 
-pub(crate) const fn toggle_inspector(is_open: bool) -> Action {
-    Action::Windows(if is_open {
+pub(crate) const fn toggle_inspector(is_open: bool) -> Edit {
+    if is_open {
         Edit::CloseInspector
     } else {
         Edit::OpenInspector
-    })
+    }
 }
 
 /// What the other window shows whole.
@@ -152,7 +154,7 @@ pub(crate) fn shared(ui: &mut Ui, state: &State) {
             Button::new(label)
                 .id_salt(label)
                 .show(ui)
-                .on_click(ui, move |_| Action::Windows(Edit::Count(by)));
+                .on_click(ui, move |_| Edit::Count(by));
         }
         Text::new(fmt!(ui, "{}", state.count))
             .font_size(20.0)
@@ -161,10 +163,10 @@ pub(crate) fn shared(ui: &mut Ui, state: &State) {
         TextEdit::new(&state.note)
             .width(220.0)
             .show(ui)
-            .on_change(ui, |note| Action::Windows(Edit::Note(note)));
+            .on_change(ui, Edit::Note);
         ColorButton::new(ColorPicker::new(state.color))
             .show(ui)
-            .on_change(ui, |color| Action::Windows(Edit::Color(color)));
+            .on_change(ui, Edit::Color);
     });
 }
 
@@ -176,19 +178,19 @@ fn job(ui: &mut Ui, state: &State) {
         Button::new("Start")
             .disabled(is_running)
             .show(ui)
-            .on_click(ui, move |_| Action::Windows(Edit::Start(waker.clone())));
+            .on_click(ui, move |_| Edit::Start(waker.clone()));
         Text::new(fmt!(ui, "{done} of {} steps", Job::STEPS)).show(ui);
     });
     ProgressBar::new(f32::from(done) / f32::from(Job::STEPS)).show(ui);
 }
 
 /// Recorded with the main window on every page, as a close can come on any.
-pub(crate) fn close(ui: &mut Ui, app: &Showcase) {
-    ui.on_close_request(|()| Action::Windows(Edit::Close));
-    if !app.pages.windows.is_asking {
+pub(crate) fn close(ui: &mut Ui, state: &State, look: &Look) {
+    ui.on_close_request(|()| Edit::Close);
+    if !state.is_asking {
         return;
     }
-    let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
+    let accent = style::accent_button(&look.palette(ui.color_scheme()));
     let modal = Modal::new().show(ui, |ui| {
         Panel::vstack().width(380.0).gap(12.0).show(ui, |ui| {
             Text::new("Close and lose the changes?")
@@ -208,12 +210,12 @@ pub(crate) fn close(ui: &mut Ui, app: &Showcase) {
                     Button::new("Close")
                         .style(&accent)
                         .show(ui)
-                        .on_click(ui, |_| Action::Windows(Edit::CloseAnyway))
+                        .on_click(ui, |_| Edit::CloseAnyway)
                         .closes_overlay(ui);
                 });
         });
     });
-    modal.on_close(ui, |_| Action::Windows(Edit::CloseQuestion));
+    modal.on_close(ui, |_| Edit::CloseQuestion);
 }
 
 fn cost(ui: &mut Ui) {

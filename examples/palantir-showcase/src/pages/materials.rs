@@ -1,16 +1,19 @@
 //! Materials: what a pane does to the picture under it.
 
 use palantir::glam::Vec2;
+use palantir::widget::Recorder;
 use palantir::{
     Align, Border, Button, Configure, FontWeight, Gradient, Lens, Material, Menu, MenuItem, Paint,
     Panel, PopupTrigger, Preference, Reduction, RgbaF32, Shape, Sizing, Switch, Text, TextWrap,
     WidgetId,
 };
 
-use crate::app::{self, Action, Showcase, Ui};
+use crate::app::{self, Action, Showcase};
 use crate::demo::{CONTROLS_WIDTH, Demo, Source, choice, knob, note};
 use crate::look;
 use crate::style::{BLUE, GREEN, INK_ON_COLOR, ORANGE, RED, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 pub(crate) const POPUP_BUTTON: WidgetId = WidgetId::named("showcase::materials::popup");
 
@@ -84,7 +87,8 @@ const PLAIN: Demo = Demo::new("With less transparency", SOURCE, "fn plain")
     .about("A person can ask the system for less. Then nothing blurs, and a pane paints a plain color you name.")
     .whole(260.0);
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+/// The last switch sets what is the whole app's, so the map is around the rest alone.
+pub(crate) fn show(ui: &mut app::Ui, app: &Showcase) {
     const KINDS: [(Kind, &str); 3] = [
         (Kind::Blur, "Blur"),
         (Kind::Frosted, "Frosted"),
@@ -92,31 +96,27 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
     ];
     let state = &app.pages.materials;
     let width = app::page_width(ui);
-    PANE.show_with(
-        ui,
-        |ui| {
-            picture(ui, PANE, width - CONTROLS_WIDTH);
-            pane(ui, state);
-        },
-        |ui| {
-            choice(ui, "Material", state.kind, &KINDS, |v| {
-                Action::Materials(Edit::Kind(v))
-            });
-            knob(ui, "Blur", state.blur, 0.0..=40.0, " px", |v| {
-                Action::Materials(Edit::Blur(v))
-            });
-            knob(ui, "Fill", state.fill, 0.0..=0.9, "", |v| {
-                Action::Materials(Edit::Fill(v))
-            });
-            Switch::new(state.is_held)
-                .label("Keep the text readable")
-                .show(ui)
-                .on_change(ui, |on| Action::Materials(Edit::Held(on)));
-        },
-    );
-    FLOATS.show(ui, |ui| {
-        picture(ui, FLOATS, width);
-        floats(ui);
+    ui.map(Action::Materials, |ui| {
+        PANE.show_with(
+            ui,
+            |ui| {
+                picture(ui, PANE, width - CONTROLS_WIDTH);
+                pane(ui, state);
+            },
+            |ui| {
+                choice(ui, "Material", state.kind, &KINDS, Edit::Kind);
+                knob(ui, "Blur", state.blur, 0.0..=40.0, " px", Edit::Blur);
+                knob(ui, "Fill", state.fill, 0.0..=0.9, "", Edit::Fill);
+                Switch::new(state.is_held)
+                    .label("Keep the text readable")
+                    .show(ui)
+                    .on_change(ui, Edit::Held);
+            },
+        );
+        FLOATS.show(ui, |ui| {
+            picture(ui, FLOATS, width);
+            floats(ui);
+        });
     });
     let less = Preference::Fixed(Reduction::Reduced);
     let is_less = app.window.preferences.transparency == less;
@@ -148,7 +148,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
 
 /// What the panes lie on, `width` wide: a wheel of color, and letters whose edges show what a pane does
 /// to them.
-fn picture(ui: &mut Ui, demo: Demo, width: f32) {
+fn picture(ui: &mut Recorder, demo: Demo, width: f32) {
     // The word is four times as wide as its font is high, and leaves some room at both ends.
     let font_size = (width / 4.4).clamp(20.0, 220.0);
     ui.add_shape(Shape::rect(), wheel());
@@ -206,7 +206,7 @@ fn pane(ui: &mut Ui, state: &State) {
         });
 }
 
-fn words(ui: &mut Ui, title: &'static str, text: &'static str) {
+fn words(ui: &mut Recorder, title: &'static str, text: &'static str) {
     Text::new(title)
         .font_size(26.0)
         .weight(FontWeight::BOLD)
@@ -236,7 +236,7 @@ fn floats(ui: &mut Ui) {
     });
 }
 
-fn plain(ui: &mut Ui) {
+fn plain(ui: &mut Recorder) {
     let material = Material::frosted(16.0).with_fallback(RgbaF32::hex(0x26282c));
     let paint = Paint::from(INK_ON_COLOR.with_alpha(0.4))
         .with_border(Border::new(RgbaF32::WHITE.with_alpha(0.25), 1.0))

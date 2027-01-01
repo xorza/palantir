@@ -7,8 +7,10 @@ use palantir::{
     Text, TextEdit, VAlign, WidgetId,
 };
 
-use crate::app::{Action, Showcase, Ui};
+use crate::app::Action;
 use crate::demo::{Demo, Source, choice, knob, readout, row};
+
+type Ui = palantir::Ui<Edit>;
 
 const LAYER_ID: WidgetId = WidgetId::named("showcase::text_input::layer");
 
@@ -122,31 +124,26 @@ const COMPOSED: Demo = Demo::new("An input method", SOURCE, "fn composed").about
     "Japanese, Chinese and Korean are composed in place. The app gets the text once it is done.",
 );
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const ALIGNS: [(HAlign, &str); 3] = [
         (HAlign::Left, "Left"),
         (HAlign::Center, "Center"),
         (HAlign::Right, "Right"),
     ];
-    let state = &app.pages.text_input;
     FIELD.show_with(
         ui,
         |ui| field(ui, state),
         |ui| {
-            choice(ui, "Align", state.align, &ALIGNS, |v| {
-                Action::TextInput(Edit::Align(v))
-            });
-            knob(ui, "Longest", state.longest, 1.0..=80.0, "", |v| {
-                Action::TextInput(Edit::Longest(v))
-            });
+            choice(ui, "Align", state.align, &ALIGNS, Edit::Align);
+            knob(ui, "Longest", state.longest, 1.0..=80.0, "", Edit::Longest);
             Switch::new(state.is_multiline)
                 .label("Many lines")
                 .show(ui)
-                .on_change(ui, |on| Action::TextInput(Edit::Multiline(on)));
+                .on_change(ui, Edit::Multiline);
             Switch::new(state.selects_all)
                 .label("A click selects all")
                 .show(ui)
-                .on_change(ui, |on| Action::TextInput(Edit::SelectsAll(on)));
+                .on_change(ui, Edit::SelectsAll);
         },
     );
     CLIPBOARD.show(ui, |ui| clipboard(ui, state));
@@ -181,7 +178,7 @@ fn field(ui: &mut Ui, state: &State) {
         .select_all_on_focus(state.selects_all)
         .size((Sizing::FILL, height))
         .show(ui)
-        .on_change(ui, |text| Action::TextInput(Edit::Text(text)));
+        .on_change(ui, Edit::Text);
 }
 
 fn clipboard(ui: &mut Ui, state: &State) {
@@ -189,18 +186,14 @@ fn clipboard(ui: &mut Ui, state: &State) {
         TextEdit::new(&state.from)
             .width(220.0)
             .show(ui)
-            .on_change(ui, |text| Action::TextInput(Edit::From(text)));
-        Button::new("Copy")
-            .show(ui)
-            .on_click(ui, |_| Action::TextInput(Edit::Copy));
-        Button::new("Paste")
-            .show(ui)
-            .on_click(ui, |_| Action::TextInput(Edit::Paste));
+            .on_change(ui, Edit::From);
+        Button::new("Copy").show(ui).on_click(ui, |_| Edit::Copy);
+        Button::new("Paste").show(ui).on_click(ui, |_| Edit::Paste);
         TextEdit::new(&state.to)
             .placeholder("Pasted here")
             .width(220.0)
             .show(ui)
-            .on_change(ui, |text| Action::TextInput(Edit::To(text)));
+            .on_change(ui, Edit::To);
     });
 }
 
@@ -210,28 +203,27 @@ fn rename(ui: &mut Ui, state: &State) {
             .id(LAYER_ID)
             .width(220.0)
             .show(ui)
-            .on_commit(ui, |name| Action::TextInput(Edit::Layer(name)));
+            .on_commit(ui, Edit::Layer);
         Button::new("Rename")
             .show(ui)
-            .on_click(ui, |_| Action::TextInput(Edit::Rename));
+            .on_click(ui, |_| Edit::Rename);
     });
 }
 
 fn reports(ui: &mut Ui, state: &State) {
-    let report = |report| Action::TextInput(Edit::Report(report));
     TextEdit::new(&state.logged)
         .width(Sizing::FILL)
         .show(ui)
-        .on_focus(ui, move |is_gained| {
-            report(if is_gained {
+        .on_focus(ui, |is_gained| {
+            Edit::Report(if is_gained {
                 Report::FocusGained
             } else {
                 Report::FocusLost
             })
         })
-        .on_change(ui, |text| Action::TextInput(Edit::Logged(text)))
-        .on_commit(ui, move |_| report(Report::Committed))
-        .on_end(ui, move |end| report(Report::Ended(end)));
+        .on_change(ui, Edit::Logged)
+        .on_commit(ui, |_| Edit::Report(Report::Committed))
+        .on_end(ui, |end| Edit::Report(Report::Ended(end)));
 }
 
 fn log(ui: &mut Ui, state: &State) {
@@ -261,5 +253,5 @@ fn composed(ui: &mut Ui, state: &State) {
         .placeholder("Type with an input method")
         .width(Sizing::FILL)
         .show(ui)
-        .on_change(ui, |text| Action::TextInput(Edit::Composed(text)));
+        .on_change(ui, Edit::Composed);
 }

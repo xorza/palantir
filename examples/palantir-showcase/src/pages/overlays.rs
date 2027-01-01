@@ -8,9 +8,11 @@ use palantir::{
     TextWrap, Tooltip,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, readout, row, tile};
+use crate::look::Look;
 use crate::style::{self, BLUE};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/overlays.rs",
@@ -93,7 +95,7 @@ const DIALOG: Demo = Demo::new("A dialog", SOURCE, "fn dialog")
 const TIPS: Demo = Demo::new("Tooltips", SOURCE, "fn tips")
     .about("Once one has shown, the next comes at once: sweep along the buttons.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State, look: &Look) {
     const SIDES: [(Side, &str); 4] = [
         (Side::Below, "Below"),
         (Side::Above, "Above"),
@@ -105,24 +107,19 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (AnchorAlign::Center, "Center"),
         (AnchorAlign::End, "End"),
     ];
-    let state = &app.pages.overlays;
-    let accent = style::accent_button(&app.look.palette(ui.color_scheme()));
+    let accent = style::accent_button(&look.palette(ui.color_scheme()));
     MENUS.show_with(ui, menus, |ui| readout(ui, "Picked", state.picked));
     BAR.show_with(ui, menu_bar, |ui| readout(ui, "Picked", state.picked));
     BESIDE.show_with(
         ui,
         |ui| beside(ui, state),
         |ui| {
-            choice(ui, "Side", state.side, &SIDES, |v| {
-                Action::Overlays(Edit::Side(v))
-            });
-            choice(ui, "Along it", state.along, &ALONG, |v| {
-                Action::Overlays(Edit::Along(v))
-            });
+            choice(ui, "Side", state.side, &SIDES, Edit::Side);
+            choice(ui, "Along it", state.along, &ALONG, Edit::Along);
             Switch::new(state.is_popup_shown)
                 .label("Show it")
                 .show(ui)
-                .on_change(ui, |on| Action::Overlays(Edit::ShowPopup(on)));
+                .on_change(ui, Edit::ShowPopup);
         },
     );
     DIALOG.show_with(
@@ -130,7 +127,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         |ui| {
             Button::new("Delete all…")
                 .show(ui)
-                .on_click(ui, |_| Action::Overlays(Edit::Ask));
+                .on_click(ui, |_| Edit::Ask);
             if state.is_asking {
                 dialog(ui, &accent);
             }
@@ -141,18 +138,28 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| tips(ui, state),
         |ui| {
-            knob(ui, "Delay", state.tip_delay_ms, 0.0..=1500.0, " ms", |v| {
-                Action::Overlays(Edit::TipDelay(v))
-            });
-            knob(ui, "Widest", state.tip_width, 120.0..=400.0, " px", |v| {
-                Action::Overlays(Edit::TipWidth(v))
-            });
+            knob(
+                ui,
+                "Delay",
+                state.tip_delay_ms,
+                0.0..=1500.0,
+                " ms",
+                Edit::TipDelay,
+            );
+            knob(
+                ui,
+                "Widest",
+                state.tip_width,
+                120.0..=400.0,
+                " px",
+                Edit::TipWidth,
+            );
         },
     );
 }
 
 fn menus(ui: &mut Ui) {
-    let pick = |name| move |_| Action::Overlays(Edit::Pick(name));
+    let pick = |name| move |_| Edit::Pick(name);
     row(ui, |ui| {
         let button = Button::new("Edit ▾").show(ui);
         Menu::below(&button).show(ui, |ui| {
@@ -193,7 +200,7 @@ fn menu_bar(ui: &mut Ui) {
                     MenuItem::new(name)
                         .id_salt(name)
                         .show(ui)
-                        .on_click(ui, move |_| Action::Overlays(Edit::Pick(name)));
+                        .on_click(ui, move |_| Edit::Pick(name));
                 }
             });
         }
@@ -242,17 +249,17 @@ fn dialog(ui: &mut Ui, accent: &ButtonTheme) {
                 .show(ui, |ui| {
                     Button::new("Cancel")
                         .show(ui)
-                        .on_click(ui, |_| Action::Overlays(Edit::Answer("Cancel")))
+                        .on_click(ui, |_| Edit::Answer("Cancel"))
                         .closes_overlay(ui);
                     Button::new("Delete")
                         .style(accent)
                         .show(ui)
-                        .on_click(ui, |_| Action::Overlays(Edit::Answer("Delete")))
+                        .on_click(ui, |_| Edit::Answer("Delete"))
                         .closes_overlay(ui);
                 });
         });
     });
-    modal.on_close(ui, |_| Action::Overlays(Edit::CloseQuestion));
+    modal.on_close(ui, |_| Edit::CloseQuestion);
 }
 
 fn tips(ui: &mut Ui, state: &State) {

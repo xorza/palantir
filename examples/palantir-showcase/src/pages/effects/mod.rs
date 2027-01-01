@@ -8,9 +8,10 @@ use palantir::{
     PressEffect, PressParams, ReducedEffect, RgbaF32, Shape, Sizing, Text, WidgetsTheme,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, knob, row};
 use crate::style::{self, BLUE, DEMO_COLORS, INK_ON_COLOR, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/effects/mod.rs",
@@ -124,32 +125,27 @@ const PICTURE: Demo = Demo::new("Water over a picture", WATER_SOURCE, "fn effect
 const PRESSES: Demo = Demo::new("A press that spreads", SOURCE, "fn presses")
     .about("Palantir brings these two. Press and hold a button.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.effects;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     SKY.show(ui, sky);
     HALO.show_with(
         ui,
         |ui| halo(ui, state),
         |ui| {
-            knob(ui, "Glow", state.glow, 2.0..=20.0, " px", |v| {
-                Action::Effects(Edit::Glow(v))
-            });
+            knob(ui, "Glow", state.glow, 2.0..=20.0, " px", Edit::Glow);
         },
     );
     PICTURE.show_with(
         ui,
         |ui| picture(ui, state),
         |ui| {
-            knob(ui, "Bend", state.bend, 0.0..=16.0, " px", |v| {
-                Action::Effects(Edit::Bend(v))
-            });
+            knob(ui, "Bend", state.bend, 0.0..=16.0, " px", Edit::Bend);
             knob(
                 ui,
                 "Wavelength",
                 state.wavelength,
                 12.0..=80.0,
                 " px",
-                |v| Action::Effects(Edit::Wavelength(v)),
+                Edit::Wavelength,
             );
         },
     );

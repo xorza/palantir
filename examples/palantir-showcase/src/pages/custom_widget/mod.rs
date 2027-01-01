@@ -3,12 +3,13 @@
 use palantir::widget::{Layout, Widget};
 use palantir::{Chrome, Configure, Panel, Sizing, Text, TextWrap, WidgetId};
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, row, tile};
 use crate::pages::custom_widget::gallery::Gallery;
 use crate::pages::custom_widget::stepper::{Stepper, Turn};
 use crate::pages::custom_widget::waterfall::Waterfall;
 use crate::style::{DEMO_COLORS, INK_ON_COLOR};
+
+type Ui = palantir::Ui<Edit>;
 
 const VOLUME_ID: WidgetId = WidgetId::named("showcase::custom_widget::volume");
 const WATERFALL_ID: WidgetId = WidgetId::named("showcase::custom_widget::waterfall");
@@ -90,16 +91,13 @@ const NOTES_DEMO: Demo = Demo::new("A panel in columns", WATERFALL, "impl Layout
 const PICTURES_DEMO: Demo = Demo::new("A panel in rows", GALLERY, "impl Layout for Gallery")
     .about("Each row is as tall as fills the width. The panel reads the shape of each picture from a list.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const COLUMNS: [(u32, &str); 3] = [(2, "2"), (3, "3"), (4, "4")];
-    let state = &app.pages.custom_widget;
     USE.show_with(
         ui,
         |ui| stepper(ui, state),
         |ui| {
-            knob(ui, "Step", state.step, 1.0..=25.0, "", |v| {
-                Action::CustomWidget(Edit::Step(v))
-            });
+            knob(ui, "Step", state.step, 1.0..=25.0, "", Edit::Step);
         },
     );
     WIDGET.show_code(ui);
@@ -107,12 +105,8 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| notes(ui, state),
         |ui| {
-            choice(ui, "Columns", state.columns, &COLUMNS, |v| {
-                Action::CustomWidget(Edit::Columns(v))
-            });
-            knob(ui, "Gap", state.note_gap, 0.0..=24.0, " px", |v| {
-                Action::CustomWidget(Edit::NoteGap(v))
-            });
+            choice(ui, "Columns", state.columns, &COLUMNS, Edit::Columns);
+            knob(ui, "Gap", state.note_gap, 0.0..=24.0, " px", Edit::NoteGap);
         },
     );
     PICTURES_DEMO.show_with(
@@ -125,11 +119,16 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
                 state.row_height,
                 48.0..=176.0,
                 " px",
-                |v| Action::CustomWidget(Edit::RowHeight(v)),
+                Edit::RowHeight,
             );
-            knob(ui, "Gap", state.picture_gap, 0.0..=24.0, " px", |v| {
-                Action::CustomWidget(Edit::PictureGap(v))
-            });
+            knob(
+                ui,
+                "Gap",
+                state.picture_gap,
+                0.0..=24.0,
+                " px",
+                Edit::PictureGap,
+            );
         },
     );
 }
@@ -142,7 +141,7 @@ fn stepper(ui: &mut Ui, state: &State) {
             .range(0, 100)
             .step(state.step)
             .show(ui)
-            .on_event(ui, |turn| Action::CustomWidget(Edit::Turn(turn)));
+            .on_event(ui, Edit::Turn);
     });
 }
 

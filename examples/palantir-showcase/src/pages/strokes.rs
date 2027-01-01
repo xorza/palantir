@@ -7,9 +7,10 @@ use palantir::{
     ColorRamp, CubicBezier, Dash, LineCap, LineJoin, QuadraticBezier, RgbaF32, Shape, Stroke,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, figure, knob};
 use crate::style::{self, BLUE, GREEN, ORANGE, RED, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/strokes.rs",
@@ -70,7 +71,7 @@ const DASHED: Demo = Demo::new("Dashes", SOURCE, "fn dashed")
     .drawing(360.0, 150.0);
 const COLORS: Demo = Demo::new("Colors along a line", SOURCE, "fn colors").figures();
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const JOINS: [(LineJoin, &str); 3] = [
         (LineJoin::Miter, "Miter"),
         (LineJoin::Bevel, "Bevel"),
@@ -81,20 +82,13 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (LineCap::Square, "Square"),
         (LineCap::Round, "Round"),
     ];
-    let state = &app.pages.strokes;
     ZIGZAG.show_with(
         ui,
         |ui| zigzag(ui, state),
         |ui| {
-            knob(ui, "Width", state.width, 1.0..=28.0, " px", |v| {
-                Action::Strokes(Edit::Width(v))
-            });
-            choice(ui, "Join", state.join, &JOINS, |v| {
-                Action::Strokes(Edit::Join(v))
-            });
-            choice(ui, "Cap", state.cap, &CAPS, |v| {
-                Action::Strokes(Edit::Cap(v))
-            });
+            knob(ui, "Width", state.width, 1.0..=28.0, " px", Edit::Width);
+            choice(ui, "Join", state.join, &JOINS, Edit::Join);
+            choice(ui, "Cap", state.cap, &CAPS, Edit::Cap);
         },
     );
     THIN.show(ui, thin);
@@ -103,12 +97,8 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| dashed(ui, state),
         |ui| {
-            knob(ui, "Dash", state.dash, 0.0..=40.0, " px", |v| {
-                Action::Strokes(Edit::Dash(v))
-            });
-            knob(ui, "Gap", state.gap, 4.0..=40.0, " px", |v| {
-                Action::Strokes(Edit::Gap(v))
-            });
+            knob(ui, "Dash", state.dash, 0.0..=40.0, " px", Edit::Dash);
+            knob(ui, "Gap", state.gap, 4.0..=40.0, " px", Edit::Gap);
         },
     );
     COLORS.show(ui, colors);

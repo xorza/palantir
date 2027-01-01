@@ -1,8 +1,8 @@
-use palantir::glam::UVec2;
+use palantir::glam::{UVec2, Vec2};
 use palantir::internals::{HiddenFragments, headless_test_gpu, main_pass_counts};
 use palantir::{
-    AgentWindow, ColorScheme, Harness, HarnessDepth, Key, Locator, Preference, Reduction, Scroll,
-    Shortcut, ShortcutMods, UiPreferences, UserScale, Vsync,
+    AgentWindow, ColorScheme, Harness, HarnessDepth, Key, Locator, PointerButton, Preference,
+    Reduction, Scroll, Sense, Shortcut, ShortcutMods, UiPreferences, UserScale, Vsync,
 };
 
 use crate::app::{self, Action, Showcase};
@@ -48,6 +48,44 @@ fn every_page_fits_its_window() {
             assert_eq!(h.shown().explicit_id_collision_count(), 0, "{name}");
         }
     }
+}
+
+/// No page breaks at a value one of its controls reaches: each control of each page that takes a drag
+/// is dragged from end to end, in steps of a tenth.
+#[test]
+fn each_control_takes_a_drag_from_end_to_end() {
+    let mut dragged = 0;
+    for page in 0..PAGES.len() {
+        // High enough for the longest page, so no control is out of sight.
+        let mut h = mono(UVec2::new(1280, 3600));
+        let mut app = Showcase::open(page, h.assets());
+        settle(&mut h, &mut app);
+        let left = h.layout_rect(app::PAGE_ID).expect("the page shows").min.x;
+        let controls: Vec<_> = h
+            .widgets(None)
+            .into_iter()
+            .filter(|control| control.sense.contains(Sense::DRAG) && control.rect.min.x >= left)
+            .map(|control| control.id)
+            .collect();
+        for control in controls {
+            // Dragging one may have hidden another.
+            let Some(rect) = h.rect(control) else {
+                continue;
+            };
+            let at = |tenth: u8| {
+                rect.min + (rect.max() - rect.min) * Vec2::new(f32::from(tenth) / 10.0, 0.5)
+            };
+            h.press(at(5), PointerButton::Left);
+            for tenth in 0..=10 {
+                h.hover(at(tenth));
+                h.frame_app(&mut app);
+            }
+            h.release(PointerButton::Left);
+            h.frame_app(&mut app);
+            dragged += 1;
+        }
+    }
+    assert!(dragged >= 50, "premise: {dragged} controls dragged");
 }
 
 /// Text grows as far as the window has room: 1000 by 640 is all of it at 100%, 1250 by 800 at 125%, a

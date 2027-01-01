@@ -4,9 +4,10 @@ use std::num::NonZeroU16;
 
 use palantir::{Align, Canvas, Configure, Grid, GridCell, Panel, Sizing, Track};
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, figure, knob, tile, tray};
 use crate::style::{BLUE, GREEN, ORANGE, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/containers.rs",
@@ -61,27 +62,22 @@ const WRAPPED: Demo = Demo::new("Lines that wrap", SOURCE, "fn wrapped").about(
 const GRID: Demo = Demo::new("A grid", SOURCE, "fn grid")
     .about("The columns are 80 px, what is left between 90 and 180 px, and twice what is left. The top one spans all three.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.containers;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     STACKS.show(ui, stacks);
     PLACED.show(ui, placed);
     WRAPPED.show_with(
         ui,
         |ui| wrapped(ui, state),
         |ui| {
-            knob(ui, "Width", state.width, 140.0..=360.0, " px", |v| {
-                Action::Containers(Edit::Width(v))
-            });
-            knob(ui, "Gap", state.gap, 0.0..=32.0, " px", |v| {
-                Action::Containers(Edit::Gap(v))
-            });
+            knob(ui, "Width", state.width, 140.0..=360.0, " px", Edit::Width);
+            knob(ui, "Gap", state.gap, 0.0..=32.0, " px", Edit::Gap);
             knob(
                 ui,
                 "Gap of the lines",
                 state.line_gap,
                 0.0..=32.0,
                 " px",
-                |v| Action::Containers(Edit::LineGap(v)),
+                Edit::LineGap,
             );
         },
     );
@@ -89,9 +85,14 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| grid(ui, state),
         |ui| {
-            knob(ui, "Width", state.grid_width, 240.0..=360.0, " px", |v| {
-                Action::Containers(Edit::GridWidth(v))
-            });
+            knob(
+                ui,
+                "Width",
+                state.grid_width,
+                240.0..=360.0,
+                " px",
+                Edit::GridWidth,
+            );
         },
     );
 }

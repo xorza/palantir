@@ -2,13 +2,14 @@
 
 use palantir::glam::Vec2;
 use palantir::{
-    Block, Button, Chrome, Commands, Configure, Panel, Scroll, Sizing, SplitHalf, SplitSize,
-    Splitter, Text, VAlign, WidgetId, ZoomConfig, fmt,
+    Block, Button, Chrome, Configure, Panel, Scroll, Sizing, SplitHalf, SplitSize, Splitter, Text,
+    UiCommands, VAlign, WidgetId, ZoomConfig, fmt,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, knob, note, readout, tray};
 use crate::style::BLUE;
+
+type Ui = palantir::Ui<Edit>;
 
 const LIST_ID: WidgetId = WidgetId::named("showcase::scroll::list");
 const BOARD_ID: WidgetId = WidgetId::named("showcase::scroll::board");
@@ -54,7 +55,7 @@ impl Default for State {
 }
 
 impl State {
-    pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
+    pub(crate) fn update(&mut self, edit: Edit, commands: &mut UiCommands) {
         match edit {
             Edit::Sought(item) => self.sought = item,
             Edit::Reveal => Scroll::reveal(commands, LIST_ID, item_id(self.sought)),
@@ -83,16 +84,13 @@ const HALVES: Demo = Demo::new("Two halves", SOURCE, "fn halves")
     .about("Drag the line between them. At its left the items scroll sideways.")
     .whole(180.0);
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.scroll;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     LIST.show_with(ui, list, |ui| {
         let last = f64::from(ITEMS - 1);
-        knob(ui, "Item", state.sought, 0.0..=last, "", |v| {
-            Action::Scroll(Edit::Sought(v))
-        });
+        knob(ui, "Item", state.sought, 0.0..=last, "", Edit::Sought);
         Button::new("Bring it into sight")
             .show(ui)
-            .on_click(ui, |_| Action::Scroll(Edit::Reveal));
+            .on_click(ui, |_| Edit::Reveal);
     });
     BOARD.show_with(ui, board, |ui| {
         let zoom = fmt!(ui, "{:.2}×", Scroll::zoom(ui, BOARD_ID));
@@ -104,7 +102,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         readout(ui, "Last click", clicked);
         Button::new("Back to the corner")
             .show(ui)
-            .on_click(ui, |_| Action::Scroll(Edit::ResetBoard));
+            .on_click(ui, |_| Edit::ResetBoard);
     });
     HALVES.show(ui, |ui| halves(ui, state));
 }
@@ -144,9 +142,7 @@ fn board(ui: &mut Ui) {
                                 .id_salt(col)
                                 .size((72.0, 34.0))
                                 .show(ui)
-                                .on_click(ui, move |_| {
-                                    Action::Scroll(Edit::Click(Cell { row, col }))
-                                });
+                                .on_click(ui, move |_| Edit::Click(Cell { row, col }));
                         }
                     });
                 }
@@ -182,7 +178,7 @@ fn halves(ui: &mut Ui, state: &State) {
                     });
             }
         })
-        .on_change(ui, |split| Action::Scroll(Edit::Split(split)));
+        .on_change(ui, Edit::Split);
 }
 
 #[cfg(test)]

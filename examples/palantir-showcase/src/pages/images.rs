@@ -6,10 +6,11 @@ use palantir::{
     Shape, SrgbaU8,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, figure, knob, readout};
 use crate::made_image::MadeImage;
 use crate::style::{ORANGE, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/images.rs",
@@ -106,7 +107,7 @@ const STREAMED: Demo = Demo::new("Too large for one frame", SOURCE, "fn streamed
     .about("2048 × 2048 pixels go to the GPU in parts, so no frame waits for all of them. The small image stands in until then.")
     .drawing(360.0, 200.0);
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const FITS: [(Fit, &str); 4] = [
         (Fit::Cover, "Cover"),
         (Fit::Contain, "Contain"),
@@ -118,26 +119,19 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (ORANGE, "Orange"),
         (VIOLET, "Violet"),
     ];
-    let state = &app.pages.images;
     FITTED.show_with(
         ui,
         |ui| fitted(ui, state),
         |ui| {
-            choice(ui, "Fit", state.fit, &FITS, |v| {
-                Action::Images(Edit::Fit(v))
-            });
-            choice(ui, "Tint", state.tint, &TINTS, |v| {
-                Action::Images(Edit::Tint(v))
-            });
+            choice(ui, "Fit", state.fit, &FITS, Edit::Fit);
+            choice(ui, "Tint", state.tint, &TINTS, Edit::Tint);
         },
     );
     TILED.show_with(
         ui,
         |ui| tiled(ui, state),
         |ui| {
-            knob(ui, "Copies", state.copies, 1.0..=12.0, "", |v| {
-                Action::Images(Edit::Copies(v))
-            });
+            knob(ui, "Copies", state.copies, 1.0..=12.0, "", Edit::Copies);
         },
     );
     LARGER.show(ui, |ui| larger(ui, state));
@@ -154,7 +148,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             readout(ui, "The large image", now);
             Button::new("Send it")
                 .show(ui)
-                .on_click(ui, |_| Action::Images(Edit::Stream));
+                .on_click(ui, |_| Edit::Stream);
         },
     );
 }

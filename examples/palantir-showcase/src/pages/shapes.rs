@@ -5,9 +5,10 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use palantir::glam::Vec2;
 use palantir::{Border, Corners, Mesh, Paint, RgbaF32, Shape};
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, figure, knob};
 use crate::style::{self, BLUE, GREEN, ORANGE, RED, VIOLET};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/shapes.rs",
@@ -59,18 +60,13 @@ const MESHES: Demo = Demo::new("A mesh", SOURCE, "fn star")
     .about("Your own points, each with a color, and the triangles between them.")
     .figures();
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.shapes;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     TRIANGLE.show_with(
         ui,
         |ui| triangle(ui, state),
         |ui| {
-            knob(ui, "Radius", state.radius, 0.0..=40.0, " px", |v| {
-                Action::Shapes(Edit::Radius(v))
-            });
-            knob(ui, "Border", state.border, 0.0..=12.0, " px", |v| {
-                Action::Shapes(Edit::Border(v))
-            });
+            knob(ui, "Radius", state.radius, 0.0..=40.0, " px", Edit::Radius);
+            knob(ui, "Border", state.border, 0.0..=12.0, " px", Edit::Border);
         },
     );
     BASIC.show(ui, basic);

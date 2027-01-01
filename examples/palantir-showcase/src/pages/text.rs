@@ -5,9 +5,10 @@ use palantir::{
     Shape, Sizing, Text, TextRun, TextWrap, Track,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, choice, knob, tray};
 use crate::style::{self, BLUE, ORANGE};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/text.rs",
@@ -70,7 +71,7 @@ const TABLE: Demo = Demo::new("Names and values", SOURCE, "fn table")
     .about("The names take what they need, and the values wrap in what is left.");
 const CHAT: Demo = Demo::new("Messages", SOURCE, "fn chat");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     const WRAPS: [(TextWrap, &str); 5] = [
         (TextWrap::Wrap, "Wrap, anywhere"),
         (TextWrap::WrapWithOverflow, "Wrap, between words"),
@@ -78,21 +79,14 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         (TextWrap::EllipsisMiddle, "Dots in the middle"),
         (TextWrap::Truncate, "Cut"),
     ];
-    let state = &app.pages.text;
     FACES.show(ui, faces);
     WRAPPED.show_with(
         ui,
         |ui| wrapped(ui, state),
         |ui| {
-            choice(ui, "Out of room", state.wrap, &WRAPS, |v| {
-                Action::Text(Edit::Wrap(v))
-            });
-            knob(ui, "Width", state.width, 60.0..=360.0, " px", |v| {
-                Action::Text(Edit::Width(v))
-            });
-            knob(ui, "Size", state.size, 10.0..=28.0, " px", |v| {
-                Action::Text(Edit::Size(v))
-            });
+            choice(ui, "Out of room", state.wrap, &WRAPS, Edit::Wrap);
+            knob(ui, "Width", state.width, 60.0..=360.0, " px", Edit::Width);
+            knob(ui, "Size", state.size, 10.0..=28.0, " px", Edit::Size);
         },
     );
     LABEL.show(ui, label);

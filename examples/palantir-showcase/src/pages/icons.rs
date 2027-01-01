@@ -5,9 +5,10 @@ use palantir::{
     IconTable, Panel, RgbaF32, Sense, Shape, Text,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, figure, knob, row, tray};
 use crate::style::{self, ORANGE};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/icons.rs",
@@ -72,20 +73,17 @@ const FADED: Demo = Demo::new("Turned off", SOURCE, "fn faded")
 const POINTERS: Demo = Demo::new("The pointer", SOURCE, "fn pointers")
     .about("Move over each: the system shows its own shape for the name.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.icons;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     ONE.show_with(
         ui,
         |ui| one(ui, state),
         |ui| {
-            knob(ui, "Size", state.size, 12.0..=160.0, " px", |v| {
-                Action::Icons(Edit::Size(v))
-            });
+            knob(ui, "Size", state.size, 12.0..=160.0, " px", Edit::Size);
             row(ui, |ui| {
                 Text::new("Color").color(style::colors(ui).dim).show(ui);
                 ColorButton::new(ColorPicker::new(state.color))
                     .show(ui)
-                    .on_change(ui, |color| Action::Icons(Edit::Color(color)));
+                    .on_change(ui, Edit::Color);
             });
         },
     );

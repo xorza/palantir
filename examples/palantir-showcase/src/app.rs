@@ -197,7 +197,9 @@ impl Showcase {
     /// Record the main window whole, for a test that draws around it.
     pub fn show(&self, ui: &mut Ui) {
         keys(ui);
-        windows::close(ui, self);
+        ui.map(Action::Windows, |ui| {
+            windows::close(ui, &self.pages.windows, &self.look);
+        });
         Panel::zstack().size(Sizing::FILL).show(ui, |ui| {
             style::ground(ui);
             Panel::hstack().size(Sizing::FILL).show(ui, |ui| {
@@ -227,7 +229,9 @@ impl Showcase {
                 .gap(16.0)
                 .show(ui, |ui| {
                     title(ui, "Inspector", "The same values as in the first window.");
-                    windows::shared(ui, &self.pages.windows);
+                    ui.map(Action::Windows, |ui| {
+                        windows::shared(ui, &self.pages.windows);
+                    });
                 });
         });
     }
@@ -281,7 +285,7 @@ fn keys(ui: &mut Ui) {
     });
     let is_open = ui.is_window_open(INSPECTOR_WINDOW);
     ui.on_shortcut(Shortcut::key(Key::F8), move |_| {
-        windows::toggle_inspector(is_open)
+        Action::Windows(windows::toggle_inspector(is_open))
     });
     for (key, step) in [(Key::ArrowUp, Step::Back), (Key::ArrowDown, Step::Forward)] {
         ui.on_shortcut(Shortcut::new(ShortcutMods::ALT, key), move |_| {

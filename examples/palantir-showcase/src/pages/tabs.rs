@@ -7,8 +7,9 @@ use palantir::{
     TabOverflow, TabStrip, TabbedView, Text,
 };
 
-use crate::app::{Action, Showcase, Ui};
 use crate::demo::{Demo, Source, knob, note, readout};
+
+type Ui = palantir::Ui<Edit>;
 
 const SOURCE: Source = Source {
     file: "pages/tabs.rs",
@@ -73,8 +74,7 @@ const VIEW: Demo = Demo::new("A view of tabs", SOURCE, "fn view")
 const STRIP: Demo = Demo::new("The strip alone", SOURCE, "fn strip")
     .about("Your code draws what each tab holds. Tabs that do not fit scroll, and the button at the end lists them all.");
 
-pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
-    let state = &app.pages.tabs;
+pub(crate) fn show(ui: &mut Ui, state: &State) {
     VIEW.show_with(
         ui,
         |ui| view(ui, state),
@@ -82,7 +82,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
             let next = POOL.into_iter().find(|page| !state.pages.contains(page));
             let add = Button::new("Add a page").disabled(next.is_none()).show(ui);
             if let Some(page) = next {
-                add.on_click(ui, move |_| Action::Tabs(Edit::Add(page)));
+                add.on_click(ui, move |_| Edit::Add(page));
             }
         },
     );
@@ -90,9 +90,7 @@ pub(crate) fn show(ui: &mut Ui, app: &Showcase) {
         ui,
         |ui| strip(ui, state),
         |ui| {
-            knob(ui, "Width", state.width, 160.0..=360.0, " px", |v| {
-                Action::Tabs(Edit::Width(v))
-            });
+            knob(ui, "Width", state.width, 160.0..=360.0, " px", Edit::Width);
             readout(ui, "Picked", MANY[state.tool]);
         },
     );
@@ -117,7 +115,7 @@ fn view(ui: &mut Ui, state: &State) {
                         );
                     });
             })
-            .on_event(ui, |operation| Action::Tabs(Edit::Operate(operation)));
+            .on_event(ui, Edit::Operate);
     });
 }
 
@@ -139,7 +137,7 @@ fn strip(ui: &mut Ui, state: &State) {
                     .show(ui);
             }
         })
-        .on_change(ui, |tool| Action::Tabs(Edit::Tool(tool)));
+        .on_change(ui, Edit::Tool);
 }
 
 #[cfg(test)]

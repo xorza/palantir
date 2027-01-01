@@ -55,8 +55,10 @@ pictures.
   `examples/first-light/AGENTS.md`. The cost is a short case for each control.
 - **The app writes no macro and no trait, and implements `App` alone.** The custom widget page is the
   exception, as palantir's own traits are its subject.
-- **A page reads the app and changes nothing in it.** `PAGES` lists each with its function, and
-  `Showcase` alone holds the state of all, so a page is added by its file, a row and a case.
+- **A page draws from its own state and its rows give its own `Edit`.** `PAGES` names the app's case for
+  each once, by `Ui::map`, and `Showcase` alone holds the state of all, so a page is added by its file,
+  a row and a case. The exceptions read the app and map a part of themselves: home, which opens pages,
+  and focus and materials, where a control sets what is the whole app's.
 - **A demo sees to its Copy and Show all itself**, by a handler of each button, and whether its code
   shows whole is the button's own state, which goes with the page. So a demo gives no action and knows
   no app. Cost: several on a page may show whole at once, and the rail's name of the page that shows
