@@ -11,10 +11,7 @@
 - register a mesh once
 - built-in colors
 - custom widget event API
-- an action type for each page: `ui.map(Action::Controls, |ui| …)` runs a body whose rows give the
-  page's own action, so a row needs no wrapping closure. `src/ui/AGENTS.md` refuses a map over a
-  subtree as a value, which a scope is not. A standalone prototype nests, with the rows' action type
-  erased in the store; its cost in the dispatcher is unmeasured
+- an action type for each page, `ui.map(Action::Controls, |ui| …)`: [proposal](review-page-actions.md)
 
 ## Rendering
 
