@@ -1,6 +1,6 @@
 //! The boundary between an app and palantir's insides: no exported signature names a type that is not
-//! exported, no item hides behind a mark, the widgets and the layouts stand on core's public API
-//! alone, so an app can write any of them, and core knows none of the layouts.
+//! exported, no item hides behind a mark, the widgets, the layouts and their tests stand on the
+//! public API alone, so an app can write and test any of them, and core knows none of the layouts.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,12 +38,13 @@ fn shipped_files(name: &str) -> Vec<Source> {
         .collect()
 }
 
-/// The shipped lines of `text` that name a module `parts`, which the facade does not export: in a
-/// path, or in an import, whose braces list it alone. A value may be named so.
+/// The lines of code of `text`, its tests among them, that name a module `parts`, which the facade
+/// does not export: in a path, or in an import, whose braces list it alone. A value may be named so.
 fn parts_uses(text: &str) -> Vec<&str> {
     let mut uses = Vec::new();
     let mut importing = false;
-    for line in shipped(text).map(str::trim) {
+    let code = text.lines().map(str::trim);
+    for line in code.filter(|line| !line.starts_with("//")) {
         importing |=
             line.starts_with("use ") || (line.starts_with("pub") && line.contains(" use "));
         let names_it = line
@@ -130,7 +131,7 @@ fn no_exported_signature_names_an_unexported_type() {
 }
 
 #[test]
-fn a_use_of_parts_and_a_mark_are_found_in_shipped_code() {
+fn a_use_of_parts_is_found_in_all_code_and_a_mark_in_what_ships() {
     let text = "use palantir_core::parts::NodeId;\n// palantir_core::parts\n\
                 pub(crate) use palantir_core::{Rect, parts};\n\
                 use palantir_core::{\n    Size,\n    parts as insides,\n};\n\
@@ -147,7 +148,8 @@ fn a_use_of_parts_and_a_mark_are_found_in_shipped_code() {
             "use palantir_core::parts::NodeId;",
             "pub(crate) use palantir_core::{Rect, parts};",
             "parts as insides,",
-            "fn f(parts: Cut) -> parts::Tree { counterparts::g(parts.start) }"
+            "fn f(parts: Cut) -> parts::Tree { counterparts::g(parts.start) }",
+            "use palantir_core::parts::Tree;"
         ]
     );
     assert_eq!(
@@ -156,12 +158,20 @@ fn a_use_of_parts_and_a_mark_are_found_in_shipped_code() {
     );
 }
 
+/// The widgets' tests too: `parts` ships, so the lane that builds them with no feature on lets it
+/// by.
 #[test]
 fn the_widgets_take_what_an_app_can_take() {
-    let widgets = shipped_files("palantir-widgets");
+    let root = sources("palantir-widgets");
+    let widgets = rust_files(&root);
+    assert!(
+        widgets.iter().any(|path| path.ends_with("tests.rs")),
+        "no test of the widgets"
+    );
     assert!(widgets.len() > 80, "{} files of the widgets", widgets.len());
-    for Source { path, text } in &widgets {
-        let uses = parts_uses(text);
+    for path in &widgets {
+        let text = fs::read_to_string(path).unwrap();
+        let uses = parts_uses(&text);
         assert!(uses.is_empty(), "{} takes {uses:?}", path.display());
     }
 }

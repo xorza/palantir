@@ -430,7 +430,7 @@ Every numeric parameter's doc names its kind; every setter that can panic says s
 The gate, from the root, each an alias in `.cargo/config.toml`, `gate-doc` beside the rest:
 
 ```
-cargo fmt --all && { cargo gate-doc & cargo gate-lint && cargo gate-lint-nowinit && cargo gate-ship && cargo gate-ship-nowinit && cargo gate-test && cargo gate-test-nowinit && cargo gate-doctest && wait $!; }
+cargo fmt --all && { cargo gate-doc & cargo gate-lint && cargo gate-lint-nowinit && cargo gate-kit && cargo gate-ship && cargo gate-ship-nowinit && cargo gate-test && cargo gate-test-nowinit && cargo gate-doctest && wait $!; }
 ```
 
 `gate-doc` runs rustdoc on one core for most of a minute, so it runs beside the other lanes, in a
@@ -496,6 +496,11 @@ each crate's unit tests after its library.
 - **`palantir-widgets` tests itself through `palantir-host`**, and the host's tests that drive
   widgets the reverse: neither depends on the other as it ships. The two dev-dependencies are paths
   with no version, which `cargo publish` strips.
+- **The widgets' tests call the public API alone**, so an app can test a widget of its own as well.
+  `gate-kit` builds them with no feature on, so the compiler refuses what the features open, and
+  `internals::boundary` holds them off `parts`, which ships. What they share is in `tests_kit`, as
+  an app could write it; a test that looks inside the engine sits in `palantir-tests`. Refused: a
+  search of the source for both, which misses a hidden method of a public type.
 - **A reach-in to private items** sits at the end of its file, in the module its callers name:
   - `internals` under `#[cfg(feature = "internals")]`, for a bench or another crate's test;
   - `suite_internals` under `#[cfg(feature = "suite-internals")]`, for another crate's tests alone,

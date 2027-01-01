@@ -14,6 +14,9 @@ gate-lint-nowinit = "clippy --workspace --exclude counter --exclude palantir-sho
 # for the crates that ship.
 gate-ship = "clippy --workspace --exclude palantir-tests --release --keep-going --config build.warnings=\"deny\" -- -D warnings"
 gate-ship-nowinit = "clippy --workspace --exclude palantir-tests --exclude counter --exclude palantir-showcase --exclude first-light --exclude shot --release --no-default-features --keep-going --config build.warnings=\"deny\" -- -D warnings"
+# The widgets' tests with no feature on, so the compiler refuses them a call an app's tests could not
+# make. The other lanes turn `internals` on for every crate at once.
+gate-kit = "clippy -p palantir-widgets --tests --keep-going --config build.warnings=\"deny\" -- -D warnings"
 # The visual suite's `#[ignore]`d tests hold a golden, which is local to an adapter, or take
 # seconds: `visual` runs them too.
 gate-test = "test --workspace --lib --test alloc --test visual --example reel --no-fail-fast --features internals,suite-internals,png,gpu-debug-markers"

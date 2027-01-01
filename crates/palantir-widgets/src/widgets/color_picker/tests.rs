@@ -16,7 +16,6 @@ use crate::widgets::edit::Edit;
 use crate::widgets::radio_group::option_id;
 use crate::widgets::text_edit::TextEdit;
 use palantir_core::UiCommands;
-use palantir_core::widget::TexelSurface;
 use palantir_core::{
     ColorCoords, ColorModel, ColorScheme, Configure, Key, PointerButton, RgbaF32, SrgbaU8, WidgetId,
 };
@@ -780,9 +779,8 @@ fn a_press_that_ends_a_value_edit_commits_after_it() {
 }
 
 /// What records before a control shows what the control wrote in the same frame: a press on the hue
-/// bar leaves the field built at the new hue and the preview in the new color, for a caller that
-/// adopts each color and one that adopts on the commit. A drag cut off by the panel's disabling
-/// shows the second one its own color again.
+/// bar leaves the preview in the new color, for a caller that adopts each color and one that adopts
+/// on the commit. A drag cut off by the panel's disabling shows the second one its own color again.
 #[test]
 fn a_press_shows_in_what_records_before_it() {
     let id = WidgetId::from_hash("picker-shows-press");
@@ -800,22 +798,14 @@ fn a_press_shows_in_what_records_before_it() {
                 Given::live(h, &mut color, show)
             }
         };
-        let hue_of = |h: &PickerHarness| {
-            h.state::<TexelSurface<(ColorModel, f32)>>(id.with("field"))
-                .and_then(TexelSurface::filled_key)
-                .expect("the field built its texture")
-                .1
-        };
         let preview =
             |h: &PickerHarness| color_swatch::test_internals::color_of(h, id.with("preview"));
         frame(&mut h, false);
-        assert_ne!(hue_of(&h), 0.5, "premise");
 
         h.press(id.with("hue"), PointerButton::Left);
         let pressed = ColorCoords::from_color(start, ColorModel::Okhsv, 0.0).with_hue(0.5);
         let pressed = pressed.to_color();
         assert_eq!(frame(&mut h, false).0, [Edit::Changed(pressed)]);
-        assert_eq!(hue_of(&h), 0.5, "{deferred}");
         assert_eq!(preview(&h), pressed.to_srgba8(), "{deferred}");
 
         let cut = if deferred { start } else { pressed };

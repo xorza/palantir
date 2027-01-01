@@ -9,6 +9,7 @@ mod tooltip;
 use ron::ser::PrettyConfig;
 use serde::Serialize;
 
+use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use crate::theme::Theme;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::button::button_theme::ButtonTheme;
@@ -28,9 +29,11 @@ use crate::widgets::switch::switch_theme::SwitchTheme;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
 use crate::widgets::tooltip::tooltip_theme::TooltipTheme;
-use palantir_core::ThemeSet;
+use glam::UVec2;
+use palantir_core::{AnimationSpec, Easing, ThemeSet};
 use ron::ser;
 use static_assertions::assert_not_impl_any;
+use std::time::Duration;
 
 assert_not_impl_any!(Theme: Copy);
 assert_not_impl_any!(ButtonTheme: Copy);
@@ -77,11 +80,28 @@ fn scaled(theme: &Theme, factor: f32) -> Theme {
     as_a_set(theme, |set| set.scale_text(factor))
 }
 
-/// The blend of `from` and `to` a window shows at `t`.
+/// The blend of `from` and `to` a window shows at `t` of its way. It runs under a linear transition
+/// in place of theirs, which must be one, as a blend of two is not seen here.
+#[track_caller]
 fn blend(from: &Theme, to: &Theme, t: f32) -> Theme {
-    read_back(&ThemeSet::blend_of(
-        &from.clone().into(),
-        &to.clone().into(),
-        t,
-    ))
+    // Within the 0.1 s an animation moves in one frame, and a power of two, so `t` comes back exact.
+    const LENGTH: Duration = Duration::from_micros(62_500);
+    let transition = from.base.transition;
+    assert_eq!(to.base.transition, transition);
+    let under = |theme: &Theme| {
+        let mut theme = theme.clone();
+        theme.base.transition = AnimationSpec::duration(LENGTH, Easing::Linear);
+        theme
+    };
+    let mut h = harness_kit::dressed(harness_kit::mono(UVec2::splat(10)), under(from));
+    let show = |ui: &mut Ui| ui.theme_part::<WidgetsTheme>();
+    // A window snaps to a theme that changes before its second frame is done.
+    h.prime(2, |ui| _ = show(ui));
+    let mut h = harness_kit::dressed(h, under(to));
+    h.record_value(show);
+    h.advance(LENGTH.mul_f32(t));
+    let widgets = WidgetsTheme::clone(&h.record_value(show));
+    let mut base = h.window().theme().clone();
+    base.transition = transition;
+    Theme { base, widgets }
 }

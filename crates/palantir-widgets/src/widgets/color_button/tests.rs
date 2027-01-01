@@ -1,8 +1,3 @@
-#![expect(
-    clippy::cast_sign_loss,
-    reason = "test fixtures cast non-negative sizes, coordinates, indices and color channels"
-)]
-
 use crate::tests_kit::harness_kit::Ui;
 use std::cell::Cell;
 
@@ -116,48 +111,34 @@ fn a_popup_on_the_chip_is_apart_from_its_panel() {
 
 /// The popup shows the picker as configured, under `id.with("picker")` unless the picker names
 /// an id. The swatch row is off by default; `SwatchRow::History` and `SwatchRow::Fixed` add rows.
-/// `texel_size` is one texel per `n` px, rounded up.
 #[test]
 fn panel_settings_reach_the_picker() {
-    use palantir_core::widget::TexelSurface;
-    use palantir_core::{ColorModel, Image};
-
     type Settings = fn(ColorPicker<'_>) -> ColorPicker<'_>;
     const OWN: [RgbaF32; 2] = [RgbaF32::WHITE, RgbaF32::BLACK];
     const OWN_ID: &str = "color-button-own-picker";
     let id = WidgetId::from_hash("color-button-settings");
-    let rows: [(&str, Settings, bool, u32, WidgetId); 5] = [
-        ("default", |c| c, false, 4, id.with("picker")),
+    let rows: [(&str, Settings, bool, WidgetId); 4] = [
+        ("default", |c| c, false, id.with("picker")),
         (
             "history on",
             |c| c.swatches(SwatchRow::History),
             true,
-            4,
             id.with("picker"),
         ),
         (
             "own swatches",
             |c| c.swatches(SwatchRow::Fixed(&OWN)),
             true,
-            4,
-            id.with("picker"),
-        ),
-        (
-            "texel size 1",
-            |c| c.texel_size(1),
-            false,
-            1,
             id.with("picker"),
         ),
         (
             "own id",
             |c| c.id(WidgetId::from_hash(OWN_ID)),
             false,
-            4,
             WidgetId::from_hash(OWN_ID),
         ),
     ];
-    for (label, settings, swatch_row, texel, picker) in rows {
+    for (label, settings, swatch_row, picker) in rows {
         let mut h = harness();
         let color = RgbaF32::hex(0x4cd3ff);
         let frame = |h: &mut ButtonHarness| {
@@ -175,17 +156,10 @@ fn panel_settings_reach_the_picker() {
             swatch_row,
             "{label}: the swatch row",
         );
-        let field = h.rect(picker.with("field")).expect("the field").size;
-        let built = h
-            .state::<TexelSurface<(ColorModel, f32)>>(picker.with("field"))
-            .and_then(TexelSurface::filled_image)
-            .map(Image::size)
-            .expect("the field built its texture");
-        let want = UVec2::new(
-            (field.w / texel as f32).ceil() as u32,
-            (field.h / texel as f32).ceil() as u32,
+        assert!(
+            h.rect(picker.with("field")).is_some(),
+            "{label}: the picker"
         );
-        assert_eq!(built, want, "{label}: field {field:?}");
     }
 }
 

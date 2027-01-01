@@ -53,6 +53,8 @@ jobs:
       - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
         run: cargo --locked gate-lint-nowinit
       - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
+        run: cargo --locked gate-kit
+      - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
         run: cargo --locked gate-ship
       - if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
         run: cargo --locked gate-ship-nowinit

@@ -357,30 +357,3 @@ impl UiCommands {
         self.push(Command::PasteInto(id));
     }
 }
-
-#[cfg(feature = "suite-internals")]
-pub(crate) mod suite_internals {
-    use crate::primitives::identity::widget_id::WidgetId;
-    use crate::ui::commands::{Command, UiCommands};
-
-    /// What a widget asked of the clipboard.
-    #[derive(Debug, PartialEq, Eq)]
-    pub enum ClipboardAsk {
-        Copy(String),
-        PasteInto(WidgetId),
-    }
-
-    impl UiCommands {
-        /// The one command asked, of the clipboard; `None` where nothing was.
-        #[track_caller]
-        pub fn take_clipboard_ask(&mut self) -> Option<ClipboardAsk> {
-            let ask = match self.next()? {
-                Command::CopyText(text) => ClipboardAsk::Copy(text),
-                Command::PasteInto(id) => ClipboardAsk::PasteInto(id),
-                other => panic!("{other:?} asks nothing of the clipboard"),
-            };
-            assert!(self.list.is_empty(), "one command");
-            Some(ask)
-        }
-    }
-}

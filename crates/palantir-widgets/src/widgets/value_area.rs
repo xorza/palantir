@@ -163,11 +163,9 @@ mod tests {
     use crate::widgets::color_field::ColorField;
     use crate::widgets::color_strip::ColorStrip;
     use crate::widgets::edit::Edit;
-    use glam::UVec2;
-    use palantir_core::widget::TexelSurface;
+    use glam::{UVec2, Vec2};
     use palantir_core::{
-        ColorCoords, ColorModel, Configure, Image, Key, PointerButton, Rect, Response, RgbaF32,
-        Size, WidgetId,
+        ColorCoords, Configure, Key, PointerButton, Rect, Response, RgbaF32, Size, WidgetId,
     };
     use palantir_host::Harness;
 
@@ -286,32 +284,41 @@ mod tests {
         assert_eq!(handle(&h), Rect::new(50.0, 25.0, 0.0, 0.0));
     }
 
-    /// The texture has the texels of the size the area takes in that same frame, one for each 4 px,
-    /// on its first frame and on one that resizes it.
+    /// The handle follows the press for an app that takes the commits alone, from the frame of the
+    /// press to the release, though the app still holds the start. Disabled under the press, the
+    /// area shows the app's value again.
     #[test]
-    fn a_texture_fits_the_area_of_its_own_frame() {
+    fn a_handle_follows_a_press_the_app_has_not_taken() {
         let id = WidgetId::from_hash("value-area");
-        let mut h = harness_kit::mono(UVec2::new(400, 200));
-        for (size, texels) in [
-            ((200.0, 100.0), UVec2::new(50, 25)),
-            ((400.0, 200.0), UVec2::new(100, 50)),
-            ((80.0, 40.0), UVec2::new(20, 10)),
-        ] {
-            let report = h.frame(|ui| {
-                ColorField::new(ColorCoords::default())
-                    .id(id)
-                    .size(size)
-                    .show(ui);
-            });
-            assert!(!report.repaint_requested, "{size:?}");
-            let surface = h.state::<TexelSurface<(ColorModel, f32)>>(id);
-            assert_eq!(
-                surface
-                    .and_then(TexelSurface::filled_image)
-                    .map(Image::size),
-                Some(texels),
-                "{size:?}"
-            );
+        let start = ColorCoords::default()
+            .with_saturation(0.25)
+            .with_value(0.75);
+        for cut in [false, true] {
+            let mut h = harness_kit::acting(UVec2::new(200, 100));
+            let mut value = start;
+            let mut frame = |h: &mut Harness<Edit<ColorCoords>>, disabled: bool| {
+                Given::deferred(h, &mut value, |ui, &coords| {
+                    let field = ColorField::new(coords).id(id).size((200.0, 100.0));
+                    let response = field.disabled(disabled).show(ui);
+                    response.on_event(ui, |edit| edit);
+                });
+                let at = h.layout_rect(id.with("handle")).expect("a handle").min;
+                (at, value)
+            };
+            let at_start = Vec2::new(50.0, 25.0);
+            assert_eq!(frame(&mut h, false), (at_start, start));
+            let (pressed, dragged) = (Vec2::new(100.0, 50.0), Vec2::new(150.0, 75.0));
+            h.press(pressed, PointerButton::Left);
+            assert_eq!(frame(&mut h, false), (pressed, start), "the press");
+            h.drag_to(dragged);
+            assert_eq!(frame(&mut h, false), (dragged, start), "a drag");
+            if cut {
+                assert_eq!(frame(&mut h, true), (at_start, start), "disabled");
+            } else {
+                h.release(PointerButton::Left);
+                let taken = start.with_saturation(0.75).with_value(0.25);
+                assert_eq!(frame(&mut h, false), (dragged, taken), "the release");
+            }
         }
     }
 }

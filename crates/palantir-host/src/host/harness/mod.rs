@@ -1235,8 +1235,8 @@ pub(crate) mod suite_internals {
     use palantir_core::suite_internals::Moves;
     use palantir_core::widget::Animatable;
     use palantir_core::{
-        App, Commands, Frame, FrameReport, InputDelta, InputEvent, Layer, LoopPolicy, Rect,
-        TextShaper, TranslateScale, Ui, WidgetId, Window, WindowToken,
+        App, Commands, Frame, FrameReport, InputDelta, InputEvent, Layer, LoopPolicy, TextShaper,
+        TranslateScale, Ui, WidgetId, Window, WindowToken,
     };
     use palantir_render::Drawn;
     use palantir_render::internals::{AtlasFormat, Encoder, PageList, PaintCapture};
@@ -1510,14 +1510,6 @@ pub(crate) mod suite_internals {
                 .tree(Layer::Main)
                 .children(parent)
                 .map(|child| child.id)
-                .collect()
-        }
-
-        pub fn main_child_rects(&self, parent: NodeId) -> Vec<Rect> {
-            self.ui()
-                .tree(Layer::Main)
-                .children(parent)
-                .map(|child| self.ui().plane_layout(Layer::Main).rect[child.id.idx()])
                 .collect()
         }
 

@@ -1241,7 +1241,6 @@ pub(crate) mod suite_internals {
     use crate::input::capture::DOUBLE_CLICK_INTERVAL;
     use crate::input::listens::suite_internals::NoOne;
     use crate::input::listens::{Arrival, PressRules};
-    use crate::primitives::identity::widget_id::WidgetId;
     use crate::primitives::input::focus_policy::FocusPolicy;
     use crate::primitives::input::input_event::InputEvent;
     use crate::primitives::input::interaction::drag::DragPhase;
@@ -1295,10 +1294,6 @@ pub(crate) mod suite_internals {
 
         pub const fn scroll_targets(&self) -> ScrollTargets {
             self.pointer.targets.scroll
-        }
-
-        pub const fn pinch_target(&self) -> Option<WidgetId> {
-            self.pointer.targets.pinch
         }
     }
 
