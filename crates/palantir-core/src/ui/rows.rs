@@ -276,8 +276,7 @@ impl<A: 'static> Ui<A> {
     }
 
     /// The pointer events of `wake`, wherever they land, but one an overlay cuts off from the layer
-    /// this is recorded in, and [`PointerEvent::Left`] with any `wake`. A frame's moves come as one,
-    /// the last.
+    /// this is recorded in. A frame's moves come as one, the last.
     pub fn on_pointer(&mut self, wake: PointerWake, map: impl ToAction<PointerEvent, A>) {
         self.row(Awaited::Pointer(wake), move |came, _| {
             Some(map(came.pointer()))

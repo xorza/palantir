@@ -85,6 +85,7 @@ pub enum PointerEvent {
         /// Multiplicative zoom delta; [`ZoomFactor::ONE`] is no change.
         factor: ZoomFactor,
     },
-    /// Pointer left the surface; no position. It comes with every flag.
+    /// Pointer left the surface; no position. Gated on
+    /// [`PointerWake::LEAVE`](crate::primitives::input::pointer_wake::PointerWake::LEAVE).
     Left,
 }

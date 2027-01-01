@@ -2157,6 +2157,7 @@ PointerWake
         pub const MOVE: Self
         pub const SCROLL: Self
         pub const PINCH: Self
+        pub const LEAVE: Self
         pub const NONE: Self
         pub const ALL: Self
         pub const fn is_empty(self) -> bool

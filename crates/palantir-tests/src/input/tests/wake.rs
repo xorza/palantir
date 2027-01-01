@@ -67,6 +67,11 @@ fn a_pointer_event_starts_a_frame_where_a_row_waits_for_it() {
             InputEvent::Pinch(factor),
             PointerEvent::Pinch { pos: AT, factor },
         ),
+        (
+            PointerWake::LEAVE,
+            InputEvent::PointerLeft,
+            PointerEvent::Left,
+        ),
     ];
     for wake in [
         PointerWake::NONE,
@@ -74,7 +79,9 @@ fn a_pointer_event_starts_a_frame_where_a_row_waits_for_it() {
         PointerWake::BUTTONS,
         PointerWake::SCROLL,
         PointerWake::PINCH,
+        PointerWake::LEAVE,
         PointerWake::SCROLL | PointerWake::PINCH,
+        PointerWake::MOVE | PointerWake::LEAVE,
     ] {
         let rows = |ui: &mut Ui<PointerEvent>| {
             empty(ui);
