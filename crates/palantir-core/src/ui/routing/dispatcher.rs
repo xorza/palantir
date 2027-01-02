@@ -31,10 +31,10 @@ const MAX_ANSWERS: usize = 256;
 /// events, or two each other's, a logic error.
 const MAX_WHOLES: u32 = 64;
 
-/// What [`Dispatcher::end_record`] has the next frame hand on, the actions among it.
+/// What the end of a record has the next frame hand on, the actions among it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EndsTold {
-    /// Of a hover, which the record's own layout moved.
+    /// Of a hover or a pointer's place, which the record's own layout moved.
     pub hover: bool,
     /// Of anything else.
     pub others: bool,
@@ -100,7 +100,7 @@ impl<A: 'static> Dispatcher<A> {
 
     /// Take what the record left in `recorded` as what the screen shows, and leave there what it
     /// showed before.
-    pub const fn take(&mut self, recorded: &mut Routes) {
+    pub(crate) const fn take(&mut self, recorded: &mut Routes) {
         mem::swap(&mut self.shown, recorded);
     }
 
@@ -124,16 +124,22 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Tell the widgets what the record changed: what it left out, where the focus and the hover are
-    /// now, as it may be the first to show their widget, and that a modal closed an overlay it
-    /// cancelled. `before` is what [`Self::take`] left.
-    pub fn end_record(
+    /// End the frame's record, past its last pass: take its routes as those of the screen, which
+    /// leaves it the ones of the frame before, settle the input on them, and tell the widgets what it
+    /// changed: what it left out, where the focus and the hover are now, as it may be the first to
+    /// show their widget, and that a modal closed an overlay it cancelled.
+    pub(crate) fn end_record(
         &mut self,
         window: &mut Window,
         overlays: &mut OverlayStack,
-        before: &mut Routes,
+        routes: &mut Routes,
     ) -> EndsTold {
-        let gone = self.deliver_ends(window, before);
+        self.take(routes);
+        // A modal that first recorded in the last pass cancelled an overlay past it: the next frame
+        // applies it.
+        let cancelled = overlays.needs_pass();
+        let settled = window.parts.input.settle(&self.shown);
+        let gone = self.deliver_ends(window, routes);
         // The rows of a level told change what the frame shows.
         let focused = self.tell_focus(window);
         let hovered = self.tell_hover(window);
@@ -141,8 +147,8 @@ impl<A: 'static> Dispatcher<A> {
         let held = self.actions.len();
         self.deliver_cancels(window, overlays);
         EndsTold {
-            hover: gone.hover || hovered,
-            others: gone.others || focused || self.actions.len() > held,
+            hover: settled || gone.hover || hovered,
+            others: cancelled || gone.others || focused || self.actions.len() > held,
         }
     }
 

@@ -838,6 +838,7 @@ pub(crate) mod internals {
     use crate::theme::base_theme::BaseTheme;
     use crate::theme::theme_part::ThemePart;
     use crate::ui::assets::{self, Assets};
+    use crate::ui::frame_cause::FrameCause;
     use crate::ui::record_pass::RecordPass;
     use crate::ui::recorder::Recorder;
 
@@ -846,6 +847,11 @@ pub(crate) mod internals {
         /// that needs a second pass.
         pub const fn request_relayout(&mut self) {
             self.parts.asks.relayout = true;
+        }
+
+        /// Ask for the next frame as an animation under way does.
+        pub const fn drive(&mut self) {
+            self.parts.asks.ask_next(FrameCause::Driven);
         }
 
         pub const fn forest(&self) -> &Forest {

@@ -12,8 +12,7 @@ use palantir_core::internals::{
     Heard, NoopPaint, Ui, captured, image_handle, listen_drags, panic_probe,
 };
 use palantir_core::parts::{
-    FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, RecorderParts,
-    UiResources, WindowParts, ui,
+    FrameActivity, FrameProcessing, MAX_ANIMATION_DT, RecordPass, UiResources, WindowParts, ui,
 };
 use palantir_core::{
     App, Chrome, ClipMode, ColorScheme, Commands, Configure, Frame, Image, Key, LoopPolicy,
@@ -598,7 +597,7 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     image_handle::update(&handle, &image).unwrap();
                 }
                 if does == Does::Animates {
-                    RecorderParts::of_mut(ui).asks.ask_next(FrameCause::Driven);
+                    ui.drive();
                 }
                 let above = line!();
                 match does {
@@ -725,7 +724,7 @@ fn frame_plumbs_now_dt_and_repaint_request() {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
                 .show(ui, |_| {});
-            RecorderParts::of_mut(ui).asks.ask_next(FrameCause::Driven);
+            ui.drive();
         })
         .repaint_requested;
     assert!(

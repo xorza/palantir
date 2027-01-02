@@ -420,13 +420,20 @@ fn an_opening_modal_dismisses_the_popups_open_before_it() {
 fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
     let menu = WidgetId::from_hash("menu");
     let mut h = harness_kit::acting(UVec2::new(400, 300));
+    // The modal's fade would ask for a frame too, and so would a focus it gives.
+    h.set_system_reductions(Reductions {
+        motion: Reduction::Reduced,
+        ..Reductions::NONE
+    });
     let quiet = Shown {
         menu: true,
         ..Shown::default()
     };
-    let modal = Shown {
-        modal: true,
-        ..quiet
+    let modal = |ui: &mut Ui<&'static str>| {
+        quiet.record(ui);
+        Modal::new()
+            .id(WidgetId::from_hash("modal"))
+            .show(ui, |_| {});
     };
     h.prime(2, |ui| quiet.record(ui));
     let report = h.frame(|ui| quiet.record(ui));
@@ -443,16 +450,16 @@ fn a_modal_first_recorded_in_the_last_pass_asks_the_next_frame() {
             let popup = Popup::new().auto_id().beside(&target, Anchor::below);
             popup.show(ui, |_| {});
         } else {
-            modal.record(ui);
+            modal(ui);
         }
     });
     assert_eq!(passes, 2);
     let shown = h.rect(menu).expect("both passes keep the menu").size;
     assert_ne!(shown, Size::ZERO);
     assert!(report.repaint_requested, "the cancel needs the next frame");
-    h.frame(|ui| modal.record(ui));
+    h.frame(modal);
     assert_eq!(h.rect(menu).expect("collapsed").size, Size::ZERO);
-    h.frame(|ui| modal.record(ui));
+    h.frame(modal);
     assert_eq!(h.take_actions(), ["menu"]);
 }
 

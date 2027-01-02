@@ -12,10 +12,8 @@ pub use crate::clipboard::Clipboard;
 pub use crate::clipboard::system_clipboard::{Content, SystemClipboard};
 pub use crate::common::bit_set::BitSet;
 pub use crate::common::block_arena::BlockArena;
-pub use crate::common::content_epoch::ContentEpoch;
 pub use crate::common::counters::Probe;
 pub use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
-pub use crate::common::flag_set::flag_set;
 pub use crate::common::hash::Hasher;
 pub use crate::common::load_epochs::LoadEpochs;
 pub use crate::common::sync::{CondvarExt, MutexExt};
@@ -38,7 +36,6 @@ pub use crate::effect::effect_registry::{
     ChangesSince, EffectChange, EffectRegistry, LoadedModules,
 };
 pub use crate::gpu_paint::gpu_views::GpuViews;
-pub use crate::gpu_paint::painted_view::ViewPaint;
 pub use crate::icons::icon_raster_key::IconRasterKey;
 pub use crate::icons::icon_rasterizer::IconRasterizer;
 pub use crate::icons::icon_registry::IconRegistry;
@@ -118,7 +115,7 @@ pub use crate::text::shaped_ref::ShapedTextRef;
 pub use crate::text::shaped_text::ShapedText;
 pub use crate::text::subpixel_origin::SubpixelOrigin;
 pub use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, TEXT_SCALE_STEP};
-pub use crate::ui::commands::{Ask, Asked, Command};
+pub use crate::ui::commands::{Ask, Asked};
 pub use crate::ui::frame_asks::{FrameAsks, RecordWake};
 pub use crate::ui::frame_cause::FrameCause;
 pub use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};

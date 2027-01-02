@@ -105,10 +105,14 @@ fn a_press_on_the_hue_fills_the_field_in_its_frame() {
         let mut color = start;
         let mut h = Harness::acting(UVec2::new(320, 460));
         let mut frame = |h: &mut Harness<Edit<RgbaF32>>| {
-            h.frame_over(&mut color, |ui, &color| {
-                let picker = ColorPicker::new(if waits { start } else { color });
-                picker.id(id).show(ui).on_event(ui, |edit| edit);
-            });
+            h.frame_over(
+                &mut color,
+                |(Edit::Changed(to) | Edit::Committed(to)), color| *color = *to,
+                |ui, &color| {
+                    let picker = ColorPicker::new(if waits { start } else { color });
+                    picker.id(id).show(ui).on_event(ui, |edit| edit);
+                },
+            );
             let key = surface(h, id.with("field")).filled_key();
             key.expect("a filled texture").1
         };

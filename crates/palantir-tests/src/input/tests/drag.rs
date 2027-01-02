@@ -1,6 +1,6 @@
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::{Heard, Moves, listen, listen_drags};
+use palantir_core::internals::{Heard, listen, listen_drags};
 use palantir_core::{
     Configure, Drag, DragPhase, InputEvent, Modifiers, PointerButton, PointerKind, PressState,
     Sense, Ui, WidgetId,
@@ -236,9 +236,9 @@ impl Card {
 #[derive(Clone, Copy, Debug)]
 struct Dragged(usize, Drag);
 
-impl Moves<Vec<Card>> for Dragged {
-    fn apply(&self, cards: &mut Vec<Card>) {
-        let Self(idx, drag) = *self;
+impl Dragged {
+    fn apply(self, cards: &mut [Card]) {
+        let Self(idx, drag) = self;
         let card = &mut cards[idx];
         if drag.phase == DragPhase::Started {
             card.anchor = card.pos;
@@ -254,20 +254,24 @@ fn a_dragged_card_follows_the_pointer_in_its_frame() {
     let mut h = Harness::acting::<Dragged>(UVec2::new(400, 400));
     let mut cards = vec![Card::at(20.0, 20.0), Card::at(200.0, 20.0)];
     let mut show = |h: &mut Harness<Dragged>| {
-        h.frame_over(&mut cards, |ui, cards: &Vec<Card>| {
-            Canvas::new().size(400.0).show(ui, |canvas| {
-                for (idx, card) in cards.iter().enumerate() {
-                    canvas.at(card.pos, |ui| {
-                        Block::new()
-                            .id(Card::id(idx))
-                            .size(60.0)
-                            .sense(DRAGS)
-                            .show(ui)
-                            .on_drag(ui, LEFT, move |drag| Dragged(idx, drag))
-                    });
-                }
-            });
-        });
+        h.frame_over(
+            &mut cards,
+            |step, cards| step.apply(cards),
+            |ui, cards: &Vec<Card>| {
+                Canvas::new().size(400.0).show(ui, |canvas| {
+                    for (idx, card) in cards.iter().enumerate() {
+                        canvas.at(card.pos, |ui| {
+                            Block::new()
+                                .id(Card::id(idx))
+                                .size(60.0)
+                                .sense(DRAGS)
+                                .show(ui)
+                                .on_drag(ui, LEFT, move |drag| Dragged(idx, drag))
+                        });
+                    }
+                });
+            },
+        );
         [0, 1].map(|idx| h.rect(Card::id(idx)).unwrap().min)
     };
     let still = Vec2::new(20.0, 20.0);

@@ -28,9 +28,9 @@ use crate::host::window_frames::window_spec::WindowSpec;
 #[cfg(feature = "winit")]
 use palantir_core::parts::WindowPlace;
 use palantir_core::parts::{
-    Arrival, Damage, DamageInput, Dispatcher, DisplayFacts, FrameActivity, FrameAsks,
-    FrameBaseline, FrameCause, FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame,
-    RecorderParts, ScreenshotId, ShaperParts, UiResources, WindowCommands, WindowParts, tracy, ui,
+    Arrival, Damage, DamageInput, Dispatcher, DisplayFacts, FrameActivity, FrameBaseline,
+    FrameCause, FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame, RecorderParts,
+    ScreenshotId, ShaperParts, UiResources, WindowCommands, WindowParts, tracy, ui,
 };
 use palantir_core::{
     App, Display, FramePaint, InputDelta, InputEvent, Rect, Screenshot, ScreenshotError,
@@ -38,7 +38,6 @@ use palantir_core::{
 };
 use palantir_render::RenderTarget;
 use palantir_render::parts::{Frontend, PresentDamage, RowTable, WgpuBackend};
-use std::mem;
 use std::time::Duration;
 
 /// One window's frames: orders the phases of one and owns the part that answers for each, where
@@ -341,7 +340,7 @@ impl<A: 'static> WindowFrames<A> {
 
     /// What the window keeps and its last frame showed.
     pub(crate) fn window(&self) -> &Window {
-        &RecorderParts::of(&self.ui).window
+        &self.ui
     }
 
     /// Have the next frame record what another window's frame, or a change made outside every
@@ -464,7 +463,7 @@ impl<A: 'static> WindowFrames<A> {
         window.open_frame(stamp, spec.shown_again);
         self.engines.open_frame(&window.resources);
         let baseline = self.baseline();
-        let window = WindowParts::of(&RecorderParts::of(&self.ui).window);
+        let window = WindowParts::of(&self.ui);
         self.schedule.plan(PlanInput {
             clock: &window.clock,
             baseline,
@@ -497,12 +496,7 @@ impl<A: 'static> WindowFrames<A> {
         if WindowParts::of(self.window()).clock.is_first_frame() {
             tracy::zone!("WindowFrames::record_pass.warmup");
             self.record_pass(app, RecordPass::Warmup);
-            let recorder = RecorderParts::of_mut(&mut self.ui);
-            WindowParts::of_mut(&mut recorder.window)
-                .input
-                .refresh_pointer_targets();
-            // Else frame 1 runs three passes instead of two.
-            recorder.asks = FrameAsks::default();
+            RecorderParts::of_mut(&mut self.ui).end_warmup();
         }
         {
             tracy::zone!("WindowFrames::record_pass.A");
@@ -512,55 +506,32 @@ impl<A: 'static> WindowFrames<A> {
         // back, as an app decides what to show only as it records. Pass B paints it closed; left to
         // the next frame, it would stay over the modal until some input. Rare: only an app that
         // records the modal after the overlay takes this.
-        let recorder = RecorderParts::of_mut(&mut self.ui);
-        let relayout = recorder.asks.relayout;
-        let double_layout = relayout || recorder.overlays.needs_pass();
-        if double_layout {
-            tracy::zone!(
-                "WindowFrames::record_pass.B",
-                text = if relayout {
-                    "relayout"
-                } else {
-                    "overlay cancel"
-                }
-            );
-            let input = &mut WindowParts::of_mut(&mut recorder.window).input;
+        let processing = if RecorderParts::of(&self.ui).needs_pass() {
+            tracy::zone!("WindowFrames::record_pass.B");
+            let input = &mut window_parts(&mut self.ui).input;
             input.clear_edges();
             input.refresh_pointer_targets();
             self.record_pass(app, RecordPass::Second);
-        }
-        let RecorderParts {
-            window,
-            forest,
-            overlays,
-            asks,
-            routes,
-            ..
-        } = RecorderParts::of_mut(&mut self.ui);
-        self.dispatcher.take(routes);
-        // A modal that first recorded in pass B cancelled an overlay past the frame's last pass: the
-        // next frame applies it.
-        let cancelled = double_layout && overlays.needs_pass();
-        let hover_moved = WindowParts::of_mut(window)
-            .input
-            .settle(self.dispatcher.listeners());
-        let told = self.dispatcher.end_record(window, overlays, routes);
+            FrameProcessing::DoubleLayout
+        } else {
+            FrameProcessing::SingleLayout
+        };
+        let recorder = RecorderParts::of_mut(&mut self.ui);
+        let told = recorder.end_record(&mut self.dispatcher);
+        let asks = recorder.take_asks();
+        let RecorderParts { window, forest, .. } = recorder;
         let window = WindowParts::of_mut(window);
         self.engines.sweep(forest.ids.rollover());
         window.memory.sweep(&forest.ids, window.clock.pass_stamp());
         RecordRun {
-            processing: if double_layout {
-                FrameProcessing::DoubleLayout
-            } else {
-                FrameProcessing::SingleLayout
-            },
+            processing,
             end: RecordEnd {
-                asks: mem::take(asks),
-                hover_moved: hover_moved || told.hover,
+                asks,
+                hover_moved: told.hover,
                 theme_epoch: window.look.theme.epoch(),
                 reductions: window.look.preferences.reductions,
             },
-            drives: cancelled || told.others,
+            drives: told.others,
         }
     }
 
@@ -684,8 +655,8 @@ pub(crate) mod internals {
     use crate::host::window_frames::presenter::finished_frame::PresentParts;
     use crate::host::window_frames::{WindowFrames, window_parts};
     use palantir_core::parts::{
-        CascadeEngine, Damage, DamageEngine, FrameAsks, FrameLayout, GpuViews, LayoutEngine,
-        RecordPass, RecordedFrame, RecorderParts, WindowParts, ui,
+        CascadeEngine, Damage, DamageEngine, FrameLayout, GpuViews, LayoutEngine, RecordPass,
+        RecordedFrame, RecorderParts, WindowParts, ui,
     };
     use palantir_core::{App, ColorScheme, Rect, ThemeError, ThemeSet, Ui};
     use palantir_render::parts::{FrameScene, Frontend, RowTable};
@@ -784,9 +755,7 @@ pub(crate) mod internals {
         /// frame sweep, so a bench times record apart from the stages after it.
         pub fn record_alone<T: App<Action = A>>(&mut self, app: &T) {
             ui::record_pass(&mut self.ui, app, RecordPass::First);
-            let recorder = RecorderParts::of_mut(&mut self.ui);
-            self.dispatcher.take(&mut recorder.routes);
-            recorder.asks = FrameAsks::default();
+            RecorderParts::of_mut(&mut self.ui).end_pass_alone(&mut self.dispatcher);
         }
 
         /// Leave a skipped frame unrecorded, as a host does.

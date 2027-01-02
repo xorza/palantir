@@ -52,16 +52,3 @@ impl<T: Clone + 'static> ValueEvent for Edit<T> {
         }
     }
 }
-
-#[cfg(feature = "internals")]
-pub(crate) mod internals {
-    use crate::widgets::edit::Edit;
-    use palantir_core::internals::Moves;
-
-    impl<T: Clone> Moves<T> for Edit<T> {
-        fn apply(&self, state: &mut T) {
-            let (Self::Changed(value) | Self::Committed(value)) = self;
-            state.clone_from(value);
-        }
-    }
-}

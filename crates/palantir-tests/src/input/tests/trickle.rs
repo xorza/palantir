@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::{DRAG_THRESHOLD, Heard, Moves, listen_drags};
+use palantir_core::internals::{DRAG_THRESHOLD, Heard, listen_drags};
 use palantir_core::parts::MAX_HELD;
 use palantir_core::{
     Commands, Configure, DragPhase, EditEnd, InputEvent, Key, KeyText, Modifiers, PointerButton,
@@ -315,7 +315,7 @@ fn a_key_after_enter_is_typed_after_the_submit() {
         Ended(EditEnd),
     }
 
-    impl Moves<String> for Typed {
+    impl Typed {
         fn apply(&self, text: &mut String) {
             if let Self::Changed(changed) = self {
                 text.clone_from(changed);
@@ -327,7 +327,7 @@ fn a_key_after_enter_is_typed_after_the_submit() {
         let mut h = Harness::acting(UVec2::new(300, 100));
         let mut buffer = String::from("hello");
         let mut frame = |h: &mut Harness<Typed>| {
-            h.frame_over(&mut buffer, |ui, text| {
+            h.frame_over(&mut buffer, Typed::apply, |ui, text| {
                 TextEdit::new(text.as_str())
                     .id(FIELD)
                     .show(ui)
@@ -435,12 +435,16 @@ fn a_typing_key_that_acts_holds_the_keys_behind_it() {
     let mut checked = false;
     let mut h = Harness::acting(UVec2::new(200, 200));
     let mut frame = |h: &mut Harness<Edit<bool>>| {
-        h.frame_over(&mut checked, |ui, &checked| {
-            Checkbox::new(checked)
-                .id(TARGET_ID)
-                .show(ui)
-                .on_event(ui, |edit| edit);
-        })
+        h.frame_over(
+            &mut checked,
+            |(Edit::Changed(on) | Edit::Committed(on)), checked| *checked = *on,
+            |ui, &checked| {
+                Checkbox::new(checked)
+                    .id(TARGET_ID)
+                    .show(ui)
+                    .on_event(ui, |edit| edit);
+            },
+        )
     };
     frame(&mut h);
     h.ui_mut().focus(TARGET_ID);

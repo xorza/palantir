@@ -25,7 +25,7 @@ pub struct RecordWake {
 
 impl FrameAsks {
     /// Ask for the next frame. Of two places that ask, the last is told.
-    pub const fn ask_next(&mut self, cause: FrameCause) {
+    pub(super) const fn ask_next(&mut self, cause: FrameCause) {
         if !matches!(self.next, Some(FrameCause::Driven)) {
             self.next = Some(cause);
         }

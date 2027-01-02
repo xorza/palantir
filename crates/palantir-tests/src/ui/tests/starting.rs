@@ -104,28 +104,18 @@ fn input_ahead_of_the_first_frame_lands_in_the_one_after() {
     );
 }
 
-/// Pointer over a widget at window open: `hovered` is set on frame 1.
+/// A pointer that rests on a widget as its window opens: the warmup finds the widget under it, so the
+/// first frame's own pass already shows it hovered.
 #[test]
 fn cold_start_routes_held_pointer_against_warmup_cascade() {
     let mut h = support::cold_ui();
     h.hover(Vec2::new(20.0, 10.0));
-    assert_eq!(
-        h.ui().input().hovered(),
-        None,
-        "pre-frame: no cascade, no hit"
-    );
-
-    let button_id = WidgetId::from_hash("btn");
+    let mut hovered = Vec::new();
     h.frame(|ui| {
-        Button::new("hi").id(button_id).size((60.0, 30.0)).show(ui);
+        let button = Button::new("hi").size((60.0, 30.0)).show(ui);
+        hovered.push(button.is_hovered());
     });
-
-    assert_eq!(
-        h.ui().input().hovered(),
-        Some(button_id),
-        "warmup builds cascade; refresh_pointer_targets routes held \
-         pointer onto the button before the real record pass",
-    );
+    assert_eq!(hovered, [false, true]);
 }
 
 #[test]

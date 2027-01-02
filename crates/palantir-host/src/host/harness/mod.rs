@@ -1152,7 +1152,7 @@ pub(crate) mod internals {
     use crate::host::window_frames::WindowFrames;
     use crate::host::window_frames::frame_spec::FrameSpec;
     use glam::{UVec2, Vec2};
-    use palantir_core::internals::{MergePolicy, Moves};
+    use palantir_core::internals::MergePolicy;
     use palantir_core::parts::{
         CollapsedDamage, Damage, DamageRegion, Endpoint, NodeId, RecordPass, RecordedFrame,
         UiResources, ui,
@@ -1498,16 +1498,18 @@ pub(crate) mod internals {
             Encoder::default().capture(FrameScene::of(self.ui()), damage, &mut RowTable::default())
         }
 
-        /// Run a frame of an app that shows `state` and moves it by its actions, which are handed
-        /// back in the order they came.
-        pub fn frame_over<S>(&mut self, state: &mut S, mut record: impl ShowState<S, A>) -> Vec<A>
-        where
-            A: Moves<S>,
-        {
+        /// Run a frame of an app that shows `state` and has `apply` move it by each of its actions,
+        /// which are handed back in the order they came.
+        pub fn frame_over<S>(
+            &mut self,
+            state: &mut S,
+            apply: fn(&A, &mut S),
+            mut record: impl ShowState<S, A>,
+        ) -> Vec<A> {
             let mut app = Taking::new(
                 (state, Vec::new()),
                 |(state, taken), action: A, _, _| {
-                    action.apply(state);
+                    apply(&action, state);
                     taken.push(action);
                 },
                 |ui, (state, _)| record(ui, state),

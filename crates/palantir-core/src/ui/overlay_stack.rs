@@ -21,7 +21,7 @@ use crate::primitives::identity::widget_id::WidgetId;
 ///
 /// Capacity is retained, so no pass allocates after the deepest nesting.
 #[derive(Debug, Default)]
-pub struct OverlayStack {
+pub(crate) struct OverlayStack {
     entered: Vec<WidgetId>,
     /// Boxed, as `Ui` keeps this stack inline and every pass walks `Ui`
     /// (`internals::hot_struct_sizes`), while a cancel is rare.
@@ -116,7 +116,7 @@ impl OverlayStack {
     }
 
     /// Whether a cancel armed this pass closes an overlay that already recorded in it.
-    pub fn needs_pass(&self) -> bool {
+    pub(crate) fn needs_pass(&self) -> bool {
         let Cancel {
             recorded, armed, ..
         } = &*self.cancel;
