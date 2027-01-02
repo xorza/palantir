@@ -5,7 +5,7 @@ use crate::effect::tests::*;
 use glam::Vec2;
 use palantir_core::internals::image_handle;
 use palantir_core::parts::RgbaF16;
-use palantir_core::{ClipMode, Sizing, TextShaper};
+use palantir_core::{ClipMode, ImageState, Sizing, TextShaper};
 use palantir_host::internals::recorded_app;
 use palantir_widgets::Canvas;
 
@@ -1028,7 +1028,7 @@ fn an_image_lost_with_its_device_paints_nothing_until_written_again() {
     gpu.handles().lose();
     let fresh = isolated_headless_test_gpu();
     h.recover(fresh.handles());
-    assert!(!red.is_resident());
+    assert_eq!(red.state(), ImageState::Lost);
     h.prime(2, paint);
     let lost = h.read_back().texel(UVec2::new(8, 8));
     assert!(stores(lost, ground), "the ground: {lost:?}");

@@ -1419,7 +1419,7 @@ ImageFilter
 ImageHandle
     struct ImageHandle: Clone, Debug
         pub fn size(&self) -> UVec2
-        pub fn is_resident(&self) -> bool
+        pub fn state(&self) -> ImageState
 
 ImagePaint
     struct ImagePaint: Clone, Debug
@@ -1439,6 +1439,13 @@ ImageSizeError
     struct ImageSizeError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
         pub size: UVec2
         pub max_dimension: u32
+
+ImageState
+    enum ImageState: Clone, Copy, Debug, Eq, PartialEq
+        Ready
+        Streaming
+        Lost
+        TooLarge
 
 ImePreedit
     struct ImePreedit<'a>: Clone, Copy, Debug, Eq, PartialEq

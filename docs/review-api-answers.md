@@ -9,9 +9,6 @@ aim: what an app gets wrong today without hearing of it, it can no longer write,
   into a shared painter and says by hand when to repaint. A forgotten `repaint(true)` shows nothing
   wrong but the picture. `init` runs once a view, so four views of one scene build its pipelines and
   upload its meshes four times, and a view that closes and opens again does both again.
-- **An image says only that it is not there.** `is_resident` is `false` for an image still
-  uploading, one lost with its device and one too large for the new device. Only the lost one is to
-  be sent again.
 - **A failure stays in the log, or nowhere.** An empty clipboard and a refused one look alike, a
   window that fails to open is a log line, and the closure that builds the app has to panic.
 - **Some setters do nothing, or panic.** `RadioGroup::gap` and `child_align` do nothing on
@@ -158,30 +155,6 @@ GpuViewTargets::paint_gpu_views ─▶ ViewPaint::paint
   it uploads, or the means to make it.
 
 `ViewContent`, `GpuView::repaint` and `GpuViewTargets`' `initialized` go.
-
-### Images: four states
-
-```rust
-// palantir-core, image_registry/image_state.rs
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ImageState {
-    /// The device holds it. Always so for a recorder with no device.
-    Ready,
-    /// Its bands are still to land.
-    Streaming,
-    /// A lost device took it: `Assets::update_image` brings it back.
-    Lost,
-    /// A lost device took it, and the new one takes no texture of its size.
-    TooLarge,
-}
-
-impl ImageHandle { pub fn state(&self) -> ImageState; }          // is_resident goes
-pub trait ImageStore { fn state(&self, id: TextureId, size: UVec2) -> ImageState; /* holds goes */ }
-```
-
-The store derives it and keeps nothing new: a texture is `Ready`, a stream `Streaming`, and of the
-rest the device's limit tells `Lost` from `TooLarge`. The showcase's `has_landed` goes, and so does
-Darkroom's `FullImage::Uploading`.
 
 ### Failures reach the app
 
@@ -381,8 +354,6 @@ chips keep it, as their icon has a size of its own.
 Each batch leaves both gates green. Darkroom follows in the same round, and `cargo surface` shows
 only what the batch names.
 
-2. **Image states.** One table: loaded, streaming, landed, device lost, lost under a stream, a
-   smaller device.
 3. **Failures.** A paste of text, of nothing and refused. A window opened, open already, withdrawn
    in the same update, and refused. Two windows that ask for one token: one `Ok`, one `AlreadyOpen`.
    The tests that open a window through `Harness::command` ask in an `update`. An app that fails to

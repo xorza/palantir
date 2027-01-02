@@ -21,8 +21,8 @@ use palantir_core::parts::UiParts;
 use palantir_core::{
     App, Assets, Chrome, ClipMode, Commands, Configure, Corners, FontScope, Frame, FramePaint,
     GpuFrameCtx, GpuInitCtx, GpuPaint, Gradient, IconPaint, IconSet, IconTable, Image, ImageHandle,
-    ImagePaint, ImageSizeError, Material, Mesh, Paint, Rect, RgbaF32, Shadow, Shape, Sizing,
-    SrgbaU8, Stroke, TextShaper, Window,
+    ImagePaint, ImageSizeError, ImageState, Material, Mesh, Paint, Rect, RgbaF32, Shadow, Shape,
+    Sizing, SrgbaU8, Stroke, TextShaper, Window,
 };
 use palantir_render::internals::{
     TestGpu, color_pass, headless_test_gpu, isolated_headless_test_gpu,
@@ -70,7 +70,7 @@ impl GpuPaint for ClearView {
 /// (gradient rows), four shadows of one key (cutout tables), a rounded clip (clip pool), text
 /// (glyph atlas), a mask and a color icon (raster atlases), a mesh, a curve, a polyline, a
 /// registered image (image store), a `GpuView` (view target), and a backdrop (backdrop atlas
-/// and blur). It fills its image again when the image is not resident.
+/// and blur). It fills its image again when the image is lost.
 #[derive(Debug)]
 struct Scene {
     tile: RgbaF32,
@@ -111,7 +111,7 @@ impl App for Scene {
     type Action = Infallible;
 
     fn update(&mut self, _: &Window, _: vec::Drain<'_, Infallible>, _: &mut Commands<Infallible>) {
-        if !self.handle.is_resident() {
+        if self.handle.state() == ImageState::Lost {
             self.refills += 1;
             image_handle::update(&self.handle, &self.image).unwrap();
         }
@@ -443,6 +443,7 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
     let wide_handle = host.assets().load_image(&wide).unwrap();
     let fits_handle = host.assets().load_image(&fits).unwrap();
     assert_eq!(host.gpu_image_cache_len(), 2);
+    assert_eq!(wide_handle.state(), ImageState::Ready);
 
     let small = isolated_headless_test_gpu_capped(2048);
     host.recover(small.handles());
@@ -459,9 +460,10 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
             max_dimension: 2048,
         })
     );
-    assert!(!wide_handle.is_resident());
+    assert_eq!(wide_handle.state(), ImageState::TooLarge);
+    assert_eq!(fits_handle.state(), ImageState::Lost);
     image_handle::update(&fits_handle, &fits).unwrap();
-    assert!(fits_handle.is_resident());
+    assert_eq!(fits_handle.state(), ImageState::Ready);
     assert_eq!(host.gpu_image_cache_len(), 1);
     assert!(host.assets().load_image(&wide).is_err());
     assert!(host.assets().stream_image(wide).is_err());
@@ -471,7 +473,7 @@ fn a_recovery_onto_a_smaller_device_takes_its_limit() {
 /// The images that stream share 8 MiB a frame: at 2048 texels wide a row is 8 KiB, so 1024 rows.
 /// Of 2560 rows the ask writes 1024 and the first frame as many; the second frame writes the last
 /// 512 and, in the 512 left, the whole of the image behind it. Each paints its own texels from the
-/// frame it is resident in, and the frames before ask for another. A device lost after the first
+/// frame it is ready in, and the frames before ask for another. A device lost after the first
 /// frame starts both again, so they land on the third frame of the next: 1024, 1024, 512 + 512.
 #[test]
 fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
@@ -527,14 +529,14 @@ fn streamed_images_land_a_share_a_frame_and_start_again_after_a_loss() {
                 target = second.target("palantir.test.recovery.stream", size);
             }
             let report = host.frame(target.as_target(), &mut app);
-            let resident = app.handles.iter().map(ImageHandle::is_resident);
-            frames.push((resident.collect::<Vec<_>>(), report.repaint_requested));
+            let ready = app.handles.iter().map(|h| h.state() == ImageState::Ready);
+            frames.push((ready.collect::<Vec<_>>(), report.repaint_requested));
             let pixels = target.read_back();
             let shown = colors.map(|color| pixels.texels().contains(&color));
             assert_eq!(
                 shown.to_vec(),
                 frames[frame].0,
-                "loss {loss}, frame {frame}: an image paints once it is resident"
+                "loss {loss}, frame {frame}: an image paints once it is ready"
             );
         }
         let landing = (vec![false; 2], true);

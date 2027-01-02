@@ -297,9 +297,9 @@ where
     /// later logs its failure and stays closed.
     ///
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints
-    /// whole, and every registered image is not
-    /// [resident](palantir_core::ImageHandle::is_resident), as its texture went with the old
-    /// device. [`WinitHostError::DeviceLost`] when no new device opens,
+    /// whole, and every registered image is
+    /// [`Lost`](palantir_core::ImageState::Lost), as its texture went with the old device, or
+    /// starts to stream again. [`WinitHostError::DeviceLost`] when no new device opens,
     /// [`WinitHostError::DeviceKeptLost`] when the new ones are lost too.
     pub fn run(self) -> Result<(), WinitHostError> {
         let Self {

@@ -5,7 +5,7 @@ use glam::UVec2;
 use crate::host::offscreen::OffscreenHost;
 use crate::internals::recorded_app;
 use palantir_core::internals::{Ui, image_handle};
-use palantir_core::{Image, ImagePaint, Rect, Shape, SrgbaU8, TextShaper};
+use palantir_core::{Image, ImagePaint, ImageState, Rect, Shape, SrgbaU8, TextShaper};
 use palantir_render::internals::headless_test_gpu;
 
 /// At 2048 texels wide a frame's 8 MiB are 1024 rows. An image of 1020 ahead leaves 4 of them to one
@@ -29,8 +29,8 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
     let whole = host.assets().load_image(&split).unwrap();
     let ahead = host.assets().stream_image(ahead).unwrap();
     let split = host.assets().stream_image(split).unwrap();
-    assert!(ahead.is_resident());
-    assert!(!split.is_resident(), "4 rows wait for a frame");
+    assert_eq!(ahead.state(), ImageState::Ready);
+    assert_eq!(split.state(), ImageState::Streaming, "4 rows wait");
 
     let painted = [whole, split].map(|handle| {
         let mut app = recorded_app(|ui: &mut Ui| {
@@ -39,7 +39,7 @@ fn an_image_split_over_frames_paints_as_a_whole_one() {
         });
         let target = gpu.target("palantir.test.image_streams", UVec2::new(2048, 8));
         host.frame(target.as_target(), &mut app);
-        assert!(handle.is_resident());
+        assert_eq!(handle.state(), ImageState::Ready);
         target.read_back()
     });
     let rows = (0..8).map(|y| painted[0].texel(UVec2::new(1000, y)));

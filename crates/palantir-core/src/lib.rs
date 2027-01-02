@@ -216,6 +216,7 @@ pub use icons::icon_set::IconSet;
 pub use icons::icon_table::IconTable;
 pub use image_registry::error::ImageSizeError;
 pub use image_registry::image_handle::ImageHandle;
+pub use image_registry::image_state::ImageState;
 pub use palantir_derive::EffectParams;
 pub use panels::layers::Layers;
 pub use primitives::brush::Brush;

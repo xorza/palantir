@@ -9,7 +9,7 @@ use crate::gpu::texel;
 use crate::gpu::texel::TargetSpec;
 use glam::UVec2;
 use palantir_core::parts::{ImageStore, Probe, TextureId, TextureLimit};
-use palantir_core::{Image, ImageSizeError, RgbaF32, SrgbaU8};
+use palantir_core::{Image, ImageSizeError, ImageState, RgbaF32, SrgbaU8};
 use rustc_hash::FxHashMap;
 use std::array;
 use std::cell::{Cell, Ref, RefCell, RefMut};
@@ -389,8 +389,20 @@ impl ImageStore for WgpuImageStore {
         self.attached().is_streaming()
     }
 
-    fn holds(&self, id: TextureId) -> bool {
-        self.attached().textures.contains_key(&id)
+    fn state(&self, id: TextureId, size: UVec2) -> ImageState {
+        let attached = self.attached();
+        if attached.textures.contains_key(&id) {
+            return ImageState::Ready;
+        }
+        if attached.streams.iter().any(|stream| stream.id == id) {
+            return ImageState::Streaming;
+        }
+        let limit = TextureLimit::from_device(attached.gpu.max_texture_dimension());
+        if limit.accepts(size).is_ok() {
+            ImageState::Lost
+        } else {
+            ImageState::TooLarge
+        }
     }
 
     fn free(&self, id: TextureId) {
@@ -499,7 +511,7 @@ mod tests {
     use glam::UVec2;
     use palantir_core::internals::image_handle;
     use palantir_core::parts::{ImageRegistry, ImageStore, ImageToken, TextureId};
-    use palantir_core::{Image, ImageHandle, RgbaF32, SrgbaU8};
+    use palantir_core::{Image, ImageHandle, ImageState, RgbaF32, SrgbaU8};
     use std::rc::Rc;
 
     /// Must match the arithmetic over every byte pair, except full coverage,
@@ -572,10 +584,10 @@ mod tests {
             0,
             "an attach drops the textures of the old device"
         );
-        assert!(!survivor.is_resident());
+        assert_eq!(survivor.state(), ImageState::Lost);
         image_handle::update(&survivor, &image).unwrap();
         assert_eq!(store.resident(), 1, "a write fills the image again");
-        assert!(survivor.is_resident());
+        assert_eq!(survivor.state(), ImageState::Ready);
         drop(store);
         image_handle::update(&survivor, &image).unwrap();
         assert_eq!(ImageToken::of(&survivor).generation(), 2);
@@ -604,11 +616,11 @@ mod tests {
 
         store.open_frame(1);
         let written = image_handle::stream(TextureId(2), image.clone(), registry);
-        assert!(!written.is_resident());
+        assert_eq!(written.state(), ImageState::Streaming);
         image_handle::update(&written, &image).unwrap();
         for frame in 2..4 {
             assert!(!store.is_streaming());
-            assert!(written.is_resident());
+            assert_eq!(written.state(), ImageState::Ready);
             assert_eq!(
                 ImageToken::of(&written).generation(),
                 1,
@@ -666,14 +678,15 @@ mod tests {
         let streamed = image_handle::stream(TextureId(2), streamed, registry);
         for frame in 3..5 {
             assert_eq!(store.unsubmitted_bytes(), u64::from(FRAME_SHARE_BYTES));
-            assert_eq!(streamed.is_resident(), frame == 4);
+            let landed = [ImageState::Streaming, ImageState::Ready][frame as usize - 3];
+            assert_eq!(streamed.state(), landed);
             store.open_frame(frame);
         }
         assert_eq!(store.unsubmitted_bytes(), 0);
     }
 
     /// An image streamed after its device was lost, before a host attached the next, lands on that
-    /// one, however small it is; one too large for the next is dropped, and never resident.
+    /// one, however small it is; one too large for the next is dropped, and says so.
     #[test]
     fn an_image_streamed_on_a_lost_device_lands_on_the_next() {
         let lost = test_gpu::isolated_headless_test_gpu();
@@ -686,13 +699,24 @@ mod tests {
             image_handle::stream(TextureId(id), image, registry.clone())
         });
         assert!(!store.is_streaming(), "no frame carries it on");
+        let states = || [&fits, &wide].map(ImageHandle::state);
+        assert_eq!(states(), [ImageState::Streaming; 2]);
 
         let next = test_gpu::isolated_headless_test_gpu_capped(2048);
         store.attach(&next, TextureBinding::new(&next));
         assert!(store.is_streaming());
+        assert_eq!(states(), [ImageState::Streaming, ImageState::TooLarge]);
         store.open_frame(1);
-        assert_eq!([&fits, &wide].map(ImageHandle::is_resident), [true, false]);
+        assert_eq!(states(), [ImageState::Ready, ImageState::TooLarge]);
         assert!(!store.is_streaming());
+
+        let larger = test_gpu::headless_test_gpu();
+        store.attach(&larger, TextureBinding::new(&larger));
+        assert_eq!(
+            states(),
+            [ImageState::Lost; 2],
+            "both fit, and neither streams"
+        );
     }
 
     /// A translucent image is premultiplied and written a band of rows at a time, so the staging

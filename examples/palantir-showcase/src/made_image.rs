@@ -1,7 +1,7 @@
 //! An image the showcase makes in code, kept with the function that makes it, so a device that
 //! holds none of its texels gets them again from that function rather than from a CPU copy.
 
-use palantir::{Assets, Image, ImageHandle};
+use palantir::{Assets, Image, ImageHandle, ImageState};
 
 /// A registered image and the function that makes its texels.
 #[derive(Clone, Debug)]
@@ -24,7 +24,7 @@ impl MadeImage {
 
     /// Write the texels again when the device attached now does not hold them.
     pub(crate) fn refill(&self, assets: &mut Assets) {
-        if !self.handle.is_resident() {
+        if self.handle.state() == ImageState::Lost {
             assets
                 .update_image(&self.handle, &(self.make)())
                 .expect("a showcase image fits every supported GPU");
@@ -37,7 +37,7 @@ mod tests {
     use crate::app::Ui;
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{Harness, HarnessDepth, Image, ImagePaint, Shape};
+    use palantir::{Harness, HarnessDepth, Image, ImagePaint, ImageState, Shape};
 
     use crate::made_image::MadeImage;
 
@@ -66,12 +66,16 @@ mod tests {
         h.frame(&mut record);
         let before = h.read_back();
         let image = made.handle().clone();
-        assert!(image.is_resident());
+        assert_eq!(image.state(), ImageState::Ready);
 
         h.recover(gpu.handles());
-        assert!(!image.is_resident(), "a new device holds none of it");
+        assert_eq!(
+            image.state(),
+            ImageState::Lost,
+            "a new device holds none of it"
+        );
         made.refill(&mut assets);
-        assert!(image.is_resident(), "written again");
+        assert_eq!(image.state(), ImageState::Ready, "written again");
         h.frame(&mut record);
         assert!(h.read_back() == before, "it paints as on the old device");
     }

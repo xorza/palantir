@@ -70,7 +70,7 @@ pub(super) struct RecordBaseline {
     /// `ImageRegistry::epoch`, moved by an image rewritten or freed.
     pub(super) image_epoch: u32,
     /// `SharedDevice::epoch`: a new device makes the app upload its images again in the record,
-    /// as `ImageHandle::is_resident` reads false.
+    /// as `ImageHandle::state` reads `Lost`.
     pub(super) device_epoch: u32,
     /// What the system asks to reduce: materials paint their fallback, animations snap, and the
     /// app and effects pick their paint by motion and power.

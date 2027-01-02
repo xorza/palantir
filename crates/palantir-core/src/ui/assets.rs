@@ -54,12 +54,13 @@ impl Assets {
 
     /// [`Self::load_image`] in bands of rows, at most 8 MiB of texels a frame over every image that
     /// streams, so no frame pays for a large one. The image paints nothing until the last band
-    /// lands, which [`ImageHandle::is_resident`] tells: draw a smaller one until then. While an
+    /// lands, which [`ImageHandle::state`] tells: draw a smaller one until then. While an
     /// image streams, each window that frames asks for another frame, which records. One that fits
-    /// what the frame has left is resident at once.
+    /// what the frame has left is [`Ready`](crate::ImageState::Ready) at once.
     ///
     /// Takes the image, which it keeps until the last band lands: a device lost meanwhile starts it
-    /// again on the next, where one that is too small for it leaves it not resident.
+    /// again on the next, where one that is too small for it leaves it
+    /// [`TooLarge`](crate::ImageState::TooLarge).
     ///
     /// # Errors
     ///
@@ -75,8 +76,8 @@ impl Assets {
     /// # Errors
     ///
     /// A device attached after a loss is smaller than the one the image registered on, and `image`
-    /// exceeds its 2D texture limit: the image paints nothing and stays not
-    /// [resident](ImageHandle::is_resident).
+    /// exceeds its 2D texture limit: the image paints nothing and stays
+    /// [`TooLarge`](crate::ImageState::TooLarge).
     ///
     /// # Panics
     ///

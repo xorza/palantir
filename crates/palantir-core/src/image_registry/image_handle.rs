@@ -5,6 +5,7 @@ use glam::UVec2;
 
 use crate::image_registry::ImageRegistry;
 use crate::image_registry::error::ImageSizeError;
+use crate::image_registry::image_state::ImageState;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 
@@ -102,8 +103,8 @@ impl ImageHandle {
     /// # Errors
     ///
     /// A device attached after a loss is smaller than the one the image registered on, and `image`
-    /// exceeds its 2D texture limit: the image paints nothing and stays not
-    /// [resident](Self::is_resident).
+    /// exceeds its 2D texture limit: the image paints nothing and stays
+    /// [`TooLarge`](ImageState::TooLarge).
     ///
     /// # Panics
     ///
@@ -123,13 +124,11 @@ impl ImageHandle {
         Ok(())
     }
 
-    /// Whether the device attached now holds the image's texture. A lost device takes every
-    /// texture with it, and the image paints nothing until [`Assets::update_image`](crate::Assets::update_image) fills it again, so an
-    /// app that keeps the texels calls it when this is `false`. An image that
-    /// [streams](crate::Assets::stream_image) reads `false` until its last band lands, and one the
-    /// device was lost under lands on the next. Always `true` for a recorder with no device.
-    pub fn is_resident(&self) -> bool {
-        self.parts.registry.holds(self.parts.id)
+    /// Where the image stands on the device attached now. Only an image that is
+    /// [`Lost`](ImageState::Lost) is the app's to send again, so an app that keeps the texels calls
+    /// [`Assets::update_image`](crate::Assets::update_image) for that one alone.
+    pub fn state(&self) -> ImageState {
+        self.parts.registry.state(self.parts.id, self.parts.size)
     }
 }
 
@@ -159,6 +158,7 @@ pub(crate) mod internals {
 mod tests {
     use crate::image_registry::ImageRegistry;
     use crate::image_registry::image_handle::{ImageHandle, ImageToken};
+    use crate::image_registry::image_state::ImageState;
     use crate::primitives::identity::texture_id::TextureId;
     use crate::primitives::paint::image::Image;
     use glam::UVec2;
@@ -173,10 +173,7 @@ mod tests {
         assert_eq!(ImageToken::of(&clone).generation(), 1);
         clone.update(&image).unwrap();
         assert_eq!(ImageToken::of(&handle).generation(), 2);
-        assert!(
-            handle.is_resident(),
-            "a recorder with no device holds every image"
-        );
+        assert_eq!(handle.state(), ImageState::Ready);
     }
 
     #[test]

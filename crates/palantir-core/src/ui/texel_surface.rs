@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 use glam::UVec2;
 
 use crate::image_registry::image_handle::ImageHandle;
+use crate::image_registry::image_state::ImageState;
 use crate::primitives::paint::image::Image;
 use crate::ui::recorder::Recorder;
 
@@ -90,7 +91,7 @@ impl<K: PartialEq> TexelSurface<K> {
                 assert_eq!(filled.image.size(), size, "{FILL_KEEPS_SIZE}");
                 filled.key = key;
             }
-            if moved || !filled.handle.is_resident() {
+            if moved || filled.handle.state() == ImageState::Lost {
                 filled.handle.update(&filled.image).expect(WITHIN_LIMIT);
             }
         } else {

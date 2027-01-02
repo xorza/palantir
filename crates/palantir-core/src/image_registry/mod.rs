@@ -13,13 +13,16 @@
 
 pub(crate) mod error;
 pub(crate) mod image_handle;
+pub(crate) mod image_state;
 pub(crate) mod image_store;
 pub(crate) mod texture_limit;
 
 use crate::image_registry::error::ImageSizeError;
+use crate::image_registry::image_state::ImageState;
 use crate::image_registry::image_store::ImageStore;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
+use glam::UVec2;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -86,12 +89,12 @@ impl ImageRegistry {
             .is_some_and(|store| store.is_streaming())
     }
 
-    /// A deviceless recorder holds every image it registered, as it draws none.
-    fn holds(&self, id: TextureId) -> bool {
+    /// A deviceless recorder has every image ready, as it draws none.
+    fn state(&self, id: TextureId, size: UVec2) -> ImageState {
         self.inner
             .store
             .as_ref()
-            .is_none_or(|store| store.holds(id))
+            .map_or(ImageState::Ready, |store| store.state(id, size))
     }
 
     fn free(&self, id: TextureId) {

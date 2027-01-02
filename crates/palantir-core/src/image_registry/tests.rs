@@ -1,6 +1,7 @@
 use crate::image_registry::ImageRegistry;
 use crate::image_registry::error::ImageSizeError;
 use crate::image_registry::image_handle::ImageHandle;
+use crate::image_registry::image_state::ImageState;
 use crate::image_registry::image_store::ImageStore;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
@@ -37,8 +38,8 @@ impl ImageStore for CallLog {
         false
     }
 
-    fn holds(&self, _: TextureId) -> bool {
-        true
+    fn state(&self, _: TextureId, _: UVec2) -> ImageState {
+        ImageState::Ready
     }
 
     fn free(&self, id: TextureId) {

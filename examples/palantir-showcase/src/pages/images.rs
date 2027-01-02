@@ -2,8 +2,8 @@
 
 use palantir::glam::{UVec2, Vec2};
 use palantir::{
-    Assets, Button, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, RgbaF32,
-    Shape, SrgbaU8,
+    Assets, Button, Fit, Image, ImageDownsample, ImageFilter, ImageHandle, ImagePaint, ImageState,
+    RgbaF32, Shape, SrgbaU8,
 };
 
 use crate::demo::{Demo, Source, choice, figure, knob, readout};
@@ -23,18 +23,10 @@ pub(crate) struct State {
     sprite: MadeImage,
     stars: MadeImage,
     /// The large image, once asked for.
-    night: Option<Night>,
+    night: Option<ImageHandle>,
     fit: Fit,
     tint: RgbaF32,
     copies: f32,
-}
-
-/// An image that goes to the GPU over several frames.
-#[derive(Debug)]
-struct Night {
-    image: ImageHandle,
-    /// All of it has been there, so when it is not, the GPU is another one.
-    has_landed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -64,33 +56,27 @@ impl State {
             Edit::Fit(fit) => self.fit = fit,
             Edit::Tint(tint) => self.tint = tint,
             Edit::Copies(copies) => self.copies = copies,
-            Edit::Stream => self.night = Some(Night::send(assets)),
+            Edit::Stream => self.night = Some(send_night(assets)),
         }
     }
 
-    /// Give a new GPU the images again, and see whether the large one is there.
+    /// Give a new GPU the images again.
     pub(crate) fn follow_device(&mut self, assets: &mut Assets) {
         for image in [&self.dusk, &self.sprite, &self.stars] {
             image.refill(assets);
         }
-        if let Some(night) = &mut self.night {
-            if night.image.is_resident() {
-                night.has_landed = true;
-            } else if night.has_landed {
-                *night = Night::send(assets);
-            }
+        if let Some(night) = &mut self.night
+            && night.state() == ImageState::Lost
+        {
+            *night = send_night(assets);
         }
     }
 }
 
-impl Night {
-    fn send(assets: &mut Assets) -> Self {
-        let image = assets.stream_image(night());
-        Self {
-            image: image.expect("the image fits every GPU"),
-            has_landed: false,
-        }
-    }
+fn send_night(assets: &mut Assets) -> ImageHandle {
+    assets
+        .stream_image(night())
+        .expect("the image fits every GPU")
 }
 
 const FITTED: Demo = Demo::new("In a box of another shape", SOURCE, "fn fitted")
@@ -140,10 +126,11 @@ pub(crate) fn show(ui: &mut Ui, state: &State) {
         ui,
         |ui| streamed(ui, state),
         |ui| {
-            let now = match &state.night {
+            let now = match state.night.as_ref().map(ImageHandle::state) {
                 None => "not asked for",
-                Some(night) if night.has_landed => "all there",
-                Some(_) => "on its way",
+                Some(ImageState::Ready) => "all there",
+                Some(ImageState::Streaming) => "on its way",
+                Some(ImageState::Lost | ImageState::TooLarge) => "gone with its GPU",
             };
             readout(ui, "The large image", now);
             Button::new("Send it")
@@ -196,11 +183,10 @@ fn smaller(ui: &mut Ui, state: &State) {
 }
 
 fn streamed(ui: &mut Ui, state: &State) {
-    let night = state.night.as_ref().filter(|night| night.has_landed);
-    let image = match night {
-        Some(night) => &night.image,
-        None => state.dusk.handle(),
-    };
+    let night = state.night.as_ref();
+    let image = night
+        .filter(|night| night.state() == ImageState::Ready)
+        .unwrap_or_else(|| state.dusk.handle());
     ui.add_shape(
         Shape::rect().corners(14.0),
         ImagePaint::new(image.clone())
@@ -297,7 +283,7 @@ fn scatter(pixels: &mut [SrgbaU8], count: usize) {
 mod tests {
     use palantir::glam::UVec2;
     use palantir::internals::headless_test_gpu;
-    use palantir::{AgentWindow, Harness, HarnessDepth};
+    use palantir::{AgentWindow, Harness, HarnessDepth, ImageHandle, ImageState};
 
     use crate::app::{Action, Showcase};
     use crate::pages;
@@ -317,14 +303,14 @@ mod tests {
         let (mut h, mut app) = open();
         h.frame_app(&mut app);
         let before = h.read_back();
-        let resident = |app: &Showcase| {
+        let states = |app: &Showcase| {
             let state = &app.pages.images;
-            [&state.dusk, &state.sprite, &state.stars].map(|image| image.handle().is_resident())
+            [&state.dusk, &state.sprite, &state.stars].map(|image| image.handle().state())
         };
         h.recover(headless_test_gpu().handles());
-        assert_eq!(resident(&app), [false; 3]);
+        assert_eq!(states(&app), [ImageState::Lost; 3]);
         h.frame_app(&mut app);
-        assert_eq!(resident(&app), [true; 3]);
+        assert_eq!(states(&app), [ImageState::Ready; 3]);
         assert!(h.read_back() == before, "it paints as on the old device");
     }
 
@@ -333,27 +319,32 @@ mod tests {
     fn the_night_streams_to_each_device() {
         let (mut h, mut app) = open();
         h.session(&mut app).settle().unwrap();
-        let landed = |app: &Showcase| {
-            app.pages
-                .images
-                .night
-                .as_ref()
-                .map(|night| night.has_landed)
+        let night = |app: &Showcase| {
+            let night = app.pages.images.night.as_ref();
+            night.map(ImageHandle::state)
         };
-        assert_eq!(landed(&app), None);
+        assert_eq!(night(&app), None);
 
         app.pages
             .images
             .update(pages::images::Edit::Stream, &mut h.assets());
         app.pages.images.follow_device(&mut h.assets());
-        assert_eq!(landed(&app), Some(false), "the frame that asks for it");
+        assert_eq!(
+            night(&app),
+            Some(ImageState::Streaming),
+            "the frame that asks for it"
+        );
         h.session(&mut app).settle().unwrap();
-        assert_eq!(landed(&app), Some(true));
+        assert_eq!(night(&app), Some(ImageState::Ready));
 
         h.recover(headless_test_gpu().handles());
         h.frame_app(&mut app);
-        assert_eq!(landed(&app), Some(false), "the new device holds none of it");
+        assert_eq!(
+            night(&app),
+            Some(ImageState::Streaming),
+            "the new device holds none of it"
+        );
         h.session(&mut app).settle().unwrap();
-        assert_eq!(landed(&app), Some(true));
+        assert_eq!(night(&app), Some(ImageState::Ready));
     }
 }

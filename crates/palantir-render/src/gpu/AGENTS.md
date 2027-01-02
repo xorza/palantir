@@ -314,8 +314,9 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
 - **An app on AMD's OpenGL driver for Windows ends with an error after a GPU reset**, once its 5 s
   wait is over: the driver gives the process no working context again, and a new process gets one.
   Refused: a restart of the app by the host, which loses its state unasked.
-- **The app uploads an image again** when `ImageHandle::is_resident()` is false, one check for
-  every window. Refused: a CPU copy of every image, which doubles the RAM of large images; a
+- **The app uploads an image again** when `ImageHandle::state()` is `Lost`, one check for every
+  window. The state tells that one from an image still streaming and from one the new device is too
+  small for, which no upload brings back. Refused: a CPU copy of every image, which doubles the RAM of large images; a
   per-window signal, answered twice for one image.
 - **An image streamed in keeps its texels until its last band lands** (`Assets::stream_image`), and
   starts again on the next device: they are its upload, not a copy kept beside it.

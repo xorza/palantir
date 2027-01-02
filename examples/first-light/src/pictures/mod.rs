@@ -9,7 +9,7 @@ mod sky;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 
-use palantir::{Assets, Image, ImageHandle, Waker};
+use palantir::{Assets, Image, ImageHandle, ImageState, Waker};
 
 use crate::graph::{Graph, NodeId};
 use crate::night::Gathered;
@@ -118,7 +118,7 @@ impl Pictures {
             Subject::Print | Subject::Preset(_) => true,
         });
         for print in self.shown.iter().filter_map(|shown| shown.print.as_ref()) {
-            if !print.handle.is_resident() {
+            if print.handle.state() == ImageState::Lost {
                 assets
                     .update_image(&print.handle, &print.image)
                     .expect("a picture fits every supported GPU");

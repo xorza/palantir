@@ -1,10 +1,12 @@
 //! The seam between a registered image's CPU lifecycle and the textures behind it.
 
+use glam::UVec2;
 use std::cell::Cell;
 use std::fmt::Debug;
 use std::rc::Rc;
 
 use crate::image_registry::error::ImageSizeError;
+use crate::image_registry::image_state::ImageState;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 
@@ -27,7 +29,7 @@ pub trait ImageStore: Debug {
     fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError>;
 
     /// Make `id`'s texture hold `image`'s texels a band of rows a frame, the first in this frame's
-    /// share: [`Self::holds`] answers once the last is written, which counts `generation` on, so a
+    /// share: [`ImageState::Ready`] once the last is written, which counts `generation` on, so a
     /// shape recorded with the image before repaints. The store keeps `image` until then, and
     /// starts again on a device attached meanwhile that takes its size.
     fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>);
@@ -40,9 +42,9 @@ pub trait ImageStore: Debug {
     /// Whether an image streams that the next frame carries on: none does on a lost device.
     fn is_streaming(&self) -> bool;
 
-    /// Whether `id` has its whole texture on the device attached now; a new device holds none until
-    /// the next write.
-    fn holds(&self, id: TextureId) -> bool;
+    /// Where `id`, registered at `size`, stands on the device attached now; a new device holds none
+    /// until the next write.
+    fn state(&self, id: TextureId, size: UVec2) -> ImageState;
 
     fn free(&self, id: TextureId);
 }
