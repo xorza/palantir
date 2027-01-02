@@ -38,3 +38,6 @@
 Steps in [hand-checks.md](hand-checks.md).
 
 - sign out, on Windows and GNOME
+
+
+remove `parts` stuff
