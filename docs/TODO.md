@@ -9,6 +9,20 @@
 ## API
 
 - request wgpu features and limits
+- a GPU view's painter as a handle the app keeps, its resources shared by every view of it, a depth
+  buffer a view, and values compared for the repaint, in place of `Rc<RefCell<painter>>` and
+  `repaint(bool)`; how a pick read back from the GPU reaches the app is open
+- an image handle's state as one enum, ready, uploading, lost or too large, in place of
+  `is_resident`
+- a paste and an opened window answer with an action, their failures included, and the closure that
+  builds the app returns a `Result`
+- settings of one mode as types: `zoom_config` on a scroll of both axes alone, `gap` and
+  `child_align` in `RadioLook::Pip`, and no `show_with` after `icon`
+- no `Recorder::expect_center`: a yes/no read through `tracked`, if a test holds Darkroom's wires on
+  their ports in the frame a node changes
+- a leading `icon` on `Button` and `TextEdit`, as on `RadioOption`
+- a call on `Harness` and `OffscreenHost` that asks for a frame, and one that reads the clipboard's
+  image
 - register a mesh once
 - built-in colors
 - custom widget event API

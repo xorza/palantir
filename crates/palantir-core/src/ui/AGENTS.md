@@ -444,6 +444,11 @@ Why a frame runs, and what may read one.
   call; replacing only an ask of the same delay, as two toasts of one second would lose the first.
 - **An animation repaints its shape where the sampled value changed**, not at each of its steps, so a
   flat part of a curve costs no paint. An effect's time counts as a value.
+- **A value in motion has the type of the value**, so a difference of two `Corners` is a `Corners`
+  with negative radii, which only the animation sees. A wrong picture that comes of it reopens this.
+  Refused: a motion type beside each value, as SwiftUI's
+  [`animatableData`](https://developer.apple.com/documentation/swiftui/animatable), which every
+  animated type and the derive would pay for, with no bug found that it mends.
 - **What wakes a window is two times, not a queue**: the soonest ask of the last record, as the
   record it starts asks again, and the next step of what animates. Refused: a sorted list with
   merging and a cap, whose later entries nothing would read. Cost: two asks less than a refresh
