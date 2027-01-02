@@ -1,16 +1,14 @@
 //! GPU view: raw wgpu inside a widget. Drag the cube to turn it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::Duration;
 
 use palantir::glam::Mat4;
 use palantir::{
-    Configure, Drag, DragPhase, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuView, PointerButton, Sizing,
-    Switch, WidgetId,
+    Assets, Configure, Drag, DragPhase, GpuPainter, GpuView, PointerButton, Sizing, Switch,
+    WidgetId,
 };
 
-use crate::cube_renderer::CubeRenderer;
+use crate::cube_renderer::CubePaint;
 use crate::demo::{Demo, Source};
 
 type Ui = palantir::Ui<Edit>;
@@ -21,10 +19,15 @@ const SOURCE: Source = Source {
     file: "pages/gpu_view.rs",
     text: include_str!("gpu_view.rs"),
 };
+const PAINT_SOURCE: Source = Source {
+    file: "cube_renderer.rs",
+    text: include_str!("../cube_renderer.rs"),
+};
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct State {
-    cube: Rc<RefCell<Cube>>,
+    cube: Cube,
+    painter: GpuPainter<CubePaint>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,25 +39,27 @@ pub enum Edit {
 }
 
 impl State {
-    pub(crate) fn update(&self, edit: Edit, now: Duration) {
-        self.cube.borrow_mut().update(edit, now);
+    pub(crate) fn load(assets: &mut Assets) -> Self {
+        Self {
+            cube: Cube::default(),
+            painter: assets.load_painter(CubePaint),
+        }
     }
 
-    /// Have the cube paint for the frame at `now`.
-    pub(crate) fn show_at(&self, now: Duration) {
-        self.cube.borrow_mut().now = now;
+    pub(crate) fn update(&mut self, edit: Edit, now: Duration) {
+        self.cube.update(edit, now);
     }
 }
 
 const CUBE: Demo = Demo::new("A cube", SOURCE, "pub(crate) fn view")
     .about("Drag it. It is drawn into a texture that palantir then lays out as it does a picture.")
     .whole(440.0);
-const PAINT: Demo = Demo::new("What paints it", SOURCE, "impl GpuPaint for Cube").about(
-    "One call for each new device, and one for each frame that needs it. The rest is plain wgpu, in cube_renderer.rs.",
+const PAINT: Demo = Demo::new("What paints it", PAINT_SOURCE, "impl GpuPaint for CubePaint").about(
+    "What it builds on the device serves every view, and each view keeps its own matrix and depth. The rest is plain wgpu.",
 );
 
 pub(crate) fn show(ui: &mut Ui, state: &State) {
-    let is_turning = state.cube.borrow().spin.is_turning();
+    let is_turning = state.cube.spin.is_turning();
     CUBE.show_with(
         ui,
         |ui| view(ui, state),
@@ -69,34 +74,24 @@ pub(crate) fn show(ui: &mut Ui, state: &State) {
 }
 
 pub(crate) fn view(ui: &mut Ui, state: &State) {
-    let (is_turning, is_turned) = {
-        let cube = state.cube.borrow();
-        (cube.spin.is_turning(), cube.painted != Some(cube.turn))
-    };
-    if is_turning {
+    if state.cube.spin.is_turning() {
         ui.request_repaint();
     }
-    GpuView::new(&state.cube)
+    // A cube at rest has the same turn in the next frame, so it keeps its picture.
+    GpuView::new(&state.painter, state.cube.model(ui.now()))
         .id(VIEW_ID)
-        // A cube at rest keeps its texture through a frame that something else brings.
-        .repaint(is_turning || is_turned)
         .size(Sizing::FILL)
         .show(ui)
         .on_drag(ui, PointerButton::Left, Edit::Orbit);
 }
 
-/// What paints the cube. palantir calls it while it draws a frame, which is why it is shared.
+/// Where the cube stands.
 #[derive(Debug)]
-pub(crate) struct Cube {
-    renderer: CubeRenderer,
+struct Cube {
     spin: Spin,
-    /// The frame's time, for its paint.
-    now: Duration,
     turn: Turn,
     /// The turn at the press of the drag under way, which its travel adds to.
     anchor: Turn,
-    /// The turn the texture shows.
-    painted: Option<Turn>,
 }
 
 /// The cube's turn on its own, a function of the clock: the frames it sat out add nothing.
@@ -154,18 +149,20 @@ impl Default for Cube {
             pitch: 0.5,
         };
         Self {
-            renderer: CubeRenderer::default(),
             // A view at rest asks for no frame.
             spin: Spin::Still { angle: 0.0 },
-            now: Duration::ZERO,
             turn,
             anchor: turn,
-            painted: None,
         }
     }
 }
 
 impl Cube {
+    fn model(&self, now: Duration) -> Mat4 {
+        Mat4::from_rotation_y(self.spin.angle(now) + self.turn.yaw)
+            * Mat4::from_rotation_x(self.turn.pitch)
+    }
+
     fn update(&mut self, edit: Edit, now: Duration) {
         match edit {
             Edit::Spin(on) => self.spin.set_turning(on, now),
@@ -183,19 +180,6 @@ impl Cube {
             yaw: self.anchor.yaw + travel.x * 0.01,
             pitch: (self.anchor.pitch + travel.y * 0.01).clamp(-1.5, 1.5),
         };
-    }
-}
-
-impl GpuPaint for Cube {
-    fn init(&mut self, ctx: &GpuInitCtx<'_>) {
-        self.renderer.init(ctx);
-    }
-
-    fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>) {
-        let model = Mat4::from_rotation_y(self.spin.angle(self.now) + self.turn.yaw)
-            * Mat4::from_rotation_x(self.turn.pitch);
-        self.renderer.paint(ctx, model);
-        self.painted = Some(self.turn);
     }
 }
 
@@ -265,7 +249,7 @@ mod tests {
                 }
                 h.on_input(InputEvent::PointerReleased(PointerButton::Left));
                 h.frame_app(&mut app);
-                app.pages.gpu_view.cube.borrow().turn
+                app.pages.gpu_view.cube.turn
             };
             let near = |turn: Turn, yaw: f32, pitch: f32| {
                 assert!((turn.yaw - yaw).abs() < 1e-5, "{moves} moves: {turn:?}");

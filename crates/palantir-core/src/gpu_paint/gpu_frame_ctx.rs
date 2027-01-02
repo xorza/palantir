@@ -1,11 +1,11 @@
-//! What a `GpuPaint` gets on every painted frame.
+//! What a `GpuPaint` gets for each view it paints.
 
 use std::fmt;
 use std::time::Duration;
 
 use glam::UVec2;
 
-/// Handed to [`GpuPaint::paint`](crate::gpu_paint::GpuPaint::paint) each painted frame.
+/// Handed to [`GpuPaint::paint`](crate::gpu_paint::GpuPaint::paint) for each view it paints.
 pub struct GpuFrameCtx<'a> {
     /// The device to create resources against.
     pub device: &'a wgpu::Device,

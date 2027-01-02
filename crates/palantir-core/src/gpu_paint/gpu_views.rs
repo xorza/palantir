@@ -2,18 +2,20 @@
 
 use crate::animation::pass_stamp::PassStamp;
 use crate::gpu_paint::GpuPaint;
+use crate::gpu_paint::gpu_painter::GpuPainter;
+use crate::gpu_paint::painted_view::{PaintedView, ViewPaint};
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
-use std::rc::Rc;
 
 #[derive(Debug)]
 pub struct GpuViewEntry {
     pub(crate) texture_id: TextureId,
-    pub paint: Rc<RefCell<dyn GpuPaint>>,
-    /// Bumped only on a repaint request, so a static view's hash is stable and the encoder culls
-    /// it.
+    /// Behind a cell, as the backend reads the store while it paints.
+    pub view: RefCell<Box<dyn ViewPaint>>,
+    /// The frame that last recorded a change of what the view shows, so a still view's hash is
+    /// stable and the encoder culls it.
     epoch: u64,
     /// The last pass that recorded the view: another widget can take its id, so the id still
     /// recorded does not say that the view is.
@@ -21,6 +23,15 @@ pub struct GpuViewEntry {
 }
 
 impl GpuViewEntry {
+    fn new<P: GpuPaint>(painter: &GpuPainter<P>, params: P::Params, at: PassStamp) -> Self {
+        Self {
+            texture_id: TextureId::reserve(),
+            view: RefCell::new(Box::new(PaintedView::new(painter, params))),
+            epoch: at.render_frame_idx(),
+            recorded_at: at,
+        }
+    }
+
     const fn target(&self) -> RecordedTarget {
         RecordedTarget {
             id: self.texture_id,
@@ -29,25 +40,16 @@ impl GpuViewEntry {
     }
 }
 
-/// Whether what a [GPU view](crate::widget::Recorder::gpu_view) shows moved since its last record.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ViewContent {
-    /// The view paints in this frame.
-    Changed,
-    /// The view keeps its texture, unless its size or scale moved, and damages nothing.
-    Unchanged,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordedTarget {
     pub id: TextureId,
-    pub(crate) epoch: u64,
+    pub epoch: u64,
 }
 
-/// Every `GpuView` the `Ui` has seen and not yet swept. The callback stays here; the shape and the
-/// frame's target draw carry only the target id, owner and epoch, and the backend looks the
-/// callback up by owner as it paints, as Flutter's `Texture` layer holds a `textureId` and the
-/// engine's `TextureRegistry` holds the producer. Refused: the callback carried as data, as egui's
+/// Every `GpuView` the `Ui` has seen and not yet swept. The view stays here; the shape and the
+/// frame's target draw carry only the target id, owner and epoch, and the backend looks the view up
+/// by owner as it paints, as Flutter's `Texture` layer holds a `textureId` and the engine's
+/// `TextureRegistry` holds the producer. Refused: the view carried as data, as egui's
 /// `PaintCallback` and iced's `shader::Primitive` do, which made `renderer` and `gpu` a cycle.
 /// Cost: one hash lookup per repainted `GpuView` per frame.
 #[derive(Debug, Default)]
@@ -56,46 +58,38 @@ pub struct GpuViews {
 }
 
 impl GpuViews {
-    /// Upserts the row of the view in `node`, recorded in the pass `at`, and returns its target and
-    /// `epoch`: bumped to the frame on [`ViewContent::Changed`], else held so the encoder culls the
-    /// view. First sight always paints. A different callback is a different view and takes a fresh
-    /// `TextureId`, as the backend target and its `GpuPaint::init` are keyed on the id.
+    /// Upserts the row of the view in `node`, recorded in the pass `at`, and returns its target.
+    /// Its epoch moves to the frame where `params` or the painter changed since the last record,
+    /// and holds else, so the encoder culls the view. Another painter is another view, with a
+    /// texture of its own.
     ///
     /// # Panics
     ///
     /// On a second view of one node in one pass, as the row holds one.
     #[track_caller]
-    pub fn record(
+    pub fn record<P: GpuPaint>(
         &mut self,
         node: WidgetId,
-        paint: Rc<RefCell<dyn GpuPaint>>,
-        content: ViewContent,
+        painter: &GpuPainter<P>,
+        params: P::Params,
         at: PassStamp,
     ) -> RecordedTarget {
-        let frame = at.render_frame_idx();
         match self.entries.entry(node) {
             Entry::Occupied(e) => {
                 let entry = e.into_mut();
                 assert!(entry.recorded_at != at, "a node holds one GPU view");
-                let replaced = !Rc::ptr_eq(&entry.paint, &paint);
-                entry.paint = paint;
-                entry.recorded_at = at;
-                if replaced {
-                    entry.texture_id = TextureId::reserve();
-                }
-                if replaced || content == ViewContent::Changed {
-                    entry.epoch = frame;
+                match PaintedView::of(&mut **entry.view.get_mut(), painter) {
+                    Some(view) => {
+                        if view.update(params) {
+                            entry.epoch = at.render_frame_idx();
+                        }
+                        entry.recorded_at = at;
+                    }
+                    None => *entry = GpuViewEntry::new(painter, params, at),
                 }
                 entry.target()
             }
-            Entry::Vacant(e) => e
-                .insert(GpuViewEntry {
-                    texture_id: TextureId::reserve(),
-                    paint,
-                    epoch: frame,
-                    recorded_at: at,
-                })
-                .target(),
+            Entry::Vacant(e) => e.insert(GpuViewEntry::new(painter, params, at)).target(),
         }
     }
 
@@ -124,47 +118,58 @@ impl GpuViews {
 #[cfg(test)]
 mod tests {
     use crate::animation::pass_stamp::PassStamp;
-    use crate::gpu_paint::GpuPaint;
-    use crate::gpu_paint::gpu_views::{GpuViews, RecordedTarget, ViewContent};
+    use crate::common::content_epoch::ContentEpoch;
+    use crate::gpu_paint::gpu_painter::GpuPainter;
+    use crate::gpu_paint::gpu_views::GpuViews;
     use crate::gpu_paint::internals::NoopPaint;
     use crate::primitives::identity::widget_id::WidgetId;
-    use std::cell::RefCell;
-    use std::rc::Rc;
 
-    fn noop() -> Rc<RefCell<dyn GpuPaint>> {
-        Rc::new(RefCell::new(NoopPaint))
+    fn noop() -> GpuPainter<NoopPaint> {
+        GpuPainter::new(NoopPaint, ContentEpoch::default())
+    }
+
+    /// Two views of one painter, each row a frame: what it edits and the params of both views, and
+    /// the epochs they are left at. Params move their own view, an edit both, and a second pass of
+    /// a frame that changes nothing more holds them.
+    #[test]
+    fn a_view_moves_with_its_params_and_with_an_edit() {
+        let nodes = ["one", "two"].map(WidgetId::from_hash);
+        let mut painter = noop();
+        let mut views = GpuViews::default();
+        let mut ids = None;
+        for (frame, pass, edits, params, epochs) in [
+            (1, 1, false, [0, 0], [1, 1]),
+            (2, 1, false, [0, 0], [1, 1]),
+            (3, 1, false, [7, 0], [3, 1]),
+            (3, 2, false, [7, 0], [3, 1]),
+            (4, 1, true, [7, 0], [4, 4]),
+            (4, 2, false, [7, 9], [4, 4]),
+            (5, 1, false, [7, 9], [4, 4]),
+        ] {
+            if edits {
+                drop(painter.edit());
+            }
+            let at = PassStamp::new(frame, pass);
+            let [one, two] = [0, 1].map(|i| views.record(nodes[i], &painter, params[i], at));
+            assert_eq!([one.epoch, two.epoch], epochs, "frame {frame}, pass {pass}");
+            assert_eq!(
+                *ids.get_or_insert([one.id, two.id]),
+                [one.id, two.id],
+                "one painter, one target a view"
+            );
+        }
     }
 
     #[test]
-    fn a_replaced_callback_takes_a_fresh_target() {
+    fn another_painter_takes_a_target_of_its_own() {
         let node = WidgetId::from_hash("view");
-        let [one, two, three] = [1, 2, 3].map(|frame| PassStamp::new(frame, 1));
+        let [one, two] = [1, 2].map(|frame| PassStamp::new(frame, 1));
         let mut views = GpuViews::default();
-        let first = noop();
-
-        let first_target = views.record(node, Rc::clone(&first), ViewContent::Changed, one);
-        assert_eq!(
-            views.view(node).texture_id,
-            first_target.id,
-            "the shape names the row's target"
-        );
-
-        let held = views.record(node, first, ViewContent::Unchanged, two);
-        assert_eq!(
-            held,
-            RecordedTarget {
-                id: first_target.id,
-                epoch: 1
-            },
-            "one callback, one target, and no repaint it did not ask for"
-        );
-
-        let replaced = views.record(node, noop(), ViewContent::Unchanged, three);
-        assert_ne!(
-            replaced.id, first_target.id,
-            "a new callback must not inherit a target init already ran against",
-        );
-        assert_eq!(replaced.epoch, 3, "and it paints on the frame it arrived");
+        let first = views.record(node, &noop(), 0, one);
+        let second = views.record(node, &noop(), 0, two);
+        assert_ne!(first.id, second.id);
+        assert_eq!(views.view(node).texture_id, second.id);
+        assert_eq!(second.epoch, 2, "it paints in the frame it arrived");
     }
 
     /// A sweep keeps the views its last pass recorded: one that the frame's first pass alone
@@ -176,10 +181,10 @@ mod tests {
         let [relayout, last] = [1, 2].map(|pass| PassStamp::new(2, pass));
         for in_first_pass in [true, false] {
             let mut views = GpuViews::default();
-            let paint = noop();
+            let painter = noop();
             let mut live = Vec::new();
             let record = |views: &mut GpuViews, id, at| {
-                views.record(id, Rc::clone(&paint), ViewContent::Changed, at);
+                views.record(id, &painter, 0, at);
             };
             for id in [gone, kept] {
                 record(&mut views, id, first);

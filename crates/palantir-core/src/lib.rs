@@ -88,7 +88,6 @@ macro_rules! fmt {
 /// The shipped widgets stand on this and the crate root alone, so a widget of your own can do what
 /// they do.
 pub mod widget {
-    pub use crate::gpu_paint::gpu_views::ViewContent;
     pub use crate::input::capture::{DOUBLE_CLICK_INTERVAL, DOUBLE_CLICK_RADIUS};
     pub use crate::panels::kept_data::KeptData;
     pub use crate::panels::layout::Layout;
@@ -211,6 +210,7 @@ pub use effect::error::{EffectError, EntryMismatch, ParamMismatch, WgslError};
 pub use gpu_paint::GpuPaint;
 pub use gpu_paint::gpu_frame_ctx::GpuFrameCtx;
 pub use gpu_paint::gpu_init_ctx::GpuInitCtx;
+pub use gpu_paint::gpu_painter::GpuPainter;
 pub use icons::error::{IconTableError, ParseSvgError};
 pub use icons::icon_set::IconSet;
 pub use icons::icon_table::IconTable;

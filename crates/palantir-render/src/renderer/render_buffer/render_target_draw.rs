@@ -24,8 +24,8 @@ pub struct RenderTargetDraw {
     pub(crate) epoch: u64,
 }
 
-/// Everything a painted target's pixels depend on besides the callback. A
-/// target whose last paint carries the same stamp needs no repaint.
+/// Everything a painted target's pixels depend on. A target whose last paint carries the same stamp
+/// needs no repaint.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ViewStamp {
     epoch: u64,
@@ -34,6 +34,8 @@ pub(crate) struct ViewStamp {
     offset: UVec2,
     display_scale: f32,
     raster_factor: f32,
+    /// `ShaperParts::font_epoch`, as a painter may draw text by the shaper it got.
+    font_epoch: u32,
 }
 
 /// The smallest bucket, Skia's `kMinScratchTextureSize`.
@@ -61,7 +63,7 @@ impl RenderTargetDraw {
         )
     }
 
-    pub(crate) const fn stamp(&self, display_scale: f32) -> ViewStamp {
+    pub(crate) const fn stamp(&self, display_scale: f32, font_epoch: u32) -> ViewStamp {
         ViewStamp {
             epoch: self.epoch,
             used: self.used,
@@ -69,6 +71,7 @@ impl RenderTargetDraw {
             offset: self.offset,
             display_scale,
             raster_factor: self.raster_factor,
+            font_epoch,
         }
     }
 }

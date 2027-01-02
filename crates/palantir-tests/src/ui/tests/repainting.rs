@@ -9,7 +9,7 @@ use std::time::Duration;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
-use palantir_core::internals::{Ui, Under, image_handle};
+use palantir_core::internals::{NoopPaint, Ui, Under, image_handle};
 use palantir_core::parts::{
     Damage, FrameCause, FrameProcessing, Plane, RecordPass, RenderPlan, TextureLimit, UiResources,
     WindowParts,
@@ -510,14 +510,15 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
     assert_eq!(step(3, false), (FrameProcessing::PaintOnly, None));
 }
 
-/// A frame that only follows leads where it updated or freed an image, which another window may
-/// draw, and not where it changed none.
+/// A frame that only follows leads where it updated or freed an image or edited a GPU painter,
+/// which another window may draw, and not where it changed none.
 #[test]
-fn a_followed_frame_leads_where_it_changed_an_image() {
+fn a_followed_frame_leads_where_it_changed_what_another_window_draws() {
     let image = Image::blank(UVec2::ONE);
     let mut h = Harness::mono(SURFACE);
     let held = h.assets().load_image(&image).unwrap();
     let mut spare = Some(h.assets().load_image(&image).unwrap());
+    let mut painter = h.assets().load_painter(NoopPaint);
     let mut follow = |app: &mut dyn FnMut()| {
         h.frames_mut().request_follow(FrameCause::Driven);
         h.frame_recorded(|_| app()).leads
@@ -530,6 +531,8 @@ fn a_followed_frame_leads_where_it_changed_an_image() {
     );
     assert_eq!(follow(&mut || ()), None, "the update led once");
     assert_eq!(follow(&mut || drop(spare.take())), driven);
+    assert_eq!(follow(&mut || ()), None);
+    assert_eq!(follow(&mut || drop(painter.edit())), driven);
     assert_eq!(follow(&mut || ()), None);
 }
 

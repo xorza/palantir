@@ -1,20 +1,20 @@
 //! [`Deck`]: the reel's one window, every slide a live subtree on one pan-zoom canvas.
-use std::rc::Rc;
 use std::time::Duration;
 use std::vec;
 
-use palantir::glam::Vec2;
+use palantir::glam::{Mat4, Vec2};
 use palantir::{
     Align, App, Assets, BarMode, Block, Border, Button, Canvas, Checkbox, Chrome, ClipMode,
     ColorScheme, ComboBox, Configure, Corners, DockOperation, DockState, DockView, FontFamily,
-    Frame, GpuView, Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette, Panel,
-    Preference, Rect, RgbaF32, Scroll, Shadow, Shape, Size, Sizing, Slider, Stroke, Switch, Text,
-    TextEdit, TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
+    Frame, GpuPainter, GpuView, Gradient, Justify, Layer, Lens, Material, Metrics, Paint, Palette,
+    Panel, Preference, Rect, RgbaF32, Scroll, Shadow, Shape, Size, Sizing, Slider, Stroke, Switch,
+    Text, TextEdit, TextSteps, Theme, UiPreferences, WidgetId, WindowSettings, ZoomConfig, fmt,
 };
 use palantir::{Commands, Recording, WidgetsTheme, Window};
 
+use palantir_showcase::cube_renderer::CubePaint;
+
 use crate::Ui;
-use crate::cube::{Cube, CubeHandle};
 use crate::dock::{self, Panes, Tab};
 use crate::motion::{self, Point, View};
 use crate::script::Click;
@@ -122,7 +122,7 @@ pub(crate) struct Deck {
     name: String,
     check: bool,
     dock: DockState<Tab>,
-    cube: CubeHandle,
+    cube: GpuPainter<CubePaint>,
 }
 
 /// What the slides' widgets hand over.
@@ -196,8 +196,9 @@ const ACCENT: RgbaF32 = RgbaF32::hex(0x6d8cff);
 
 impl Deck {
     /// The deck at the reel's start, its window held to the stock dark theme.
-    pub(crate) fn new(assets: Assets) -> Self {
+    pub(crate) fn new(mut assets: Assets) -> Self {
         Self {
+            cube: assets.load_painter(CubePaint),
             assets,
             settings: WindowSettings {
                 preferences: UiPreferences {
@@ -218,7 +219,6 @@ impl Deck {
             name: String::new(),
             check: true,
             dock: dock::state(),
-            cube: Cube::handle(),
         }
     }
 
@@ -524,8 +524,8 @@ impl Deck {
     }
 
     fn wgpu(&self, ui: &mut Ui) {
-        self.cube.borrow_mut().angle = self.local() * 0.7;
-        let cube = Rc::clone(&self.cube);
+        // Turned from the reel's time, never the frame's own clock, so a render repeats.
+        let turn = Mat4::from_rotation_y(self.local() * 0.7 + 0.6) * Mat4::from_rotation_x(0.5);
         let muted = muted(ui);
         Self::page(ui, 8, "Raw wgpu in a widget", |ui| {
             Panel::zstack()
@@ -534,7 +534,7 @@ impl Deck {
                 .chrome(Chrome::rounded(RgbaF32::hex(0x101320), 40.0))
                 .clip(ClipMode::Rounded)
                 .show(ui, |ui| {
-                    GpuView::new(&cube)
+                    GpuView::new(&self.cube, turn)
                         .id(id(8, "view"))
                         .size(Sizing::FILL)
                         .show(ui);

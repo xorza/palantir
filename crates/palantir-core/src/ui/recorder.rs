@@ -1,7 +1,6 @@
 //! [`Recorder`], a record in progress, and [`Recording`], the calls on it that run a body. It records
 //! through `Node` and shapes, never through a widget, so it sits below the authoring layer.
 
-use std::cell::RefCell;
 use std::fmt;
 use std::ops::Deref;
 use std::panic::Location;
@@ -17,7 +16,7 @@ use crate::animation::animation_request::AnimationRequest;
 use crate::animation::animation_spec::AnimationSpec;
 use crate::display::frame_pacing;
 use crate::gpu_paint::GpuPaint;
-use crate::gpu_paint::gpu_views::ViewContent;
+use crate::gpu_paint::gpu_painter::GpuPainter;
 use crate::input::DisabledBy;
 use crate::input::focus::FocusCause;
 use crate::input::key_reader::KeyReader;
@@ -245,29 +244,32 @@ impl Recorder {
         AddedShape::new(self, is_recorded, reads_time)
     }
 
-    /// Fill the node being recorded with raw `wgpu` content: `paint` draws into a texture of the
-    /// node's size, which composites as an image does. [`ViewContent::Unchanged`] keeps the pixels
-    /// the last paint left. The texture lives while the node keeps recording the view, and a
-    /// different `paint` takes a new one. `GpuView` is the stock widget over it.
+    /// Fill the node being recorded with raw `wgpu` content: `painter` draws it with `params` into
+    /// a texture of the node's size, which composites as an image does. It paints where the params
+    /// moved, the painter was edited, the size or scale changed or a font loaded, and keeps its
+    /// pixels else. The
+    /// texture lives while the node keeps recording the view, and another painter takes a new one.
+    /// `GpuView` is the stock widget over it.
     ///
     /// # Panics
     ///
-    /// With no node open, and on a second view in one node.
+    /// With no node open, on a second view in one node, and on a painter that the
+    /// [`Assets`](crate::Assets) of another host loaded, whose edits this one's windows would not
+    /// hear of.
     #[track_caller]
-    pub fn gpu_view(&mut self, paint: Rc<RefCell<dyn GpuPaint>>, content: ViewContent) {
+    pub fn gpu_view<P: GpuPaint>(&mut self, painter: &GpuPainter<P>, params: P::Params) {
         let node = self
             .parts
             .forest
             .cur_parent_id()
             .expect(Forest::NO_OPEN_NODE);
         let at = self.pass_stamp();
-        let target = self
-            .parts
-            .window
-            .parts
-            .memory
-            .gpu_views
-            .record(node, paint, content, at);
+        let window = &mut self.parts.window.parts;
+        assert!(
+            painter.is_of(window.resources.content_epoch()),
+            "another host loaded this painter",
+        );
+        let target = window.memory.gpu_views.record(node, painter, params, at);
         self.parts.forest.add_gpu_view(target.id, target.epoch);
     }
 

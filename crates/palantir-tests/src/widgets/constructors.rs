@@ -1,6 +1,7 @@
 //! Every constructor takes its caller's line for its id, which only the widget's own recipe tells.
 
 use palantir_core::internals::{IdRecipe, NoopPaint, ScopedRecipe, id_recipe};
+use palantir_core::parts::{UiResources, assets};
 use palantir_core::{Axis, ColorCoords, ColorModel, Configure, RgbaF32};
 use palantir_widgets::{
     Block, Button, Canvas, Checkbox, ColorButton, ColorField, ColorPicker, ColorStrip, ColorSwatch,
@@ -8,9 +9,7 @@ use palantir_widgets::{
     MenuItem, MenuSeparator, Modal, Panel, Popup, ProgressBar, RadioGroup, Scroll, Separator,
     Slider, Spinner, SplitSize, Splitter, Switch, TabStrip, TabbedView, Text, TextEdit,
 };
-use std::cell::RefCell;
 use std::panic::Location;
-use std::rc::Rc;
 
 /// Every constructor takes its caller's line for its id, so two widgets a caller writes on two
 /// lines keep two states: one without `#[track_caller]` names a line of its own file, which makes
@@ -28,7 +27,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
     let coords = ColorCoords::new(ColorModel::Hsv, 0.0, 0.0, 1.0);
     let number = 0.5_f64;
     let (text, split) = (String::new(), SplitSize::HALF);
-    let paint = Rc::new(RefCell::new(NoopPaint));
+    let painter = assets::new(UiResources::isolated_mono()).load_painter(NoopPaint);
     let dock = DockState::new(0_u32);
     let rows = [
         ("Block", site(Block::new())),
@@ -48,7 +47,7 @@ fn every_constructor_takes_its_call_site_for_an_id() {
         ("DragValue", site(DragValue::new(number))),
         ("EditableLabel", site(EditableLabel::new("a"))),
         ("Expander", site(Expander::new("a"))),
-        ("GpuView", site(GpuView::new(&paint))),
+        ("GpuView", site(GpuView::new(&painter, 0))),
         ("Grid", site(Grid::new())),
         ("MenuBar", site(MenuBar::new())),
         ("MenuItem", site(MenuItem::new("a"))),

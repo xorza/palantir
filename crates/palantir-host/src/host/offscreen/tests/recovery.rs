@@ -7,9 +7,7 @@
     reason = "the view paints through wgpu, which only the gpu module names elsewhere"
 )]
 
-use std::cell::RefCell;
 use std::convert::Infallible;
-use std::rc::Rc;
 use std::vec;
 
 use glam::{UVec2, Vec2};
@@ -20,9 +18,9 @@ use palantir_core::internals::{ONE_COLOR, TWO_COLORS, Ui, image_handle};
 use palantir_core::parts::UiParts;
 use palantir_core::{
     App, Assets, Chrome, ClipMode, Commands, Configure, Corners, FontScope, Frame, FramePaint,
-    GpuFrameCtx, GpuInitCtx, GpuPaint, Gradient, IconPaint, IconSet, IconTable, Image, ImageHandle,
-    ImagePaint, ImageSizeError, ImageState, Material, Mesh, Paint, Rect, RgbaF32, Shadow, Shape,
-    Sizing, SrgbaU8, Stroke, TextShaper, Window,
+    GpuFrameCtx, GpuInitCtx, GpuPaint, GpuPainter, Gradient, IconPaint, IconSet, IconTable, Image,
+    ImageHandle, ImagePaint, ImageSizeError, ImageState, Material, Mesh, Paint, Rect, RgbaF32,
+    Shadow, Shape, Sizing, SrgbaU8, Stroke, TextShaper, Window,
 };
 use palantir_render::internals::{
     TestGpu, color_pass, headless_test_gpu, isolated_headless_test_gpu,
@@ -33,25 +31,33 @@ use palantir_widgets::{Block, Canvas, GpuView, Text};
 
 const SIZE: UVec2 = UVec2::new(160, 120);
 
-/// A view that clears its target to one color, and keeps the device its `init` ran on.
+/// Clears a view's target to one color, and checks that what its halves keep is of the device that
+/// paints.
 #[derive(Debug, Default)]
-struct ClearView {
-    inits: u32,
-    device: Option<wgpu::Device>,
+struct ClearPaint {
+    /// The device of each `init`.
+    inits: Vec<wgpu::Device>,
 }
 
-impl GpuPaint for ClearView {
-    fn init(&mut self, ctx: &GpuInitCtx<'_>) {
-        self.inits += 1;
-        self.device = Some(ctx.device.clone());
+impl GpuPaint for ClearPaint {
+    type Params = ();
+    type Shared = wgpu::Device;
+    type View = Option<wgpu::Device>;
+
+    fn init(&mut self, ctx: &GpuInitCtx<'_>) -> wgpu::Device {
+        self.inits.push(ctx.device.clone());
+        ctx.device.clone()
     }
 
-    fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>) {
-        assert_eq!(
-            self.device.as_ref(),
-            Some(ctx.device),
-            "a view paints on the device its init ran on"
-        );
+    fn paint(
+        &mut self,
+        shared: &mut wgpu::Device,
+        view: &mut Option<wgpu::Device>,
+        (): &(),
+        ctx: &mut GpuFrameCtx<'_>,
+    ) {
+        assert_eq!(shared, ctx.device);
+        assert_eq!(view.get_or_insert_with(|| ctx.device.clone()), ctx.device);
         color_pass::begin(
             ctx.encoder,
             "palantir.test.recovery.view",
@@ -77,7 +83,7 @@ struct Scene {
     image: Image,
     handle: ImageHandle,
     icons: IconSet,
-    view: Rc<RefCell<ClearView>>,
+    painter: GpuPainter<ClearPaint>,
     mesh: Mesh,
     refills: u32,
 }
@@ -100,7 +106,7 @@ impl Scene {
             icons: assets.load_icons(
                 IconTable::from_svgs([("mask", ONE_COLOR), ("color", TWO_COLORS)]).unwrap(),
             ),
-            view: Rc::default(),
+            painter: assets.load_painter(ClearPaint::default()),
             mesh,
             refills: 0,
         }
@@ -193,7 +199,10 @@ impl App for Scene {
                     ImagePaint::new(image),
                 );
                 canvas.at((112.0, 64.0), |ui| {
-                    GpuView::new(&self.view).id_salt("view").size(20.0).show(ui)
+                    GpuView::new(&self.painter, ())
+                        .id_salt("view")
+                        .size(20.0)
+                        .show(ui)
                 });
                 canvas.ui().add_shape(
                     Shape::rect().at(Rect::new(96.0, 60.0, 40.0, 30.0)),
@@ -229,7 +238,7 @@ fn paint_twice(host: &mut OffscreenHost, scene: &mut Scene, target: &OwnedTarget
 
 /// `host`, recovered onto `device`, paints what a fresh host on `device` paints, pixel for pixel,
 /// in its first frame and in the partial frame after, which proves its backbuffer new; the app
-/// filled its image again once, and the view's init ran again on `device`.
+/// filled its image again once, and the painter's init ran once more, on `device`.
 fn assert_paints_as_fresh(
     host: &mut OffscreenHost,
     scene: &mut Scene,
@@ -237,7 +246,7 @@ fn assert_paints_as_fresh(
     shaper: &TextShaper,
 ) {
     let refills = scene.refills;
-    let inits = scene.view.borrow().inits;
+    let inits = scene.painter.read().inits.len();
     let target = device.target("palantir.test.recovery", SIZE);
     let got = paint_twice(host, scene, &target);
     let mut fresh = host_on(device, shaper);
@@ -249,14 +258,15 @@ fn assert_paints_as_fresh(
     );
     assert_eq!(got, want);
     assert_eq!(scene.refills, refills + 1);
-    let view = scene.view.borrow();
-    assert_eq!(view.inits, inits + 1);
-    assert_eq!(view.device.as_ref(), Some(device.device()));
+    assert_eq!(
+        scene.painter.read().inits[inits..],
+        [device.device().clone()]
+    );
 }
 
 /// Startup and a recovery are one flow: a host attached again to the device it holds paints what
 /// it painted before, whole and then partial, and the app fills its image again once. No loss is
-/// needed for the attach steps to run.
+/// needed for the attach steps to run. What the painter built is of that device, so it stands.
 #[test]
 fn attaching_the_same_device_again_paints_as_before() {
     let device = headless_test_gpu();
@@ -268,7 +278,7 @@ fn attaching_the_same_device_again_paints_as_before() {
     host.recover(device.handles());
     assert_eq!(paint_twice(&mut host, &mut scene, &target), before);
     assert_eq!(scene.refills, 1);
-    assert_eq!(scene.view.borrow().inits, 2);
+    assert_eq!(scene.painter.read().inits.len(), 1);
 }
 
 /// A loss between two frames, which the next frame finds: that frame runs the app and submits

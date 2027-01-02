@@ -12,6 +12,7 @@ pub use crate::clipboard::Clipboard;
 pub use crate::clipboard::system_clipboard::{Content, SystemClipboard};
 pub use crate::common::bit_set::BitSet;
 pub use crate::common::block_arena::BlockArena;
+pub use crate::common::content_epoch::ContentEpoch;
 pub use crate::common::counters::Probe;
 pub use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
 pub use crate::common::flag_set::flag_set;
@@ -37,6 +38,7 @@ pub use crate::effect::effect_registry::{
     ChangesSince, EffectChange, EffectRegistry, LoadedModules,
 };
 pub use crate::gpu_paint::gpu_views::GpuViews;
+pub use crate::gpu_paint::painted_view::ViewPaint;
 pub use crate::icons::icon_raster_key::IconRasterKey;
 pub use crate::icons::icon_rasterizer::IconRasterizer;
 pub use crate::icons::icon_registry::IconRegistry;

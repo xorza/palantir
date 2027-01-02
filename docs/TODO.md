@@ -9,7 +9,6 @@
 ## API
 
 - request wgpu features and limits
-- the answers of the API audit ([proposal](review-api-answers.md))
 - register a mesh once
 - built-in colors
 - custom widget event API

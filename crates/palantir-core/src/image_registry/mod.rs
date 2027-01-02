@@ -17,6 +17,7 @@ pub(crate) mod image_state;
 pub(crate) mod image_store;
 pub(crate) mod texture_limit;
 
+use crate::common::content_epoch::ContentEpoch;
 use crate::image_registry::error::ImageSizeError;
 use crate::image_registry::image_state::ImageState;
 use crate::image_registry::image_store::ImageStore;
@@ -37,8 +38,8 @@ struct RegistryInner {
     /// Fixed at construction: the host builds the store before any recorder exists, and gives it
     /// each device it attaches.
     store: Option<Rc<dyn ImageStore>>,
-    /// Moved by every update and every free; see [`ImageRegistry::epoch`].
-    epoch: Cell<u32>,
+    /// Moved by every update and every free.
+    epoch: ContentEpoch,
 }
 
 impl ImageRegistry {
@@ -46,19 +47,13 @@ impl ImageRegistry {
         Self {
             inner: Rc::new(RegistryInner {
                 store: Some(store),
-                epoch: Cell::default(),
+                epoch: ContentEpoch::default(),
             }),
         }
     }
 
-    /// The count of registered images rewritten or freed, wrapping. Every window's record baseline
-    /// carries it: a retained tree may draw an image as it was.
-    pub fn epoch(&self) -> u32 {
-        self.inner.epoch.get()
-    }
-
-    fn move_epoch(&self) {
-        self.inner.epoch.set(self.epoch().wrapping_add(1));
+    pub(crate) fn content_epoch(&self) -> &ContentEpoch {
+        &self.inner.epoch
     }
 
     fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError> {
@@ -98,7 +93,7 @@ impl ImageRegistry {
     }
 
     fn free(&self, id: TextureId) {
-        self.move_epoch();
+        self.inner.epoch.advance();
         if let Some(store) = &self.inner.store {
             store.free(id);
         }

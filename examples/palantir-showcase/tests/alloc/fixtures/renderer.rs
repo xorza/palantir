@@ -1,15 +1,15 @@
 //! Fixtures that push shape *count* and *variety* through a whole frame; the other widget
 //! fixtures push structure.
 //!
-//! **These encode and compose.** `Audit::run` drives a `Harness`, which stops at damage; these
-//! four use a compose-depth `Harness`, running the deviceless frontend on every painting frame,
+//! **These encode and compose.** `Audit::run` drives a `Harness`, which stops at damage; these use
+//! a compose-depth `Harness`, running the deviceless frontend on every painting frame,
 //! from `add_shape` to the render buffer. No device, so the budget is strict zero; real-adapter
 //! cost is `gates::on_gpu`'s.
 use palantir::glam::Vec2;
-use palantir::internals::Ui;
+use palantir::internals::{NoopPaint, Ui};
 use palantir::{
-    Block, Chrome, Configure, FramePaint, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape, Sizing,
-    Stroke, Track, TranslateScale,
+    Block, Chrome, Configure, FramePaint, GpuView, Grid, IconPaint, Mesh, Panel, RgbaF32, Shape,
+    Sizing, Stroke, Track, TranslateScale,
 };
 
 use crate::fixtures::parked_icons::ParkedIcons;
@@ -140,5 +140,26 @@ fn many_icons_compose_alloc_free() {
                     }
                 }
             });
+    });
+}
+
+/// Four views of one painter, the first of which shows other params in every frame, so its row
+/// updates, its shape is hashed anew and its target is drawn.
+#[test]
+fn gpu_views_alloc_free() {
+    let mut frontend = harness::new_compose();
+    let painter = frontend.assets().load_painter(NoopPaint);
+    let mut frame = 0;
+    Audit::new().run_frames(|| {
+        frame += 1;
+        let report = frontend.frame(|ui| {
+            Panel::hstack().auto_id().size(Sizing::FILL).show(ui, |ui| {
+                for i in 0..4 {
+                    let params = if i == 0 { frame } else { 0 };
+                    GpuView::new(&painter, params).id_salt(i).show(ui);
+                }
+            });
+        });
+        assert_ne!(report.paint, FramePaint::Skip, "the first view repaints");
     });
 }

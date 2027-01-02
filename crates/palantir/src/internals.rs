@@ -2,7 +2,7 @@
 //! and reach-ins. **Not a supported API**; it breaks without notice.
 
 pub use palantir_core::internals::{
-    BENCH_DPR, BENCH_SURFACE, SHAPED_BUFFER_RING_FRAMES, SeededRng, Ui, main_pass_counts,
+    BENCH_DPR, BENCH_SURFACE, NoopPaint, SHAPED_BUFFER_RING_FRAMES, SeededRng, Ui, main_pass_counts,
 };
 pub use palantir_core::parts::{PassCounts, TEXT_SCALE_STEP};
 pub use palantir_host::internals::recorded_app;

@@ -1,3 +1,8 @@
+#![expect(
+    clippy::disallowed_types,
+    reason = "a view paints through wgpu, which only the gpu module names elsewhere"
+)]
+
 use std::convert::Infallible;
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -14,14 +19,15 @@ use crate::host::window_frames::frame_spec::TargetKey;
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::internals::recorded_app;
-use palantir_core::internals::{ONE_COLOR, Ui, Under, image_handle};
+use palantir_core::internals::{INTER, ONE_COLOR, Ui, Under, image_handle};
 use palantir_core::parts::{Damage, FrameProcessing, URect, assets};
 use palantir_core::{
-    Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, IconPaint, IconSet,
-    IconTable, Image, ImagePaint, MotionRole, PaintAnimation, Rect, RgbaF32, Shadow, Shape, Sizing,
-    SrgbaU8, TextShaper, Waker, WindowSettings, WindowToken,
+    Assets, Chrome, Configure, DebugOverlayConfig, FontScope, FramePaint, GpuFrameCtx, GpuInitCtx,
+    GpuPaint, GpuPainter, IconPaint, IconSet, IconTable, Image, ImagePaint, MotionRole,
+    PaintAnimation, Rect, RgbaF32, Shadow, Shape, Sizing, SrgbaU8, TextShaper, Waker,
+    WindowSettings, WindowToken,
 };
-use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
+use palantir_render::internals::{color_pass, headless_test_gpu, isolated_headless_test_gpu};
 use palantir_render::parts::{AheadBuilds, FrameTiming, OwnedTarget, PresentDamage, Route};
 use palantir_render::{Gpu, TargetFormat};
 use palantir_widgets::{Block, Canvas};
@@ -692,4 +698,85 @@ fn an_updated_image_changes_in_a_window_that_only_blinks() {
     });
     pair.frame(1, half * 2, &mut field);
     assert_eq!(far(&pair), SrgbaU8::hex(0x00_00ff));
+}
+
+/// Clears a view to the color it holds.
+struct Fill {
+    color: wgpu::Color,
+    inits: u32,
+    paints: u32,
+}
+
+impl GpuPaint for Fill {
+    type Params = ();
+    type Shared = ();
+    type View = ();
+
+    fn init(&mut self, _: &GpuInitCtx<'_>) {
+        self.inits += 1;
+    }
+
+    fn paint(&mut self, (): &mut (), (): &mut (), (): &(), ctx: &mut GpuFrameCtx<'_>) {
+        self.paints += 1;
+        let clear = wgpu::LoadOp::Clear(self.color);
+        color_pass::begin(ctx.encoder, "palantir.test.core.fill", ctx.target, clear);
+    }
+}
+
+/// A painter one window edits paints again in the other, whose next frame is a caret's step that
+/// would paint without the app. What it built on the device serves both. A font that loads paints
+/// it in both again, as it may draw text by the shaper its `init` got, and a frame after does not.
+#[test]
+fn an_edited_painter_changes_in_a_window_that_only_blinks() {
+    let half = Duration::from_millis(500);
+    let field = |painter: &GpuPainter<Fill>, ui: &mut Ui| {
+        ui.gpu_view(painter, ());
+        ui.add_shape(
+            Shape::rect().at(Rect::new(4.0, 4.0, 2.0, 8.0)),
+            RgbaF32::WHITE,
+        )
+        .animate(
+            PaintAnimation::alpha(0.0, 1.0)
+                .with_period(half * 2)
+                .with_steps(NonZeroU32::new(2).unwrap()),
+        );
+    };
+    let mut pair = Pair::new();
+    let mut painter = pair.assets.load_painter(Fill {
+        color: wgpu::Color::RED,
+        inits: 0,
+        paints: 0,
+    });
+    let shown = |pair: &Pair| [0, 1].map(|i| pair.targets[i].read_back().texel(UVec2::splat(12)));
+    for window in [0, 1] {
+        pair.frame(window, Duration::ZERO, &mut |ui: &mut Ui| {
+            field(&painter, ui);
+        });
+    }
+    assert_eq!(shown(&pair), [SrgbaU8::hex(0xff_0000); 2]);
+    assert_eq!(
+        pair.frame(1, half, &mut |ui: &mut Ui| field(&painter, ui)),
+        FrameProcessing::PaintOnly,
+        "a caret's step"
+    );
+    painter.edit().color = wgpu::Color::BLUE;
+    for window in [0, 1] {
+        let step = half * 2;
+        pair.frame(window, step, &mut |ui: &mut Ui| field(&painter, ui));
+    }
+    assert_eq!(shown(&pair), [SrgbaU8::hex(0x00_00ff); 2]);
+    let counts = |painter: &GpuPainter<Fill>| {
+        let fill = painter.read();
+        (fill.inits, fill.paints)
+    };
+    assert_eq!(counts(&painter), (1, 4));
+    pair.assets.load_font(INTER).unwrap();
+    for (steps, paints) in [(3, 6), (4, 6)] {
+        for window in [0, 1] {
+            pair.frame(window, half * steps, &mut |ui: &mut Ui| {
+                field(&painter, ui);
+            });
+        }
+        assert_eq!(counts(&painter), (1, paints), "after {steps} steps");
+    }
 }

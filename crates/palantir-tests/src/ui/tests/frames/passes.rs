@@ -2,7 +2,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
-use std::rc::Rc;
 use std::time::Duration;
 use std::vec;
 
@@ -154,8 +153,8 @@ fn stands_at(&(port, node, kept): &(WidgetId, WidgetId, Option<Vec2>), window: &
 
 /// What a pass drew to a place it keeps records again where the layout puts it elsewhere: a place
 /// not known yet, and a port that moved in its node. A node that moves with its port records once,
-/// also far out, where its corner and the port's round apart, and so does a widget that is gone, and
-/// a place the scene never fills in, once it was asked.
+/// also far out, where its corner and the port's round apart, and so does a widget that is gone,
+/// and a place the scene never fills in, once it was asked.
 #[test]
 fn a_center_taken_elsewhere_records_again() {
     let (node, port) = (WidgetId::from_hash("node"), WidgetId::from_hash("port"));
@@ -543,8 +542,8 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
     }
 
     let steps = |does| {
-        let paint = Rc::new(RefCell::new(NoopPaint));
         let mut h = Harness::mono(SURFACE);
+        let painter = h.assets().load_painter(NoopPaint);
         if does == Does::HoldsKey {
             h.key_down(Key::ArrowUp);
         }
@@ -576,7 +575,10 @@ fn a_frame_that_asks_and_changes_nothing_is_a_step_of_an_idle_loop() {
                     .clip(ClipMode::Rect);
                 clip.show(ui, |canvas| {
                     if does == Does::ShowsGpuOutOfView {
-                        let view = GpuView::new(&paint).auto_id().size((20.0, 20.0));
+                        // Params that move, for a view that paints in every frame.
+                        let view = GpuView::new(&painter, frame.into())
+                            .auto_id()
+                            .size((20.0, 20.0));
                         canvas.at((x, y), |ui| view.show(ui));
                     } else {
                         let block = Block::new().auto_id().size((20.0, 20.0));

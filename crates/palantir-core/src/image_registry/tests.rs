@@ -59,14 +59,14 @@ fn a_registry_and_its_clones_reach_one_store() {
     let first = ImageHandle::new(TextureId(7), &image, registry.clone());
     let second = ImageHandle::new(TextureId(8), &image, registry.clone());
     let streamed = ImageHandle::stream(TextureId(9), image.clone(), registry.clone());
-    assert_eq!(registry.epoch(), 0, "loads");
+    assert_eq!(registry.content_epoch().get(), 0, "loads");
     drop(first);
-    assert_eq!(registry.epoch(), 1, "a free");
+    assert_eq!(registry.content_epoch().get(), 1, "a free");
     second.update(&image).unwrap();
-    assert_eq!(registry.epoch(), 2, "an update");
+    assert_eq!(registry.content_epoch().get(), 2, "an update");
     drop(second);
     drop(streamed);
-    assert_eq!(registry.epoch(), 4);
+    assert_eq!(registry.content_epoch().get(), 4);
 
     assert_eq!(
         *store.calls.borrow(),

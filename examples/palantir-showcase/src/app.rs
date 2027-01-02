@@ -313,7 +313,6 @@ impl App for Showcase {
         if mem::take(&mut self.is_name_sought) {
             Scroll::reveal(commands, rail::LIST_ID, rail::item_id(self.page));
         }
-        self.pages.gpu_view.show_at(window.now());
         self.pages.windows.follow_job();
         self.pages.images.follow_device(&mut self.assets);
     }

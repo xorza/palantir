@@ -1,38 +1,58 @@
 //! The escape hatch to raw `wgpu`: a widget whose rect an app paints itself,
 //! into a texture the encoder composites like any image.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::fmt;
 
-use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, ViewContent, Widget};
-use palantir_core::{Configure, GpuPaint, Response, Sizing};
+use palantir_core::widget::{ConfigureDefaults, Leaf, Recorder, Widget};
+use palantir_core::{Configure, GpuPaint, GpuPainter, Response, Sizing};
 
-/// A widget that renders raw `wgpu` content into its rect. App code implements [`GpuPaint`] on its
-/// own renderer, keeps it in `Rc<RefCell<...>>`, and lends that handle to [`GpuView::new`] each
-/// frame. The framework owns an off-screen texture sized to the composed physical rect (uniformly
-/// downsampled at the device texture cap), runs the callback into it during submit, and
-/// composites it through the image pipeline, so the view clips, rounds and z-orders like any
-/// widget.
+/// A widget that renders raw `wgpu` content into its rect. An app implements [`GpuPaint`] on its
+/// scene and keeps it in a [`GpuPainter`], which holds what the scene built on the device once for
+/// every view of it; each view takes [`GpuPaint::Params`] of its own, as a camera. The framework
+/// paints it into an off-screen texture sized to the composed physical rect (uniformly downsampled
+/// at the device texture cap) and composites that through the image pipeline, so the view clips,
+/// rounds and z-orders like any widget.
 ///
-/// The callback and texture persist while the widget keeps being recorded, so [`GpuPaint::init`]
-/// runs once per view. Mutate your own `Rc` before constructing the widget for per-frame
-/// parameters.
+/// It paints where its params moved, the app edited the painter, its size or scale changed or a
+/// font loaded. Any other frame leaves its pixels alone.
 ///
 /// ```
-/// # use std::{cell::RefCell, rc::Rc};
-/// # use palantir_core::{Configure, GpuFrameCtx, GpuPaint, Sizing, Ui};
+/// # use palantir_core::{Assets, Configure, GpuFrameCtx, GpuInitCtx, GpuPaint, GpuPainter, Sizing, Ui};
 /// # use palantir_widgets::GpuView;
-/// # struct MyScene { camera: [f32; 3] }
-/// # impl GpuPaint for MyScene {
-/// #     fn paint(&mut self, _ctx: &mut GpuFrameCtx<'_>) {}
+/// # struct Scene { vertices: Vec<[f32; 3]> }
+/// # #[derive(Clone, Copy, PartialEq)]
+/// # struct Camera { eye: [f32; 3] }
+/// # impl GpuPaint for Scene {
+/// #     type Params = Camera;
+/// #     type Shared = ();
+/// #     type View = ();
+/// #     fn init(&mut self, _: &GpuInitCtx<'_>) {}
+/// #     fn paint(&mut self, (): &mut (), (): &mut (), _: &Camera, _: &mut GpuFrameCtx<'_>) {}
 /// # }
-/// # struct App { scene: Rc<RefCell<MyScene>>, camera: [f32; 3] }
+/// struct App {
+///     scene: GpuPainter<Scene>,
+///     cameras: [Camera; 2],
+/// }
+///
 /// # impl App {
-/// # fn demo<A>(&mut self, ui: &mut Ui<A>) {
-/// self.scene.borrow_mut().camera = self.camera;
-/// GpuView::new(&self.scene)
-///     .size((Sizing::fill(1.0), Sizing::fill(1.0)))  // Configure::size
-///     .show(ui);
+/// # fn new(mut assets: Assets) -> Self {
+/// # let scene = Scene { vertices: vec![[0.0; 3]] };
+/// # let cameras = [Camera { eye: [0.0; 3] }; 2];
+/// // as the host builds the app
+/// App { scene: assets.load_painter(scene), cameras }
+/// # }
+/// # fn update(&mut self) {
+/// // in `update`: both views paint again
+/// self.scene.edit().vertices[0] = [1.0, 0.0, 0.0];
+/// # }
+/// # fn record<A>(&self, ui: &mut Ui<A>) {
+/// // in `record`: a view whose camera moved paints again
+/// for (i, camera) in self.cameras.iter().enumerate() {
+///     GpuView::new(&self.scene, *camera)
+///         .id_salt(i)
+///         .size(Sizing::FILL)
+///         .show(ui);
+/// }
 /// # }
 /// # }
 /// ```
@@ -40,60 +60,53 @@ use palantir_core::{Configure, GpuPaint, Response, Sizing};
 /// Fills its parent on both axes by default (no intrinsic size); override via
 /// [`Configure`]. Doesn't sense by default; opt in with [`Configure::sense`] to
 /// drive interaction from the returned [`Response`].
-#[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
-pub struct GpuView {
+pub struct GpuView<'a, P: GpuPaint> {
     widget: Widget,
-    paint: Rc<RefCell<dyn GpuPaint>>,
-    content: ViewContent,
+    painter: &'a GpuPainter<P>,
+    params: P::Params,
 }
 
-impl GpuView {
-    /// New view backed by `paint` (the app's renderer). The framework calls [`GpuPaint::init`]
-    /// once when the device is first available and [`GpuPaint::paint`] each painted frame, into an
-    /// off-screen target at this widget's effective raster resolution. Fills both axes by default.
-    ///
-    /// Generic over the renderer's type, so the caller never writes `dyn GpuPaint`.
+impl<'a, P: GpuPaint> GpuView<'a, P> {
+    /// A view of `painter` that shows `params`.
     #[track_caller]
-    pub fn new<T: GpuPaint + 'static>(paint: &Rc<RefCell<T>>) -> Self {
-        let paint: Rc<RefCell<T>> = Rc::clone(paint);
+    pub fn new(painter: &'a GpuPainter<P>, params: P::Params) -> Self {
         Self {
             widget: Widget::new(),
-            paint,
-            content: ViewContent::Changed,
+            painter,
+            params,
         }
     }
 
-    /// Whether the view's content changed this frame (default `true`: repaint every frame). With
-    /// `false` the widget is **undamaged**: a frame forced by other widgets leaves its surface
-    /// pixels alone and skips `GpuPaint::paint`; damage crossing the view recomposites its
-    /// off-screen texture, still without `paint`, unless size or scale changed.
+    /// Record the view. One that moves on its own takes the next step as its params and asks for
+    /// the frame that shows it, by [`Recorder::request_repaint`].
     ///
-    /// Purely a saving: the view keeps its texture, so sitting a frame out doesn't re-run
-    /// [`GpuPaint::init`]. Drive it from your own change tracking.
-    pub const fn repaint(mut self, repaint: bool) -> Self {
-        self.content = if repaint {
-            ViewContent::Changed
-        } else {
-            ViewContent::Unchanged
-        };
-        self
-    }
-
-    /// Record the view. With [`Self::repaint`] at its `true` default it re-renders on
-    /// every painted frame; call [`Recorder::request_repaint`] each frame to animate.
+    /// # Panics
+    ///
+    /// When the [`Assets`](palantir_core::Assets) of another host loaded the painter.
+    #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
         let Self {
             mut widget,
-            paint,
-            content,
+            painter,
+            params,
         } = self;
         widget.configure().default_size(Sizing::FILL);
-        widget.show(ui, None, Leaf, |ui| ui.gpu_view(paint, content))
+        widget.show(ui, None, Leaf, |ui| ui.gpu_view(painter, params))
     }
 }
 
-impl Configure for GpuView {
+/// Without its params, which need not be `Debug`.
+impl<P: GpuPaint> fmt::Debug for GpuView<'_, P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GpuView")
+            .field("widget", &self.widget)
+            .field("painter", self.painter)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<P: GpuPaint> Configure for GpuView<'_, P> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
         self.widget.configure()

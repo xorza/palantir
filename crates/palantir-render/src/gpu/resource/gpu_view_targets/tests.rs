@@ -1,24 +1,134 @@
 use crate::gpu::render_owner_id::RenderOwners;
 use crate::gpu::resource::gpu_view_targets::{GpuViewTargets, ViewSubmitter};
 use crate::gpu::resource::texture_binding::TextureBinding;
-use crate::gpu::test_gpu::headless_test_gpu;
+use crate::gpu::test_gpu::{headless_test_gpu, isolated_headless_test_gpu};
 use crate::renderer::render_buffer::render_target_draw::{FrameViews, RenderTargetDraw};
 use glam::UVec2;
 use palantir_core::internals::NoopPaint;
-use palantir_core::parts::{GpuViews, PassStamp, TextureId};
-use palantir_core::widget::ViewContent;
-use palantir_core::{GpuFrameCtx, GpuPaint, TextShaper, WidgetId};
-use std::cell::{Cell, RefCell};
+use palantir_core::parts::{GpuViews, PassStamp, TextureId, UiResources, assets};
+use palantir_core::{GpuFrameCtx, GpuInitCtx, GpuPaint, GpuPainter, TextShaper, WidgetId};
+use std::cell::RefCell;
+use std::mem;
 use std::rc::Rc;
 use std::slice;
 use std::time::Duration;
 
-#[derive(Debug)]
-struct CountingPaint(Rc<Cell<u32>>);
+/// Counts what it was asked, in the order the calls come.
+#[derive(Clone, Debug, Default)]
+struct Calls(Rc<RefCell<Vec<Call>>>);
 
-impl GpuPaint for CountingPaint {
-    fn paint(&mut self, _ctx: &mut GpuFrameCtx<'_>) {
-        self.0.set(self.0.get() + 1);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Call {
+    Init,
+    /// A paint of the view that holds these params, and how many paints that view had before.
+    Paint {
+        params: u32,
+        before: u32,
+    },
+}
+
+impl Calls {
+    fn take(&self) -> Vec<Call> {
+        mem::take(&mut *self.0.borrow_mut())
+    }
+}
+
+impl GpuPaint for Calls {
+    type Params = u32;
+    type Shared = ();
+    type View = u32;
+
+    fn init(&mut self, _: &GpuInitCtx<'_>) {
+        self.0.borrow_mut().push(Call::Init);
+    }
+
+    fn paint(&mut self, (): &mut (), view: &mut u32, params: &u32, _: &mut GpuFrameCtx<'_>) {
+        self.0.borrow_mut().push(Call::Paint {
+            params: *params,
+            before: *view,
+        });
+        *view += 1;
+    }
+}
+
+fn painter<P: GpuPaint>(paint: P) -> GpuPainter<P> {
+    assets::new(UiResources::isolated_mono()).load_painter(paint)
+}
+
+/// A whole 8 × 8 view of `painter` in the node `name`, recorded in `frame`.
+fn view<P: GpuPaint>(
+    rows: &mut GpuViews,
+    name: &str,
+    painter: &GpuPainter<P>,
+    params: P::Params,
+    frame: u64,
+) -> RenderTargetDraw {
+    let owner = WidgetId::from_hash(name);
+    let target = rows.record(owner, painter, params, PassStamp::new(frame, 1));
+    RenderTargetDraw {
+        id: target.id,
+        used: UVec2::new(8, 8),
+        full: UVec2::new(8, 8),
+        offset: UVec2::ZERO,
+        raster_factor: 1.0,
+        owner,
+        epoch: target.epoch,
+    }
+}
+
+/// Two views of one painter share what its `init` built, and each keeps a value of its own; one
+/// that left and came back starts that value anew, with no `init`. A new device runs `init` once
+/// more and starts both values anew. Each row records views and lists the calls it makes.
+#[test]
+fn views_share_one_init_until_the_device_changes() {
+    let gpus = [headless_test_gpu(), isolated_headless_test_gpu()];
+    let shaper = TextShaper::new();
+    let owner = RenderOwners::default().reserve();
+    let calls = Calls::default();
+    let painter = painter(calls.clone());
+    let mut rows = GpuViews::default();
+    let paint = |params, before| Call::Paint { params, before };
+    let mut targets = gpus
+        .each_ref()
+        .map(|gpu| GpuViewTargets::new(TextureBinding::new(gpu)));
+    for (frame, on, views, want) in [
+        (
+            1,
+            0,
+            &[("a", 1), ("b", 2)][..],
+            vec![Call::Init, paint(1, 0), paint(2, 0)],
+        ),
+        (2, 0, &[("a", 1), ("b", 3)], vec![paint(3, 1)]),
+        (3, 0, &[("a", 1)], vec![]),
+        (4, 0, &[("a", 1), ("b", 3)], vec![paint(3, 0)]),
+        (
+            5,
+            1,
+            &[("a", 1), ("b", 3)],
+            vec![Call::Init, paint(1, 0), paint(3, 0)],
+        ),
+    ] {
+        let draws: Vec<_> = views
+            .iter()
+            .map(|&(name, params)| view(&mut rows, name, &painter, params, frame))
+            .collect();
+        rows.sweep(PassStamp::new(frame, 1));
+        gpus[on].frame(|ctx| {
+            targets[on].paint_gpu_views(
+                ctx,
+                FrameViews {
+                    draws: &draws,
+                    display_scale: 1.0,
+                },
+                &rows,
+                ViewSubmitter {
+                    owner,
+                    now: Duration::ZERO,
+                    text: &shaper,
+                },
+            );
+        });
+        assert_eq!(calls.take(), want, "frame {frame}");
     }
 }
 
@@ -29,23 +139,15 @@ impl GpuPaint for CountingPaint {
 fn an_unchanged_stamp_skips_the_paint_and_a_bucket_keeps_the_texture() {
     let gpu = headless_test_gpu();
     let mut targets = GpuViewTargets::new(TextureBinding::new(&gpu));
-    let paints = Rc::new(Cell::new(0));
-    let paint = Rc::new(RefCell::new(CountingPaint(Rc::clone(&paints))));
-    let view = WidgetId::from_hash("counted");
-    let mut callbacks = GpuViews::default();
-    let id = callbacks
-        .record(view, paint, ViewContent::Changed, PassStamp::new(1, 1))
-        .id;
+    let calls = Calls::default();
+    let mut rows = GpuViews::default();
+    let first = view(&mut rows, "counted", &painter(calls.clone()), 0, 1);
     let owner = RenderOwners::default().reserve();
     let shaper = TextShaper::new();
     let draw = RenderTargetDraw {
-        id,
         used: UVec2::new(32, 24),
         full: UVec2::new(32, 24),
-        offset: UVec2::ZERO,
-        raster_factor: 1.0,
-        owner: view,
-        epoch: 1,
+        ..first
     };
     let submits = [
         (draw, true, true),
@@ -87,7 +189,6 @@ fn an_unchanged_stamp_skips_the_paint_and_a_bucket_keeps_the_texture() {
     ];
     let mut texture: Option<wgpu::Texture> = None;
     for (at, (draw, painted, reallocated)) in submits.into_iter().enumerate() {
-        let before = paints.get();
         gpu.frame(|ctx| {
             targets.paint_gpu_views(
                 ctx,
@@ -95,7 +196,7 @@ fn an_unchanged_stamp_skips_the_paint_and_a_bucket_keeps_the_texture() {
                     draws: slice::from_ref(&draw),
                     display_scale: 1.0,
                 },
-                &callbacks,
+                &rows,
                 ViewSubmitter {
                     owner,
                     now: Duration::from_millis(16 * at as u64),
@@ -103,8 +204,9 @@ fn an_unchanged_stamp_skips_the_paint_and_a_bucket_keeps_the_texture() {
                 },
             );
         });
-        assert_eq!(paints.get() - before, u32::from(painted), "submit {at}");
-        let now = targets.targets[&id].texture.view.texture().clone();
+        let paints = calls.take().into_iter().filter(|call| *call != Call::Init);
+        assert_eq!(paints.count(), usize::from(painted), "submit {at}");
+        let now = targets.targets[&draw.id].texture.view.texture().clone();
         assert_eq!(
             texture.as_ref() != Some(&now),
             reallocated,
@@ -132,30 +234,10 @@ fn a_submit_evicts_its_owners_dead_targets_alone() {
     let mut owners = RenderOwners::default();
     let (a, b) = (owners.reserve(), owners.reserve());
     let shaper = TextShaper::new();
-    let paint: Rc<RefCell<dyn GpuPaint>> = Rc::new(RefCell::new(NoopPaint));
-    let view = |views: &mut GpuViews, name: &str| {
-        let owner = WidgetId::from_hash(name);
-        let id = views
-            .record(
-                owner,
-                Rc::clone(&paint),
-                ViewContent::Changed,
-                PassStamp::new(1, 1),
-            )
-            .id;
-        RenderTargetDraw {
-            id,
-            used: UVec2::new(8, 8),
-            full: UVec2::new(8, 8),
-            offset: UVec2::ZERO,
-            raster_factor: 1.0,
-            owner,
-            epoch: 1,
-        }
-    };
-    let one = view(&mut views_a, "one");
-    let three = view(&mut views_a, "three");
-    let two = view(&mut views_b, "two");
+    let painter = painter(NoopPaint);
+    let one = view(&mut views_a, "one", &painter, 0, 1);
+    let three = view(&mut views_a, "three", &painter, 0, 1);
+    let two = view(&mut views_b, "two", &painter, 0, 1);
     let mut submit = |owner, views: &GpuViews, draws: &[RenderTargetDraw]| {
         gpu.frame(|ctx| {
             targets.paint_gpu_views(
@@ -184,7 +266,7 @@ fn a_submit_evicts_its_owners_dead_targets_alone() {
     let sweep = |views: &mut GpuViews, frame: u64, kept: &[RenderTargetDraw]| {
         let at = PassStamp::new(frame, 1);
         for draw in kept {
-            views.record(draw.owner, Rc::clone(&paint), ViewContent::Unchanged, at);
+            views.record(draw.owner, &painter, 0, at);
         }
         views.sweep(at);
     };

@@ -298,7 +298,7 @@ impl Pages {
             icons: icons::State::load(assets),
             images: images::State::load(assets),
             motion: motion::State::default(),
-            gpu_view: gpu_view::State::default(),
+            gpu_view: gpu_view::State::load(assets),
             windows: windows::State::default(),
         }
     }

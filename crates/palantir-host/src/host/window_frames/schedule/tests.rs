@@ -38,7 +38,7 @@ const BASELINE: RecordBaseline = RecordBaseline {
     font_epoch: 7,
     effect_epoch: 4,
     icon_epoch: 2,
-    image_epoch: 5,
+    content_epoch: 5,
     device_epoch: 1,
     reductions: Reductions::NONE,
 };
@@ -399,7 +399,7 @@ fn frame_classification_covers_external_entry_facts() {
         Case {
             label: "image updated since the record",
             recorded: Some(RecordBaseline {
-                image_epoch: 0,
+                content_epoch: 0,
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {
@@ -605,7 +605,7 @@ fn recorded(clock: &WindowClock, end: RecordEnd) -> FrameEnd<'_> {
         actions_left: false,
         drives: false,
         step: None,
-        image_epoch: BASELINE.image_epoch,
+        content_epoch: BASELINE.content_epoch,
         frame_rate: Reduction::Unreduced,
         policy: LoopPolicy::Log,
     }
@@ -763,15 +763,15 @@ fn a_closed_frame_owes_what_its_record_asked() {
     let (_, owed) = run(&mut schedule, |clock| recorded(clock, QUIET_END));
     assert_eq!(owed.repaint_at, None, "a record asks again or has none");
 
-    let moved = |schedule: &mut FrameSchedule, image_epoch| {
+    let moved = |schedule: &mut FrameSchedule, content_epoch| {
         let (_, owed) = run(schedule, |clock| FrameEnd {
-            image_epoch,
+            content_epoch,
             ..recorded(clock, QUIET_END)
         });
-        owed.images_moved
+        owed.content_moved
     };
-    assert!(!moved(&mut schedule, BASELINE.image_epoch));
-    assert!(moved(&mut schedule, BASELINE.image_epoch + 1));
+    assert!(!moved(&mut schedule, BASELINE.content_epoch));
+    assert!(moved(&mut schedule, BASELINE.content_epoch + 1));
 }
 
 /// The settings a record says are what it recorded under: the next frame, planned under them, finds

@@ -36,7 +36,8 @@
 //!   alignment, visibility). It is a trait, so it must be in scope.
 //! - [`Theme`] is the serializable style tree: the window's [`BaseTheme`] and every widget's look,
 //!   [`WidgetsTheme`].
-//! - [`GpuView`] hands a widget-sized `wgpu` render target to your [`GpuPaint`].
+//! - [`GpuView`] shows your [`GpuPaint`], a `wgpu` renderer, in a widget, and any number of views
+//!   share what it built.
 //! - [`widget`] is the other half of the surface: what a widget of your own is
 //!   built from.
 //!
@@ -106,8 +107,8 @@ pub use palantir_core::{
     EffectSource, Engagement, EntryMismatch, ErrorChain, Fit, FloatMaterial, FocusPolicy,
     FocusRingTheme, FontFamily, FontLoadError, FontScope, FontSlant, FontWeight, Frame, FramePaint,
     FrameReport, FrostedParams, GlassParams, GlyphFont, GlyphLine, GlyphRasterKey, GpuFrameCtx,
-    GpuInitCtx, GpuPaint, GpuPassStats, Gradient, GradientGeometry, GradientStops, HAlign,
-    IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
+    GpuInitCtx, GpuPaint, GpuPainter, GpuPassStats, Gradient, GradientGeometry, GradientStops,
+    HAlign, IconHandle, IconPaint, IconSet, IconTable, IconTableError, Image, ImageDataError,
     ImageDownsample, ImageFilter, ImageHandle, ImagePaint, ImageSizeError, ImageState, ImePreedit,
     InkError, InputDelta, InputEvent, InspectedWidget, InternedStr, Interpolation, Key, KeyClass,
     KeyFilter, KeyPress, KeyScope, KeyText, Layer, LayerScope, Layers, Lens, LineCap, LineJoin,

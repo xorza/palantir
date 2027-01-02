@@ -120,7 +120,7 @@ impl ImageHandle {
         self.parts
             .generation
             .set(self.parts.generation.get().wrapping_add(1));
-        self.parts.registry.move_epoch();
+        self.parts.registry.content_epoch().advance();
         Ok(())
     }
 

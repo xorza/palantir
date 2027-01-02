@@ -139,12 +139,12 @@ and so do the submodules of `primitives`:
   arboard in their winit crates.
 - **A type is erased in a few files of core, one for each kind of value**: a store
   (`common::type_slots`), an event (`ui::routing::erased_event`), an action on its way out
-  (`ui::routing::row_store`) and a theme part (`theme::part_slot`). An app picks those types, so the
-  sets are open. `clippy.toml` refuses the calls that cast back or tell a type elsewhere, and what
-  compares or hashes a type says so with an `expect`. Refused: one file for all, as the four go back
-  to their type by different rules; egui's
-  [`IdTypeMap`](https://docs.rs/egui/latest/src/egui/util/id_type_map.rs.html) is one file for one
-  job, its widget memory.
+  (`ui::routing::row_store`), a theme part (`theme::part_slot`) and a GPU view's painter
+  (`gpu_paint::painted_view`). An app picks those types, so the sets are open. `clippy.toml` refuses
+  the calls that cast back or tell a type elsewhere, and what compares or hashes a type says so with
+  an `expect`. Refused: one file for all, as the five go back to their type by different rules;
+  egui's [`IdTypeMap`](https://docs.rs/egui/latest/src/egui/util/id_type_map.rs.html) is one file
+  for one job, its widget memory.
 - **Erased values stay in a `Vec` for each type, not as bytes in one buffer**, as Bevy's
   [`CommandQueue`](https://github.com/bevyengine/bevy/pull/6391) keeps its commands. A mistake with
   the bytes corrupts memory, where the checked cast panics, and they save about 2 % of a frame's CPU
@@ -152,11 +152,11 @@ and so do the submodules of `primitives`:
   that records thousands of rows would reopen it for rows, maps and handlers, which are written once
   and cleared together; state, animations and layouts are swept or walked by type, which a typed
   `Vec` serves better.
-- **`GpuView` is there to host a complex 3D scene at full speed**, as a modeling suite's with several
-  viewports on one scene, and not only a small picture. That settles what its API owes: the scene's
-  GPU resources exist once however many views show it, a view at rest costs nothing, and a frame
-  neither copies nor compares the scene. Refused: an API shaped for a cube or a chart alone, whose
-  costs grow with the views and the size of the scene.
+- **`GpuView` is there to host a complex 3D scene at full speed**, as a modeling suite's with
+  several viewports on one scene, and not only a small picture. That settles what its API owes: the
+  scene's GPU resources exist once however many views show it, a view at rest costs nothing, and a
+  frame neither copies nor compares the scene. Refused: an API shaped for a cube or a chart alone,
+  whose costs grow with the views and the size of the scene.
 - **The device is render's, and `GpuPaint` alone is core's with wgpu**, as `Window` keeps the
   callbacks: a paint gets wgpu's own `device` and `queue`, as
   [egui-wgpu](https://github.com/emilk/egui/blob/main/crates/egui-wgpu/src/renderer.rs) and

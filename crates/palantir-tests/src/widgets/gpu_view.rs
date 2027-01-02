@@ -9,46 +9,46 @@ use palantir_core::{Configure, HAlign, Layer, Rect, VAlign, WidgetId};
 use palantir_host::Harness;
 use palantir_render::parts::{FrameScene, Frontend};
 use palantir_widgets::GpuView;
-use std::cell::RefCell;
 use std::num::NonZeroU32;
-use std::rc::Rc;
 
-/// The renderer an application keeps and lends back each frame, one handle since a fresh one is a
-/// fresh view with its own target (see `GpuViews::record`).
-fn scene() -> Rc<RefCell<NoopPaint>> {
-    Rc::new(RefCell::new(NoopPaint))
-}
-
-/// `repaint(false)` keeps the epoch the view last painted at so the backend skips it; the default
-/// re-stamps it every frame. The first frame paints either way (new target).
+/// A view keeps the epoch it last changed at, so the backend skips it, until its params move or the
+/// painter is edited. A frame that did neither holds it, though something else moved the frame.
 #[test]
-fn repaint_false_holds_the_epoch_of_the_last_paint() {
-    let paint = scene();
-    for (repaint, want_second) in [(true, 2), (false, 1)] {
-        let mut h = Harness::mono(UVec2::new(200, 120));
-        let mut epochs = Vec::new();
-        for _ in 0..2 {
-            let node = h.frame_value(|ui| GpuView::new(&paint).repaint(repaint).show(ui).node(ui));
-            let epoch = h
-                .ui()
-                .tree(Layer::Main)
-                .shapes_of(node)
-                .find_map(|shape| match shape {
-                    ShapeRecord::Closed {
-                        paint:
-                            ClosedPaint::Image {
-                                source: ImageSource::GpuView { epoch, .. },
-                                ..
-                            },
-                        ..
-                    } => Some(*epoch),
-                    _ => None,
-                })
-                .expect("the view records its shape");
-            epochs.push(epoch);
+fn a_view_paints_again_where_its_params_or_the_painter_moved() {
+    let mut h = Harness::mono(UVec2::new(200, 120));
+    let mut painter = h.assets().load_painter(NoopPaint);
+    let mut epochs = Vec::new();
+    for (params, edits) in [
+        (0, false),
+        (0, false),
+        (1, false),
+        (1, false),
+        (1, true),
+        (1, false),
+    ] {
+        if edits {
+            drop(painter.edit());
         }
-        assert_eq!(epochs, [1, want_second], "repaint {repaint}");
+        let node = h.frame_value(|ui| GpuView::new(&painter, params).show(ui).node(ui));
+        let epoch = h
+            .ui()
+            .tree(Layer::Main)
+            .shapes_of(node)
+            .find_map(|shape| match shape {
+                ShapeRecord::Closed {
+                    paint:
+                        ClosedPaint::Image {
+                            source: ImageSource::GpuView { epoch, .. },
+                            ..
+                        },
+                    ..
+                } => Some(*epoch),
+                _ => None,
+            })
+            .expect("the view records its shape");
+        epochs.push(epoch);
     }
+    assert_eq!(epochs, [1, 1, 3, 3, 5, 5]);
 }
 
 /// A device attach moves the `GpuView` ceiling in the next build, as a recovery onto a smaller GPU
@@ -56,8 +56,9 @@ fn repaint_false_holds_the_epoch_of_the_last_paint() {
 #[test]
 fn an_attach_moves_the_view_ceiling_in_the_next_build() {
     let mut h = Harness::mono(UVec2::new(200, 200));
+    let painter = h.assets().load_painter(NoopPaint);
     h.frame(|ui| {
-        GpuView::new(&scene())
+        GpuView::new(&painter, 0)
             .id(WidgetId::from_hash("gpu_view_ceiling"))
             .size(100.0)
             .show(ui);
@@ -83,8 +84,9 @@ fn an_attach_moves_the_view_ceiling_in_the_next_build() {
 #[test]
 fn the_live_roster_lists_a_view_the_damage_plan_culls() {
     let mut h = Harness::mono(UVec2::new(200, 200));
+    let painter = h.assets().load_painter(NoopPaint);
     h.frame(|ui| {
-        GpuView::new(&scene())
+        GpuView::new(&painter, 0)
             .id(WidgetId::from_hash("gpu_view_retained"))
             .size(100.0)
             .align((HAlign::Right, VAlign::Bottom))

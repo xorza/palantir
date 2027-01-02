@@ -142,6 +142,7 @@ Assets
         pub fn load_image(&mut self, image: &Image) -> Result<ImageHandle, ImageSizeError>
         pub fn stream_image(&mut self, image: Image) -> Result<ImageHandle, ImageSizeError>
         pub fn update_image(&mut self, handle: &ImageHandle, image: &Image) -> Result<(), ImageSizeError>
+        pub fn load_painter<P: GpuPaint>(&mut self, paint: P) -> GpuPainter<P>
         pub fn max_image_dimension(&self) -> Option<NonZeroU32>
         pub fn load_font(&mut self, bytes: impl Into<Cow<'static, [u8]>>) -> Result<FontFamily, FontLoadError>
         pub fn has_font(&self, family: FontFamily) -> bool
@@ -1155,8 +1156,16 @@ GpuInitCtx
 
 GpuPaint
     trait GpuPaint: 'static
-        fn init(&mut self, ctx: &GpuInitCtx<'_>) { .. }
-        fn paint(&mut self, ctx: &mut GpuFrameCtx<'_>)
+        type Params: PartialEq + 'static
+        type Shared: 'static
+        type View: Default + 'static
+        fn init(&mut self, ctx: &GpuInitCtx<'_>) -> Self::Shared
+        fn paint(&mut self, shared: &mut Self::Shared, view: &mut Self::View, params: &Self::Params, ctx: &mut GpuFrameCtx<'_>)
+
+GpuPainter
+    struct GpuPainter<P: GpuPaint>: Debug
+        pub fn read(&self) -> Ref<'_, P>
+        pub fn edit(&mut self) -> RefMut<'_, P>
 
 GpuPassStats
     struct GpuPassStats: Clone, Copy, Debug, Default
@@ -1176,9 +1185,8 @@ GpuRequestError
         impl From<GpuRequestError> for SurfaceStartError
 
 GpuView
-    struct GpuView: Configure, ConfigureDefaults (blanket), Debug
-        pub fn new<T: GpuPaint + 'static>(paint: &Rc<RefCell<T>>) -> Self
-        pub const fn repaint(self, repaint: bool) -> Self
+    struct GpuView<'a, P: GpuPaint>: Configure, ConfigureDefaults (blanket), Debug
+        pub fn new(painter: &'a GpuPainter<P>, params: P::Params) -> Self
         pub fn show(self, ui: &mut Recorder) -> Response
 
 GpuWait
@@ -4024,7 +4032,7 @@ widget::Recorder
         pub const fn request_repaint(&mut self)
         pub fn request_repaint_after(&mut self, after: Duration)
         pub fn add_shape<S: PaintedBy<P>, P>(&mut self, shape: S, paint: P) -> AddedShape<'_>
-        pub fn gpu_view(&mut self, paint: Rc<RefCell<dyn GpuPaint>>, content: ViewContent)
+        pub fn gpu_view<P: GpuPaint>(&mut self, painter: &GpuPainter<P>, params: P::Params)
         pub fn intern_fmt(&mut self, args: Arguments<'_>) -> InternedStr
         pub fn intern<'a>(&mut self, text: impl Into<TextInput<'a>>) -> InternedStr
         pub fn text(&self, text: InternedStr) -> &str
@@ -4102,11 +4110,6 @@ widget::ValueEvent
         type Value
         fn changed(&self, id: WidgetId, window: &Window) -> Option<Self::Value>
         fn committed(&self, id: WidgetId, window: &Window) -> Option<Self::Value>
-
-widget::ViewContent
-    enum ViewContent: Clone, Copy, Debug, Eq, PartialEq
-        Changed
-        Unchanged
 
 widget::Widget
     struct Widget: Configure, ConfigureDefaults (blanket), Debug

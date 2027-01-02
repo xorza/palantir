@@ -16,7 +16,7 @@ use crate::gpu::resource::gpu_ctx::GpuCtx;
 use crate::gpu::resource::gpu_view_targets::view_target::{AllocatedTarget, ViewTarget};
 use crate::gpu::resource::texture_binding::TextureBinding;
 use crate::renderer::render_buffer::render_target_draw::{FrameViews, RenderTargetDraw};
-use palantir_core::parts::{GpuViews, TextureId, tracy};
+use palantir_core::parts::{GpuViews, ShaperParts, TextureId, tracy};
 use palantir_core::{GpuFrameCtx, GpuInitCtx, TextShaper};
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
@@ -59,13 +59,13 @@ impl GpuViewTargets {
             .map(|target| &target.texture.bind_group)
     }
 
-    /// Paint each of `views`' draws whose stamp changed, through its owner's callback in
-    /// `callbacks`, the window's views, then drop the targets of this submitter's views that left.
+    /// Paint each of `views`' draws whose stamp changed, through its owner's row in `rows`, the
+    /// window's views, then drop the targets of this submitter's views that left.
     pub(crate) fn paint_gpu_views(
         &mut self,
         ctx: &mut GpuCtx<'_>,
         views: FrameViews<'_>,
-        callbacks: &GpuViews,
+        rows: &GpuViews,
         submitter: ViewSubmitter<'_>,
     ) {
         tracy::zone!();
@@ -74,7 +74,7 @@ impl GpuViewTargets {
             draws,
             display_scale,
         } = views;
-        callbacks.collect_live_targets(&mut self.live);
+        rows.collect_live_targets(&mut self.live);
         // `live` is sorted; see `GpuViews::collect_live_targets`.
         debug_assert!(
             draws
@@ -82,33 +82,25 @@ impl GpuViewTargets {
                 .all(|draw| self.live.binary_search(&draw.id).is_ok()),
             "a painted GpuView target is missing from the frame's live roster",
         );
+        let font_epoch = ShaperParts::of(text).font_epoch();
         for draw in draws {
             let target = self.ensure(ctx.gpu, draw, owner);
-            // A view composited again without a repaint (damage crossing a `repaint(false)` view)
-            // keeps its painted pixels.
-            let stamp = draw.stamp(display_scale);
+            // A still view composited again, as damage crosses it, keeps its painted pixels.
+            let stamp = draw.stamp(display_scale, font_epoch);
             if target.painted == Some(stamp) {
                 continue;
-            }
-            let mut paint = callbacks.view(draw.owner).paint.borrow_mut();
-            if !target.initialized {
-                tracy::zone!("GpuView::init");
-                debug_marker::push(ctx.encoder, "palantir.gpu_view.init");
-                paint.init(&GpuInitCtx {
-                    device: ctx.gpu.device(),
-                    queue: ctx.gpu.queue(),
-                    target_format: TARGET_FORMAT,
-                    text,
-                });
-                debug_marker::pop(ctx.encoder);
-                target.initialized = true;
             }
             let dt = target
                 .last_paint
                 .map_or(Duration::ZERO, |last| now.saturating_sub(last));
-            tracy::zone!("GpuView::paint");
             debug_marker::push(ctx.encoder, "palantir.gpu_view.paint");
-            paint.paint(&mut GpuFrameCtx {
+            let init = GpuInitCtx {
+                device: ctx.gpu.device(),
+                queue: ctx.gpu.queue(),
+                target_format: TARGET_FORMAT,
+                text,
+            };
+            let mut frame = GpuFrameCtx {
                 device: ctx.gpu.device(),
                 queue: ctx.gpu.queue(),
                 encoder: ctx.encoder,
@@ -119,7 +111,11 @@ impl GpuViewTargets {
                 scale_factor: display_scale,
                 raster_factor: draw.raster_factor,
                 dt,
-            });
+            };
+            rows.view(draw.owner)
+                .view
+                .borrow_mut()
+                .paint(&init, &mut frame);
             debug_marker::pop(ctx.encoder);
             target.last_paint = Some(now);
             target.painted = Some(stamp);
@@ -161,7 +157,6 @@ impl GpuViewTargets {
             Entry::Vacant(entry) => entry.insert(ViewTarget {
                 texture: AllocatedTarget::new(gpu, &self.binding, size),
                 owner,
-                initialized: false,
                 last_paint: None,
                 painted: None,
             }),

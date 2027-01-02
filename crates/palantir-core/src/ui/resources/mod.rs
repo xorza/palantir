@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use crate::clipboard::Clipboard;
+use crate::common::content_epoch::ContentEpoch;
 use crate::effect::effect_registry::EffectRegistry;
 use crate::icons::icon_registry::IconRegistry;
 use crate::image_registry::ImageRegistry;
@@ -76,6 +77,12 @@ impl UiResources {
 
     pub fn images(&self) -> &ImageRegistry {
         &self.0.images
+    }
+
+    /// The count every window's record baseline carries: an image rewritten or freed, a GPU painter
+    /// edited.
+    pub fn content_epoch(&self) -> &ContentEpoch {
+        self.0.images.content_epoch()
     }
 
     pub fn effects(&self) -> &EffectRegistry {

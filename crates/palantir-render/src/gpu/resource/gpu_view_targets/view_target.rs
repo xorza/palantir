@@ -14,9 +14,6 @@ pub(super) struct ViewTarget {
     /// The texture's halves, which a resize makes again.
     pub(super) texture: AllocatedTarget,
     pub(super) owner: RenderOwnerId,
-    /// [`GpuPaint::init`](palantir_core::GpuPaint::init) has run for this view; per entry, not per
-    /// texture, so a resize keeps it.
-    pub(super) initialized: bool,
     pub(super) last_paint: Option<Duration>,
     pub(super) painted: Option<ViewStamp>,
 }

@@ -428,7 +428,8 @@ impl<A: 'static> WindowFrames<A> {
         }
     }
 
-    /// Hand `action` to the next frame's `update`: what came of something a frame asked its host for.
+    /// Hand `action` to the next frame's `update`: what came of something a frame asked its host
+    /// for.
     pub(crate) fn answer(&mut self, action: A) {
         self.dispatcher.actions.push(action);
         self.schedule.ask();
@@ -467,7 +468,7 @@ impl<A: 'static> WindowFrames<A> {
                 font_epoch: ShaperParts::of(resources.text()).font_epoch(),
                 effect_epoch: resources.effects().epoch(),
                 icon_epoch: resources.icons().epoch(),
-                image_epoch: resources.images().epoch(),
+                content_epoch: resources.content_epoch().get(),
                 device_epoch: resources.device().epoch(),
                 reductions: window.look.preferences.reductions,
             },
@@ -633,14 +634,15 @@ impl<A: 'static> WindowFrames<A> {
                 || window.look.theme.is_moving()
                 || ran.is_some_and(|ran| ran.drives),
             step,
-            image_epoch: images.epoch(),
+            content_epoch: window.resources.content_epoch().get(),
             frame_rate: window.look.preferences.frame_rate,
             policy: window.facts.loop_policy,
         });
 
-        // A frame that only follows leads none, but where it changed an image another window draws.
+        // A frame that only follows leads none, but where it changed an image or a GPU painter that
+        // another window draws.
         let leads = match plan {
-            _ if owed.images_moved => Some(FrameCause::Driven),
+            _ if owed.content_moved => Some(FrameCause::Driven),
             FramePlan::PaintOnly => None,
             FramePlan::FullRecord { leads, .. } => leads,
         };
@@ -654,7 +656,7 @@ impl<A: 'static> WindowFrames<A> {
                 "`Commands::skip_record` in a frame whose record shows something else",
             );
         }
-        let activity = if !same || owed.images_moved || window.input.is_held() {
+        let activity = if !same || owed.content_moved || window.input.is_held() {
             FrameActivity::Changed
         } else if damage.is_none() {
             FrameActivity::Still(owed.asks_itself)

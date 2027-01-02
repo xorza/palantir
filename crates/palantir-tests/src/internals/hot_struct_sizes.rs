@@ -5,7 +5,7 @@ use std::convert::Infallible;
 use palantir_core::internals::{
     AnimationRow, BoundsExtras, CascadeInputHash, ChromeRow, Draw, EntryRow, ExtrasIdx, HitRow,
     IdEntry, LayoutCore, MAX_STOPS, MeasureSnapshot, Node, NodeFlags, NodeRecord, NodeSnapshot,
-    PackedLayoutMeta, PaintRow, RecordedText, Ui,
+    NoopPaint, PackedLayoutMeta, PaintRow, RecordedText, Ui,
 };
 use palantir_core::parts::{
     CollapsedDamage, DamageRegion, LoweredBorder, LoweredPaint, LoweredShadow, MeshVertex,
@@ -157,7 +157,7 @@ const PINS: &[Pin] = &[
     pin::<Popup<'static>>("widgets::Popup", 360, 8),
     pin::<Modal<'static>>("widgets::Modal", 408, 8),
     pin::<Tooltip<'static>>("widgets::Tooltip", 448, 8),
-    pin::<GpuView>("widgets::GpuView", 160, 8),
+    pin::<GpuView<'static, NoopPaint>>("widgets::GpuView", 152, 8),
     pin::<Menu<'static>>("widgets::Menu", 520, 8),
     pin::<MenuItem<'static>>("widgets::MenuItem", 184, 8),
     pin::<ShapedText>("layout::ShapedText", 48, 8),

@@ -316,11 +316,12 @@ Facts and sources: `docs/research/2026-10-30-device-loss.md`.
   Refused: a restart of the app by the host, which loses its state unasked.
 - **The app uploads an image again** when `ImageHandle::state()` is `Lost`, one check for every
   window. The state tells that one from an image still streaming and from one the new device is too
-  small for, which no upload brings back. Refused: a CPU copy of every image, which doubles the RAM of large images; a
-  per-window signal, answered twice for one image.
+  small for, which no upload brings back. Refused: a CPU copy of every image, which doubles the RAM
+  of large images; a per-window signal, answered twice for one image.
 - **An image streamed in keeps its texels until its last band lands** (`Assets::stream_image`), and
   starts again on the next device: they are its upload, not a copy kept beside it.
-- **`GpuPaint::init` runs again.** Refused: a `device_lost` hook, as Rust drops the old handles.
+- **`GpuPaint::init` runs again**, and each view starts anew. Refused: a `device_lost` hook, as Rust
+  drops the old handles.
 - **`Gpu` owns the device's health.** Refused: callbacks set in each host; polling on the frame
   path. Cost: a loss in a blocking wait ends the process, as in Zed.
 - **The texture limit is shared state**, as a new adapter's can be smaller. A window's surface

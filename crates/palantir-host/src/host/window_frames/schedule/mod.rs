@@ -67,8 +67,8 @@ pub(super) struct RecordBaseline {
     /// `IconRegistry::epoch`, moved by a set freed. Not in the damage baseline, as the pixels on
     /// screen stay right.
     pub(super) icon_epoch: u32,
-    /// `ImageRegistry::epoch`, moved by an image rewritten or freed.
-    pub(super) image_epoch: u32,
+    /// `UiResources::content_epoch`, moved by an image rewritten or freed and a GPU painter edited.
+    pub(super) content_epoch: u32,
     /// `SharedDevice::epoch`: a new device makes the app upload its images again in the record,
     /// as `ImageHandle::state` reads `Lost`.
     pub(super) device_epoch: u32,
@@ -116,7 +116,7 @@ pub(super) struct FrameEnd<'a> {
     pub(super) drives: bool,
     /// The next step of a paint animation, `None` where nothing animates.
     pub(super) step: Option<Duration>,
-    pub(super) image_epoch: u32,
+    pub(super) content_epoch: u32,
     pub(super) frame_rate: Reduction,
     pub(super) policy: LoopPolicy,
 }
@@ -130,9 +130,9 @@ pub(super) struct FrameOwed {
     /// The Ui time of the next frame's slot on the reduced frame-rate grid; `None` while the frame
     /// rate is full.
     pub(super) earliest_repaint_at: Option<Duration>,
-    /// The images left the state the last record was planned under, as the app updated or freed one
-    /// in it.
-    pub(super) images_moved: bool,
+    /// The images or the GPU painters left the state the last record was planned under, as the app
+    /// changed one in it.
+    pub(super) content_moved: bool,
     /// A step of a paint animation was due by this frame.
     pub(super) stepped: bool,
     /// Where this frame's record asked for the next one, in a frame that came of such an ask itself
@@ -253,7 +253,7 @@ impl FrameSchedule {
             actions_left,
             drives,
             step,
-            image_epoch,
+            content_epoch,
             frame_rate,
             policy,
         } = end;
@@ -314,9 +314,9 @@ impl FrameSchedule {
             asked: self.asked,
             repaint_at: self.wakes.next(refresh),
             earliest_repaint_at: self.slot,
-            images_moved: self
+            content_moved: self
                 .recorded
-                .is_some_and(|recorded| recorded.image_epoch != image_epoch),
+                .is_some_and(|recorded| recorded.content_epoch != content_epoch),
             stepped: self.origin.stepped,
             asks_itself: self.asks_itself(),
         }

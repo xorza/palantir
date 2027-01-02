@@ -5,6 +5,8 @@ use std::num::NonZeroU32;
 
 use crate::effect::effect_source::EffectSource;
 use crate::effect::error::EffectError;
+use crate::gpu_paint::GpuPaint;
+use crate::gpu_paint::gpu_painter::GpuPainter;
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
 use crate::image_registry::error::ImageSizeError;
@@ -90,6 +92,12 @@ impl Assets {
         image: &Image,
     ) -> Result<(), ImageSizeError> {
         handle.update(image)
+    }
+
+    /// Keep `paint` for the GPU views of every window, which share what it builds on the device.
+    /// That waits for the first paint, and goes with the handle and the last view.
+    pub fn load_painter<P: GpuPaint>(&mut self, paint: P) -> GpuPainter<P> {
+        GpuPainter::new(paint, self.0.content_epoch().clone())
     }
 
     /// The largest width or height [`Self::load_image`] accepts (the device's

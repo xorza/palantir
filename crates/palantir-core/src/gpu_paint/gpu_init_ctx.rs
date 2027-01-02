@@ -1,8 +1,8 @@
-//! What a `GpuPaint` gets once, to build its pipelines.
+//! What a `GpuPaint` gets to build its pipelines with.
 
 use crate::text::shaper::TextShaper;
 
-/// Handed once to [`GpuPaint::init`](crate::gpu_paint::GpuPaint::init).
+/// Handed to [`GpuPaint::init`](crate::gpu_paint::GpuPaint::init).
 #[derive(Debug)]
 pub struct GpuInitCtx<'a> {
     /// The device to create resources and pipelines against.

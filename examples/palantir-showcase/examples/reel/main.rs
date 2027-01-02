@@ -26,7 +26,6 @@
 //!   Darkroom, which serves its window on palantir's `Harness` and `Remote`.
 
 mod code;
-mod cube;
 mod cursor;
 mod deck;
 mod dock;

@@ -53,7 +53,8 @@ declaration, good-looking and fast. I made it.
   underlined at the caret, and its candidate list follows the caret.
 - **Raw `wgpu` inside a widget** — implement `GpuPaint` and a `GpuView`
   runs your renderer into a widget-sized target, then composites it like any
-  image: it clips, rounds and z-orders with everything else.
+  image: it clips, rounds and z-orders with everything else. Several views of
+  one scene share its pipelines and meshes, each with a camera of its own.
 - **Embeddable** — the winit host owns the window by default; `OffscreenHost`
   renders into a `wgpu::Texture` you supply, inside an event loop you own.
 - **Headless UI tests** — `Harness` runs the real UI with no window, and a GPU
