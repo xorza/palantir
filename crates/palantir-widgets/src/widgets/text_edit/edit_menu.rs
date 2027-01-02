@@ -20,8 +20,8 @@ pub(super) struct EditMenu {
 }
 
 impl EditMenu {
-    /// The menu of the field `field`. Its own derivation, not [`Menu::menu_id`], which a menu an app
-    /// puts on the field takes.
+    /// The menu of the field `field`. Its own derivation, not [`Menu::menu_id`], which a menu an
+    /// app puts on the field takes.
     pub(super) fn menu_id(field: WidgetId) -> WidgetId {
         field.with("edit-menu")
     }
@@ -72,7 +72,8 @@ impl EditMenu {
         TriggerOwner::EditMenu.is_open(window, id)
     }
 
-    /// Whether the field `id`'s own menu, open over it, keeps its session from a blur. Mints no row.
+    /// Whether the field `id`'s own menu, open over it, keeps its session from a blur. Mints no
+    /// row.
     pub(super) fn holds_session(window: &Window, id: WidgetId) -> bool {
         Self::is_open(window, id) && window.layout_rect(id).is_some()
     }

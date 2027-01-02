@@ -202,8 +202,8 @@ impl WindowLog {
     }
 
     /// A window closes once a call, however many of its frames say it, until an open of it follows.
-    /// The next call keeps its close again: the harness's own window can close and come back with no
-    /// open, as an app launched again in it does.
+    /// The next call keeps its close again: the harness's own window can close and come back with
+    /// no open, as an app launched again in it does.
     fn close(&mut self, token: WindowToken, open: &WindowDirectory, own: WindowToken) {
         let last = self
             .commands

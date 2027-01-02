@@ -53,8 +53,8 @@ pub struct Slider<'a, T> {
 }
 
 impl<T: Fractional> Slider<'_, T> {
-    /// Digits after the decimal point the value keeps when committed. Default `2`. `n` is coerced to
-    /// at most 15, the digits an `f64` holds.
+    /// Digits after the decimal point the value keeps when committed. Default `2`. `n` is coerced
+    /// to at most 15, the digits an `f64` holds.
     pub const fn decimals(mut self, n: usize) -> Self {
         self.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
         self

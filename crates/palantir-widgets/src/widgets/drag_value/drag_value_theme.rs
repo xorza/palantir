@@ -64,8 +64,8 @@ impl DragValueTheme {
     }
 
     /// The text field the editor shows: these looks, with focus worn as hover, and the caret and
-    /// selection. The editor of a number shows no placeholder and no icon, so a field of an app's own
-    /// that wears this gets the one in the caret's ink and the other with no gap after it.
+    /// selection. The editor of a number shows no placeholder and no icon, so a field of an app's
+    /// own that wears this gets the one in the caret's ink and the other with no gap after it.
     pub fn editor(&self) -> TextEditTheme {
         TextEditTheme {
             looks: StatefulLook {

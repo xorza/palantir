@@ -71,8 +71,8 @@ impl OffscreenHost {
     }
 }
 
-/// A frame asked for runs the app where the next would only step an animation, and the host reads what
-/// the app copied: one thing at a time, as a clipboard holds.
+/// A frame asked for runs the app where the next would only step an animation, and the host reads
+/// what the app copied: one thing at a time, as a clipboard holds.
 #[test]
 fn a_frame_is_asked_for_and_the_clipboard_read() {
     let gpu = headless_test_gpu();
@@ -116,8 +116,8 @@ fn a_frame_is_asked_for_and_the_clipboard_read() {
     assert_eq!(host.clipboard_image(), Ok(Some(image)));
 }
 
-/// The host has no window lifecycle: what a painted frame opens and closes is there for its owner to
-/// read after it, and the app hears in the next frame that no window opens.
+/// The host has no window lifecycle: what a painted frame opens and closes is there for its owner
+/// to read after it, and the app hears in the next frame that no window opens.
 #[test]
 fn a_painted_frame_leaves_its_window_commands_to_read() {
     use WindowAsk::{Close, Open};

@@ -92,7 +92,8 @@ impl error::Error for DecodePngError {
     }
 }
 
-/// A PNG decoder's failure kept whole but unnamed, so no decoder type reaches the published surface.
+/// A PNG decoder's failure kept whole but unnamed, so no decoder type reaches the published
+/// surface.
 #[cfg(feature = "png")]
 #[derive(Debug)]
 pub struct PngDecoderError(png::DecodingError);

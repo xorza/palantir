@@ -44,8 +44,8 @@ use palantir_core::{
 /// [`Self::is_open`] drive it from outside.
 ///
 /// Its parts are the header, `id`, the focusable click target, with `arrow` and `label` under it,
-/// and the body, `id.with("body")`, inside `id.with("body").with("reveal")`. The column around them,
-/// `id.with("section")`, takes the size and the margin.
+/// and the body, `id.with("body")`, inside `id.with("body").with("reveal")`. The column around
+/// them, `id.with("section")`, takes the size and the margin.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Expander<'a> {
@@ -123,8 +123,8 @@ impl<'a> Expander<'a> {
         let open = stored.and_then(|s| s.open).unwrap_or(start_open);
         let height = stored.and_then(|s| s.height);
 
-        // The header takes the widget's id, as the response is the header's: what attaches to it and
-        // what drives the section name one id.
+        // The header takes the widget's id, as the response is the header's: what attaches to it
+        // and what drives the section name one id.
         let section = widget.id(id.with("section"));
         let pass = section.record(ui, None, Stack::col(), |ui| {
             let mut header = Widget::new()

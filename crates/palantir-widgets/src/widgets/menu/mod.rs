@@ -196,8 +196,8 @@ impl<'a> Menu<'a> {
     }
 
     /// Open the menu of the trigger `trigger` below it, as a click does: the first recorded of
-    /// several, a field's own only where the app puts none on it. Nothing opens later where the next
-    /// record shows none.
+    /// several, a field's own only where the app puts none on it. Nothing opens later where the
+    /// next record shows none.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
         TriggerOwner::Menu.open(commands, trigger, Opening::Below);
     }

@@ -29,9 +29,9 @@ use palantir_core::{
     TextInput, WidgetId, Window,
 };
 
-/// How a [`RadioGroup`]'s options draw, each with what it alone takes. The keys work alike in each, so the look
-/// changes what the group shows and never how it answers, as SwiftUI's `pickerStyle` restyles one
-/// `Picker` (<https://developer.apple.com/documentation/swiftui/pickerstyle>).
+/// How a [`RadioGroup`]'s options draw, each with what it alone takes. The keys work alike in each,
+/// so the look changes what the group shows and never how it answers, as SwiftUI's `pickerStyle`
+/// restyles one `Picker` (<https://developer.apple.com/documentation/swiftui/pickerstyle>).
 #[derive(Clone, Copy, Debug)]
 pub enum RadioLook<'a> {
     /// A round pip beside each label, in [`WidgetsTheme::radio`] unless

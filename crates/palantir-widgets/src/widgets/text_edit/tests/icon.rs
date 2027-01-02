@@ -9,8 +9,9 @@ use palantir_core::{ColorScheme, TextStyle};
 
 /// A field 200 × 40, its padding 10 × 5 inside the theme's 1 px border, over 8 px characters: the
 /// icon's square of a text line stands at the padding, centered on the line, and the text 6 px past
-/// it. A press on the icon is one on the field, at the start of the text; one on the text places the
-/// caret by the text's own start. Text wider than what the icon leaves pans, and the icon stays.
+/// it. A press on the icon is one on the field, at the start of the text; one on the text places
+/// the caret by the text's own start. Text wider than what the icon leaves pans, and the icon
+/// stays.
 #[test]
 fn an_icon_stands_before_the_text_and_stays_as_it_pans() {
     let theme = TextEditTheme {

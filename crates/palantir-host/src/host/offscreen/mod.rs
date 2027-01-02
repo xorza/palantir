@@ -218,8 +218,9 @@ impl<A: 'static> OffscreenHost<A> {
 
     /// Draw with `gpu` from now on, in place of a lost device: every GPU object the host holds is
     /// built again on it, and the UI state stays. The next frame records and paints whole. The
-    /// app fills each image that is [`Lost`](palantir_core::ImageState::Lost) again with [`Assets::update_image`](palantir_core::Assets::update_image), and makes its targets
-    /// again on `gpu`.
+    /// app fills each image that is [`Lost`](palantir_core::ImageState::Lost) again with
+    /// [`Assets::update_image`](palantir_core::Assets::update_image), and makes its targets again
+    /// on `gpu`.
     ///
     /// # Panics
     ///

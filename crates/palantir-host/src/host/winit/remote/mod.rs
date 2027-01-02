@@ -39,8 +39,8 @@ const TICK: Duration = Duration::from_millis(50);
 /// queries run between two of its frames with the app and its `Ui`, input goes in as the window's
 /// OS input does, and every wait is bounded in real time. Made by [`HostHandle::remote`].
 ///
-/// Its waits read the window's frame summaries for the last input or query this remote sent, whatever
-/// another remote of the window sends meanwhile.
+/// Its waits read the window's frame summaries for the last input or query this remote sent,
+/// whatever another remote of the window sends meanwhile.
 pub struct Remote<T: 'static> {
     handle: HostHandle<T>,
     window: WindowToken,
@@ -199,7 +199,8 @@ impl<T: 'static> Remote<T> {
         self
     }
 
-    /// Have `send` send what answers an [`Asked`], and wait for the answer, which `comes` as it says.
+    /// Have `send` send what answers an [`Asked`], and wait for the answer, which `comes` as it
+    /// says.
     fn ask<R>(
         &mut self,
         comes: Answer,

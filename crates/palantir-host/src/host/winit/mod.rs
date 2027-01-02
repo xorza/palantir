@@ -316,8 +316,8 @@ where
     /// # Errors
     ///
     /// Returns event-loop failures, and the first window's window, surface, adapter or device
-    /// failures. [`WinitHostError::CreateApp`] where the app could not be made. What a window opened
-    /// later fails with is the app's to hear, from
+    /// failures. [`WinitHostError::CreateApp`] where the app could not be made. What a window
+    /// opened later fails with is the app's to hear, from
     /// [`Commands::open_window`](palantir_core::Commands::open_window).
     ///
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints

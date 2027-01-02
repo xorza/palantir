@@ -36,7 +36,8 @@ struct LoggedWindow {
     hidden: bool,
 }
 
-/// A counted event as its remote keeps it: its number, and the opening of its window it was sent to.
+/// A counted event as its remote keeps it: its number, and the opening of its window it was sent
+/// to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct SentEvent {
     pub(super) opening: u64,
@@ -51,8 +52,8 @@ impl SentEvent {
 }
 
 /// A window's last frame, and which opening of a window under its token ran it: a window opened
-/// again counts its frames from zero, so a count read against an earlier opening says nothing of this
-/// one.
+/// again counts its frames from zero, so a count read against an earlier opening says nothing of
+/// this one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LoggedFrame {
     /// This opening's number, unique in the log: 1 for the first window the log opened, and one

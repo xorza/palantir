@@ -102,8 +102,8 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
   Refused: the last frame's alone, which reads as an app that never closed.
 - **The closure that makes the app may fail with any error** (`WinitHostBuilder::build`), which ends
   `run`, so `?` works in it, as in eframe's
-  [`AppCreator`](https://docs.rs/eframe/latest/src/eframe/epi.rs.html). Refused: a type parameter for
-  the error, which a closure that cannot fail would have to name.
+  [`AppCreator`](https://docs.rs/eframe/latest/src/eframe/epi.rs.html). Refused: a type parameter
+  for the error, which a closure that cannot fail would have to name.
 - **A settle waits for what the window owes now, within a bound**, as Flutter's `pumpAndSettle`.
   Refused: waiting out timers. A caller that must look up meanwhile names its own limit,
   `settle_within`, as `pumpAndSettle` takes a `timeout`. Refused: a callback that says to give up,

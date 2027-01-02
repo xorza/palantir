@@ -24,14 +24,14 @@ API", hold here too.
 - **A mode that changes what a widget takes is in its type**: `Scroll` of one axis is a `Stack` with
   a gap, of both `Layers` that may zoom, as `Panel<L>`, and `decimals` is a `Fractional` number's. A
   look picked at run time is an enum whose variant holds what it alone takes, as `RadioLook::Pip`
-  its `PipLook`. Refused: a setter that does nothing, or panics, in the wrong mode; the radio look as
-  a type parameter, which an app could not pick at run time.
+  its `PipLook`. Refused: a setter that does nothing, or panics, in the wrong mode; the radio look
+  as a type parameter, which an app could not pick at run time.
 - **One `icon` stands before a label, in a square of the label's line**, `Glyph`: a registry icon or
   a drawn one, as an app may draw each of its icons with shapes, and Compose's
   [`leadingIcon`](https://developer.android.com/reference/kotlin/androidx/compose/material3/TextField.composable)
-  takes any content. A drawn one is borrowed: the cost is one dynamic call an icon. Refused: a second
-  setter for it, which an app can set beside the first; a type parameter, which would show in the type
-  of every button and field; an icon placed by a padding and a rectangle that must agree.
+  takes any content. A drawn one is borrowed: the cost is one dynamic call an icon. Refused: a
+  second setter for it, which an app can set beside the first; a type parameter, which would show in
+  the type of every button and field; an icon placed by a padding and a rectangle that must agree.
 - **A node setting is written once**, on `Configure`, by value, and `&mut Widget` is a `Configure`
   too, for a part set in place. Refused: a borrowing view with each setter again, which hid the
   `Widget` a widget's author owns anyway.

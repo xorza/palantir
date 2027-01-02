@@ -18,8 +18,8 @@ pub(crate) struct ButtonFace<'a> {
 }
 
 impl ButtonFace<'_> {
-    /// Records the face on `widget`, of the id `id`, in `look`, `gap` between its icon and its label,
-    /// and what `paint` draws over it.
+    /// Records the face on `widget`, of the id `id`, in `look`, `gap` between its icon and its
+    /// label, and what `paint` draws over it.
     pub(crate) fn record(
         self,
         ui: &mut Recorder,

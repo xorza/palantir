@@ -660,9 +660,9 @@ fn a_number_edit_goes_on_from_the_asked_commit() {
     }
 }
 
-/// A field shows one menu: the app's where the app puts one on it, else its own, by a right click and
-/// by a call, which then moves it. The focus that leaves through the app's menu ends the session,
-/// as through any other widget, and through the field's own it does not.
+/// A field shows one menu: the app's where the app puts one on it, else its own, by a right click
+/// and by a call, which then moves it. The focus that leaves through the app's menu ends the
+/// session, as through any other widget, and through the field's own it does not.
 #[test]
 fn an_apps_menu_on_a_field_replaces_the_fields_own() {
     const FIELD: WidgetId = WidgetId::named("menu-field");

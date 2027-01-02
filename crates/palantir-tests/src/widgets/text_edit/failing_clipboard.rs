@@ -58,8 +58,8 @@ fn a_refused_clipboard_loses_no_text() {
     assert_eq!(press(&mut h, Shortcut::key(Key::Char('x'))), "x");
 }
 
-/// An app that pastes hears what the clipboard holds of the kind it asked for, that it holds none, or
-/// that the system refused the read.
+/// An app that pastes hears what the clipboard holds of the kind it asked for, that it holds none,
+/// or that the system refused the read.
 #[test]
 fn a_paste_of_the_app_tells_nothing_from_refused() {
     type Pasted = (

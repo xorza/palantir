@@ -438,9 +438,10 @@ Why a frame runs, and what may read one.
   iced's [`window::frames`](https://docs.rs/iced/latest/iced/window/fn.frames.html), a subscription
   whose each frame is a message, an action with nothing to do for a view that only reads the clock.
 - **Another pass is asked by what was read, never outright** (`Recorder::tracked`), by an app or by
-  a widget of palantir's, so it comes only where the value moved. What only a recorded body tells, as a radio group's options, is a read of the
-  widget's own state. Refused: a public `request_relayout`, as egui's `request_discard`, which asks
-  whether or not anything moved; a call for a place drawn to, which asks outright for one not known.
+  a widget of palantir's, so it comes only where the value moved. What only a recorded body tells,
+  as a radio group's options, is a read of the widget's own state. Refused: a public
+  `request_relayout`, as egui's `request_discard`, which asks whether or not anything moved; a call
+  for a place drawn to, which asks outright for one not known.
 - **A frame that runs the app drops the delayed repaints asked before it**; the app asks again in
   each record that still needs one, so a poll that asks in every record is one wake. egui resets
   its delay to `Duration::MAX` as a pass begins and keeps the least ask of the pass

@@ -41,7 +41,8 @@ pub enum WinitHostError {
         /// What winit reported.
         source: error::EventLoopError,
     },
-    /// The closure given to [`WinitHostBuilder::build`](crate::WinitHostBuilder::build) made no app.
+    /// The closure given to [`WinitHostBuilder::build`](crate::WinitHostBuilder::build) made no
+    /// app.
     CreateApp {
         /// What it reported.
         source: Box<dyn Error + Send + Sync>,

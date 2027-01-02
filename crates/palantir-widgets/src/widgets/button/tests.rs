@@ -220,6 +220,31 @@ fn a_label_truncates_to_one_line_in_a_narrow_button() {
     );
 }
 
+/// An icon keeps its square in a narrow button, and the label is cut or wrapped in what is left of
+/// the 54 px: less the icon's 19.203125 and the gap of 8, 26.796875.
+#[test]
+fn an_icon_leaves_the_label_the_rest_of_a_narrow_button() {
+    let id = WidgetId::from_hash("button");
+    for (wrap, lines) in [(TextWrap::Truncate, 1), (TextWrap::WrapWithOverflow, 2)] {
+        let mut h = harness_kit::mono(UVec2::new(400, 400));
+        h.frame(|ui| {
+            Panel::vstack().auto_id().width(80.0).show(ui, |ui| {
+                Button::new("abc def")
+                    .icon(Glyph::Painted(&|_, _| ()))
+                    .text_wrap(wrap)
+                    .id(id)
+                    .show(ui);
+            });
+        });
+        let line = h.window().theme().text.line_height();
+        let [icon, label] = ["icon", "label"].map(|part| h.layout_rect(id.with(part)).unwrap());
+        assert_eq!(icon.size, Size::new(line, line), "{wrap:?}");
+        assert_eq!(label.min.x, icon.max().x + 8.0, "{wrap:?}");
+        assert!(label.max().x <= 67.0, "{wrap:?}: {label:?}");
+        assert_eq!((label.size.h / line).floor(), lines as f32, "{wrap:?}");
+    }
+}
+
 /// A Space under a held left press on the focused button adds no click: the press keeps its
 /// gesture, its drag included, and makes its own edge on release.
 #[test]

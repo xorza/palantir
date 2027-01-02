@@ -64,8 +64,8 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// An icon before the label, [`ButtonTheme::gap`] apart from it: one of the registry, or one the
-    /// app [draws](Glyph::Painted).
+    /// An icon before the label, [`ButtonTheme::gap`] apart from it: one of the registry, or one
+    /// the app [draws](Glyph::Painted).
     pub fn icon(mut self, icon: impl Into<Glyph<'a>>) -> Self {
         self.face.icon = Some(icon.into());
         self
@@ -110,8 +110,8 @@ impl<'a> Button<'a> {
     ///
     /// # Panics
     ///
-    /// When `paint` records a widget, as the button is a [`Leaf`](palantir_core::widget::Leaf) where
-    /// it has no [icon](Self::icon).
+    /// When `paint` records a widget, as the button is a [`Leaf`](palantir_core::widget::Leaf)
+    /// where it has no [icon](Self::icon).
     #[track_caller]
     pub fn show_with(mut self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response {
         let response = self.widget.activation_response(ui, Activation::Button);

@@ -253,8 +253,9 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// An icon before the text, [`TextEditTheme::gap`] apart from it: one of the registry, or one the
-    /// app [draws](Glyph::Painted). It stays as the text pans, and a press on it is one on the field.
+    /// An icon before the text, [`TextEditTheme::gap`] apart from it: one of the registry, or one
+    /// the app [draws](Glyph::Painted). It stays as the text pans, and a press on it is one on the
+    /// field.
     pub fn icon(mut self, icon: impl Into<Glyph<'a>>) -> Self {
         self.field.icon = Some(icon.into());
         self

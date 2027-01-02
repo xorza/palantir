@@ -497,7 +497,8 @@ fn a_body_reads_its_section_open_from_the_first_frame() {
     assert_eq!(inner, Some(true));
 }
 
-/// The response names the section by the id that drives it, one of its place in the record included.
+/// The response names the section by the id that drives it, one of its place in the record
+/// included.
 #[test]
 fn the_response_has_the_id_that_drives_the_section() {
     let mut h = harness_kit::mono(SURFACE);

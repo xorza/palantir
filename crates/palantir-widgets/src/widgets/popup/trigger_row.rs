@@ -31,8 +31,8 @@ struct Opened {
     landing: Option<MenuLanding>,
     /// The record that opened it for an [`Asked`], which no other popup takes then.
     asked_in: Option<u64>,
-    /// The last record it is open in. Each record that shows it moves this on by one, so a popup the
-    /// app stopped recording is closed, and does not open again as it comes back.
+    /// The last record it is open in. Each record that shows it moves this on by one, so a popup
+    /// the app stopped recording is closed, and does not open again as it comes back.
     until: u64,
 }
 
@@ -157,9 +157,9 @@ impl TriggerRow {
         });
     }
 
-    /// Open `popup` in the record `frame` for a call by the trigger's id, in place of each popup the
-    /// call reaches, unless one took the call ahead of it. A field's own menu that is open moves, and
-    /// one that opens leaves the call to any menu recorded after it.
+    /// Open `popup` in the record `frame` for a call by the trigger's id, in place of each popup
+    /// the call reaches, unless one took the call ahead of it. A field's own menu that is open
+    /// moves, and one that opens leaves the call to any menu recorded after it.
     fn take(&mut self, owner: TriggerOwner, popup: WidgetId, frame: u64, opening: Opening) {
         let took = |opened: &Opened| opened.owner == owner || opened.owner == owner.called_as();
         let mut taken = self.0.iter().filter(|opened| took(opened));
@@ -201,8 +201,8 @@ impl TriggerRow {
         self.0.retain(|opened| !opened.owner.is_reached_by(owner));
     }
 
-    /// Close what opened at a point, which another opens at now: one right click raises one menu, of
-    /// those on its trigger the one recorded last, as an app's on a field after the field's own.
+    /// Close what opened at a point, which another opens at now: one right click raises one menu,
+    /// of those on its trigger the one recorded last, as an app's on a field after the field's own.
     fn close_pointed(&mut self) {
         self.0
             .retain(|opened| !matches!(opened.opening, Opening::At(_)));
@@ -227,9 +227,9 @@ impl Trigger {
         Self(response.making())
     }
 
-    /// Record `popup`, whose id is `id`, with `body` while `owner`'s popup of that id is open on the
-    /// trigger. `opens` says which click of the trigger opens it, `None` for one that only a call
-    /// opens.
+    /// Record `popup`, whose id is `id`, with `body` while `owner`'s popup of that id is open on
+    /// the trigger. `opens` says which click of the trigger opens it, `None` for one that only a
+    /// call opens.
     #[track_caller]
     pub(crate) fn show<'p, U: Recording, R>(
         self,

@@ -232,8 +232,8 @@ mod tests {
     }
 
     /// Each open stays, to be answered: a close withdraws those of its token before it, and one
-    /// close is enough however often it is asked. A split of each sequence over two recorders joined
-    /// by `append` comes to the same commands.
+    /// close is enough however often it is asked. A split of each sequence over two recorders
+    /// joined by `append` comes to the same commands.
     #[test]
     fn a_close_withdraws_the_opens_before_it() {
         use Call::{Close, Open};

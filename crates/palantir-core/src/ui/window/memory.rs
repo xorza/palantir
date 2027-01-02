@@ -18,9 +18,9 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// Drop what each widget kept that the frame `ids` just closed removed, each state row a command
-    /// made that its record did not claim, and each animation row and view that the record pass
-    /// `last` did not touch.
+    /// Drop what each widget kept that the frame `ids` just closed removed, each state row a
+    /// command made that its record did not claim, and each animation row and view that the record
+    /// pass `last` did not touch.
     pub fn sweep(&mut self, ids: &SeenIds, last: PassStamp) {
         let Self {
             state,

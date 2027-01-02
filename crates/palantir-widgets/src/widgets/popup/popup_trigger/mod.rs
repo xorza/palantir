@@ -27,8 +27,8 @@ use palantir_core::{
 ///
 /// Open state lives in the state map under the trigger's id, as [`Menu`](crate::Menu)'s does, one
 /// for each popup's own id, so two on one trigger open and close apart. A popup the app stops
-/// recording is closed. A disabled trigger closes its popup, since the popup is a tree of its own and
-/// would keep taking input.
+/// recording is closed. A disabled trigger closes its popup, since the popup is a tree of its own
+/// and would keep taking input.
 ///
 /// Implements [`Configure`], forwarding to the popup; its id defaults to [`Self::popup_id`] of
 /// the trigger's.

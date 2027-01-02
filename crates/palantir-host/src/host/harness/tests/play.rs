@@ -104,8 +104,8 @@ fn a_composing_window_evicts_its_idle_rows() {
 /// Each frame lists the windows it opened and closed, in order, and the next frame its own: an open
 /// of a window that is open lists nothing, and every close is listed, as the harness's own window
 /// closes, and closes again once an app launched again in it quits. That window is open from the
-/// start. The app hears of each open in the next frame, which the one that asked asks for, and reads
-/// the window as open from then on.
+/// start. The app hears of each open in the next frame, which the one that asked asks for, and
+/// reads the window as open from then on.
 #[test]
 fn a_frame_lists_its_window_commands_and_the_next_answers_them() {
     use WindowAsk::{Close, Open};

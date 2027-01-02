@@ -205,8 +205,8 @@ struct PanZoom {
 /// Panned axes measure as `INF` so children report their natural extent. The wheel, the keys and
 /// the bars pan ahead of the record, in the range the last frame's layout gives. The viewport
 /// senses the wheel only on axes its content overflows, so the other axis reaches the container
-/// behind it; one with a [`zoom_config`](Scroll::zoom_config) senses both. Bar placement is chosen via
-/// [`BarMode`].
+/// behind it; one with a [`zoom_config`](Scroll::zoom_config) senses both. Bar placement is chosen
+/// via [`BarMode`].
 ///
 /// A scroll of one axis is a [`Stack`] along it, with a [`gap`](Self::gap), and [`Scroll::both`]
 /// is [`Layers`], which alone may zoom:
