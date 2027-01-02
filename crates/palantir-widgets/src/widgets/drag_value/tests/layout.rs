@@ -151,7 +151,6 @@ fn entering_edit_mode_keeps_the_chips_box() {
             .show(ui, |ui| {
                 DragValue::new(v)
                     .range(24.0..=240.0)
-                    .decimals(0)
                     .suffix(" fps")
                     .width(110.0)
                     .id(id)

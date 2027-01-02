@@ -1,8 +1,8 @@
 //! What a pinch, a wheel and a modifier do to the scale.
 
 use crate::tests_kit::harness_kit::{self, Ui};
-use crate::tests_kit::panics;
 use glam::{UVec2, Vec2};
+use palantir_core::Layers;
 
 use crate::widgets::block::Block;
 use crate::widgets::panel::Panel;
@@ -488,19 +488,6 @@ fn zoom_by_composes_across_calls() {
     );
 }
 
-/// Zoom needs both axes to pan.
-#[test]
-fn zoomable_needs_both_axes() {
-    for scroll in [Scroll::vertical, Scroll::horizontal] {
-        panics::assert_with("a zoomable scroll must pan on both axes", || {
-            let _ = scroll().zoom_config(ZoomConfig::default());
-        });
-        panics::assert_with("a zoomable scroll must pan on both axes", || {
-            let _ = scroll().zoom_config(ZoomConfig::default());
-        });
-    }
-}
-
 /// The offset band reaches both ends of zoomed content inside padding (200×200 viewport, padding
 /// 10, content 400×400, zoom 2).
 #[test]
@@ -765,7 +752,7 @@ fn a_zoom_past_every_range_lands_on_its_end() {
 #[test]
 fn a_sense_set_after_the_zoom_keeps_the_pinch() {
     let id = WidgetId::from_hash("zoomed");
-    let setters: [fn(Scroll<'static>) -> Scroll<'static>; 2] = [
+    let setters: [fn(Scroll<'static, Layers>) -> Scroll<'static, Layers>; 2] = [
         |scroll| {
             scroll
                 .sense(Sense::CLICK)

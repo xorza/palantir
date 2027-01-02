@@ -2,18 +2,20 @@
 
 use glam::Vec2;
 
+use crate::widgets::glyph::Glyph;
 use crate::widgets::scroll::scroll_state::ScrollState;
 use crate::widgets::text_edit::text_geometry::TextGeometry;
 use crate::widgets::text_edit::text_layout::TextLayout;
 use palantir_core::widget::{Leaf, Recorder, Widget};
 use palantir_core::{
-    Caret, Chrome, Configure, Display, Layers, PaintAnimation, Rect, RgbaF32, Shape, Size, Spacing,
-    TextWrap, WidgetId,
+    Align, Caret, Chrome, Configure, Display, HAlign, Layers, PaintAnimation, Rect, RgbaF32, Shape,
+    Size, Spacing, TextStyle, TextWrap, WidgetId,
 };
 
 #[derive(Debug)]
 pub(super) struct PaintInput<'a> {
     pub(super) chrome: Chrome,
+    pub(super) icon: Option<FieldIcon<'a>>,
     /// The text block's node, a child of the field so the layout engine places it.
     pub(super) block_id: WidgetId,
     pub(super) text: &'a str,
@@ -24,10 +26,20 @@ pub(super) struct PaintInput<'a> {
     pub(super) geometry: TextGeometry,
     pub(super) selection_rects: &'a [Rect],
     pub(super) selection_color: RgbaF32,
-    pub(super) text_color: RgbaF32,
+    pub(super) text_style: TextStyle,
     pub(super) placeholder_color: RgbaF32,
     pub(super) scroll: ScrollState,
     pub(super) caret: Option<CaretPaint>,
+}
+
+/// The icon of a field, and what stands the text off it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct FieldIcon<'a> {
+    pub(super) glyph: Glyph<'a>,
+    pub(super) id: WidgetId,
+    /// The box the text pans in, past the icon.
+    pub(super) text_box: WidgetId,
+    pub(super) gap: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,11 +55,36 @@ impl PaintInput<'_> {
     /// content, not a minimum, so an authored `Fixed` or max size wins and the text past it
     /// scrolls, as CSS's `height` beats an `<input>`'s line box. Refused: a minimum size of the
     /// block, which outranked every authored size.
-    pub(super) fn record(self, ui: &mut Recorder, widget: Widget) {
+    ///
+    /// The field's clip ends at its padding, which would cut an icon away, so with one the padding,
+    /// the clip and the pan go to a box of their own past it, as a `Scroll` holds its viewport.
+    pub(super) fn record(self, ui: &mut Recorder, mut widget: Widget) {
+        let chrome = Some(&self.chrome);
+        let Some(icon) = self.icon else {
+            return widget.record(ui, chrome, Layers::new(), |ui| self.record_block(ui));
+        };
+        let padding = widget.authored().padding().unwrap_or(Spacing::ZERO);
+        let [left, top, _, bottom] = padding.to_array();
+        let align = Align::new(HAlign::Left, self.geometry.layout.text_align.valign());
+        let stand = Widget::new()
+            .id(icon.id)
+            .align(align)
+            .margin(Spacing::new(left, top, 0.0, bottom));
+        let lead = self.text_style.line_height() + icon.gap;
+        let text_box = widget
+            .split_body(icon.text_box)
+            .margin(Spacing::ZERO.with_left(lead));
+        widget.record(ui, chrome, Layers::new(), |ui| {
+            icon.glyph.record(ui, stand, &self.text_style);
+            text_box.record(ui, None, Layers::new(), |ui| self.record_block(ui));
+        });
+    }
+
+    fn record_block(&self, ui: &mut Recorder) {
         let layout = self.geometry.layout;
-        let block = self.block(layout, ui.display());
-        widget.record(ui, Some(&self.chrome), Layers::new(), |ui| {
-            block.record(ui, None, Leaf, |ui| {
+        let text_color = self.text_style.color;
+        self.block(layout, ui.display())
+            .record(ui, None, Leaf, |ui| {
                 for rect in self.selection_rects {
                     let (at, color) = match self.preedit_underline {
                         None => (*rect, self.selection_color),
@@ -58,7 +95,7 @@ impl PaintInput<'_> {
                                 rect.size.w,
                                 width,
                             ),
-                            self.text_color,
+                            text_color,
                         ),
                     };
                     ui.add_shape(Shape::rect().at(at), color);
@@ -67,7 +104,7 @@ impl PaintInput<'_> {
                 let (display, color) = if self.text.is_empty() {
                     (self.placeholder, self.placeholder_color)
                 } else {
-                    (self.text, self.text_color)
+                    (self.text, text_color)
                 };
                 if !display.is_empty() {
                     ui.add_shape(
@@ -99,7 +136,6 @@ impl PaintInput<'_> {
                     }
                 }
             });
-        });
     }
 
     fn block_size(&self, layout: TextLayout) -> Size {

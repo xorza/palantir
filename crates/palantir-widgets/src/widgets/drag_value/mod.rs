@@ -9,7 +9,7 @@ use std::ops::RangeInclusive;
 
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::bound_num::{self, MAX_DECIMALS, Numeric};
+use crate::widgets::bound_num::{self, Fractional, MAX_DECIMALS, Numeric};
 use crate::widgets::drag_value::drag_value_theme::DragValueTheme;
 use crate::widgets::drag_value::number_edit::{
     DragValueState, NumberDrag, NumberRule, TypesNumber,
@@ -60,6 +60,16 @@ pub struct DragValue<'a, T> {
     range_fill: bool,
     text_align: Align,
     style: Option<&'a DragValueTheme>,
+}
+
+impl<T: Fractional> DragValue<'_, T> {
+    /// Digits after the decimal point, for display and the precision a drag snaps to; keyboard
+    /// entry stays exact unless a [step](Self::step) is set. Default `2`. `n` is coerced to at most
+    /// 15, the digits an `f64` holds.
+    pub const fn decimals(mut self, n: usize) -> Self {
+        self.rule.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
+        self
+    }
 }
 
 impl<'a, T: Numeric> DragValue<'a, T> {
@@ -133,14 +143,6 @@ impl<'a, T: Numeric> DragValue<'a, T> {
     #[track_caller]
     pub const fn step(mut self, step: f64) -> Self {
         self.rule.step = Some(domain::f64::positive(step));
-        self
-    }
-
-    /// Digits after the decimal point, for display and the precision a float drag snaps to;
-    /// keyboard entry stays exact unless a [step](Self::step) is set. Ignored by the integer
-    /// target. Default `2`. `n` is coerced to at most 15, the digits an `f64` holds.
-    pub const fn decimals(mut self, n: usize) -> Self {
-        self.rule.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
         self
     }
 

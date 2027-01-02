@@ -1,23 +1,23 @@
-//! [`PannedText`]: a field's text, panned in the field's box.
+//! [`PannedText`]: a field's text, panned in its box.
 
 use crate::widgets::scroll::scrollbars_def::ScrollBounds;
 use palantir_core::{Size, Spacing, WidgetId, Window};
 
-/// Text of a size the record knows, panned in the box of the field that holds it.
+/// Text of a size the record knows, panned in the box that holds it.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PannedText {
-    pub(super) field: WidgetId,
-    /// What the field's box keeps around the view.
+    pub(super) text_box: WidgetId,
+    /// What the box keeps around the view.
     pub(super) padding: Spacing,
     pub(super) content: Size,
     /// Whether the text was wrapped in the view's width, so another width makes other text.
     pub(super) wraps: bool,
 }
 
-/// All a record sees of its field's box: a box of the same fit shows the text alike.
+/// All a record sees of that box: a box of the same fit shows the text alike.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ViewFit {
-    /// The field has no box yet.
+    /// It is not laid out yet.
     Unplaced,
     /// The text pans in this view.
     Pans(Size),
@@ -26,9 +26,9 @@ pub(super) enum ViewFit {
 }
 
 impl PannedText {
-    /// The view the text has in the box `window` gives the field; `None` before its first layout.
+    /// The view the text has in the box `window` laid out; `None` before its first layout.
     pub(super) fn view(&self, window: &Window) -> Option<Size> {
-        let rect = window.layout_rect(self.field)?;
+        let rect = window.layout_rect(self.text_box)?;
         Some(rect.deflated_by(self.padding).size)
     }
 

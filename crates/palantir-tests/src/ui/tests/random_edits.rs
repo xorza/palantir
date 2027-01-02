@@ -188,12 +188,11 @@ impl Scene<'_> {
             3 => {
                 let holder = Panel::vstack().id(id.with("holder"));
                 holder.max_size((140.0, 60.0)).show(ui, |ui| {
-                    let scroll = if flip {
-                        Scroll::vertical()
+                    if flip {
+                        Scroll::vertical().id(id).show(ui, body);
                     } else {
-                        Scroll::both()
-                    };
-                    scroll.id(id).show(ui, body);
+                        Scroll::both().id(id).show(ui, body);
+                    }
                 });
             }
             4 => widget.record(ui, chrome, WrapStack::row().gap(gap), body),

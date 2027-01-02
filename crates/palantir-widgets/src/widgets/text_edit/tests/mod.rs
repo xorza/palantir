@@ -241,6 +241,7 @@ mod blink;
 mod click;
 mod context_menu;
 mod grapheme;
+mod icon;
 mod ime;
 mod measure;
 mod multi_click;

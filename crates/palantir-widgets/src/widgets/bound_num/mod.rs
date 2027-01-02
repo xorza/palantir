@@ -22,6 +22,25 @@ pub trait Numeric: sealed::Bind + Copy + 'static {}
 
 impl<T: sealed::Bind + Copy + 'static> Numeric for T {}
 
+/// A [`Numeric`] with digits after the point, `f32` or `f64`, which
+/// [`DragValue::decimals`](crate::DragValue::decimals) and
+/// [`Slider::decimals`](crate::Slider::decimals) round to. An integer has none:
+///
+/// ```compile_fail,E0599
+/// # use palantir_widgets::DragValue;
+/// let _ = DragValue::new(3_i32).decimals(2);
+/// ```
+///
+/// ```compile_fail,E0599
+/// # use palantir_widgets::Slider;
+/// let _ = Slider::new(3_i32, 0.0..=10.0).decimals(2);
+/// ```
+pub trait Fractional: Numeric {}
+
+impl Fractional for f32 {}
+
+impl Fractional for f64 {}
+
 pub(crate) mod sealed {
     use crate::widgets::bound_num::{BoundNum, Repr};
 

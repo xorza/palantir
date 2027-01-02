@@ -9,7 +9,9 @@ use glam::Vec2;
 
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::bound_num::{self, BoundNum, MAX_DECIMALS, Numeric, StoreRule, TravelRule};
+use crate::widgets::bound_num::{
+    self, BoundNum, Fractional, MAX_DECIMALS, Numeric, StoreRule, TravelRule,
+};
 use crate::widgets::edit::Edit;
 use crate::widgets::press_edit::{PointedValue, PressEdit};
 use crate::widgets::slider::slider_theme::SliderTheme;
@@ -48,6 +50,15 @@ pub struct Slider<'a, T> {
     decimals: usize,
     fill_from: Option<f64>,
     style: Option<&'a SliderTheme>,
+}
+
+impl<T: Fractional> Slider<'_, T> {
+    /// Digits after the decimal point the value keeps when committed. Default `2`. `n` is coerced to
+    /// at most 15, the digits an `f64` holds.
+    pub const fn decimals(mut self, n: usize) -> Self {
+        self.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
+        self
+    }
 }
 
 impl<'a, T: Numeric> Slider<'a, T> {
@@ -89,14 +100,6 @@ impl<'a, T: Numeric> Slider<'a, T> {
     #[track_caller]
     pub const fn step(mut self, step: f64) -> Self {
         self.range.step = Some(domain::f64::positive(step));
-        self
-    }
-
-    /// Digits after the decimal point a float target keeps when committed; ignored
-    /// by the integer target. Default `2`. `n` is coerced to at most 15, the digits an `f64`
-    /// holds.
-    pub const fn decimals(mut self, n: usize) -> Self {
-        self.decimals = if n < MAX_DECIMALS { n } else { MAX_DECIMALS };
         self
     }
 

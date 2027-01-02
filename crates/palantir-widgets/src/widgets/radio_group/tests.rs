@@ -1,12 +1,14 @@
 use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
-use crate::tests_kit::panics;
+use std::cell::Cell;
 use std::time::Duration;
 
 use glam::{UVec2, Vec2};
 
 use crate::widgets::block::Block;
 use crate::widgets::edit::Edit;
+use crate::widgets::glyph::Glyph;
 use crate::widgets::panel::Panel;
+use crate::widgets::radio_group::pip_look::PipLook;
 use crate::widgets::radio_group::segment_option::coverage;
 use crate::widgets::radio_group::segment_track::PillMemory;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
@@ -28,7 +30,13 @@ enum Pick {
 }
 
 const PICKS: [Pick; 3] = [Pick::A, Pick::B, Pick::C];
-const LOOKS: [RadioLook<'static>; 2] = [RadioLook::Pip(None), RadioLook::Segment(None)];
+fn looks() -> [RadioLook<'static>; 2] {
+    [pips(0.0), RadioLook::Segment(None)]
+}
+
+fn pips(gap: f32) -> RadioLook<'static> {
+    RadioLook::Pip(PipLook::default().with_gap(gap))
+}
 
 /// An icon of one color, for a test that reads no more of it than its rect.
 const ONE_COLOR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#4080c0"/></svg>"##;
@@ -90,7 +98,7 @@ const fn step(pick: Pick) -> [Picking; 2] {
 /// A click checks its option; a click on the checked one edits nothing.
 #[test]
 fn a_click_checks_its_option_in_each_look() {
-    for look in LOOKS {
+    for look in looks() {
         let mut cur = Some(Pick::A);
         let mut h = settled(look, &mut cur);
         assert_eq!(frame(&mut h, look, &mut cur), [], "{look:?}: untouched");
@@ -112,7 +120,7 @@ fn a_click_checks_its_option_in_each_look() {
 /// on B and then on A, from A, ends on A.
 #[test]
 fn picks_of_one_frame_follow_each_other() {
-    let look = LOOKS[0];
+    let look = pips(0.0);
     let mut cur = Some(Pick::A);
     let mut h = settled(look, &mut cur);
     h.focus(option(0));
@@ -128,7 +136,7 @@ fn picks_of_one_frame_follow_each_other() {
 /// while none is checked, and the next Tab leaves the group, as APG's radio group has it.
 #[test]
 fn the_group_is_one_tab_stop_on_its_checked_option() {
-    for look in LOOKS {
+    for look in looks() {
         for (cur, lands) in [(Some(Pick::B), option(1)), (None, option(0))] {
             let mut cur = cur;
             let mut h = settled(look, &mut cur);
@@ -158,7 +166,7 @@ fn the_group_is_one_tab_stop_on_its_checked_option() {
 /// pick. A modified arrow moves nothing.
 #[test]
 fn arrows_move_focus_and_the_pick_together() {
-    for look in LOOKS {
+    for look in looks() {
         let mut cur = Some(Pick::B);
         let mut h = settled(look, &mut cur);
         h.focus(option(1));
@@ -189,7 +197,7 @@ fn arrows_move_focus_and_the_pick_together() {
 /// Space checks the focused option, as on the first one Tab lands on while none is checked.
 #[test]
 fn space_checks_the_focused_option() {
-    for look in LOOKS {
+    for look in looks() {
         let mut cur = None;
         let mut h = settled(look, &mut cur);
         h.focus(option(0));
@@ -202,7 +210,7 @@ fn space_checks_the_focused_option() {
 /// A disabled group answers no arrow and no click.
 #[test]
 fn a_disabled_group_moves_nothing() {
-    for look in LOOKS {
+    for look in looks() {
         let mut cur = Some(Pick::A);
         let mut h = settled(look, &mut cur);
         let mut frame = |h: &mut Harness<Picking>| {
@@ -329,7 +337,7 @@ fn arrows_and_tab_pass_a_disabled_option_by() {
 /// pass that moves the stop, and no frame after it does.
 #[test]
 fn a_cleared_group_keeps_a_tab_stop() {
-    for look in LOOKS {
+    for look in looks() {
         let mut cur = Some(Pick::B);
         let mut h = harness_kit::acting(UVec2::new(400, 200));
         h.prime(3, |ui| record(ui, look, false, cur));
@@ -409,8 +417,11 @@ fn each_look_reads_its_own_slot_over_the_themes() {
             }
         }
     };
-    assert_eq!(measure(&mut h, RadioLook::Pip(None)), 5.0);
-    assert_eq!(measure(&mut h, RadioLook::Pip(Some(&pip))), 17.0);
+    assert_eq!(measure(&mut h, pips(0.0)), 5.0);
+    assert_eq!(
+        measure(&mut h, RadioLook::Pip(PipLook::default().with_style(&pip))),
+        17.0
+    );
     assert_eq!(measure(&mut h, RadioLook::Segment(None)), 3.0);
     assert_eq!(measure(&mut h, RadioLook::Segment(Some(&segment))), 11.0);
 }
@@ -669,7 +680,7 @@ fn reduced_motion_fades_the_pill_in_at_the_new_segment() {
 /// a segment, the radio slot's in a pip row, after the box.
 #[test]
 fn an_option_shows_its_icon_before_its_label() {
-    for look in LOOKS {
+    for look in looks() {
         let mut h = harness_kit::mono(UVec2::new(600, 200));
         let icons = h
             .assets()
@@ -696,7 +707,7 @@ fn an_option_shows_its_icon_before_its_label() {
         let theme = harness_kit::theme().widgets;
         let gap = match look {
             RadioLook::Pip(_) => theme.radio.toggle.gap,
-            RadioLook::Segment(_) => theme.segmented.gap,
+            RadioLook::Segment(_) => theme.segmented.segment.gap,
         };
         assert_eq!((icon.size.w, icon.size.h), (line, line), "{look:?}");
         assert_eq!(label.min.x - icon.max().x, gap, "{look:?}");
@@ -707,22 +718,19 @@ fn an_option_shows_its_icon_before_its_label() {
     }
 }
 
-/// `show_with` paints an app's own glyph where an icon would sit, handed the label's resolved
+/// An icon the app draws stands where one of the registry would, handed the label's resolved
 /// style: a checked segment's glyph gets the ink the pill lights, `on_accent`, and an unchecked
 /// pip's the resting ink, each a line tall.
 #[test]
-fn show_with_paints_a_glyph_in_the_labels_ink() {
-    for (look, checked) in [
-        (RadioLook::Segment(None), true),
-        (RadioLook::Pip(None), false),
-    ] {
+fn a_painted_icon_gets_the_labels_ink() {
+    for (look, checked) in [(RadioLook::Segment(None), true), (pips(0.0), false)] {
         let mut h = harness_kit::mono(UVec2::new(600, 200));
         let cur = if checked {
             Some(Pick::A)
         } else {
             Some(Pick::B)
         };
-        let mut handed = None;
+        let handed = Cell::new(None);
         for _ in 0..2 {
             h.frame(|ui| {
                 RadioGroup::new(&cur)
@@ -732,13 +740,14 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
                     .show(ui, |ui, options| {
                         options
                             .option(Some(Pick::A))
+                            .icon(Glyph::Painted(&|_, text| handed.set(Some(*text))))
                             .label("Auto")
-                            .show_with(ui, |_, text| handed = Some(*text));
+                            .show(ui);
                         options.option(Some(Pick::B)).label("B").show(ui);
                     });
             });
         }
-        let text = handed.expect("the glyph painted");
+        let text = handed.get().expect("the glyph painted");
         let glyph = h.rect(option(0).with("icon")).expect("glyph arranged");
         assert_eq!(
             (glyph.size.w, glyph.size.h),
@@ -754,44 +763,22 @@ fn show_with_paints_a_glyph_in_the_labels_ink() {
     }
 }
 
-/// An option paints one glyph, so an icon beside `show_with` is refused.
-#[test]
-fn an_option_refuses_an_icon_and_a_painted_glyph() {
-    let mut h = harness_kit::mono(UVec2::new(200, 100));
-    let icons = h
-        .assets()
-        .load_icons(IconTable::from_svgs([("mark", ONE_COLOR)]).expect("the svg parses"));
-    let mark = icons.by_name("mark").expect("registered");
-    panics::assert_with("a radio option paints one glyph", || {
-        h.frame(|ui| {
-            RadioGroup::new(&Some(Pick::A))
-                .id(GROUP)
-                .show(ui, |ui, options| {
-                    options
-                        .option(Some(Pick::A))
-                        .icon(mark)
-                        .show_with(ui, |_, _| {});
-                });
-        });
-    });
-}
-
-/// The options stand the group's `gap` apart along its axis, none unless set; segments share one
+/// Pips stand the look's `gap` apart along the group's axis, none unless set; segments share one
 /// track, which has none.
 #[test]
 fn a_group_spaces_its_options() {
-    for (look, axis, gap, want) in [
-        (RadioLook::Pip(None), Axis::X, 0.0, 0.0),
-        (RadioLook::Pip(None), Axis::X, 7.0, 7.0),
-        (RadioLook::Pip(None), Axis::Y, 7.0, 7.0),
-        (RadioLook::Segment(None), Axis::X, 7.0, 0.0),
+    for (look, axis, want) in [
+        (RadioLook::Pip(PipLook::default()), Axis::X, 0.0),
+        (pips(7.0), Axis::X, 7.0),
+        (pips(7.0), Axis::Y, 7.0),
+        (RadioLook::Segment(None), Axis::X, 0.0),
     ] {
         let mut h = harness_kit::mono(UVec2::new(400, 200));
         // Two, as a segment track takes the count of its options from the frame before.
         for _ in 0..2 {
             h.frame(|ui| {
                 let options = RadioGroup::new(&0).id(GROUP).look(look);
-                options.axis(axis).gap(gap).show(ui, |ui, options| {
+                options.axis(axis).show(ui, |ui, options| {
                     for value in 0..2 {
                         options.option(value).label("ab").show(ui);
                     }
@@ -804,17 +791,18 @@ fn a_group_spaces_its_options() {
             Axis::X => apart.x,
             Axis::Y => apart.y,
         };
-        assert_eq!(apart, want, "{look:?} along {axis:?}, {gap} apart");
+        assert_eq!(apart, want, "{look:?} along {axis:?}");
     }
 }
 
-/// Options of two widths, one below the other, start together unless the group aligns them.
+/// Options of two widths, one below the other, start together unless the look aligns them.
 #[test]
 fn a_group_aligns_its_options() {
     for (align, right) in [(HAlign::Auto, false), (HAlign::Right, true)] {
         let mut h = harness_kit::mono(UVec2::new(400, 200));
         h.frame(|ui| {
-            let options = RadioGroup::new(&0).id(GROUP).child_align(align);
+            let look = RadioLook::Pip(PipLook::default().with_child_align(align));
+            let options = RadioGroup::new(&0).id(GROUP).look(look);
             options.show(ui, |ui, options| {
                 for (value, label) in ["wider", "ab"].into_iter().enumerate() {
                     options.option(value).label(label).show(ui);

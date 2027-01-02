@@ -199,21 +199,23 @@ fn nested_clipped_scrolls_compose_through_warm_cache() {
                         .chrome(Chrome::new(RgbaF32::srgb(0.16, 0.20, 0.28)))
                         .clip(ClipMode::Rect)
                         .show(ui, |ui| {
-                            let s = match tag {
-                                "v" => Scroll::vertical().id(WidgetId::from_hash(("scroll", tag))),
-                                "h" => {
-                                    Scroll::horizontal().id(WidgetId::from_hash(("scroll", tag)))
-                                }
-                                _ => Scroll::both().id(WidgetId::from_hash(("scroll", tag))),
-                            };
-                            s.size(Sizing::FILL).show(ui, |ui| {
+                            let id = WidgetId::from_hash(("scroll", tag));
+                            let items = |ui: &mut Ui| {
                                 for i in 0..40u32 {
                                     Block::new()
                                         .id(WidgetId::from_hash((tag, "item", i)))
                                         .size((120.0, 28.0))
                                         .show(ui);
                                 }
-                            });
+                            };
+                            match tag {
+                                "v" => Scroll::vertical().id(id).size(Sizing::FILL).show(ui, items),
+                                "h" => Scroll::horizontal()
+                                    .id(id)
+                                    .size(Sizing::FILL)
+                                    .show(ui, items),
+                                _ => Scroll::both().id(id).size(Sizing::FILL).show(ui, items),
+                            };
                         });
                 }
             });

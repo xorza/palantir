@@ -9,11 +9,6 @@ aim: what an app gets wrong today without hearing of it, it can no longer write,
   into a shared painter and says by hand when to repaint. A forgotten `repaint(true)` shows nothing
   wrong but the picture. `init` runs once a view, so four views of one scene build its pipelines and
   upload its meshes four times, and a view that closes and opens again does both again.
-- **Some setters do nothing, or panic.** `RadioGroup::gap` and `child_align` do nothing on
-  segments. `Scroll::zoom_config` and `RadioOption::show_with` panic in the wrong mode. The audit
-  missed two: `Scroll::gap` does nothing on a scroll of both axes, and `decimals` nothing on a
-  `DragValue` or a `Slider` of integers.
-- **An icon beside a label is placed by hand**, by a padding and a rectangle that must agree.
 
 ## Target
 
@@ -154,74 +149,6 @@ GpuViewTargets::paint_gpu_views ─▶ ViewPaint::paint
 
 `ViewContent`, `GpuView::repaint` and `GpuViewTargets`' `initialized` go.
 
-### Modes are types
-
-```rust
-// palantir-widgets, scroll/mod.rs: the modes of `Panel<L>`
-pub struct Scroll<'a, L = Stack> { /* as today, with `layout: L` for `gap` and `child_align` */ }
-
-impl<'a> Scroll<'a, Stack>  { vertical, horizontal, gap, child_align, and every fn by id }
-impl<'a> Scroll<'a, Layers> { both, child_align, zoom_config }
-impl<'a, L: WidgetLayout> Scroll<'a, L> { every other setter, show }
-
-// radio_group/mod.rs
-pub enum RadioLook<'a> { Pip(PipLook<'a>), Segment(Option<&'a SegmentedTheme>) }
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct PipLook<'a> { style: Option<&'a RadioTheme>, gap: f32, child_align: Align }
-
-impl<'a> PipLook<'a> {
-    pub fn with_style(self, style: &'a RadioTheme) -> Self;
-    pub const fn with_gap(self, gap: f32) -> Self;
-    pub fn with_child_align(self, align: impl Into<Align>) -> Self;
-}
-```
-
-```rust
-// bound_num/mod.rs, sealed as `Numeric` is: `f32` and `f64`
-pub trait Fractional: Numeric {}
-
-impl<T: Fractional> DragValue<'_, T> { pub const fn decimals(self, n: usize) -> Self; }
-impl<T: Fractional> Slider<'_, T>    { pub const fn decimals(self, n: usize) -> Self; }
-```
-
-`Scroll::offset(ui, id)` and its like stay as they are written: they sit in one `impl`, so the
-compiler finds the mode by itself. The assert in `zoom_config` goes, and so does the branch on the
-axes in `show`.
-
-### One leading icon
-
-```rust
-// palantir-widgets, widgets/glyph.rs
-/// What stands before a label, in a square of the label's line height.
-#[derive(Clone, Copy)]
-pub enum Glyph<'a> {
-    /// An icon of the registry, in the label's ink.
-    Icon(IconHandle),
-    /// Drawn by the app, handed the label's style.
-    Painted(&'a dyn Fn(&mut Recorder, &TextStyle)),
-}
-impl From<IconHandle> for Glyph<'_>;
-
-impl<'a> Button<'a>      { pub fn icon(self, icon: impl Into<Glyph<'a>>) -> Self; }
-impl<'a> TextEdit<'a>    { pub fn icon(self, icon: impl Into<Glyph<'a>>) -> Self; }
-impl<'o> RadioOption<'o, '_, T> { pub fn icon(self, icon: impl Into<Glyph<'o>>) -> Self; }
-// ButtonTheme and TextEditTheme gain `gap: f32`. RadioOption::show_with goes.
-```
-
-```rust
-Button::new("Open").icon(icons.open).show(ui);
-Button::new("Open").icon(Glyph::Painted(&|ui, text| folder(ui, text.color))).show(ui);
-```
-
-With no icon a button stays one node. With one it becomes a row, as a segment does today, and
-`text_align` places the two together. A field clips what it holds to its padding, so an icon there
-would be cut away. With one, the text and its clip move into a node of their own past the icon, as a
-`Scroll` holds its viewport. The icon stays as the text pans, and a press on it is one on the field.
-
-`Button::show_with` stays. It paints over the whole face, which is another job. Darkroom's toolbar
-chips keep it, as their icon has a size of its own.
-
 ## Decisions
 
 - **A painter's resources hang on a handle, not on its type.** iced keeps one pipeline for each
@@ -230,32 +157,17 @@ chips keep it, as their icon has a size of its own.
   keep two open scenes apart. egui's
   [`CallbackResources`](https://docs.rs/egui-wgpu/latest/egui_wgpu/trait.CallbackTrait.html) is one
   store for all callbacks, where two scenes need keys of their own.
-- **One `icon` takes a registry icon or a drawn one.** Darkroom draws each of its icons with shapes,
-  and Compose's
-  [`leadingIcon`](https://developer.android.com/reference/kotlin/androidx/compose/material3/TextField.composable)
-  takes any content too. Refused: registry icons alone, which leaves such an app to place its icons
-  by hand, and a second setter for drawn ones, which an app can set beside the first.
-- **A drawn glyph is borrowed, not a type parameter.** A parameter would show in the type of every
-  button and field for what few of them have. The cost is one dynamic call an icon, and a closure
-  written in the statement that shows the widget.
 - **An edit tells the views, not a number the app raises.** `GpuPainter::edit` is the one way to the
   painter's data, so a view cannot miss one. Refused: a scene revision in `Params`, which an app
   forgets to raise.
 - **Images and painters share one epoch.** A window has the same to do for either: record again, as
   something it draws by name was rewritten.
 - **How a pick read back from the GPU reaches the app stays open** (`docs/ISSUES.md`, "Decide").
-- **A radio group keeps its look as a value.** Refused: the look as a type parameter, as for
-  `Scroll`. An app may choose the look at run time, which a type cannot.
-
 ## Plan
 
 Each batch leaves both gates green. Darkroom follows in the same round, and `cargo surface` shows
 only what the batch names.
 
-4. **Modes and icons.** The wrong combinations no longer compile, so their panic tests go, each for
-   a `compile_fail` doc example. The icons of Darkroom's start page take their label's line height,
-   where they are 18 px today. New tests hold an iconed button's and field's layout to exact places,
-   the field's while its text pans, and a press on the icon to the focus.
 5. **GPU views.** One `init` for two views, and for a view that closes and opens. An edit repaints
    both, a camera one. An edit in one window reaches the other. A new device builds both halves
    again. Both cubes are rewritten, and the alloc test holds a warm view to no allocation.

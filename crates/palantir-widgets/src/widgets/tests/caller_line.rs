@@ -26,6 +26,7 @@ use crate::widgets::modal::Modal;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
 use crate::widgets::progress_bar::ProgressBar;
+use crate::widgets::radio_group::pip_look::PipLook;
 use crate::widgets::radio_group::{RadioGroup, RadioLook};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::separator::Separator;
@@ -75,7 +76,7 @@ fn a_bad_value_in_a_style_panics_where_the_style_is_given() {
     theme.progress_bar.thickness = 140_000.0;
     theme.radio.dot_inset = BAD;
     theme.scrollbar.min_thumb = -1.0;
-    theme.segmented.gap = BAD;
+    theme.segmented.segment.gap = BAD;
     theme.separator.color = RED;
     theme.slider.disabled.knob = RED;
     theme.spinner.width_ratio = 1.5;
@@ -90,10 +91,7 @@ fn a_bad_value_in_a_style_panics_where_the_style_is_given() {
     let trigger = &Response::idle(WidgetId::from_hash("trigger"));
     let dock = &DockState::new(0_u32);
     let coords = ColorCoords::new(ColorModel::Okhsv, 0.0, 0.0, 1.0);
-    let (pip, segment) = (
-        RadioLook::Pip(Some(&t.radio)),
-        RadioLook::Segment(Some(&t.segmented)),
-    );
+    let segment = RadioLook::Segment(Some(&t.segmented));
     let combo = || ComboBox::new(&"a", ["a"], |text| *text);
     let tabs = || TabbedView::new(0, &["a"], |text| *text);
     let button = || ColorButton::new(ColorPicker::new(RgbaF32::WHITE));
@@ -125,7 +123,7 @@ fn a_bad_value_in_a_style_panics_where_the_style_is_given() {
         (line!(), "padding", &|| _ = Popup::new().style(&t.popup)),
         (line!(), "padding", &|| _ = PopupTrigger::on(trigger).style(&t.popup)),
         (line!(), "thickness", &|| _ = ProgressBar::new(0.5).style(&t.progress_bar)),
-        (line!(), "dot_inset", &|| _ = RadioGroup::new(&0).look(pip)),
+        (line!(), "dot_inset", &|| _ = PipLook::default().with_style(&t.radio)),
         (line!(), "gap", &|| _ = RadioGroup::new(&0).look(segment)),
         (line!(), "min_thumb", &|| _ = Scroll::vertical().style(&t.scrollbar)),
         (line!(), "color", &|| _ = Separator::horizontal().style(&t.separator)),

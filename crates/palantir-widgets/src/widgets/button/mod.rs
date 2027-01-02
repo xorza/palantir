@@ -1,13 +1,15 @@
-//! The push button: a labeled, themed leaf reporting pointer-button clicks.
+//! The push button: a labeled, themed click target reporting pointer-button clicks.
 
+pub(crate) mod button_face;
 pub(crate) mod button_theme;
 
 use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::button::button_face::ButtonFace;
 use crate::widgets::button::button_theme::ButtonTheme;
-use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::glyph::{Glyph, GlyphPaint};
 use crate::widgets::valid;
-use palantir_core::widget::{Activation, Leaf, Recorder, Selection, Widget};
-use palantir_core::{Align, Configure, Response, Sense, Shape, TextInput, TextWrap};
+use palantir_core::widget::{Activation, Recorder, Selection, Widget};
+use palantir_core::{Align, Configure, Response, Sense, TextInput, TextWrap};
 
 /// A clickable, themed rectangle under a label.
 ///
@@ -24,9 +26,7 @@ use palantir_core::{Align, Configure, Response, Sense, Shape, TextInput, TextWra
 pub struct Button<'a> {
     widget: Widget,
     style: Option<&'a ButtonTheme>,
-    label: TextInput<'a>,
-    label_align: Align,
-    label_wrap: TextWrap,
+    face: ButtonFace<'a>,
     selection: Selection,
 }
 
@@ -37,9 +37,12 @@ impl<'a> Button<'a> {
         Self {
             widget: Widget::new().sense(Sense::CLICK).focusable(true),
             style: None,
-            label: label.into(),
-            label_align: Align::CENTER,
-            label_wrap: TextWrap::Truncate,
+            face: ButtonFace {
+                icon: None,
+                label: label.into(),
+                wrap: TextWrap::Truncate,
+                align: Align::CENTER,
+            },
             selection: Selection::Unselected,
         }
     }
@@ -61,17 +64,24 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Label wrap policy for a width narrower than its line (default [`TextWrap::Truncate`]); a
-    /// `Hug` button never narrows.
-    pub const fn text_wrap(mut self, wrap: TextWrap) -> Self {
-        self.label_wrap = wrap;
+    /// An icon before the label, [`ButtonTheme::gap`] apart from it: one of the registry, or one the
+    /// app [draws](Glyph::Painted).
+    pub fn icon(mut self, icon: impl Into<Glyph<'a>>) -> Self {
+        self.face.icon = Some(icon.into());
         self
     }
 
-    /// Label position inside the button's rect (unlike [`Configure::align`], which places the
-    /// button).
+    /// Label wrap policy for a width narrower than its line (default [`TextWrap::Truncate`]); a
+    /// `Hug` button never narrows.
+    pub const fn text_wrap(mut self, wrap: TextWrap) -> Self {
+        self.face.wrap = wrap;
+        self
+    }
+
+    /// Position of the label, with its [icon](Self::icon), inside the button's rect (unlike
+    /// [`Configure::align`], which places the button).
     pub fn text_align(mut self, a: impl Into<Align>) -> Self {
-        self.label_align = a.into();
+        self.face.align = a.into();
         self
     }
 
@@ -100,7 +110,8 @@ impl<'a> Button<'a> {
     ///
     /// # Panics
     ///
-    /// When `paint` records a widget, as the button is a [`Leaf`].
+    /// When `paint` records a widget, as the button is a [`Leaf`](palantir_core::widget::Leaf) where
+    /// it has no [icon](Self::icon).
     #[track_caller]
     pub fn show_with(mut self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response {
         let response = self.widget.activation_response(ui, Activation::Button);
@@ -109,21 +120,8 @@ impl<'a> Button<'a> {
         let ambient = ui.theme().text;
         let plan = slot.plan(&response, self.selection, ambient);
         let look = self.widget.wear(ui, plan);
-        let label = self.label;
-        let label_align = self.label_align;
-        let label_wrap = self.label_wrap;
-
-        self.widget.record(ui, Some(&look.chrome), Leaf, |ui| {
-            if !label.is_empty() {
-                ui.add_shape(
-                    Shape::text(label, look.text.font())
-                        .wrap(label_wrap)
-                        .align(label_align),
-                    look.text.color,
-                );
-            }
-            paint(ui, &look.text);
-        });
+        self.face
+            .record(ui, self.widget, response.id, &look, slot.gap, paint);
         response
     }
 }

@@ -1,16 +1,15 @@
 //! The bar that floats over every page: where a person is, the search, and how the app looks.
 
 use palantir::{
-    Assets, Button, ColorScheme, Configure, Corners, Fit, FontWeight, IconHandle, IconPaint,
-    IconSet, IconTable, Panel, Preference, Rect, RgbaF32, Shape, Sizing, Spacing, Text, TextEdit,
-    TextStyleOverrides, Tooltip, VAlign, WidgetId, WidgetsTheme,
+    Assets, Button, ColorScheme, Configure, Corners, FontWeight, Glyph, IconHandle, IconPaint,
+    IconSet, IconTable, Panel, Preference, Shape, Sizing, Text, TextEdit, TextStyleOverrides,
+    Tooltip, VAlign, WidgetId, WidgetsTheme,
 };
 
 use crate::app::{Action, Showcase, Ui};
 use crate::look::{self, Edit};
 use crate::pages::PAGES;
 use crate::style;
-use palantir::widget::Recorder;
 
 pub(crate) const SEARCH_ID: WidgetId = WidgetId::named("showcase::bar::search");
 
@@ -60,19 +59,19 @@ fn search(ui: &mut Ui, app: &Showcase) {
     for look in [&mut looks.normal, &mut looks.hovered, &mut looks.active] {
         look.chrome.corners = Corners::all(CONTROL / 2.0);
     }
-    let ink = style::colors(ui).dim;
-    Panel::zstack().size((280.0, CONTROL)).show(ui, |ui| {
-        TextEdit::new(&app.search)
-            .id(SEARCH_ID)
-            .placeholder("Find a page  (Ctrl K)")
-            .style(&style)
-            .padding(Spacing::new(36.0, 8.0, 14.0, 8.0))
-            .size(Sizing::FILL)
-            .show(ui)
-            .on_change(ui, Action::Search)
-            .on_end(ui, Action::EndSearch);
-        icon(ui, app.icons.find, Rect::new(12.0, 10.0, 16.0, 16.0), ink);
-    });
+    let dim = style::colors(ui).dim;
+    TextEdit::new(&app.search)
+        .id(SEARCH_ID)
+        .icon(Glyph::Painted(&|ui, _| {
+            ui.add_shape(Shape::rect(), IconPaint::new(app.icons.find).tint(dim));
+        }))
+        .placeholder("Find a page  (Ctrl K)")
+        .style(&style)
+        .padding((12.0, 8.0))
+        .size((280.0, CONTROL))
+        .show(ui)
+        .on_change(ui, Action::Search)
+        .on_end(ui, Action::EndSearch);
 }
 
 /// Turn to the other scheme.
@@ -81,26 +80,17 @@ fn scheme_button(ui: &mut Ui, icons: &Icons) {
         ColorScheme::Dark => (icons.sun, ColorScheme::Light, "Turn the light on"),
         ColorScheme::Light => (icons.moon, ColorScheme::Dark, "Turn the light off"),
     };
-    let ink = style::colors(ui).ink;
     let round = style::flat_button(ui, CONTROL / 2.0, TextStyleOverrides::NONE);
     let button = Button::unlabeled()
         .style(&round)
+        .icon(sign)
         .padding(0.0)
         .size(CONTROL)
-        .show_with(ui, |ui, _| {
-            icon(ui, sign, Rect::new(9.0, 9.0, 18.0, 18.0), ink);
-        });
+        .show(ui);
     button.on_click(ui, move |_| {
         Action::Look(Edit::Scheme(Preference::Fixed(other)))
     });
     Tooltip::on(&button, about).show(ui);
-}
-
-fn icon(ui: &mut Recorder, icon: IconHandle, at: Rect, ink: RgbaF32) {
-    ui.add_shape(
-        Shape::rect().at(at),
-        IconPaint::new(icon).fit(Fit::Fill).tint(ink),
-    );
 }
 
 #[derive(Debug)]

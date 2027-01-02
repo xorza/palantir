@@ -36,6 +36,9 @@ pub struct TextEditTheme {
     pub caret_width: f32,
     /// Selection highlight fill.
     pub selection: RgbaF32,
+    /// Between the field's icon and its text.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    pub gap: f32,
     /// Spacing and transition spec.
     pub defaults: SlotDefaults,
 }
@@ -93,6 +96,7 @@ impl TextEditTheme {
             caret: p.text,
             caret_width: m.stroke.fine,
             selection,
+            gap: m.space.sm,
             defaults: SlotDefaults {
                 padding: Spacing::xy(m.space.sm, m.space.xs),
                 margin: Spacing::ZERO,

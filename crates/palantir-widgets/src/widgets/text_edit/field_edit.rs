@@ -23,6 +23,8 @@ use palantir_core::{
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FieldEdit {
     pub(super) id: WidgetId,
+    /// The node the text pans in, which its padding is of: the field, or [`Self::icon_text_box`].
+    pub(super) text_box: WidgetId,
     /// `None` for a face too small to draw, which places no caret and takes no edit.
     pub(super) face: Option<Face>,
     pub(super) rules: EditRules,
@@ -71,6 +73,12 @@ impl Face {
 }
 
 impl FieldEdit {
+    /// The box the text of the field `id` pans in where an icon stands beside it, which the icon
+    /// keeps clear of: a child of the field with the field's padding and its clip.
+    pub(super) fn icon_text_box(id: WidgetId) -> WidgetId {
+        id.with("text-box")
+    }
+
     /// The node that holds the text of the field `id`, a child the layout engine places.
     pub(super) fn block_id(id: WidgetId) -> WidgetId {
         id.with("text-block")
@@ -79,7 +87,7 @@ impl FieldEdit {
     /// The field's text as the last layout wraps it.
     pub(super) fn laid_out(&self, face: Face, window: &Window) -> TextLayout {
         TextLayout::resolve(LayoutInput {
-            size: window.layout_rect(self.id).map(|rect| rect.size),
+            size: window.layout_rect(self.text_box).map(|rect| rect.size),
             padding: face.padding,
             caret_width: face.caret_width,
             font: face.font,
@@ -298,7 +306,7 @@ impl FieldEdit {
         if let WidgetInput::Scroll(turned) = input {
             let layout = self.laid_out(face, window);
             let view = window
-                .layout_rect(self.id)
+                .layout_rect(self.text_box)
                 .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size);
             state.view.wheel += turned.wheel.pan(layout.font.line_height, view);
         }

@@ -1,9 +1,9 @@
 //! [`RadioGroup`]: one pick from a set, over the shared value its options write through, as
 //! WAI-ARIA's radio group pattern works it from the keyboard.
 
-pub(crate) mod segmented_theme;
-
+pub(crate) mod pip_look;
 pub(crate) mod radio_theme;
+pub(crate) mod segmented_theme;
 
 mod segment_option;
 mod segment_track;
@@ -14,8 +14,8 @@ use std::convert::Infallible;
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::edit::Edit;
-use crate::widgets::glyph;
-use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::glyph::Glyph;
+use crate::widgets::radio_group::pip_look::PipLook;
 use crate::widgets::radio_group::radio_theme::RadioTheme;
 use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
 use crate::widgets::radio_group::segment_track::SegmentTrack;
@@ -25,21 +25,20 @@ use crate::widgets::toggle_row::{ToggleFace, ToggleRow};
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
 use palantir_core::{
-    Align, Axis, Configure, IconHandle, Key, KeyFilter, PointerButton, Recording, Rect, Response,
-    Shape, Shortcut, TextInput, WidgetId, Window,
+    Axis, Configure, Key, KeyFilter, PointerButton, Recording, Rect, Response, Shape, Shortcut,
+    TextInput, WidgetId, Window,
 };
 
-/// How a [`RadioGroup`]'s options draw, each with the theme slot it reads: `None` for the
-/// theme's own, `Some` for a per-instance override. The keys work alike in each, so the look
+/// How a [`RadioGroup`]'s options draw, each with what it alone takes. The keys work alike in each, so the look
 /// changes what the group shows and never how it answers, as SwiftUI's `pickerStyle` restyles one
 /// `Picker` (<https://developer.apple.com/documentation/swiftui/pickerstyle>).
 #[derive(Clone, Copy, Debug)]
 pub enum RadioLook<'a> {
     /// A round pip beside each label, in [`WidgetsTheme::radio`] unless
-    /// overridden.
-    Pip(Option<&'a RadioTheme>),
+    /// [overridden](PipLook::with_style).
+    Pip(PipLook<'a>),
     /// The labels as equal segments of one track, a pill sliding under the checked one, in
-    /// [`WidgetsTheme::segmented`] unless overridden, as Ark UI's segment
+    /// [`WidgetsTheme::segmented`] unless given a style of its own, as Ark UI's segment
     /// group and Mantine's segmented control are radio groups. The options record straight into the
     /// track, each an equal share along [`RadioGroup::axis`], which places the pill.
     Segment(Option<&'a SegmentedTheme>),
@@ -88,8 +87,6 @@ pub enum RadioLook<'a> {
 pub struct RadioGroup<'a, T> {
     widget: Widget,
     axis: Axis,
-    gap: f32,
-    child_align: Align,
     selected: &'a T,
     look: RadioLook<'a>,
 }
@@ -101,10 +98,8 @@ impl<'a, T> RadioGroup<'a, T> {
         Self {
             widget: Widget::new().input_scope(KeyFilter::CARET),
             axis: Axis::Y,
-            gap: 0.0,
-            child_align: Align::default(),
             selected,
-            look: RadioLook::Pip(None),
+            look: RadioLook::Pip(PipLook::default()),
         }
     }
 
@@ -114,35 +109,15 @@ impl<'a, T> RadioGroup<'a, T> {
         self
     }
 
-    /// Space between the options of a [`RadioLook::Pip`] group; segments share one track, with
-    /// none.
+    /// How the options draw. Default `RadioLook::Pip(PipLook::default())`.
     ///
     /// # Panics
     ///
-    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
-    #[track_caller]
-    pub const fn gap(mut self, gap: f32) -> Self {
-        self.gap = domain::length(gap);
-        self
-    }
-
-    /// Where an option of a [`RadioLook::Pip`] group stands on an axis its own
-    /// [`align`](palantir_core::Configure::align) leaves `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
-    /// [`VAlign`](palantir_core::VAlign) for one.
-    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
-        self.child_align = align.into();
-        self
-    }
-
-    /// How the options draw, and the slot each reads. Default `RadioLook::Pip(None)`.
-    ///
-    /// # Panics
-    ///
-    /// When a color or a number of the look's style breaks its kind.
+    /// When a color or a number of a segment style breaks its kind.
     #[track_caller]
     pub fn look(mut self, look: RadioLook<'a>) -> Self {
         self.look = match look {
-            RadioLook::Pip(style) => RadioLook::Pip(valid::style(style)),
+            RadioLook::Pip(pips) => RadioLook::Pip(pips),
             RadioLook::Segment(style) => RadioLook::Segment(valid::style(style)),
         };
         self
@@ -165,8 +140,6 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
         let Self {
             widget,
             axis,
-            gap,
-            child_align,
             selected,
             look,
         } = self;
@@ -180,11 +153,15 @@ impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T> {
                 .tracked(id, |&id, window| Headed::of(id, window)),
         };
         ui.with_state::<GroupMemory, _>(id, |ui, memory| match look {
-            RadioLook::Pip(slot) => {
+            RadioLook::Pip(PipLook {
+                style,
+                gap,
+                child_align,
+            }) => {
                 let run = OptionsRun {
                     group,
                     selected,
-                    look: OptionLook::Pip(slot.unwrap_or(&theme.radio)),
+                    look: OptionLook::Pip(style.unwrap_or(&theme.radio)),
                     entry,
                 };
                 let layout = Stack::along(axis).gap(gap).child_align(child_align);
@@ -441,7 +418,7 @@ pub struct RadioOption<'o, 'g, T> {
     options: &'o mut RadioOptions<'g, T>,
     value: T,
     widget: OptionWidget<'o>,
-    icon: Option<IconHandle>,
+    icon: Option<Glyph<'o>>,
 }
 
 #[derive(Debug)]
@@ -472,10 +449,10 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
         self
     }
 
-    /// An icon of the registry before the label, tinted in the label's ink: sugar for
-    /// [`Self::show_with`] painting it.
-    pub const fn icon(mut self, icon: IconHandle) -> Self {
-        self.icon = Some(icon);
+    /// An icon before the label, in its ink in each state: one of the registry, or one the app
+    /// [draws](Glyph::Painted).
+    pub fn icon(mut self, icon: impl Into<Glyph<'o>>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -483,35 +460,11 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     /// on the checked one changes nothing. A pick is the [group](RadioGroup::show)'s to tell.
     #[track_caller]
     pub fn show(self, ui: &mut Recorder) -> Response {
-        let icon = self.icon.map(glyph::icon);
-        self.record(ui, icon)
-    }
-
-    /// Records the option, as [`Self::show`] does, with a glyph `paint` draws before the label:
-    /// in the glyph's own space, a square of the label's line height from the origin, handed the
-    /// style the label resolved, so the glyph takes the label's ink in each state, as
-    /// [`Button::show_with`](crate::Button::show_with) hands its body the style. For an app that
-    /// draws its icons with shapes rather than registering them.
-    ///
-    /// # Panics
-    ///
-    /// When the caller set an [icon](Self::icon), as an option paints one glyph.
-    #[track_caller]
-    pub fn show_with(self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response {
-        assert!(
-            self.icon.is_none(),
-            "a radio option paints one glyph: its icon or `show_with`'s"
-        );
-        self.record(ui, Some(paint))
-    }
-
-    #[track_caller]
-    fn record(self, ui: &mut Recorder, glyph: Option<impl GlyphPaint>) -> Response {
         let Self {
             options,
             value,
             mut widget,
-            icon: _,
+            icon,
         } = self;
         let idx = u32::try_from(options.options.len()).expect("a group holds under 2^32 options");
         let node = widget.node();
@@ -529,7 +482,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
                     pill: Some(pip * 0.5),
                     ..ToggleFace::square(&slot.toggle)
                 };
-                row.show(ui, face, checked, glyph, |ui, _| {
+                row.show(ui, face, checked, icon, |ui, _| {
                     if checked {
                         let inset = domain::length_at_least(slot.dot_inset, 0.0);
                         let dot = domain::length_at_least(pip - 2.0 * inset, 0.0);
@@ -542,7 +495,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
                     }
                 })
             }
-            OptionWidget::Segment(segment) => segment.show(ui, checked, glyph),
+            OptionWidget::Segment(segment) => segment.show(ui, checked, icon),
         };
         options
             .group

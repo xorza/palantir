@@ -2,6 +2,7 @@
 
 use crate::tests_kit::harness_kit::{self, Ui};
 use glam::UVec2;
+use palantir_core::widget::WidgetLayout;
 
 use crate::theme::Theme;
 use crate::widgets::panel::Panel;
@@ -16,7 +17,7 @@ pub(super) fn theme() -> ScrollbarTheme {
 }
 
 /// `scroll` under the id `"scroll"`, 200 × 200 and alone in a column, around one leaf of `content`.
-pub(super) fn boxed(ui: &mut Ui, scroll: Scroll<'_>, content: Size) {
+pub(super) fn boxed<L: WidgetLayout>(ui: &mut Ui, scroll: Scroll<'_, L>, content: Size) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
         .show(ui, |ui| {

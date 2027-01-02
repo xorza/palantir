@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use palantir::{
     AnimationSpec, Border, Button, ButtonTheme, Checkbox, Chrome, ComboBox, Configure, DragValue,
-    Expander, FontWeight, Panel, ProgressBar, RadioGroup, RgbaF32, Sizing, Slider, Spinner,
-    StatefulLook, Switch, Text, TextEdit, TextStyleOverrides, TextWrap, Tooltip, WidgetId,
-    WidgetLook, WidgetsTheme, fmt,
+    Expander, FontWeight, Panel, PipLook, ProgressBar, RadioGroup, RadioLook, RgbaF32, Sizing,
+    Slider, Spinner, StatefulLook, Switch, Text, TextEdit, TextStyleOverrides, TextWrap, Tooltip,
+    WidgetId, WidgetLook, WidgetsTheme, fmt,
 };
 
 use crate::demo::{Demo, Source, note, readout, row};
@@ -175,7 +175,7 @@ fn form(ui: &mut Ui, state: &State) {
             });
             group(ui, "Updates", |ui| {
                 RadioGroup::new(&state.updates)
-                    .gap(12.0)
+                    .look(RadioLook::Pip(PipLook::default().with_gap(12.0)))
                     .show(ui, |ui, options| {
                         options
                             .option(Updates::Automatic)

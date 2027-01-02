@@ -205,8 +205,21 @@ struct PanZoom {
 /// Panned axes measure as `INF` so children report their natural extent. The wheel, the keys and
 /// the bars pan ahead of the record, in the range the last frame's layout gives. The viewport
 /// senses the wheel only on axes its content overflows, so the other axis reaches the container
-/// behind it; one with a [`zoom_config`](Self::zoom_config) senses both. Bar placement is chosen via
+/// behind it; one with a [`zoom_config`](Scroll::zoom_config) senses both. Bar placement is chosen via
 /// [`BarMode`].
+///
+/// A scroll of one axis is a [`Stack`] along it, with a [`gap`](Self::gap), and [`Scroll::both`]
+/// is [`Layers`], which alone may zoom:
+///
+/// ```compile_fail,E0599
+/// # use palantir_widgets::{Scroll, ZoomConfig};
+/// let _ = Scroll::vertical().zoom_config(ZoomConfig::default());
+/// ```
+///
+/// ```compile_fail,E0599
+/// # use palantir_widgets::Scroll;
+/// let _ = Scroll::both().gap(8.0);
+/// ```
 ///
 /// **A scroll owns its descendants' transform**, which is its pan and zoom. An authored
 /// [`transform`](Configure::transform) is a contract violation: transform a parent instead.
@@ -216,12 +229,10 @@ struct PanZoom {
 /// stack, where it is empty. A `Fixed` one keeps its size, and what does not fit overflows.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
-pub struct Scroll<'a> {
+pub struct Scroll<'a, L = Stack> {
     widget: Widget,
     axes: PanAxes,
-    /// Between the children, where it pans one axis.
-    gap: f32,
-    child_align: Align,
+    layout: L,
     style: Option<&'a ScrollbarTheme>,
     zoom: Option<ZoomConfig>,
     chrome: Option<Chrome>,
@@ -233,33 +244,70 @@ pub struct Scroll<'a> {
     reveal_first: Option<WidgetId>,
 }
 
-impl<'a> Scroll<'a> {
+impl Scroll<'_, Stack> {
     /// Scrolls up and down only.
     #[track_caller]
     pub fn vertical() -> Self {
-        Self::over(PanAxes::Vertical)
+        Self::over(PanAxes::Vertical, Stack::col())
     }
 
     /// Scrolls left and right only.
     #[track_caller]
     pub fn horizontal() -> Self {
-        Self::over(PanAxes::Horizontal)
+        Self::over(PanAxes::Horizontal, Stack::row())
     }
 
-    /// Scrolls on both axes; required by [`Self::zoom_config`].
+    /// Space between siblings, which stand one after another along the axis it pans.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    #[track_caller]
+    pub const fn gap(mut self, gap: f32) -> Self {
+        self.layout = self.layout.gap(gap);
+        self
+    }
+
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
+    /// [`VAlign`](palantir_core::VAlign) for one.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.layout = self.layout.child_align(align);
+        self
+    }
+}
+
+impl Scroll<'_, Layers> {
+    /// Scrolls on both axes, its children laid over each other.
     #[track_caller]
     pub fn both() -> Self {
-        Self::over(PanAxes::Both)
+        Self::over(PanAxes::Both, Layers::new())
     }
 
+    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
+    /// `Auto`, as [`Scroll::vertical`]'s does.
+    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
+        self.layout = self.layout.child_align(align);
+        self
+    }
+
+    /// Let the viewport zoom under `config`'s range, step, modifier and pivot;
+    /// [`ZoomConfig::default`] for the usual ones. A scroll of one axis does not: content escaping
+    /// across the other has no way back.
+    pub const fn zoom_config(mut self, config: ZoomConfig) -> Self {
+        self.zoom = Some(config);
+        self
+    }
+}
+
+impl<'a, L: WidgetLayout> Scroll<'a, L> {
     #[track_caller]
-    fn over(axes: PanAxes) -> Self {
+    fn over(axes: PanAxes, layout: L) -> Self {
         let pans = BVec2::new(axes.pans(Axis::X), axes.pans(Axis::Y));
         Self {
             widget: Widget::new().pans(pans).sense(Sense::SCROLL),
             axes,
-            gap: 0.0,
-            child_align: Align::default(),
+            layout,
             style: None,
             zoom: None,
             chrome: None,
@@ -318,23 +366,16 @@ impl<'a> Scroll<'a> {
         self
     }
 
-    /// Space between siblings, which stand one after another along the axis it pans.
-    /// [`Self::both`] lays them over each other, with no gap between.
+    /// Paint `chrome` as the inner surface's chrome, under children and bars. Unlike
+    /// `Panel`/`Grid`/`Popup`, unset does not fall back to `theme.panel_chrome`.
     ///
     /// # Panics
     ///
-    /// Panics unless `gap` is a [length](palantir_core::widget::domain::is_length).
+    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
     #[track_caller]
-    pub const fn gap(mut self, gap: f32) -> Self {
-        self.gap = domain::length(gap);
-        self
-    }
-
-    /// Where a child stands on an axis its own [`align`](palantir_core::Configure::align) leaves
-    /// `Auto`: an [`Align`] for both, or an [`HAlign`](palantir_core::HAlign) or a
-    /// [`VAlign`](palantir_core::VAlign) for one.
-    pub fn child_align(mut self, align: impl Into<Align>) -> Self {
-        self.child_align = align.into();
+    pub fn chrome(mut self, chrome: Chrome) -> Self {
+        valid::style(&chrome);
+        self.chrome = Some(chrome);
         self
     }
 
@@ -385,27 +426,6 @@ impl<'a> Scroll<'a> {
         self
     }
 
-    /// Let the viewport zoom under `config`'s range, step, modifier and pivot;
-    /// [`ZoomConfig::default`] for the usual ones.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless the scroll pans on both axes ([`Scroll::both`]): content escaping
-    /// across a single axis has no way back.
-    #[track_caller]
-    pub fn zoom_config(mut self, config: ZoomConfig) -> Self {
-        assert!(
-            self.axes.pans(Axis::X) && self.axes.pans(Axis::Y),
-            "a zoomable scroll must pan on both axes",
-        );
-        self.zoom = Some(config);
-        self
-    }
-
-    pub(crate) fn viewport_id(id: WidgetId) -> WidgetId {
-        id.with("viewport")
-    }
-
     fn frame(&self, theme: &ScrollbarTheme) -> ScrollFrame {
         ScrollFrame {
             axes: self.axes,
@@ -445,7 +465,7 @@ impl<'a> Scroll<'a> {
         let mut response = self.widget.response(ui.recorder());
         let id = response.id;
         // Input routes by `Sense::SCROLL` on the outer frame, so wheel over the gutter pans.
-        let scroll_id = Self::viewport_id(id);
+        let scroll_id = Scroll::viewport_id(id);
 
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let theme = self.style.unwrap_or(&theme.scrollbar);
@@ -544,18 +564,7 @@ impl<'a> Scroll<'a> {
             .transform(state.transform(geometry.content_inset(), ui.recorder().display()));
         let chrome = self.chrome.as_ref();
         let inner_value = self.widget.record(ui, None, Layers::new(), |ui| {
-            let along = match self.axes {
-                PanAxes::Horizontal => Some(Stack::row()),
-                PanAxes::Vertical => Some(Stack::col()),
-                PanAxes::Both => None,
-            };
-            let inner_value = if let Some(stack) = along {
-                let stack = stack.gap(self.gap).child_align(self.child_align);
-                record_past(self.inset, view, ui, chrome, stack, body)
-            } else {
-                let layers = Layers::new().child_align(self.child_align);
-                record_past(self.inset, view, ui, chrome, layers, body)
-            };
+            let inner_value = record_past(self.inset, view, ui, chrome, self.layout, body);
             if let Some(bars) = &bars {
                 bars.record(ui.recorder(), scroll_id, geometry.bars_at(&state));
             }
@@ -587,17 +596,8 @@ fn record_past<U: Recording, R>(
 }
 
 impl Scroll<'_> {
-    /// Paint `chrome` as the inner surface's chrome, under children and bars. Unlike
-    /// `Panel`/`Grid`/`Popup`, unset does not fall back to `theme.panel_chrome`.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `chrome` holds the kinds [`Chrome`] lists.
-    #[track_caller]
-    pub fn chrome(mut self, chrome: Chrome) -> Self {
-        valid::style(&chrome);
-        self.chrome = Some(chrome);
-        self
+    pub(crate) fn viewport_id(id: WidgetId) -> WidgetId {
+        id.with("viewport")
     }
 
     /// Where the scroll with id `id` is panned to: the viewport's top-left in content
@@ -683,7 +683,7 @@ impl Scroll<'_> {
     }
 }
 
-impl Configure for Scroll<'_> {
+impl<L> Configure for Scroll<'_, L> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
         self.widget.configure()

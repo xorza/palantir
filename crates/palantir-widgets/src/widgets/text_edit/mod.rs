@@ -26,13 +26,14 @@ use glam::{BVec2, Vec2};
 
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
+use crate::widgets::glyph::Glyph;
 use crate::widgets::text_edit::composition::Shown;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
 use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::field_edit::{Face, FieldEdit, Presence};
 use crate::widgets::text_edit::field_state::TextEditState;
-use crate::widgets::text_edit::paint_input::{CaretPaint, PaintInput};
+use crate::widgets::text_edit::paint_input::{CaretPaint, FieldIcon, PaintInput};
 use crate::widgets::text_edit::panned_text::PannedText;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use crate::widgets::text_edit::text_event::TextEvent;
@@ -78,6 +79,7 @@ struct Field<'a> {
     style: Option<&'a TextEditTheme>,
     overrides: TextStyleOverrides,
     placeholder: TextInput<'a>,
+    icon: Option<Glyph<'a>>,
     /// Set via [`Self::multiline`].
     multiline: bool,
     /// Caller alignment of the text in the inner rect; `None` picks by mode.
@@ -110,6 +112,7 @@ impl<'a> TextEdit<'a> {
                 style: None,
                 overrides: TextStyleOverrides::NONE,
                 placeholder: TextInput::Borrowed(""),
+                icon: None,
                 multiline: false,
                 text_align: None,
                 max_chars: None,
@@ -250,6 +253,13 @@ impl<'a> TextEdit<'a> {
         self
     }
 
+    /// An icon before the text, [`TextEditTheme::gap`] apart from it: one of the registry, or one the
+    /// app [draws](Glyph::Painted). It stays as the text pans, and a press on it is one on the field.
+    pub fn icon(mut self, icon: impl Into<Glyph<'a>>) -> Self {
+        self.field.icon = Some(icon.into());
+        self
+    }
+
     /// Show only while its text is edited, in the place of a widget of the same id, which begins and
     /// ends that ([`TextEdit::open`]).
     pub(crate) const fn while_editing(mut self) -> Self {
@@ -335,6 +345,7 @@ impl TextEdit<'static> {
         let id = editor.id;
         let edit = FieldEdit {
             id,
+            text_box: id,
             face: Some(face),
             rules: EditRules {
                 multiline: false,
@@ -403,12 +414,14 @@ impl Field<'_> {
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);
-        // `Tree::open_node` folds chrome stroke width into the stored padding and the encoder's
-        // clip mask deflates by it, so glyph and caret coordinates must use that value or the
-        // top glyph row is scissored away.
-        let padding = look
-            .chrome
-            .content_inset(self.widget.authored().padding().unwrap());
+        let padding = self.widget.authored().padding().unwrap();
+        let (text_box, padding) = match self.icon {
+            Some(_) => (FieldEdit::icon_text_box(id), padding),
+            // `Tree::open_node` folds chrome stroke width into the stored padding and the encoder's
+            // clip mask deflates by it, so glyph and caret coordinates must use that value or the
+            // top glyph row is scissored away.
+            None => (id, look.chrome.content_inset(padding)),
+        };
         let face = Face {
             font: look.text.font(),
             padding,
@@ -418,6 +431,7 @@ impl Field<'_> {
         .drawn();
         let edit = FieldEdit {
             id,
+            text_box,
             face,
             rules,
             select_all_on_focus: self.select_all_on_focus,
@@ -484,7 +498,7 @@ impl Field<'_> {
             &mut state.selection_rects,
         );
         let panned = PannedText {
-            field: id,
+            text_box,
             padding,
             content: geometry.scroll_content(),
             wraps: self.multiline,
@@ -515,9 +529,14 @@ impl Field<'_> {
             ui.request_ime_area(FieldEdit::block_id(id), caret);
         }
         self.widget.limit_scroll(view.wheel_axes);
-        let text_color = look.text.color;
         PaintInput {
             chrome: look.chrome,
+            icon: self.icon.map(|glyph| FieldIcon {
+                glyph,
+                id: id.with("icon"),
+                text_box,
+                gap: slot.gap,
+            }),
             block_id: FieldEdit::block_id(id),
             text,
             preedit_underline: composing.then_some(caret_width),
@@ -525,7 +544,7 @@ impl Field<'_> {
             geometry,
             selection_rects: &state.selection_rects,
             selection_color,
-            text_color,
+            text_style: look.text,
             placeholder_color,
             scroll: state.view.scroll,
             caret: in_session.then_some(CaretPaint {

@@ -239,6 +239,7 @@ Button
         pub fn new(label: impl Into<TextInput<'a>>) -> Self
         pub fn unlabeled() -> Self
         pub fn style(self, s: impl Into<Option<&'a ButtonTheme>>) -> Self
+        pub fn icon(self, icon: impl Into<Glyph<'a>>) -> Self
         pub const fn text_wrap(self, wrap: TextWrap) -> Self
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn selected(self, selected: bool) -> Self
@@ -249,6 +250,7 @@ ButtonTheme
     struct ButtonTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemeSlots
         pub unselected: StatefulLook
         pub selected: StatefulLook
+        pub gap: f32
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn accent(p: &Palette, m: &Metrics) -> Self
@@ -756,13 +758,14 @@ DragPhase
 
 DragValue
     struct DragValue<'a, T>: Configure, ConfigureDefaults (blanket)
+        impl<T: Fractional> DragValue<'_, T>
+            pub const fn decimals(self, n: usize) -> Self
         impl<'a, T: Numeric> DragValue<'a, T>
             pub fn new(value: T) -> Self
             pub fn text_align(self, a: impl Into<Align>) -> Self
             pub const fn speed(self, speed: f64) -> Self
             pub const fn range(self, range: RangeInclusive<f64>) -> Self
             pub const fn step(self, step: f64) -> Self
-            pub const fn decimals(self, n: usize) -> Self
             pub fn suffix(self, text: impl Into<TextInput<'a>>) -> Self
             pub const fn editable(self, editable: bool) -> Self
             pub const fn range_fill(self, range_fill: bool) -> Self
@@ -1056,6 +1059,9 @@ Found
         pub point: Vec2
         pub const fn center_of(rect: Rect) -> Self
 
+Fractional
+    trait Fractional: Numeric
+
 Frame
     struct Frame<'a, A>: Deref
         pub fn begin(self, settings: WindowSettings) -> &'a mut Ui<A>
@@ -1086,6 +1092,11 @@ GlassParams
         pub noise: f32
         pub lens: Lens
         pub const fn new(lens: Lens) -> Self
+
+Glyph
+    enum Glyph<'a>: Clone, Copy, Debug, From<IconHandle>
+        Icon(IconHandle)
+        Painted(&'a dyn Fn(&mut Recorder, &TextStyle))
 
 GlyphFont
     struct GlyphFont: Clone, Copy, Debug, PartialEq
@@ -2135,6 +2146,12 @@ ParseShortcutError
 ParseSvgError
     struct ParseSvgError: Debug, Display, Error
 
+PipLook
+    struct PipLook<'a>: Clone, Copy, Debug, Default
+        pub fn with_style(self, style: &'a RadioTheme) -> Self
+        pub const fn with_gap(self, gap: f32) -> Self
+        pub fn with_child_align(self, align: impl Into<Align>) -> Self
+
 PipelineStats
     struct PipelineStats: Clone, Copy, Debug, Default, Eq, PartialEq
         pub vertex_shader_invocations: u64
@@ -2352,8 +2369,6 @@ RadioGroup
     struct RadioGroup<'a, T>: Configure, ConfigureDefaults (blanket)
         pub fn new(selected: &'a T) -> Self
         pub const fn axis(self, axis: Axis) -> Self
-        pub const fn gap(self, gap: f32) -> Self
-        pub fn child_align(self, align: impl Into<Align>) -> Self
         pub fn look(self, look: RadioLook<'a>) -> Self
         impl<T: PartialEq + Clone + 'static> RadioGroup<'_, T>
             pub fn show<U: Recording>(self, ui: &mut U, body: impl FnOnce(&mut U, &mut RadioOptions<'_, T>)) -> Response<Edit<T>>
@@ -2361,16 +2376,15 @@ RadioGroup
 
 RadioLook
     enum RadioLook<'a>: Clone, Copy, Debug
-        Pip(Option<&'a RadioTheme>)
+        Pip(PipLook<'a>)
         Segment(Option<&'a SegmentedTheme>)
 
 RadioOption
     struct RadioOption<'o, 'g, T>: Configure, ConfigureDefaults (blanket)
         impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T>
             pub fn label(self, label: impl Into<TextInput<'o>>) -> Self
-            pub const fn icon(self, icon: IconHandle) -> Self
+            pub fn icon(self, icon: impl Into<Glyph<'o>>) -> Self
             pub fn show(self, ui: &mut Recorder) -> Response
-            pub fn show_with(self, ui: &mut Recorder, paint: impl GlyphPaint) -> Response
         impl<'o, 'g, T: Debug> Debug for RadioOption<'o, 'g, T>
 
 RadioOptions
@@ -2565,27 +2579,34 @@ ScreenshotError
         Full
 
 Scroll
-    struct Scroll<'a>: Configure, ConfigureDefaults (blanket), Debug
-        pub fn vertical() -> Self
-        pub fn horizontal() -> Self
-        pub fn both() -> Self
-        pub const fn held_at(self, offset: Vec2, zoom: f32) -> Self
-        pub fn style(self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self
-        pub const fn gap(self, gap: f32) -> Self
-        pub fn child_align(self, align: impl Into<Align>) -> Self
-        pub const fn bar_mode(self, mode: BarMode) -> Self
-        pub fn content_margin(self, m: impl Into<Spacing>) -> Self
-        pub fn inset(self, inset: impl Into<Spacing>) -> Self
-        pub fn zoom_config(self, config: ZoomConfig) -> Self
-        pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Response<Infallible, R>
-        pub fn chrome(self, chrome: Chrome) -> Self
-        pub fn offset(window: &Window, id: WidgetId) -> Vec2
-        pub fn set_offset(commands: &mut UiCommands, id: WidgetId, offset: Vec2)
-        pub fn pan_by(commands: &mut UiCommands, id: WidgetId, delta: Vec2)
-        pub fn reveal(commands: &mut UiCommands, id: WidgetId, child: WidgetId)
-        pub fn zoom(window: &Window, id: WidgetId) -> f32
-        pub fn set_zoom(commands: &mut UiCommands, id: WidgetId, zoom: f32)
-        pub fn zoom_by(commands: &mut UiCommands, id: WidgetId, factor: ZoomFactor)
+    struct Scroll<'a, L = Stack>: ConfigureDefaults (blanket)
+        impl Scroll<'_, Stack>
+            pub fn vertical() -> Self
+            pub fn horizontal() -> Self
+            pub const fn gap(self, gap: f32) -> Self
+            pub fn child_align(self, align: impl Into<Align>) -> Self
+        impl Scroll<'_, Layers>
+            pub fn both() -> Self
+            pub fn child_align(self, align: impl Into<Align>) -> Self
+            pub const fn zoom_config(self, config: ZoomConfig) -> Self
+        impl<'a, L: WidgetLayout> Scroll<'a, L>
+            pub const fn held_at(self, offset: Vec2, zoom: f32) -> Self
+            pub fn style(self, s: impl Into<Option<&'a ScrollbarTheme>>) -> Self
+            pub fn chrome(self, chrome: Chrome) -> Self
+            pub const fn bar_mode(self, mode: BarMode) -> Self
+            pub fn content_margin(self, m: impl Into<Spacing>) -> Self
+            pub fn inset(self, inset: impl Into<Spacing>) -> Self
+            pub fn show<U: Recording, R>(self, ui: &mut U, body: impl FnOnce(&mut U) -> R) -> Response<Infallible, R>
+        impl Scroll<'_>
+            pub fn offset(window: &Window, id: WidgetId) -> Vec2
+            pub fn set_offset(commands: &mut UiCommands, id: WidgetId, offset: Vec2)
+            pub fn pan_by(commands: &mut UiCommands, id: WidgetId, delta: Vec2)
+            pub fn reveal(commands: &mut UiCommands, id: WidgetId, child: WidgetId)
+            pub fn zoom(window: &Window, id: WidgetId) -> f32
+            pub fn set_zoom(commands: &mut UiCommands, id: WidgetId, zoom: f32)
+            pub fn zoom_by(commands: &mut UiCommands, id: WidgetId, factor: ZoomFactor)
+        impl<'a, L: Debug> Debug for Scroll<'a, L>
+        impl<L> Configure for Scroll<'_, L>
 
 ScrollInput
     struct ScrollInput: Clone, Copy, Debug, PartialEq
@@ -2612,7 +2633,6 @@ SegmentedTheme
         pub track_padding: Spacing
         pub pill: Chrome
         pub slide: AnimationSpec
-        pub gap: f32
         pub segment: ButtonTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
 
@@ -2766,10 +2786,11 @@ Sizing
 
 Slider
     struct Slider<'a, T>: Configure, ConfigureDefaults (blanket)
+        impl<T: Fractional> Slider<'_, T>
+            pub const fn decimals(self, n: usize) -> Self
         impl<'a, T: Numeric> Slider<'a, T>
             pub fn new(value: T, range: RangeInclusive<f64>) -> Self
             pub const fn step(self, step: f64) -> Self
-            pub const fn decimals(self, n: usize) -> Self
             pub const fn fill_from(self, value: f64) -> Self
             pub fn style(self, s: impl Into<Option<&'a SliderTheme>>) -> Self
             pub fn show(self, ui: &mut Recorder) -> Response<Edit<T>>
@@ -3179,6 +3200,7 @@ TextEdit
         pub fn text_align(self, a: impl Into<Align>) -> Self
         pub const fn multiline(self, multiline: bool) -> Self
         pub fn placeholder(self, text: impl Into<TextInput<'a>>) -> Self
+        pub fn icon(self, icon: impl Into<Glyph<'a>>) -> Self
         pub fn show(self, ui: &mut Recorder) -> Response<TextEvent>
 
 TextEditTheme
@@ -3188,6 +3210,7 @@ TextEditTheme
         pub caret: RgbaF32
         pub caret_width: f32
         pub selection: RgbaF32
+        pub gap: f32
         pub defaults: SlotDefaults
         pub fn corner_centering(&self, text: Size, at: Vec2) -> Vec2
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self

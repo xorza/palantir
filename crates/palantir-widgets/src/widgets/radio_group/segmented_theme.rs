@@ -40,9 +40,6 @@ pub struct SegmentedTheme {
     #[serde(default, skip_serializing_if = "AnimationSpec::is_instant")]
     #[animate(snap)]
     pub slide: AnimationSpec,
-    /// Gap between a segment's icon and its label.
-    #[serde(deserialize_with = "palantir_core::widget::file::length")]
-    pub gap: f32,
     /// What a segment wears over the pill: `selected` the checked one, `unselected` the others,
     /// each in its four states, each drawing its own chrome on top of the pill: the stock
     /// `selected` chrome is clear, and disabled a veil that dims the pill.
@@ -73,8 +70,8 @@ impl SegmentedTheme {
             track_padding: Spacing::all(track_padding),
             pill: Chrome::rounded(p.accent, corners),
             slide: stock_slide(),
-            gap: m.space.xs,
             segment: ButtonTheme {
+                gap: m.space.xs,
                 selected: StatefulLook {
                     normal: on_pill.clone(),
                     hovered: on_pill.clone(),

@@ -1,30 +1,23 @@
-//! [`SegmentOption`]: one option of a segmented group, a glyph and a label centered on a click
+//! [`SegmentOption`]: one option of a segmented group, an icon and a label centered on a click
 //! target, lit as the pill covers it.
 
 use crate::layouts::grid_cell::GridCell;
-use crate::layouts::justify::Justify;
-use crate::layouts::stack::Stack;
-
-use crate::widgets::glyph;
-use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::button::button_face::ButtonFace;
+use crate::widgets::glyph::Glyph;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
-use crate::widgets::text::Text;
-use palantir_core::widget::{
-    Activation, ConfigureDefaults, Leaf, Lerp, Recorder, Selection, Widget,
-};
+use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
 use palantir_core::{
     Align, AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response,
-    Sense, Shape, Sizing, TextInput, TextWrap, VAlign, WidgetLook,
+    Sense, Sizing, TextInput, TextWrap, WidgetLook,
 };
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
 
 /// One option of a segmented group: its cell of the track's grid, an equal share along its axis,
-/// and a focusable click target over its glyph and label, centered. It wears
+/// and a focusable click target over its icon and label, centered. It wears
 /// [`SegmentedTheme::segment`] over the pill, `selected` while checked, and its label's ink is
 /// its resting ink blended toward its checked ink by the share the pill covers,
-/// `1 − |pill − index|` clamped to `[0, 1]`. With no glyph it is one node, the label a shape on it,
-/// as in a [`Button`](crate::Button); a glyph and a label are laid out in a row.
+/// `1 − |pill − index|` clamped to `[0, 1]`.
 #[derive(Debug)]
 pub(super) struct SegmentOption<'o> {
     pub(super) widget: Widget,
@@ -59,7 +52,7 @@ impl<'o> SegmentOption<'o> {
         self,
         ui: &mut Recorder,
         checked: bool,
-        glyph: Option<impl GlyphPaint>,
+        icon: Option<Glyph<'_>>,
     ) -> Response {
         let Self {
             mut widget,
@@ -85,33 +78,14 @@ impl<'o> SegmentOption<'o> {
         look.text.color = Lerp::lerp(&rest, &lit_ink, coverage(pill_at, idx, checked));
         let track = u16::try_from(idx).expect("a track holds under 2^16 options");
         let cell = GridCell::along(axis, track);
-        ui.with_child_data(cell, |ui| match glyph {
-            None => widget.record(ui, Some(&look.chrome), Leaf, |ui| {
-                if !label.is_empty() {
-                    ui.add_shape(
-                        Shape::text(label, look.text.font())
-                            .wrap(TextWrap::Truncate)
-                            .align(Align::CENTER),
-                        look.text.color,
-                    );
-                }
-            }),
-            Some(glyph) => {
-                let row = Stack::row()
-                    .gap(slot.gap)
-                    .child_align(VAlign::Center)
-                    .justify(Justify::Center);
-                widget.record(ui, Some(&look.chrome), row, |ui| {
-                    glyph::record(ui, id.with("icon"), &look.text, Some(glyph));
-                    if !label.is_empty() {
-                        Text::new(label)
-                            .id(id.with("label"))
-                            .style(&look.text)
-                            .text_wrap(TextWrap::Truncate)
-                            .show(ui);
-                    }
-                });
-            }
+        let face = ButtonFace {
+            icon,
+            label,
+            wrap: TextWrap::Truncate,
+            align: Align::CENTER,
+        };
+        ui.with_child_data(cell, |ui| {
+            face.record(ui, widget, id, &look, slot.segment.gap, |_, _| {});
         });
         response
     }

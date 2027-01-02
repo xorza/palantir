@@ -20,7 +20,8 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::grid::Grid;
 use crate::widgets::panel::Panel;
-use crate::widgets::radio_group::RadioGroup;
+use crate::widgets::radio_group::pip_look::PipLook;
+use crate::widgets::radio_group::{RadioGroup, RadioLook};
 use crate::widgets::texel_grid;
 use crate::widgets::text::Text;
 use crate::widgets::text_edit::TextEdit;
@@ -413,7 +414,7 @@ impl PanelRecord<'_> {
         let switch = RadioGroup::new(&self.shown.coords.model())
             .axis(Axis::X)
             .id(id.with("models"))
-            .gap(self.gap)
+            .look(RadioLook::Pip(PipLook::default().with_gap(self.gap)))
             .width(Sizing::FILL)
             .show(ui, |ui, options| {
                 for choice in ColorModel::ALL {

@@ -9,9 +9,9 @@ use palantir::widget::{Layout, LenReq, MeasureCtx, Measured, PlaceCtx, Room, Wid
 use palantir::{
     Anchor, AnimationSpec, Axis, Block, Button, Checkbox, Chrome, ColorCoords, ColorField,
     ColorPicker, ColorScheme, Configure, Easing, Expander, ExpanderTheme, InputEvent, Menu,
-    MenuItem, Modal, Panel, PointerButton, Popup, ProgressBar, RadioGroup, RadioLook, Rect,
-    RgbaF32, Scroll, Separator, Shortcut, Size, Sizing, Slider, SlotDefaults, Spinner, SwatchRow,
-    Switch, Text, TextEdit, TextShaper, Theme, Tooltip, WidgetId,
+    MenuItem, Modal, Panel, PipLook, PointerButton, Popup, ProgressBar, RadioGroup, RadioLook,
+    Rect, RgbaF32, Scroll, Separator, Shortcut, Size, Sizing, Slider, SlotDefaults, Spinner,
+    SwatchRow, Switch, Text, TextEdit, TextShaper, Theme, Tooltip, WidgetId,
 };
 use palantir::{Harness, Recording};
 use palantir::{Stack, ThemeSet, UiCommands};
@@ -445,7 +445,7 @@ fn value_and_toggle_widgets_alloc_free() {
             Switch::new(true).id_salt("switch").show(ui);
             Checkbox::new(true).id_salt("check").show(ui);
             for (name, look) in [
-                ("radio", RadioLook::Pip(None)),
+                ("radio", RadioLook::Pip(PipLook::default())),
                 ("segments", RadioLook::Segment(None)),
             ] {
                 RadioGroup::new(&1u8)

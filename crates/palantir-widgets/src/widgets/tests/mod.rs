@@ -174,7 +174,7 @@ fn widget_setters_check_their_kinds() {
     use crate::widgets::dock::dock_view::DockView;
     use crate::widgets::drag_value::DragValue;
     use crate::widgets::editable_label::EditableLabel;
-    use crate::widgets::radio_group::RadioGroup;
+    use crate::widgets::radio_group::pip_look::PipLook;
     use crate::widgets::separator::Separator;
     use crate::widgets::slider::Slider;
     use crate::widgets::spinner::Spinner;
@@ -185,10 +185,10 @@ fn widget_setters_check_their_kinds() {
 
     const NAN_RED: RgbaF32 = RgbaF32::new(f32::NAN, 0.0, 0.0, 1.0);
     let length_cases: [fn(f32); 8] = [
-        |v| drop(Scroll::both().gap(v)),
+        |v| drop(Scroll::vertical().gap(v)),
         |v| drop(Modal::new().gap(v)),
         |v| drop(Popup::new().gap(v)),
-        |v| drop(RadioGroup::new(&0).gap(v)),
+        |v| _ = PipLook::default().with_gap(v),
         |v| drop(Spinner::new().stroke_width(v)),
         |v| drop(Text::new("t").font_size(v)),
         |v| drop(EditableLabel::new("t").font_size(v)),

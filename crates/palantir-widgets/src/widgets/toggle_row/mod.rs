@@ -6,14 +6,12 @@ use crate::domain;
 use crate::layouts::canvas_layout::CanvasLayout;
 use crate::layouts::stack::Stack;
 use crate::widgets::edit::Edit;
-use crate::widgets::glyph;
-use crate::widgets::glyph::GlyphPaint;
+use crate::widgets::glyph::Glyph;
 use crate::widgets::text::Text;
 use crate::widgets::toggle_row::toggle_theme::ToggleTheme;
 use palantir_core::widget::{Activation, HandlerCtx, On, Recorder, Selection, Widget, WidgetInput};
 use palantir_core::{
-    Chrome, Configure, Corners, PointerButton, Response, Sense, Sizing, TextInput, TextStyle,
-    VAlign, WidgetId,
+    Chrome, Configure, Corners, PointerButton, Response, Sense, Sizing, TextInput, VAlign, WidgetId,
 };
 
 /// What [`Checkbox`](crate::Checkbox), the options of a [`RadioGroup`](crate::RadioGroup) and
@@ -84,7 +82,7 @@ impl ToggleRow<'_> {
         ui: &mut Recorder,
         face: ToggleFace<'_>,
         checked: bool,
-        glyph: Option<impl GlyphPaint>,
+        glyph: Option<Glyph<'_>>,
         paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response {
         let ToggleFace { theme, boxed, pill } = face;
@@ -111,7 +109,9 @@ impl ToggleRow<'_> {
                     };
                     paint(ui, toggle);
                 });
-            glyph::record(ui, id.with("icon"), &look.text, glyph);
+            if let Some(glyph) = glyph {
+                glyph.record(ui, Widget::new().id(id.with("icon")), &look.text);
+            }
             if !label.is_empty() {
                 Text::new(label)
                     .id(id.with("label"))
@@ -132,8 +132,7 @@ impl ToggleRow<'_> {
         on: bool,
         paint: impl FnOnce(&mut Recorder, ToggleBox<'_>),
     ) -> Response<Edit<bool>> {
-        let glyph = None::<fn(&mut Recorder, &TextStyle)>;
-        let response = self.show(ui, face, on, glyph, paint);
+        let response = self.show(ui, face, on, None, paint);
         response
             .making()
             .handle(ui, On::Input(response.id), on, flip)

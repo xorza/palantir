@@ -143,6 +143,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                         },
                     },
                 },
+                gap: 4.0,
                 defaults: SlotDefaults {
                     padding: Spacing::xy(12.0, 4.0),
                     margin: Spacing::all(0.0),
@@ -262,7 +263,6 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                 track_padding: Spacing::all(2.0),
                 pill: Chrome::rounded(p.accent, 2.0),
                 slide: AnimationSpec::SNAP,
-                gap: 4.0,
                 segment: ButtonTheme {
                     unselected: StatefulLook {
                         normal: WidgetLook {
@@ -324,6 +324,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                             },
                         },
                     },
+                    gap: 4.0,
                     defaults: SlotDefaults {
                         padding: Spacing::xy(8.0, 2.0),
                         margin: Spacing::all(0.0),
@@ -422,6 +423,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                 caret: p.text,
                 caret_width: 1.5,
                 selection: alpha(p.accent, 0x3d),
+                gap: 4.0,
                 defaults: SlotDefaults {
                     padding: Spacing::xy(8.0, 4.0),
                     margin: Spacing::all(0.0),
@@ -555,6 +557,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                         active: WidgetLook::new(Chrome::rounded(p.element_mid, 4.0)),
                         disabled: WidgetLook::new(Chrome::rounded(p.element_mid, 4.0)),
                     },
+                    gap: 4.0,
                     defaults: SlotDefaults {
                         padding: Spacing::xy(12.0, 8.0),
                         margin: Spacing::all(0.0),
@@ -630,6 +633,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                             Chrome::NONE.with_border(Border::new(p.element, 1.0)),
                         ),
                     },
+                    gap: 4.0,
                     defaults: SlotDefaults {
                         padding: Spacing::all(0.0),
                         margin: Spacing::all(0.0),
@@ -742,6 +746,7 @@ fn theme(scheme: &FixtureScheme) -> Theme {
                     caret: p.text,
                     caret_width: 1.5,
                     selection: alpha(p.accent, 0x3d),
+                    gap: 4.0,
                     defaults: SlotDefaults {
                         padding: Spacing::all(5.0),
                         margin: Spacing::all(0.0),

@@ -2,6 +2,9 @@
 
 use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use glam::{UVec2, Vec2};
+use palantir_core::Response;
+use palantir_core::widget::WidgetLayout;
+use std::convert::Infallible;
 
 use crate::widgets::block::Block;
 use crate::widgets::button::Button;
@@ -108,16 +111,25 @@ fn a_wheel_pans_only_the_scrolled_axes() {
     #[derive(Debug)]
     struct Case {
         label: &'static str,
-        scroll: fn() -> Scroll<'static>,
+        scroll: fn(&mut Ui, &Self),
         size: Vec2,
         disabled: bool,
         offset: Vec2,
         viewport: Size,
     }
+    fn record<L: WidgetLayout>(ui: &mut Ui, scroll: Scroll<'_, L>, case: &Case) {
+        scroll
+            .id(WidgetId::from_hash("scrolled"))
+            .size((case.size.x, case.size.y))
+            .disabled(case.disabled)
+            .show(ui, |ui| {
+                fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
+            });
+    }
     let cases = [
         Case {
             label: "horizontal",
-            scroll: Scroll::horizontal,
+            scroll: |ui, case| record(ui, Scroll::horizontal(), case),
             size: Vec2::new(200.0, 40.0),
             disabled: false,
             offset: Vec2::new(75.0, 0.0),
@@ -125,7 +137,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
         },
         Case {
             label: "both",
-            scroll: Scroll::both,
+            scroll: |ui, case| record(ui, Scroll::both(), case),
             size: Vec2::new(200.0, 200.0),
             disabled: false,
             offset: Vec2::new(75.0, 200.0),
@@ -133,7 +145,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
         },
         Case {
             label: "both, disabled",
-            scroll: Scroll::both,
+            scroll: |ui, case| record(ui, Scroll::both(), case),
             size: Vec2::new(200.0, 200.0),
             disabled: true,
             offset: Vec2::ZERO,
@@ -145,15 +157,7 @@ fn a_wheel_pans_only_the_scrolled_axes() {
         let build = |ui: &mut Ui| {
             Panel::vstack()
                 .id(WidgetId::from_hash("root"))
-                .show(ui, |ui| {
-                    (case.scroll)()
-                        .id(id)
-                        .size((case.size.x, case.size.y))
-                        .disabled(case.disabled)
-                        .show(ui, |ui| {
-                            fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
-                        });
-                });
+                .show(ui, |ui| (case.scroll)(ui, &case));
         };
         let mut h = harness_kit::mono(SURFACE);
         h.frame(build);
@@ -424,11 +428,22 @@ fn pan_by_composes_with_a_wheel_and_with_itself() {
 fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
     type Case = (
         &'static str,
-        fn() -> Scroll<'static>,
+        fn(&mut Ui<()>, (f32, f32)) -> Response<Infallible>,
         (f32, f32),
         [bool; 2],
         [bool; 2],
     );
+    fn sensing<L: WidgetLayout>(
+        ui: &mut Ui<()>,
+        scroll: Scroll<'_, L>,
+        content: (f32, f32),
+    ) -> Response<Infallible> {
+        let scroll = scroll.id(WidgetId::from_hash("sensing")).size(200.0);
+        scroll.show(ui, |ui| {
+            let block = Block::new().id(WidgetId::from_hash("content"));
+            block.size(content).show(ui);
+        })
+    }
     let id = WidgetId::from_hash("sensing");
     let behind = WidgetId::from_hash("behind");
     let both = [true, true];
@@ -439,36 +454,45 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
     let cases: [Case; 6] = [
         (
             "vertical, overflowing",
-            Scroll::vertical,
+            |ui, content| sensing(ui, Scroll::vertical(), content),
             (100.0, 800.0),
             y_only,
             y_only,
         ),
         (
             "vertical, fitting",
-            Scroll::vertical,
+            |ui, content| sensing(ui, Scroll::vertical(), content),
             (100.0, 100.0),
             y_only,
             none,
         ),
         (
             "both, wide content",
-            Scroll::both,
+            |ui, content| sensing(ui, Scroll::both(), content),
             (800.0, 100.0),
             both,
             x_only,
         ),
         (
             "both, tall content",
-            Scroll::both,
+            |ui, content| sensing(ui, Scroll::both(), content),
             (100.0, 800.0),
             both,
             y_only,
         ),
-        ("both, fitting", Scroll::both, (100.0, 100.0), both, none),
+        (
+            "both, fitting",
+            |ui, content| sensing(ui, Scroll::both(), content),
+            (100.0, 100.0),
+            both,
+            none,
+        ),
         (
             "zoomable, fitting",
-            || Scroll::both().zoom_config(ZoomConfig::default()),
+            |ui, content| {
+                let scroll = Scroll::both().zoom_config(ZoomConfig::default());
+                sensing(ui, scroll, content)
+            },
             (100.0, 100.0),
             both,
             both,
@@ -481,10 +505,7 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
                 let build = |ui: &mut Ui<()>| {
                     Scroll::both().id(behind).size(300.0).show(ui, |ui| {
                         Block::new().id_salt("far").size(2000.0).show(ui);
-                        let shown = scroll().id(id).size(200.0).show(ui, |ui| {
-                            let content = Block::new().id(WidgetId::from_hash("content"));
-                            content.size((w, h_content)).show(ui);
-                        });
+                        let shown = scroll(ui, (w, h_content));
                         if has_row {
                             shown.on_scroll(ui, |_| ());
                         }
@@ -642,7 +663,7 @@ fn buttons(ui: &mut Ui) {
 }
 
 /// [`buttons`] in `scroll`, given its id and size here.
-fn buttons_in(ui: &mut Ui, scroll: Scroll<'_>) {
+fn buttons_in<L: WidgetLayout>(ui: &mut Ui, scroll: Scroll<'_, L>) {
     Panel::vstack()
         .id(WidgetId::from_hash("root"))
         .show(ui, |ui| {
@@ -764,16 +785,17 @@ fn an_offset_set_before_the_first_frame_holds() {
 fn a_layout_that_leaves_less_to_scroll_is_clamped_in_its_own_frame() {
     let id = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui, zoomable: bool, margin: f32, view: f32, content: f32| {
-        let scroll = if zoomable {
-            Scroll::both()
-                .zoom_config(ZoomConfig::default())
-                .bar_mode(BarMode::Hidden)
-        } else {
-            Scroll::vertical().content_margin((0.0, 0.0, 0.0, margin))
-        };
-        scroll.id(id).size((200.0, view)).show(ui, |ui| {
+        let body = |ui: &mut Ui| {
             fixed_block(ui, WidgetId::from_hash("content"), 200.0, content);
-        });
+        };
+        if zoomable {
+            let scroll = Scroll::both().zoom_config(ZoomConfig::default());
+            let scroll = scroll.bar_mode(BarMode::Hidden);
+            scroll.id(id).size((200.0, view)).show(ui, body);
+        } else {
+            let scroll = Scroll::vertical().content_margin((0.0, 0.0, 0.0, margin));
+            scroll.id(id).size((200.0, view)).show(ui, body);
+        }
     };
     for (zoomable, margin, view, content, want, passes) in [
         (false, 0.0, 200.0, 300.0, 100.0, 2),
@@ -1084,10 +1106,13 @@ fn an_inset_keeps_what_is_shown_clear() {
 /// takes that part across, and one centered in content that fits stands in its middle.
 #[test]
 fn an_inset_lays_out_in_the_part_it_leaves() {
-    let inset = Spacing::new(30.0, 40.0, 10.0, 20.0);
-    let child = WidgetId::from_hash("child");
-    let scroll = WidgetId::from_hash("scroll");
-    let place = |scroll_of: fn() -> Scroll<'static>, size: SizeSpec| {
+    fn place<L: WidgetLayout>(
+        scroll_of: fn() -> Scroll<'static, L>,
+        size: SizeSpec,
+    ) -> (Vec2, Size) {
+        let inset = Spacing::new(30.0, 40.0, 10.0, 20.0);
+        let child = WidgetId::from_hash("child");
+        let scroll = WidgetId::from_hash("scroll");
         let mut h = harness_kit::mono(SURFACE);
         h.prime(2, |ui: &mut Ui| {
             let scroll = scroll_of().id(scroll).bar_mode(BarMode::Hidden);
@@ -1097,7 +1122,7 @@ fn an_inset_lays_out_in_the_part_it_leaves() {
         });
         let at = h.layout_rect(child).unwrap();
         (at.min - h.layout_rect(scroll).unwrap().min, at.size)
-    };
+    }
     // Across, 200 − 30 − 10 = 160.
     assert_eq!(
         place(Scroll::vertical, SizeSpec::from((Sizing::FILL, 50.0))),
@@ -1130,16 +1155,12 @@ fn a_reveal_pans_every_scroll_around_the_widget() {
         scroll.show(ui, |ui| {
             fixed_block(ui, WidgetId::from_hash("above"), 200.0, above);
             if shown {
-                buttons_in(
-                    ui,
-                    if zoom == 1.0 {
-                        Scroll::vertical()
-                    } else {
-                        Scroll::both()
-                            .zoom_config(ZoomConfig::default())
-                            .bar_mode(BarMode::Hidden)
-                    },
-                );
+                if zoom == 1.0 {
+                    buttons_in(ui, Scroll::vertical());
+                } else {
+                    let zoomed = Scroll::both().zoom_config(ZoomConfig::default());
+                    buttons_in(ui, zoomed.bar_mode(BarMode::Hidden));
+                }
             }
             fixed_block(ui, WidgetId::from_hash("below"), 200.0, 300.0);
         });
@@ -1237,14 +1258,14 @@ fn a_zoomable_scroll_comes_back_from_the_farthest_offset() {
 fn an_axis_a_scroll_no_longer_pans_holds_no_offset() {
     let id = WidgetId::from_hash("scroll");
     let scene = |ui: &mut Ui, both: bool| {
-        let scroll = if both {
-            Scroll::both()
-        } else {
-            Scroll::vertical()
-        };
-        scroll.id(id).size(200.0).show(ui, |ui| {
+        let body = |ui: &mut Ui| {
             fixed_block(ui, WidgetId::from_hash("content"), 800.0, 800.0);
-        });
+        };
+        if both {
+            Scroll::both().id(id).size(200.0).show(ui, body);
+        } else {
+            Scroll::vertical().id(id).size(200.0).show(ui, body);
+        }
     };
     let mut h = harness_kit::mono(SURFACE);
     h.command(|commands| Scroll::set_offset(commands, id, Vec2::new(300.0, 100.0)));

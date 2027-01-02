@@ -115,6 +115,7 @@ fn chip(p: &Palette, m: &Metrics) -> ButtonTheme {
     ButtonTheme {
         unselected: looks.clone(),
         selected: looks,
+        gap: m.space.sm,
         defaults: SlotDefaults {
             padding: Spacing::ZERO,
             margin: Spacing::ZERO,

@@ -30,6 +30,9 @@ pub struct ButtonTheme {
     pub unselected: StatefulLook,
     /// The four per-state looks of a button that shows its on state.
     pub selected: StatefulLook,
+    /// Between the button's icon and its label.
+    #[serde(deserialize_with = "palantir_core::widget::file::length")]
+    pub gap: f32,
     /// Spacing and transition spec.
     pub defaults: SlotDefaults,
 }
@@ -65,6 +68,7 @@ impl ButtonTheme {
                 active: pressed,
                 disabled,
             },
+            gap: m.space.sm,
             defaults: SlotDefaults {
                 padding: Spacing::xy(m.space.md, m.space.xs),
                 margin: Spacing::ZERO,
@@ -104,6 +108,7 @@ impl ButtonTheme {
                 disabled: stock.unselected.disabled,
             },
             selected: stock.selected,
+            gap: stock.gap,
             defaults: stock.defaults,
         }
     }
@@ -133,6 +138,7 @@ impl ButtonTheme {
                 active: flat(p.element_strong.into()),
                 disabled,
             },
+            gap: m.space.sm,
             defaults: SlotDefaults {
                 padding: recipe::row_padding(m),
                 margin: Spacing::ZERO,

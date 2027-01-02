@@ -1,13 +1,16 @@
+use std::cell::Cell;
+
 use glam::{UVec2, Vec2};
 
 use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
 use crate::theme::Theme;
 use crate::widgets::button::Button;
 use crate::widgets::button::button_theme::ButtonTheme;
+use crate::widgets::glyph::Glyph;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
 use palantir_core::{
-    AnimationSpec, Chrome, ColorScheme, Configure, DragPhase, Key, KeyFilter, PointerButton,
+    Align, AnimationSpec, Chrome, ColorScheme, Configure, DragPhase, Key, KeyFilter, PointerButton,
     PressState, Rect, RgbaF32, Sense, Shortcut, ShortcutMods, Size, SlotDefaults, Spacing,
     StatefulLook, TextStyleOverrides, TextWrap, WidgetId, WidgetLook,
 };
@@ -159,6 +162,7 @@ fn show_with_hands_its_paint_the_states_ink() {
     let theme = ButtonTheme {
         unselected: pack(0x100),
         selected: pack(0x200),
+        gap: 0.0,
         defaults: SlotDefaults {
             transition: AnimationSpec::SNAP,
             ..Theme::stock(ColorScheme::Dark).widgets.button.defaults
@@ -264,4 +268,57 @@ fn an_activation_key_under_a_held_press_keeps_the_gesture() {
         [Heard::Drag(DragPhase::Stopped, travel)],
         "the release ends the drag with no click"
     );
+}
+
+/// An icon stands `gap` before the label in a square of its line's height, the two placed together
+/// by `text_align` in what the padding leaves: 200 × 40 less 10 on each side is 180 × 20. The label
+/// is four of the mono shaper's 8 px characters at 16 px, so the two are `line + 6 + 32` wide.
+#[test]
+fn an_icon_stands_before_the_label_and_aligns_with_it() {
+    let theme = ButtonTheme {
+        unselected: StatefulLook {
+            normal: WidgetLook {
+                chrome: Chrome::NONE,
+                text: TextStyleOverrides::NONE
+                    .with_font_size(16.0)
+                    .with_color(RgbaF32::hex(0x123456)),
+            },
+            ..Theme::stock(ColorScheme::Dark).widgets.button.unselected
+        },
+        gap: 6.0,
+        ..Theme::stock(ColorScheme::Dark).widgets.button
+    };
+    let id = WidgetId::from_hash("button");
+    for (align, lead) in [
+        (Align::LEFT, 0.0),
+        (Align::CENTER, 0.5),
+        (Align::RIGHT, 1.0),
+    ] {
+        let text = Cell::new(None);
+        let mut h = harness_kit::mono(UVec2::new(400, 100));
+        h.frame(|ui| {
+            Button::new("open")
+                .icon(Glyph::Painted(&|_, style| text.set(Some(*style))))
+                .id(id)
+                .style(&theme)
+                .text_align(align)
+                .padding(10.0)
+                .size((200.0, 40.0))
+                .show(ui);
+        });
+        let text = text.get().expect("the icon paints");
+        assert_eq!(text.color, RgbaF32::hex(0x123456));
+        let line = text.line_height();
+        let left = 10.0 + lead * (180.0 - (line + 6.0 + 32.0));
+        let top = 10.0 + 0.5 * (20.0 - line);
+        assert_eq!(
+            h.layout_rect(id.with("icon")),
+            Some(Rect::new(left, top, line, line)),
+            "{align:?}"
+        );
+        // A run is as high as its line rounded up to a pixel, so the two share a center.
+        let label = h.layout_rect(id.with("label")).unwrap();
+        let center = Vec2::new(left + line + 6.0 + 16.0, 20.0);
+        assert_eq!((label.center(), label.size.w), (center, 32.0), "{align:?}");
+    }
 }
