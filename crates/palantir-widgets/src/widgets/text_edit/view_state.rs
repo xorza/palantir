@@ -59,7 +59,6 @@ impl ViewState {
     ///
     /// Returns the wheel axes the scroll can pan; the container behind gets the rest.
     fn update_scroll(&mut self, input: ViewUpdateInput) -> Sense {
-        let wheel = mem::take(&mut self.wheel);
         let layout = input.geometry.layout;
         let axes = if layout.multiline {
             PanAxes::Vertical
@@ -67,8 +66,8 @@ impl ViewState {
             PanAxes::Horizontal
         };
         let Some(viewport) = input.viewport else {
-            self.scroll = ScrollState::default();
-            // No box yet, so no overflow to read: claim the axis the field pans.
+            // No box yet, so no overflow to read: claim the axis the field pans. The offset stands,
+            // as an icon that comes or goes gives the text another box under the same view.
             return if layout.multiline {
                 Sense::SCROLL_Y
             } else {
@@ -85,7 +84,7 @@ impl ViewState {
         self.scroll.apply_wheel_pan(WheelPan {
             bounds,
             axes,
-            delta: wheel,
+            delta: mem::take(&mut self.wheel),
             band: PanBand::Natural,
         });
         let offset = self.scroll.offset();

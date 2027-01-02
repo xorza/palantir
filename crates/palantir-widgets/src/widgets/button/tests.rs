@@ -10,9 +10,9 @@ use crate::widgets::glyph::Glyph;
 use crate::widgets::panel::Panel;
 use crate::widgets::text::Text;
 use palantir_core::{
-    Align, AnimationSpec, Chrome, ColorScheme, Configure, DragPhase, Key, KeyFilter, PointerButton,
-    PressState, Rect, RgbaF32, Sense, Shortcut, ShortcutMods, Size, SlotDefaults, Spacing,
-    StatefulLook, TextStyleOverrides, TextWrap, WidgetId, WidgetLook,
+    Align, AnimationSpec, Chrome, ColorScheme, Configure, DragPhase, HAlign, Key, KeyFilter,
+    PointerButton, PressState, Rect, RgbaF32, Sense, Shortcut, ShortcutMods, Size, SlotDefaults,
+    Spacing, StatefulLook, TextStyleOverrides, TextWrap, VAlign, WidgetId, WidgetLook,
 };
 
 /// Two bare buttons in a row: the one with zero spacings of its own takes no room, and the other,
@@ -242,6 +242,38 @@ fn an_icon_leaves_the_label_the_rest_of_a_narrow_button() {
         assert_eq!(label.min.x, icon.max().x + 8.0, "{wrap:?}");
         assert!(label.max().x <= 67.0, "{wrap:?}: {label:?}");
         assert_eq!((label.size.h / line).floor(), lines as f32, "{wrap:?}");
+    }
+}
+
+/// An icon moves the label along the row alone, by what `text_align` leaves it of the icon's
+/// 19.203125 and the gap of 8: all at the left, half in the middle, none at the right. Across it
+/// the label stands as one with no icon does, at each alignment.
+#[test]
+fn an_icon_moves_the_label_along_the_row_alone() {
+    let ids = ["plain", "iconed"].map(WidgetId::from_hash);
+    for (h_align, share) in [
+        (HAlign::Auto, 1.0),
+        (HAlign::Left, 1.0),
+        (HAlign::Center, 0.5),
+        (HAlign::Right, 0.0),
+    ] {
+        for v_align in [VAlign::Auto, VAlign::Top, VAlign::Center, VAlign::Bottom] {
+            let mut h = harness_kit::mono(UVec2::new(400, 200));
+            h.frame(|ui| {
+                for id in ids {
+                    let mut button = Button::new("open").id(id).size((200.0, 60.0));
+                    if id == ids[1] {
+                        button = button.icon(Glyph::Painted(&|_, _| ()));
+                    }
+                    button.text_align(Align::new(h_align, v_align)).show(ui);
+                }
+            });
+            let corner = |id| h.layout_rect(id).unwrap().min;
+            let plain = h.words(ids[0]).rect.min - corner(ids[0]);
+            let iconed = corner(ids[1].with("label")) - corner(ids[1]);
+            let moved = Vec2::new(share * (19.203_125 + 8.0), 0.0);
+            assert_eq!(iconed - plain, moved, "{h_align:?} {v_align:?}");
+        }
     }
 }
 

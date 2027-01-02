@@ -5,7 +5,7 @@ use crate::widgets::glyph::Glyph;
 use crate::widgets::text_edit::tests::*;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use palantir_core::widget::Recorder;
-use palantir_core::{ColorScheme, TextStyle};
+use palantir_core::{ColorScheme, TextStyle, WheelDelta};
 
 /// A field 200 × 40, its padding 10 × 5 inside the theme's 1 px border, over 8 px characters: the
 /// icon's square of a text line stands at the padding, centered on the line, and the text 6 px past
@@ -103,4 +103,51 @@ fn an_icon_stands_on_the_first_line() {
     });
     let [icon, block] = [id.with("icon"), FieldEdit::block_id(id)].map(|id| h.layout_rect(id));
     assert_eq!([icon, block].map(|rect| rect.unwrap().min.y), [6.0, 6.0]);
+}
+
+/// An icon that comes or goes over a field under edit gives its text another box in that frame, and
+/// the caret, at the end of 800 px of text, stays at the end of the view: 200 less 2 × 11 wide with
+/// no icon, and less the icon and its gap with one. A place the wheel leaves stands, turned in the
+/// frame the icon comes too.
+#[test]
+fn an_icon_that_comes_or_goes_keeps_the_view() {
+    let theme = TextEditTheme {
+        gap: 6.0,
+        ..Theme::stock(ColorScheme::Dark).widgets.text_edit
+    };
+    let id = WidgetId::from_hash("editor");
+    let line = Cell::new(0.0);
+    let record = |ui: &mut Ui, iconed: bool| {
+        let paint = |_: &mut Recorder, style: &TextStyle| line.set(style.line_height());
+        let mut text = "a".repeat(100);
+        let mut field = field::live(ui, id, &mut text)
+            .style(&theme)
+            .font_size(16.0)
+            .padding((10.0, 5.0))
+            .size((200.0, 40.0));
+        if iconed {
+            field = field.icon(Glyph::Painted(&paint));
+        }
+        field.show(ui);
+    };
+    let pan = |h: &Harness| h.state::<TextEditState>(id).unwrap().view.scroll.offset().x;
+    let mut h = harness_kit::mono(SMALL);
+    h.frame(|ui| record(ui, false));
+    h.click(h.center(id));
+    h.frame(|ui| record(ui, false));
+    h.key(Key::End);
+    h.frame(|ui| record(ui, false));
+    let at_end = |lead: f32| 800.0 + 2.0 * theme.caret_width - (200.0 - 22.0 - lead);
+    assert_eq!(pan(&h), at_end(0.0));
+    for iconed in [true, false] {
+        h.frame(|ui| record(ui, iconed));
+        let lead = if iconed { line.get() + 6.0 } else { 0.0 };
+        assert_eq!(pan(&h), at_end(lead), "iconed: {iconed}");
+    }
+
+    h.scroll(id, WheelDelta::pixels(Vec2::new(-300.0, 0.0)));
+    for iconed in [true, false] {
+        h.frame(|ui| record(ui, iconed));
+        assert_eq!(pan(&h), at_end(0.0) - 300.0, "iconed: {iconed}");
+    }
 }
