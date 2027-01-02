@@ -152,6 +152,11 @@ and so do the submodules of `primitives`:
   that records thousands of rows would reopen it for rows, maps and handlers, which are written once
   and cleared together; state, animations and layouts are swept or walked by type, which a typed
   `Vec` serves better.
+- **`GpuView` is there to host a complex 3D scene at full speed**, as a modeling suite's with several
+  viewports on one scene, and not only a small picture. That settles what its API owes: the scene's
+  GPU resources exist once however many views show it, a view at rest costs nothing, and a frame
+  neither copies nor compares the scene. Refused: an API shaped for a cube or a chart alone, whose
+  costs grow with the views and the size of the scene.
 - **The device is render's, and `GpuPaint` alone is core's with wgpu**, as `Window` keeps the
   callbacks: a paint gets wgpu's own `device` and `queue`, as
   [egui-wgpu](https://github.com/emilk/egui/blob/main/crates/egui-wgpu/src/renderer.rs) and
