@@ -5,7 +5,7 @@ use std::fmt;
 
 use crate::effect::{MAX_IMAGE_SLOTS, MAX_PARAMS_SIZE};
 use crate::primitives::effect::backdrop_reach::BackdropReach;
-use crate::primitives::effect::effect_kind::{ColorEffect, EffectKind};
+use crate::primitives::effect::effect_kind::{BackdropEffect, ColorEffect, EffectKind};
 use crate::primitives::effect::effect_name::EffectName;
 use crate::primitives::effect::effect_params::EffectParams;
 
@@ -32,7 +32,7 @@ use crate::primitives::effect::effect_params::EffectParams;
 ///   the image its paint binds in that slot ([`EffectPaint::images`](crate::EffectPaint::images)),
 ///   whose sample is linear and premultiplied, and `effect_sampler`, linear and clamped to the
 ///   edge, as `textureSample(effect_image0, effect_sampler, uv)` reads them;
-/// - for a [`BackdropEffect`](crate::BackdropEffect), `effect_backdrop(pos)`: what is painted
+/// - for a [`BackdropEffect`], `effect_backdrop(pos)`: what is painted
 ///   under the shape at `pos`, logical px from its rect's top-left, linear and opaque, blurred by
 ///   its paint's [σ](crate::EffectPaint::backdrop_blur), and read within the
 ///   [reach](Self::reach) its parameters give, a read past it reading its edge. A sample needs no
@@ -57,6 +57,7 @@ pub struct EffectSource<U: EffectParams, K: EffectKind = ColorEffect> {
     pub(crate) power_saver: ReducedEffect<U, K>,
     /// Whether the pipelines build ahead of any draw of the effect.
     pub(crate) prebuild: bool,
+    /// [`BackdropReach::NONE`] for a color effect, which reads nothing under it.
     pub(crate) reach: fn(&U) -> BackdropReach,
 }
 
@@ -77,15 +78,6 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
             prebuild: false,
             reach: |_| BackdropReach::NONE,
         }
-    }
-
-    /// How far past its shape a backdrop effect reads, from its parameters: [`BackdropReach::NONE`]
-    /// by default, its shape alone. How far a ray bends is the effect's, so each
-    /// [`Material`](crate::Material) and [`EffectPaint`](crate::EffectPaint) over it reads as far
-    /// as its parameters bend. A color effect reads nothing under it, so its reach goes unread.
-    pub const fn reach(mut self, reach: fn(&U) -> BackdropReach) -> Self {
-        self.reach = reach;
-        self
     }
 
     /// Builds the effect's pipelines ahead of any draw of it: for an effect a shape draws at a
@@ -128,6 +120,17 @@ impl<U: EffectParams, K: EffectKind> EffectSource<U, K> {
     /// Each alternative, in winning order: motion, power.
     pub(crate) const fn alternatives(&self) -> [ReducedEffect<U, K>; 2] {
         [self.reduced_motion, self.power_saver]
+    }
+}
+
+impl<U: EffectParams> EffectSource<U, BackdropEffect> {
+    /// How far past its shape the effect reads, from its parameters: [`BackdropReach::NONE`] by
+    /// default, its shape alone. How far a ray bends is the effect's, so each
+    /// [`Material`](crate::Material) and [`EffectPaint`](crate::EffectPaint) over it reads as far
+    /// as its parameters bend.
+    pub const fn reach(mut self, reach: fn(&U) -> BackdropReach) -> Self {
+        self.reach = reach;
+        self
     }
 }
 

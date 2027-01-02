@@ -399,8 +399,6 @@ impl<'a> Scroll<'a> {
             "a zoomable scroll must pan on both axes",
         );
         self.zoom = Some(config);
-        let sense = self.widget.authored().sense().union(Sense::PINCH);
-        self.configure().sense(sense);
         self
     }
 
@@ -438,6 +436,11 @@ impl<'a> Scroll<'a> {
             "a `Scroll` owns its descendants' transform: transform a parent instead",
         );
         self.widget.configure().default_clip(ClipMode::Rect);
+        // Here and not in the setter, so a `sense` set after it keeps the zoom.
+        if self.zoom.is_some() {
+            let sense = self.widget.authored().sense().union(Sense::PINCH);
+            self.widget.configure().sense(sense);
+        }
         // Through `Widget::response`, so a scroll disabled this frame reads no wheel.
         let mut response = self.widget.response(ui.recorder());
         let id = response.id;

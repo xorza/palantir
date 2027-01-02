@@ -3,7 +3,7 @@
 use crate::animation::AnimationMap;
 use crate::animation::pass_stamp::PassStamp;
 use crate::gpu_paint::gpu_views::GpuViews;
-use crate::primitives::identity::widget_id::WidgetIdSet;
+use crate::scene::seen_ids::SeenIds;
 use crate::ui::window::state::StateMap;
 
 /// What a `Ui` keeps for its widgets between frames, each keyed by widget id: state rows,
@@ -18,16 +18,17 @@ pub struct Memory {
 }
 
 impl Memory {
-    /// Drop what each widget in `removed` kept, and each animation row and view that the record pass
+    /// Drop what each widget kept that the frame `ids` just closed removed, each state row a command
+    /// made that its record did not claim, and each animation row and view that the record pass
     /// `last` did not touch.
-    pub fn sweep(&mut self, removed: &WidgetIdSet, last: PassStamp) {
+    pub fn sweep(&mut self, ids: &SeenIds, last: PassStamp) {
         let Self {
             state,
             animation,
             gpu_views,
         } = self;
         animation.sweep(last);
-        state.sweep_removed(removed);
+        state.sweep(ids);
         gpu_views.sweep(last);
     }
 }

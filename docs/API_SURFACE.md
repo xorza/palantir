@@ -577,6 +577,12 @@ DebugOverlayConfig
         pub dim_undamaged: bool
         pub frame_stats: bool
 
+DecodePngError  [features: png]
+    enum DecodePngError: Debug, Display, Error
+        NotPng
+        Broken(PngDecoderError)
+        TooLarge
+
 DeviceRequirements
     struct DeviceRequirements: Clone, Debug
         pub features: Features
@@ -926,11 +932,12 @@ EffectSource
             pub const MAX_IMAGE_SLOTS: u8
             pub const MAX_PARAMS_SIZE: usize
             pub fn new(wgsl: impl Into<Cow<'static, str>>) -> Self
-            pub const fn reach(self, reach: fn(&U) -> BackdropReach) -> Self
             pub const fn prebuild(self, prebuild: bool) -> Self
             pub const fn image_slots(self, slots: u8) -> Self
             pub const fn reduced_motion(self, paint: ReducedEffect<U, K>) -> Self
             pub const fn power_saver(self, paint: ReducedEffect<U, K>) -> Self
+        impl<U: EffectParams> EffectSource<U, BackdropEffect>
+            pub const fn reach(self, reach: fn(&U) -> BackdropReach) -> Self
         impl<U: EffectParams, K: EffectKind> Debug for EffectSource<U, K>
 
 Engagement
@@ -1379,7 +1386,7 @@ Image
         pub fn magnified(&self, factor: NonZeroU32) -> Self
         pub fn as_srgba8(&self) -> &[u8]
         pub fn texels_mut(&mut self) -> &mut [SrgbaU8]
-        pub fn from_png(bytes: &[u8]) -> Result<Self>  [features: png]
+        pub fn from_png(bytes: &[u8]) -> Result<Self, DecodePngError>  [features: png]
         pub fn write_png(&self, out: impl Write) -> Result<()>  [features: png]
         pub fn fill_with(&mut self, texel: impl FnMut(UVec2) -> SrgbaU8)
         pub fn fill_color_plane(&mut self, model: ColorModel, hue: f32)
@@ -2163,6 +2170,9 @@ PlayStep
         impl<X: Clone> Clone for PlayStep<X>
         impl<X: Debug> Debug for PlayStep<X>
         impl<X: PartialEq> PartialEq for PlayStep<X>
+
+PngDecoderError  [features: png]
+    struct PngDecoderError: Debug, Display, Error
 
 PointerButton
     enum PointerButton: Clone, Copy, Debug, Eq, Hash, PartialEq
@@ -3220,7 +3230,6 @@ TextShaper
         pub fn new() -> Self
         pub fn with_fonts(scope: FontScope) -> Self
         pub fn mono() -> Self
-        pub fn load_font(&self, bytes: impl Into<Cow<'static, [u8]>>) -> Result<FontFamily, FontLoadError>
         pub fn has_font(&self, family: FontFamily) -> bool
         pub fn font_families(&self) -> Vec<FontFamily>
         pub fn glyphs(&self) -> TextGlyphs<'_>

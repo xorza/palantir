@@ -286,6 +286,17 @@ API", hold here too.
   [`ComboBox`](https://github.com/emilk/egui/blob/main/crates/egui/src/containers/combo_box.rs)
   and Fluent's `Listbox` do. Refused: a scroll around every menu, which nests in one the app wrote
   and carries a search field above it away.
+- **A popup that is not recorded is closed**, and each one on a trigger is open or closed by its own
+  id. A call names the trigger alone, and the next record takes it or it is gone. So no popup opens
+  by itself as a page comes back. Refused: one open state for the trigger, by which one click opens
+  a second popup's and closes it again.
+- **One right click raises one menu**: of those on a widget the one recorded last, so an app's menu
+  on a text field replaces the field's own, and is no part of the field's session. As HTML's
+  [`contextmenu`](https://developer.mozilla.org/en-US/docs/Web/API/Element/contextmenu_event) event
+  lets a page put its menu in place of the browser's. Refused: both at one point.
+- **A field's own menu leaves a call to an app's menu on the field**, and opens a frame later where
+  there is none, as no record knows what comes after it. Refused: the field's own menu ahead of the
+  app's, which no call would reach.
 - **A popup raised at a point stays where it landed** until it stops fitting; one beside a rect
   is placed each frame
   ([`TrackPopupMenu`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-trackpopupmenu)).

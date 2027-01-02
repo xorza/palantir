@@ -27,8 +27,9 @@ const SURFACE: UVec2 = UVec2::new(320, 240);
 
 const ROOT: WidgetId = WidgetId::named("test.expander");
 
-fn header() -> WidgetId {
-    ROOT.with("header")
+/// The header, which has the section's own id.
+const fn header() -> WidgetId {
+    ROOT
 }
 
 fn body() -> WidgetId {
@@ -136,7 +137,7 @@ fn a_closed_body_is_not_recorded_and_an_open_one_is() {
 
     // The section fills the width by default, and a wrapper's `default_size` replaces that.
     assert_eq!(
-        h.layout_rect(ROOT).unwrap().size.w,
+        h.layout_rect(ROOT.with("section")).unwrap().size.w,
         320.0,
         "FILL across the surface"
     );
@@ -147,7 +148,7 @@ fn a_closed_body_is_not_recorded_and_an_open_one_is() {
             .show(ui, |_| {});
     });
     assert_eq!(
-        h.layout_rect(ROOT).unwrap().size.w,
+        h.layout_rect(ROOT.with("section")).unwrap().size.w,
         100.0,
         "a default size wins over FILL"
     );
@@ -494,4 +495,21 @@ fn a_body_reads_its_section_open_from_the_first_frame() {
             .inner
     });
     assert_eq!(inner, Some(true));
+}
+
+/// The response names the section by the id that drives it, one of its place in the record included.
+#[test]
+fn the_response_has_the_id_that_drives_the_section() {
+    let mut h = harness_kit::mono(SURFACE);
+    let record = |ui: &mut Ui| {
+        let shown = Expander::new("section").show(ui, |_| {});
+        (shown.id, shown.inner.is_some())
+    };
+    let (id, open) = h.record_value(record);
+    assert!(!open);
+    h.command(|commands| Expander::open(commands, id));
+    assert_eq!(h.record_value(record), (id, true));
+    assert!(Expander::is_open(h.window(), id));
+    h.command(|commands| Expander::close(commands, id));
+    assert_eq!(h.record_value(record), (id, false));
 }

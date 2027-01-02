@@ -163,7 +163,10 @@ impl<'a> Modal<'a> {
             .default_min_width(theme_min_width);
 
         // The root dims the surface and takes the press outside the panel.
-        let mut root = Widget::new().id(root_id).size(Sizing::FILL);
+        let mut root = Widget::new()
+            .id(root_id)
+            .size(Sizing::FILL)
+            .visibility(panel.authored().visibility());
         let spec = OverlaySpec {
             layer: Layer::Modal,
             anchor: None,

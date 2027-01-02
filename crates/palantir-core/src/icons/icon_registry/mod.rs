@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
+use crate::common::id_counter::IdCounter;
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
 use crate::primitives::identity::icon_set_id::IconSetId;
@@ -68,9 +69,10 @@ struct Inner {
 /// clone queues the id and [`Self::drain_released`] frees the slot. There is no `unload`.
 ///
 /// Unlike a never-reused `TextureId`, an `IconSetId` is a reusable table slot (it must fit beside
-/// an icon index in a cache key), so the table owns the row and stamps a generation. A set's
-/// release is also a family of keys found only by walking each backend store, so it is queued for
-/// one batched walk rather than done in `Drop`.
+/// an icon index in a cache key), so the table owns the row and stamps a generation, which counts
+/// the loads of the process: two hosts number their slots alike, and a handle of one names no set
+/// of the other. A set's release is also a family of keys found only by walking each backend store,
+/// so it is queued for one batched walk rather than done in `Drop`.
 #[derive(Clone, Debug, Default)]
 pub struct IconRegistry {
     inner: Rc<RefCell<Inner>>,
@@ -86,6 +88,7 @@ impl IconRegistry {
     ///
     /// Panics past 65 536 sets resident at once.
     pub fn register(&self, table: IconTable) -> IconSet {
+        static LOADS: IdCounter = IdCounter::new();
         let mut inner = self.inner.borrow_mut();
         let slot = if let Some(slot) = inner.free.pop() {
             slot
@@ -98,9 +101,13 @@ impl IconRegistry {
             });
             slot
         };
-        let id = IconSetId::new(slot, inner.slots[usize::from(slot)].generation);
+        let generation = LOADS.reserve() as u16;
+        let id = IconSetId::new(slot, generation);
         let table = Rc::new(table);
-        inner.slots[usize::from(slot)].table = Some(Rc::clone(&table));
+        inner.slots[usize::from(slot)] = Slot {
+            generation,
+            table: Some(Rc::clone(&table)),
+        };
         IconSet::from_token(Rc::new(IconSetToken {
             id,
             table,
@@ -156,7 +163,6 @@ impl IconRegistry {
             let slot = &mut slots[usize::from(id.slot())];
             debug_assert_eq!(slot.generation, id.generation(), "double release");
             slot.table = None;
-            slot.generation = slot.generation.wrapping_add(1);
             free.push(id.slot());
         }
         forget(released);

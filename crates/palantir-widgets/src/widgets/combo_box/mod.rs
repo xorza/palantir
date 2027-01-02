@@ -271,9 +271,17 @@ fn open_by_key(
     } else {
         return;
     };
-    if !row.is_shown(TriggerOwner::ComboBox) {
+    let owner = TriggerOwner::ComboBox;
+    let frame = ctx.window.record_frame_idx();
+    if !row.is_open(owner, frame) {
         ctx.commands.focus(*id);
-        row.put(TriggerOwner::ComboBox, Opening::Below, landing);
+        row.open(
+            owner,
+            ComboBox::menu_id(*id),
+            frame,
+            Opening::Below,
+            landing,
+        );
     }
 }
 

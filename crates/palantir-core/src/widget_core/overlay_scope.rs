@@ -83,6 +83,8 @@ pub struct OverlayScope {
     opened: bool,
     /// A modal that opened after this light-dismiss overlay closes it this pass (`OverlayStack`).
     cancelled: bool,
+    /// The root's, which a barrier of its own takes too.
+    visibility: Visibility,
 }
 
 impl OverlayScope {
@@ -144,6 +146,7 @@ impl OverlayScope {
             spec,
             opened,
             cancelled,
+            visibility: root.authored().visibility(),
         }
     }
 
@@ -200,6 +203,7 @@ impl OverlayScope {
                     .id(id)
                     .size(Sizing::FILL)
                     .sense(Barrier::SENSE)
+                    .visibility(self.visibility)
                     .record(ui, None, Leaf, |_| {});
             });
         }

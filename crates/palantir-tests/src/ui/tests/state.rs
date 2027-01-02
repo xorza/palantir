@@ -1,10 +1,10 @@
 //! Cross-frame state rows and the scope that lends them.
 
 use crate::ui::tests::support::SURFACE;
-use palantir_core::internals::{LENT_ROW, panic_probe};
-use palantir_core::{Recording, WidgetId};
+use palantir_core::internals::{LENT_ROW, Ui, panic_probe};
+use palantir_core::{Configure, Recording, WidgetId};
 use palantir_host::Harness;
-use palantir_widgets::{Button, Panel, Text};
+use palantir_widgets::{Block, Button, Panel, Text};
 
 /// Inside the body the row is lent: a `Window::state` read of it and a second lend panic, as a
 /// `RefCell` borrowed mutably does, and a singleton lent by `Ui::with_singleton` likewise. After
@@ -150,4 +150,30 @@ fn a_singleton_is_lent_across_widget_calls_and_kept() {
         Some(&Shared(111)),
         "kept across frames"
     );
+}
+
+/// A row a command makes for a widget the next record does not show goes after that record, so the
+/// widget starts from its default when it shows; one for a widget that record shows, or a row it
+/// lends, stays. Each later command on a row that waits changes the same row.
+#[test]
+fn a_row_asked_for_an_absent_widget_is_dropped_after_the_next_record() {
+    let [shown, lent, absent] = ["shown", "lent", "absent"].map(WidgetId::from_hash);
+    let record = |ui: &mut Ui| {
+        Block::new().id(shown).size(5.0).show(ui);
+        ui.with_state::<u32, _>(lent, |_, _| {});
+    };
+    let mut h = Harness::mono(SURFACE);
+    h.frame(|_| {});
+    h.command(|commands| {
+        for id in [shown, lent, absent] {
+            commands.change_state(id, |count: &mut u32| *count += 7);
+            commands.change_state(id, |count: &mut u32| *count += 1);
+        }
+    });
+    let rows = |h: &Harness| [shown, lent, absent].map(|id| h.ui().state::<u32>(id).copied());
+    assert_eq!(rows(&h), [Some(8); 3], "each waits for the record");
+    h.frame(record);
+    assert_eq!(rows(&h), [Some(8), Some(8), None]);
+    h.frame(record);
+    assert_eq!(rows(&h), [Some(8), Some(8), None]);
 }

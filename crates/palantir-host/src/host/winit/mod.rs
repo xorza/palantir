@@ -198,11 +198,9 @@ impl<T: App + 'static> HostPhase<T> {
                     *self = Self::ended(Ok(()));
                 }
                 UserEvent::Repaint(_, latch) => latch.lower(),
-                UserEvent::Input(..)
-                | UserEvent::Query(..)
+                UserEvent::Counted(..)
                 | UserEvent::Read(..)
                 | UserEvent::Shot(..)
-                | UserEvent::LoseDevice(..)
                 | UserEvent::Watch(WatchEvent::Settings(_) | WatchEvent::LowMemory) => {}
             },
             Self::Ended { .. } => {

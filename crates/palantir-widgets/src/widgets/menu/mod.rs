@@ -30,7 +30,9 @@ use palantir_core::{
 /// - [`Self::context`] opens it at the pointer on a right-click of its trigger;
 /// - [`Self::below`] drops it below its trigger, which a click toggles, as a menu button's menu.
 ///
-/// A trigger has one menu, so the two placements on one trigger share its open state and its id.
+/// A trigger has one menu, so the two placements on one trigger share its open state and its id. A
+/// widget that raises a menu of its own on a right click, as a [`TextEdit`](crate::TextEdit), gives
+/// way to one put on it by [`Self::context`].
 ///
 /// ```
 /// # use palantir_core::{Configure, Sizing, Ui};
@@ -55,10 +57,10 @@ use palantir_core::{
 /// A menu that may outgrow the window wraps its rows in a [`Scroll`](crate::Scroll) of its own, as
 /// above: which rows scroll and which stay is the body's to say.
 ///
-/// The open state lives in the state map keyed off the trigger's id; [`Self::open`],
-/// [`Self::open_at`], [`Self::close`] and [`Self::is_open`] drive it from outside, and
-/// [`Self::for_id`] shows a menu only they open. A float whose open state the caller keeps is a
-/// [`Popup`].
+/// The open state lives in the state map under the trigger's id, until the app stops recording the
+/// menu; [`Self::open`], [`Self::open_at`], [`Self::close`] and [`Self::is_open`] drive it from
+/// outside, and [`Self::for_id`] shows a menu only they open. A float whose open state the caller
+/// keeps is a [`Popup`].
 ///
 /// Closes on outside-click, Esc, a clicked row, or a row's matching
 /// [`Shortcut`](palantir_core::Shortcut). A disabled trigger closes it.
@@ -155,7 +157,8 @@ impl<'a> Menu<'a> {
         body: impl FnOnce(&mut U) -> R,
     ) -> Response<OverlayClose, Option<R>> {
         let closed = self.closed(ui.recorder());
-        // An app records one by id for each of many items, so a closed one costs one lookup.
+        // An app records one by id for each of many items, so a closed one costs its two
+        // lookups, open and asked for, and no theme or layout.
         if let TriggerSource::Id(id) = self.trigger
             && !owner.is_open(ui.recorder(), id)
         {
@@ -166,7 +169,7 @@ impl<'a> Menu<'a> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let body = |ui: &mut U| Some(body(ui));
         trigger
-            .show(ui, owner, opens, || self.dressed(&theme), body)
+            .show(ui, owner, closed.id, opens, || self.dressed(&theme), body)
             .unwrap_or(closed)
     }
 
@@ -192,7 +195,9 @@ impl<'a> Menu<'a> {
         self.popup.configure().idle(ui).making().with_inner(None)
     }
 
-    /// Open the menu of the trigger `trigger` below it, as a click does.
+    /// Open the menu of the trigger `trigger` below it, as a click does: the first recorded of
+    /// several, a field's own only where the app puts none on it. Nothing opens later where the next
+    /// record shows none.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
         TriggerOwner::Menu.open(commands, trigger, Opening::Below);
     }

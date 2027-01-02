@@ -358,7 +358,7 @@ impl Goldens {
 
 fn load(path: &Path) -> Image {
     fs::read(path)
-        .and_then(|bytes| Image::from_png(&bytes))
+        .and_then(|bytes| Image::from_png(&bytes).map_err(io::Error::other))
         .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
 }
 

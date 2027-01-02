@@ -545,3 +545,29 @@ fn a_tint_multiplies_every_channel() {
     );
     assert_eq!(tinted(half, half), quarter);
 }
+
+/// A mix counts each color by its alpha. White half way to clear is half-clear white; red at alpha
+/// 1 and blue at 0.5 meet at alpha `0.75`, blue's share `0.5 · 0.5 / 0.75 = 1/3`; opaque colors mix
+/// per channel, and no alpha at all is clear.
+#[test]
+fn a_mix_weighs_each_color_by_its_alpha() {
+    let (white, clear) = (RgbaF32::WHITE, RgbaF32::TRANSPARENT);
+    assert_eq!(white.mix(clear, 0.5), white.with_alpha(0.5));
+    assert_eq!(clear.mix(white, 0.25), white.with_alpha(0.25));
+    let (red, blue) = (
+        RgbaF32::new(1.0, 0.0, 0.0, 1.0),
+        RgbaF32::new(0.0, 0.0, 1.0, 0.5),
+    );
+    let mixed = red.mix(blue, 0.5);
+    let share = 0.25_f32 / 0.75;
+    assert_eq!(mixed, RgbaF32::new(1.0 - share, 0.0, share, 0.75));
+    assert_eq!(red.mix(blue, 0.0), red);
+    assert_eq!(red.mix(blue, 1.0), blue);
+    let dark = RgbaF32::new(0.25, 0.5, 0.0, 1.0);
+    assert_eq!(
+        dark.mix(white, 0.25),
+        RgbaF32::new(0.4375, 0.625, 0.25, 1.0),
+        "per channel"
+    );
+    assert_eq!(red.with_alpha(0.0).mix(clear, 0.5), clear);
+}

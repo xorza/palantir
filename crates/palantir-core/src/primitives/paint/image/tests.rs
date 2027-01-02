@@ -6,10 +6,14 @@ use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::geometry::fit::Fit;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
+#[cfg(feature = "png")]
+use crate::primitives::paint::image::error::DecodePngError;
 use crate::primitives::paint::image::error::ImageDataError;
 use crate::primitives::paint::image::image_placement::ImagePlacement;
 use crate::primitives::paint::image::{Image, fitted_size};
 use glam::{UVec2, Vec2};
+#[cfg(feature = "png")]
+use png::chunk;
 use std::num::NonZeroU32;
 
 /// A 100×50 image in a 200×200 rect, per fit:
@@ -387,7 +391,32 @@ fn an_image_round_trips_through_png() {
     let mut bytes = Vec::new();
     image.write_png(&mut bytes).unwrap();
     assert_eq!(Image::from_png(&bytes).unwrap(), image);
-    assert!(Image::from_png(b"not a png").is_err());
+}
+
+/// Each way a PNG fails is a case of its own: bytes of another kind, and a PNG cut in its texels or
+/// of no width, whose header and its CRC the decoder reads.
+#[cfg(feature = "png")]
+#[test]
+fn a_png_that_does_not_decode_says_why() {
+    assert!(matches!(
+        Image::from_png(b"not a png"),
+        Err(DecodePngError::NotPng)
+    ));
+    let mut bytes = Vec::new();
+    Image::blank(UVec2::new(3, 2))
+        .write_png(&mut bytes)
+        .unwrap();
+    let cut = &bytes[..bytes.len() / 2];
+    assert!(matches!(
+        Image::from_png(cut),
+        Err(DecodePngError::Broken(_))
+    ));
+    // The width, the first four bytes of the header chunk's data, at 8 + 4 + 4.
+    bytes[16..20].fill(0);
+    assert!(matches!(
+        Image::from_png(&bytes),
+        Err(DecodePngError::Broken(_))
+    ));
 }
 
 /// A writer whose flush fails, as a buffered file does when its last block finds the disk full.
@@ -479,10 +508,24 @@ fn a_png_past_the_limit_is_refused() {
             .write_header()
             .unwrap(),
     );
-    assert_eq!(
-        Image::from_png(&header).unwrap_err().to_string(),
-        png::DecodingError::LimitsExceeded.to_string()
-    );
+    assert!(matches!(
+        Image::from_png(&header),
+        Err(DecodePngError::TooLarge)
+    ));
+
+    // One texel, and a text chunk past the decoder's 64 MiB for metadata.
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+    encoder.set_color(png::ColorType::Rgba);
+    let mut writer = encoder.write_header().unwrap();
+    let text = vec![b'a'; 65 << 20];
+    writer.write_chunk(chunk::tEXt, &text).unwrap();
+    writer.write_image_data(&[0; 4]).unwrap();
+    writer.finish().unwrap();
+    assert!(matches!(
+        Image::from_png(&bytes),
+        Err(DecodePngError::TooLarge)
+    ));
 }
 
 /// The texture is sRGB-encoded (as `Rgba8UnormSrgb` decodes on sample); linear bytes would paint

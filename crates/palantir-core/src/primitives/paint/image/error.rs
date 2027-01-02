@@ -1,4 +1,4 @@
-//! Why raw pixels cannot make an [`Image`](crate::Image).
+//! Why raw pixels or a PNG cannot make an [`Image`](crate::Image).
 
 use glam::UVec2;
 use std::error;
@@ -58,3 +58,62 @@ impl Display for ImageDataError {
 }
 
 impl error::Error for ImageDataError {}
+
+/// Why [`Image::from_png`](crate::Image::from_png) refused its bytes.
+#[cfg(feature = "png")]
+#[derive(Debug)]
+pub enum DecodePngError {
+    /// The bytes do not start as a PNG does.
+    NotPng,
+    /// A PNG that is broken or cut short.
+    Broken(PngDecoderError),
+    /// It takes more memory than a decode may: an image past 512 MiB, or metadata past 64 MiB.
+    TooLarge,
+}
+
+#[cfg(feature = "png")]
+impl Display for DecodePngError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotPng => f.write_str("the bytes are not a PNG"),
+            Self::Broken(_) => f.write_str("the PNG is broken"),
+            Self::TooLarge => f.write_str("the PNG takes more memory than a decode may"),
+        }
+    }
+}
+
+#[cfg(feature = "png")]
+impl error::Error for DecodePngError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        match self {
+            Self::Broken(source) => Some(source),
+            Self::NotPng | Self::TooLarge => None,
+        }
+    }
+}
+
+/// A PNG decoder's failure kept whole but unnamed, so no decoder type reaches the published surface.
+#[cfg(feature = "png")]
+#[derive(Debug)]
+pub struct PngDecoderError(png::DecodingError);
+
+#[cfg(feature = "png")]
+impl PngDecoderError {
+    pub(crate) const fn new(error: png::DecodingError) -> Self {
+        Self(error)
+    }
+}
+
+#[cfg(feature = "png")]
+impl Display for PngDecoderError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
+#[cfg(feature = "png")]
+impl error::Error for PngDecoderError {
+    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+        self.0.source()
+    }
+}

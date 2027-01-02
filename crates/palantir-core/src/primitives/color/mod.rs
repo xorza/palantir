@@ -81,7 +81,7 @@ impl Lerp for RgbaF32 {
         if t == 1.0 || a == b {
             return b;
         }
-        Self::from_motion(a.to_motion().mix(b.to_motion(), t))
+        Self::from_motion(a.to_motion().lerp_lanes(b.to_motion(), t))
     }
 }
 
@@ -262,10 +262,23 @@ impl RgbaF32 {
         }
     }
 
-    /// Per channel from `self` toward `other` at `t`, alpha as one more channel: the blend of two
-    /// premultiplied colors.
+    /// From `self` toward `other` at `t` in linear light, each color counting by its alpha: a mix
+    /// with a clear color fades and keeps its hue, and one that leaves no alpha is
+    /// [`Self::TRANSPARENT`]. Between two opaque colors it is per channel. [`Lerp::lerp`] takes the
+    /// same steps in Oklab, even to the eye.
     #[inline]
     pub const fn mix(self, other: Self, t: f32) -> Self {
+        let a = self.a + (other.a - self.a) * t;
+        if a <= 0.0 {
+            return Self::TRANSPARENT;
+        }
+        self.lerp_lanes(other, t * other.a / a).with_alpha(a)
+    }
+
+    /// Per channel from `self` toward `other` at `t`, alpha as one more: the blend of two colors
+    /// premultiplied, or in motion space, which is.
+    #[inline]
+    pub(crate) const fn lerp_lanes(self, other: Self, t: f32) -> Self {
         Self::new(
             self.r + (other.r - self.r) * t,
             self.g + (other.g - self.g) * t,
@@ -433,8 +446,8 @@ impl<'de> Deserialize<'de> for RgbaF32 {
     }
 }
 
-/// The forms the wire format reads, so `parse` and deserialize agree. Not trimmed: the caller
-/// decides what whitespace means.
+/// The forms the wire format reads. Not trimmed, as the caller decides what whitespace means; a
+/// file's string is, as a person writes it.
 impl str::FromStr for RgbaF32 {
     type Err = ParseColorError;
 

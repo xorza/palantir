@@ -3,6 +3,7 @@
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
+use crate::widgets::popup::trigger_row::TriggerOwner;
 use crate::widgets::text_edit::edit_action::{ActionAvailability, EditAction};
 use crate::widgets::text_edit::field_edit::FieldEdit;
 use crate::widgets::text_edit::field_state::TextEditState;
@@ -19,6 +20,12 @@ pub(super) struct EditMenu {
 }
 
 impl EditMenu {
+    /// The menu of the field `field`. Its own derivation, not [`Menu::menu_id`], which a menu an app
+    /// puts on the field takes.
+    pub(super) fn menu_id(field: WidgetId) -> WidgetId {
+        field.with("edit-menu")
+    }
+
     /// Record the menu while it is open.
     pub(super) fn show(
         ui: &mut Recorder,
@@ -26,7 +33,8 @@ impl EditMenu {
         state: &TextEditState,
         field: FieldEdit,
     ) {
-        let menu = Menu::context(&editor).show(ui, |ui| {
+        let menu = Menu::context(&editor).id(Self::menu_id(editor.id));
+        let menu = menu.show_as(ui, TriggerOwner::EditMenu, |ui| {
             for item in EditAction::MENU {
                 if item.separator_before {
                     MenuSeparator::new().show(ui);
@@ -56,12 +64,17 @@ impl EditMenu {
 
     /// Close the menu of the field `id` from its record.
     pub(super) fn close_now(ui: &mut Recorder, id: WidgetId) {
-        Menu::close_now(ui, id);
+        TriggerOwner::EditMenu.close_now(ui, id);
     }
 
-    /// Whether the menu of the field `id`, open over it, keeps its session from a blur. Mints no row.
+    /// Whether the field `id`'s own menu is open. Mints no row.
+    pub(super) fn is_open(window: &Window, id: WidgetId) -> bool {
+        TriggerOwner::EditMenu.is_open(window, id)
+    }
+
+    /// Whether the field `id`'s own menu, open over it, keeps its session from a blur. Mints no row.
     pub(super) fn holds_session(window: &Window, id: WidgetId) -> bool {
-        Menu::is_open(window, id) && window.layout_rect(id).is_some()
+        Self::is_open(window, id) && window.layout_rect(id).is_some()
     }
 
     fn update(

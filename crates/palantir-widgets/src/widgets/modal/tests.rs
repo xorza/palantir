@@ -8,7 +8,7 @@ use crate::widgets::modal::modal_theme::ModalTheme;
 use crate::widgets::popup::Popup;
 use palantir_core::{
     Anchor, Chrome, ClickOutside, Configure, Key, Layer, Material, OverlayClose, Rect, Reduction,
-    Reductions, RgbaF32, Size, Sizing, Spacing, Ui, WidgetId,
+    Reductions, RgbaF32, Shortcut, Size, Sizing, Spacing, Ui, Visibility, WidgetId,
 };
 use palantir_render::{DrawnFill, DrawnPaint};
 
@@ -494,4 +494,28 @@ fn a_dialog_over_a_menu_gives_focus_back_to_the_menus_trigger() {
     assert_eq!(h.window().focused(), Some(button), "the dialog takes focus");
     h.prime(2, |ui| scene(ui, false));
     assert_eq!(h.window().focused(), Some(trigger));
+}
+
+/// A hidden or a collapsed modal is none: a click and a key reach what is under it. Shown, it takes
+/// both.
+#[test]
+fn an_unseen_modal_blocks_nothing() {
+    let under = WidgetId::from_hash("under");
+    for (visibility, reached) in [
+        (Visibility::Visible, 0),
+        (Visibility::Hidden, 2),
+        (Visibility::Collapsed, 2),
+    ] {
+        let mut h = harness_kit::acting::<()>(UVec2::new(400, 300));
+        let record = |ui: &mut Ui<()>| {
+            ui.on_shortcut(Shortcut::key(Key::Char('x')), |_| ());
+            Button::new("under").id(under).show(ui).on_click(ui, |_| ());
+            Modal::new().visibility(visibility).show(ui, |_| ());
+        };
+        h.frame(record);
+        h.frame(record);
+        h.click(h.rect(under).unwrap().center());
+        h.key(Key::Char('x'));
+        assert_eq!(h.frame_actions(record).len(), reached, "{visibility:?}");
+    }
 }

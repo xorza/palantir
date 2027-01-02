@@ -14,6 +14,8 @@ use crate::primitives::color::color_model::{ColorModel, HUE_BLOCK};
 use crate::primitives::color::srgba_u8::SrgbaU8;
 use crate::primitives::paint::image::error::ImageDataError;
 #[cfg(feature = "png")]
+use crate::primitives::paint::image::error::{DecodePngError, PngDecoderError};
+#[cfg(feature = "png")]
 use std::io;
 use std::num::NonZeroU32;
 
@@ -127,19 +129,24 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// The decoder's error, or the image's when it has no texel, as an [`io::Error`]. An image
-    /// that decodes to more than 512 MiB is refused before it is allocated, as the `image` crate's
-    /// [default limit](https://docs.rs/image/latest/image/struct.Limits.html) does.
+    /// [`DecodePngError`] for bytes that are no PNG or a broken one. An image that decodes to more
+    /// than 512 MiB is refused before it is allocated, as the `image` crate's
+    /// [default limit](https://docs.rs/image/latest/image/struct.Limits.html) does, and one whose
+    /// metadata takes more than 64 MiB by the decoder's own.
     #[cfg(feature = "png")]
-    pub fn from_png(bytes: &[u8]) -> io::Result<Self> {
+    pub fn from_png(bytes: &[u8]) -> Result<Self, DecodePngError> {
         const MAX_BYTES: usize = 512 << 20;
+        /// The [signature](https://www.w3.org/TR/png-3/#3PNGsignature) every PNG starts with.
+        const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+        if !bytes.starts_with(SIGNATURE) {
+            return Err(DecodePngError::NotPng);
+        }
         let mut pixels = Vec::new();
-        let size =
-            png_rgba::decode(bytes, &mut pixels, MAX_BYTES).map_err(|error| match error {
-                png::DecodingError::IoError(error) => error,
-                error => io::Error::other(error),
-            })?;
-        Self::from_srgba8(size, pixels).map_err(io::Error::other)
+        match png_rgba::decode(bytes, &mut pixels, MAX_BYTES) {
+            Ok(size) => Ok(Self { size, pixels }),
+            Err(png::DecodingError::LimitsExceeded) => Err(DecodePngError::TooLarge),
+            Err(error) => Err(DecodePngError::Broken(PngDecoderError::new(error))),
+        }
     }
 
     /// Write this image to `out` as an 8-bit RGBA PNG, its bytes as they are.

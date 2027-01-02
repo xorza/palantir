@@ -4,7 +4,10 @@ use palantir_core::parts::{CondvarExt, MutexExt};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
+use crate::host::winit::error::HostHandleError;
 use crate::host::winit::frame_summary::FrameSummary;
+use crate::host::winit::handle::EventSender;
+use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use palantir_core::WindowToken;
 
 /// The event loop adds a window as it opens, writes its summary after each of its frames and
@@ -22,6 +25,8 @@ pub(super) struct FrameLog {
 struct Windows {
     logged: Vec<LoggedWindow>,
     openings: u64,
+    /// The number of the last counted event sent to any window.
+    sent: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -31,9 +36,23 @@ struct LoggedWindow {
     hidden: bool,
 }
 
+/// A counted event as its remote keeps it: its number, and the opening of its window it was sent to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SentEvent {
+    pub(super) opening: u64,
+    pub(super) number: u64,
+}
+
+impl SentEvent {
+    /// Whether `frame` ran after the event, or is of a window opened since, which may never get it.
+    pub(super) const fn is_seen_by(self, frame: LoggedFrame) -> bool {
+        self.opening != frame.opening || frame.summary.last_sent >= self.number
+    }
+}
+
 /// A window's last frame, and which opening of a window under its token ran it: a window opened
-/// again counts its events and frames from zero, so a count read against an earlier opening says
-/// nothing of this one.
+/// again counts its frames from zero, so a count read against an earlier opening says nothing of this
+/// one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LoggedFrame {
     /// This opening's number, unique in the log: 1 for the first window the log opened, and one
@@ -66,6 +85,30 @@ impl FrameLog {
         });
         drop(windows);
         self.changed.notify_all();
+    }
+
+    /// Have `sender` send `event` to `token`'s window under the next number, as one step, so the
+    /// numbers rise in the order the windows get the events. `None` for a window that is not open.
+    ///
+    /// # Errors
+    ///
+    /// As [`EventSender::send`].
+    pub(super) fn send_counted<T>(
+        &self,
+        token: WindowToken,
+        sender: &EventSender<T>,
+        event: CountedEvent<T>,
+    ) -> Result<Option<SentEvent>, HostHandleError> {
+        let mut windows = self.windows.lock_unpoisoned();
+        windows.sent += 1;
+        let number = windows.sent;
+        sender.send(UserEvent::Counted(token, number, event))?;
+        let mut logged = windows.logged.iter();
+        let window = logged.find(|logged| logged.token == token);
+        Ok(window.map(|window| SentEvent {
+            opening: window.frame.opening,
+            number,
+        }))
     }
 
     pub(super) fn record(&self, token: WindowToken, summary: FrameSummary) {
@@ -149,7 +192,7 @@ mod tests {
     const fn summary(record_frame_idx: u64, asked: Option<FrameCause>) -> FrameSummary {
         FrameSummary {
             record_frame_idx,
-            sent_events: 0,
+            last_sent: 0,
             asked,
         }
     }

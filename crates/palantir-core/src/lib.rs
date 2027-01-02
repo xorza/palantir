@@ -286,6 +286,8 @@ pub use primitives::paint::content_type::ContentType;
 pub use primitives::paint::error::{InkError, PaintError};
 pub use primitives::paint::image::Image;
 pub use primitives::paint::image::error::ImageDataError;
+#[cfg(feature = "png")]
+pub use primitives::paint::image::error::{DecodePngError, PngDecoderError};
 pub use primitives::paint::image::image_filter::{ImageDownsample, ImageFilter};
 pub use primitives::paint::line_style::{Dash, LineCap, LineJoin};
 pub use primitives::paint::material::Material;

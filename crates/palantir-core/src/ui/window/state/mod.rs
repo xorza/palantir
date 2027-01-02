@@ -5,13 +5,16 @@
 //! A row is lent out by [`StateMap::lend`] and returned by [`StateMap::put`], so no `T::default()`
 //! is built per lend. A row is keyed by `(WidgetId, T)`: one id holds one row of each `T`.
 //!
-//! When a widget stops being recorded, `Memory::sweep` reaches `sweep_removed` once per frame;
-//! each store `swap_remove`s the row and patches the swapped neighbor via `owners` in O(1).
+//! When a widget stops being recorded, `Memory::sweep` reaches [`StateMap::sweep`] once per frame;
+//! each store `swap_remove`s the row and patches the swapped neighbor via `owners` in O(1). A row a
+//! command made ([`StateMap::change`]) for a widget the record after it does not show goes in that
+//! sweep too: nothing else would drop it, and the widget would take it up whenever it showed.
 
 use std::any::Any;
 
 use crate::common::type_slots::{self, TypeSlots};
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap, WidgetIdSet};
+use crate::scene::seen_ids::SeenIds;
 
 /// What a read or a lend of a lent row panics with.
 pub const LENT_ROW: &str =
@@ -48,6 +51,22 @@ impl StateMap {
         self.store_of().set(id, value);
     }
 
+    /// Change `id`'s value from outside a record, a new one from its default. The next record
+    /// claims a new row, by showing `id` or by lending the row; the sweep after it drops one it did
+    /// not claim.
+    ///
+    /// # Panics
+    ///
+    /// While the row is lent out.
+    #[track_caller]
+    pub(crate) fn change<T: Default + 'static>(
+        &mut self,
+        id: WidgetId,
+        change: impl FnOnce(&mut T),
+    ) {
+        change(self.store_of::<T>().ask(id));
+    }
+
     /// Drop `id`'s row of `T`, returning its value if it had one.
     ///
     /// # Panics
@@ -66,9 +85,12 @@ impl StateMap {
         self.stores.find::<Store<T>>()?.try_get(id)
     }
 
-    pub(super) fn sweep_removed(&mut self, removed: &WidgetIdSet) {
+    /// Drop the rows of the widgets the frame `ids` just closed removed, and each row asked for
+    /// that its record did not claim.
+    pub(super) fn sweep(&mut self, ids: &SeenIds) {
         for store in self.stores.iter_mut() {
-            store.sweep(removed);
+            store.sweep(&ids.removed);
+            store.drop_unclaimed(ids);
         }
     }
 
@@ -80,6 +102,7 @@ impl StateMap {
 /// The rows of one type of state, with the type erased.
 trait StateRows: Any {
     fn sweep(&mut self, removed: &WidgetIdSet);
+    fn drop_unclaimed(&mut self, ids: &SeenIds);
 }
 
 type_slots::upcasts!(dyn StateRows);
@@ -90,6 +113,8 @@ struct Store<T> {
     /// `None` while the row is lent out.
     data: Vec<Option<T>>,
     owners: Vec<WidgetId>,
+    /// The rows made from outside a record since the last sweep that no lend claimed since.
+    unclaimed: Vec<WidgetId>,
 }
 
 impl<T> Default for Store<T> {
@@ -98,6 +123,7 @@ impl<T> Default for Store<T> {
             map: WidgetIdMap::default(),
             data: Vec::new(),
             owners: Vec::new(),
+            unclaimed: Vec::new(),
         }
     }
 }
@@ -115,11 +141,25 @@ impl<T> Store<T> {
 
     #[track_caller]
     fn lend(&mut self, id: WidgetId) -> Option<T> {
+        self.claim(id);
         if let Some(idx) = self.idx_of(id) {
             return Some(self.data[idx].take().expect(LENT_ROW));
         }
         self.push(id, None);
         None
+    }
+
+    #[track_caller]
+    fn ask(&mut self, id: WidgetId) -> &mut T
+    where
+        T: Default,
+    {
+        let idx = self.idx_of(id).unwrap_or_else(|| {
+            self.push(id, Some(T::default()));
+            self.unclaimed.push(id);
+            self.data.len() - 1
+        });
+        self.data[idx].as_mut().expect(LENT_ROW)
     }
 
     fn put(&mut self, id: WidgetId, value: T) {
@@ -131,6 +171,7 @@ impl<T> Store<T> {
 
     #[track_caller]
     fn set(&mut self, id: WidgetId, value: T) {
+        self.claim(id);
         match self.idx_of(id) {
             Some(idx) => {
                 let row = &mut self.data[idx];
@@ -147,6 +188,11 @@ impl<T> Store<T> {
         let value = self.data[idx].take().expect(LENT_ROW);
         self.drop_row(id);
         Some(value)
+    }
+
+    /// Keep `id`'s row past the sweep, one made later under the same id too.
+    fn claim(&mut self, id: WidgetId) {
+        self.unclaimed.retain(|&asked| asked != id);
     }
 
     /// Drop `id`'s row, if it has one: `swap_remove` it, then patch the swapped neighbor's index.
@@ -194,6 +240,14 @@ impl<T: 'static> StateRows for Store<T> {
         )]
         for &id in removed {
             self.drop_row(id);
+        }
+    }
+
+    fn drop_unclaimed(&mut self, ids: &SeenIds) {
+        while let Some(id) = self.unclaimed.pop() {
+            if !ids.was_shown(id) {
+                self.drop_row(id);
+            }
         }
     }
 }

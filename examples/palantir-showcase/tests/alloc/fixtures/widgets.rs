@@ -140,7 +140,8 @@ fn expander_mid_reveal_alloc_free() {
                 Text::new("body").auto_id().show(ui);
             });
     };
-    let height = |h: &Harness| h.shown().response_for(id).layout_rect.unwrap().size.h;
+    let column = id.with("section");
+    let height = |h: &Harness| h.shown().response_for(column).layout_rect.unwrap().size.h;
     for _ in 0..4 {
         h.frame(section);
     }

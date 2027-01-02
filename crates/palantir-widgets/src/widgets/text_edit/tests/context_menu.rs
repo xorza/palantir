@@ -4,12 +4,14 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::edit::Edit;
 use crate::widgets::editable_label::EditableLabel;
 use crate::widgets::menu::Menu;
+use crate::widgets::menu::menu_item::MenuItem;
+use crate::widgets::text_edit::edit_menu::EditMenu;
 use crate::widgets::text_edit::tests::*;
 use palantir_core::PointerButton;
 
 /// The middle of `label` in the open edit menu of the field `id`.
 fn menu_row<A: 'static>(h: &Harness<A>, id: WidgetId, label: &str) -> Vec2 {
-    let mut rows = h.drawn(Menu::menu_id(id)).into_iter();
+    let mut rows = h.drawn(EditMenu::menu_id(id)).into_iter();
     let row = rows.find_map(|draw| Words::read(&draw).filter(|words| words.text == label));
     row.unwrap_or_else(|| panic!("no row {label}"))
         .rect
@@ -32,7 +34,7 @@ fn context_menu_cut_copy_paste_clear() {
 
     fn open_menu_and_record(h: &mut Harness, buf: &mut String) {
         h.command(|commands| Menu::open_at(commands, EDITOR_ID, Vec2::new(20.0, 10.0)));
-        h.frame(|ui| body(ui, buf));
+        h.prime(2, |ui| body(ui, buf));
     }
 
     fn click_menu_row(h: &mut Harness, buf: &mut String, label: &str) {
@@ -263,7 +265,7 @@ fn open_menu_exclusively_owns_edit_shortcuts() {
             select(&mut h, id, 0, len);
         }
         h.command(|commands| Menu::open_at(commands, b_id, Vec2::new(200.0, 20.0)));
-        h.frame(|ui| {
+        h.prime(2, |ui| {
             body(ui, &mut a, &mut b);
         });
 
@@ -510,7 +512,7 @@ fn a_menu_that_takes_the_focus_keeps_the_session() {
     f.h.key(Key::ArrowDown);
     f.frames_in_session("Down enters the menu");
     assert!(
-        f.h.window().is_focus_within(Menu::menu_id(Fixture::ID)),
+        f.h.window().is_focus_within(EditMenu::menu_id(Fixture::ID)),
         "premise: the menu took the focus"
     );
     f.h.key(Key::Escape);
@@ -589,7 +591,7 @@ fn a_field_disabled_under_its_menu_closes_it_for_good() {
         f.disabled = false;
         assert_eq!(f.commits(), [""; 0], "{holder:?}");
         assert!(
-            f.h.layout_rect(Menu::menu_id(Fixture::ID)).is_none(),
+            f.h.layout_rect(EditMenu::menu_id(Fixture::ID)).is_none(),
             "{holder:?}: no menu comes back"
         );
     }
@@ -655,5 +657,67 @@ fn a_number_edit_goes_on_from_the_asked_commit() {
         assert_eq!(f.commits(), [""; 0], "{typed}: Escape");
         assert_eq!(f.kept.text, value, "{typed}: Escape");
         assert!(!f.is_open(), "{typed}");
+    }
+}
+
+/// A field shows one menu: the app's where the app puts one on it, else its own, by a right click and
+/// by a call, which then moves it. The focus that leaves through the app's menu ends the session,
+/// as through any other widget, and through the field's own it does not.
+#[test]
+fn an_apps_menu_on_a_field_replaces_the_fields_own() {
+    const FIELD: WidgetId = WidgetId::named("menu-field");
+    let at = Vec2::new(60.0, 10.0);
+    for app in [false, true] {
+        for call in [false, true] {
+            let case = format!("app's {app}, by a call {call}");
+            let mut h = harness_kit::mono(UVec2::new(300, 300));
+            let mut record = |ui: &mut Ui| {
+                let field = TextEdit::new("hello").id(FIELD).show(ui);
+                if app {
+                    Menu::context(&field).show(ui, |ui| {
+                        MenuItem::new("row").show(ui);
+                    });
+                }
+            };
+            let shown = |h: &Harness| {
+                [EditMenu::menu_id(FIELD), Menu::menu_id(FIELD)]
+                    .map(|menu| h.layout_rect(menu).map(|rect| rect.min))
+            };
+            h.frame(&mut record);
+            for (to, call) in [(at, call), (at + Vec2::new(20.0, 5.0), true)] {
+                if call {
+                    h.command(|commands| Menu::open_at(commands, FIELD, to));
+                } else {
+                    h.right_click(to);
+                }
+                // The field's own, opened by a call, waits a frame for an app's.
+                h.prime(2, &mut record);
+                let want = if app {
+                    [None, Some(to)]
+                } else {
+                    [Some(to), None]
+                };
+                assert_eq!(shown(&h), want, "{case}");
+            }
+            assert!(Menu::is_open(h.window(), FIELD), "{case}");
+
+            h.command(|commands| commands.focus(FIELD));
+            h.prime(2, &mut record);
+            h.key(Key::ArrowDown);
+            h.frame(&mut record);
+            let menu = if app {
+                Menu::menu_id(FIELD)
+            } else {
+                EditMenu::menu_id(FIELD)
+            };
+            assert!(h.window().is_focus_within(menu), "{case}");
+            let held = h.state::<TextEditState>(FIELD).unwrap().held;
+            assert_eq!(held, !app, "{case}");
+
+            h.command(|commands| Menu::close(commands, FIELD));
+            h.frame(&mut record);
+            assert_eq!(shown(&h), [None; 2], "{case}");
+            assert!(!Menu::is_open(h.window(), FIELD), "{case}");
+        }
     }
 }

@@ -21,7 +21,7 @@ use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
 use crate::host::winit::system_report::{SystemReport, WatchEvent};
-use crate::host::winit::user_event::UserEvent;
+use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use palantir_core::parts::{
@@ -189,14 +189,16 @@ impl<T: App + 'static> WinitRuntime<T> {
                     win.on_wake();
                 }
             }
-            UserEvent::Input(token, event) => {
+            UserEvent::Counted(token, number, event) => {
                 if let Some(win) = self.windows.by_token(token) {
-                    win.on_sent_input(event.as_event());
-                }
-            }
-            UserEvent::Query(token, task) => {
-                if let Some(win) = self.windows.by_token(token) {
-                    win.on_query(&mut self.app, task);
+                    match event {
+                        CountedEvent::Input(event) => win.on_sent_input(event.as_event()),
+                        CountedEvent::Query(task) => win.on_query(&mut self.app, task),
+                        CountedEvent::LoseDevice(asked) => {
+                            win.on_lose_device(self.core.device.gpu(), asked);
+                        }
+                    }
+                    win.note_sent(number);
                 }
             }
             UserEvent::Read(token, task) => {
@@ -207,11 +209,6 @@ impl<T: App + 'static> WinitRuntime<T> {
             UserEvent::Shot(token, ask) => {
                 if let Some(win) = self.windows.by_token(token) {
                     win.ask_shot(ask);
-                }
-            }
-            UserEvent::LoseDevice(token, asked) => {
-                if let Some(win) = self.windows.by_token(token) {
-                    win.on_lose_device(self.core.device.gpu(), asked);
                 }
             }
             UserEvent::RunOnMain(task) => {

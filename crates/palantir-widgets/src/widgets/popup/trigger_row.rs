@@ -21,74 +21,191 @@ pub(crate) enum Opening {
     At(Vec2),
 }
 
-/// How a popup opened.
+/// One open popup of a trigger.
 #[derive(Clone, Copy, Debug)]
 struct Opened {
+    owner: TriggerOwner,
+    popup: WidgetId,
     opening: Opening,
     /// Where focus goes in the frame it opens; `None` for where the popup says.
     landing: Option<MenuLanding>,
+    /// The record that opened it for an [`Asked`], which no other popup takes then.
+    asked_in: Option<u64>,
+    /// The last record it is open in. Each record that shows it moves this on by one, so a popup the
+    /// app stopped recording is closed, and does not open again as it comes back.
+    until: u64,
 }
 
-/// The widget that keeps a trigger's popup. Each has an open state of its own, so a trigger a
-/// [`PopupTrigger`](crate::PopupTrigger) drops a panel from and a [`Menu`](crate::Menu) raises a
-/// context menu on keeps two. [`Menu::context`](crate::Menu::context) and
-/// [`Menu::below`](crate::Menu::below) share the menu's.
-#[derive(Clone, Copy, Debug)]
+impl Opened {
+    /// Whether it is `popup` of `owner`.
+    fn is(&self, owner: TriggerOwner, popup: WidgetId) -> bool {
+        self.owner == owner && self.popup == popup
+    }
+}
+
+/// How a call by the trigger's id asked for a popup. It has a row of its own under an id no widget
+/// has, which a popup reads and never lends, so it is gone after the next record whether a popup
+/// took it or not, and opens nothing later.
+#[derive(Debug, Default)]
+struct Asked(Option<Opening>);
+
+/// The kind of widget a trigger's popup is, by which a call that names the trigger alone finds it:
+/// `Menu::open` opens no [`PopupTrigger`](crate::PopupTrigger)'s panel on the same trigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TriggerOwner {
     Popup,
     Menu,
+    /// The menu a text field has of its own, which gives way to one an app puts on the field. Each
+    /// call to the field's [`Self::Menu`] reaches it where there is no other.
+    EditMenu,
     ColorButton,
     ComboBox,
 }
 
 impl TriggerOwner {
-    const COUNT: usize = 4;
+    /// The owner whose calls reach it.
+    const fn called_as(self) -> Self {
+        match self {
+            Self::EditMenu => Self::Menu,
+            own => own,
+        }
+    }
 
-    /// Whether its popup of `trigger` is open. Mints no row.
+    /// Whether a call to `called` reaches it.
+    fn is_reached_by(self, called: Self) -> bool {
+        self == called || self.called_as() == called
+    }
+
+    fn asked_id(self, trigger: WidgetId) -> WidgetId {
+        trigger.with(("asked", self.called_as() as u8))
+    }
+
+    /// How the next record opens a popup of it on `trigger` for a call, if one asked.
+    fn asked(self, window: &Window, trigger: WidgetId) -> Option<Opening> {
+        window.state::<Asked>(self.asked_id(trigger))?.0
+    }
+
+    /// Whether a popup of it on `trigger` is open, or opens in the next record; for
+    /// [`Self::EditMenu`] not a call, which another menu may take. Mints no row.
     pub(crate) fn is_open(self, window: &Window, trigger: WidgetId) -> bool {
+        self.has_opened(window, trigger)
+            || self != Self::EditMenu && self.asked(window, trigger).is_some()
+    }
+
+    fn has_opened(self, window: &Window, trigger: WidgetId) -> bool {
         window
             .state::<TriggerRow>(trigger)
-            .is_some_and(|row| row.is_shown(self))
+            .is_some_and(|row| row.is_open(self, window.record_frame_idx()))
     }
 
     pub(crate) fn open(self, commands: &mut UiCommands, trigger: WidgetId, opening: Opening) {
-        commands.change_state::<TriggerRow>(trigger, move |row| row.put(self, opening, None));
+        commands.change_state::<Asked>(self.asked_id(trigger), move |asked| {
+            asked.0 = Some(opening);
+        });
     }
 
     pub(crate) fn close(self, commands: &mut UiCommands, trigger: WidgetId) {
-        commands.change_state::<TriggerRow>(trigger, move |row| row.close(self));
+        commands.change_state::<Asked>(self.asked_id(trigger), |asked| asked.0 = None);
+        commands.change_state::<TriggerRow>(trigger, move |row| row.close_all(self));
     }
 
-    /// Close its popup of `trigger` from its record, as one whose trigger went disabled: it is a
+    /// Close its popups of `trigger` from its record, as one whose trigger went disabled: it is a
     /// tree of its own and would keep taking input. Mints no row.
     pub(crate) fn close_now(self, ui: &mut Recorder, trigger: WidgetId) {
-        if self.is_open(ui, trigger) {
-            ui.with_state::<TriggerRow, _>(trigger, |_, row| row.close(self));
+        if self.has_opened(ui, trigger) {
+            ui.with_state::<TriggerRow, _>(trigger, |_, row| row.close_all(self));
         }
     }
 }
 
-/// How a trigger's popups are open, in the state map under the trigger's id: one entry a
-/// [`TriggerOwner`], `None` while its popup is closed.
+/// A trigger's open popups, in the state map under the trigger's id, each by its own id: two popups
+/// on one trigger open and close apart.
 #[derive(Debug, Default)]
-pub(crate) struct TriggerRow([Option<Opened>; TriggerOwner::COUNT]);
+pub(crate) struct TriggerRow(Vec<Opened>);
 
 impl TriggerRow {
-    pub(crate) const fn is_shown(&self, owner: TriggerOwner) -> bool {
-        self.0[owner as usize].is_some()
+    /// Whether a popup of `owner` is open in `frame`, the record that runs or the next one.
+    pub(crate) fn is_open(&self, owner: TriggerOwner, frame: u64) -> bool {
+        self.0
+            .iter()
+            .any(|opened| opened.owner.is_reached_by(owner) && opened.until >= frame)
     }
 
-    pub(crate) const fn put(
+    fn is_shown(&self, owner: TriggerOwner, popup: WidgetId, frame: u64) -> bool {
+        self.0
+            .iter()
+            .any(|opened| opened.is(owner, popup) && opened.until >= frame)
+    }
+
+    /// Open `popup` in the record `frame`, or move it where it is open already.
+    pub(crate) fn open(
         &mut self,
         owner: TriggerOwner,
+        popup: WidgetId,
+        frame: u64,
         opening: Opening,
         landing: Option<MenuLanding>,
     ) {
-        self.0[owner as usize] = Some(Opened { opening, landing });
+        self.close(owner, popup);
+        self.0.push(Opened {
+            owner,
+            popup,
+            opening,
+            landing,
+            asked_in: None,
+            until: frame,
+        });
     }
 
-    const fn close(&mut self, owner: TriggerOwner) {
-        self.0[owner as usize] = None;
+    /// Open `popup` in the record `frame` for a call by the trigger's id, in place of each popup the
+    /// call reaches, unless one took the call ahead of it. A field's own menu that is open moves, and
+    /// one that opens leaves the call to any menu recorded after it.
+    fn take(&mut self, owner: TriggerOwner, popup: WidgetId, frame: u64, opening: Opening) {
+        let took = |opened: &Opened| opened.owner == owner || opened.owner == owner.called_as();
+        let mut taken = self.0.iter().filter(|opened| took(opened));
+        if taken.any(|opened| opened.asked_in == Some(frame)) {
+            return;
+        }
+        if owner == TriggerOwner::EditMenu
+            && let Some(opened) = self.0.iter_mut().find(|opened| opened.is(owner, popup))
+            && opened.until >= frame
+        {
+            opened.opening = opening;
+            return;
+        }
+        self.close_all(owner);
+        self.0.push(Opened {
+            owner,
+            popup,
+            opening,
+            landing: None,
+            asked_in: Some(frame),
+            until: frame,
+        });
+    }
+
+    /// Keep `popup` open past the record `frame`, which shows it; how it opened, `None` while it is
+    /// closed.
+    fn keep(&mut self, owner: TriggerOwner, popup: WidgetId, frame: u64) -> Option<Opened> {
+        self.0.retain(|opened| opened.until >= frame);
+        let opened = self.0.iter_mut().find(|opened| opened.is(owner, popup))?;
+        opened.until = frame + 1;
+        Some(*opened)
+    }
+
+    fn close(&mut self, owner: TriggerOwner, popup: WidgetId) {
+        self.0.retain(|opened| !opened.is(owner, popup));
+    }
+
+    fn close_all(&mut self, owner: TriggerOwner) {
+        self.0.retain(|opened| !opened.owner.is_reached_by(owner));
+    }
+
+    /// Close what opened at a point, which another opens at now: one right click raises one menu, of
+    /// those on its trigger the one recorded last, as an app's on a field after the field's own.
+    fn close_pointed(&mut self) {
+        self.0
+            .retain(|opened| !matches!(opened.opening, Opening::At(_)));
     }
 }
 
@@ -110,27 +227,55 @@ impl Trigger {
         Self(response.making())
     }
 
-    /// Record `popup` with `body` while `owner`'s popup of the trigger is open. `opens` says which
-    /// click of the trigger opens it, `None` for one that only a call opens.
+    /// Record `popup`, whose id is `id`, with `body` while `owner`'s popup of that id is open on the
+    /// trigger. `opens` says which click of the trigger opens it, `None` for one that only a call
+    /// opens.
     #[track_caller]
     pub(crate) fn show<'p, U: Recording, R>(
         self,
         ui: &mut U,
         owner: TriggerOwner,
+        id: WidgetId,
         opens: Option<OpensOn>,
         popup: impl FnOnce() -> Popup<'p>,
         body: impl FnOnce(&mut U) -> R,
     ) -> Option<Response<OverlayClose, R>> {
         let recorder = ui.recorder();
         if let Some(on) = opens {
-            self.open_by_click(recorder, owner, on);
+            self.open_by_click(
+                recorder,
+                ByClick {
+                    owner,
+                    popup: id,
+                    on,
+                },
+            );
         }
         if self.0.disabled {
             owner.close_now(recorder, self.0.id);
             return None;
         }
-        let Opened { opening, landing } =
-            recorder.state::<TriggerRow>(self.0.id)?.0[owner as usize]?;
+        let asked = owner.asked(recorder, self.0.id);
+        if asked.is_none() && !owner.has_opened(recorder, self.0.id) {
+            return None;
+        }
+        let frame = recorder.record_frame_idx();
+        let Opened {
+            opening,
+            landing,
+            asked_in,
+            ..
+        } = recorder.with_state::<TriggerRow, _>(self.0.id, |_, row| {
+            if let Some(opening) = asked {
+                row.take(owner, id, frame, opening);
+            }
+            row.keep(owner, id, frame)
+        })?;
+        if owner == TriggerOwner::EditMenu && asked_in == Some(frame) {
+            // It opens in the next record, where no menu after it took the call in this one.
+            recorder.request_repaint();
+            return None;
+        }
         let popup = || {
             let popup = popup();
             match landing {
@@ -143,26 +288,20 @@ impl Trigger {
         Some(shown)
     }
 
-    /// Open `owner`'s popup on the click `on` of the trigger.
-    fn open_by_click(self, ui: &mut Recorder, owner: TriggerOwner, on: OpensOn) {
+    fn open_by_click(self, ui: &mut Recorder, by: ByClick) {
         ui.ask_sense(self.0.id, Sense::CLICK);
-        self.0.handle(
-            ui,
-            On::Input(self.0.id),
-            ByClick { owner, on },
-            ByClick::update,
-        );
+        self.0.handle(ui, On::Input(self.0.id), by, ByClick::update);
     }
 
-    /// Close the row of `owner` as its popup `popup` closes.
+    /// Close `popup` in the trigger's row as it closes on screen.
     fn close_with(self, ui: &mut Recorder, owner: TriggerOwner, popup: WidgetId) {
         self.0.handle(
             ui,
             On::Input(popup),
-            owner,
-            |owner, row: &mut TriggerRow, input, _| {
+            (owner, popup),
+            |&mut (owner, popup), row: &mut TriggerRow, input, _| {
                 if let WidgetInput::Close(_) = input {
-                    row.close(*owner);
+                    row.close(owner, popup);
                 }
             },
         );
@@ -191,30 +330,34 @@ impl Trigger {
     }
 }
 
-/// Opens the popup of `owner` on the click `on` of its trigger.
+/// Opens `popup` on the click `on` of its trigger.
 #[derive(Debug)]
 struct ByClick {
     owner: TriggerOwner,
+    popup: WidgetId,
     on: OpensOn,
 }
 
 impl ByClick {
-    const fn update(
+    fn update(
         &mut self,
         row: &mut TriggerRow,
         input: WidgetInput<'_>,
-        _: &mut HandlerCtx<'_, Infallible>,
+        ctx: &mut HandlerCtx<'_, Infallible>,
     ) {
-        match (self.on, input) {
+        let Self { owner, popup, on } = *self;
+        let frame = ctx.window.record_frame_idx();
+        match (on, input) {
             (OpensOn::Click, WidgetInput::Click(PointerButton::Left, _)) => {
-                if row.is_shown(self.owner) {
-                    row.close(self.owner);
+                if row.is_shown(owner, popup, frame) {
+                    row.close(owner, popup);
                 } else {
-                    row.put(self.owner, Opening::Below, None);
+                    row.open(owner, popup, frame, Opening::Below, None);
                 }
             }
             (OpensOn::SecondaryClick, WidgetInput::Click(PointerButton::Right, click)) => {
-                row.put(self.owner, Opening::At(click.at), None);
+                row.close_pointed();
+                row.open(owner, popup, frame, Opening::At(click.at), None);
             }
             _ => {}
         }

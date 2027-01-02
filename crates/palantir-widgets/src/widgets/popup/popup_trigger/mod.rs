@@ -25,9 +25,10 @@ use palantir_core::{
 /// # }
 /// ```
 ///
-/// Open state lives in the state map keyed off the trigger's id, as [`Menu`](crate::Menu)'s
-/// does, and is written only on the frame it flips. A disabled trigger closes its popup, since
-/// the popup is a tree of its own and would keep taking input.
+/// Open state lives in the state map under the trigger's id, as [`Menu`](crate::Menu)'s does, one
+/// for each popup's own id, so two on one trigger open and close apart. A popup the app stops
+/// recording is closed. A disabled trigger closes its popup, since the popup is a tree of its own and
+/// would keep taking input.
 ///
 /// Implements [`Configure`], forwarding to the popup; its id defaults to [`Self::popup_id`] of
 /// the trigger's.
@@ -122,7 +123,14 @@ impl<'a> PopupTrigger<'a> {
         let closed = self.popup.configure().idle(ui.recorder());
         let body = |ui: &mut U| Some(body(ui));
         self.trigger
-            .show(ui, owner, Some(OpensOn::Click), || self.popup, body)
+            .show(
+                ui,
+                owner,
+                closed.id,
+                Some(OpensOn::Click),
+                || self.popup,
+                body,
+            )
             .unwrap_or_else(|| closed.making().with_inner(None))
     }
 }
@@ -134,7 +142,8 @@ impl PopupTrigger<'_> {
         trigger.with("popup")
     }
 
-    /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut.
+    /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut: the first recorded
+    /// of several on it. Nothing opens later where the next record shows none.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
         TriggerOwner::Popup.open(commands, trigger, Opening::Below);
     }

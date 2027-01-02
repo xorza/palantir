@@ -9,10 +9,9 @@ use std::sync::mpsc;
 use winit::event_loop::EventLoopProxy;
 
 use crate::host::winit::error::HostHandleError;
-use crate::host::winit::frame_log::{FrameLog, LoggedFrame};
-use crate::host::winit::owned_input_event::OwnedInputEvent;
+use crate::host::winit::frame_log::{FrameLog, LoggedFrame, SentEvent};
 use crate::host::winit::remote::Remote;
-use crate::host::winit::user_event::UserEvent;
+use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use crate::host::winit::wake_latch::WakeLatch;
 use palantir_core::parts::waker;
 use palantir_core::{Waker, WindowToken};
@@ -33,7 +32,7 @@ pub(super) enum EventSender<T: 'static> {
 }
 
 impl<T: 'static> EventSender<T> {
-    fn send(&self, event: UserEvent<T>) -> Result<(), HostHandleError> {
+    pub(super) fn send(&self, event: UserEvent<T>) -> Result<(), HostHandleError> {
         match self {
             Self::Proxy(proxy) => proxy.send_event(event).map_err(|_| HostHandleError),
             #[cfg(test)]
@@ -72,13 +71,15 @@ impl<T: 'static> HostHandle<T> {
         }
     }
 
-    /// Delivers `event` to `window` before its next frame, as the window's OS input is, stamped
-    /// with the window's input clock, then runs a frame; the summary's
-    /// [`sent_events`](crate::host::winit::frame_summary::FrameSummary::sent_events) counts the
-    /// event. Events reach the window in send order. Dropped silently unless the window is open.
-    /// Crate-private, so a [`Remote`], which counts what it sends, is the one sender.
-    pub(crate) fn send_input(&self, window: WindowToken, event: OwnedInputEvent) {
-        self.send(UserEvent::Input(window, event)).ok();
+    /// Have `window` run `event` before its next frame, whose summary names it as
+    /// [`last_sent`](crate::host::winit::frame_summary::FrameSummary::last_sent); dropped silently
+    /// where the window is gone. `None` for a window that is not open.
+    pub(super) fn send_counted(
+        &self,
+        window: WindowToken,
+        event: CountedEvent<T>,
+    ) -> Result<Option<SentEvent>, HostHandleError> {
+        self.frame_log.send_counted(window, &self.sender, event)
     }
 
     /// The last frame `window` ran,

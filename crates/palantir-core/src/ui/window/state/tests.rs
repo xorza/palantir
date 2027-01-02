@@ -87,7 +87,10 @@ fn a_sweep_drops_the_removed_rows_alone() {
                 map.put(widget_id(n), n * 10);
             }
             let ids = removed.iter().copied().chain(others.clone());
-            map.sweep_removed(&ids.map(widget_id).collect::<WidgetIdSet>());
+            let removed = ids.map(widget_id).collect::<WidgetIdSet>();
+            for store in map.stores.iter_mut() {
+                store.sweep(&removed);
+            }
             let left: Vec<(u64, u64)> = (1..=4)
                 .filter_map(|n| Some((n, *map.try_get::<u64>(widget_id(n))?)))
                 .collect();
@@ -125,4 +128,27 @@ fn set_and_remove_replace_and_drop_a_row() {
     panic_probe::assert_panics_with(LENT_ROW, || map.set(widget_id(1), 0u32));
     panic_probe::assert_panics_with(LENT_ROW, || map.remove::<u32>(widget_id(1)).is_some());
     map.put(widget_id(1), lent.expect("the row held a value"));
+}
+
+/// A row lent or set after a command made it is the record's own and outlives the sweep, also where
+/// the record dropped the command's row first. `SeenIds` of no frame shows no id.
+#[test]
+fn a_row_a_record_claims_outlives_the_sweep() {
+    let mut map = StateMap::default();
+    let id = widget_id;
+    for idx in 0..5 {
+        map.change(id(idx), |row: &mut u32| *row += 7);
+    }
+    let lent = map.lend::<u32>(id(1));
+    map.put(id(1), lent.unwrap());
+    map.set(id(2), 2_u32);
+    assert_eq!(map.remove::<u32>(id(3)), Some(7));
+    assert_eq!(map.lend::<u32>(id(3)), None);
+    map.put(id(3), 3_u32);
+    assert_eq!(map.remove::<u32>(id(4)), Some(7));
+    map.set(id(4), 4_u32);
+    map.sweep(&SeenIds::default());
+    let rows = (0..5).map(|idx| map.try_get::<u32>(id(idx)).copied());
+    let want = [None, Some(7), Some(2), Some(3), Some(4)];
+    assert_eq!(rows.collect::<Vec<_>>(), want);
 }

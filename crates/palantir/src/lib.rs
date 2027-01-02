@@ -128,6 +128,8 @@ pub use palantir_core::{
     WindowGeometry, WindowPlacement, WindowSettings, WindowToken, ZoomFactor, bytemuck, fmt, glam,
     wgpu, widget,
 };
+#[cfg(feature = "png")]
+pub use palantir_core::{DecodePngError, PngDecoderError};
 pub use palantir_host::{
     AgentWindow, AppQuery, AppRead, Found, Harness, HarnessBuilder, HarnessDepth, HarnessSession,
     Locate, LocateError, LocateMiss, Locator, OffscreenHost, OffscreenHostBuilder, OffscreenTime,

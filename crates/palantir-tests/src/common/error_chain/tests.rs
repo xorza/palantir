@@ -94,8 +94,8 @@ fn no_exported_chain_prints_a_message_twice() {
         .unwrap_err();
     let icons = IconTable::from_svgs([("broken", "<svg")]).unwrap_err();
     #[cfg_attr(
-        not(feature = "winit"),
-        expect(unused_mut, reason = "only the winit host adds a chain")
+        not(any(feature = "winit", feature = "png")),
+        expect(unused_mut, reason = "only the winit host and a PNG add a chain")
     )]
     let mut chains: Vec<(&str, Box<dyn Error>, usize)> = vec![
         (
@@ -115,6 +115,11 @@ fn no_exported_chain_prints_a_message_twice() {
         ("effect over its WGSL", Box::new(effect), 2),
         ("icon over its SVG", Box::new(icons), 2),
     ];
+    #[cfg(feature = "png")]
+    {
+        let broken = palantir_core::Image::from_png(b"\x89PNG\r\n\x1a\n").unwrap_err();
+        chains.push(("PNG over its decoder", Box::new(broken), 2));
+    }
     #[cfg(feature = "winit")]
     {
         use palantir_host::WinitHostError;

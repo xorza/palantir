@@ -696,7 +696,7 @@ pub trait Recording: sealed::Sealed + Sized {
     /// ```
     ///
     /// A row is dropped after a frame that recorded `id` is followed by one that does not; a row
-    /// under an id no node records lives as long as the `Ui`.
+    /// this made under an id no node records lives as long as the `Ui`.
     ///
     /// # Panics
     ///

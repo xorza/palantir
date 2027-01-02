@@ -254,21 +254,24 @@ impl<A: 'static> NativeWindow<A> {
     pub(super) fn on_sent_input(&mut self, event: InputEvent<'_>) {
         let now = self.input_epoch.elapsed();
         self.frames.on_input(event, now);
-        self.remote.note_sent();
         self.pace.ask_now();
     }
 
-    /// Run `task` with `&mut` `app` and this window's `Ui`, then ask for a frame that records, which
-    /// counts the query as a sent event, so a settle after it waits for it.
+    /// Note that the window ran the counted event `number`, which its next frame then names.
+    pub(super) const fn note_sent(&mut self, number: u64) {
+        self.remote.note_sent(number);
+    }
+
+    /// Run `task` as an update of `app` between two frames, then ask for a frame that records.
     pub(super) fn on_query<T>(&mut self, app: &mut T, task: QueryTask<T>) {
-        self.remote.run_query(app, &mut self.frames, task);
+        self.frames
+            .between(|window, commands| task(app, window, commands));
         self.pace.ask_now();
     }
 
-    /// Lose `gpu`, the host's device, then ask for a frame, whose draw opens a new one. The frame
-    /// counts the loss as a sent event.
+    /// Lose `gpu`, the host's device, then ask for a frame, whose draw opens a new one.
     pub(super) fn on_lose_device(&mut self, gpu: &Gpu, asked: Asked<()>) {
-        self.remote.run_lose_device(gpu, asked);
+        asked.answer(|| gpu.lose());
         self.pace.ask_now();
     }
 

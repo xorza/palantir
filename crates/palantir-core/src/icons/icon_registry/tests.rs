@@ -32,14 +32,7 @@ fn each_load_takes_a_set_of_its_own() {
     let set_b = registry.register(b());
     let twin = registry.register(a());
     let ids = [&set_a, &set_b, &twin].map(|set| set.handle(IconId::new(0)).icon.set);
-    assert_eq!(
-        ids,
-        [
-            IconSetId::new(0, 0),
-            IconSetId::new(1, 0),
-            IconSetId::new(2, 0)
-        ]
-    );
+    assert_eq!(ids.map(IconSetId::slot), [0, 1, 2]);
     assert_eq!(registry.resident_ids(), ids);
     assert_eq!(registry.get(ids[0]).icons()[0].name, "a");
     assert_eq!(registry.get(ids[1]).icons()[0].name, "b");
@@ -91,8 +84,8 @@ fn dropping_the_last_set_frees_its_slot_for_the_next_load() {
 
     let next = registry.register(b());
     let next_id = next.handle(IconId::new(0)).icon.set;
-    assert_eq!(next_id, IconSetId::new(0, 1), "same slot, next generation");
-    assert_ne!(next_id, id);
+    assert_eq!((id.slot(), next_id.slot()), (0, 0), "the same slot");
+    assert_ne!(next_id, id, "of another generation");
     assert_eq!(registry.get(next_id).icons()[0].name, "b");
 }
 
@@ -108,11 +101,23 @@ fn a_handle_outliving_its_set_panics_instead_of_naming_the_slot_s_new_owner() {
 
     let replacement = registry.register(b());
     assert_eq!(
-        replacement.handle(IconId::new(0)).icon.set,
-        IconSetId::new(0, 1),
+        replacement.handle(IconId::new(0)).icon.set.slot(),
+        stale.icon.set.slot(),
         "the replacement took the same slot, which is what makes this a trap",
     );
     registry.get(stale.icon.set);
+}
+
+/// The first set of each of two registries takes slot 0, and a handle of one names no set of the
+/// other.
+#[test]
+#[should_panic(expected = "is not loaded")]
+fn a_handle_of_another_registry_panics() {
+    let [here, there] = [IconRegistry::default(), IconRegistry::default()];
+    let (set, other) = (here.register(a()), there.register(b()));
+    let [id, other] = [&set, &other].map(|set| set.handle(IconId::new(0)).icon.set);
+    assert_eq!((id.slot(), other.slot()), (0, 0), "premise");
+    there.get(id);
 }
 
 /// A fresh atlas per frame cycles two slots instead of growing: the new set registers before the
@@ -122,11 +127,9 @@ fn loading_a_fresh_atlas_every_frame_cycles_a_fixed_pair_of_slots() {
     let registry = IconRegistry::default();
     let mut slots_used = collections::BTreeSet::new();
     let mut held: Option<IconSet> = None;
-    let mut last = IconSetId::new(0, 0);
     for frame in 0..64u16 {
         let next = registry.register(a());
-        last = next.handle(IconId::new(0)).icon.set;
-        slots_used.insert(last.slot());
+        slots_used.insert(next.handle(IconId::new(0)).icon.set.slot());
         held = Some(next);
         registry.drain_released(|_| {});
         assert_eq!(
@@ -141,7 +144,6 @@ fn loading_a_fresh_atlas_every_frame_cycles_a_fixed_pair_of_slots() {
         vec![0, 1],
         "64 frames of loading must not consume 64 slot indices",
     );
-    assert_eq!(last, IconSetId::new(1, 31));
 }
 
 /// Sets released between two drains are reported in one call, not one per id, and move the epoch
@@ -188,7 +190,10 @@ fn debug_summarizes_the_set_rather_than_dumping_the_registry() {
     let shown = format!("{set:?}");
     assert_eq!(
         shown,
-        "IconSet { id: IconSetId { slot: 0, generation: 0 }, icons: 1, owners: 2 }",
+        format!(
+            "IconSet {{ id: {:?}, icons: 1, owners: 2 }}",
+            set.handle(IconId::new(0)).icon.set
+        ),
     );
     drop(held);
     assert!(format!("{set:?}").contains("owners: 1"), "owners is live");

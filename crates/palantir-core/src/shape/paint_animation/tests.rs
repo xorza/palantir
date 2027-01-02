@@ -1,4 +1,5 @@
 use crate::common::hash::Hasher;
+use crate::internals::panic_probe;
 use crate::shape::paint_animation::*;
 use std::hash::Hasher as _;
 
@@ -270,8 +271,8 @@ fn blink_settles_solid_after_stop_and_stops_waking() {
     assert_eq!(b.next_wake(START + ragged), None);
 }
 
-/// Samples are coerced where read: alpha clamps at either end, a NaN alpha end or curve reads as
-/// no opacity, a non-finite turn as no turn. Halfway along a linear curve `-1 -> 3` is `1` and
+/// Samples are coerced where read: alpha clamps at either end, a NaN curve reads as no opacity, a
+/// turn that is not finite as no turn. Halfway along a linear curve `-1 -> 3` is `1` and
 /// `0 -> 4` is `2`; past `1` it clamps.
 #[test]
 fn samples_are_coerced_where_they_are_read() {
@@ -286,8 +287,6 @@ fn samples_are_coerced_where_they_are_read() {
     };
     let fine = linear((-1.0, 3.0), (0.0, 0.5), PaintCurve::LINEAR);
     assert_eq!((fine.alpha, fine.rotation), (1.0, 0.25 * TAU));
-    let nan_end = linear((f32::NAN, 1.0), (f32::NAN, 1.0), PaintCurve::LINEAR);
-    assert_eq!((nan_end.alpha, nan_end.rotation), (0.0, 0.0));
     let nan_curve = linear((0.0, 1.0), (0.0, 1.0), PaintCurve::new(|_| f32::NAN));
     assert_eq!((nan_curve.alpha, nan_curve.rotation), (0.0, 0.0));
     let huge = linear((0.0, 1.0), (0.0, f32::MAX), PaintCurve::LINEAR);
@@ -535,4 +534,21 @@ fn a_long_run_keeps_the_time_into_its_pass_exact() {
     assert_eq!(looping.sample(now).time, exact);
     let from_seconds = (now.as_secs_f64() / 1.0).fract() as f32;
     assert_ne!(from_seconds, exact, "the f64 seconds lose it");
+}
+
+/// Each range is refused at the caller's line where an end is not finite, the first as the second.
+#[test]
+fn a_range_that_is_not_finite_is_refused_at_the_caller() {
+    let (nan, inf) = (f32::NAN, f32::INFINITY);
+    let clock = PaintAnimation::clock();
+    let calls: [(u32, &dyn Fn()); 4] = [
+        (line!(), &|| _ = PaintAnimation::alpha(nan, 1.0)),
+        (line!(), &|| _ = PaintAnimation::turn(0.0, inf)),
+        (line!(), &|| _ = clock.with_alpha(0.0, nan)),
+        (line!(), &|| _ = clock.with_turn(-inf, 1.0)),
+    ];
+    for (line, call) in calls {
+        let site = panic_probe::panic_site(RANGE_RULE, call);
+        assert_eq!(site, format!("{}:{line}", file!()));
+    }
 }

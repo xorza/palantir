@@ -4,22 +4,21 @@
 use crate::driver::error::PlayError;
 use crate::host::window_frames::WindowFrames;
 use crate::host::winit::frame_summary::FrameSummary;
-use crate::host::winit::user_event::{Asked, QueryTask, ShotAsk};
+use crate::host::winit::user_event::{Asked, ShotAsk};
 use palantir_core::Screenshot;
 use palantir_core::parts::{RecordedFrame, ScreenshotId};
-use palantir_render::Gpu;
 
 /// What one window answers its remotes with: the screenshots they asked that have not landed, one
-/// at most for each remote that still waits, and how many sent events it applied, which each
-/// frame's summary counts. Each screenshot answers in the frame its image lands in; a window that
+/// at most for each remote that still waits, and the last counted event it ran, which each frame's
+/// summary names. Each screenshot answers in the frame its image lands in; a window that
 /// closes drops the asks, which its remotes read as [`PlayError::Disconnected`]. Refused: the
 /// shots in one type and the count and summary in each player of the window, where a test's loop
 /// wrote its own copy of the window's side.
 #[derive(Debug, Default)]
 pub(crate) struct RemoteEnd {
     pending: Vec<PendingShot>,
-    /// How many events a remote sent through the handle delivered: inputs, queries, device losses.
-    sent_events: u64,
+    /// The number of the last counted event the window ran.
+    last_sent: u64,
 }
 
 #[derive(Debug)]
@@ -42,27 +41,9 @@ impl RemoteEnd {
         }
     }
 
-    /// Run a query's `task` as an update of `app` between two of `frames`. The query counts as a sent
-    /// event, so a remote's settle after it waits for the frame it asks.
-    pub(crate) fn run_query<T, A: 'static>(
-        &mut self,
-        app: &mut T,
-        frames: &mut WindowFrames<A>,
-        task: QueryTask<T>,
-    ) {
-        frames.between(|window, commands| task(app, window, commands));
-        self.note_sent();
-    }
-
-    /// Lose `gpu`, the device the window paints with, unless the remote that asked gave up.
-    pub(crate) fn run_lose_device(&mut self, gpu: &Gpu, asked: Asked<()>) {
-        asked.answer(|| gpu.lose());
-        self.note_sent();
-    }
-
-    /// Note that a sent event, an input, a query or a device loss, reached the window.
-    pub(crate) const fn note_sent(&mut self) {
-        self.sent_events += 1;
+    /// Note that the window ran the counted event `number`.
+    pub(crate) const fn note_sent(&mut self, number: u64) {
+        self.last_sent = number;
     }
 
     /// Close the frame `frames` just ran, `recorded`: hand each screenshot that landed, or that the
@@ -85,7 +66,7 @@ impl RemoteEnd {
         });
         FrameSummary {
             record_frame_idx: frames.shown().record_frame_idx(),
-            sent_events: self.sent_events,
+            last_sent: self.last_sent,
             asked: recorded.asked,
         }
     }
@@ -175,12 +156,11 @@ mod tests {
     #[test]
     fn a_frame_a_query_brings_is_no_step_of_an_idle_loop() {
         let mut h = Harness::mono(UVec2::new(40, 30));
-        let mut end = RemoteEnd::default();
         let mut app = recorded_app(|ui: &mut Ui| ui.request_repaint());
         let mut steps = Vec::new();
         for queried in [false, false, true, false] {
             if queried {
-                end.run_query(&mut app, h.frames_mut(), Box::new(|_, _, _| {}));
+                h.frames_mut().between(|_, _| {});
             }
             let recorded = h.frame_app_recorded(&mut app);
             steps.push(matches!(recorded.activity, FrameActivity::Still(Some(_))));

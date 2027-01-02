@@ -869,6 +869,56 @@ fn a_focus_moved_for_a_key_shows_its_ring() {
     }
 }
 
+/// A focus a widget moves for an event of its part shows the ring where a key made the event, and
+/// keeps it as it is where a click did, as a handler of the part itself does.
+#[test]
+fn a_focus_moved_for_an_event_shows_its_ring_by_what_made_the_event() {
+    let whole = WidgetId::from_hash("whole");
+    let record = |ui: &mut Ui<String>| {
+        let mut part = Widget::new()
+            .id(A)
+            .size(40.0)
+            .sense(Sense::CLICK)
+            .focusable(true);
+        let part_says: Response<u32> = part.respond(ui, (), |(), (): &mut (), input, ctx| {
+            if let WidgetInput::Key(_) | WidgetInput::Click(..) = input {
+                ctx.events.push(1);
+            }
+        });
+        part.input_scope(KeyFilter::TEXT)
+            .record(ui, None, Leaf, |_| ());
+        let mut around = Widget::new().id(whole);
+        let _: Response<String> = around.response(ui).making().handle_events(
+            ui,
+            &part_says,
+            (),
+            |(), (): &mut (), _, ctx| {
+                ctx.commands.focus(B);
+            },
+        );
+        around.record(ui, None, Leaf, |_| ());
+        Panel::vstack()
+            .id(B)
+            .size(40.0)
+            .focusable(true)
+            .show(ui, |_| ());
+    };
+    for by_key in [false, true] {
+        let mut h = harness::<String>();
+        h.frame(record);
+        h.click(INSIDE);
+        h.frame(record);
+        if by_key {
+            assert!(!h.ui().is_focus_visible(), "premise");
+            h.ui_mut().focus(A);
+            h.key(Key::Char('x'));
+            h.frame(record);
+        }
+        let shown = (h.ui().focused(), h.ui().is_focus_visible());
+        assert_eq!(shown, (Some(B), by_key));
+    }
+}
+
 /// With nothing focused no ring shows, also after a key cleared the focus, so the press after it,
 /// which asks for no frame, changes nothing a record reads.
 #[test]

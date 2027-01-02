@@ -136,14 +136,15 @@ impl TextShaper {
         }
     }
 
-    /// Registers every face in `bytes` and returns the family of the first; see
-    /// [`Assets::load_font`](crate::Assets::load_font).
+    /// Registers every face in `bytes` and returns the family of the first, for
+    /// [`Assets::load_font`](crate::Assets::load_font), the one public way: a shaper is `Clone` and
+    /// this takes `&self`, so a public one would load in a record.
     ///
     /// # Errors
     ///
     /// [`FontLoadError::NoFaces`] for bytes with no face, [`FontLoadError::FamilyNameTooLong`]
     /// for a font whose every family name is too long.
-    pub fn load_font(
+    pub(crate) fn load_font(
         &self,
         bytes: impl Into<Cow<'static, [u8]>>,
     ) -> Result<FontFamily, FontLoadError> {
@@ -228,10 +229,11 @@ impl ShaperParts {
         self.inner.borrow().cosmic.families().clone()
     }
 
-    /// How many times [`TextShaper::load_font`] has changed the database. Every cache keyed on a
-    /// resolved face owes this a comparison, as a load changes which face a family resolves to
-    /// but a [`TextShapeKey`] carries only the family's key. Read by the encoded-run cache and
-    /// `TextSystem::sync_fonts`; shaped buffers are dropped by `CosmicMeasure::load_font`.
+    /// How many times [`Assets::load_font`](crate::Assets::load_font) has changed the database.
+    /// Every cache keyed on a resolved face owes this a comparison, as a load changes which face a
+    /// family resolves to but a [`TextShapeKey`] carries only the family's key. Read by the
+    /// encoded-run cache and `TextSystem::sync_fonts`; shaped buffers are dropped by
+    /// `CosmicMeasure::load_font`.
     pub const fn font_epoch(&self) -> u32 {
         self.font_epoch.get()
     }

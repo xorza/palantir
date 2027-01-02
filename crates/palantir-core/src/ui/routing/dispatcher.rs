@@ -260,17 +260,19 @@ impl<A: 'static> Dispatcher<A> {
             Taker::Handler(at) => {
                 self.handled = true;
                 let commands = &mut self.commands;
+                let cause = commands.focus_cause;
                 if let Came::Input(WidgetInput::Key(_)) = came {
                     commands.focus_cause = FocusCause::Keyboard;
                 }
                 let made = shown.routes.handlers.run(at, came, window, commands);
-                commands.focus_cause = FocusCause::Program;
                 let mut idx = 0;
                 while let Some(event) = made.event(idx) {
                     self.deliver_event(window, Came::Event(event), at.whole);
                     idx += 1;
                 }
                 self.shown.routes.handlers.put_back(made);
+                // After the events it made, whose handlers act for the same key.
+                self.commands.focus_cause = cause;
             }
             Taker::Whole(whole) => self.deliver_event(window, came, whole),
             Taker::Close(overlay, how) => self.commands.close_overlay(overlay, how),

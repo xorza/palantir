@@ -38,6 +38,8 @@ use crate::shape::paint_animation::paint_mod::PaintMod;
 
 const NANOS_PER_SEC: u128 = 1_000_000_000;
 
+const RANGE_RULE: &str = "the ends of a paint animation's range must be finite";
+
 /// What an animation's unit value drives. Both channels ride one curve. With neither, the
 /// animation only gives an effect its time ([`PaintAnimation::clock`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,6 +62,13 @@ struct PaintRange {
 }
 
 impl PaintRange {
+    #[track_caller]
+    const fn new(from: f32, to: f32) -> Self {
+        assert!(from.is_finite(), "{}", RANGE_RULE);
+        assert!(to.is_finite(), "{}", RANGE_RULE);
+        Self { from, to }
+    }
+
     /// The value at the curve's output `t`.
     fn at(self, t: f32) -> f32 {
         f32::lerp(&self.from, &self.to, t)
@@ -237,18 +246,28 @@ impl PaintAnimation {
 
     /// Animate opacity from `from` to `to`. [`Self::with_alpha`] adds the channel to an existing
     /// animation; `turn` and [`Self::with_turn`] pair the same way.
+    ///
+    /// # Panics
+    ///
+    /// Unless both ends are finite.
+    #[track_caller]
     pub const fn alpha(from: f32, to: f32) -> Self {
         Self::new(PaintChannels {
-            alpha: Some(PaintRange { from, to }),
+            alpha: Some(PaintRange::new(from, to)),
             turn: None,
         })
     }
 
     /// Animate rotation from `from` to `to`, in full turns.
+    ///
+    /// # Panics
+    ///
+    /// Unless both ends are finite.
+    #[track_caller]
     pub const fn turn(from: f32, to: f32) -> Self {
         Self::new(PaintChannels {
             alpha: None,
-            turn: Some(PaintRange { from, to }),
+            turn: Some(PaintRange::new(from, to)),
         })
     }
 
@@ -262,14 +281,24 @@ impl PaintAnimation {
     }
 
     /// Add an opacity range to an animation that already turns.
+    ///
+    /// # Panics
+    ///
+    /// Unless both ends are finite.
+    #[track_caller]
     pub const fn with_alpha(mut self, from: f32, to: f32) -> Self {
-        self.channels.alpha = Some(PaintRange { from, to });
+        self.channels.alpha = Some(PaintRange::new(from, to));
         self
     }
 
     /// Add a rotation range to an animation that already fades.
+    ///
+    /// # Panics
+    ///
+    /// Unless both ends are finite.
+    #[track_caller]
     pub const fn with_turn(mut self, from: f32, to: f32) -> Self {
-        self.channels.turn = Some(PaintRange { from, to });
+        self.channels.turn = Some(PaintRange::new(from, to));
         self
     }
 

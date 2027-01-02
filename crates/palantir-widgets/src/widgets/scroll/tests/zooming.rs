@@ -13,8 +13,8 @@ use crate::widgets::scroll::tests::support::{
 };
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use palantir_core::{
-    ColorScheme, Configure, InputEvent, Modifiers, Recording, TextStyle, WheelDelta, WidgetId,
-    ZoomFactor,
+    ColorScheme, Configure, InputEvent, Modifiers, Recording, Sense, TextStyle, WheelDelta,
+    WidgetId, ZoomFactor,
 };
 use palantir_host::Harness;
 
@@ -757,5 +757,37 @@ fn a_zoom_past_every_range_lands_on_its_end() {
         h.frame(|ui| zoom_driven(ui, &[]));
         assert_eq!(read_state(&h).zoom(), 10.0);
         assert_eq!(read_state(&h).offset(), Vec2::new(want, 0.0), "from {zoom}");
+    }
+}
+
+/// A scroll that zooms takes a pinch whatever `sense` its caller set, before the zoom or after it.
+/// A pinch by 1.5 from a zoom of 1 is 1.5.
+#[test]
+fn a_sense_set_after_the_zoom_keeps_the_pinch() {
+    let id = WidgetId::from_hash("zoomed");
+    let setters: [fn(Scroll<'static>) -> Scroll<'static>; 2] = [
+        |scroll| {
+            scroll
+                .sense(Sense::CLICK)
+                .zoom_config(ZoomConfig::default())
+        },
+        |scroll| {
+            scroll
+                .zoom_config(ZoomConfig::default())
+                .sense(Sense::CLICK)
+        },
+    ];
+    for (idx, set) in setters.into_iter().enumerate() {
+        let mut h = harness_kit::mono(UVec2::new(400, 400));
+        let record = |ui: &mut Ui| {
+            set(Scroll::both().id(id).size(200.0)).show(ui, |ui| {
+                fixed_block(ui, WidgetId::from_hash("content"), 400.0, 400.0);
+            });
+        };
+        h.frame(record);
+        h.hover(Vec2::new(50.0, 50.0));
+        h.on_input(InputEvent::Pinch(ZoomFactor::new(1.5).unwrap()));
+        h.frame(record);
+        assert_eq!(Scroll::zoom(h.window(), id), 1.5, "order {idx}");
     }
 }

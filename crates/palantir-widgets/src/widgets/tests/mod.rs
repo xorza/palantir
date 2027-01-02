@@ -461,7 +461,7 @@ fn a_scoped_widget_takes_its_keys_under_an_enclosing_scope() {
     assert_eq!(toggled, [true], "Checkbox");
 
     let mut open = false;
-    press(id.with("header"), Key::Enter, |ui: &mut Ui| {
+    press(id, Key::Enter, |ui: &mut Ui| {
         under_root(ui, |ui| {
             Expander::new("x").id(id).show(ui, |_| {});
         });

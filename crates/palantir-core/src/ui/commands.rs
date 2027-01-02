@@ -303,14 +303,16 @@ impl UiCommands {
     }
 
     /// Change what the widget `id` keeps as an `S`, which starts from its default. For a widget of
-    /// your own, in the call that opens it or moves it from outside, as `Menu::open`.
+    /// your own, in the call that opens it or moves it from outside, as `Menu::open`. What this
+    /// makes for a widget that the next record does not show is dropped after it, unless that record
+    /// lends it ([`Recorder::with_state`](crate::Recording::with_state)).
     pub fn change_state<S: Default + 'static>(
         &mut self,
         id: WidgetId,
         change: impl FnOnce(&mut S) + 'static,
     ) {
         self.push(Command::Change(Box::new(move |window| {
-            window.lend_state(id, |_, state| change(state));
+            window.parts.memory.state.change(id, change);
         })));
     }
 

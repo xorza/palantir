@@ -21,11 +21,11 @@ pub struct ColorRamp {
 }
 
 impl ColorRamp {
-    /// A ramp through `stops` in [`Interpolation::Oklab`].
+    /// A ramp through `stops`, in any order, in [`Interpolation::Oklab`].
     ///
     /// # Panics
     ///
-    /// Unless there are two through eight `stops`, in ascending offset order.
+    /// Unless there are two through eight `stops`.
     #[track_caller]
     pub fn new(stops: impl IntoIterator<Item = Stop>) -> Self {
         Self {
@@ -163,7 +163,7 @@ impl<'a> RampColors<'a> {
         debug_assert!(lower_offset < t);
         let amount = (t - lower_offset) / (upper_offset - lower_offset);
         match self.interpolation {
-            Interpolation::Linear => self.linear[upper - 1].mix(self.linear[upper], amount),
+            Interpolation::Linear => self.linear[upper - 1].lerp_lanes(self.linear[upper], amount),
             Interpolation::Oklab => self.lerp_oklab(upper, amount),
         }
     }
@@ -172,7 +172,7 @@ impl<'a> RampColors<'a> {
     /// cap of `from_motion` never acts beyond rounding: a ramp does not overshoot its stops.
     fn lerp_oklab(&self, upper: usize, amount: f32) -> RgbaF32 {
         color::premultiplied(RgbaF32::from_motion(
-            self.oklab[upper - 1].mix(self.oklab[upper], amount),
+            self.oklab[upper - 1].lerp_lanes(self.oklab[upper], amount),
         ))
     }
 }

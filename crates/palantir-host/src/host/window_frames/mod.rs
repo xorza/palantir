@@ -536,9 +536,8 @@ impl<A: 'static> WindowFrames<A> {
             .settle(self.dispatcher.listeners());
         let ended = self.dispatcher.end_record(window, overlays);
         let window = WindowParts::of_mut(window);
-        let removed = forest.ids.rollover();
-        self.engines.sweep(removed);
-        window.memory.sweep(removed, window.clock.pass_stamp());
+        self.engines.sweep(forest.ids.rollover());
+        window.memory.sweep(&forest.ids, window.clock.pass_stamp());
         RecordRun {
             processing: if double_layout {
                 FrameProcessing::DoubleLayout

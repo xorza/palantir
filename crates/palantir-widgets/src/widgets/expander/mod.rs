@@ -43,8 +43,9 @@ use palantir_core::{
 /// open flag lives in the state map on the header's id; [`Self::open`], [`Self::close`] and
 /// [`Self::is_open`] drive it from outside.
 ///
-/// Its parts are the header, `id.with("header")`, the focusable click target, with `arrow` and
-/// `label` under it, and the body, `id.with("body")`, inside `id.with("body").with("reveal")`.
+/// Its parts are the header, `id`, the focusable click target, with `arrow` and `label` under it,
+/// and the body, `id.with("body")`, inside `id.with("body").with("reveal")`. The column around them,
+/// `id.with("section")`, takes the size and the margin.
 #[derive(Debug)]
 #[must_use = "a widget records nothing until `show`"]
 pub struct Expander<'a> {
@@ -117,15 +118,17 @@ impl<'a> Expander<'a> {
 
         widget.configure().default_width(Sizing::FILL);
         let id = widget.resolve(ui.recorder());
-        let header_id = id.with("header");
         let body_id = id.with("body");
-        let stored = ui.recorder().state::<ExpanderState>(header_id).copied();
+        let stored = ui.recorder().state::<ExpanderState>(id).copied();
         let open = stored.and_then(|s| s.open).unwrap_or(start_open);
         let height = stored.and_then(|s| s.height);
 
-        let pass = widget.record(ui, None, Stack::col(), |ui| {
+        // The header takes the widget's id, as the response is the header's: what attaches to it and
+        // what drives the section name one id.
+        let section = widget.id(id.with("section"));
+        let pass = section.record(ui, None, Stack::col(), |ui| {
             let mut header = Widget::new()
-                .id(header_id)
+                .id(id)
                 .width(Sizing::FILL)
                 .sense(Sense::CLICK)
                 .focusable(true);
@@ -133,16 +136,14 @@ impl<'a> Expander<'a> {
             let plan = t.plan(&state, ambient);
             let look = header.wear(ui.recorder(), plan);
 
-            let toggles = state.making().handle(
-                ui.recorder(),
-                On::Input(header_id),
-                start_open,
-                toggle_on_click,
-            );
+            let toggles =
+                state
+                    .making()
+                    .handle(ui.recorder(), On::Input(id), start_open, toggle_on_click);
             // An open one keeps a row, which `is_open` reads, its body among the readers; one that never
             // opened mints none.
             if open && stored.is_none_or(|s| s.open.is_none()) {
-                ui.with_state::<ExpanderState, _>(header_id, |_, s| s.open = Some(true));
+                ui.with_state::<ExpanderState, _>(id, |_, s| s.open = Some(true));
             }
             // With no measured height there is nothing to clip against: snap, then animate.
             let spec = if open && height.is_none() {
@@ -150,10 +151,9 @@ impl<'a> Expander<'a> {
             } else {
                 t.defaults.transition
             };
-            let swing = ui.recorder().animate(
-                AnimationRequest::new(header_id, SLOT_OPEN, f32::from(open)),
-                spec,
-            );
+            let swing = ui
+                .recorder()
+                .animate(AnimationRequest::new(id, SLOT_OPEN, f32::from(open)), spec);
             // A spring swings past its ends, so the clamp keeps the arrow and the clip in range,
             // and a close shows the body until it rests at 0, not while its swing dips under 0.
             let openness = swing.value.clamp(0.0, 1.0);
@@ -164,13 +164,13 @@ impl<'a> Expander<'a> {
             let label = ui.recorder().intern(label);
             let row = Stack::row().gap(t.gap).child_align(VAlign::Center);
             header.record(ui, Some(&look.chrome), row, |ui| {
-                let arrow_box = Widget::new().id(header_id.with("arrow")).size(t.arrow_size);
+                let arrow_box = Widget::new().id(id.with("arrow")).size(t.arrow_size);
                 arrow_box.record(ui, None, Leaf, |ui| {
                     ui.recorder()
                         .add_shape(Shape::triangle(a, b, c).radius(t.arrow_radius), text.color);
                 });
                 Text::new(label)
-                    .id(header_id.with("label"))
+                    .id(id.with("label"))
                     .style(&text)
                     .show(ui.recorder());
             });
@@ -223,7 +223,7 @@ impl<'a> Expander<'a> {
             .flatten();
         let cur = ui
             .recorder()
-            .state::<ExpanderState>(header_id)
+            .state::<ExpanderState>(id)
             .copied()
             .unwrap_or_default();
         let row = ExpanderState {
@@ -232,7 +232,7 @@ impl<'a> Expander<'a> {
             shown: pass.showing,
         };
         if cur != row {
-            ui.with_state::<ExpanderState, _>(header_id, |_, s| *s = row);
+            ui.with_state::<ExpanderState, _>(id, |_, s| *s = row);
         }
 
         pass.header.with_inner(pass.inner)
@@ -243,18 +243,18 @@ impl<'a> Expander<'a> {
 impl Expander<'static> {
     /// Open the expander `id`.
     pub fn open(commands: &mut UiCommands, id: WidgetId) {
-        commands.change_state::<ExpanderState>(id.with("header"), |state| state.open = Some(true));
+        commands.change_state::<ExpanderState>(id, |state| state.open = Some(true));
     }
 
     /// Close the expander `id`.
     pub fn close(commands: &mut UiCommands, id: WidgetId) {
-        commands.change_state::<ExpanderState>(id.with("header"), |state| state.open = Some(false));
+        commands.change_state::<ExpanderState>(id, |state| state.open = Some(false));
     }
 
     /// Whether the expander `id` is open. Allocates no row.
     pub fn is_open(window: &Window, id: WidgetId) -> bool {
         window
-            .state::<ExpanderState>(id.with("header"))
+            .state::<ExpanderState>(id)
             .is_some_and(|s| s.open == Some(true))
     }
 }

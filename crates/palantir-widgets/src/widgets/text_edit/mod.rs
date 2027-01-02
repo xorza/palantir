@@ -26,7 +26,6 @@ use glam::{BVec2, Vec2};
 
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
-use crate::widgets::menu::Menu;
 use crate::widgets::text_edit::composition::Shown;
 use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
@@ -383,7 +382,7 @@ impl Field<'_> {
             state.begin(self.select_all_on_focus);
         }
         // So does a menu the app opens over a field nobody focused.
-        let begun_by_menu = !state.held && !response.disabled && Menu::is_open(ui, id);
+        let begun_by_menu = !state.held && !response.disabled && EditMenu::is_open(ui, id);
         if begun_by_menu {
             state.begin(false);
         }

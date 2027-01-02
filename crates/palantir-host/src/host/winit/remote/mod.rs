@@ -19,10 +19,12 @@ use crate::driver::error::{PlayError, StepError};
 use crate::driver::locator::{Locate, Locator, Reach};
 use crate::driver::play::{self, Stage};
 use crate::driver::play_step::PlayStep;
-use crate::host::winit::frame_log::LoggedFrame;
+use crate::host::winit::error::HostHandleError;
+use crate::host::winit::frame_log::{LoggedFrame, SentEvent};
 use crate::host::winit::handle::HostHandle;
-use crate::host::winit::owned_input_event::OwnedInputEvent;
-use crate::host::winit::user_event::{Asked, QueryTask, ReadTask, ShotAsk, UserEvent};
+use crate::host::winit::user_event::{
+    Asked, CountedEvent, QueryTask, ReadTask, ShotAsk, UserEvent,
+};
 use palantir_core::parts::FrameCause;
 use palantir_core::{InputEvent, Rect, Screenshot, WindowToken};
 
@@ -37,19 +39,17 @@ const TICK: Duration = Duration::from_millis(50);
 /// queries run between two of its frames with the app and its `Ui`, input goes in as the window's
 /// OS input does, and every wait is bounded in real time. Made by [`HostHandle::remote`].
 ///
-/// Its waits read the window's frame summaries, counting the inputs and queries this remote sent:
-/// input other senders send meanwhile can make a step settle early.
+/// Its waits read the window's frame summaries for the last input or query this remote sent, whatever
+/// another remote of the window sends meanwhile.
 pub struct Remote<T: 'static> {
     handle: HostHandle<T>,
     window: WindowToken,
     /// Whether something outside the host holds the window's thread, as a native dialog does.
     /// Boxed, as a type parameter for the caller's probe would reach every signature of a remote.
     blocked: Option<Box<dyn Fn() -> bool + Send>>,
-    /// The events sent, inputs, queries and device losses, which a frame that saw them all counts.
-    /// A count of the window's [`opening`](Self::opening): one opened again counts from zero.
-    sent: u64,
-    /// The opening of the window `sent` counts against; `None` before the remote saw it open.
-    opening: Option<u64>,
+    /// The last event sent, an input, a query or a device loss, which the next settle waits for a
+    /// frame after; `None` before the first.
+    sent: Option<SentEvent>,
     /// The last press's real time, which the next press waits out the double-click interval from.
     last_press: Option<Instant>,
     /// The longest real time a wait for the window lasts: [`WAIT`] unless [`Self::with_wait`]
@@ -64,7 +64,6 @@ impl<T: 'static> Debug for Remote<T> {
         f.debug_struct("Remote")
             .field("window", &self.window)
             .field("sent", &self.sent)
-            .field("opening", &self.opening)
             .finish_non_exhaustive()
     }
 }
@@ -115,8 +114,9 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// [wait](Self::with_wait).
     fn screenshot(&mut self, region: Option<Rect>) -> Result<Screenshot, PlayError> {
         let window = self.window;
-        self.ask(Answer::InFrame, move |asked| {
-            UserEvent::Shot(window, ShotAsk { region, asked })
+        self.ask(Answer::InFrame, move |remote, asked| {
+            let shot = UserEvent::Shot(window, ShotAsk { region, asked });
+            remote.handle.send(shot)
         })?
     }
 
@@ -129,9 +129,9 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// As [`Self::query`].
     fn read<R: Send + 'static>(&mut self, f: impl AppRead<T, R>) -> Result<R, PlayError> {
         let window = self.window;
-        self.ask(Answer::BetweenFrames, move |asked| {
+        self.ask(Answer::BetweenFrames, move |remote, asked| {
             let task: ReadTask<T> = Box::new(move |app, frame| asked.answer(|| f(app, frame)));
-            UserEvent::Read(window, task)
+            remote.handle.send(UserEvent::Read(window, task))
         })
     }
 
@@ -147,12 +147,11 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     /// [`PlayError::Blocked`] at once while its thread is held, and [`PlayError::NoFrame`] when no
     /// answer came within the [wait](Self::with_wait).
     fn query<R: Send + 'static>(&mut self, f: impl AppQuery<T, R>) -> Result<R, PlayError> {
-        let window = self.window;
-        self.ask(Answer::BetweenFrames, move |asked| {
+        self.ask(Answer::BetweenFrames, |remote, asked| {
             let task: QueryTask<T> = Box::new(move |app, window, commands| {
                 asked.answer(|| f(app, window, commands));
             });
-            UserEvent::Query(window, task)
+            remote.send_counted(CountedEvent::Query(task))
         })
     }
 
@@ -164,22 +163,19 @@ impl<T: 'static> AgentWindow<T> for Remote<T> {
     ///
     /// As [`Self::query`].
     fn lose_device(&mut self) -> Result<(), PlayError> {
-        let window = self.window;
-        self.ask(Answer::BetweenFrames, move |asked| {
-            UserEvent::LoseDevice(window, asked)
+        self.ask(Answer::BetweenFrames, |remote, asked| {
+            remote.send_counted(CountedEvent::LoseDevice(asked))
         })
     }
 }
 
 impl<T: 'static> Remote<T> {
     pub(crate) fn new(handle: HostHandle<T>, window: WindowToken) -> Self {
-        let last = handle.last_frame(window);
         Self {
             handle,
             window,
             blocked: None,
-            sent: last.map_or(0, |last| last.summary.sent_events),
-            opening: last.map(|last| last.opening),
+            sent: None,
             last_press: None,
             wait: WAIT,
             tick: TICK,
@@ -203,34 +199,32 @@ impl<T: 'static> Remote<T> {
         self
     }
 
-    /// Send the event `event` builds and wait for its answer, which `comes` as it says. A query and
-    /// a device loss count as a sent event, as the window counts each when it runs.
+    /// Have `send` send what answers an [`Asked`], and wait for the answer, which `comes` as it says.
     fn ask<R>(
         &mut self,
         comes: Answer,
-        event: impl FnOnce(Asked<R>) -> UserEvent<T>,
+        send: impl FnOnce(&mut Self, Asked<R>) -> Result<(), HostHandleError>,
     ) -> Result<R, PlayError> {
         // Before sending, so a held thread gives up at once and the task never runs.
         self.check_waiting(Instant::now(), comes)?;
         let (reply, answer) = mpsc::sync_channel(1);
         let given_up = Arc::new(AtomicBool::new(false));
-        let event = event(Asked {
+        let asked = Asked {
             reply,
             given_up: Arc::clone(&given_up),
-        });
-        let counted = u64::from(matches!(
-            event,
-            UserEvent::Query(..) | UserEvent::LoseDevice(..)
-        ));
-        self.count_sent(counted);
-        self.handle
-            .send(event)
-            .map_err(|_| PlayError::Disconnected)?;
+        };
+        send(self, asked).map_err(|_| PlayError::Disconnected)?;
         let answered = self.receive(&answer, comes);
         if answered.is_err() {
             given_up.store(true, Ordering::Release);
         }
         answered
+    }
+
+    /// Send an event the next settle waits for a frame after.
+    fn send_counted(&mut self, event: CountedEvent<T>) -> Result<(), HostHandleError> {
+        self.sent = self.handle.send_counted(self.window, event)?;
+        Ok(())
     }
 
     /// What `answer` receives, bounded in real time; an answer a frame gives waits on a hidden
@@ -262,19 +256,6 @@ impl<T: 'static> Remote<T> {
         Ok(())
     }
 
-    /// Count `counted` events about to go to the window as it is open now, before they are sent,
-    /// as a window that ran them already counts them in its summary. A window opened again counts
-    /// from its own start.
-    fn count_sent(&mut self, counted: u64) {
-        if let Some(last) = self.handle.last_frame(self.window)
-            && self.opening != Some(last.opening)
-        {
-            self.opening = Some(last.opening);
-            self.sent = last.summary.sent_events;
-        }
-        self.sent += counted;
-    }
-
     fn last_frame(&self) -> Result<LoggedFrame, PlayError> {
         self.handle
             .last_frame(self.window)
@@ -302,8 +283,7 @@ impl<T: 'static> Remote<T> {
         loop {
             let logged = self.last_frame()?;
             let last = logged.summary;
-            // A window opened again since the last send holds none of the events sent before.
-            let saw_events = self.opening != Some(logged.opening) || last.sent_events >= self.sent;
+            let saw_events = self.sent.is_none_or(|sent| sent.is_seen_by(logged));
             if saw_events && !(settled && last.asked.is_some()) {
                 return Ok(());
             }
@@ -354,9 +334,8 @@ impl<T: 'static, X: Locate<T>> Stage<X> for Remote<T> {
     }
 
     fn input(&mut self, event: InputEvent<'_>) {
-        self.count_sent(1);
-        self.handle
-            .send_input(self.window, OwnedInputEvent::from(event));
+        // A loop that ended takes none, which the next wait reports.
+        self.send_counted(CountedEvent::Input(event.into())).ok();
     }
 
     fn frame(&mut self) -> Result<(), PlayError> {

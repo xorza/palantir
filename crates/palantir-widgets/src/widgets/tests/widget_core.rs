@@ -13,7 +13,6 @@ use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::panel::Panel;
 use crate::widgets::progress_bar::ProgressBar;
 use crate::widgets::scroll::Scroll;
-use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::separator::Separator;
 use crate::widgets::slider::Slider;
 use crate::widgets::spinner::Spinner;
@@ -44,12 +43,6 @@ fn widget_specific_node_setters_reach_the_inner_node() {
 
     let mut item = MenuItem::new("Open").disabled(false);
     assert!(!item.configure().authored().disabled());
-
-    let mut scroll = Scroll::both().zoom_config(ZoomConfig::default());
-    assert_eq!(
-        scroll.configure().authored().sense(),
-        Sense::SCROLL | Sense::PINCH,
-    );
 }
 
 /// `id_salt(...)` overrides `auto_id`: the same key on different lines gives the same id, and

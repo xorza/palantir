@@ -98,7 +98,7 @@ pub(crate) fn report(
 /// `path`'s PNG, as RGBA bytes. A file that does not open keeps its own error, so a caller can
 /// tell a missing file from a broken one.
 fn read_png(path: &Path) -> io::Result<Image> {
-    Image::from_png(&fs::read(path)?)
+    Image::from_png(&fs::read(path)?).map_err(io::Error::other)
 }
 
 pub(crate) fn write_png(image: &Image, path: &Path) -> io::Result<()> {

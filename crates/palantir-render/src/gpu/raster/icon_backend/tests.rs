@@ -11,7 +11,7 @@ mod gpu {
     use crate::renderer::render_buffer::clip_chain::ClipChain;
     use crate::renderer::render_buffer::icon_draw_row::IconDrawRow;
     use glam::{IVec2, UVec2, Vec2};
-    use palantir_core::internals::{IconId, IconSetId, icon_set};
+    use palantir_core::internals::{IconId, icon_set};
     use palantir_core::parts::{IconRasterKey, IconRef, IconRegistry, RgbaF16};
     use palantir_core::{IconSet, IconTable};
 
@@ -46,7 +46,7 @@ mod gpu {
         );
     }
 
-    /// Backend caches are keyed on [`IconSetId`]; only the owner's drop can tell they are dead.
+    /// Backend caches are keyed on the set's id; only the owner's drop can tell they are dead.
     #[test]
     fn dropping_a_set_unloads_its_parses_and_its_rasters_at_the_next_submit() {
         let gpu = headless_test_gpu();
@@ -142,18 +142,16 @@ mod gpu {
         let mut frame = 0u64;
 
         let first = load(&icons);
-        assert_eq!(
-            IconRef::of(icon_set::handle(&first, IconId::new(0))).set,
-            IconSetId::new(0, 0)
-        );
+        let set_of = |set: &IconSet| IconRef::of(icon_set::handle(set, IconId::new(0))).set;
+        let first_id = set_of(&first);
         draw(&mut backend, &mut pool, &first);
         drop(first);
         tick(&mut backend, &mut pool, &mut frame);
 
         let second = load(&icons);
         assert_eq!(
-            IconRef::of(icon_set::handle(&second, IconId::new(0))).set,
-            IconSetId::new(0, 1),
+            set_of(&second).slot(),
+            first_id.slot(),
             "the fixture only proves anything if the slot was reused",
         );
         assert_eq!(backend.pass.atlas.cached_len(), 0, "nothing carried over");

@@ -17,21 +17,23 @@ use glam::{UVec2, Vec2};
 use crate::driver::agent_window::AgentWindow;
 use crate::driver::error::{LocateError, PlayError};
 use crate::driver::locator::{Found, Locator};
+use crate::driver::play;
 use crate::driver::play_step::PlayStep;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
-use crate::host::winit::frame_log::FrameLog;
+use crate::host::winit::frame_log::{FrameLog, SentEvent};
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::handle::{EventSender, HostHandle};
 use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::remote::{Remote, Until, WAIT};
-use crate::host::winit::user_event::UserEvent;
+use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use palantir_core::Key;
 use palantir_core::parts::UiParts;
 use palantir_core::parts::thread as threads;
 use palantir_core::{
-    App, Commands, Configure, Drag, DragPhase, Frame, Modifiers, PointerButton, Rect, ScrollInput,
-    Sense, Shortcut, ShortcutMods, WheelDelta, WidgetId, Window, WindowToken, ZoomFactor,
+    App, Commands, Configure, Drag, DragPhase, Frame, InputEvent, Modifiers, PointerButton, Rect,
+    ScrollInput, Sense, Shortcut, ShortcutMods, WheelDelta, WidgetId, Window, WindowToken,
+    ZoomFactor,
 };
 use palantir_render::internals::{headless_test_gpu, isolated_headless_test_gpu};
 use palantir_widgets::{Button, Panel};
@@ -181,24 +183,29 @@ impl Loop {
                 }
             };
             match event {
-                UserEvent::Query(WINDOW, task) => {
-                    self.remote
-                        .run_query(&mut self.app, self.h.frames_mut(), task);
+                UserEvent::Counted(WINDOW, number, event) => {
+                    match event {
+                        CountedEvent::Input(event) => {
+                            self.h.set_time(self.start.elapsed());
+                            self.h.on_input(event.as_event());
+                        }
+                        CountedEvent::Query(task) => {
+                            let app = &mut self.app;
+                            let frames = self.h.frames_mut();
+                            frames.between(|window, commands| task(app, window, commands));
+                        }
+                        CountedEvent::LoseDevice(asked) => {
+                            let gpu = self.h.gpu().expect("a loop that loses its device paints");
+                            asked.answer(|| gpu.lose());
+                        }
+                    }
+                    self.remote.note_sent(number);
                 }
                 UserEvent::Read(WINDOW, task) => {
                     task(&self.app, self.h.shown());
                     continue;
                 }
-                UserEvent::Input(WINDOW, event) => {
-                    self.h.set_time(self.start.elapsed());
-                    self.h.on_input(event.as_event());
-                    self.remote.note_sent();
-                }
                 UserEvent::Shot(WINDOW, ask) => self.remote.ask_shot(self.h.frames_mut(), ask),
-                UserEvent::LoseDevice(WINDOW, asked) => {
-                    let gpu = self.h.gpu().expect("a loop that loses its device paints");
-                    self.remote.run_lose_device(gpu, asked);
-                }
                 UserEvent::RunOnMain(task) => {
                     task(&mut self.app);
                 }
@@ -425,49 +432,86 @@ fn a_settle_waits_through_a_windows_first_frame() {
     assert_eq!(settling.settle(), Err(PlayError::Disconnected));
 }
 
-/// A remote kept across its window's close and reopen counts against the window as it is open: the
-/// events it sent the closed one hold no settle of the new one, whose count starts at zero, and an
-/// event it sends the new one counts from there. Thirty seconds bound each wait that must not last.
+/// A settle waits for a frame after the last event sent, by the event's own number. One sent to a
+/// window that closed is waited for no more, also where the window opened in its place runs it, as
+/// an event still in the queue then is; the next one sent is numbered past it, so a frame that saw
+/// the old one alone ends no wait for the new.
 #[test]
-fn a_remote_counts_against_the_window_as_it_is_open_now() {
-    const LONG: Duration = Duration::from_secs(30);
+fn a_remote_waits_for_its_last_event_across_openings() {
+    let (sender, events) = mpsc::channel();
+    let handle: HostHandle<Counter> = HostHandle {
+        sender: EventSender::Channel(sender),
+        frame_log: Arc::default(),
+    };
+    let record = |last_sent| {
+        let summary = FrameSummary {
+            record_frame_idx: last_sent + 1,
+            last_sent,
+            asked: None,
+        };
+        handle.frame_log.record(WINDOW, summary);
+    };
+    handle.frame_log.open(WINDOW);
+    record(0);
+    let remote = handle.remote(WINDOW).with_tick(TICK);
+    let mut remote = remote.with_wait(Duration::from_millis(5));
+    for _ in 0..3 {
+        leave(&mut remote);
+    }
+    for (last_sent, settled) in [(2, false), (3, true)] {
+        record(last_sent);
+        assert_eq!(remote.settle().is_ok(), settled, "{last_sent} of 3");
+    }
+
+    leave(&mut remote);
+    handle.frame_log.remove(WINDOW);
+    handle.frame_log.open(WINDOW);
+    record(0);
+    remote.settle().unwrap();
+    leave(&mut remote);
+    for (last_sent, settled) in [(0, false), (4, false), (5, true)] {
+        record(last_sent);
+        assert_eq!(remote.settle().is_ok(), settled, "{last_sent} of 5");
+    }
+    let sent = events.try_iter().map(|event| match event {
+        UserEvent::Counted(WINDOW, number, CountedEvent::Input(_)) => number,
+        event => panic!("{event:?}"),
+    });
+    assert_eq!(sent.collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
+}
+
+/// Send one counted event.
+fn leave(remote: &mut Remote<Counter>) {
+    play::Stage::<Infallible>::input(remote, InputEvent::PointerLeft);
+}
+
+/// Two remotes of one window each wait for their own event: a frame that saw the first's alone ends
+/// the first's wait and not the second's, which the frame after its event ends.
+#[test]
+fn a_remote_waits_for_its_own_event_beside_another_remotes() {
     let (sender, _events) = mpsc::channel();
     let handle: HostHandle<Counter> = HostHandle {
         sender: EventSender::Channel(sender),
         frame_log: Arc::default(),
     };
-    let idle = |record_frame_idx, sent_events| FrameSummary {
-        record_frame_idx,
-        sent_events,
-        asked: None,
-    };
     handle.frame_log.open(WINDOW);
-    handle.frame_log.record(WINDOW, idle(1, 0));
-    let mut remote = handle.remote(WINDOW).with_tick(TICK).with_wait(LONG);
-    for _ in 0..3 {
-        remote.count_sent(1);
+    let [mut first, mut second] = [(); 2].map(|()| {
+        let remote = handle.remote(WINDOW).with_tick(TICK);
+        remote.with_wait(Duration::from_millis(5))
+    });
+    for remote in [&mut first, &mut second] {
+        leave(remote);
     }
-    assert_eq!(remote.sent, 3);
-    handle.frame_log.record(WINDOW, idle(2, 3));
-    remote.settle().unwrap();
-
-    handle.frame_log.remove(WINDOW);
-    handle.frame_log.open(WINDOW);
-    handle.frame_log.record(WINDOW, idle(1, 0));
-    let began = Instant::now();
-    remote.settle().unwrap();
-    assert!(
-        began.elapsed() < LONG,
-        "the three events went to the closed window"
-    );
-
-    remote.count_sent(1);
-    assert_eq!(
-        remote.sent, 1,
-        "the new opening's count, 0, and the one sent"
-    );
-    handle.frame_log.record(WINDOW, idle(2, 1));
-    remote.settle().unwrap();
+    for (last_sent, settled) in [(1, [true, false]), (2, [true, true])] {
+        let summary = FrameSummary {
+            record_frame_idx: last_sent,
+            last_sent,
+            asked: None,
+        };
+        handle.frame_log.record(WINDOW, summary);
+        let ended = [&mut first, &mut second].map(|remote| remote.settle().is_ok());
+        assert_eq!(ended, settled, "{last_sent} seen");
+    }
 }
 
 /// A query that changes the app shows to the next settle: the frame after it records, and counts
@@ -494,14 +538,14 @@ fn a_remote_loses_the_device_and_a_settle_waits_for_the_frame_after() {
     let (handle, thread) = serve_at(HarnessDepth::gpu(gpu.handles()));
     let mut remote = handle.remote(WINDOW).with_tick(TICK);
     remote.settle().unwrap();
-    let before = handle.last_frame(WINDOW).unwrap().summary.sent_events;
+    let before = handle.last_frame(WINDOW).unwrap().summary.last_sent;
     assert!(!gpu.is_lost());
     remote.lose_device().unwrap();
     assert!(gpu.is_lost());
     remote.settle().unwrap();
     // 1 = the loss, the one event sent since `before`.
     assert_eq!(
-        handle.last_frame(WINDOW).unwrap().summary.sent_events,
+        handle.last_frame(WINDOW).unwrap().summary.last_sent,
         before + 1
     );
     handle.quit();
@@ -540,7 +584,12 @@ fn a_remote_answers_a_hidden_window() {
         app.clicks
     });
     assert_eq!(slow, Ok(0));
-    assert_eq!(remote.sent, sent + 1);
+    let next = sent.map(|sent| SentEvent {
+        number: sent.number + 1,
+        ..sent
+    });
+    assert!(next.is_some(), "the settles above ran after an event");
+    assert_eq!(remote.sent, next);
     // A frame's answer does not come from a hidden window, and that says so at once. A held thread
     // is the cause first, as no frame runs when the window shows either.
     assert_eq!(remote.screenshot(None).err(), Some(PlayError::Hidden));

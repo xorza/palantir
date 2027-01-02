@@ -23,27 +23,42 @@ pub(crate) enum UserEvent<T> {
     /// Wakes the loop for one redraw of the named window; one in flight a window, which the
     /// latch holds.
     Repaint(WindowToken, WakeLatch),
-    /// Input for the named window, delivered as its OS input is.
-    Input(WindowToken, OwnedInputEvent),
+    /// An event a [`Remote`](crate::Remote) waits for a frame after, under its number in the order
+    /// sent; dropped when the window is gone.
+    Counted(WindowToken, u64, CountedEvent<T>),
     /// Runs a closure on the main thread with `&mut` the app, then every window follows what it
     /// changed.
     RunOnMain(MainTask<T>),
-    /// Runs a closure as an update of the app between two frames of the named window, then runs a
-    /// frame; dropped unrun when the window is gone.
-    Query(WindowToken, QueryTask<T>),
     /// Runs a closure with the app and the named window's `Ui` between two of its frames, and runs
     /// no frame; dropped unrun when the window is gone.
     Read(WindowToken, ReadTask<T>),
     /// Asks the named window for a screenshot, which its frame hands back when it lands.
     Shot(WindowToken, ShotAsk),
-    /// Loses the host's device between two of the named window's frames, then runs a frame, which
-    /// opens a new one; dropped unanswered when the window is gone.
-    LoseDevice(WindowToken, Asked<()>),
     /// The watch of the system, whole. Refused: a variant for each of its events, a second list of
     /// them to keep in step.
     Watch(WatchEvent),
     /// The app quits: every window closes, unasked.
     Quit,
+}
+
+/// What [`UserEvent::Counted`] has its window do.
+pub(crate) enum CountedEvent<T> {
+    /// Input, delivered as the window's OS input is.
+    Input(OwnedInputEvent),
+    /// Runs a closure as an update of the app between two frames, then runs a frame.
+    Query(QueryTask<T>),
+    /// Loses the host's device between two frames, then runs a frame, which opens a new one.
+    LoseDevice(Asked<()>),
+}
+
+impl<T> fmt::Debug for CountedEvent<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Input(event) => f.debug_tuple("Input").field(event).finish(),
+            Self::Query(_) => f.write_str("Query(..)"),
+            Self::LoseDevice(_) => f.write_str("LoseDevice(..)"),
+        }
+    }
 }
 
 impl<T> fmt::Debug for UserEvent<T> {
@@ -53,15 +68,15 @@ impl<T> fmt::Debug for UserEvent<T> {
                 .debug_tuple("Repaint")
                 .field(token)
                 .finish_non_exhaustive(),
-            Self::Input(token, event) => f.debug_tuple("Input").field(token).field(event).finish(),
+            Self::Counted(token, number, event) => f
+                .debug_tuple("Counted")
+                .field(token)
+                .field(number)
+                .field(event)
+                .finish(),
             Self::RunOnMain(_) => f.write_str("RunOnMain(..)"),
-            Self::Query(token, _) => f.debug_tuple("Query").field(token).finish_non_exhaustive(),
             Self::Read(token, _) => f.debug_tuple("Read").field(token).finish_non_exhaustive(),
             Self::Shot(token, ask) => f.debug_tuple("Shot").field(token).field(ask).finish(),
-            Self::LoseDevice(token, _) => f
-                .debug_tuple("LoseDevice")
-                .field(token)
-                .finish_non_exhaustive(),
             Self::Watch(event) => f.debug_tuple("Watch").field(event).finish(),
             Self::Quit => f.write_str("Quit"),
         }
@@ -107,7 +122,7 @@ impl<R> Asked<R> {
 mod tests {
     use crate::host::winit::quit_answer::QuitReply;
     use crate::host::winit::system_report::WatchEvent;
-    use crate::host::winit::user_event::UserEvent;
+    use crate::host::winit::user_event::{CountedEvent, UserEvent};
     use crate::host::winit::wake_latch::WakeLatch;
     use palantir_core::{InputEvent, WindowToken};
 
@@ -117,8 +132,8 @@ mod tests {
         let task = UserEvent::RunOnMain(Box::new(|(): &mut ()| {}));
         let asked: UserEvent<()> = UserEvent::Watch(WatchEvent::QuitAsked(QuitReply::new(|_| {})));
         let quit: UserEvent<()> = UserEvent::Quit;
-        let input: UserEvent<()> =
-            UserEvent::Input(WindowToken(2), InputEvent::ImeCommit("ok").into());
+        let typed = CountedEvent::Input(InputEvent::ImeCommit("ok").into());
+        let input: UserEvent<()> = UserEvent::Counted(WindowToken(2), 5, typed);
 
         assert_eq!(format!("{repaint:?}"), "Repaint(WindowToken(7), ..)");
         assert_eq!(format!("{task:?}"), "RunOnMain(..)");
@@ -126,7 +141,7 @@ mod tests {
         assert_eq!(format!("{quit:?}"), "Quit");
         assert_eq!(
             format!("{input:?}"),
-            r#"Input(WindowToken(2), OwnedInputEvent { event: ImeCommit(""), text: "ok" })"#
+            r#"Counted(WindowToken(2), 5, Input(OwnedInputEvent { event: ImeCommit(""), text: "ok" }))"#
         );
     }
 }

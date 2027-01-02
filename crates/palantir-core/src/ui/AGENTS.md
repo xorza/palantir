@@ -128,9 +128,14 @@ cascade.
   alike on every widget, and take the event of an app's own widget too. Refused: an `impl` block of
   rows beside each event; one general row, which makes each use of a text field a `match`; an
   `Edit<String>` from a text field, which copies the text at every key.
-- **What types do not hold is short.** Two widgets with one id, and a wrong `skip_record`, panic. An
-  action whose target is gone is `update`'s to drop. A `Cell` in the app still changes under
-  `&self`, which only its author can refuse.
+- **What types do not hold is short.** A wrong `skip_record` panics. Two widgets with one id are
+  told apart, logged and outlined, and panic only where the second resolved its id before the first
+  recorded. An action whose target is gone is `update`'s to drop. A `Cell` in the app still changes
+  under `&self`, which only its author can refuse.
+- **What a command makes for a widget that is not there lasts one record.** Its state row goes after
+  the next record, unless that record shows the widget or lends the row, so nothing waits to act on
+  a widget of a later page. Refused: no row for an absent id, as an app may open a part in the same
+  `update` that brings its page.
 - **A `Leaf` refuses children**, with a panic in every build, as an HTML [void
   element](https://developer.mozilla.org/en-US/docs/Glossary/Void_element) "cannot have any child
   nodes". Refused: putting them nowhere, by which a child vanishes with nothing said; a scope type
