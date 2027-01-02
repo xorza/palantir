@@ -87,17 +87,23 @@ impl<W: Paced> WindowSet<W> {
     }
 
     /// Run `frame` on the window at `slot`, which sets that window's next frame and answers what it
-    /// is to the others, the cause they follow it for among them. A frame that only
-    /// follows leads none unless it updated an image, and one that only carries on has the others
-    /// carry on, so two windows cannot keep each other running.
+    /// is to the others, the cause they follow it for among them, `None` for one that did not run;
+    /// whether it ran. A frame that only follows leads none unless it updated an image, and one that
+    /// only carries on has the others carry on, so two windows cannot keep each other running.
     ///
     /// Every window follows each frame another window runs, as iced rebuilds every window's view
     /// after each update: the host cannot see what a frame changed in the app. Refused: a repaint
     /// the app asks of each window it changes (egui's `request_repaint_of`), or a revision it
     /// bumps (Druid's `Data` diff), which a missed call leaves stale with no sign. Cost: a record
     /// and a layout of each other window a frame, where damage paints what changed.
-    pub(super) fn run(&mut self, slot: WindowSlot, frame: impl FnOnce(&mut W) -> FrameEffect) {
-        let FrameEffect { leads, changed } = frame(&mut self.windows[slot.0]);
+    pub(super) fn run(
+        &mut self,
+        slot: WindowSlot,
+        frame: impl FnOnce(&mut W) -> Option<FrameEffect>,
+    ) -> bool {
+        let Some(FrameEffect { leads, changed }) = frame(&mut self.windows[slot.0]) else {
+            return false;
+        };
         for (idx, win) in self.windows.iter_mut().enumerate() {
             if idx == slot.0 {
                 continue;
@@ -109,6 +115,7 @@ impl<W: Paced> WindowSet<W> {
                 win.follow(cause);
             }
         }
+        true
     }
 
     /// Where each window sits, for a walk that needs the rest of the host too and changes no

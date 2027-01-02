@@ -15,7 +15,7 @@ use crate::damage::bench::sweep::policy::Policy;
 use crate::damage::bench::sweep::scenario::named;
 use crate::damage::bench::sweep::stage::Stage;
 use crate::ui::bench::TIMING;
-use palantir_core::internals::{BackdropWalk, Ui};
+use palantir_core::internals::{BackdropWalk, PaintPos, RawDamage, Ui};
 use palantir_core::parts::{
     BackdropKey, BackdropKeys, Damage, DamageRegion, DirtyBackdrops, Libm, PlaneBackdrop,
 };
@@ -512,7 +512,7 @@ fn backdrop_walk(group: &mut CaseGroup<'_>) {
         for rects in [1u32, 16, 256] {
             let case = format!("backdrop_walk/{backdrops}/{rects}");
             group.bench_function(Backend::Cpu.case(&case), |b| {
-                let rows: Vec<(u64, PlaneBackdrop)> = (0..backdrops)
+                let rows: Vec<(PaintPos, PlaneBackdrop)> = (0..backdrops)
                     .map(|i| {
                         let rect = Rect::new(i as f32 * 20.0, 0.0, 10.0, 10.0);
                         let key = BackdropKey {
@@ -523,19 +523,21 @@ fn backdrop_walk(group: &mut CaseGroup<'_>) {
                             footprint: rect.inflated(4.0),
                             ..PlaneBackdrop::fixture(key, 2 * i + 1, rect)
                         };
-                        (BackdropWalk::pos(0, backdrop.row), backdrop)
+                        (PaintPos::of_row(0, backdrop.row), backdrop)
                     })
                     .collect();
                 let mut keys = BackdropKeys::default();
                 keys.refill(rows.iter().map(|(_, backdrop)| backdrop.key));
                 let mut walk = BackdropWalk::default();
-                let mut raw = Vec::new();
-                let fill = |walk: &mut BackdropWalk, raw: &mut Vec<Rect>| {
+                let mut raw = RawDamage::default();
+                let fill = |walk: &mut BackdropWalk, raw: &mut RawDamage| {
                     walk.start_over(&keys);
-                    raw.clear();
+                    raw.start_frame(&keys);
                     for r in 0..rects {
-                        walk.mark(raw.len(), BackdropWalk::pos(0, 2 * (r % backdrops)));
-                        raw.push(Rect::new(r as f32, 500.0, 4.0, 4.0));
+                        raw.push(
+                            PaintPos::of_row(0, 2 * (r % backdrops)),
+                            Rect::new(r as f32, 500.0, 4.0, 4.0),
+                        );
                     }
                 };
                 // The first walk holds no backdrop, so every one is new and stale.

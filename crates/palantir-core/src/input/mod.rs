@@ -25,7 +25,7 @@ use crate::cascade::{TabDir, TabDomain};
 use crate::input::arranged::Arranged;
 use crate::input::capture::{PressMotion, Release, ReleaseKind};
 use crate::input::focus::{Focus, FocusCause, FocusEntry};
-use crate::input::frame_edges::{Edge, FrameEdges, PointerAround, PointerStep, StepKind};
+use crate::input::frame_edges::{Edge, FrameEdges, PointerInput};
 use crate::input::ime::Ime;
 use crate::input::input_queue::{HeldEvent, InputQueue, KeyRole};
 use crate::input::key_reader::KeyReader;
@@ -41,10 +41,11 @@ use crate::primitives::input::focus_policy::FocusPolicy;
 use crate::primitives::input::ime_preedit::ImePreedit;
 use crate::primitives::input::input_event::{self, InputEvent};
 use crate::primitives::input::interaction::click::Click;
-use crate::primitives::input::interaction::drag::DragPhase;
+use crate::primitives::input::interaction::drag::{Drag, DragPhase};
 use crate::primitives::input::interaction::input_delta::InputDelta;
 use crate::primitives::input::interaction::press_edge::PressEdge;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::interaction::wheel_delta::WheelDelta;
 use crate::primitives::input::key_class::KeyClass;
 use crate::primitives::input::key_scope::Keystroke;
@@ -62,11 +63,12 @@ fn pointer_in_widget_space(pointer: Vec2, layout_origin: Vec2, transform: Transl
     transform.inverse_vector(pointer - surface_origin)
 }
 
-/// What a record pass reads of the pointer's place.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct HoverState {
+/// Where the pointer stood for one that looked: where it is, and what that puts under it.
+#[derive(Clone, Copy, Debug, Default)]
+struct PointerSeen {
     hovered: Option<WidgetId>,
     drop_target: Option<WidgetId>,
+    pos: Option<Vec2>,
 }
 
 /// What says that a widget is disabled.
@@ -97,29 +99,23 @@ pub struct Input {
     /// [`Recorder::response_for`](crate::widget::Recorder::response_for) can skip the interaction half. Taken per
     /// record pass; `false` before the first fill.
     pub frame_quiescent: bool,
-    /// What [`Self::hovered`] and [`Self::drop_target`] were as the last record pass opened.
-    hover_read: HoverState,
-    /// Where the pointer was as the last record pass opened.
-    pointer_read: Option<Vec2>,
+    /// What the last record pass read, which the looks on the screen show.
+    read: PointerSeen,
+    /// What the rows were last told: the hover by [`Self::take_hover_handover`], the rest as it moves,
+    /// heard or not, so that a row of this frame hears no move of the last one's.
+    told: PointerSeen,
+    /// The focus the rows were last told of.
+    told_focus: Option<WidgetId>,
     pub scopes: Scopes,
     /// The widgets a key activated this frame, whose press effect plays.
     pub struck: Vec<WidgetId>,
     /// Whether the frame's input moved something a record reads for a look: a hover, a press, the
     /// focus, a level it read.
     levels_moved: bool,
-    /// The focus and the hover the rows were last told of.
-    told: Told,
     /// Whether something came since the last frame that a frame has to take.
     pub asks_frame: bool,
     level_reads: LevelReads,
     queue: InputQueue,
-}
-
-/// Who holds a level a row hears the edges of.
-#[derive(Clone, Copy, Debug, Default)]
-struct Told {
-    focused: Option<WidgetId>,
-    hovered: Option<WidgetId>,
 }
 
 /// A level that went from one widget to another.
@@ -172,6 +168,11 @@ impl Input {
         self.edges.get(idx)
     }
 
+    /// Whether `edge` is of a widget the arranged frame no longer shows.
+    pub(crate) fn is_edge_of_gone(&self, edge: Edge) -> bool {
+        matches!(edge, Edge::Pointer(id, _) if !self.arranged.cascade.shows(id))
+    }
+
     /// Drop the edge at `idx`, which is dealt with.
     pub(crate) fn drop_edge(&mut self, idx: usize) {
         self.edges.remove(idx);
@@ -181,7 +182,7 @@ impl Input {
     /// gone now.
     pub(crate) fn take_gone_focus(&mut self) -> Option<WidgetId> {
         let cascade = &self.arranged.cascade;
-        self.told.focused.take_if(|id| !cascade.shows(*id))
+        self.told_focus.take_if(|id| !cascade.shows(*id))
     }
 
     /// [`Self::take_gone_focus`] for the hover.
@@ -195,7 +196,7 @@ impl Input {
     pub(crate) fn take_focus_handover(&mut self) -> Option<Handover> {
         let focused = self.focus.focused();
         let shown = focused.filter(|&id| self.arranged.cascade.shows(id));
-        Handover::of(&mut self.told.focused, shown)
+        Handover::of(&mut self.told_focus, shown)
     }
 
     /// The hover the rows were not told of yet, told now. A disabled widget is hovered by none.
@@ -273,10 +274,47 @@ impl Input {
             .screen_rect(id)
             .map_or(Vec2::ZERO, Rect::center);
         Click {
-            count: 1,
+            mods,
+            ..self.click_at(id, at, 1)
+        }
+    }
+
+    /// The press or the click of `id` at `at`, the `count`th of its run.
+    fn click_at(&self, id: WidgetId, at: Vec2, count: u8) -> Click {
+        Click {
+            count,
             at,
             local: self.local_point(id, at),
-            mods,
+            mods: self.keyboard.modifiers,
+        }
+    }
+
+    /// The step `phase` of a drag of `id` that came `travel` over the surface to `at`.
+    fn drag_at(&self, id: WidgetId, at: Vec2, phase: DragPhase, travel: Vec2) -> Drag {
+        Drag {
+            phase,
+            travel: self.local_travel(id, travel),
+            at,
+            local: self.local_point(id, at),
+            over: self.drop_target(),
+            mods: self.keyboard.modifiers,
+        }
+    }
+
+    /// What turned over `id`, with the pointer at `at`.
+    fn scroll_at(
+        &self,
+        id: WidgetId,
+        at: Vec2,
+        wheel: WheelDelta,
+        zoom: ZoomFactor,
+    ) -> ScrollInput {
+        ScrollInput {
+            wheel,
+            zoom,
+            at,
+            local: self.local_point(id, at),
+            mods: self.keyboard.modifiers,
         }
     }
 
@@ -290,8 +328,11 @@ impl Input {
     /// Start a record pass: snapshot quiescence.
     pub(crate) fn pre_record(&mut self) {
         self.snapshot_frame_quiescent();
-        self.hover_read = self.hover_state();
-        self.pointer_read = self.pointer.pos;
+        self.read = PointerSeen {
+            hovered: self.hovered(),
+            drop_target: self.drop_target(),
+            pos: self.pointer.pos,
+        };
         self.focus.begin_pass();
     }
 
@@ -442,13 +483,6 @@ impl Input {
         self.pointer.drop_target()
     }
 
-    fn hover_state(&self) -> HoverState {
-        HoverState {
-            hovered: self.hovered(),
-            drop_target: self.drop_target(),
-        }
-    }
-
     /// Whether a key that comes now may go to another widget than the one the last frame showed
     /// focused: the focus moved since, or what came may move it, as a click the app answers.
     pub fn focus_is_moving(&self) -> bool {
@@ -497,7 +531,7 @@ impl Input {
     /// Add one scroll delta to what turned over the current targets.
     fn on_scroll(&mut self, wheel: WheelDelta, at: Arrival<'_>) -> bool {
         // No position, no target: the wheel turned off the surface.
-        let Some(around) = self.around_pointer() else {
+        let Some(pos) = self.pointer.pos else {
             return false;
         };
         let mut delivered = false;
@@ -509,14 +543,11 @@ impl Input {
             .into_iter()
             .flatten()
         {
-            self.edges
-                .add_scroll(share.target, share.delta, ZoomFactor::ONE, around);
+            let scroll = self.scroll_at(share.target, pos, share.delta, ZoomFactor::ONE);
+            self.edges.add_scroll(share.target, scroll);
             delivered = true;
         }
-        let turned = PointerEvent::Scroll {
-            pos: around.at,
-            delta: wheel,
-        };
+        let turned = PointerEvent::Scroll { pos, delta: wheel };
         let heard = self.hear_pointer(turned, at);
         if delivered || heard {
             self.queue.note_delta();
@@ -585,34 +616,25 @@ impl Input {
 
     /// `button`'s press ended now, as `release` says.
     fn end_gesture(&mut self, button: PointerButton, release: Release) {
-        self.push_release(button, release);
-        self.note_release(button, release.kind);
-    }
-
-    fn push_release(&mut self, button: PointerButton, release: Release) {
-        self.edges.push_step(PointerStep {
-            id: release.target,
-            button,
-            kind: release.step(),
-            around: PointerAround {
-                at: release.at,
-                over: self.pointer.drop_target(),
-                mods: self.keyboard.modifiers,
-            },
-        });
-    }
-
-    /// The input around the pointer now; `None` off the surface.
-    fn around_pointer(&self) -> Option<PointerAround> {
-        Some(PointerAround {
-            at: self.pointer.pos?,
-            over: self.pointer.drop_target(),
-            mods: self.keyboard.modifiers,
-        })
-    }
-
-    /// `button`'s press ended this frame as `kind`.
-    const fn note_release(&mut self, button: PointerButton, kind: ReleaseKind) {
+        let Release {
+            target,
+            kind,
+            travel,
+            at,
+        } = release;
+        let input = match kind {
+            ReleaseKind::Click { count } => {
+                PointerInput::Click(button, self.click_at(target, at, count))
+            }
+            ReleaseKind::DragStopped => {
+                PointerInput::Drag(button, self.drag_at(target, at, DragPhase::Stopped, travel))
+            }
+            ReleaseKind::DragCut => {
+                PointerInput::Drag(button, self.drag_at(target, at, DragPhase::Cut, travel))
+            }
+            ReleaseKind::Miss => PointerInput::Release(button),
+        };
+        self.edges.push_pointer(target, input);
         self.queue.note_capture(button);
         if kind.is_action() {
             self.queue.note_action();
@@ -661,14 +683,6 @@ impl Input {
             rules,
             now: Duration::ZERO,
         };
-        self.queue.next_frame();
-        // An eviction's release edge (see `settle`) belongs to the frame starting now, so that
-        // button's next change waits a frame, as after any release.
-        for button in PointerButton::ALL {
-            if let Some(kind) = self.pointer.capture(button).ended() {
-                self.note_release(button, kind);
-            }
-        }
         while let Some(held) = self.queue.front() {
             if !self.ready(&held.event) {
                 self.wait_out_lost_release(&held.event);
@@ -764,25 +778,31 @@ impl Input {
             self.push_drag(button, phase);
         }
         let heard = self.hear_pointer(PointerEvent::Moved(p), at);
+        self.note_place_told();
         self.pointer.targets != prev
             || self.pointer.any_press()
             || heard
             || self.level_reads.pointer
     }
 
-    /// Keep the edge of `button`'s drag, which stands where the pointer is.
-    fn push_drag(&mut self, button: PointerButton, phase: DragPhase) {
+    /// The rows that follow the pointer's place, and the drags its drop target, know of both.
+    const fn note_place_told(&mut self) {
+        self.told.pos = self.pointer.pos;
+        self.told.drop_target = self.drop_target();
+    }
+
+    /// Keep the step `phase` of `button`'s drag, which stands where the pointer is. Whether there is
+    /// one: none is off the surface.
+    fn push_drag(&mut self, button: PointerButton, phase: DragPhase) -> bool {
         let cap = self.pointer.capture(button);
-        if let (Some(id), Some(travel), Some(around)) =
-            (cap.pressed_on(), cap.travel(), self.around_pointer())
-        {
-            self.edges.push_step(PointerStep {
-                id,
-                button,
-                kind: StepKind::Dragged { phase, travel },
-                around,
-            });
-        }
+        let (Some(id), Some(travel), Some(at)) = (cap.pressed_on(), cap.travel(), self.pointer.pos)
+        else {
+            return false;
+        };
+        let drag = self.drag_at(id, at, phase, travel);
+        self.edges
+            .push_pointer(id, PointerInput::Drag(button, drag));
+        true
     }
 
     /// Tell each drag how it stands, as a step of its own, and say whether one did.
@@ -790,8 +810,7 @@ impl Input {
         let mut any = false;
         for button in PointerButton::ALL {
             if self.pointer.capture(button).is_dragging() {
-                self.push_drag(button, DragPhase::Moved);
-                any = true;
+                any |= self.push_drag(button, DragPhase::Moved);
             }
         }
         any
@@ -802,6 +821,7 @@ impl Input {
             self.pointer.targets.any() || self.pointer.any_press() || self.level_reads.pointer;
         self.pointer.pos = None;
         self.refresh_pointer_targets();
+        self.note_place_told();
         self.hear_pointer(PointerEvent::Left, at) || observable
     }
 
@@ -828,17 +848,10 @@ impl Input {
         );
         match hit.zip(pointer_pos) {
             Some((target, pos)) => {
-                let step = cap.begin_press(target, pos, kind, at.now, at.rules.double_click);
-                self.edges.push_step(PointerStep {
-                    id: target.id,
-                    button,
-                    kind: step,
-                    around: PointerAround {
-                        at: pos,
-                        over: self.pointer.drop_target(),
-                        mods: self.keyboard.modifiers,
-                    },
-                });
+                let count = cap.begin_press(target, pos, kind, at.now, at.rules.double_click);
+                let click = self.click_at(target.id, pos, count);
+                self.edges
+                    .push_pointer(target.id, PointerInput::Press(button, click));
                 self.queue.note_capture(button);
             }
             None => cap.break_run(),
@@ -881,18 +894,15 @@ impl Input {
     }
 
     fn on_pinch(&mut self, factor: ZoomFactor, at: Arrival<'_>) -> bool {
-        let Some(around) = self.around_pointer() else {
+        let Some(pos) = self.pointer.pos else {
             return false;
         };
         let target = self.pointer.targets.pinch;
         if let Some(target) = target {
-            self.edges
-                .add_scroll(target, WheelDelta::ZERO, factor, around);
+            let scroll = self.scroll_at(target, pos, WheelDelta::ZERO, factor);
+            self.edges.add_scroll(target, scroll);
         }
-        let pinched = PointerEvent::Pinch {
-            pos: around.at,
-            factor,
-        };
+        let pinched = PointerEvent::Pinch { pos, factor };
         let heard = self.hear_pointer(pinched, at);
         if target.is_some() || heard {
             self.queue.note_delta();
@@ -972,9 +982,11 @@ impl Input {
         repaint
     }
 
-    /// Clear this frame's edges and signals without touching cascade-dependent state, so a press
-    /// effect a second pass draws again starts once.
+    /// The input's frame boundary, on every path a frame takes: drop its edges and signals, and what
+    /// its events keep the next ones waiting for. What depends on the cascade stays. A frame's second
+    /// pass is one too, so a press effect it draws again starts once.
     pub fn clear_edges(&mut self) {
+        self.queue.next_frame();
         self.pointer.end_frame();
         self.struck.clear();
         self.edges.clear();
@@ -1005,26 +1017,21 @@ impl Input {
     }
 
     /// Once-per-frame close-out after the final record pass: recompute hover, drop transient flags,
-    /// cut a press on a widget that left the tree or shows no more, as focus drops it. Returns
-    /// whether the pointer now stands otherwise than that pass read it: over another widget or, in a
-    /// drag, another drop target, as its own layout moved what lies under it; or, where the record
-    /// or a row follows its place or a press is held, at another place, as a new scale says it.
+    /// cut a press on a widget that left the tree or shows no more, as focus drops it, and keep a step
+    /// for what follows the pointer and was not told where it stands now. Its place moves with a new
+    /// scale, which says it in other px, and what lies under it with any layout of the frame.
+    ///
+    /// Returns whether another frame must show or hand on what moved: what the looks were recorded
+    /// with is what the last pass read, and what a row heard is older, of before the frame.
     #[must_use]
     pub fn settle(&mut self, listeners: &dyn Listens) -> bool {
         self.clear_edges();
         // `modifiers` persists: a held shift must stay `true` across frames.
-        //
-        // The cut ends a capture through the same call a release does; dropping the press alone
-        // would skip `DragState::Cut`, losing the commit of `Slider` and `DragValue`.
         for button in PointerButton::ALL {
-            let cap = self.pointer.capture_mut(button);
-            let vanished = cap
-                .pressed_on()
-                .is_some_and(|target| !self.arranged.cascade.shows(target));
-            if vanished && let Some(release) = cap.abandon_press() {
-                // The release edge belongs to the next frame.
-                self.push_release(button, release);
-                self.asks_frame = true;
+            let target = self.pointer.capture(button).pressed_on();
+            if target.is_some_and(|target| !self.arranged.cascade.shows(target)) {
+                // Of the next frame, whose events wait for it as for any.
+                self.asks_frame |= self.cut_gesture(button);
             }
         }
         if self.focus.reconcile(&self.arranged.cascade) {
@@ -1037,21 +1044,23 @@ impl Input {
             self.ime.retire();
         }
         self.refresh_pointer_targets();
-        // A new scale says the place in other px, which its followers are told as a move.
-        let place = self.pointer.pos;
-        let told = place
+        let pos = self.pointer.pos;
+        let moved = pos
             .map(PointerEvent::Moved)
-            .filter(|&moved| place != self.pointer_read && listeners.hears_pointer(moved));
-        if let Some(moved) = told {
+            .filter(|&moved| pos != self.told.pos && listeners.hears_pointer(moved));
+        if let Some(moved) = moved {
             self.edges.push_watched(moved);
         }
-        let place_read = self.level_reads.pointer || self.pointer.any_press() || told.is_some();
-        let restated = place_read && place != self.pointer_read;
-        // A drag tells its drop target with each step, so one that a layout moved is a step.
-        if restated || self.drop_target() != self.hover_read.drop_target {
-            self.restate_drags();
+        let mut keeps = moved.is_some();
+        if pos != self.told.pos || self.drop_target() != self.told.drop_target {
+            keeps |= self.restate_drags();
         }
-        restated || self.hover_state() != self.hover_read
+        self.note_place_told();
+        let place_read = self.level_reads.pointer || self.pointer.any_press();
+        keeps
+            || (place_read && pos != self.read.pos)
+            || self.hovered() != self.read.hovered
+            || self.drop_target() != self.read.drop_target
     }
 
     /// True when focus sits on `ancestor`, shown yet or not, or in its subtree, per the arranged
@@ -1061,6 +1070,12 @@ impl Input {
         self.focus
             .focused()
             .is_some_and(|focused| self.arranged.cascade.is_within(focused, ancestor))
+    }
+
+    /// The widget that takes the keys which scroll along `axis`, per the arranged frame.
+    pub(crate) fn scroll_key_target(&self, axis: Axis) -> Option<WidgetId> {
+        let focused = self.focus.focused()?;
+        self.arranged.cascade.scroll_key_target(focused, axis)
     }
 
     /// See [`Focus::returns_into`].

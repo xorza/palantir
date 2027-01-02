@@ -56,14 +56,6 @@ impl Brush {
             Self::Gradient(_) => None,
         }
     }
-
-    #[inline]
-    pub(crate) fn has_nan(&self) -> bool {
-        match self {
-            Self::Solid(color) => color.has_nan(),
-            Self::Gradient(gradient) => gradient.has_nan(),
-        }
-    }
 }
 
 impl Default for Brush {

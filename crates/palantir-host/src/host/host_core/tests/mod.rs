@@ -12,7 +12,6 @@ use glam::UVec2;
 
 use crate::host::host_core::HostCore;
 use crate::host::host_options::HostOptions;
-use crate::host::system_preferences::SystemPreferences;
 use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::FrameSpec;
 use crate::host::window_frames::frame_spec::TargetKey;
@@ -60,7 +59,6 @@ fn each_window_reads_its_own_gpu_sample() {
         gpu.handles(),
         &OPTIONS,
         TextShaper::mono(),
-        SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
     let mut drawn = core.open(WindowToken(0), PresentStrategy::BackbufferCopy);
@@ -98,7 +96,6 @@ fn a_frame_submits_what_draws_on_a_device_that_lives() {
         gpu.handles(),
         &OPTIONS,
         TextShaper::mono(),
-        SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
     let target = OwnedTarget::window(
@@ -157,7 +154,6 @@ fn a_painted_frame_answers_the_pixels_it_changed() {
         gpu.handles(),
         &OPTIONS,
         TextShaper::mono(),
-        SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
     let target = OwnedTarget::window(
@@ -264,7 +260,6 @@ fn a_debug_mark_goes_with_its_flag() {
             gpu.handles(),
             &OPTIONS,
             TextShaper::mono(),
-            SystemPreferences::NONE,
             AheadBuilds::UpFront,
         );
         let mut window = core.open(WindowToken(0), strategy);
@@ -286,7 +281,7 @@ fn a_debug_mark_goes_with_its_flag() {
             };
             let CpuFrame { recorded, built } =
                 window.paint(core.cpu.paint_ctx(&mut core.device), spec, &mut app);
-            let paint = recorded.report().paint;
+            let paint = recorded.paint();
             if let Some(built) = built {
                 let _ = window.submit(&mut core.device.backend, target.as_target(), built);
             }
@@ -355,7 +350,6 @@ fn a_closing_window_gives_back_its_cutout_tables() {
         gpu.handles(),
         &OPTIONS,
         TextShaper::mono(),
-        SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
     let size = UVec2::splat(512);
@@ -407,7 +401,6 @@ fn an_attach_keeps_the_timing_and_the_image_store() {
             first.handles(),
             &options,
             TextShaper::mono(),
-            SystemPreferences::NONE,
             AheadBuilds::UpFront,
         );
         let store = Rc::clone(core.device.backend.image_store());
@@ -461,7 +454,6 @@ fn attaching_a_new_device_reaches_every_window() {
         first.handles(),
         &OPTIONS,
         TextShaper::mono(),
-        SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
     let mut windows = [
@@ -496,7 +488,6 @@ fn two_windows_take_turns_on_one_backend() {
         gpu.handles(),
         &OPTIONS,
         TextShaper::mono(),
-        SystemPreferences::NONE,
         AheadBuilds::UpFront,
     );
     let mut windows = [
@@ -543,7 +534,7 @@ fn two_windows_take_turns_on_one_backend() {
                 let path = built.path().expect("a new block paints");
                 assert_eq!(path.route, Route::ViaBackbuffer);
                 assert!(
-                    matches!(path.plan.damage, Damage::Partial(_)),
+                    matches!(path.damage, Damage::Partial(_)),
                     "window {i} repaints its block alone: {path:?}"
                 );
             }
@@ -579,7 +570,6 @@ impl Pair {
             gpu.handles(),
             &OPTIONS,
             TextShaper::mono(),
-            SystemPreferences::NONE,
             AheadBuilds::UpFront,
         );
         let windows =

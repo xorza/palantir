@@ -56,6 +56,12 @@ impl ImageRegistry {
         &self.inner.epoch
     }
 
+    /// Whether `other` is the registry of the same host.
+    #[inline]
+    fn is_of(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.inner, &other.inner)
+    }
+
     fn write(&self, id: TextureId, image: &Image) -> Result<(), ImageSizeError> {
         self.inner
             .store
@@ -70,9 +76,9 @@ impl ImageRegistry {
     }
 
     /// [`ImageStore::open_frame`].
-    pub fn open_frame(&self, frame: u64) {
+    pub(crate) fn open_frame(&self) {
         if let Some(store) = &self.inner.store {
-            store.open_frame(frame);
+            store.open_frame();
         }
     }
 

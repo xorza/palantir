@@ -61,10 +61,7 @@ fn frame_without_baseline_forces_a_full_repaint() {
     assert_eq!(harness.frame(support::button).paint, FramePaint::Skip);
     // Dropping the baseline forces the whole surface.
     assert_eq!(
-        harness
-            .frame_without_baseline(support::button)
-            .report()
-            .paint,
+        harness.frame_without_baseline(support::button).paint(),
         FramePaint::Full
     );
 }

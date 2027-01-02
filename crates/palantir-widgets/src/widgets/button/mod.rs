@@ -117,8 +117,7 @@ impl<'a> Button<'a> {
         let response = self.widget.activation_response(ui, Activation::Button);
         let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.button);
-        let ambient = ui.theme().text;
-        let plan = slot.plan(&response, self.selection, ambient);
+        let plan = slot.plan(&response, self.selection);
         let look = self.widget.wear(ui, plan);
         self.face
             .record(ui, self.widget, response.id, &look, slot.gap, paint);

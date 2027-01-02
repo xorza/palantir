@@ -3,11 +3,14 @@ use std::num::NonZeroU32;
 
 use glam::UVec2;
 
-use palantir_core::internals::{INTER, Ui};
+use palantir_core::internals::{INTER, Ui, panic_probe};
 use palantir_core::parts::{
     ImageToken, LoadEpochs, RecordPass, TextureId, TextureLimit, UiResources, assets,
 };
-use palantir_core::{Assets, EffectName, EffectSource, Image, TextShaper};
+use palantir_core::{
+    Assets, EffectName, EffectPaint, EffectSource, Image, ImageHandle, ImagePaint, Rect, Shape,
+    TextShaper,
+};
 use palantir_host::internals::recorded_app;
 use palantir_host::{Harness, OffscreenHost, OffscreenTime};
 use palantir_render::internals::headless_test_gpu;
@@ -16,9 +19,9 @@ use palantir_render::internals::headless_test_gpu;
 fn the_bundle_ceiling_gates_registration_and_is_what_assets_reports() {
     let limit = TextureLimit::from_device(NonZeroU32::new(4).unwrap());
     let resources = UiResources::isolated_mono();
-    assert_eq!(resources.device().texture_limit(), TextureLimit::default());
+    assert_eq!(resources.texture_limit(), TextureLimit::default());
     resources.attach_device(limit);
-    assert_eq!(resources.device().texture_limit(), limit);
+    assert_eq!(resources.texture_limit(), limit);
     let mut assets = assets::new(resources);
     assert_eq!(assets.max_image_dimension(), NonZeroU32::new(4));
 
@@ -37,6 +40,40 @@ fn the_bundle_ceiling_gates_registration_and_is_what_assets_reports() {
 
 fn image(w: u32, h: u32) -> Image {
     Image::from_srgba8(UVec2::new(w, h), vec![0u8; (w * h * 4) as usize]).unwrap()
+}
+
+/// A host's backend holds the textures of its own images alone, so a window of another refuses one
+/// where it is painted, also over a rect of no size and as an image an effect binds.
+#[test]
+fn an_image_of_another_host_is_refused() {
+    let host = || Harness::mono(UVec2::new(8, 8));
+    let foreign = host().assets().load_image(&image(1, 1)).unwrap();
+    let name: EffectName<()> = EffectName::named("one image").unwrap();
+    let refused: [fn(&mut Ui, EffectName<()>, ImageHandle); 3] = [
+        |ui, _, image| {
+            ui.add_shape(Shape::rect(), ImagePaint::new(image));
+        },
+        |ui, _, image| {
+            ui.add_shape(Shape::rect().at(Rect::ZERO), ImagePaint::new(image));
+        },
+        |ui, name, image| {
+            ui.add_shape(Shape::rect(), EffectPaint::new(name, ()).images([image]));
+        },
+    ];
+    for paint in refused {
+        let mut h = host();
+        let source = EffectSource::new(
+            "fn effect(input: EffectInput) -> EffectOutput {
+                return effect_over(textureSample(effect_image0, effect_sampler, vec2<f32>(0.5)));
+            }",
+        );
+        h.assets().load_effect(name, source.image_slots(1)).unwrap();
+        let own = h.assets().load_image(&image(1, 1)).unwrap();
+        h.frame(|ui| paint(ui, name, own.clone()));
+        panic_probe::assert_panics_with("another host loaded this image", || {
+            h.frame(|ui| paint(ui, name, foreign.clone()))
+        });
+    }
 }
 
 /// The sequence is process-wide, so ids are only compared against each other: another thread's

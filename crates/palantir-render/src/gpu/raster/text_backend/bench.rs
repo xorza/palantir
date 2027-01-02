@@ -24,8 +24,9 @@ use crate::gpu::atlas::{AtlasPool, PoolConfig};
 use crate::gpu::bench_gpu::{BenchGpu, TARGET_FORMAT, Timing};
 use crate::gpu::pipeline::atlas_binding::AtlasGroup;
 use crate::gpu::pipeline::clip_variant::{Clipping, VariantTarget};
+use crate::gpu::pipeline::format_pipelines::FormatPipelines;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
-use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
+use crate::gpu::pipeline::raster_pipeline::{RasterForm, RasterPipeline};
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::raster::text_backend::encode::cache::internals::{ChurnBench, SweepBench};
 use crate::gpu::raster::text_backend::{TextBackend, TextBatchInput};
@@ -199,7 +200,7 @@ struct Batch<'a> {
 struct Fixture {
     backend: TextBackend,
     program: RasterPipeline,
-    pipelines: RasterVariants,
+    pipelines: FormatPipelines,
     pool: AtlasPool,
     atlas: AtlasTextures,
     group: AtlasGroup,
@@ -227,7 +228,7 @@ impl Fixture {
         Self {
             backend: TextBackend::new(&g.gpu, shaper),
             program,
-            pipelines: RasterVariants::default(),
+            pipelines: FormatPipelines::new(TARGET_FORMAT.get()),
             pool: AtlasPool::new(PoolConfig {
                 lists: bench_configs(),
                 rows: RowTableConfig::of_device(g.gpu.max_texture_dimension().get()),
@@ -281,15 +282,16 @@ impl Fixture {
                 );
             }
             self.atlas.commit(&mut ctx, &mut self.pool);
-            self.program.ensure(
-                &self.pipelines,
-                ctx.gpu,
-                VariantTarget {
-                    format: TARGET_FORMAT.get(),
-                    clipping: Clipping::Off,
-                },
-                RasterDraws::of(true, self.backend.pass.turns()),
-            );
+            let target = VariantTarget {
+                format: TARGET_FORMAT.get(),
+                clipping: Clipping::Off,
+            };
+            self.program
+                .ensure(&self.pipelines, ctx.gpu, target, RasterForm::Flat);
+            if self.backend.pass.turns() {
+                self.program
+                    .ensure(&self.pipelines, ctx.gpu, target, RasterForm::Spun);
+            }
             self.group.follow(ctx.gpu, &self.atlas);
             self.backend.pass.flush(&mut ctx, &self.atlas);
         }
@@ -325,7 +327,9 @@ impl Fixture {
             },
         );
         rec.group(wgsl::FRAME_GROUP, self.frame.group());
-        let pipelines = self.pipelines.pair(Clipping::Off, self.group.group());
+        let pipelines = self
+            .pipelines
+            .for_frame(Clipping::Off, &[], self.group.group());
         for idx in 0..batches {
             self.backend.pass.render_batch(&mut rec, idx, pipelines);
         }

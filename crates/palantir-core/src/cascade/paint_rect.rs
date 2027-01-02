@@ -252,15 +252,16 @@ impl PaintRectCtx<'_> {
         };
 
         match tree.chrome(node) {
-            Some(row) if row.is_invisible() => {
+            // Kept for a rounded clip's corners alone.
+            Some(row) if row.paint.is_noop() && tree.ring_over(node).is_none() => {
                 span.push_unpainted(row.hash);
                 span.union = visible_rect;
             }
             Some(row) => {
-                let screen = if row.shadow.is_noop() {
+                let screen = if row.paint.shadow.is_noop() {
                     visible_rect
                 } else {
-                    let chrome_local = owner_local.union(row.shadow.paint_rect(Rect {
+                    let chrome_local = owner_local.union(row.paint.shadow.paint_rect(Rect {
                         min: Vec2::ZERO,
                         size: layout_rect.size,
                     }));
@@ -401,7 +402,7 @@ impl PaintRectCtx<'_> {
                     // owner-local space, so one lift finishes it.
                     ShapeRecord::Closed {
                         geometry,
-                        paint: ClosedPaint::Fill(paint),
+                        paint: ClosedPaint::Fill { paint, .. },
                     } => shape.to_screen(
                         spun_if_animated(paint.bbox_local(*geometry, layout_rect.size), idx),
                         shape_clip,

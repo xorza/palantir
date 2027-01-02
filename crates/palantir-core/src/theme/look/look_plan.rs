@@ -1,5 +1,4 @@
-//! Owned theme values for a themed widget, so the theme borrow ends before its `&mut Recorder`
-//! body.
+//! [`LookPlan`]: what a themed widget takes from its theme slot for one frame.
 
 use std::hash::Hash;
 
@@ -11,10 +10,10 @@ use crate::theme::look::animated_look::AnimatedLook;
 use crate::theme::look::slot_defaults::SlotDefaults;
 use crate::theme::text_style::TextStyle;
 
-/// Everything a themed widget takes from its theme slot, owned so the
-/// [`Window::theme`](crate::Window::theme) borrow ends before
-/// [`Widget::wear`](crate::widget::Widget::wear) animates. A plan, which a stock widget's theme
-/// makes by its `plan`, then `wear` are the two calls every themed widget makes:
+/// Everything a themed widget takes from its theme slot. A plan, which a stock widget's theme makes
+/// by its `plan`, then [`Widget::wear`](crate::widget::Widget::wear) are the two calls every themed
+/// widget makes. It borrows its look, and `wear` takes the `Ui`, so a widget holds the
+/// [part](crate::widget::Recorder::theme_part) its look is in first:
 /// ```
 /// # use palantir_core::widget::{Leaf, LookPlan, Widget};
 /// # use palantir_core::{Engagement, SlotDefaults, StatefulLook, Ui};
@@ -22,27 +21,27 @@ use crate::theme::text_style::TextStyle;
 /// let mut widget = Widget::new();
 /// let response = widget.response(ui);
 /// let picked = looks.pick(&response, Engagement::Pressed);
-/// let plan = LookPlan::new(picked, (), defaults, &response, ui.theme().text);
+/// let plan = LookPlan::new(picked, (), &defaults, &response);
 /// let look = widget.wear(ui, plan);
 /// widget.record(ui, Some(&look.chrome), Leaf, |_| {});
 /// # }
 /// ```
 ///
 /// A new box default goes in [`SlotDefaults`]; the compiler names every theme that holds one.
-#[derive(Debug)]
-pub struct LookPlan {
-    pub(crate) target: AnimatedLook,
-    /// The state that picked `target`; see [`AnimationKey`].
+#[derive(Clone, Copy, Debug)]
+pub struct LookPlan<'a> {
+    look: &'a WidgetLook,
+    pub(crate) defaults: &'a SlotDefaults,
+    /// The state that picked `look`; see [`AnimationKey`].
     pub(crate) key: AnimationKey,
-    pub(crate) defaults: SlotDefaults,
     /// What the primary button did this frame, which the slot's press effect follows.
     pub(crate) press: PressEdge,
 }
 
-impl LookPlan {
-    /// The plan of `look`, its text overrides folded onto the ambient `text`: what a widget of
-    /// your own over a [`StatefulLook`](crate::StatefulLook) of its own wears. `pick` is what chose
-    /// the look past the response, as a [`Selection`](crate::widget::Selection), or `()`.
+impl<'a> LookPlan<'a> {
+    /// The plan of `look`: what a widget of your own over a [`StatefulLook`](crate::StatefulLook) of
+    /// its own wears. `pick` is what chose the look past the response, as a
+    /// [`Selection`](crate::widget::Selection), or `()`.
     ///
     /// The plan's key is the pick and every response bit [`StatefulLook::pick`] reads
     /// (`disabled`, `is_pressed()`, `focused` and `is_hovered()`), so a look that turns on anything
@@ -52,14 +51,14 @@ impl LookPlan {
     // Cross-codegen-unit chain like `Widget::wear`; the default inliner leaves it outlined.
     #[inline(always)]
     pub fn new(
-        look: &WidgetLook,
+        look: &'a WidgetLook,
         pick: impl Hash,
-        defaults: SlotDefaults,
+        defaults: &'a SlotDefaults,
         response: &Response,
-        text: TextStyle,
     ) -> Self {
         Self {
-            target: look.to_animated(text),
+            look,
+            defaults,
             key: AnimationKey::from_hash((
                 pick,
                 response.disabled,
@@ -67,8 +66,17 @@ impl LookPlan {
                 response.focused,
                 response.is_hovered(),
             )),
-            defaults,
             press: response.press,
+        }
+    }
+
+    /// What the widget animates toward: the look, its text overrides folded onto the ambient `text`
+    /// first, so one that sets a color alone cross-fades against the ambient color.
+    #[inline(always)]
+    pub(crate) fn target(&self, text: &TextStyle) -> AnimatedLook {
+        AnimatedLook {
+            chrome: self.look.chrome.clone(),
+            text: self.look.text.apply(text),
         }
     }
 }
@@ -77,9 +85,10 @@ impl LookPlan {
 pub(crate) mod internals {
     use crate::theme::look::animated_look::AnimatedLook;
     use crate::theme::look::look_plan::LookPlan;
+    use crate::theme::text_style::TextStyle;
 
-    pub const fn target(plan: &LookPlan) -> &AnimatedLook {
-        &plan.target
+    pub fn target(plan: &LookPlan<'_>, text: &TextStyle) -> AnimatedLook {
+        plan.target(text)
     }
 }
 
@@ -96,6 +105,7 @@ mod tests {
     use crate::primitives::paint::chrome::Chrome;
     use crate::theme::color_scheme::ColorScheme;
     use crate::theme::look::WidgetLook;
+    use crate::theme::look::animated_look::AnimatedLook;
     use crate::theme::look::look_plan::LookPlan;
     use crate::theme::look::slot_defaults::SlotDefaults;
     use crate::theme::selection::Selection;
@@ -103,13 +113,12 @@ mod tests {
     use crate::theme::text_style_overrides::TextStyleOverrides;
     use glam::Vec2;
 
-    /// A plan carries the look over the ambient text, the defaults and the press as they come. Its
+    /// A plan carries the look, the defaults and the press as they come. Its
     /// key moves with the pick and with each response bit a look turns on, no two alike, and not
     /// with the look or a bit no look reads, so a theme change is followed and a state change
     /// fades.
     #[test]
     fn a_plan_keys_on_the_pick_and_the_state_alone() {
-        let text = TextStyle::stock(ColorScheme::Dark);
         let defaults = SlotDefaults {
             padding: Spacing::new(1.0, 2.0, 3.0, 4.0),
             margin: Spacing::ZERO,
@@ -121,17 +130,16 @@ mod tests {
             .with_text(TextStyleOverrides::NONE.with_color(ink));
         let idle = Response::idle(WidgetId::from_hash("planned"));
         let key = |look: &WidgetLook, pick: Selection, response: &Response| -> AnimationKey {
-            LookPlan::new(look, pick, defaults, response, text).key
+            LookPlan::new(look, pick, &defaults, response).key
         };
 
         let press = PressEdge::Pressed {
             point: Vec2::new(6.0, 7.0),
         };
         let pressed = Response { press, ..idle };
-        let plan = LookPlan::new(&look, (), defaults, &pressed, text);
-        assert_eq!(plan.target.chrome, look.chrome);
-        assert_eq!(plan.target.text, text.with_color(ink));
-        assert_eq!(plan.defaults, defaults);
+        let plan = LookPlan::new(&look, (), &defaults, &pressed);
+        assert_eq!(*plan.look, look);
+        assert_eq!(*plan.defaults, defaults);
         assert_eq!(plan.press, press);
 
         let rest = key(&look, Selection::Unselected, &idle);
@@ -182,5 +190,46 @@ mod tests {
                 assert_ne!(a, b, "key {i} is its own");
             }
         }
+    }
+
+    /// The target a look animates toward is its chrome and the ambient text style, each axis the
+    /// look names in place of the ambient one: two named, the leading and the rest ambient.
+    #[test]
+    fn an_animated_look_folds_its_text_onto_the_ambient_style() {
+        let chrome = Chrome::rounded(RgbaF32::hex(0x336699), 4.0);
+        let ambient = TextStyle::stock(ColorScheme::Dark);
+        let look = WidgetLook::new(chrome.clone());
+        let idle = Response::idle(WidgetId::from_hash("planned"));
+        let defaults = SlotDefaults {
+            padding: Spacing::ZERO,
+            margin: Spacing::ZERO,
+            transition: AnimationSpec::SNAP,
+            press: None,
+        };
+        let target = |look: &WidgetLook| LookPlan::new(look, (), &defaults, &idle).target(&ambient);
+        assert_eq!(
+            target(&look),
+            AnimatedLook {
+                chrome: chrome.clone(),
+                text: ambient,
+            }
+        );
+        let color = RgbaF32::hex(0x00ff00);
+        let font_size = ambient.font_size + 7.0;
+        assert_ne!(color, ambient.color);
+        let named = TextStyleOverrides::NONE
+            .with_font_size(font_size)
+            .with_color(color);
+        assert_eq!(
+            target(&look.with_text(named)),
+            AnimatedLook {
+                chrome,
+                text: TextStyle {
+                    font_size,
+                    color,
+                    ..ambient
+                },
+            }
+        );
     }
 }

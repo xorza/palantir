@@ -32,7 +32,7 @@ impl ImageStore for CallLog {
         self.calls.borrow_mut().push(Call::Stream(id));
     }
 
-    fn open_frame(&self, _: u64) {}
+    fn open_frame(&self) {}
 
     fn is_streaming(&self) -> bool {
         false

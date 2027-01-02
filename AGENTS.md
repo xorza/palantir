@@ -122,7 +122,11 @@ and so do the submodules of `primitives`:
   the host sweeps a window's memory while it reads the forest beside it. Refused: a `Recorder` with
   its `Window` outside of its parts, which cannot lend both.
 - **A handle whose fields only its own crate reads has no parts type**: what another crate does with
-  it is a function of `parts` that takes it, as `parts::commands::next_command(&mut commands)`.
+  it is a function of `parts` that takes it, as `parts::commands::next(&mut commands)`.
+- **An image, an icon set, an effect and a GPU painter keep a handle type each**: an image is freed
+  alone, icon sets in batches, an effect never, and a painter is edited. A window that draws
+  one its own host never loaded panics, whichever it is. Refused: one generic handle, with a flag for
+  each difference; a placeholder, which hides the mistake.
 - **A rule about a plain value that only drawing or a host needs is a function of `parts`**, as
   `parts::corners::fit`, or a constructor of the internal type it makes, as
   `FillAxis::of(&gradient)`; core calls the same one. Refused: a parts type for each value, whose

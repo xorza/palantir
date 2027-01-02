@@ -125,10 +125,6 @@ impl Paint {
             Err(self.broken())
         }
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        self.fill.has_nan() || self.border.has_nan() || self.shadow.has_nan()
-    }
 }
 
 impl Default for Paint {

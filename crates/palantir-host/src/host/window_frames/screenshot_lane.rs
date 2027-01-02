@@ -172,8 +172,7 @@ impl ScreenshotLane {
         !self.pending.iter().any(PendingScreenshot::is_copying)
     }
 
-    /// Whether the window owes a frame for a screenshot, as nothing else wakes the host when one
-    /// lands.
+    /// Whether the window owes a frame for a screenshot.
     pub(super) const fn owes_frame(&self) -> bool {
         self.is_capturing() || self.has_pending()
     }

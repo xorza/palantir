@@ -290,7 +290,7 @@ fn a_split_body_is_sized_as_its_frame() {
 #[test]
 fn a_split_gives_each_setting_to_one_half() {
     type Row = (&'static str, fn(Widget) -> Widget, Half, fn(&mut Node));
-    let rows: [Row; 18] = [
+    let rows: [Row; 17] = [
         (
             "min_size",
             |w| w.min_size(Size::new(10.0, 20.0)),
@@ -311,12 +311,6 @@ fn a_split_gives_each_setting_to_one_half() {
             |w| w.margin(-2.0),
             Half::Frame,
             |n| n.margin = Some(Spacing::all(-2.0)),
-        ),
-        (
-            "pans",
-            |w| w.pans(BVec2::TRUE),
-            Half::Body,
-            |n| n.pans = ScrollAxes::BOTH,
         ),
         (
             "align",
@@ -441,5 +435,15 @@ fn a_split_gives_each_setting_to_one_half() {
             assert_eq!(got_frame, want_frame, "`{setter}` on the frame");
             assert_eq!(got_body, want_body, "`{setter}` on the body");
         }
+        // The body pans its inside, and the half with the input says that the widget does.
+        let [mut want_frame, mut want_body] = [frame, body];
+        want_body.pans = ScrollAxes::BOTH;
+        let input = match own {
+            Half::Frame => &mut want_frame,
+            _ => &mut want_body,
+        };
+        input.flags.set_pans(BVec2::TRUE);
+        let panned = split(bare().pans(BVec2::TRUE), own);
+        assert_eq!(panned, [want_frame, want_body], "`pans`");
     }
 }

@@ -19,7 +19,7 @@ use crate::damage::bench::sweep::stage::Stage;
 use crate::damage::bench::sweep::{run_args, selected};
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
 use palantir_core::internals::{MergePolicy, Ui};
-use palantir_core::parts::{DAMAGE_RECT_CAP, Damage, DamageRegion, RenderPlan};
+use palantir_core::parts::{DAMAGE_RECT_CAP, Damage, DamageRegion};
 use palantir_core::{
     Assets, Chrome, Commands, Configure, Material, Paint, Rect, RgbaF32, Shape, Sizing, TextShaper,
     WidgetId, Window,
@@ -915,17 +915,13 @@ fn the_sweeps_production_policy_is_the_frame_paths() {
             for raw in stage.raw_frames(&scenario) {
                 let collapsed = DamageRegion::collapse_from(&raw, MergePolicy::DEFAULT, surface);
                 let damage = Damage::new(collapsed).expect("a scenario damages something");
-                let plan = RenderPlan {
-                    clear: RgbaF32::BLACK,
-                    damage,
-                };
                 let path = PresentFacts {
                     strategy: PresentStrategy::DirectAdaptive,
                     capturing: false,
                     backbuffer_fresh: true,
                 }
-                .path(plan, || promote_share);
-                let real = match (path.route, path.plan.damage) {
+                .path(damage, || promote_share);
+                let real = match (path.route, path.damage) {
                     (Route::Direct, Damage::Full) => Decision::Full,
                     (Route::ViaBackbuffer, Damage::Partial(damage)) => {
                         Decision::partial(damage.region.iter_rects().collect())

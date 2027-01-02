@@ -60,11 +60,6 @@ impl LoweredBorder {
     pub const fn normalized(self) -> Self {
         if self.is_noop() { Self::NONE } else { self }
     }
-
-    #[inline]
-    pub(crate) const fn has_nan(&self) -> bool {
-        self.width.is_nan() || self.color.has_nan()
-    }
 }
 
 #[cfg(test)]

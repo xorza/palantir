@@ -8,7 +8,7 @@ use crate::common::type_slots::{self, Slot, TypeSlots};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::ui::commands::UiCommands;
 use crate::ui::routing::came::Came;
-use crate::ui::routing::erased_event::{ErasedEvent, EventBatch};
+use crate::ui::routing::erased_event::EventBatch;
 use crate::ui::routing::handler::{EventHandler, Handler, HandlerCtx};
 use crate::ui::window::Window;
 
@@ -21,19 +21,6 @@ pub(crate) struct HandlerStore(TypeSlots<dyn Handling>);
 pub(crate) struct HandlerAt {
     slot: Slot,
     pub(super) whole: WidgetId,
-}
-
-/// The events of one run, out of their store while they are handed on, so that a handler of the same
-/// type can run meanwhile, as a whole in a whole of its own kind does.
-pub(super) struct Made {
-    store: u32,
-    batch: EventBatch,
-}
-
-impl Made {
-    pub(super) fn event(&self, idx: usize) -> Option<ErasedEvent<'_>> {
-        self.batch.get(idx)
-    }
 }
 
 /// The handlers of one type, with the type erased.
@@ -174,21 +161,23 @@ impl HandlerStore {
         }
     }
 
-    /// Run the handler `at` over `came`. Returns the events it made, to [put back](Self::put_back)
-    /// once they are handed on.
+    /// Run the handler `at` over `came`. Returns the events it made, out of their store while they are
+    /// handed on, so that a handler of the same type can run meanwhile, as a whole in a whole of its
+    /// own kind does; [`Self::put_back`] takes them once they are.
     pub(super) fn run(
         &mut self,
         at: HandlerAt,
         came: Came<'_>,
         window: &mut Window,
         commands: &mut UiCommands,
-    ) -> Made {
-        let store = at.slot.store;
-        let batch = self.0.get_mut(store).run(at, came, window, commands);
-        Made { store, batch }
+    ) -> EventBatch {
+        self.0
+            .get_mut(at.slot.store)
+            .run(at, came, window, commands)
     }
 
-    pub(super) fn put_back(&mut self, made: Made) {
-        self.0.get_mut(made.store).put_back(made.batch);
+    /// Take back what [`Self::run`] gave for `at`.
+    pub(super) fn put_back(&mut self, at: HandlerAt, made: EventBatch) {
+        self.0.get_mut(at.slot.store).put_back(made);
     }
 }

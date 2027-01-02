@@ -157,7 +157,7 @@ fn a_redraw_on_its_way_is_not_asked_again() {
         windows.run(WindowSlot(slot), |win| {
             win.pace.redraw_asked = false;
             win.pace.settle(FramePresent::Idle, None);
-            still(Some(FrameCause::Driven))
+            Some(still(Some(FrameCause::Driven)))
         });
         windows.wake_unasked(t0);
     };
@@ -233,7 +233,7 @@ fn a_frame_that_leads_makes_every_other_window_follow() {
         let mut windows = set(start);
         windows.run(WindowSlot(0), |win| {
             win.pace.settle(FramePresent::Idle, None);
-            still(leads)
+            Some(still(leads))
         });
         let causes: Vec<_> = windows.iter().map(|win| win.follows.clone()).collect();
         (causes, nexts(&windows))
@@ -256,6 +256,12 @@ fn a_frame_that_leads_makes_every_other_window_follow() {
             vec![FramePresent::Idle, start[1], start[2], start[3]]
         )
     );
+
+    let mut skipped = set(start);
+    assert!(!skipped.run(WindowSlot(0), |_| None), "no frame ran");
+    assert_eq!(nexts(&skipped), start);
+    assert!(skipped.iter().all(|win| win.follows.is_empty()));
+    assert!(skipped.run(WindowSlot(0), |_| Some(still(None))));
 }
 
 /// A frame that changed something ends the idle run of every other window, whether they follow it or
@@ -268,7 +274,7 @@ fn a_frame_that_changed_something_ends_the_others_idle_runs() {
         (false, Some(FrameCause::Driven), [0; 3]),
     ] {
         let mut windows = set([FramePresent::Idle; 3]);
-        windows.run(WindowSlot(1), |_| FrameEffect { leads, changed });
+        windows.run(WindowSlot(1), |_| Some(FrameEffect { leads, changed }));
         let got: Vec<_> = windows.iter().map(|win| win.ended_runs).collect();
         assert_eq!(got, ended, "{changed}, {leads:?}");
     }
@@ -295,7 +301,7 @@ fn frames_until_settled(
         windows.run(WindowSlot(due), |win| {
             win.pace.settle(rest, None);
             let leads = mem::take(&mut win.own_cause) && ran_app[due];
-            still(leads.then_some(FrameCause::Driven))
+            Some(still(leads.then_some(FrameCause::Driven)))
         });
     }
     panic!("the windows never settled: {frames:?}");
@@ -422,7 +428,7 @@ fn two_still_windows_that_ask_run_once_a_refresh() {
                 let refresh = ms(now, 16);
                 windows.run(WindowSlot(slot), |win| {
                     win.pace.settle(FramePresent::At(refresh), Some(refresh));
-                    still(Some(FrameCause::Driven))
+                    Some(still(Some(FrameCause::Driven)))
                 });
             }
         }

@@ -242,10 +242,13 @@ pub trait Configure: Sized {
     /// it is given; it reports no minimum there, so it shrinks and scrolls.
     ///
     /// It moves nothing itself: pan with a [`transform`](Self::transform) of the negated offset and
-    /// clip with [`ClipMode::Rect`], as `Scroll` does.
+    /// clip with [`ClipMode::Rect`], as `Scroll` does. One that senses the wheel along an axis too
+    /// is where [`Window::scroll_key_target`](crate::Window::scroll_key_target) sends the keys.
     #[inline]
     fn pans(mut self, axes: BVec2) -> Self {
-        self.configure().node.pans = ScrollAxes::new(axes);
+        let node = &mut self.configure().node;
+        node.pans = ScrollAxes::new(axes);
+        node.flags.set_pans(axes);
         self
     }
 

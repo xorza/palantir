@@ -70,10 +70,6 @@ impl Forest {
         self.stack.plane()
     }
 
-    pub fn total_nodes(&self) -> usize {
-        self.trees.iter().map(|tree| tree.cur.nodes.len()).sum()
-    }
-
     /// Stores the layout of the widget about to open into the current plane's tree, with the
     /// viewport beside it resolved to the node recorded this pass.
     ///
@@ -346,6 +342,10 @@ pub(crate) mod internals {
     use crate::shape::record::ShapeRecord;
 
     impl Forest {
+        pub fn total_nodes(&self) -> usize {
+            self.trees.iter().map(|tree| tree.cur.nodes.len()).sum()
+        }
+
         /// The bytes of text the node carrying `id` on `plane` recorded this pass, its
         /// descendants' included; 0 where no node carries it.
         pub fn text_len_of(&self, plane: impl Into<Plane>, id: WidgetId) -> usize {

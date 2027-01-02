@@ -2,7 +2,7 @@
 
 use glam::{UVec2, Vec2};
 use palantir_core::internals::Ui;
-use palantir_core::parts::{Damage, RenderPlan};
+use palantir_core::parts::Damage;
 use palantir_core::widget::TexelSurface;
 use palantir_core::{ColorCoords, ColorModel, Configure, Image, PointerButton, RgbaF32, WidgetId};
 use palantir_host::Harness;
@@ -32,14 +32,10 @@ fn a_hue_change_repaints_the_whole_field() {
         ColorField::new(state.with_hue(0.9)).id(id).show(ui);
     });
     let field = h.rect(id).expect("the field was laid out");
-    let Some(RenderPlan {
-        damage: Damage::Partial(damage),
-        ..
-    }) = report.plan
-    else {
+    let Some(Damage::Partial(damage)) = report.damage else {
         panic!(
             "a hue change must damage part of the frame, got {:?}",
-            report.plan
+            report.damage
         );
     };
     let covered = damage.region.iter_rects().any(|r| {

@@ -4,37 +4,25 @@ use crate::cascade::paint::{PaintBlocks, PaintRow};
 use crate::common::content_hash::ContentHash;
 use crate::common::non_max::NonMaxU32;
 use crate::common::span::Span;
-use crate::damage;
-use crate::damage::backdrop_walk::BackdropWalk;
 use crate::damage::inverted_overlaps;
-use crate::primitives::geometry::rect::Rect;
+use crate::damage::raw_damage::{PaintPos, RawDamage};
 use std::cmp::Ordering;
 
-/// Where a node's rows stand in paint order, for marking the rects the matcher pushes.
+/// Where a node's rows stand in paint order, for placing the rects the matcher pushes.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct NodeRows {
+pub(super) struct NodeRows<'a> {
+    /// The plane's place in paint order.
     pub(super) order: usize,
     /// The node's current span in the plane's rows.
     pub(super) span: Span,
-}
-
-impl NodeRows {
-    const fn row(self, row: u32) -> u64 {
-        BackdropWalk::pos(self.order, self.span.start + row)
-    }
-
-    const fn gone(self) -> u64 {
-        BackdropWalk::gone_pos(self.order, self.span)
-    }
-}
-
-/// The backdrops' walk the matcher marks into, the node it diffs, and the plane's backdrops.
-#[derive(Debug)]
-pub(super) struct RowPlaces<'a> {
-    pub(super) backdrops: &'a mut BackdropWalk,
-    pub(super) of: NodeRows,
     /// The rows of the plane's backdrops, sorted.
     pub(super) backdrop_rows: &'a [u32],
+}
+
+impl NodeRows<'_> {
+    const fn pos(self, row: u32) -> PaintPos {
+        PaintPos::of_row(self.order, self.span.start + row)
+    }
 }
 
 /// Result of [`RowMatcher::diff_changed_leg`].
@@ -100,9 +88,9 @@ impl RowMatcher {
     pub(super) fn diff_changed_leg(
         &mut self,
         paints: &mut PaintBlocks,
-        out: &mut Vec<Rect>,
+        raw: &mut RawDamage,
         change: PaintsChange<'_>,
-        places: &mut RowPlaces<'_>,
+        rows: NodeRows<'_>,
     ) -> ChangedLeg {
         let PaintsChange {
             prev: prev_span,
@@ -121,11 +109,11 @@ impl RowMatcher {
 
         self.reset_for(prev, cur_paints);
         self.claim_exact(prev, cur_paints);
-        if places.backdrops.is_on() {
+        if raw.keeps_places() {
             self.index_exact_matches(prev_len);
         }
-        let moved_from = self.emit_moves_and_adds(out, prev, cur_paints, places);
-        self.emit_removals(out, prev, places);
+        let moved_from = self.emit_moves_and_adds(raw, prev, cur_paints, rows);
+        self.emit_removals(raw, prev, rows);
         let exact_shifted_from = self
             .matched_pos
             .iter()
@@ -214,17 +202,15 @@ impl RowMatcher {
     /// [`ChangedLeg::shifted_from`] over the moves, which [`Self::matched_poss`] does not hold.
     ///
     /// Requires `cur_keyed` sorted hash-major, so one never-reset forward cursor over `prev_keyed`
-    /// serves every curr row. Child markers have zero screens and are dropped by
-    /// [`damage::push_screen`]. Each rect is marked with its place for the backdrops' walk: a
-    /// current row at its own, a prev row before every current one.
+    /// serves every curr row. A current row's rect is placed at the row, a prev row's at
+    /// [`Self::gone_place`].
     fn emit_moves_and_adds(
         &mut self,
-        out: &mut Vec<Rect>,
+        raw: &mut RawDamage,
         prev: &[PaintRow],
         cur: &[PaintRow],
-        places: &mut RowPlaces<'_>,
+        rows: NodeRows<'_>,
     ) -> Option<u32> {
-        let of = places.of;
         let mut prev_idx = 0;
         let mut moved_from: Option<u32> = None;
         for &(cur_key, cur_row) in &self.cur_keyed {
@@ -241,13 +227,8 @@ impl RowMatcher {
             }
             match self.prev_keyed.get(prev_idx) {
                 Some(&(prev_key, prev_row)) if prev_key.hash == cur_key.hash => {
-                    if places.backdrops.is_on() {
-                        let gone = self.gone_place(prev_row, places);
-                        places.backdrops.mark(out.len(), gone);
-                    }
-                    damage::push_screen(out, prev[prev_row as usize].screen);
-                    places.backdrops.mark(out.len(), of.row(cur_row));
-                    damage::push_screen(out, cur[cur_row as usize].screen);
+                    self.push_gone(raw, prev, prev_row, rows);
+                    raw.push(rows.pos(cur_row), cur[cur_row as usize].screen);
                     self.prev_matched[prev_row as usize] = true;
                     moved_from = moved_from
                         .into_iter()
@@ -255,23 +236,16 @@ impl RowMatcher {
                         .min();
                     prev_idx += 1;
                 }
-                _ => {
-                    places.backdrops.mark(out.len(), of.row(cur_row));
-                    damage::push_screen(out, cur[cur_row as usize].screen);
-                }
+                _ => raw.push(rows.pos(cur_row), cur[cur_row as usize].screen),
             }
         }
         moved_from
     }
 
-    fn emit_removals(&self, out: &mut Vec<Rect>, prev: &[PaintRow], places: &mut RowPlaces<'_>) {
-        for (row, p) in prev.iter().enumerate() {
+    fn emit_removals(&self, raw: &mut RawDamage, prev: &[PaintRow], rows: NodeRows<'_>) {
+        for row in 0..prev.len() {
             if !self.prev_matched[row] {
-                if places.backdrops.is_on() {
-                    let gone = self.gone_place(row as u32, places);
-                    places.backdrops.mark(out.len(), gone);
-                }
-                damage::push_screen(out, p.screen);
+                self.push_gone(raw, prev, row as u32, rows);
             }
         }
     }
@@ -295,22 +269,34 @@ impl RowMatcher {
         }
     }
 
+    /// Damage the rect of prev row `prev_row`, gone this frame. Only a frame that keeps places has
+    /// the index [`Self::gone_place`] reads.
+    fn push_gone(&self, raw: &mut RawDamage, prev: &[PaintRow], prev_row: u32, rows: NodeRows<'_>) {
+        let pos = if raw.keeps_places() {
+            self.gone_place(prev_row, rows)
+        } else {
+            PaintPos::BEFORE_EVERY
+        };
+        raw.push(pos, prev[prev_row as usize].screen);
+    }
+
     /// The place of prev row `prev_row`, gone this frame, for the backdrops' walk: its earliest
     /// possible one, just after the last current row matched exactly to a prev row before it, else
     /// before every current row. A backdrop it could have been under counts it as before. It holds
     /// where the matched rows kept their order: a frame where they did not reads no place
-    /// ([`BackdropWalk::note_reorder`]).
+    /// ([`RawDamage::note_reorder`]).
     ///
     /// A backdrop now at `prev_row` is the exception: it takes the gone row's own place, so a
     /// backdrop that changed in place is not under itself.
-    fn gone_place(&self, prev_row: u32, places: &RowPlaces<'_>) -> u64 {
-        let of = places.of;
-        let row = of.span.start + prev_row;
-        if prev_row < of.span.len && places.backdrop_rows.binary_search(&row).is_ok() {
-            return of.row(prev_row);
+    fn gone_place(&self, prev_row: u32, rows: NodeRows<'_>) -> PaintPos {
+        let row = rows.span.start + prev_row;
+        if prev_row < rows.span.len && rows.backdrop_rows.binary_search(&row).is_ok() {
+            return rows.pos(prev_row);
         }
-        self.last_matched_before[prev_row as usize]
-            .map_or_else(|| of.gone(), |cur_row| of.row(cur_row.get()) + 1)
+        self.last_matched_before[prev_row as usize].map_or_else(
+            || rows.pos(0).before(),
+            |cur_row| rows.pos(cur_row.get()).after(),
+        )
     }
 }
 

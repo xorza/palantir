@@ -1,5 +1,6 @@
 use crate::common::non_max::NonMaxU32;
 use crate::damage::inverted_overlaps::InvertedOverlaps;
+use crate::damage::raw_damage::{PaintPos, RawDamage};
 use crate::primitives::geometry::rect::Rect;
 
 /// `matched` as last frame's positions, `None` for an added item, through `overlaps`.
@@ -18,9 +19,9 @@ fn damage_within(
         .map(|pos| pos.map(|pos| NonMaxU32::new(pos).unwrap()))
         .collect();
     overlaps.cleared_extents().extend_from_slice(extents);
-    let mut out = Vec::new();
-    overlaps.push(&mut out, &matched, reach);
-    out
+    let mut raw = RawDamage::default();
+    overlaps.push(&mut raw, PaintPos::BEFORE_EVERY, &matched, reach);
+    raw.rects().to_vec()
 }
 
 /// One case of [`one_rect_per_item_over_the_flipped_items`].

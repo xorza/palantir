@@ -11,8 +11,7 @@ use glam::{UVec2, Vec2};
 use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::{NoopPaint, Ui, Under, image_handle};
 use palantir_core::parts::{
-    Damage, FrameCause, FrameProcessing, Plane, RecordPass, RenderPlan, TextureLimit, UiResources,
-    WindowParts,
+    Damage, FrameCause, FrameProcessing, Plane, RecordPass, TextureLimit, UiResources, WindowParts,
 };
 use palantir_core::{
     Chrome, ClipMode, ColorScheme, Configure, DebugOverlayConfig, FramePaint, Gradient, Image,
@@ -58,15 +57,9 @@ fn frame_stats_overlay_records_partial_damage() {
         .set_time(Duration::from_millis(16))
         .frame_recorded(&mut body);
     assert!(
-        matches!(
-            report.plan,
-            Some(RenderPlan {
-                damage: Damage::Partial(..),
-                ..
-            })
-        ),
+        matches!(report.damage, Some(Damage::Partial(..))),
         "frame_stats should produce Partial damage on a static scene; got {:?}",
-        report.plan,
+        report.damage,
     );
     assert_eq!(
         WindowParts::of(h.ui()).clock.fps_ema(),
@@ -244,11 +237,8 @@ fn paint_only_fast_path_fires_on_animation_quantum_boundary() {
     assert_eq!(h.ui().render_frame_idx(), rendered + 1);
     assert_eq!(h.ui().record_frame_idx(), recorded);
 
-    match r1.plan {
-        Some(RenderPlan {
-            damage: Damage::Partial(damage),
-            ..
-        }) => {
+    match r1.damage {
+        Some(Damage::Partial(damage)) => {
             let rects: Vec<_> = damage.region.iter_rects().collect();
             assert_eq!(rects.len(), 1, "expected single damage rect, got {rects:?}");
             let r = rects[0];
@@ -258,7 +248,7 @@ fn paint_only_fast_path_fires_on_animation_quantum_boundary() {
                 "PaintOnly damage is the anim's tight rect",
             );
         }
-        other => panic!("expected RenderPlan::Partial on PaintOnly, got {other:?}"),
+        other => panic!("expected Damage::Partial on PaintOnly, got {other:?}"),
     }
     assert_eq!(r1.repaint_at, Some(half + half));
     let r2 = h.set_time(half + half).frame_recorded(|ui| body(ui, half));
@@ -339,12 +329,8 @@ fn paint_only_reresolves_gradient_after_other_window_evicts_its_row() {
         encoder: &mut Encoder,
         table: &mut RowTable,
     ) -> Vec<LutRow> {
-        let plan = RenderPlan {
-            clear: frames.ui().theme().window_bg,
-            damage: Damage::Full,
-        };
         encoder
-            .capture(FrameScene::of(frames.ui()), plan, table)
+            .capture(FrameScene::of(frames.ui()), Damage::Full, table)
             .calls
             .iter()
             .filter_map(|command| match command {
@@ -497,10 +483,7 @@ fn a_follow_beside_an_animation_wake_runs_the_app_once_and_leads_none() {
                 support::add_blink_shape(ui, half);
             });
         });
-        assert!(
-            !frame.repaint_requested(),
-            "step {k}: a follow owes no frame"
-        );
+        assert_eq!(h.frames().owes(), None, "step {k}: a follow owes no frame");
         (frame.processing, frame.leads)
     };
     let driven = Some(FrameCause::Driven);
@@ -659,7 +642,7 @@ fn a_changed_setting_shows_in_its_own_frame_and_a_held_one_idles() {
         let mut h = Harness::mono(SURFACE);
         support::set_still_themes(&mut h);
         let mut app = Under {
-            settings: WindowParts::of(h.ui()).look.held_settings(),
+            settings: WindowParts::of(h.ui()).settings().clone(),
             record: |ui: &mut Ui| {
                 support::blue_frame(ui, "steady");
             },

@@ -11,14 +11,15 @@ use crate::device::gpu::Gpu;
 use crate::device::hidden_fragments::HiddenFragments;
 use crate::gpu::atlas::atlas_textures::AtlasTextures;
 use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES};
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
+use crate::gpu::pipeline::clip_variant::VariantTarget;
 use crate::gpu::pipeline::format_pipelines::PassPipelines;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
+use crate::gpu::pipeline::pipeline_key::{PipelineKey, PipelineSet};
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements;
 use crate::gpu::pipeline::quad_pipeline::cutout_plan::CutoutPlan;
 use crate::gpu::pipeline::quad_pipeline::cutout_tables::CutoutTables;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::{DrawInput, QuadDraw, QuadDraws, ShapeCells};
+use crate::gpu::pipeline::quad_pipeline::quad_draw::{DrawInput, QuadDraw, ShapeCells};
 use crate::gpu::pipeline::runs::Runs;
 use crate::gpu::pipeline::shape_template::{self, TemplateIdxs};
 use crate::gpu::resource::dynamic_buffer::DynamicBuffer;
@@ -52,33 +53,6 @@ const FILL_LABELS: [&str; FillForm::ALL.len()] = [
     "palantir.quad.pipeline.triangle_solid",
     "palantir.quad.pipeline.triangle_gradient",
 ];
-
-/// Every quad pipeline one swapchain format needs: one per fill form and one for a large fill's
-/// core, none of which reads a page, and one per shadow entry.
-#[derive(Debug, Default)]
-pub struct QuadVariants {
-    fills: [ClipVariant; FillForm::ALL.len()],
-    core: ClipVariant,
-    /// By [`ShadowEntry`]. Every entry reads the baked cutouts ([`CutoutTables`]), the general one
-    /// for a shadow whose corners mix tabled and untabled; apart from `fs` to keep the blur
-    /// integral out of other quads.
-    shadows: [ClipVariant; ShadowEntry::COUNT],
-}
-
-impl QuadVariants {
-    pub(super) const fn variant(&self, draw: QuadDraw) -> &ClipVariant {
-        match draw {
-            QuadDraw::Fill(form) => &self.fills[form.idx() as usize],
-            QuadDraw::Core => &self.core,
-            QuadDraw::Shadow(entry) => &self.shadows[entry as usize],
-        }
-    }
-
-    /// The pipeline a quad of `draw` draws through, which the frame's census built.
-    pub(crate) fn get(&self, draw: QuadDraw, clipping: Clipping) -> &Pipeline {
-        self.variant(draw).get(clipping)
-    }
-}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct QuadRun {
@@ -144,7 +118,8 @@ pub(crate) fn pre_clear(viewport: Vec2, color: RgbaF16) -> QuadInstance {
 pub struct QuadPipeline {
     instance_buffer: DynamicBuffer<QuadInstance>,
     draws: Vec<QuadDraw>,
-    taken: QuadDraws,
+    /// The pipelines `draws` takes.
+    taken: PipelineSet,
     tail: Vec<QuadInstance>,
     extras: ExtraSpans,
     shader: wgpu::ShaderModule,
@@ -251,7 +226,7 @@ impl QuadPipeline {
         Self {
             instance_buffer,
             draws: Vec::new(),
-            taken: QuadDraws::default(),
+            taken: PipelineSet::default(),
             tail: Vec::new(),
             extras: ExtraSpans::default(),
             shader,
@@ -346,7 +321,7 @@ impl QuadPipeline {
         );
         self.instance_buffer
             .upload_parts(ctx, &[quads.instance(), &self.tail]);
-        self.taken = quad_draw::fill(
+        quad_draw::fill(
             &mut self.draws,
             DrawInput {
                 quads,
@@ -360,9 +335,12 @@ impl QuadPipeline {
                 },
             },
         );
+        let draws = self.draws.iter().copied();
+        self.taken = draws.map(PipelineKey::Quad).collect();
     }
 
-    pub(crate) const fn taken(&self) -> QuadDraws {
+    /// The pipelines this frame's quads draw through.
+    pub(crate) const fn taken(&self) -> PipelineSet {
         self.taken
     }
 
@@ -402,14 +380,14 @@ impl QuadPipeline {
         if instances.len == 0 {
             return;
         }
-        self.bind(rec, pipelines.quad(draw));
+        self.bind(rec, pipelines.get(PipelineKey::Quad(draw)));
         let instances = span::u32_range(instances);
         match draw {
             // One by one: the next core paints over this one's rim.
             QuadDraw::Core => {
-                let rim = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
+                let rim = pipelines.get(PipelineKey::BOX_SOLID);
                 for at in instances {
-                    self.bind(rec, pipelines.quad(QuadDraw::Core));
+                    self.bind(rec, pipelines.get(PipelineKey::Quad(QuadDraw::Core)));
                     idxs.draw_interior(rec, at..at + 1);
                     self.bind(rec, rim);
                     idxs.draw(rec, ShapeForm::Box, TemplateCover::Rim, at..at + 1);
@@ -542,9 +520,8 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
 
 #[cfg(feature = "internals")]
 pub(crate) mod internals {
-    use crate::gpu::pipeline::clip_variant::Clipping;
-    use crate::gpu::pipeline::quad_pipeline::quad_draw::{QuadDraw, ShapeCells};
-    use crate::gpu::pipeline::quad_pipeline::{QuadPipeline, QuadVariants};
+    use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
+    use crate::gpu::pipeline::quad_pipeline::quad_draw::ShapeCells;
     use crate::gpu::resource::staging_target::StagingTarget;
 
     impl QuadPipeline {
@@ -562,12 +539,6 @@ pub(crate) mod internals {
         /// pixel, the reference the template is compared with. Affects variants built afterwards.
         pub(crate) const fn disable_shape_template(&mut self) {
             self.shape_cells = ShapeCells::OneQuad;
-        }
-    }
-
-    impl QuadVariants {
-        pub fn is_built(&self, draw: QuadDraw, clipping: Clipping) -> bool {
-            self.variant(draw).cell(clipping).get().is_some()
         }
     }
 }

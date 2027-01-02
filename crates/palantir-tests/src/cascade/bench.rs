@@ -8,14 +8,14 @@ use criterion::Criterion;
 use glam::{UVec2, Vec2};
 
 use crate::bench::scene::{Scene, SceneFrame};
-use palantir_core::internals::{EntryRow, HitRow};
+use palantir_core::internals::HitRow;
 use palantir_core::parts::{Cascade, CascadeEngine, CascadeSource};
-use palantir_core::{Display, Rect, Sense, SystemScale, TranslateScale, WidgetId};
+use palantir_core::{Display, Rect, Sense, SystemScale, WidgetId};
 use palantir_host::Harness;
 use palantir_render::bench::backends::Backend;
 use palantir_render::bench::kind::{Kind, Scale};
 
-const ENTRY_COUNT: usize = 8192;
+const NODE_COUNT: usize = 8192;
 /// Tile pitch for the hit fixture's disjoint rects, and how many fit a row; `TILE` leaves a 2 px
 /// gutter.
 const TILE: f32 = 20.0;
@@ -40,7 +40,7 @@ struct Density {
     percent: usize,
 }
 
-/// Interactive shares of the [`ENTRY_COUNT`] rows: a busy UI, and every row.
+/// Interactive shares of [`NODE_COUNT`] nodes: a busy UI, and every node.
 /// None interactive scans nothing, so it is not an arm.
 const DENSITIES: [Density; 2] = [
     Density {
@@ -53,33 +53,26 @@ const DENSITIES: [Density; 2] = [
     },
 ];
 
-/// `density.percent` of [`ENTRY_COUNT`] rows are interactive, in a disjoint grid.
+/// The hit rows of [`NODE_COUNT`] nodes of which `density.percent` are interactive, in a disjoint
+/// grid.
 ///
 /// Disjoint matters: identical full-screen rects let `hits_under`'s reverse scan exit on the first
 /// test at every density, measuring an early exit, not the traversal.
 fn fixture(density: Density) -> Cascade {
-    let interactive_count = ENTRY_COUNT * density.percent / 100;
-    let mut cascade = Cascade::default();
-    cascade.entries.reserve(ENTRY_COUNT);
-    for idx in 0..ENTRY_COUNT {
-        if idx < interactive_count {
-            let x = (idx % TILES_PER_ROW) as f32 * TILE;
-            let y = (idx / TILES_PER_ROW) as f32 * TILE;
-            cascade.hits.push(HitRow {
-                rect: Rect::new(x, y, TILE - 2.0, TILE - 2.0),
-                widget_id: WidgetId::from_hash(idx),
-                sense: Sense::HOVER | Sense::CLICK | Sense::SCROLL | Sense::PINCH,
-                focusable: true,
-                disabled: false,
-            });
-        }
-        cascade.entries.push(EntryRow {
-            rect: Rect::new(0.0, 0.0, 1280.0, 800.0),
-            transform: TranslateScale::IDENTITY,
+    let hits = (0..NODE_COUNT * density.percent / 100).map(|idx| {
+        let x = (idx % TILES_PER_ROW) as f32 * TILE;
+        let y = (idx / TILES_PER_ROW) as f32 * TILE;
+        HitRow {
+            rect: Rect::new(x, y, TILE - 2.0, TILE - 2.0),
+            widget_id: WidgetId::from_hash(idx),
+            sense: Sense::HOVER | Sense::CLICK | Sense::SCROLL | Sense::PINCH,
+            key_scroll: Sense::NONE,
+            focusable: true,
             disabled: false,
-            invisible: false,
-        });
-    }
+        }
+    });
+    let mut cascade = Cascade::default();
+    cascade.hits.extend(hits);
     cascade
 }
 
@@ -216,13 +209,13 @@ fn run<S: Scene>(c: &mut Criterion) {
     group.finish();
 }
 
-/// `atomic/hit_test/cpu/<test>/<query>/<density>`: one hit test against [`ENTRY_COUNT`] rows, a
+/// `atomic/hit_test/cpu/<test>/<query>/<density>`: one hit test over [`NODE_COUNT`] nodes, a
 /// share of them interactive in a disjoint grid. `topmost` exits on the first row and stays flat;
 /// `miss` traverses every row and scales: the gap is the scan a spatial index would remove.
 fn hit_test(c: &mut Criterion) {
     let mut group = Kind::Atomic.group(c, "hit_test", Scale::Sample);
     for density in DENSITIES {
-        let interactive = ENTRY_COUNT * density.percent / 100;
+        let interactive = NODE_COUNT * density.percent / 100;
         for (query_label, query) in [
             ("topmost", topmost_query(interactive)),
             ("miss", QUERY_MISS),

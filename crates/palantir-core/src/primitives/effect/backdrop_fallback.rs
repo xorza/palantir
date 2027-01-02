@@ -34,13 +34,6 @@ impl BackdropFallback {
         }
     }
 
-    pub(crate) const fn is_noop(&self, theme: RgbaF32) -> bool {
-        match self {
-            Self::ThemeSurface => theme.is_noop(),
-            Self::Brush(brush) => brush.is_noop(),
-        }
-    }
-
     /// Whether its brush holds its kinds; the theme's surface always does, as the theme checks it.
     pub(crate) const fn is_valid(&self) -> bool {
         match self {

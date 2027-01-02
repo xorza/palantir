@@ -339,29 +339,29 @@ fn bundled_text_inherits_every_axis_but_color() {
         .tabs
         .unselected
         .normal
-        .to_animated(theme.base.text)
-        .text;
+        .text
+        .apply(&theme.base.text);
     let pressed = theme
         .widgets
         .tabs
         .unselected
         .active
-        .to_animated(theme.base.text)
-        .text;
+        .text
+        .apply(&theme.base.text);
     let disabled = theme
         .widgets
         .text_edit
         .looks
         .disabled
-        .to_animated(theme.base.text)
-        .text;
+        .text
+        .apply(&theme.base.text);
     assert_eq!(rest, theme.base.text.with_color(p.text_muted));
     assert_eq!(pressed, theme.base.text);
     assert_eq!(disabled, theme.base.text.with_color(p.text_disabled));
 
     // A menu-bar title rests in the muted ink and takes the full ink lit, hovered or open; a flat
     // button's disabled label is the disabled ink, not the full one.
-    let shade = |look: &WidgetLook| look.to_animated(theme.base.text).text.color;
+    let shade = |look: &WidgetLook| look.text.apply(&theme.base.text).color;
     let bar = &theme.widgets.menu_bar;
     assert_eq!(
         [

@@ -20,7 +20,8 @@ pub struct RecorderParts {
     pub forest: Forest,
     pub overlays: OverlayStack,
     pub(crate) layout_reads: LayoutReads,
-    /// Of the running record; empty between two.
+    /// Of the running record. Between two, of the one before the one on the screen, whose buffers the
+    /// next record refills.
     pub routes: Routes,
     /// Of the running record; empty between two.
     pub asks: FrameAsks,

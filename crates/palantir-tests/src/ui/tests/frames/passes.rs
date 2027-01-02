@@ -13,7 +13,7 @@ use palantir_core::internals::{
 };
 use palantir_core::parts::{
     FrameActivity, FrameCause, FrameProcessing, MAX_ANIMATION_DT, RecordPass, RecorderParts,
-    UiParts, UiResources, WindowParts,
+    UiResources, WindowParts, ui,
 };
 use palantir_core::{
     App, Chrome, ClipMode, ColorScheme, Commands, Configure, Frame, Image, Key, LoopPolicy,
@@ -44,8 +44,9 @@ fn a_relayout_ask_counts_in_its_own_pass() {
         });
         assert_eq!(pass, passes, "asking in passes {asking:?}");
         assert_eq!(report.processing, processing, "asking in passes {asking:?}");
-        assert!(
-            !report.repaint_requested(),
+        assert_eq!(
+            h.frames().owes(),
+            None,
             "the last pass asked nothing, so nothing carries: asking in passes {asking:?}"
         );
     }
@@ -495,7 +496,7 @@ fn two_windows_in_one_loop_stop_each_other() {
                 }
                 let frame = windows[at]
                     .step_recorded(&mut recorded_app(|ui: &mut Ui| ui.request_relayout()));
-                owed[at] = frame.repaint_requested();
+                owed[at] = windows[at].frames().owes().is_some();
                 if let Some(cause) = frame.leads {
                     windows[1 - at].frames_mut().request_follow(cause);
                     owed[1 - at] = true;
@@ -800,7 +801,7 @@ impl App for CountingApp {
 
     fn record(&self, frame: Frame<'_, Infallible>) {
         let win = frame.token();
-        let ui = UiParts::of_frame(frame);
+        let ui = ui::of_frame(frame);
         assert_eq!(win, WindowToken(0));
         assert_eq!(ui.display().physical_size(), SURFACE);
         let pass = ui.running_pass();

@@ -92,7 +92,7 @@ fn an_offer_moves_what_is_inside_an_unmoved_box() {
         });
         oracle.check_frame(&h, &report, &format!("beside {side}"));
         assert_eq!(h.rect(column).unwrap().size.w, 250.0, "beside {side}");
-        (h.rect(b).unwrap().min.x, report.plan.is_some())
+        (h.rect(b).unwrap().min.x, report.damage.is_some())
     };
     frame(100.0);
     assert_eq!(frame(100.0), (144.0, false));
@@ -227,7 +227,7 @@ fn a_new_label_repaints_itself_alone() {
                 });
             });
         });
-        (h.rect(label).unwrap(), report.plan.map(|plan| plan.damage))
+        (h.rect(label).unwrap(), report.damage)
     };
     let _warm = [frame("a"), frame("a")];
     let (rect, damage) = frame("bb");
@@ -357,7 +357,7 @@ fn a_label_cut_elsewhere_at_one_width_repaints() {
             && prev_key != key
         {
             recut += u32::from(prev_rect == rect);
-            let damage = match report.plan.map(|plan| plan.damage) {
+            let damage = match report.damage {
                 None => Vec::new(),
                 Some(Damage::Full) => vec![h.ui().display().logical_rect()],
                 Some(Damage::Partial(collapsed)) => collapsed.region.iter_rects().collect(),
@@ -459,7 +459,7 @@ fn a_fitted_point_that_moves_a_hair_repaints() {
             });
         });
         oracle.check_frame(&h, &report, &format!("at {x}"));
-        report.plan.map(|plan| plan.damage)
+        report.damage
     };
     let _warm = [frame(2e-5), frame(2e-5)];
     let Some(Damage::Partial(collapsed)) = frame(3e-5) else {

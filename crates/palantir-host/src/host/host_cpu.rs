@@ -4,7 +4,6 @@ use std::mem;
 
 use crate::host::host_device::HostDevice;
 use crate::host::host_options::HostOptions;
-use crate::host::system_preferences::SystemPreferences;
 use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::FrameSpec;
 use crate::host::window_frames::presenter::paint_ctx::PaintCtx;
@@ -23,8 +22,9 @@ use palantir_render::parts::{Frontend, RenderOwners};
 pub(super) struct HostCpu {
     pub(super) resources: UiResources,
     pub(super) frontend: Frontend,
-    /// What each window is told, as it opens and as they move.
-    pub(super) facts: HostFacts,
+    /// What each window is told, as it opens and as they move. Private, as the windows hold copies
+    /// that [`Self::set_facts`] has the host refresh.
+    facts: HostFacts,
     /// Where each window [`Self::open`] opens takes its render owner.
     render_owners: RenderOwners,
 }
@@ -32,11 +32,7 @@ pub(super) struct HostCpu {
 impl HostCpu {
     /// The core of a host that paints nothing, over `shaper`. Its images go nowhere and its
     /// recorders read no texture ceiling, as no device holds them.
-    pub(super) fn new(
-        options: &HostOptions,
-        shaper: TextShaper,
-        preferences: SystemPreferences,
-    ) -> Self {
+    pub(super) fn new(options: &HostOptions, shaper: TextShaper) -> Self {
         Self::over(
             UiResources::new(
                 shaper,
@@ -45,45 +41,29 @@ impl HostCpu {
                 EffectRegistry::default(),
             ),
             options,
-            preferences,
         )
     }
 
-    /// The core over `resources`, which other cores may share, under the system's `preferences`: a
-    /// window opens in what they say, so its `Ui` answers them before any frame.
-    pub(super) fn over(
-        resources: UiResources,
-        options: &HostOptions,
-        preferences: SystemPreferences,
-    ) -> Self {
-        let mut cpu = Self {
+    /// The core over `resources`, which other cores may share.
+    pub(super) fn over(resources: UiResources, options: &HostOptions) -> Self {
+        Self {
             resources,
             frontend: Frontend::default(),
-            facts: HostFacts {
-                pixel_snap: options.pixel_snap,
-                loop_policy: options.loop_policy,
-                ..HostFacts::default()
-            },
+            facts: options.facts,
             render_owners: RenderOwners::default(),
-        };
-        let _ = cpu.report(preferences);
-        cpu
+        }
     }
 
-    /// Take up what the system reports. The facts where they moved, for the host to tell each window.
-    /// An absent scheme is an answer; an unreported double-click time keeps the one held.
-    pub(super) fn report(&mut self, preferences: SystemPreferences) -> Option<HostFacts> {
-        let SystemPreferences {
-            color_scheme,
-            double_click,
-            reductions,
-        } = preferences;
-        let facts = HostFacts {
-            color_scheme,
-            reductions,
-            double_click: double_click.unwrap_or(self.facts.double_click),
-            ..self.facts
-        };
+    /// What each window is told.
+    pub(super) const fn facts(&self) -> HostFacts {
+        self.facts
+    }
+
+    /// Take up `facts`, and answer them where they moved, for the host to tell each open window:
+    /// the one way the system's settings reach a window past its opening. Refused: a headless host
+    /// writing each setting through a door of its own beside the winit host's, two routes that
+    /// drifted, the double-click time reaching only one.
+    pub(super) fn set_facts(&mut self, facts: HostFacts) -> Option<HostFacts> {
         (mem::replace(&mut self.facts, facts) != facts).then_some(facts)
     }
 
@@ -131,91 +111,37 @@ impl HostCpu {
 mod tests {
     use crate::host::host_cpu::HostCpu;
     use crate::host::host_options::HostOptions;
-    use crate::host::system_preferences::SystemPreferences;
     use palantir_core::parts::{HostFacts, UiResources};
-    use palantir_core::{ColorScheme, FontScope, LoopPolicy, Reduction, Reductions};
+    use palantir_core::{ColorScheme, FontScope, LoopPolicy, Reductions};
     use std::time::Duration;
 
-    /// A report moves the facts once and the same one again not at all, whichever of them it moves.
-    /// The scheme, the motion, the transparency and the power are always taken, an absent scheme
-    /// included, and a double-click time only when one came. What the builder set stays.
+    /// A host starts from its builder's facts, and a fact that moves is told once, whichever it is.
     #[test]
-    fn a_report_moves_each_fact_once_and_keeps_an_unreported_double_click_time() {
-        let options = HostOptions {
-            pixel_snap: false,
-            loop_policy: LoopPolicy::Log,
-            ..HostOptions::new(FontScope::Bundled)
-        };
-        let resources = UiResources::isolated_mono();
-        let mut cpu = HostCpu::over(resources, &options, SystemPreferences::NONE);
+    fn each_fact_that_moves_is_told_once() {
         let opened = HostFacts {
             pixel_snap: false,
-            loop_policy: LoopPolicy::Log,
             ..HostFacts::default()
         };
-        assert_eq!(cpu.facts, opened);
-
-        let ms = Duration::from_millis;
-        let none = SystemPreferences::NONE;
-        let motion = Reductions {
-            motion: Reduction::Reduced,
-            ..Reductions::NONE
+        let options = HostOptions {
+            facts: opened,
+            ..HostOptions::new(FontScope::Bundled)
         };
-        let power = Reductions {
-            power: Reduction::Reduced,
-            ..Reductions::NONE
-        };
-        let quick = HostFacts {
-            double_click: ms(250),
-            ..opened
-        };
-        for (step, report, want) in [
-            (
-                "a scheme",
-                SystemPreferences {
-                    color_scheme: Some(ColorScheme::Light),
-                    ..none
-                },
-                HostFacts {
-                    color_scheme: Some(ColorScheme::Light),
-                    ..opened
-                },
-            ),
-            (
-                "a time, and no scheme",
-                SystemPreferences {
-                    double_click: Some(ms(250)),
-                    ..none
-                },
-                quick,
-            ),
-            (
-                "motion, and no time",
-                SystemPreferences {
-                    reductions: motion,
-                    ..none
-                },
-                HostFacts {
-                    reductions: motion,
-                    ..quick
-                },
-            ),
-            (
-                "power in place of motion",
-                SystemPreferences {
-                    reductions: power,
-                    ..none
-                },
-                HostFacts {
-                    reductions: power,
-                    ..quick
-                },
-            ),
-            ("nothing", none, quick),
-        ] {
-            assert_eq!(cpu.report(report), Some(want), "{step}");
-            assert_eq!(cpu.report(report), None, "{step}, again");
-            assert_eq!(cpu.facts, want, "{step}");
+        let mut cpu = HostCpu::over(UiResources::isolated_mono(), &options);
+        assert_eq!(cpu.facts(), opened);
+        assert_eq!(cpu.set_facts(opened), None);
+        let moves: [fn(&mut HostFacts); 5] = [
+            |facts| facts.color_scheme = Some(ColorScheme::Light),
+            |facts| facts.reductions = Reductions::ALL,
+            |facts| facts.double_click = Duration::from_millis(250),
+            |facts| facts.pixel_snap = true,
+            |facts| facts.loop_policy = LoopPolicy::Log,
+        ];
+        for (step, edit) in moves.into_iter().enumerate() {
+            let mut facts = cpu.facts();
+            edit(&mut facts);
+            assert_eq!(cpu.set_facts(facts), Some(facts), "{step}");
+            assert_eq!(cpu.set_facts(facts), None, "{step}, again");
+            assert_eq!(cpu.facts(), facts, "{step}");
         }
     }
 }

@@ -31,7 +31,7 @@ pub struct Frame<'a, A>(pub(super) &'a mut Ui<A>);
 impl<'a, A> Frame<'a, A> {
     /// Take `settings` as the window's and open its record.
     pub fn begin(self, settings: WindowSettings) -> &'a mut Ui<A> {
-        let window = &mut self.0.held.0.recorder.parts.window;
+        let window = &mut self.0.parts.window;
         window.parts.apply_settings(settings);
         self.0
     }

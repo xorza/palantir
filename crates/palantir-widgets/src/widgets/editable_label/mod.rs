@@ -12,22 +12,19 @@ use crate::widgets::text_edit::text_event::TextEvent;
 use crate::widgets::text_edit::text_layout;
 use crate::widgets::text_edit::unicode;
 use crate::widgets::valid;
-use palantir_core::widget::{HandlerCtx, On, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{
+    ConfigureDefaults as _, HandlerCtx, On, Recorder, Widget, WidgetInput,
+};
 use palantir_core::{
     Align, Configure, EditEnd, FontFamily, FontSlant, FontWeight, Key, KeyClass, KeyFilter, Layers,
-    OpenEdit, PointerButton, Recording, Response, RgbaF32, Sense, Shortcut, TextInput,
-    TextStyleOverrides, TextWrap, UiCommands, WidgetId, Window,
+    OpenEdit, PointerButton, Response, RgbaF32, Sense, Shortcut, TextInput, TextStyleOverrides,
+    TextWrap, UiCommands, WidgetId, Window,
 };
-
-#[derive(Clone, Copy, Debug, Default)]
-struct EditableLabelState {
-    editing: bool,
-}
 
 /// Opens the editor of the label `id`.
 fn open_editor(
     id: &mut WidgetId,
-    state: &mut EditableLabelState,
+    (): &mut (),
     input: WidgetInput<'_>,
     ctx: &mut HandlerCtx<'_, Infallible>,
 ) {
@@ -40,13 +37,15 @@ fn open_editor(
         }
         // The editor was asked for since the last record, and did not show.
         WidgetInput::End(_) => {
-            state.editing = false;
+            if TextEdit::is_asked(ctx.window, *id) {
+                TextEdit::withdraw(ctx.commands, *id);
+            }
             false
         }
         _ => false,
     };
     if opens {
-        state.editing = true;
+        TextEdit::ask(ctx.commands, *id);
         ctx.commands.focus(*id);
     }
 }
@@ -203,15 +202,10 @@ impl<'a> EditableLabel<'a> {
         let response = self.widget.response(ui);
         let id = response.id;
         let editable = self.editable && !response.disabled;
-        if EditableLabel::is_editing(ui, id) {
-            // An editor that no session goes with never had one, as where another widget took its
-            // opening focus.
-            if editable && (ui.focused() == Some(id) || TextEdit::in_session(ui, id)) {
-                return self.show_editor(ui, response.making());
-            }
-            ui.with_state::<EditableLabelState, _>(id, |_, state| state.editing = false);
-            TextEdit::abandon(ui, id);
+        if editable && TextEdit::takes_place(ui, id) {
+            return self.show_editor(ui, response.making());
         }
+        TextEdit::abandon(ui, id);
         self.show_label(ui, response, editable)
     }
 
@@ -248,7 +242,10 @@ impl<'a> EditableLabel<'a> {
         );
         let label = Self::single_line(ui, self.text);
         let layers = Layers::new().child_align(self.text_align);
-        let shown = self.widget.padding(padding);
+        let shown = self
+            .widget
+            .default_margin(slot.defaults.margin)
+            .padding(padding);
         shown.record(ui, Some(&slot.looks.normal.chrome), layers, |ui| {
             Text::new(label)
                 .id(id.with("label"))
@@ -275,17 +272,6 @@ impl<'a> EditableLabel<'a> {
 
     fn show_editor(self, ui: &mut Recorder, editor: Response<TextEvent>) -> Response<TextEvent> {
         let id = editor.id;
-        let label: Response = editor.making();
-        label.handle_events(
-            ui,
-            &editor,
-            (),
-            |(), state: &mut EditableLabelState, event, _| {
-                if let TextEvent::Ended(_) = event {
-                    state.editing = false;
-                }
-            },
-        );
         let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.style.unwrap_or(&theme.text_edit);
         let authored = self.widget.authored();
@@ -314,7 +300,7 @@ impl EditableLabel<'static> {
     /// rename a menu or a key asks for; the label's next frame records it, its text selected. A
     /// label that is not [editable](Self::editable) or is disabled stays a label.
     pub fn start_editing(commands: &mut UiCommands, id: WidgetId) {
-        commands.change_state::<EditableLabelState>(id, |state| state.editing = true);
+        TextEdit::ask(commands, id);
         commands.focus(id);
     }
 
@@ -326,9 +312,7 @@ impl EditableLabel<'static> {
 
     /// Whether the label `id` shows its editor. Allocates no row.
     pub fn is_editing(window: &Window, id: WidgetId) -> bool {
-        window
-            .state::<EditableLabelState>(id)
-            .is_some_and(|state| state.editing)
+        TextEdit::is_editing(window, id)
     }
 }
 

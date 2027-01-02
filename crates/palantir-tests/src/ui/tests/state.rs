@@ -39,6 +39,25 @@ fn with_state_lends_the_row_out_and_back() {
     }
 }
 
+/// A body that panics gives its row back with what it changed, so an app that catches the panic reads
+/// and lends the row on, in that frame and the next.
+#[test]
+fn a_caught_panic_gives_the_lent_row_back() {
+    let id = WidgetId::from_hash("with-state-panic");
+    let mut h = Harness::mono(SURFACE);
+    h.frame(|ui| {
+        panic_probe::assert_panics_with("the app's own", || {
+            ui.with_state::<u32, _>(id, |_, count| {
+                *count += 1;
+                panic!("the app's own");
+            })
+        });
+        assert_eq!(ui.state::<u32>(id), Some(&1));
+    });
+    h.frame(|ui| ui.with_state::<u32, _>(id, |_, count| *count += 10));
+    assert_eq!(h.window().state::<u32>(id), Some(&11));
+}
+
 #[test]
 fn with_state_lends_a_row_across_widget_calls() {
     #[derive(Default, Debug, PartialEq)]

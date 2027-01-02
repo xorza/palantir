@@ -7,25 +7,30 @@ use crate::primitives::geometry::size::Size;
 use crate::shape::geometry::closed_geometry::ClosedGeometry;
 use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_brush::{BrushHash, LoweredBrush};
-use crate::shape::paint::lowered_material::LoweredMaterial;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
 use std::hash::Hasher as _;
 
-/// A [`Paint`](crate::Paint) lowered for a box, a node's, a rect's or a circle's: its fill
-/// interned, its border at its inset, its shadow, and a shape's material.
+/// A [`Paint`](crate::Paint) lowered for a box, a node's or a shape's: its fill interned, its
+/// border at its inset and its shadow.
 #[derive(Clone, Copy, Debug)]
 pub struct LoweredPaint {
     pub fill: LoweredBrush,
+    /// Its width is `Paint::border_inset`'s fold even when the color paints nothing; the payload
+    /// normalizes it.
     pub border: LoweredBorder,
     pub shadow: LoweredShadow,
-    pub material: Option<LoweredMaterial>,
 }
 
 impl LoweredPaint {
-    /// Folds the paint into `h`, its fields under 64 bits in one leading word with whether a
-    /// material follows, so a box's paint costs five writes before its material. Destructured, so
-    /// a new field fails to compile until it is hashed. A brush gives its content hash, never its
-    /// frame-local id.
+    pub(crate) const fn is_noop(&self) -> bool {
+        matches!(self.fill, LoweredBrush::Solid(color) if color.is_noop())
+            && self.border.is_noop()
+            && self.shadow.is_noop()
+    }
+
+    /// Folds the paint into `h`, its fields under 64 bits in one leading word, so it costs five
+    /// writes. Destructured, so a new field fails to compile until it is hashed. A brush gives its
+    /// content hash, never its frame-local id.
     pub(crate) fn hash_into(&self, h: &mut Hasher) {
         let Self {
             fill,
@@ -40,7 +45,6 @@ impl LoweredPaint {
                     geometry_f16,
                     inset_flag,
                 },
-            material,
         } = self;
         let BrushHash { tag, payload } = fill.hash_parts();
         h.write_u64(
@@ -48,16 +52,12 @@ impl LoweredPaint {
                 .u8(tag)
                 .u32(width.to_bits())
                 .u16(*inset_flag)
-                .bit(material.is_some())
                 .get(),
         );
         h.write_u64(payload);
         h.write_u64(border_color.as_u64());
         h.write_u64(shadow_color.as_u64());
         h.write_u64(geometry_f16.as_u64());
-        if let Some(material) = material {
-            material.hash_into(h);
-        }
     }
 
     /// The owner-local rect this paints over `geometry` in an owner of `owner_size`: the shape's

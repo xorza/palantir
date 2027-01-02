@@ -17,7 +17,7 @@ use crate::ui::overlay_close::OverlayClose;
 use crate::ui::recorder::Recorder;
 use crate::ui::routing::came::Came;
 use crate::ui::routing::route::{Awaited, EventSource, KeyMatch, OpenEdit, Taker, WidgetEdge};
-use crate::ui::routing::to_action::{EventToAction, ToAction};
+use crate::ui::routing::to_action::ToAction;
 use crate::ui::value_event::ValueEvent;
 use crate::ui::window::Window;
 
@@ -81,7 +81,11 @@ impl<E, R> Response<E, R> {
 
     /// A row of what the widget made, which gives `None` for an event it does not wait for. The
     /// closure reads the window too, as a text field's event holds no text.
-    fn event_row<A: 'static>(self, ui: &mut Ui<A>, map: impl EventToAction<E, A>) -> Self
+    fn event_row<A: 'static>(
+        self,
+        ui: &mut Ui<A>,
+        map: impl Fn(&E, &Window) -> Option<A> + 'static,
+    ) -> Self
     where
         E: 'static,
     {
@@ -233,8 +237,8 @@ impl<E: EndEvent, R> Response<E, R> {
 impl<A: 'static> Ui<A> {
     /// Have `row` take what `on` waits for, heard where the record stands.
     fn row(&mut self, on: Awaited, row: impl Fn(Came<'_>, &Window) -> Option<A> + 'static) {
-        let slot = self.held.0.rows.push(row);
-        self.held.0.recorder.route(on, Taker::Row(slot));
+        let slot = self.parts.routes.rows.push(row);
+        self.route(on, Taker::Row(slot));
     }
 
     fn key_row(&mut self, on: KeyMatch, map: impl ToAction<KeyPress, A>) {

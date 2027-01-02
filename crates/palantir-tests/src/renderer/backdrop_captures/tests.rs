@@ -1,7 +1,9 @@
 use glam::UVec2;
 
 use palantir_core::internals::Ui;
-use palantir_core::parts::{BackdropKey, BlurPlan, DirtyBackdrops, PlaneBackdrop, URect};
+use palantir_core::parts::{
+    BackdropKey, BackdropKeys, BlurPlan, DirtyBackdrops, PlaneBackdrop, URect,
+};
 use palantir_core::{
     Configure, Display, Material, Rect, RgbaF32, Shape, Sizing, TextShaper, WidgetId,
 };
@@ -59,9 +61,8 @@ fn frame(
     let tickets: Vec<BackdropTicket> = captures.tickets().iter().flatten().copied().collect();
     let mut buffer = RenderBuffer::default();
     buffer.display = display();
-    buffer
-        .live_backdrops
-        .refill(backdrops.iter().map(|backdrop| backdrop.key));
+    let mut live = BackdropKeys::default();
+    live.refill(backdrops.iter().map(|backdrop| backdrop.key));
     buffer
         .backdrops
         .extend(tickets.iter().enumerate().map(|(i, ticket)| {
@@ -80,7 +81,7 @@ fn frame(
                 source,
             }
         }));
-    captures.settle(&buffer);
+    captures.settle(&buffer, &live);
     tickets.iter().map(|ticket| ticket.is_new()).collect()
 }
 
@@ -259,8 +260,9 @@ fn a_backdrop_off_screen_drops_its_capture() {
     // The frame's scene still holds the backdrop, which its draws leave out.
     let mut culled = RenderBuffer::default();
     culled.display = display();
-    culled.live_backdrops.refill([on.key]);
-    captures.settle(&culled);
+    let mut live = BackdropKeys::default();
+    live.refill([on.key]);
+    captures.settle(&culled, &live);
     assert_eq!(
         frame(&mut captures, &[on], partial, Drawn::Captured),
         [false],

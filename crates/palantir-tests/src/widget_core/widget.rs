@@ -40,7 +40,7 @@ fn a_press_draws_over_a_material() {
                 .margin(0.0)
                 .sense(Sense::CLICK);
             let response = widget.response(ui);
-            let plan = slot.plan(&response, Selection::Unselected, ui.theme().text);
+            let plan = slot.plan(&response, Selection::Unselected);
             let look = widget.wear(ui, plan);
             let chrome = with_chrome.then_some(&look.chrome);
             widget.record_material(ui, chrome, Some(&material), Leaf, |_| {});

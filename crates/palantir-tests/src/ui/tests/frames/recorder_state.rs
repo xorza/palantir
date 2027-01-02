@@ -66,7 +66,7 @@ fn freshly_disabled_subtree_masks_stale_interactions() {
     let chrome = h.ui().forest().trees[endpoint.plane]
         .chrome(endpoint.node)
         .expect("disabled button chrome");
-    let LoweredBrush::Solid(actual_fill) = chrome.fill else {
+    let LoweredBrush::Solid(actual_fill) = chrome.paint.fill else {
         panic!("disabled button must retain its solid test fill");
     };
     assert_eq!(

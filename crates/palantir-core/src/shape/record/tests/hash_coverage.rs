@@ -65,12 +65,14 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             local_rect,
             outline,
         }),
-        paint: ClosedPaint::Fill(LoweredPaint {
-            fill,
-            border: stroke,
-            shadow: LoweredShadow::lower(Shadow::NONE),
+        paint: ClosedPaint::Fill {
+            paint: LoweredPaint {
+                fill,
+                border: stroke,
+                shadow: LoweredShadow::lower(Shadow::NONE),
+            },
             material: None,
-        }),
+        },
     };
     let rounded = BoxOutline::Rect(Corners::all(2.0));
     let base = quad_box(rect(0.0), rounded, solid, stroke);
@@ -105,12 +107,14 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             local_rect: rect(0.0),
             outline: rounded,
         }),
-        paint: ClosedPaint::Fill(LoweredPaint {
-            fill: solid,
-            border: stroke,
-            shadow: LoweredShadow::lower(shadow),
+        paint: ClosedPaint::Fill {
+            paint: LoweredPaint {
+                fill: solid,
+                border: stroke,
+                shadow: LoweredShadow::lower(shadow),
+            },
             material,
-        }),
+        },
     };
     let shadow = Shadow {
         color: RgbaF32::BLACK,
@@ -196,12 +200,14 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             radius,
             placement,
         }),
-        paint: ClosedPaint::Fill(LoweredPaint {
-            fill,
-            border: stroke,
+        paint: ClosedPaint::Fill {
+            paint: LoweredPaint {
+                fill,
+                border: stroke,
+                shadow: LoweredShadow::default(),
+            },
             material: None,
-            shadow: LoweredShadow::default(),
-        }),
+        },
     };
     let corners = [point(0.0), point(1.0), point(2.0)];
     let natural = PointPlacement::NATURAL;
@@ -247,7 +253,7 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     );
     let ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(geometry),
-        paint: ClosedPaint::Fill(LoweredPaint { fill, border, .. }),
+        paint: ClosedPaint::Fill { paint, .. },
     } = base
     else {
         unreachable!("`triangle` builds a triangle");
@@ -257,12 +263,10 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
         &base,
         &ShapeRecord::Closed {
             geometry: ClosedGeometry::Triangle(geometry),
-            paint: ClosedPaint::Fill(LoweredPaint {
-                fill,
-                border,
+            paint: ClosedPaint::Fill {
+                paint,
                 material: Some(LoweredMaterial::fixture(8.0)),
-                shadow: LoweredShadow::default(),
-            }),
+            },
         },
     );
     moves(
@@ -1011,8 +1015,8 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
     };
     let glyph = IconRef::fixture(0, 0);
     let base = icon(glyph, Fit::Contain, white, false);
-    let reused_slot = IconRef {
-        set: IconSetId::new(0, 1),
+    let far_set = IconRef {
+        set: IconSetId::fixture(1 << 16),
         ..glyph
     };
     for (label, changed) in [
@@ -1021,8 +1025,8 @@ fn every_named_field_either_moves_the_hash_or_is_pinned_as_excluded() {
             icon(IconRef::fixture(1, 0), Fit::Contain, white, false),
         ),
         (
-            "set generation",
-            icon(reused_slot, Fit::Contain, white, false),
+            "set past 16 bits",
+            icon(far_set, Fit::Contain, white, false),
         ),
         (
             "icon",

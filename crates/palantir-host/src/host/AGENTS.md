@@ -176,7 +176,7 @@ same steps on a live window. The rules of a frame are in `host/harness/mod.rs`'s
 
 `window_frames` runs what `ui` records: it is lent the app, and hands a finished frame to the GPU.
 
-- **Its submodules import only those to their left**, and none names a host
+- **Its submodules import only those to their left**, and none imports a host
   (`internals::module_order` holds both):
 
   ```text

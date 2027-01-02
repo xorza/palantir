@@ -1,11 +1,10 @@
-//! [`KeptPool`]: what the panels of a plane keep from their measure for their arrange.
+//! [`KeptPool`]: what panels keep from their measure for their arrange.
 
 use crate::common::span::Span;
-use crate::layout::node_runs::NodeRuns;
 use crate::scene::tree::node_id::NodeId;
 use std::ops::Range;
 
-/// The words each node kept, in the order they were measured, so those of a subtree are one run.
+/// The words each node kept, of one plane in the scratch and of every plane in a snapshot.
 #[derive(Debug, Default)]
 pub(crate) struct KeptPool {
     words: Vec<u32>,
@@ -30,11 +29,28 @@ impl KeptPool {
         self.of_node[idx] = Span::new(start as u32, len as u32);
     }
 
-    /// Adds what the nodes of `subtree` kept in the last frame.
-    pub(super) fn restore(&mut self, subtree: Range<usize>, runs: &NodeRuns<'_>) {
-        if !runs.entries.is_empty() {
-            self.cover(subtree.end);
-            runs.append_to(&mut self.words, &mut self.of_node[subtree]);
+    /// Adds what `plane` holds, its first node as node `base`, past every node here.
+    pub(super) fn append(&mut self, plane: &Self, base: usize) {
+        if plane.words.is_empty() {
+            return;
+        }
+        debug_assert!(self.of_node.len() <= base, "a plane goes past the last");
+        let words = self.words.len() as u32;
+        self.words.extend_from_slice(&plane.words);
+        self.cover(base);
+        self.of_node
+            .extend(plane.of_node.iter().map(|span| span.moved(0, words)));
+    }
+
+    /// Adds what the nodes `rows` of `from` kept, as the nodes from `at` on.
+    pub(super) fn restore(&mut self, at: NodeId, from: &Self, rows: Range<usize>) {
+        let end = rows.end.min(from.of_node.len());
+        for row in rows.start..end {
+            let span = from.of_node[row];
+            if span.len > 0 {
+                let node = NodeId(at.0 + (row - rows.start) as u32);
+                self.push(node, from.words[span.range()].iter().copied());
+            }
         }
     }
 
@@ -43,14 +59,6 @@ impl KeptPool {
         self.of_node
             .get(node.idx())
             .map_or(&[], |span| &self.words[span.range()])
-    }
-
-    pub(super) const fn runs(&self) -> NodeRuns<'_> {
-        NodeRuns {
-            spans: self.of_node.as_slice(),
-            entries: self.words.as_slice(),
-            base: 0,
-        }
     }
 
     fn cover(&mut self, count: usize) {
@@ -75,34 +83,39 @@ pub(crate) mod internals {
 
 #[cfg(test)]
 mod tests {
-    use crate::common::span::Span;
     use crate::layout::kept_pool::KeptPool;
-    use crate::layout::node_runs::NodeRuns;
     use crate::scene::tree::node_id::NodeId;
 
-    /// Node 4 keeps two words and node 2 one, after them; nodes 5 to 7 come from entries 10 to 12
-    /// of the last frame, where node 6 kept none.
+    /// Node 4 keeps two words and node 2 one, after them. A snapshot takes the plane as its rows 0
+    /// to 4 and again, past a plane of 3 nodes that kept none, as its rows 8 to 12. Rows 9 to 12
+    /// then go back as nodes 5 to 8, row 10's word on node 6 and row 12's two on node 8, and rows 3
+    /// to 20, which reach past the last that kept any, as nodes 20 on.
     #[test]
     fn a_node_gets_the_words_it_kept() {
         let mut kept = KeptPool::default();
         kept.push(NodeId(4), [7, 8].into_iter());
         kept.push(NodeId(2), [9].into_iter());
         kept.push(NodeId(3), [].into_iter());
-        kept.restore(
-            5..8,
-            &NodeRuns {
-                spans: &[Span::new(11, 2), Span::default(), Span::new(10, 1)],
-                entries: &[1, 2, 3],
-                base: 10,
-            },
+
+        let mut snapshot = KeptPool::default();
+        snapshot.append(&kept, 0);
+        snapshot.append(&KeptPool::default(), 5);
+        snapshot.append(&kept, 8);
+        let row = |idx| snapshot.of(NodeId(idx));
+        assert_eq!(
+            [row(2), row(4), row(10), row(12)],
+            [&[9][..], &[7, 8], &[9], &[7, 8]]
         );
+        assert_eq!([row(3), row(5), row(7), row(11), row(13)], [&[]; 5]);
+
+        kept.restore(NodeId(5), &snapshot, 9..13);
+        kept.restore(NodeId(20), &snapshot, 3..20);
         let of = |idx| kept.of(NodeId(idx));
         assert_eq!(
-            [of(2), of(4), of(5), of(7)],
-            [&[9][..], &[7, 8], &[2, 3], &[1]]
+            [of(2), of(4), of(6), of(8), of(21), of(27), of(29)],
+            [&[9][..], &[7, 8], &[9], &[7, 8], &[7, 8], &[9], &[7, 8]]
         );
-        assert_eq!([of(0), of(3), of(6), of(8)], [&[]; 4]);
-        assert_eq!(kept.runs().entries, [7, 8, 9, 1, 2, 3]);
+        assert_eq!([of(0), of(3), of(5), of(7), of(20), of(30)], [&[]; 6]);
         kept.clear();
         assert_eq!(kept.of(NodeId(4)), []);
     }

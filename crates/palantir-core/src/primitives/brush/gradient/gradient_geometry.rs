@@ -43,13 +43,4 @@ impl GradientGeometry {
             }) => domain::are_lanes([center.x, center.y]) & domain::is_angle(*start_angle),
         }
     }
-
-    #[inline]
-    pub(crate) fn has_nan(&self) -> bool {
-        match self {
-            Self::Linear(g) => g.angle.is_nan(),
-            Self::Radial(g) => g.center.is_nan() || g.radius.is_nan(),
-            Self::Conic(g) => g.center.is_nan() || g.start_angle.is_nan(),
-        }
-    }
 }

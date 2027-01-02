@@ -49,15 +49,6 @@ impl ImagePlacement {
         }
     }
 
-    #[inline]
-    pub(crate) fn has_nan(&self) -> bool {
-        match self {
-            Self::Fit(_) => false,
-            Self::Tile { offset, scale } => offset.is_nan() || scale.is_nan(),
-            Self::TileSize { size } => size.is_nan(),
-        }
-    }
-
     /// Place an image of `intrinsic` logical px in `base`. The one resolver: the encoder draws with
     /// it and the cascade bounds damage by its `rect`. `Cover` and `Natural` crop by UV, as an
     /// image has texels to drop, where a shape's overflows, so an image never paints past `base`.

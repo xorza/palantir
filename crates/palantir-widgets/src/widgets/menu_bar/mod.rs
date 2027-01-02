@@ -315,7 +315,7 @@ impl<'a> MenuBar<'a> {
             row.open = row.open.filter(|open| titles.contains(&open.title));
             row.titles = titles;
         });
-        ui.recorder().response_for(bar).with_inner(inner)
+        response.with_inner(inner)
     }
 }
 
@@ -355,11 +355,10 @@ impl<U: Recording> MenuBarMenus<'_, U> {
         let menu = Menu::menu_id(title);
         // A modal opened after the menu closes it in this pass, so the title drops its open look too.
         let looks_open = open.is_some() && !OverlayScope::is_cancelled(ui.recorder(), menu);
-        let ambient = ui.recorder().theme().text;
         let plan = self
             .style
             .title
-            .plan(&response, Selection::from(looks_open), ambient);
+            .plan(&response, Selection::from(looks_open));
         let look = widget.wear(ui.recorder(), plan);
         widget.record(ui, Some(&look.chrome), Leaf, |ui| {
             ui.recorder()

@@ -28,10 +28,9 @@ use crate::host::window_frames::window_spec::WindowSpec;
 #[cfg(feature = "winit")]
 use palantir_core::parts::WindowPlace;
 use palantir_core::parts::{
-    Arrival, DamageInput, Dispatcher, DisplayFacts, FrameActivity, FrameAsks, FrameBaseline,
-    FrameCause, FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame, RecorderParts,
-    RenderPlan, ScreenshotId, ShaperParts, UiParts, UiResources, WindowCommands, WindowParts,
-    tracy,
+    Arrival, Damage, DamageInput, Dispatcher, DisplayFacts, FrameActivity, FrameAsks,
+    FrameBaseline, FrameCause, FrameProcessing, FrameStamp, HostFacts, RecordPass, RecordedFrame,
+    RecorderParts, ScreenshotId, ShaperParts, UiResources, WindowCommands, WindowParts, tracy, ui,
 };
 use palantir_core::{
     App, Display, FramePaint, InputDelta, InputEvent, Rect, Screenshot, ScreenshotError,
@@ -83,9 +82,8 @@ struct RecordRun {
 }
 
 /// What the window of `ui` holds, to write.
-const fn window_parts<A>(ui: &mut Ui<A>) -> &mut WindowParts {
-    let recorder = &mut UiParts::of_mut(ui).recorder;
-    WindowParts::of_mut(&mut RecorderParts::of_mut(recorder).window)
+fn window_parts<A>(ui: &mut Ui<A>) -> &mut WindowParts {
+    WindowParts::of_mut(&mut RecorderParts::of_mut(ui).window)
 }
 
 impl<A> Drop for WindowFrames<A> {
@@ -113,7 +111,7 @@ impl<A: 'static> WindowFrames<A> {
         } = spec;
         resources.windows().add(token);
         let mut frames = Self {
-            ui: UiParts::open(WindowParts::open(token, resources.clone(), facts, waker)),
+            ui: ui::open(WindowParts::open(token, resources.clone(), facts, waker)),
             dispatcher: Dispatcher::default(),
             rounds: UpdateRounds::default(),
             engines: Engines::new(resources.text().clone()),
@@ -129,8 +127,8 @@ impl<A: 'static> WindowFrames<A> {
     }
 
     /// The frame on the screen, for a host to read between two.
-    pub(crate) const fn shown(&self) -> ShownFrame<'_> {
-        RecorderParts::shown(&UiParts::of(&self.ui).recorder)
+    pub(crate) fn shown(&self) -> ShownFrame<'_> {
+        RecorderParts::shown(&self.ui)
     }
 
     /// Ask for an image of the next frame that paints, for whoever drives the window from outside
@@ -213,7 +211,7 @@ impl<A: 'static> WindowFrames<A> {
     ///
     /// The one place the user scale and the host's pixel snapping reach a frame; the scale is
     /// the last record's, which this frame's may move.
-    pub(crate) const fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
+    pub(crate) fn stamp(&self, spec: &FrameSpec) -> FrameStamp {
         let window = WindowParts::of(self.window());
         let display = DisplayFacts {
             physical: spec.target.physical,
@@ -269,7 +267,7 @@ impl<A: 'static> WindowFrames<A> {
             let lane = &mut self.presenter.screenshots;
             let updated = self.rounds.run(app, window, &mut self.dispatcher, lane);
             actions_left = updated.actions_left;
-            skipped = updated.skips && may_skip;
+            skipped = updated.skips && may_skip && self.schedule.still_holds(self.baseline());
             if skipped && !self.verify_skips {
                 plan = FramePlan::PaintOnly;
             }
@@ -305,9 +303,9 @@ impl<A: 'static> WindowFrames<A> {
         // With no prev snapshot every painting widget is new, so the first frame can only be
         // `Full`, and a retained-tree paint cannot be the first frame.
         debug_assert!(
-            !first_frame || frame.report().paint == FramePaint::Full,
+            !first_frame || frame.paint() == FramePaint::Full,
             "first frame must repaint in full; got {:?}",
-            frame.report().paint,
+            frame.paint(),
         );
         debug_assert!(
             !first_frame || frame.processing != FrameProcessing::PaintOnly,
@@ -334,21 +332,16 @@ impl<A: 'static> WindowFrames<A> {
         self.presenter.submit(backend, target, built, parts)
     }
 
-    /// Build the draw list of `plan` for no target; see [`Presenter::compose`].
-    pub(crate) fn compose(
-        &mut self,
-        frontend: &mut Frontend,
-        rows: &mut RowTable,
-        plan: RenderPlan,
-    ) {
+    /// Build the draw list of `damage` for no target; see [`Presenter::compose`].
+    pub(crate) fn compose(&mut self, frontend: &mut Frontend, rows: &mut RowTable, damage: Damage) {
         let dirty = self.engines.dirty_backdrops();
         let parts = PresentParts::new(&mut self.ui, dirty);
-        self.presenter.compose(frontend, rows, parts.frame, plan);
+        self.presenter.compose(frontend, rows, parts.frame, damage);
     }
 
     /// What the window keeps and its last frame showed.
-    pub(crate) const fn window(&self) -> &Window {
-        &RecorderParts::of(&UiParts::of(&self.ui).recorder).window
+    pub(crate) fn window(&self) -> &Window {
+        &RecorderParts::of(&self.ui).window
     }
 
     /// Have the next frame record what another window's frame, or a change made outside every
@@ -356,6 +349,16 @@ impl<A: 'static> WindowFrames<A> {
     #[cfg(any(feature = "internals", feature = "winit"))]
     pub fn request_follow(&mut self, cause: FrameCause) {
         self.schedule.follow(cause);
+    }
+
+    /// What the window owes its next frame for, `None` where nothing asks one: an ask, a change to
+    /// follow, or a screenshot on its way, as nothing else wakes the host when one lands. Read once a
+    /// frame is submitted or closed unpainted, and what it asked its host for is answered.
+    pub fn owes(&self) -> Option<FrameCause> {
+        let screenshot = self.presenter.screenshots.owes_frame();
+        self.schedule
+            .owes()
+            .max(screenshot.then_some(FrameCause::Driven))
     }
 
     /// Hold each skipped record to what it would have shown.
@@ -392,7 +395,7 @@ impl<A: 'static> WindowFrames<A> {
 
     /// Take where the window sits, as the host sees it now.
     #[cfg(feature = "winit")]
-    pub(crate) const fn note_place(&mut self, place: WindowPlace) {
+    pub(crate) fn note_place(&mut self, place: WindowPlace) {
         window_parts(&mut self.ui).place = place;
     }
 
@@ -421,7 +424,7 @@ impl<A: 'static> WindowFrames<A> {
     /// frame where what it shows moved.
     pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) {
         let window = window_parts(&mut self.ui);
-        let mut settings = window.look.held_settings();
+        let mut settings = window.settings().clone();
         edit(&mut settings);
         if window.apply_settings(settings) {
             self.request_frame();
@@ -444,12 +447,12 @@ impl<A: 'static> WindowFrames<A> {
 
     /// Set the last frame's stamp. `Some` makes the next frame warm (skips warmup); `None` is a
     /// cold start.
-    pub(crate) const fn set_prev_stamp(&mut self, stamp: FrameStamp) {
+    pub(crate) fn set_prev_stamp(&mut self, stamp: FrameStamp) {
         window_parts(&mut self.ui).clock.set_prev_stamp(stamp);
     }
 
     /// Replace the display the next frame lays out at, as a harness shows it before the frame.
-    pub(crate) const fn set_display(&mut self, display: Display) {
+    pub(crate) fn set_display(&mut self, display: Display) {
         window_parts(&mut self.ui).clock.set_display(display);
     }
 
@@ -459,19 +462,12 @@ impl<A: 'static> WindowFrames<A> {
         let stamp = self.stamp(spec);
         let window = window_parts(&mut self.ui);
         window.open_frame(stamp, spec.shown_again);
-        let resources = &window.resources;
-        self.engines.open_frame(resources);
+        self.engines.open_frame(&window.resources);
+        let baseline = self.baseline();
+        let window = WindowParts::of(&RecorderParts::of(&self.ui).window);
         self.schedule.plan(PlanInput {
             clock: &window.clock,
-            baseline: RecordBaseline {
-                theme_epoch: window.look.theme.epoch(),
-                font_epoch: ShaperParts::of(resources.text()).font_epoch(),
-                effect_epoch: resources.effects().epoch(),
-                icon_epoch: resources.icons().epoch(),
-                content_epoch: resources.content_epoch().get(),
-                device_epoch: resources.device().epoch(),
-                reductions: window.look.preferences.reductions,
-            },
+            baseline,
             base: self.presenter.damage_base(),
             input_asks: window.input.asks_frame,
             close_asked: self.dispatcher.outbox.is_close_asked(),
@@ -479,13 +475,22 @@ impl<A: 'static> WindowFrames<A> {
         })
     }
 
+    /// What a record that began now would be made under.
+    fn baseline(&self) -> RecordBaseline {
+        let window = WindowParts::of(self.window());
+        RecordBaseline {
+            loads: window.resources.load_epochs(),
+            theme_epoch: window.look.theme.epoch(),
+            content_epoch: window.resources.content_epoch().get(),
+            reductions: window.look.preferences.reductions,
+        }
+    }
+
     /// A frame that runs the app: the first frame's warmup, one or two record passes, what they ended,
     /// and the frame's sweep. A widget that vanishes in the first pass and returns in the second
     /// keeps its state, as the sweep comes after both.
     fn record_frame<T: App<Action = A>>(&mut self, app: &T) -> RecordRun {
-        let UiParts { recorder, rows } = UiParts::of_mut(&mut self.ui);
-        self.dispatcher
-            .lend(&mut RecorderParts::of_mut(recorder).routes, rows);
+        self.schedule.begin_record(self.baseline());
         // The cascade is empty until something records. Input that came before it waits for the
         // frame after (`Input`), but for where the pointer is, which this
         // pass's cascade routes.
@@ -524,24 +529,22 @@ impl<A: 'static> WindowFrames<A> {
             input.refresh_pointer_targets();
             self.record_pass(app, RecordPass::Second);
         }
-        let UiParts { recorder, rows } = UiParts::of_mut(&mut self.ui);
-        self.dispatcher
-            .take(&mut RecorderParts::of_mut(recorder).routes, rows);
-
         let RecorderParts {
             window,
             forest,
             overlays,
             asks,
+            routes,
             ..
         } = RecorderParts::of_mut(&mut self.ui);
+        self.dispatcher.take(routes);
         // A modal that first recorded in pass B cancelled an overlay past the frame's last pass: the
         // next frame applies it.
         let cancelled = double_layout && overlays.needs_pass();
         let hover_moved = WindowParts::of_mut(window)
             .input
             .settle(self.dispatcher.listeners());
-        let ended = self.dispatcher.end_record(window, overlays);
+        let told = self.dispatcher.end_record(window, overlays, routes);
         let window = WindowParts::of_mut(window);
         self.engines.sweep(forest.ids.rollover());
         window.memory.sweep(&forest.ids, window.clock.pass_stamp());
@@ -553,11 +556,11 @@ impl<A: 'static> WindowFrames<A> {
             },
             end: RecordEnd {
                 asks: mem::take(asks),
-                hover_moved,
+                hover_moved: hover_moved || told.hover,
                 theme_epoch: window.look.theme.epoch(),
                 reductions: window.look.preferences.reductions,
             },
-            drives: cancelled || ended,
+            drives: cancelled || told.others,
         }
     }
 
@@ -569,7 +572,7 @@ impl<A: 'static> WindowFrames<A> {
         let kept_at = window
             .arranged_scale()
             .unwrap_or_else(|| window.display().scale_factor());
-        UiParts::record_pass(&mut self.ui, app, pass);
+        ui::record_pass(&mut self.ui, app, pass);
         let recorder = RecorderParts::of_mut(&mut self.ui);
         let display = recorder.window.display();
         let window = WindowParts::of_mut(&mut recorder.window);
@@ -600,8 +603,7 @@ impl<A: 'static> WindowFrames<A> {
         window.want_effects();
         let baseline = FrameBaseline {
             clear,
-            font_epoch: ShaperParts::of(window.resources.text()).font_epoch(),
-            effect_epoch: window.resources.effects().epoch(),
+            loads: window.resources.load_epochs(),
             collision_overlay: !forest.ids.collisions.is_empty(),
         };
         let cascade = &window.input.arranged.cascade;
@@ -667,13 +669,9 @@ impl<A: 'static> WindowFrames<A> {
         };
 
         RecordedFrame {
-            asked: owed.asked,
             repaint_at: owed.repaint_at,
             earliest_repaint_at: owed.earliest_repaint_at,
-            plan: damage.map(|damage| RenderPlan {
-                clear: baseline.clear,
-                damage,
-            }),
+            damage,
             processing,
             leads,
             activity,
@@ -687,24 +685,24 @@ pub(crate) mod internals {
     use crate::host::window_frames::{WindowFrames, window_parts};
     use palantir_core::parts::{
         CascadeEngine, Damage, DamageEngine, FrameAsks, FrameLayout, GpuViews, LayoutEngine,
-        RecordPass, RecordedFrame, RecorderParts, RenderPlan, UiParts, WindowParts,
+        RecordPass, RecordedFrame, RecorderParts, WindowParts, ui,
     };
     use palantir_core::{App, ColorScheme, Rect, ThemeError, ThemeSet, Ui};
     use palantir_render::parts::{FrameScene, Frontend, RowTable};
     use std::time::Duration;
 
     impl<A: 'static> WindowFrames<A> {
-        /// Encode and compose the last frame's scene by `plan`, under the backdrops that frame
+        /// Encode and compose the last frame's scene by `damage`, under the backdrops that frame
         /// decided.
         pub(crate) fn rebuild(
             &mut self,
             frontend: &mut Frontend,
             rows: &mut RowTable,
-            plan: RenderPlan,
+            damage: Damage,
         ) {
             let dirty = self.engines.dirty_backdrops();
             let parts = PresentParts::new(&mut self.ui, dirty);
-            self.presenter.encode(frontend, rows, parts.frame, plan);
+            self.presenter.encode(frontend, rows, parts.frame, damage);
         }
 
         /// Load `theme` and hold it for `scheme`.
@@ -741,17 +739,14 @@ pub(crate) mod internals {
             self.presenter.forced.set(damage, changed);
         }
 
-        /// `recorded` with the forced decision in its plan, the backdrops its change left stale
+        /// `recorded` with the forced decision as its damage, the backdrops its change left stale
         /// marked.
         pub(super) fn force(&mut self, mut recorded: RecordedFrame) -> RecordedFrame {
             let forced = &mut self.presenter.forced;
             let Some(damage) = forced.take() else {
                 return recorded;
             };
-            recorded.plan = Some(RenderPlan {
-                clear: self.ui.theme().window_bg,
-                damage,
-            });
+            recorded.damage = Some(damage);
             // A whole frame captures every backdrop and reports none stale.
             if matches!(damage, Damage::Partial(_)) {
                 for backdrop in FrameScene::of(&self.ui).backdrops() {
@@ -788,14 +783,10 @@ pub(crate) mod internals {
         /// One record pass of `app` alone, its hashes finalized: no layout, cascade, damage or
         /// frame sweep, so a bench times record apart from the stages after it.
         pub fn record_alone<T: App<Action = A>>(&mut self, app: &T) {
-            let UiParts { recorder, rows } = UiParts::of_mut(&mut self.ui);
-            self.dispatcher
-                .lend(&mut RecorderParts::of_mut(recorder).routes, rows);
-            UiParts::record_pass(&mut self.ui, app, RecordPass::First);
-            let UiParts { recorder, rows } = UiParts::of_mut(&mut self.ui);
-            self.dispatcher
-                .take(&mut RecorderParts::of_mut(recorder).routes, rows);
-            RecorderParts::of_mut(&mut self.ui).asks = FrameAsks::default();
+            ui::record_pass(&mut self.ui, app, RecordPass::First);
+            let recorder = RecorderParts::of_mut(&mut self.ui);
+            self.dispatcher.take(&mut recorder.routes);
+            recorder.asks = FrameAsks::default();
         }
 
         /// Leave a skipped frame unrecorded, as a host does.
@@ -809,7 +800,7 @@ pub(crate) mod internals {
         }
 
         /// Every `GpuView` this window records.
-        pub const fn gpu_views(&self) -> &GpuViews {
+        pub fn gpu_views(&self) -> &GpuViews {
             &WindowParts::of(self.window()).memory.gpu_views
         }
 

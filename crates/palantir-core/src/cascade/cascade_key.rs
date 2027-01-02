@@ -8,7 +8,7 @@ use crate::scene::tree::root_slot::RootSlot;
 use std::hash::{Hash as _, Hasher as _};
 
 /// What [`CascadeEngine::run`](crate::cascade::engine::CascadeEngine::run) reads. Equal keys skip
-/// the run; how much else two keys share picks what the run keeps (`CascadeReuse`).
+/// the run; how much else two keys share picks what the run keeps (`Self::reuse`).
 ///
 /// Folds every plane in paint order, so a key stays a fixed size however deep overlays nest.
 ///
@@ -19,9 +19,9 @@ pub struct CascadeKey {
     scale: u32,
     /// [`CascadeSource::font_epoch`].
     font_epoch: u32,
-    /// Each plane, its `TreeFingerprint::cascade_static` and its `PlaneLayout::nowhere`, which
-    /// takes nodes out as their visibility does, and each root's requested layer, which the root
-    /// rows carry: the structural tables' source.
+    /// Each plane, which its root rows carry, its `TreeFingerprint::cascade_static` and its
+    /// `PlaneLayout::nowhere`, which takes nodes out as their visibility does: the structural
+    /// tables' source.
     structure: ContentHash,
     /// Each plane's `PlaneLayout::output_hash`.
     rects: ContentHash,
@@ -86,35 +86,33 @@ impl CascadeKey {
         self.structure == live.structure
     }
 
-    /// What of a cascade built under `self` stays valid under `live`.
-    pub(crate) fn reuse(&self, live: &Self) -> CascadeReuse {
-        if !self.same_structure(live) {
-            CascadeReuse::Nothing
-        } else if self.scale == live.scale && self.font_epoch == live.font_epoch {
-            CascadeReuse::Rows
-        } else {
-            CascadeReuse::Structure
-        }
+    /// How a cascade built under `self` is brought to `live`, or `None` where a structural table
+    /// moved and every table is built again.
+    pub(crate) fn reuse(&self, live: &Self) -> Option<Refresh> {
+        self.same_structure(live).then_some(
+            if self.scale == live.scale && self.font_epoch == live.font_epoch {
+                Refresh::Patch
+            } else {
+                Refresh::Repack
+            },
+        )
     }
 }
 
-/// What a run keeps of the cascade it updates.
+/// How a run rewrites a cascade whose structural tables hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CascadeReuse {
-    /// A structural table moved: every table is built again.
-    Nothing,
-    /// The structural tables hold, but the scale or the fonts moved: every node is walked again
-    /// and each plane's paint arena laid out afresh.
-    Structure,
-    /// The structural tables hold, and each node's rows follow from its own inputs: a plane whose
-    /// row counts held is patched in place, skipping each node whose inputs held, and the rest
-    /// are laid out afresh.
-    Rows,
+pub(crate) enum Refresh {
+    /// Each node's rows follow from its own inputs: a plane whose row counts held is patched in
+    /// place, skipping each node whose inputs held, and the rest are repacked.
+    Patch,
+    /// The scale or the fonts moved: every node is walked again and each plane's paint arena laid
+    /// out afresh.
+    Repack,
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::cascade::cascade_key::{CascadeKey, CascadeReuse};
+    use crate::cascade::cascade_key::{CascadeKey, Refresh};
     use crate::common::content_hash::ContentHash;
     use crate::common::hash::Hasher;
     use std::hash::Hasher as _;
@@ -138,7 +136,7 @@ mod tests {
             paint: hash(3),
         };
         let cases = [
-            ("held", built, true, CascadeReuse::Rows),
+            ("held", built, true, Some(Refresh::Patch)),
             (
                 "scale moved",
                 CascadeKey {
@@ -146,7 +144,7 @@ mod tests {
                     ..built
                 },
                 true,
-                CascadeReuse::Structure,
+                Some(Refresh::Repack),
             ),
             (
                 "fonts moved",
@@ -155,7 +153,7 @@ mod tests {
                     ..built
                 },
                 true,
-                CascadeReuse::Structure,
+                Some(Refresh::Repack),
             ),
             (
                 "rects and paint moved",
@@ -165,7 +163,7 @@ mod tests {
                     ..built
                 },
                 true,
-                CascadeReuse::Rows,
+                Some(Refresh::Patch),
             ),
             (
                 "structure moved",
@@ -174,7 +172,7 @@ mod tests {
                     ..built
                 },
                 false,
-                CascadeReuse::Nothing,
+                None,
             ),
         ];
         for (label, live, same, reuse) in cases {

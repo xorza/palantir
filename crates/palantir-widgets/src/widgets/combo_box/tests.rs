@@ -142,10 +142,11 @@ fn an_option_names_an_entry_of_the_apps_table() {
 
 #[test]
 fn dropdown_aligns_to_the_full_trigger_rect_when_flipped_above() {
-    static OPTIONS: [&str; 3] = ["One", "Two", "Three"];
+    // More than the list shows, and none the value: a list that fits takes a second pass, which
+    // leaves the wheel to what is behind, and so does a pick, which scrolls the list to it.
+    static OPTIONS: [&str; 40] = ["Option"; 40];
     let mut h = harness_kit::mono(SURFACE);
     let id = WidgetId::from_hash("combo");
-    // No option's own value: a pick takes a second pass, which scrolls the list to it.
     let mut selected = "None";
     let build = |ui: &mut Ui, selected: &mut &'static str| {
         Canvas::new()

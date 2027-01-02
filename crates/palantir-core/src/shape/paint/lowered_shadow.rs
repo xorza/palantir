@@ -95,9 +95,4 @@ impl LoweredShadow {
         }
         .inflated(geometry.halo())
     }
-
-    #[inline]
-    pub(crate) const fn has_nan(&self) -> bool {
-        self.color.has_nan() || self.geometry_f16.has_nan()
-    }
 }

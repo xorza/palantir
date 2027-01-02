@@ -1,8 +1,9 @@
 //! How a track resolves: fixed, fill weights, hug, and the floors under each.
 
+use crate::layouts::axis_share::AxisShare;
 use crate::layouts::grid_cell::GridCell;
 use crate::layouts::grid_layout::GridLayout;
-use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges, TrackShares};
+use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges};
 use crate::layouts::stack::Stack;
 use crate::layouts::track::Track;
 use crate::tests_kit::layout_rig::{LayoutRig, RecordNodes as _, TextRun};
@@ -336,7 +337,7 @@ fn a_line_is_shared_by_its_fixed_then_hug_then_fill_tracks() {
     };
     let mut sizes = Vec::new();
     for (total, want) in [(200.0, [50.0, 30.0, 120.0]), (70.0, [50.0, 20.0, 0.0])] {
-        axis.solve(ranges, total, &mut sizes, &mut TrackShares::default());
+        axis.solve(ranges, total, &mut sizes, &mut AxisShare::default());
         assert_eq!(sizes, want, "in {total}");
     }
 }

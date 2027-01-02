@@ -10,10 +10,8 @@ use std::time::Duration;
 use glam::Vec2;
 
 use crate::cascade::PressTarget;
-use crate::input::frame_edges::StepKind;
 use crate::primitives::geometry::translate_scale::TranslateScale;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::DragPhase;
 use crate::primitives::input::interaction::press_state::PressState;
 use crate::primitives::input::pointer::PointerKind;
 use crate::primitives::input::sense::Sense;
@@ -79,7 +77,8 @@ pub struct Capture {
 impl Capture {
     /// Latch a press of `kind` on `target` at `pos`, chaining the run when it lands on the same
     /// target within `interval` and the kind's radius of a previous press of that kind; any break
-    /// restarts at 1. `count` saturates. Returns the press's step. The one reader of whether `target` senses a drag.
+    /// restarts at 1. Returns its place in the run, which saturates. The one reader of whether
+    /// `target` senses a drag.
     pub fn begin_press(
         &mut self,
         target: PressTarget,
@@ -87,7 +86,7 @@ impl Capture {
         kind: PointerKind,
         now: Duration,
         interval: Duration,
-    ) -> StepKind {
+    ) -> u8 {
         let count = match &self.run {
             Some(run)
                 if run.target == target.id
@@ -119,12 +118,12 @@ impl Capture {
                 PressDrag::Never
             },
         });
-        StepKind::Pressed { count }
+        count
     }
 
     /// End the in-flight press and record how, or `None` where none was held: the only way a press
-    /// leaves a capture. Every end writes a [`Release`], whose step the dispatch hands
-    /// out; without one, a widget committing on its drag's end never commits.
+    /// leaves a capture. Every end writes a [`Release`], which its widget is told of; without one,
+    /// a widget committing on its drag's end never commits.
     fn end_press(&mut self, kind: impl FnOnce(&Press) -> ReleaseKind) -> Option<Release> {
         let press = self.press.take()?;
         self.release = Some(Release {
@@ -225,11 +224,6 @@ impl Capture {
         self.press.map(|press| press.target)
     }
 
-    /// How this frame's end of a press went, if one ended.
-    pub(super) fn ended(&self) -> Option<ReleaseKind> {
-        self.release.map(|release| release.kind)
-    }
-
     /// How this button stands on `id`: a held press, and a latched drag with its travel in `id`'s
     /// frame through `transform`. Read off the press, not the live pointer, so leaving the window
     /// mid-drag does not end the gesture.
@@ -322,22 +316,6 @@ pub struct Release {
     pub(super) travel: Vec2,
     /// Where the press ended.
     pub(super) at: Vec2,
-}
-
-impl Release {
-    /// What its widget sees.
-    pub(super) const fn step(self) -> StepKind {
-        let phase = match self.kind {
-            ReleaseKind::Click { count } => return StepKind::Clicked { count },
-            ReleaseKind::DragStopped => DragPhase::Stopped,
-            ReleaseKind::DragCut => DragPhase::Cut,
-            ReleaseKind::Miss => return StepKind::Released,
-        };
-        StepKind::Dragged {
-            phase,
-            travel: self.travel,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

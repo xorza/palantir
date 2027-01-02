@@ -1,18 +1,15 @@
 use glam::UVec2;
 use glam::Vec2;
-use palantir_core::internals::{
-    ClosedGeometry, DrawWith, MaterialRead, Resolve, ResolvedMaterial, WornMaterial, content_hash,
-    panic_probe,
-};
+use palantir_core::internals::{ClosedGeometry, DrawWith, Resolve, content_hash, panic_probe};
 use palantir_core::parts::{
-    ClosedPaint, CurveRamp, EffectId, EffectRegistry, GradientId, LoweredBrush, LoweredMaterial,
-    LoweredPaint, LoweredRing, RecordStore, RgbaF16, ShapeRecord,
+    ClosedPaint, CurveRamp, EffectId, EffectRegistry, GradientId, ImageRegistry, LoweredBrush,
+    LoweredMaterial, LoweredPaint, LoweredRing, RecordStore, RgbaF16, ShapeRecord,
 };
 use palantir_core::widget::{Leaf, Lerp, Widget};
 use palantir_core::{
-    BackdropReach, Border, Brush, Chrome, ColorRamp, Corners, Gradient, GradientGeometry,
-    Interpolation, Material, MaterialPaint, Paint, PaintError, RadialGeometry, Reduction,
-    Reductions, RgbaF32, Shadow, ShadowKind, Shape, Spread, Stop,
+    Border, Brush, Chrome, ColorRamp, Corners, Gradient, GradientGeometry, Interpolation, Material,
+    MaterialPaint, Paint, PaintError, RadialGeometry, Reduction, Reductions, RgbaF32, Shadow,
+    ShadowKind, Shape, Spread, Stop,
 };
 use palantir_host::Harness;
 use std::collections::HashSet;
@@ -97,10 +94,10 @@ fn the_three_gradient_kinds_and_a_ramp_hash_apart_on_identical_stops() {
 }
 
 /// A shape's material lowers as it reads this record: through its effect over what is under it
-/// (a backdrop, its fill as authored); as a plain box, its fallback in place of its fill and no
-/// material, while transparency is reduced, the theme's surface for one that names none; or not at
-/// all, where its effect's alternative paints nothing. A rect shape lowers the same way, where the
-/// stock frost is effect 2. A fallback of nothing leaves a box nothing to paint but its border.
+/// (a backdrop, its fill as authored), the stock frost's being effect 2; or as a plain box, its
+/// fallback in place of its fill and no material, while transparency is reduced, the theme's
+/// surface for one that names none. A fallback of nothing leaves a box nothing to paint but its
+/// border.
 #[test]
 fn a_material_lowers_as_it_reads() {
     let panel = RgbaF32::hex(0x204060);
@@ -115,56 +112,39 @@ fn a_material_lowers_as_it_reads() {
     };
     let id = EffectId(2);
     let mut store = RecordStore::default();
-    let fallback = MaterialRead::Fallback { theme };
-    let capture = MaterialRead::Capture(ResolvedMaterial {
-        id,
-        reach: BackdropReach::NONE,
-    });
-    for (worn, material, fill) in [
-        (Some((&own, capture)), Some(id), color),
-        (Some((&own, fallback)), None, panel),
-        (Some((&themed, fallback)), None, theme),
-        (None, None, color),
-    ] {
-        let worn = worn.map(|(material, read)| WornMaterial { material, read });
-        let lowered = store.lower_paint(&paint, worn);
-        assert_eq!(
-            lowered.material.map(LoweredMaterial::effect),
-            material,
-            "{worn:?}"
-        );
-        assert_eq!(solid(lowered.fill), RgbaF16::of(fill), "{worn:?}");
-    }
-
     let effects = EffectRegistry::default();
+    let images = ImageRegistry::default();
     let reduced = Reductions {
         transparency: Reduction::Reduced,
         ..Reductions::NONE
     };
-    let worn = paint.clone().with_material(own);
-    let rect = |store: &mut RecordStore, reductions| {
+    let rect = |store: &mut RecordStore, worn: &MaterialPaint, reductions| {
         let resolve = Resolve {
             effects: &effects,
+            images: &images,
             reductions,
             material_fallback: theme,
         };
         store.record(
-            DrawWith::<MaterialPaint>::draw(&Shape::rect(), &worn),
+            DrawWith::<MaterialPaint>::draw(&Shape::rect(), worn),
             resolve,
         )
     };
-    for (reductions, material, fill) in
-        [(Reductions::NONE, Some(id), color), (reduced, None, panel)]
-    {
+    for (worn, reductions, material, fill) in [
+        (&own, Reductions::NONE, Some(id), color),
+        (&own, reduced, None, panel),
+        (&themed, Reductions::NONE, Some(id), color),
+        (&themed, reduced, None, theme),
+    ] {
+        let worn = paint.clone().with_material(worn.clone());
         let Some(ShapeRecord::Closed {
             geometry: ClosedGeometry::Box(_),
             paint:
-                ClosedPaint::Fill(LoweredPaint {
-                    fill: lowered,
+                ClosedPaint::Fill {
+                    paint: LoweredPaint { fill: lowered, .. },
                     material: worn,
-                    ..
-                }),
-        }) = rect(&mut store, reductions)
+                },
+        }) = rect(&mut store, &worn, reductions)
         else {
             panic!("a rect lowers to a rect quad");
         };
@@ -177,6 +157,7 @@ fn a_material_lowers_as_it_reads() {
     let bare = paint.clone().with_material(clear.clone());
     let resolve = Resolve {
         effects: &effects,
+        images: &images,
         reductions: reduced,
         material_fallback: theme,
     };
@@ -189,46 +170,90 @@ fn a_material_lowers_as_it_reads() {
     assert!(store.record(draw(&bordered), resolve).is_some());
 }
 
+/// A gradient of clear stops is the transparent color wherever it fills, a bordered chrome and a
+/// bordered rect alike, so neither takes a row of the gradient atlas: the next gradient is the
+/// store's first. One stop that paints makes it a gradient.
+#[test]
+fn a_clear_gradient_takes_no_atlas_row() {
+    let mut store = RecordStore::default();
+    let ramp = |end| Brush::from(Gradient::horizontal([RgbaF32::TRANSPARENT, end]));
+    let bordered = |end| Chrome::new(ramp(end)).with_border(Border::new(RgbaF32::WHITE, 1.0));
+    let clear = bordered(RgbaF32::TRANSPARENT);
+    let row = store.lower_chrome(&clear, None);
+    assert!(matches!(
+        row.paint.fill,
+        LoweredBrush::Solid(RgbaF16::TRANSPARENT)
+    ));
+    let Some(ShapeRecord::Closed {
+        paint: ClosedPaint::Fill { paint, .. },
+        ..
+    }) = store.record(
+        DrawWith::<Paint>::draw(&Shape::rect(), &clear.paint),
+        Resolve {
+            effects: &EffectRegistry::default(),
+            images: &ImageRegistry::default(),
+            reductions: Reductions::NONE,
+            material_fallback: RgbaF32::TRANSPARENT,
+        },
+    )
+    else {
+        panic!("a bordered rect records its fill");
+    };
+    assert!(matches!(
+        paint.fill,
+        LoweredBrush::Solid(RgbaF16::TRANSPARENT)
+    ));
+    assert!(matches!(
+        store
+            .lower_chrome(&bordered(RgbaF32::WHITE), None)
+            .paint
+            .fill,
+        LoweredBrush::Gradient {
+            id: GradientId(0),
+            ..
+        }
+    ));
+}
+
 #[test]
 fn chrome_lowering_keeps_an_authored_field() {
     let mut store = RecordStore::default();
     let sane = Corners::all(6.0);
-    let kept = store.lower_chrome(&with_corners(sane), LoweredRing::NONE);
+    let kept = store.lower_chrome(&with_corners(sane), None);
     assert_eq!(kept.corners, sane);
     assert_ne!(
         kept.hash,
-        store
-            .lower_chrome(&with_corners(Corners::ZERO), LoweredRing::NONE)
-            .hash,
+        store.lower_chrome(&with_corners(Corners::ZERO), None).hash,
         "corners must still reach the chrome hash",
     );
-    assert!(!kept.ring, "no ring unless one is passed");
     let band = Border::new(RgbaF32::WHITE, 2.0);
     let clear = Border::new(RgbaF32::TRANSPARENT, 2.0);
     let rings = [(band, Border::NONE), (clear, band), (band, band)]
         .map(|(outer, inner)| LoweredRing::lower(outer, inner))
-        .map(|ring| store.lower_chrome(&with_corners(sane), ring));
+        .map(|ring| {
+            assert!(ring.is_some(), "either band paints");
+            store.lower_chrome(&with_corners(sane), ring)
+        });
     for (i, ringed) in rings.iter().enumerate() {
-        assert!(ringed.ring, "{i}: either band flags the row");
         assert_ne!(ringed.hash, kept.hash, "{i}: the ring reaches the hash");
         for other in &rings[i + 1..] {
             assert_ne!(ringed.hash, other.hash, "{i}: each band reaches the hash");
         }
     }
     for (outer, inner) in [(clear, clear), (Border::NONE, band)] {
-        assert_eq!(LoweredRing::lower(outer, inner), LoweredRing::NONE);
+        assert_eq!(LoweredRing::lower(outer, inner), None);
     }
     assert_eq!(
-        LoweredRing::lower(clear, band).outer.width,
-        2.0,
+        LoweredRing::lower(clear, band).map(|ring| ring.outer.width),
+        Some(2.0),
         "a clear outer band still insets the inner one"
     );
     // A transparent border paints nothing, but its width is the inset shadow's padding edge, so it
     // is kept.
     let clear_border = with_corners(sane).with_border(Border::new(RgbaF32::TRANSPARENT, 4.0));
-    let clear = store.lower_chrome(&clear_border, LoweredRing::NONE);
-    assert_eq!(clear.border.width, 4.0);
-    assert!(clear.border.is_noop(), "it still paints no stroke");
+    let clear = store.lower_chrome(&clear_border, None);
+    assert_eq!(clear.paint.border.width, 4.0);
+    assert!(clear.paint.border.is_noop(), "it still paints no stroke");
     assert_ne!(
         clear.hash, kept.hash,
         "the border's width must reach the chrome hash"
@@ -292,7 +317,7 @@ fn chrome_lowering_keeps_an_authored_field() {
     ];
     let hashes: Vec<_> = variants
         .iter()
-        .map(|(label, authored)| (*label, store.lower_chrome(authored, LoweredRing::NONE).hash))
+        .map(|(label, authored)| (*label, store.lower_chrome(authored, None).hash))
         .collect();
     for (i, (a, ha)) in hashes.iter().enumerate() {
         for (b, hb) in &hashes[i + 1..] {

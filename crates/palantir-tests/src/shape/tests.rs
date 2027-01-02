@@ -1,7 +1,7 @@
 use glam::{UVec2, Vec2};
 
 use palantir_core::internals::{COLOR_PRODUCT_RULE, DrawWith, color, corners, domain, panic_probe};
-use palantir_core::parts::LoweredShadow;
+use palantir_core::parts::{ImageRegistry, LoweredShadow};
 use palantir_core::{
     BackdropEffect, Border, ColorRamp, CubicBezier, Dash, EffectName, EffectPaint, GlyphFont,
     Gradient, ImagePaint, Material, Mesh, Paint, PaintError, QuadraticBezier, Rect, RgbaF32,
@@ -290,7 +290,8 @@ fn builders_refuse_what_they_check() {
     let tile = |offset, scale| {
         check(&(
             Shape::rect(),
-            ImagePaint::new(internals::image_handle(1)).tile(offset, scale),
+            ImagePaint::new(internals::image_handle(1, &ImageRegistry::default()))
+                .tile(offset, scale),
         ));
     };
     panic_probe::assert_panics_with(domain::OFFSET_RULE, || {

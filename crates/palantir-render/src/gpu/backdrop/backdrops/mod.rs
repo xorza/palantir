@@ -196,6 +196,8 @@ enum Shown {
 #[derive(Debug)]
 pub struct BackdropFrame<'a> {
     pub buffer: &'a RenderBuffer,
+    /// Every backdrop of the owner's frame, drawn or not, whose unchanged results stay.
+    pub live: &'a BackdropKeys,
     pub owner: RenderOwnerId,
     pub format: TargetFormat,
     pub clear: RgbaF16,
@@ -228,14 +230,14 @@ pub(crate) struct BlurBreak {
 /// after idle.
 ///
 /// Past its soft budget the pool evicts results no frame read this display frame or the last,
-/// from any window; each submit's end lists them ([`Self::evicted`]) for each window's backdrop
-/// ledger to drop. A result this frame's own leave no page for takes a scratch texture.
+/// from any window; each submit's end drops them here, and each window's backdrop ledger asks
+/// [`Self::holds`] as its next frame opens. A result this frame's own leave no page for takes a
+/// scratch texture.
 #[derive(Debug)]
 pub struct Backdrops {
     /// Each kept result; its pool item or scratch texture carries its entry's slot as its tag, so
     /// an eviction finds its backdrop.
     pub results: KeyedSlab<ResultKey, Kept>,
-    evicted: Vec<ResultKey>,
     jobs: Vec<BlurJob>,
     breaks: Vec<BlurBreak>,
     pub slots: Vec<BackdropSlot>,
@@ -289,7 +291,6 @@ impl Backdrops {
     pub fn new(binding: &TextureBinding) -> Self {
         Self {
             results: KeyedSlab::default(),
-            evicted: Vec::new(),
             jobs: Vec::new(),
             breaks: Vec::new(),
             slots: Vec::new(),
@@ -340,12 +341,13 @@ impl Backdrops {
     ) {
         let BackdropFrame {
             buffer,
+            live,
             owner,
             format,
             clear,
             backbuffer,
         } = frame;
-        self.evict(owner, &buffer.live_backdrops, pool);
+        self.evict(owner, live, pool);
         self.jobs.clear();
         self.breaks.clear();
         self.slots.clear();
@@ -440,9 +442,9 @@ impl Backdrops {
                         shown
                     } else {
                         // Evicted after this window's frame decided, by another window's frame
-                        // or the pool: the frame shows the clear and its ledger captures again.
+                        // or the pool: the frame shows the clear and its window's next one captures
+                        // again, as nothing is held.
                         self.results.remove(&at);
-                        self.evicted.push(at);
                         Shown::Clear(held_clear)
                     }
                 }
@@ -534,17 +536,14 @@ impl Backdrops {
         resources.blur.purge();
     }
 
-    /// Drop the results the pool evicted since the last drain, and list each for its window's
-    /// ledger: at the end of each submit after the pool's decay, and after a purge, so a window's
-    /// next frame captures again what either took. Refused: the drain in [`Self::prepare`] alone,
-    /// which showed a result the decay or a purge took as its clear for a frame.
+    /// Drop the results the pool evicted since the last drain: at the end of each submit after the
+    /// pool's decay, and after a purge, so a window's next frame captures again what either took.
+    /// Refused: the drain in [`Self::prepare`] alone, which showed a result the decay or a purge
+    /// took as its clear for a frame.
     pub fn drop_evicted(&mut self, pool: &mut AtlasPool) {
-        let Self {
-            results, evicted, ..
-        } = self;
         // A slot whose result went before the drain holds another's, or none.
         let mut drop_taken = |tag: u32, gone: Kept| {
-            evicted.extend(results.remove_slot_if(tag, |&kept| kept == gone));
+            self.results.remove_slot_if(tag, |&kept| kept == gone);
         };
         for Evicted { handle, tag } in pool.drain_evicted(Tenant::Backdrops) {
             drop_taken(tag, Kept::Item(handle));
@@ -567,7 +566,6 @@ impl Backdrops {
 
     pub fn retire(&mut self, owner: RenderOwnerId, pool: &mut AtlasPool) {
         self.evict(owner, &BackdropKeys::default(), pool);
-        self.forget_evicted(owner);
     }
 
     /// Texels for a blur of `size` for backdrop `at`: its cached result's when they hold it, in a
@@ -625,15 +623,9 @@ impl Backdrops {
         }
     }
 
-    pub fn evicted(&self, owner: RenderOwnerId) -> impl Iterator<Item = BackdropKey> {
-        self.evicted
-            .iter()
-            .filter(move |at| at.owner == owner)
-            .map(|at| at.key)
-    }
-
-    pub fn forget_evicted(&mut self, owner: RenderOwnerId) {
-        self.evicted.retain(|at| at.owner != owner);
+    /// Whether a frame that reads the result `at` as held finds it.
+    pub fn holds(&self, at: ResultKey) -> bool {
+        self.results.contains(&at)
     }
 
     pub(crate) fn breaks(&self) -> &[BlurBreak] {

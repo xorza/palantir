@@ -1,5 +1,6 @@
 //! [`WidgetInput`]: what a widget's handler takes, ahead of the record.
 
+use crate::input::frame_edges::PointerInput;
 use crate::primitives::input::interaction::click::Click;
 use crate::primitives::input::interaction::drag::Drag;
 use crate::primitives::input::interaction::scroll_input::ScrollInput;
@@ -50,6 +51,18 @@ pub enum WidgetInput<'a> {
     Pointer(PointerEvent),
     /// The overlay the widget is closes, unless whoever keeps it open shows it on.
     Close(OverlayClose),
+}
+
+impl From<PointerInput> for WidgetInput<'_> {
+    fn from(input: PointerInput) -> Self {
+        match input {
+            PointerInput::Press(button, click) => Self::Press(button, click),
+            PointerInput::Click(button, click) => Self::Click(button, click),
+            PointerInput::Release(button) => Self::Release(button),
+            PointerInput::Drag(button, drag) => Self::Drag(button, drag),
+            PointerInput::Scroll(scroll) => Self::Scroll(scroll),
+        }
+    }
 }
 
 impl WidgetInput<'_> {

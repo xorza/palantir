@@ -140,14 +140,14 @@ impl<A: 'static> HarnessBuilder<A> {
     /// The color scheme the system reports, as the winit host reports the desktop's; none by
     /// default, so [`Preference::System`](palantir_core::Preference::System) shows the fallback.
     pub const fn system_color_scheme(mut self, scheme: ColorScheme) -> Self {
-        self.settings.preferences.color_scheme = Some(scheme);
+        self.settings.options.facts.color_scheme = Some(scheme);
         self
     }
 
     /// The motion, transparency and power the system asks to reduce, as the winit host reports the
     /// desktop's; [`Reductions::NONE`] by default.
     pub const fn system_reductions(mut self, reductions: Reductions) -> Self {
-        self.settings.preferences.reductions = reductions;
+        self.settings.options.facts.reductions = reductions;
         self
     }
 
@@ -160,7 +160,7 @@ impl<A: 'static> HarnessBuilder<A> {
 
     /// Whether axis-aligned paint edges snap to physical pixels; on by default.
     pub const fn pixel_snap(mut self, pixel_snap: bool) -> Self {
-        self.settings.options.pixel_snap = pixel_snap;
+        self.settings.options.facts.pixel_snap = pixel_snap;
         self
     }
 
@@ -222,25 +222,19 @@ impl<A: 'static> HarnessBuilder<A> {
         let options = &self.settings.options;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(options.fonts));
         let token = Harness::WINDOW;
-        let preferences = self.settings.preferences;
         match &self.depth {
             HarnessDepth::Record => {
-                let cpu = HostCpu::new(options, shaper, preferences);
+                let cpu = HostCpu::new(options, shaper);
                 self.open_cpu(cpu, token, None)
             }
             HarnessDepth::Compose => {
-                let cpu = HostCpu::new(options, shaper, preferences);
+                let cpu = HostCpu::new(options, shaper);
                 self.open_cpu(cpu, token, Some(RowTable::default()))
             }
             HarnessDepth::Gpu { gpu, format } => {
                 let target = OwnedTarget::window(gpu, TARGET_LABEL, self.size, *format);
-                let HostCore { cpu, device } = HostCore::new(
-                    gpu.clone(),
-                    options,
-                    shaper,
-                    preferences,
-                    AheadBuilds::UpFront,
-                );
+                let HostCore { cpu, device } =
+                    HostCore::new(gpu.clone(), options, shaper, AheadBuilds::UpFront);
                 let opens_at = TargetKey::of(target.as_target());
                 let mut window = self.window(cpu, token, opens_at);
                 window.frames.attach(&device.backend);
@@ -295,7 +289,7 @@ pub(crate) mod internals {
         }
 
         pub fn build_over(self, resources: UiResources, token: WindowToken) -> Harness<A> {
-            let cpu = HostCpu::over(resources, &self.settings.options, self.settings.preferences);
+            let cpu = HostCpu::over(resources, &self.settings.options);
             let rows = match self.depth {
                 HarnessDepth::Record => None,
                 HarnessDepth::Compose => Some(RowTable::default()),

@@ -31,6 +31,7 @@ use crate::primitives::input::claim::Claim;
 use crate::primitives::input::scroll_targets::ScrollTargets;
 use crate::primitives::input::sense::{self, Sense};
 use crate::primitives::input::tab_end::TabEnd;
+use crate::primitives::layout::axis::Axis;
 use crate::scene::endpoint::Endpoint;
 use crate::scene::forest::Forest;
 use crate::scene::per_plane::PerPlane;
@@ -44,10 +45,6 @@ use std::time::Duration;
 #[derive(Debug, Default)]
 pub struct Cascade {
     pub planes: PerPlane<PlaneCascade>,
-    /// One row per recorded node, node-aligned within each plane's block
-    /// (`planes[p].entries_base + node.0`); planes append in paint order. Read through
-    /// [`Self::entry`].
-    pub entries: Vec<EntryRow>,
     /// Interactive rows only, in paint order, reverse-scanned by hit tests; see [`HitRow`].
     pub hits: Vec<HitRow>,
     /// Declared input scopes in paint order — see [`ScopeRow`].
@@ -162,7 +159,7 @@ impl Cascade {
     /// The entry row of the widget recorded at `at`, an endpoint of the latest run.
     #[inline]
     pub fn entry(&self, at: Endpoint) -> &EntryRow {
-        &self.entries[(self.planes[at.plane].entries_base + at.node.0) as usize]
+        &self.planes[at.plane].entries[at.node.idx()]
     }
 
     /// Whether the latest run holds `id` in no hidden or collapsed subtree.
@@ -393,6 +390,17 @@ impl Cascade {
             .is_some_and(|hit| self.hits[hit.idx()].focusable)
     }
 
+    /// The innermost widget at or around `focused` that takes the scroll keys of `axis`. Rows are in
+    /// pre-order, so the last match.
+    pub(crate) fn scroll_key_target(&self, focused: WidgetId, axis: Axis) -> Option<WidgetId> {
+        let along = sense::scroll_along(axis);
+        self.hits
+            .iter()
+            .rev()
+            .find(|row| row.key_scroll.contains(along) && self.is_within(focused, row.widget_id))
+            .map(|row| row.widget_id)
+    }
+
     /// The innermost arrow group `focused` sits in, or `None`; groups are in pre-order, so the last match.
     pub(crate) fn arrow_group_of(&self, focused: WidgetId) -> Option<ArrowGroupRow> {
         self.arrow_groups
@@ -463,7 +471,6 @@ pub(crate) mod internals {
                 self.key, cold.key,
                 "{label}: the key the cascade was built from"
             );
-            assert_eq!(self.entries, cold.entries, "{label}: entry rows");
             assert_eq!(self.hits, cold.hits, "{label}: hit rows");
             assert_eq!(self.scopes, cold.scopes, "{label}: scope rows");
             assert_eq!(self.focus_rows, cold.focus_rows, "{label}: focus rows");
@@ -474,10 +481,6 @@ pub(crate) mod internals {
             );
             for (plane, tree) in forest.trees.iter_paint_order() {
                 let (warm, full) = (&self.planes[plane], &cold.planes[plane]);
-                assert_eq!(
-                    warm.entries_base, full.entries_base,
-                    "{label}: {plane:?} entry base"
-                );
                 assert_eq!(
                     warm.backdrops, full.backdrops,
                     "{label}: {plane:?} backdrops"
@@ -521,9 +524,9 @@ pub(crate) mod internals {
                         at(),
                     );
                     assert_eq!(
-                        warm.shape_scales[node].to_bits(),
-                        full.shape_scales[node].to_bits(),
-                        "{label}: shape scale of {}",
+                        warm.entries[node],
+                        full.entries[node],
+                        "{label}: entry row of {}",
                         at(),
                     );
                     assert_eq!(

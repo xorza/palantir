@@ -2,19 +2,17 @@
 
 use std::mem;
 
-use glam::Vec2;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::common::span::Span;
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::drag::DragPhase;
-use crate::primitives::input::interaction::wheel_delta::WheelDelta;
+use crate::primitives::input::interaction::click::Click;
+use crate::primitives::input::interaction::drag::{Drag, DragPhase};
+use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::key_text::{self, KeyText};
-use crate::primitives::input::keyboard::modifiers::Modifiers;
 use crate::primitives::input::pointer::{PointerButton, PointerEvent};
-use crate::primitives::input::zoom_factor::ZoomFactor;
 
 /// The frame's edges, each kept in the order the [`InputQueue`] admitted it, so a chord ahead of a
 /// click reads ahead of it, and a queue that flushes into one frame hides none behind another.
@@ -34,8 +32,8 @@ pub struct FrameEdges {
 /// One edge of a frame, with the input around it as it came.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Edge {
-    Pointer(PointerStep),
-    Scroll(ScrollStep),
+    /// What the pointer did to one widget.
+    Pointer(WidgetId, PointerInput),
     Key(KeyPress),
     /// Text an input method committed, whole, for a handler; its [`Piece`](Self::Piece)s follow.
     Text(Span),
@@ -48,58 +46,38 @@ pub enum Edge {
     Watched(PointerEvent),
 }
 
-/// One thing the pointer did to one widget.
+/// One thing the pointer did to one widget, as its rows and its handler take it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PointerStep {
-    pub id: WidgetId,
-    pub button: PointerButton,
-    pub kind: StepKind,
-    pub around: PointerAround,
+pub enum PointerInput {
+    Press(PointerButton, Click),
+    Click(PointerButton, Click),
+    /// A press ended with no click and no drag.
+    Release(PointerButton),
+    Drag(PointerButton, Drag),
+    Scroll(ScrollInput),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum StepKind {
-    Pressed {
-        count: u8,
-    },
-    Clicked {
-        count: u8,
-    },
-    /// `travel` since the press, on the surface.
-    Dragged {
-        phase: DragPhase,
-        travel: Vec2,
-    },
-    /// The press ended with no click and no drag.
-    Released,
-}
+impl PointerInput {
+    const fn button(&self) -> Option<PointerButton> {
+        match self {
+            Self::Press(button, _)
+            | Self::Click(button, _)
+            | Self::Release(button)
+            | Self::Drag(button, _) => Some(*button),
+            Self::Scroll(_) => None,
+        }
+    }
 
-/// What the pointer turned over one widget.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ScrollStep {
-    pub id: WidgetId,
-    pub wheel: WheelDelta,
-    pub zoom: ZoomFactor,
-    pub(crate) around: PointerAround,
-}
-
-/// Where a pointer edge came in.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PointerAround {
-    pub at: Vec2,
-    /// The topmost widget under the pointer.
-    pub over: Option<WidgetId>,
-    pub mods: Modifiers,
-}
-
-impl PointerStep {
-    const fn is_move(&self) -> bool {
+    const fn is_drag_move(&self) -> bool {
         matches!(
-            self.kind,
-            StepKind::Dragged {
-                phase: DragPhase::Moved,
-                ..
-            }
+            self,
+            Self::Drag(
+                _,
+                Drag {
+                    phase: DragPhase::Moved,
+                    ..
+                }
+            )
         )
     }
 }
@@ -111,40 +89,30 @@ impl FrameEdges {
         Some(self.order.remove(at))
     }
 
-    /// Keep `step`; a drag's move stands in for the one right before it in that drag.
-    pub(super) fn push_step(&mut self, step: PointerStep) {
-        if step.is_move()
+    /// Keep `input` of `id`. A drag's move stands in for the one right before it in that drag.
+    pub(super) fn push_pointer(&mut self, id: WidgetId, input: PointerInput) {
+        if input.is_drag_move()
             && let Some(at) = self.order.iter().rposition(|edge| {
-                matches!(edge, Edge::Pointer(held)
-                    if held.id == step.id && held.button == step.button)
+                matches!(edge, Edge::Pointer(of, held)
+                    if *of == id && held.button() == input.button())
             })
-            && matches!(self.order[at], Edge::Pointer(held) if held.is_move())
+            && matches!(&self.order[at], Edge::Pointer(_, held) if held.is_drag_move())
         {
             self.order.remove(at);
         }
-        self.order.push(Edge::Pointer(step));
+        self.order.push(Edge::Pointer(id, input));
     }
 
-    /// Add `wheel` and `zoom` to what turned over `id` this frame.
-    pub(super) fn add_scroll(
-        &mut self,
-        id: WidgetId,
-        wheel: WheelDelta,
-        zoom: ZoomFactor,
-        around: PointerAround,
-    ) {
-        let held = self.take(|edge| matches!(edge, Edge::Scroll(held) if held.id == id));
-        let mut step = ScrollStep {
-            id,
-            wheel,
-            zoom,
-            around,
-        };
-        if let Some(Edge::Scroll(held)) = held {
-            step.wheel = held.wheel + wheel;
-            step.zoom = held.zoom.compose(zoom);
+    /// Add `scroll` to what turned over `id` this frame, where the last of it came in.
+    pub(super) fn add_scroll(&mut self, id: WidgetId, mut scroll: ScrollInput) {
+        let held = self
+            .take(|edge| matches!(edge, Edge::Pointer(of, PointerInput::Scroll(_)) if *of == id));
+        if let Some(Edge::Pointer(_, PointerInput::Scroll(held))) = held {
+            scroll.wheel = held.wheel + scroll.wheel;
+            scroll.zoom = held.zoom.compose(scroll.zoom);
         }
-        self.order.push(Edge::Scroll(step));
+        self.order
+            .push(Edge::Pointer(id, PointerInput::Scroll(scroll)));
     }
 
     pub(super) fn push_watched(&mut self, event: PointerEvent) {

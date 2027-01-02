@@ -3,7 +3,7 @@
 use palantir_core::widget::{LookPlan, Selection};
 use palantir_core::{
     AnimationSpec, Border, Chrome, Corners, Engagement, Metrics, Palette, Response, RgbaF32,
-    SlotDefaults, Spacing, StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
+    SlotDefaults, Spacing, StatefulLook, TextStyleOverrides, WidgetLook,
 };
 
 /// The part that [`CheckboxTheme`](crate::CheckboxTheme), [`RadioTheme`](crate::RadioTheme) and
@@ -51,15 +51,14 @@ impl ToggleTheme {
     }
 
     /// What [`Widget::wear`](palantir_core::widget::Widget::wear) takes to dress a toggle that answers as
-    /// `response`, selected while it is on, over the ambient `text`.
+    /// `response`, selected while it is on.
     #[inline(always)]
-    pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan {
+    pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_> {
         LookPlan::new(
             self.look(response, selection),
             selection,
-            self.defaults,
+            &self.defaults,
             response,
-            text,
         )
     }
 }

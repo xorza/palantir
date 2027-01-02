@@ -42,7 +42,7 @@ impl Oracle {
     ) -> FrameReport {
         let recorded = h.step_recorded(app);
         self.check_frame(h, &recorded, label);
-        recorded.report()
+        recorded.report(h.frames().owes())
     }
 
     /// Run every oracle against the frame `h` just ran, recorded as `recorded`; panics as
@@ -78,7 +78,7 @@ impl Oracle {
         if self.primed {
             let surface = h.ui().display().logical_rect();
             let margin = repaint_scissors::cull_margin(h.ui().display().scale_factor());
-            let damage: Vec<Rect> = match recorded.plan.as_ref().map(|plan| &plan.damage) {
+            let damage: Vec<Rect> = match recorded.damage.as_ref() {
                 None => Vec::new(),
                 Some(Damage::Full) => vec![surface],
                 Some(Damage::Partial(collapsed)) => collapsed
@@ -124,10 +124,7 @@ impl Oracle {
                     );
                 }
             }
-            if !matches!(
-                recorded.plan.as_ref().map(|plan| &plan.damage),
-                Some(Damage::Full)
-            ) {
+            if !matches!(recorded.damage.as_ref(), Some(Damage::Full)) {
                 self.check_backdrops(h, surface, label);
             }
         }

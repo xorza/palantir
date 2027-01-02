@@ -154,7 +154,11 @@ impl<'a> ColorPicker<'a> {
 
         // As wide as the field; every row is `FILL` inside, keeping the value
         // grid's columns a fixed width.
-        let Self { widget, body, .. } = self;
+        let Self {
+            widget,
+            body,
+            style,
+        } = self;
         let mut widget = widget.default_width(domain::length_at_least(slot.field_width, 1.0));
         let response = widget.response(ui).making();
         let id = response.id;
@@ -164,6 +168,7 @@ impl<'a> ColorPicker<'a> {
                 state.begin(body.color, body.pinned, disabled);
                 let panel = PanelRecord {
                     picker: response,
+                    style,
                     theme: slot,
                     gap,
                     shown: state.shown,
@@ -236,6 +241,9 @@ const VALUES: [ValueCell; 5] = [
 #[derive(Clone, Copy, Debug)]
 struct PanelRecord<'a> {
     picker: Response<Edit<RgbaF32>>,
+    /// What the app gave, for the color widgets of the panel, which check what they are given: the
+    /// window's own look was checked as it loaded.
+    style: Option<&'a ColorPickerTheme>,
     theme: &'a ColorPickerTheme,
     gap: f32,
     shown: Shade,
@@ -248,7 +256,7 @@ impl PanelRecord<'_> {
         self.watch_hand(ui, field);
         let coords = ColorField::new(self.shown.coords)
             .texel_size(body.texel_size)
-            .style(self.theme)
+            .style(self.style)
             .id(field)
             .show(ui);
         self.take(ui, &coords, PickerInput::Field);
@@ -263,6 +271,7 @@ impl PanelRecord<'_> {
     fn bars(&self, ui: &mut Recorder, body: &PickerBody<'_>) {
         let Self {
             picker: Response { id, .. },
+            style,
             theme,
             gap,
             shown,
@@ -278,7 +287,7 @@ impl PanelRecord<'_> {
             .width(Sizing::FILL)
             .show(ui, |ui| {
                 ColorSwatch::new(shown.color)
-                    .style(theme)
+                    .style(style)
                     .id(id.with("preview"))
                     .sense(Sense::NONE)
                     .focusable(false)
@@ -293,7 +302,7 @@ impl PanelRecord<'_> {
                         self.watch_hand(ui, hue);
                         let bar = ColorStrip::hue(shown.coords)
                             .texel_size(body.texel_size)
-                            .style(theme)
+                            .style(style)
                             .id(hue)
                             .size(size)
                             .show(ui);
@@ -303,7 +312,7 @@ impl PanelRecord<'_> {
                             self.watch_hand(ui, alpha);
                             let bar = ColorStrip::alpha(shown.color)
                                 .texel_size(body.texel_size)
-                                .style(theme)
+                                .style(style)
                                 .id(alpha)
                                 .size(size)
                                 .show(ui);
@@ -441,7 +450,7 @@ impl PanelRecord<'_> {
                 for (idx, color) in colors.iter().enumerate() {
                     let swatch = id.with("swatch").with(idx);
                     ColorSwatch::new(*color)
-                        .style(self.theme)
+                        .style(self.style)
                         .id(swatch)
                         .show(ui);
                     let picked = PickerInput::Swatch {

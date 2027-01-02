@@ -14,7 +14,7 @@ use crate::renderer::render_buffer::quad_draw_row::QuadDrawRows;
 use crate::renderer::render_buffer::render_target_draw::{FrameViews, RenderTargetDraw};
 use crate::renderer::render_buffer::rounded_clip::RoundedClip;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
-use palantir_core::parts::{BackdropKeys, FrameStamp, RgbaF16};
+use palantir_core::parts::{FrameStamp, RgbaF16};
 use palantir_core::{Display, RgbaF32};
 use std::time::Duration;
 
@@ -77,9 +77,6 @@ pub struct RenderBuffer {
     /// The backdrops in paint order; each one that captures breaks the main pass at its
     /// barrier and copies what the runs before it painted.
     pub backdrops: Vec<BackdropRow>,
-    /// Every backdrop of the frame, drawn or not: the backend's roster, which keeps an unchanged
-    /// backdrop's cached blur while it stays out of the damage.
-    pub live_backdrops: BackdropKeys,
     /// Clear fold: an unclipped opaque solid sharp quad covering the viewport discards everything
     /// composed before it and is dropped; its fill is recorded here for the backend to clear to.
     pub(crate) clear_override: Option<RgbaF16>,

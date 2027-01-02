@@ -9,7 +9,6 @@ use crate::layout::intrinsic::intrinsic_sizes::IntrinsicSizes;
 use crate::layout::layout_scratch::LayoutScratch;
 use crate::layout::measure_cols::{UNMEASURED, same_offer};
 use crate::layout::node_measure::NodeMeasure;
-use crate::layout::node_runs::NodeRuns;
 use crate::layout::plane_layout::PlaneLayout;
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
@@ -27,7 +26,6 @@ pub struct SubtreeDesc {
     pub subtree_hash: ContentHash,
     pub available: Size,
     pub nodes: Span,
-    pub(super) kept: Span,
     /// The first of its text runs; the tree it is put back into says how many follow.
     pub first_run: u32,
 }
@@ -69,8 +67,6 @@ pub(crate) struct ArrangedRows<'a> {
 #[derive(Debug, Default)]
 pub struct MeasureSnapshot {
     pub nodes: NodeArenas,
-    /// The words the panels keep from their measure for their arrange, every node's.
-    pub(super) kept: Vec<u32>,
     /// Every plane's text runs, in record order.
     pub(super) runs: Vec<Option<ShapedText>>,
     pub desc_by_id: WidgetIdMap<u32>,
@@ -81,8 +77,6 @@ pub struct MeasureSnapshot {
     /// same sequence. Compared whole, one `memcmp`. Refused: a 64-bit fold of the sequence, whose
     /// collision handed a capture another sequence's indices.
     desc_by_id_ids: Vec<WidgetId>,
-    /// Room for a capture, by node of the tree captured last: the words its subtree kept.
-    kept_bounds: Vec<Span>,
 }
 
 impl MeasureSnapshot {
@@ -96,7 +90,6 @@ impl MeasureSnapshot {
     /// Empty the captured columns, keeping the descriptor map.
     pub(super) fn clear_capture(&mut self) {
         self.nodes.clear();
-        self.kept.clear();
         self.runs.clear();
         self.descs.clear();
         self.desc_widget_ids.clear();
@@ -200,12 +193,7 @@ impl MeasureSnapshot {
         self.nodes.scroll_content.extend_from_slice(scroll_content);
         let run_base = self.runs.len();
         self.runs.extend_from_slice(runs);
-        kept.runs().capture(
-            tree,
-            &mut self.kept,
-            &mut self.nodes.kept,
-            &mut self.kept_bounds,
-        );
+        self.nodes.kept.append(kept, node_base as usize);
 
         let layouts = tree.cur.nodes.layout();
         for idx in 0..node_count {
@@ -218,7 +206,6 @@ impl MeasureSnapshot {
                 subtree_hash: tree.rollups.layout_subtree[idx],
                 available: available[idx],
                 nodes: Span::new(node_base + idx as u32, (end - idx) as u32),
-                kept: self.kept_bounds[idx],
                 first_run: (run_base + tree.run_at(tree.cur.nodes.shape_span()[idx].start)) as u32,
             });
             self.desc_widget_ids.push(widget_id);
@@ -304,12 +291,7 @@ impl CachedSubtree<'_> {
         for (src, row) in iter::zip(&mut scratch.arrange_src[subtree.clone()], rows.clone()) {
             *src = Some(NonMaxU32::from_idx(row));
         }
-        let kept = NodeRuns {
-            spans: &kept[rows.clone()],
-            entries: &snapshot.kept[desc.kept.range()],
-            base: desc.kept.start,
-        };
-        scratch.kept.restore(subtree.clone(), &kept);
+        scratch.kept.restore(at, kept, rows.clone());
         out.scroll_content[subtree].copy_from_slice(&scroll_content[rows]);
         let runs = tree.subtree_runs(at);
         let captured = desc.first_run as usize..desc.first_run as usize + runs.len();

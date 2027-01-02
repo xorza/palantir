@@ -44,7 +44,6 @@ use crate::scene::node::inherited::Inherited;
 use crate::scene::seen_ids::ResolvedId;
 use crate::scene::tree::NodeChrome;
 use crate::shape::PaintedBy;
-use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
@@ -211,7 +210,9 @@ impl Recorder {
     /// what the shape's pipeline cannot, as [`PaintedBy`] lists; when a text's font size or line
     /// height is not a [length](crate::widget::domain::is_length); when it is an
     /// [`EffectPaint`](crate::EffectPaint) whose effect is not loaded, or loaded with other
-    /// parameters or kind; while power is reduced, the same for the alternative it paints instead.
+    /// parameters or kind; while power is reduced, the same for the alternative it paints instead;
+    /// when it draws an [`ImageHandle`](crate::ImageHandle) that the [`Assets`](crate::Assets) of
+    /// another host loaded.
     ///
     /// ```
     /// # use palantir_core::{PaintAnimation, PaintCurve, PaintRepeat, Shape};
@@ -237,6 +238,7 @@ impl Recorder {
         let reads_time = draw.reads_time();
         let resolve = Resolve {
             effects: self.parts.window.parts.resources.effects(),
+            images: self.parts.window.parts.resources.images(),
             reductions: self.parts.window.parts.look.preferences.reductions,
             material_fallback: self.theme().material_fallback,
         };
@@ -330,7 +332,7 @@ impl Recorder {
         {
             self.theme().focus_ring.lowered()
         } else {
-            LoweredRing::NONE
+            None
         };
         self.parts
             .forest
@@ -652,6 +654,24 @@ impl Recorder {
     }
 }
 
+/// A state row lent to a body. It goes back as this drops, so by a panic an app catches too: the row
+/// outlives the record the panic left, which the next pass clears.
+struct LentRow<'a, U: Recording, S: 'static> {
+    ui: &'a mut U,
+    id: WidgetId,
+    value: Option<S>,
+}
+
+impl<U: Recording, S: 'static> Drop for LentRow<'_, U, S> {
+    fn drop(&mut self) {
+        if let Some(value) = self.value.take() {
+            // Probed again: the body may have made rows of the same `S`, which moves the store.
+            let rows = &mut self.ui.recorder().parts.window.parts.memory.state;
+            rows.put(self.id, value);
+        }
+    }
+}
+
 /// A record in progress whose calls hand the record on to a body: a [`Recorder`], or the [`Ui`] of an
 /// app, so the body gets back the type it was called on and an app's rows still name its action.
 /// Every other method is on `Recorder` alone, which `Ui` derefs to. Sealed.
@@ -707,25 +727,14 @@ pub trait Recording: sealed::Sealed + Sized {
         id: WidgetId,
         body: impl FnOnce(&mut Self, &mut S) -> R,
     ) -> R {
-        let mut value = self
-            .recorder()
-            .parts
-            .window
-            .parts
-            .memory
-            .state
-            .lend::<S>(id)
-            .unwrap_or_default();
-        let out = body(self, &mut value);
-        // Re-probed: `body` may have inserted rows of the same `S`, reallocating the store.
-        self.recorder()
-            .parts
-            .window
-            .parts
-            .memory
-            .state
-            .put(id, value);
-        out
+        let rows = &mut self.recorder().parts.window.parts.memory.state;
+        let value = rows.lend::<S>(id).unwrap_or_default();
+        let mut lent = LentRow {
+            ui: self,
+            id,
+            value: None,
+        };
+        body(lent.ui, lent.value.insert(value))
     }
 
     /// Record `body` with `data` on each child it gives the widget being recorded, for the
@@ -864,13 +873,13 @@ pub(crate) mod internals {
         /// The shown theme's base, for in-place edits. Gated: apps build a
         /// [`ThemeSet`](crate::ThemeSet) and [load](crate::Assets::load_theme) it.
         pub fn theme_mut(&mut self) -> &mut BaseTheme {
-            self.parts.window.parts.look.theme.edit().base_mut()
+            self.parts.window.parts.look.edit_theme().base_mut()
         }
 
         /// The shown theme's `T`, as [`Self::theme_mut`]. Copy-on-write, so a part from
         /// [`Self::theme_part`] keeps its values.
         pub fn theme_part_mut<T: ThemePart>(&mut self) -> &mut T {
-            self.parts.window.parts.look.theme.edit_part()
+            self.parts.window.parts.look.edit_part()
         }
 
         pub const fn running_pass(&self) -> RecordPass {

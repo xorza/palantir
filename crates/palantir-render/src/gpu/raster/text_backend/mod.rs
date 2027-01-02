@@ -16,7 +16,8 @@ mod encoded_counters;
 
 use crate::device::gpu::Gpu;
 use crate::gpu::atlas::AtlasPool;
-use crate::gpu::raster::raster_pass::{RasterPass, RasterTenant};
+use crate::gpu::atlas::tenant::Tenant;
+use crate::gpu::raster::raster_pass::{RasterPass, RasterPassSpec};
 use crate::gpu::raster::text_backend::encode::encoder::TextEncoder;
 use crate::renderer::render_buffer::text_draw_row::TextDrawRow;
 use palantir_core::parts::{InternedText, ShaperParts};
@@ -32,6 +33,15 @@ pub(crate) struct TextBatchInput<'a> {
     pub interned_text: InternedText<'a>,
 }
 
+pub(super) const GLYPH_PASS: RasterPassSpec = RasterPassSpec {
+    tenant: Tenant::Glyphs,
+    label: "palantir.text",
+    flat_label: "palantir.text.vertex_buf",
+    spun_label: "palantir.text.spun_vertex_buf",
+    // A page of text holds thousands.
+    initial_instances: 4096,
+};
+
 #[derive(Debug)]
 pub(crate) struct TextBackend {
     shaper: TextShaper,
@@ -46,7 +56,7 @@ impl TextBackend {
         Self {
             shaper,
             encoder: TextEncoder::default(),
-            pass: RasterPass::new(gpu, RasterTenant::Glyphs),
+            pass: RasterPass::new(gpu, GLYPH_PASS),
         }
     }
 

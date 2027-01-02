@@ -2,6 +2,7 @@
 //! thread as a person at it would, with the steps, locators and reads a
 //! [`Harness`](crate::Harness) takes.
 
+pub(crate) mod log_entry;
 pub(crate) mod remote_end;
 
 use std::fmt::{self, Debug};

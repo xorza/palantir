@@ -23,7 +23,7 @@ use crate::host::host_device::HostDevice;
 use crate::host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
 use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-use palantir_core::parts::{FrameCause, WindowOp, assets};
+use palantir_core::parts::{WindowOp, assets};
 use palantir_core::{
     App, Assets, ClipboardError, ColorScheme, FontScope, FrameReport, Image, InputDelta,
     InputEvent, OpenWindowError, Reductions, SystemScale, UiCommands, Window, WindowCommand,
@@ -265,7 +265,7 @@ impl<A: 'static> OffscreenHost<A> {
         app: &mut impl App<Action = A>,
     ) -> FrameReport {
         let now = self.time.now();
-        let mut recorded = self.window.paint_frame(
+        let recorded = self.window.paint_frame(
             app,
             HeadlessCanvas {
                 device: &mut self.device,
@@ -273,16 +273,13 @@ impl<A: 'static> OffscreenHost<A> {
             },
             now,
         );
-        if self.list_window_commands() {
-            recorded.asked = Some(FrameCause::Driven);
-        }
-        recorded.report()
+        self.list_window_commands();
+        recorded.report(self.window.frames.owes())
     }
 
-    /// List the window commands of the frame that ran, and answer each open asked; whether any was.
-    fn list_window_commands(&mut self) -> bool {
+    /// List the window commands of the frame that ran, and answer each open asked.
+    fn list_window_commands(&mut self) {
         self.commands.clear();
-        let mut answered = false;
         for op in self.window.commands.drain() {
             let (map, outcome) = match op {
                 WindowOp::Close(token) => {
@@ -299,9 +296,7 @@ impl<A: 'static> OffscreenHost<A> {
                 }
             };
             self.window.frames.answer(map(Err(outcome)));
-            answered = true;
         }
-        answered
     }
 }
 

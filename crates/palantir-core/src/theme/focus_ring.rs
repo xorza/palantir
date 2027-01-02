@@ -50,9 +50,9 @@ impl FocusRingTheme {
         }
     }
 
-    /// The ring as a node records it.
+    /// The ring as a node records it; `None` where it paints nothing.
     #[track_caller]
-    pub(crate) fn lowered(&self) -> LoweredRing {
+    pub(crate) fn lowered(&self) -> Option<LoweredRing> {
         let outer = Border::new(self.color, self.width);
         assert_paint(outer.validate());
         assert_paint(self.inner.validate());

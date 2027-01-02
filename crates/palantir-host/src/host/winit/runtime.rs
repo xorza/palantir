@@ -16,7 +16,7 @@ use crate::host::winit::error::WinitHostError;
 use crate::host::winit::handle::HostHandle;
 use crate::host::winit::loop_next::LoopNext;
 use crate::host::winit::native::CreatedWindow;
-use crate::host::winit::native_window::{self, FrameEffect, FrameTurn, NativeWindow, OpenedWindow};
+use crate::host::winit::native_window::{self, FrameTurn, NativeWindow, OpenedWindow};
 use crate::host::winit::quit_answer::QuitAnswer;
 use crate::host::winit::recovery_backoff::RecoveryBackoff;
 use crate::host::winit::system_follow::SystemFollow;
@@ -47,8 +47,8 @@ pub(super) struct WinitRuntime<T: App + 'static> {
     recovery: RecoveryBackoff,
     /// The font and effect loads every window has followed.
     loads: LoadEpochs,
-    /// The handle each window's [`Waker`](palantir_core::Waker) asks for its frames through; its
-    /// frame log holds each window's last frame.
+    /// The handle each window's [`Waker`](palantir_core::Waker) asks for its frames through, with the
+    /// log each window writes its frames to.
     handle: HostHandle<T>,
     /// Follows the system while the host runs. It drops after the app: the end of a session that
     /// the app agreed to waits for this drop, and so for what the app's `Drop` saves.
@@ -84,10 +84,10 @@ impl<T: App + 'static> WinitRuntime<T> {
             .then(|| FontScan::start(&worker, options.fonts));
         // Read while the font scan runs, so the first window opens in the system's scheme.
         let events = handle.clone();
-        let system = SystemFollow::start(move |event| {
+        let (system, facts) = SystemFollow::start(options.facts, move |event| {
             events.send(UserEvent::Watch(event)).ok();
         });
-        let decorations = system.held().color_scheme.unwrap_or(ColorScheme::FALLBACK);
+        let decorations = facts.color_scheme.unwrap_or(ColorScheme::FALLBACK);
         let CreatedWindow { window, placement } =
             native::create_window(event_loop, token, &config.window, decorations)?;
         let SurfaceStartup {
@@ -108,13 +108,16 @@ impl<T: App + 'static> WinitRuntime<T> {
         })?;
         let shaper =
             options.shaper_or_else(|| scan.expect("a scan runs when no shaper is set").join());
-        let mut core = HostCore::new(gpu, options, shaper, system.held(), AheadBuilds::OnWorker);
+        let mut core = HostCore::new(gpu, options, shaper, AheadBuilds::OnWorker);
+        // Ahead of the first window, which opens with them.
+        let _ = core.cpu.set_facts(facts);
         let inner_size = config.window.inner_size;
         let place = WindowPlace {
             placement,
             restored_size: inner_size,
         };
         // Ahead of the app's factory, which can hand a handle to a thread that reads the window.
+        let remote = handle.open_remote_end(token);
         let frames = Self::open_frames(
             &mut core,
             &handle,
@@ -134,6 +137,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             decorations,
             placement,
             inner_size,
+            remote,
         }));
         let runtime = Self {
             app,
@@ -150,8 +154,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(runtime)
     }
 
-    /// The frames of the window `token`, which opens now at `opens_at` in `place`, and the
-    /// handles told. [`Self::retire`] is the other end.
+    /// The frames of the window `token`, which opens now at `opens_at` in `place`.
     fn open_frames(
         core: &mut HostCore,
         handle: &HostHandle<T>,
@@ -164,7 +167,6 @@ impl<T: App + 'static> WinitRuntime<T> {
         let mut frames = core.cpu.open(token, strategy, Some(opens_at), waker);
         frames.attach(&core.device.backend);
         frames.note_place(place);
-        handle.frame_log.open(token);
         frames
     }
 
@@ -242,9 +244,7 @@ impl<T: App + 'static> WinitRuntime<T> {
         }
         let win = self.windows.at(slot);
         if win.is_hidden() != was_hidden {
-            self.handle
-                .frame_log
-                .set_hidden(win.token(), win.is_hidden());
+            win.log_visibility();
         }
         self.wake_due(Instant::now());
         Ok(())
@@ -269,7 +269,8 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// Adopt the system's settings as one of their sources reports a change, and tell every window
     /// where one moved.
     fn apply_system_report(&mut self, report: SystemReport) {
-        if let Some(facts) = self.core.cpu.report(self.system.fold(report)) {
+        let facts = self.system.take(report, self.core.cpu.facts());
+        if let Some(facts) = self.core.cpu.set_facts(facts) {
             for win in &mut self.windows {
                 win.note_facts(facts);
             }
@@ -297,15 +298,17 @@ impl<T: App + 'static> WinitRuntime<T> {
             self.recover()?;
         }
         let single_window = self.windows.len() == 1;
-        self.windows.run(slot, |win| {
+        let ran = self.windows.run(slot, |win| {
             let commands = &mut self.pending_commands;
-            let Some(ran) = win.frame(turn, &mut self.core, &mut self.app, commands) else {
-                return FrameEffect::default();
-            };
-            self.handle.frame_log.record(win.token(), ran.summary);
-            ran.effect
+            win.frame(turn, &mut self.core, &mut self.app, commands)
         });
+        // Ahead of the log, so a remote does not read a window as settled that a load of its own
+        // frame runs again.
+        self.repaint_on_shared_change();
         let win = self.windows.at(slot);
+        if ran {
+            win.log_frame(&self.pending_commands);
+        }
         if self.core.device.gpu().is_lost() {
             // Lost before the frame or found by its submit or present: every window shows its last
             // frame, which no wake of its own replaces.
@@ -466,7 +469,7 @@ impl<T: App + 'static> WinitRuntime<T> {
     /// Close every window, unasked.
     pub(super) fn close_all_windows(&mut self) {
         while let Some(win) = self.windows.pop() {
-            self.retire(win);
+            win.close(&mut self.core.device.backend);
         }
     }
 
@@ -508,8 +511,9 @@ impl<T: App + 'static> WinitRuntime<T> {
         self.windows.wake_unasked(now);
     }
 
-    /// Have every window follow a font or an effect loaded since the last call: in a frame no window
-    /// follows, or outside every frame.
+    /// Have every window follow a font or an effect loaded since the last call: in a window's frame,
+    /// whose end calls this, as `about_to_wait` does not run while Windows drags a window, or outside
+    /// every frame.
     fn repaint_on_shared_change(&mut self) {
         let loads = self.core.cpu.resources.load_epochs();
         if mem::replace(&mut self.loads, loads) != loads {
@@ -542,6 +546,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             placement,
             restored_size: config.inner_size,
         };
+        let remote = self.handle.open_remote_end(token);
         let frames = Self::open_frames(
             &mut self.core,
             &self.handle,
@@ -556,21 +561,15 @@ impl<T: App + 'static> WinitRuntime<T> {
             decorations,
             placement,
             inner_size: config.inner_size,
+            remote,
         }));
         Ok(())
     }
 
     fn close_window(&mut self, token: WindowToken) {
         if let Some(win) = self.windows.take(token) {
-            self.retire(win);
+            win.close(&mut self.core.device.backend);
         }
-    }
-
-    /// Tear down `win`, which the handles then read as closed. [`Self::open_frames`] is the other
-    /// end.
-    fn retire(&mut self, win: NativeWindow<T::Action>) {
-        self.handle.frame_log.remove(win.token());
-        win.close(&mut self.core.device.backend);
     }
 }
 

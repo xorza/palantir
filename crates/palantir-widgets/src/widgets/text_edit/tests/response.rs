@@ -537,7 +537,7 @@ fn a_chord_takes_what_was_typed_and_the_edit_goes_on() {
         h.key(Shortcut::ctrl('S'));
         assert_eq!(frame(&mut h), ["save"], "{label}: nothing typed since");
 
-        assert!(TextEdit::in_session(h.window(), id), "{label}: still open");
+        assert!(TextEdit::is_editing(h.window(), id), "{label}: still open");
         h.key(Shortcut::ctrl('V'));
         h.key(Key::Char('3'));
         let given = [frame(&mut h), frame(&mut h)].concat();

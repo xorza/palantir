@@ -15,12 +15,14 @@ use crate::widgets::material_box::MaterialBox;
 use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
-use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
+use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerKind};
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{
     Axis, Chrome, Configure, Layer, OverlayClose, Recording, Response, UiCommands, WidgetId, Window,
 };
+
+const KIND: TriggerKind = TriggerKind::of::<Menu<'static>>();
 
 /// A menu: a popup of [`MenuItem`](crate::MenuItem) rows on [`Layer::Menu`], in the menu
 /// look, whose rows the arrow keys walk. One type with two placements, as egui's
@@ -144,23 +146,23 @@ impl<'a> Menu<'a> {
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> Response<OverlayClose, Option<R>> {
-        self.show_as(ui, TriggerOwner::Menu, body)
+        self.show_as(ui, KIND, body)
     }
 
-    /// [`Self::show`] with a trigger's open state kept for `owner`, the widget that wraps the menu,
-    /// reached through that widget's own `open`, `close` and `is_open` alone.
+    /// [`Self::show`] with a trigger's open state kept for `kind`, that of the widget that wraps
+    /// the menu, reached through that widget's own `open`, `close` and `is_open` alone.
     #[track_caller]
     pub(crate) fn show_as<U: Recording, R>(
         mut self,
         ui: &mut U,
-        owner: TriggerOwner,
+        kind: TriggerKind,
         body: impl FnOnce(&mut U) -> R,
     ) -> Response<OverlayClose, Option<R>> {
         let closed = self.closed(ui.recorder());
         // An app records one by id for each of many items, so a closed one costs its two
         // lookups, open and asked for, and no theme or layout.
         if let TriggerSource::Id(id) = self.trigger
-            && !owner.is_open(ui.recorder(), id)
+            && !kind.is_open(ui.recorder(), id)
         {
             return closed;
         }
@@ -169,7 +171,7 @@ impl<'a> Menu<'a> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let body = |ui: &mut U| Some(body(ui));
         trigger
-            .show(ui, owner, closed.id, opens, || self.dressed(&theme), body)
+            .show(ui, kind, closed.id, opens, || self.dressed(&theme), body)
             .unwrap_or(closed)
     }
 
@@ -199,7 +201,7 @@ impl<'a> Menu<'a> {
     /// several, a field's own only where the app puts none on it. Nothing opens later where the
     /// next record shows none.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerOwner::Menu.open(commands, trigger, Opening::Below);
+        KIND.open(commands, trigger, Opening::Below);
     }
 
     /// Open the menu of the trigger `trigger` at surface-space `point`, as a right-click does, or move
@@ -211,7 +213,7 @@ impl<'a> Menu<'a> {
     #[track_caller]
     pub fn open_at(commands: &mut UiCommands, trigger: WidgetId, point: Vec2) {
         let opening = Opening::At(vec2::offset(point));
-        TriggerOwner::Menu.open(commands, trigger, opening);
+        KIND.open(commands, trigger, opening);
     }
 
     /// The menu of the trigger `trigger`, unless its `Configure` names another.
@@ -221,17 +223,12 @@ impl<'a> Menu<'a> {
 
     /// Close the menu of the trigger `trigger`.
     pub fn close(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerOwner::Menu.close(commands, trigger);
-    }
-
-    /// Close the menu of the trigger `trigger` from its record, which then shows none.
-    pub(crate) fn close_now(ui: &mut Recorder, trigger: WidgetId) {
-        TriggerOwner::Menu.close_now(ui, trigger);
+        KIND.close(commands, trigger);
     }
 
     /// Whether the menu of the trigger `trigger` is open. Allocates no row.
     pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
-        TriggerOwner::Menu.is_open(window, trigger)
+        KIND.is_open(window, trigger)
     }
 
     /// Per-instance override of [`WidgetsTheme::menu`]. Restyles the panel

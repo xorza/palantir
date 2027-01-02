@@ -3,6 +3,7 @@
 //! [`Widget`] carries no defaults: its `Configure` setters are the node.
 
 use crate::effect::effect_registry::EffectRegistry;
+use crate::image_registry::ImageRegistry;
 use crate::layout::engine::LayoutEngine;
 use crate::layout::frame_layout::FrameLayout;
 use crate::layout::intrinsic::intrinsic_query::IntrinsicQuery;
@@ -25,7 +26,6 @@ use crate::scene::tree::NodeChrome;
 use crate::scene::tree::Tree;
 use crate::scene::tree::node_id::NodeId;
 use crate::shape::Shape;
-use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::record_store::Resolve;
 use crate::shape::sealed::DrawWith as _;
 use crate::text::glyph_font::GlyphFont;
@@ -258,6 +258,7 @@ impl NodeRecorder<'_> {
             let font = GlyphFont::new(run.px);
             let resolve = Resolve {
                 effects: rec.effects,
+                images: &ImageRegistry::default(),
                 reductions: Reductions::default(),
                 material_fallback: RgbaF32::TRANSPARENT,
             };
@@ -276,7 +277,7 @@ impl NodeRecorder<'_> {
             layout,
             NodeChrome {
                 chrome: None,
-                ring: LoweredRing::NONE,
+                ring: None,
             },
         );
     }

@@ -538,7 +538,12 @@ fn the_focus_ring_paints_last_in_two_bands() {
             "Fill",
         ]
     );
-    let ring = h.ui().tree(Layer::Main).focus_ring;
+    let ring = h
+        .ui()
+        .tree(Layer::Main)
+        .focus_ring
+        .expect("Tab rings the panel")
+        .ring;
     let theme = &h.ui().theme().focus_ring;
     assert_eq!((theme.width, theme.inner.width), (2.0, 1.0), "premise");
     let bands = [6, 7].map(|idx| as_rect(&cmds.calls[idx]).expect("a band"));

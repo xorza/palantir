@@ -3,11 +3,12 @@
 use crate::axis;
 use crate::axis::AxisExtent;
 use crate::domain;
+use crate::layouts::axis_share::AxisShare;
 use crate::layouts::fill_item::{FillDemand, FillItem};
 use crate::layouts::hug_item::HugItem;
 use crate::layouts::justify::Justify;
 use crate::layouts::justify_offsets::{JustifyOffsets, JustifyRow};
-use crate::layouts::{axis_share, content, gaps};
+use crate::layouts::{content, gaps};
 use bytemuck::NoUninit;
 use palantir_core::widget::{
     Layout, LayoutChild, LenReq, MeasureCtx, Measured, MeasuredChildren, PlaceCtx, PlacedChildren,
@@ -33,18 +34,16 @@ pub struct Stack {
     _pad: u8,
 }
 
-/// The children of a stack as they share its axis, each by its index, in record order.
+/// The children of a stack as they share its axis.
 #[derive(Debug, Default)]
 #[expect(
     unnameable_types,
     reason = "a work is named by its layout alone, and an app never holds one"
 )]
 pub struct StackWork {
-    fills: Vec<FillItem<usize>>,
-    /// The ones that do not fill.
-    hugs: Vec<HugItem<usize>>,
-    /// What each child takes of the axis.
-    shares: Vec<f32>,
+    share: AxisShare,
+    /// What each child takes of the axis, in record order.
+    sizes: Vec<f32>,
 }
 
 impl Stack {
@@ -109,42 +108,38 @@ impl Layout for Stack {
         let MeasureCtx { work, children, .. } = ctx;
         let axis = self.axis;
         let gaps = gaps::between(self.gap, children.count());
-        let StackWork {
-            fills,
-            hugs,
-            shares: _,
-        } = work;
-        fills.clear();
-        hugs.clear();
+        let StackWork { share, sizes: _ } = work;
+        share.clear();
         for idx in 0..children.count() {
             let child = children.child(idx);
             if let Some(weight) = axis.main_sizing(child.size).fill_weight() {
                 let floor = children.min_content(idx, axis);
                 let cap = cap(child, axis);
-                fills.push(FillItem::new(idx, FillDemand { weight, floor, cap }));
+                let demand = FillDemand { weight, floor, cap };
+                share.fills.push(FillItem::new(idx, demand));
             } else if axis == Axis::X {
                 // The most first, as the walk for it finds the least too.
                 let most = children.max_content(idx, axis);
                 let least = children.min_content(idx, axis);
-                hugs.push(HugItem::new(idx, least, most.max(least)));
+                share.hugs.push(HugItem::new(idx, least, most.max(least)));
             } else {
-                hugs.push(HugItem::new(idx, 0.0, 0.0));
+                share.hugs.push(HugItem::new(idx, 0.0, 0.0));
             }
         }
-        let squeezed = axis == Axis::X && !hugs.is_empty() && {
-            let rest = fills.iter().map(FillItem::floor).sum::<f32>() + gaps;
-            let squeezed = !children.fits(axis, HugItem::wants(hugs) + rest);
+        let squeezed = axis == Axis::X && !share.hugs.is_empty() && {
+            let rest = share.fill_floors() + gaps;
+            let squeezed = !children.fits(axis, HugItem::wants(&share.hugs) + rest);
             let budget = if squeezed {
                 children.offer(axis) - rest
             } else {
                 f32::INFINITY
             };
-            HugItem::share(hugs, budget);
+            HugItem::share(&mut share.hugs, budget);
             squeezed
         };
 
         let mut row = MeasuredRow::new(axis);
-        for item in hugs.iter_mut() {
+        for item in &mut share.hugs {
             // A share may be more than all the room, beside a sibling that gives some back by a
             // negative margin.
             let room = if squeezed || !children.fits(axis, item.size) {
@@ -152,19 +147,19 @@ impl Layout for Stack {
             } else {
                 Room::ALL
             };
-            let child = row.measure(children, item.key, room);
+            let child = row.measure(children, item.idx, room);
             // What `place` lets it give way to, so the `Fill` shares match its: no width, as the
             // text in it is shaped.
             let floor = match axis {
                 Axis::X => child.size.w,
                 Axis::Y => child.floor.h,
             };
-            *item = HugItem::new(item.key, floor, axis.main(child.size));
+            *item = HugItem::new(item.idx, floor, axis.main(child.size));
         }
-        if !fills.is_empty() {
-            axis_share::solve(hugs, fills, children.offer(axis) - gaps);
-            for item in fills.iter() {
-                row.measure(children, item.key, Room::Exact(item.size));
+        if !share.fills.is_empty() {
+            share.solve(children.offer(axis) - gaps);
+            for item in &share.fills {
+                row.measure(children, item.idx, Room::Exact(item.size));
             }
         }
         row.measured(gaps)
@@ -208,9 +203,9 @@ impl Layout for Stack {
         }
         // Where none fills and all fit, each has what it measured to.
         shared |= taken > room;
-        let (taken, shares) = if shared {
-            let taken = work.share(children, axis, room);
-            (taken, Some(work.shares.as_slice()))
+        let (taken, sizes) = if shared {
+            let taken = work.solve(children, axis, room);
+            (taken, Some(work.sizes.as_slice()))
         } else {
             (taken, None)
         };
@@ -226,8 +221,8 @@ impl Layout for Stack {
         let cross = AxisExtent::new(0.0, axis.cross(size));
         let mut at = start;
         for idx in 0..count {
-            let extent = match shares {
-                Some(shares) => shares[idx],
+            let extent = match sizes {
+                Some(sizes) => sizes[idx],
                 None => axis.main(children.measured(idx).size),
             };
             let slot = axis::compose_rect(axis, AxisExtent::new(at, extent), cross);
@@ -239,34 +234,29 @@ impl Layout for Stack {
 
 impl StackWork {
     /// Shares `room` among the measured children and answers what they take together.
-    fn share(&mut self, children: &PlacedChildren<'_>, axis: Axis, room: f32) -> f32 {
-        let Self {
-            fills,
-            hugs,
-            shares,
-        } = self;
-        fills.clear();
-        hugs.clear();
+    fn solve(&mut self, children: &PlacedChildren<'_>, axis: Axis, room: f32) -> f32 {
+        let Self { share, sizes } = self;
+        share.clear();
         for idx in 0..children.count() {
             let measured = children.measured(idx);
             let child = children.child(idx);
             let floor = axis.main(measured.floor);
             if let Some(weight) = axis.main_sizing(child.size).fill_weight() {
                 let cap = cap(child, axis);
-                fills.push(FillItem::new(idx, FillDemand { weight, floor, cap }));
+                let demand = FillDemand { weight, floor, cap };
+                share.fills.push(FillItem::new(idx, demand));
             } else {
-                hugs.push(HugItem::new(idx, floor, axis.main(measured.size)));
+                let wants = axis.main(measured.size);
+                share.hugs.push(HugItem::new(idx, floor, wants));
             }
         }
-        axis_share::solve(hugs, fills, room);
-        shares.clear();
-        shares.resize(children.count(), 0.0);
+        share.solve(room);
+        sizes.clear();
+        sizes.resize(children.count(), 0.0);
         let mut taken = 0.0_f32;
-        let hugs = hugs.iter().map(|item| (item.key, item.size));
-        let fills = fills.iter().map(|item| (item.key, item.size));
-        for (idx, share) in hugs.chain(fills) {
-            shares[idx] = share;
-            taken += share;
+        for (idx, size) in share.sizes() {
+            sizes[idx] = size;
+            taken += size;
         }
         taken
     }

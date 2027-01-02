@@ -4,7 +4,7 @@ use crate::recipe;
 use palantir_core::widget::{LookPlan, Selection};
 use palantir_core::{
     Border, Brush, Chrome, Corners, Engagement, Metrics, Palette, Response, RgbaF32, SlotDefaults,
-    Spacing, StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
+    Spacing, StatefulLook, TextStyleOverrides, WidgetLook,
 };
 
 /// How far [`ButtonTheme::accent`]'s fill moves away from its label's ink under the pointer.
@@ -158,15 +158,14 @@ impl ButtonTheme {
     }
 
     /// What [`Widget::wear`](palantir_core::widget::Widget::wear) takes to dress a button that answers as
-    /// `response`, over the ambient `text`.
+    /// `response`.
     #[inline(always)]
-    pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan {
+    pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_> {
         LookPlan::new(
             self.look(response, selection),
             selection,
-            self.defaults,
+            &self.defaults,
             response,
-            text,
         )
     }
 }

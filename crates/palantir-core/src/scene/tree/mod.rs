@@ -69,8 +69,8 @@ use std::ops::Range;
 pub struct Tree {
     pub cur: Recorded,
     last: Recorded,
-    /// The focus ring's stroke for the one chrome row that flags it ([`ChromeRow::ring`]).
-    pub focus_ring: LoweredRing,
+    /// The focus ring, where a node of this tree shows keyboard focus.
+    pub focus_ring: Option<FocusRing>,
 
     /// Each node owns a span, interleaved with its children's; what varies in length lives in the
     /// record store.
@@ -101,25 +101,27 @@ pub struct Tree {
     kept_rollups: SubtreeRollups,
 }
 
+/// The focus ring and the one node it draws over, whose chrome row's corners it follows and whose
+/// hash takes it in.
+#[derive(Clone, Copy, Debug)]
+pub struct FocusRing {
+    pub node: NodeId,
+    pub ring: LoweredRing,
+}
+
 /// What paints behind a node [`Forest::open_node`](crate::scene::forest::Forest::open_node)
 /// opens: its chrome, borrowed so a widget doesn't re-copy it, and the focus ring over it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NodeChrome<'a> {
     pub(crate) chrome: Option<&'a Chrome>,
-    /// `LoweredRing::NONE` unless the node shows keyboard focus.
-    pub(crate) ring: LoweredRing,
+    /// `None` unless the node shows keyboard focus.
+    pub(crate) ring: Option<LoweredRing>,
 }
 
 impl Tree {
     /// Push `record`, recorded in `frame`, into the shape buffer, and list it among the backdrop
     /// readers when it reads one and its node paints.
-    ///
-    /// No NaN reaches here: every shape setter and `Recorder::add_shape` panic on a non-finite input.
     pub(crate) fn push_shape(&mut self, record: ShapeRecord, frame: &OpenFrame) {
-        debug_assert!(
-            !record.has_nan(),
-            "a checked shape lowered to a NaN record: {record:?}",
-        );
         let reads_backdrop = record.reads_backdrop();
         let shape_idx = self.shapes.len() as u32;
         self.runs_before.push(self.run_count);
@@ -177,7 +179,7 @@ impl Tree {
         for store in layouts.iter_mut() {
             store.clear();
         }
-        *focus_ring = LoweredRing::NONE;
+        *focus_ring = None;
         shapes.clear();
         runs_before.clear();
         *run_count = 0;
@@ -308,7 +310,7 @@ impl Tree {
     ) -> NodeId {
         let NodeChrome { chrome, ring } = node_chrome;
         // A ring with no chrome rides an empty one.
-        let chrome = chrome.or_else(|| (!ring.is_noop()).then_some(&Chrome::NONE));
+        let chrome = chrome.or_else(|| ring.map(|_| &Chrome::NONE));
         let new_id = NodeId(self.cur.nodes.len() as u32);
 
         let parent_frame = stack.parent().copied();
@@ -360,15 +362,14 @@ impl Tree {
             cols.layout.padding = chrome.content_inset(cols.layout.padding);
             // Mirrors the noop gate of `RecordStore::record`.
             let needs_chrome_row = !chrome.is_noop()
-                || !ring.is_noop()
+                || ring.is_some()
                 || matches!(cols.attrs.clip_mode(), ClipMode::Rounded);
             if needs_chrome_row {
-                let row = store.lower_chrome(chrome, ring);
-                if row.ring {
-                    self.focus_ring = ring;
+                if let Some(ring) = ring {
+                    self.focus_ring = Some(FocusRing { node: new_id, ring });
                 }
                 node_extras.chrome = Some(NonMaxU32::from_idx(self.cur.chrome.len()));
-                self.cur.chrome.push(row);
+                self.cur.chrome.push(store.lower_chrome(chrome, ring));
             }
         }
         if !cols.chords.is_empty() {
@@ -549,6 +550,19 @@ impl Tree {
         self.transform_of(id).map(|t| t.anchored_at(rect.min))
     }
 
+    /// The transform `id`'s direct shapes and its descendants paint under:
+    /// [`Self::anchored_transform`] inside `parent`, the one the node itself is under.
+    #[inline]
+    pub(crate) fn inner_transform(
+        &self,
+        id: NodeId,
+        rect: Rect,
+        parent: TranslateScale,
+    ) -> TranslateScale {
+        self.anchored_transform(id, rect)
+            .map_or(parent, |own| parent.compose(own))
+    }
+
     /// The corners of `id`'s rounded clip, on its [`LayoutCore::inner_rect`] mask, `rect` being the
     /// arranged rect; `None` for a node that clips otherwise or not at all. The encoder cuts by
     /// them and the cascade hashes them, so what paints and what damage compares are one shape.
@@ -576,6 +590,13 @@ impl Tree {
         self.cur.nodes.extras()[id.idx()]
             .chrome
             .map(|s| &self.cur.chrome[s.idx()])
+    }
+
+    /// The focus ring over `id`, which then has a chrome row.
+    pub fn ring_over(&self, id: NodeId) -> Option<LoweredRing> {
+        self.focus_ring
+            .filter(|ringed| ringed.node == id)
+            .map(|ringed| ringed.ring)
     }
 }
 

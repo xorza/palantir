@@ -11,6 +11,8 @@ use winit::event_loop::EventLoopProxy;
 use crate::host::winit::error::HostHandleError;
 use crate::host::winit::frame_log::{FrameLog, LoggedFrame, SentEvent};
 use crate::host::winit::remote::Remote;
+use crate::host::winit::remote::log_entry::LogEntry;
+use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use crate::host::winit::wake_latch::WakeLatch;
 use palantir_core::parts::waker;
@@ -80,6 +82,11 @@ impl<T: 'static> HostHandle<T> {
         event: CountedEvent<T>,
     ) -> Result<Option<SentEvent>, HostHandleError> {
         self.frame_log.send_counted(window, &self.sender, event)
+    }
+
+    /// The window side of the remotes of `window`, which opens now and reads as open while this lives.
+    pub(super) fn open_remote_end(&self, window: WindowToken) -> RemoteEnd {
+        RemoteEnd::new(LogEntry::open(Arc::clone(&self.frame_log), window))
     }
 
     /// The last frame `window` ran,

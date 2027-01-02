@@ -33,8 +33,8 @@ impl RollupPass<'_> {
                 "visibility outgrows its 2-bit field",
             );
             assert!(
-                NodeFlags::WIDTH <= 26,
-                "the flag word outgrows its 26-bit field"
+                NodeFlags::WIDTH <= 28,
+                "the flag word outgrows its 28-bit field"
             );
         }
         let records = &self.cur.nodes;
@@ -45,7 +45,7 @@ impl RollupPass<'_> {
         hasher.write_u64(
             Word::new()
                 .u32(records.subtree_end()[i].end())
-                .u26(records.attrs()[i].bits())
+                .u28(records.attrs()[i].bits())
                 .u2(records.layout()[i].meta.visibility() as u8)
                 .bit(tab_idx != 0)
                 .get(),

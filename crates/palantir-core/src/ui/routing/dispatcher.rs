@@ -6,11 +6,8 @@ use std::mem;
 
 use crate::input::Input;
 use crate::input::focus::FocusCause;
-use crate::input::frame_edges::{Edge, PointerAround, PointerStep, ScrollStep, StepKind};
+use crate::input::frame_edges::{Edge, PointerInput};
 use crate::primitives::identity::widget_id::WidgetId;
-use crate::primitives::input::interaction::click::Click;
-use crate::primitives::input::interaction::drag::Drag;
-use crate::primitives::input::interaction::scroll_input::ScrollInput;
 use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::keyboard::modifiers::Modifiers;
@@ -18,11 +15,9 @@ use crate::primitives::input::pointer::PointerButton;
 use crate::ui::commands::{Command, UiCommands};
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::overlay_stack::OverlayStack;
-use crate::ui::routing::Routing;
 use crate::ui::routing::came::Came;
 use crate::ui::routing::route::{Awaited, KeyMatch, KeyReaders, OpenEdit, Route, Taker};
 use crate::ui::routing::routes::Routes;
-use crate::ui::routing::row_store::RowStore;
 use crate::ui::routing::widget_input::WidgetInput;
 use crate::ui::window::Window;
 use crate::window::window_outbox::WindowOutbox;
@@ -36,14 +31,20 @@ const MAX_ANSWERS: usize = 256;
 /// events, or two each other's, a logic error.
 const MAX_WHOLES: u32 = 64;
 
+/// What [`Dispatcher::end_record`] has the next frame hand on, the actions among it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndsTold {
+    /// Of a hover, which the record's own layout moved.
+    pub hover: bool,
+    /// Of anything else.
+    pub others: bool,
+}
+
 /// Hands each edge of a frame to the routes of the frame on the screen, and carries out what the
 /// handlers ask for.
 pub struct Dispatcher<A> {
     /// What the record on the screen left.
-    shown: Routing,
-    /// What the record before the one on the screen left, for what a record ends. Its buffers are
-    /// the next record's.
-    before: Routing,
+    shown: Routes,
     /// What the rows and the commands gave that no `update` took yet.
     pub actions: Vec<A>,
     /// What the widgets' handlers ask for, empty between edges.
@@ -58,8 +59,7 @@ pub struct Dispatcher<A> {
 impl<A> Default for Dispatcher<A> {
     fn default() -> Self {
         Self {
-            shown: Routing::default(),
-            before: Routing::default(),
+            shown: Routes::default(),
             actions: Vec::new(),
             commands: UiCommands::default(),
             outbox: WindowOutbox::default(),
@@ -95,20 +95,13 @@ impl<A: 'static> Dispatcher<A> {
 
     /// What input is heard by: the rows on the screen.
     pub const fn listeners(&self) -> &Routes {
-        &self.shown.routes
+        &self.shown
     }
 
-    /// Lend the record about to run the buffers of the one before the one on the screen.
-    pub const fn lend(&mut self, routes: &mut Routes, rows: &mut RowStore) {
-        mem::swap(&mut self.before.routes, routes);
-        mem::swap(&mut self.before.rows, rows);
-    }
-
-    /// Take what the record left as the one on the screen, and keep that as the one before.
-    pub const fn take(&mut self, routes: &mut Routes, rows: &mut RowStore) {
-        mem::swap(&mut self.before, &mut self.shown);
-        mem::swap(&mut self.shown.routes, routes);
-        mem::swap(&mut self.shown.rows, rows);
+    /// Take what the record left in `recorded` as what the screen shows, and leave there what it
+    /// showed before.
+    pub const fn take(&mut self, recorded: &mut Routes) {
+        mem::swap(&mut self.shown, recorded);
     }
 
     /// Hand out each edge of the frame, in order, then the close request.
@@ -131,79 +124,79 @@ impl<A: 'static> Dispatcher<A> {
         }
     }
 
-    /// Tell the widgets what the record ended: what it left out, where the focus is, as it may be on
-    /// a widget it is the first to show, and that a modal closed an overlay it cancelled. Whether a
-    /// frame has to hand on what they gave, the actions among it.
-    pub fn end_record(&mut self, window: &mut Window, overlays: &mut OverlayStack) -> bool {
-        let ended = self.deliver_ends(window);
-        // The rows of a focus told change what the frame shows.
-        let told = self.tell_focus(window);
-        if told {
-            self.answer(window);
+    /// Tell the widgets what the record changed: what it left out, where the focus and the hover are
+    /// now, as it may be the first to show their widget, and that a modal closed an overlay it
+    /// cancelled. `before` is what [`Self::take`] left.
+    pub fn end_record(
+        &mut self,
+        window: &mut Window,
+        overlays: &mut OverlayStack,
+        before: &mut Routes,
+    ) -> EndsTold {
+        let gone = self.deliver_ends(window, before);
+        // The rows of a level told change what the frame shows.
+        let focused = self.tell_focus(window);
+        let hovered = self.tell_hover(window);
+        self.answer(window);
+        let held = self.actions.len();
+        self.deliver_cancels(window, overlays);
+        EndsTold {
+            hover: gone.hover || hovered,
+            others: gone.others || focused || self.actions.len() > held,
         }
-        let cancelled = self.deliver_cancels(window, overlays);
-        told || ((ended || cancelled) && !self.actions.is_empty())
     }
 
-    /// Tell each overlay the frame recorded cancelled that a modal closed it. Whether there was any.
-    fn deliver_cancels(&mut self, window: &mut Window, overlays: &mut OverlayStack) -> bool {
-        let mut any = false;
+    /// Tell each overlay the frame recorded cancelled that a modal closed it.
+    fn deliver_cancels(&mut self, window: &mut Window, overlays: &mut OverlayStack) {
         while let Some(overlay) = overlays.next_cancelled() {
-            any = true;
             self.deliver_input(window, overlay, WidgetInput::Close(OverlayClose::Dismissed));
             self.answer(window);
         }
-        any
     }
 
     /// Have what a widget had begun as the record left it out end at the rows and the handler it
-    /// had: a drag, the focus, the hover. This frame's record has none for it. Whether anything
-    /// ended.
-    fn deliver_ends(&mut self, window: &mut Window) -> bool {
-        let input = &mut window.parts.input;
-        let unfocused = input.take_gone_focus();
-        let left = input.take_gone_hover();
-        let ended = input.edge(0).is_some() || unfocused.is_some() || left.is_some();
-        if ended {
-            mem::swap(&mut self.shown, &mut self.before);
-            let mut idx = 0;
-            while let Some(edge) = window.parts.input.edge(idx) {
-                if self.deliver_edge(window, edge) {
-                    window.parts.input.drop_edge(idx);
-                } else {
-                    idx += 1;
-                }
-                self.answer(window);
-            }
-            if let Some(id) = unfocused {
-                self.deliver_input(window, id, WidgetInput::Focus(false));
-            }
-            if let Some(id) = left {
-                self.deliver_input(window, id, WidgetInput::Hover(false));
+    /// had `before`: a drag, the focus, the hover. This frame's record has none for it. Which of them
+    /// gave actions.
+    fn deliver_ends(&mut self, window: &mut Window, before: &mut Routes) -> EndsTold {
+        mem::swap(&mut self.shown, before);
+        let held = self.actions.len();
+        let mut idx = 0;
+        while let Some(edge) = window.parts.input.edge(idx) {
+            if window.parts.input.is_edge_of_gone(edge) && self.deliver_edge(window, edge) {
+                window.parts.input.drop_edge(idx);
+            } else {
+                idx += 1;
             }
             self.answer(window);
-            mem::swap(&mut self.shown, &mut self.before);
         }
-        ended
+        if let Some(id) = window.parts.input.take_gone_focus() {
+            self.deliver_input(window, id, WidgetInput::Focus(false));
+            self.answer(window);
+        }
+        let others = self.actions.len();
+        if let Some(id) = window.parts.input.take_gone_hover() {
+            self.deliver_input(window, id, WidgetInput::Hover(false));
+            self.answer(window);
+        }
+        mem::swap(&mut self.shown, before);
+        EndsTold {
+            hover: self.actions.len() > others,
+            others: others > held,
+        }
     }
 
     /// Whether anything took `edge`.
     fn deliver_edge(&mut self, window: &mut Window, edge: Edge) -> bool {
         match edge {
-            Edge::Pointer(step) => {
-                let input = step_input(&window.parts.input, step);
-                let met = self.deliver_input(window, step.id, input);
-                let closed = matches!(step.kind, StepKind::Clicked { .. })
+            Edge::Pointer(id, input) => {
+                let met = self.deliver_input(window, id, input.into());
+                let closed = matches!(input, PointerInput::Click(..))
                     && self.deliver(
                         window,
                         Came::Bare,
-                        |route, _| matches!(route.on, Awaited::Outside(barrier) if barrier == step.id),
+                        |route, _| matches!(route.on, Awaited::Outside(barrier) if barrier == id),
                     );
                 met || closed
-            }
-            Edge::Scroll(step) => {
-                let input = scroll_input(&window.parts.input, step);
-                self.deliver_input(window, step.id, input)
             }
             Edge::Key(press) => self.deliver_key(window, press, KeyReaders::All),
             Edge::Piece(press) => self.deliver_key(window, press, KeyReaders::Rows),
@@ -240,7 +233,7 @@ impl<A: 'static> Dispatcher<A> {
     ) -> bool {
         let mut met = false;
         let mut idx = 0;
-        while let Some(route) = self.shown.routes.get(idx) {
+        while let Some(route) = self.shown.get(idx) {
             idx += 1;
             if takes(&route, &mut window.parts.input) {
                 met |= self.give(window, route, came);
@@ -264,13 +257,13 @@ impl<A: 'static> Dispatcher<A> {
                 if let Came::Input(WidgetInput::Key(_)) = came {
                     commands.focus_cause = FocusCause::Keyboard;
                 }
-                let made = shown.routes.handlers.run(at, came, window, commands);
+                let made = shown.handlers.run(at, came, window, commands);
                 let mut idx = 0;
-                while let Some(event) = made.event(idx) {
+                while let Some(event) = made.get(idx) {
                     self.deliver_event(window, Came::Event(event), at.whole);
                     idx += 1;
                 }
-                self.shown.routes.handlers.put_back(made);
+                self.shown.handlers.put_back(at, made);
                 // After the events it made, whose handlers act for the same key.
                 self.commands.focus_cause = cause;
             }
@@ -359,7 +352,7 @@ impl<A: 'static> Dispatcher<A> {
     /// Ask the app of the close, and keep the window where it was asked.
     fn deliver_close(&mut self, window: &mut Window) {
         let asks = |route: &Route| matches!(route.on, Awaited::CloseRequest);
-        if !self.shown.routes.iter().any(|route| asks(&route)) {
+        if !self.shown.iter().any(|route| asks(&route)) {
             return;
         }
         self.commit_edit(window);
@@ -402,15 +395,19 @@ impl<A: 'static> Dispatcher<A> {
         met
     }
 
-    fn tell_hover(&mut self, window: &mut Window) {
-        if let Some(moved) = window.parts.input.take_hover_handover() {
-            if let Some(from) = moved.from {
-                self.deliver_input(window, from, WidgetInput::Hover(false));
-            }
-            if let Some(to) = moved.to {
-                self.deliver_input(window, to, WidgetInput::Hover(true));
-            }
+    /// Tell the widgets the hover moved between. Whether any took it.
+    fn tell_hover(&mut self, window: &mut Window) -> bool {
+        let Some(moved) = window.parts.input.take_hover_handover() else {
+            return false;
+        };
+        let mut met = false;
+        if let Some(from) = moved.from {
+            met |= self.deliver_input(window, from, WidgetInput::Hover(false));
         }
+        if let Some(to) = moved.to {
+            met |= self.deliver_input(window, to, WidgetInput::Hover(true));
+        }
+        met
     }
 
     /// Carry out what the widgets' handlers asked for, and what that has them ask in turn.
@@ -461,55 +458,6 @@ impl<A: 'static> Dispatcher<A> {
             Command::TypeInto(id, text) => {
                 self.deliver_input(window, id, WidgetInput::Typed(&text));
             }
-            Command::Ask => unreachable!("an ask is of the app's commands, which run it"),
         }
     }
-}
-
-fn step_input(input: &Input, step: PointerStep) -> WidgetInput<'static> {
-    let PointerStep {
-        id,
-        button,
-        kind,
-        around: PointerAround { at, over, mods },
-    } = step;
-    let local = input.local_point(id, at);
-    let click = |count| Click {
-        count,
-        at,
-        local,
-        mods,
-    };
-    match kind {
-        StepKind::Pressed { count } => WidgetInput::Press(button, click(count)),
-        StepKind::Clicked { count } => WidgetInput::Click(button, click(count)),
-        StepKind::Released => WidgetInput::Release(button),
-        StepKind::Dragged { phase, travel } => WidgetInput::Drag(
-            button,
-            Drag {
-                phase,
-                travel: input.local_travel(id, travel),
-                at,
-                local,
-                over,
-                mods,
-            },
-        ),
-    }
-}
-
-fn scroll_input(input: &Input, step: ScrollStep) -> WidgetInput<'static> {
-    let ScrollStep {
-        id,
-        wheel,
-        zoom,
-        around,
-    } = step;
-    WidgetInput::Scroll(ScrollInput {
-        wheel,
-        zoom,
-        at: around.at,
-        local: input.local_point(id, around.at),
-        mods: around.mods,
-    })
 }

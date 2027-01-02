@@ -8,7 +8,6 @@ pub use crate::gpu::frame::submission::{FrameOverlay, Route, Submission};
 pub use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacing;
 pub use crate::gpu::pipeline::quad_pipeline::cutout_plan::Census;
 pub use crate::gpu::render_owner_id::{RenderOwnerId, RenderOwners};
-pub use crate::gpu::resource::texture_binding::TextureBinding;
 pub use crate::gpu::resource::wgpu_image_store::WgpuImageStore;
 pub use crate::gpu::surface::capture::Capture;
 pub use crate::gpu::surface::owned_target::OwnedTarget;

@@ -256,7 +256,7 @@ ButtonTheme
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn accent(p: &Palette, m: &Metrics) -> Self
         pub fn subtle(p: &Palette, m: &Metrics) -> Self
-        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_>
 
 Canvas
     struct Canvas: Configure, ConfigureDefaults (blanket), Debug
@@ -789,7 +789,7 @@ DragValueTheme
         pub range_fill_disabled: RgbaF32
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn editor(&self) -> TextEditTheme
-        pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response) -> LookPlan<'_>
 
 Drawn
     struct Drawn: Clone, Debug, PartialEq
@@ -989,7 +989,7 @@ ExpanderTheme
         pub body_padding: Spacing
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
-        pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response) -> LookPlan<'_>
 
 Fit
     enum Fit: Clone, Copy, Debug, Eq, Hash, PartialEq
@@ -1328,7 +1328,7 @@ Harness
             pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
             pub const fn request_repaint(&mut self) -> &mut Self
             pub fn window(&self) -> &Window
-            pub const fn shown(&self) -> ShownFrame<'_>
+            pub fn shown(&self) -> ShownFrame<'_>
         impl<A: Debug> Debug for Harness<A>
 
 HarnessBuilder
@@ -1822,7 +1822,7 @@ MenuItemTheme
         pub check_gap: f32
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
-        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_>
 
 MenuLanding
     enum MenuLanding: Clone, Copy, Debug, Default, Eq, PartialEq
@@ -3160,7 +3160,7 @@ TabsTheme
         pub label_gap: f32
         pub defaults: SlotDefaults
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
-        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_>
 
 TargetFormat
     struct TargetFormat: Clone, Copy, Debug, Eq, Hash, PartialEq
@@ -3223,7 +3223,7 @@ TextEditTheme
         pub fn corner_centering(&self, text: Size, at: Vec2) -> Vec2
         pub fn from_parts(p: &Palette, m: &Metrics) -> Self
         pub fn flat(&self) -> Self
-        pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response) -> LookPlan<'_>
 
 TextEvent
     enum TextEvent: Clone, Copy, Debug, EndEvent, Eq, PartialEq, ValueEvent
@@ -3384,7 +3384,7 @@ ToggleTheme
         pub box_size: f32
         pub gap: f32
         pub defaults: SlotDefaults
-        pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan
+        pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_>
 
 Tooltip
     struct Tooltip<'a>: Configure, ConfigureDefaults (blanket), Debug
@@ -3551,7 +3551,6 @@ WidgetLook
         pub text: TextStyleOverrides
         pub const fn new(chrome: Chrome) -> Self
         pub const fn with_text(self, text: TextStyleOverrides) -> Self
-        pub fn to_animated(&self, ambient_text: TextStyle) -> AnimatedLook
 
 WidgetsTheme
     struct WidgetsTheme: Clone, Debug, Deserialize<'de>, Lerp, PartialEq, Serialize, ThemePart, ThemeSlots
@@ -3610,6 +3609,7 @@ Window
         pub fn probe_text<'a>(&'a self, run: TextRun<'a>) -> TextProbe<'a>
         pub const fn focused(&self) -> Option<WidgetId>
         pub fn is_focus_within(&self, ancestor: WidgetId) -> bool
+        pub fn scroll_key_target(&self, axis: Axis) -> Option<WidgetId>
         pub fn is_hover_within(&self, ancestor: WidgetId) -> bool
         pub const fn display(&self) -> Display
         pub fn arranged_scale(&self) -> Option<f32>
@@ -3947,8 +3947,8 @@ widget::Lerp
         fn lerp_into(a: &Self, b: &Self, t: f32, out: &mut Self) { .. }
 
 widget::LookPlan
-    struct LookPlan: Debug
-        pub fn new(look: &WidgetLook, pick: impl Hash, defaults: SlotDefaults, response: &Response, text: TextStyle) -> Self
+    struct LookPlan<'a>: Clone, Copy, Debug
+        pub fn new(look: &'a WidgetLook, pick: impl Hash, defaults: &'a SlotDefaults, response: &Response) -> Self
 
 widget::MeasureCtx
     struct MeasureCtx<'a, 'c, L: Layout>
@@ -4120,7 +4120,7 @@ widget::Widget
         pub const fn limit_scroll(&mut self, to: Sense)
         pub fn respond<P: 'static, S: Default + 'static, E: 'static>(&mut self, ui: &mut Recorder, props: P, handler: Handler<P, S, E>) -> Response<E>
         pub fn activation_response(&mut self, ui: &mut Recorder, activation: Activation) -> Response
-        pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook
+        pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan<'_>) -> AnimatedLook
         pub fn record<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, layout: impl WidgetLayout, body: impl FnOnce(&mut U) -> R) -> R
         pub fn record_material<U: Recording, R>(self, ui: &mut U, chrome: Option<&Chrome>, material: Option<&Material>, layout: impl WidgetLayout, body: impl FnOnce(&mut U) -> R) -> R
         pub fn split_frame(&mut self, id: WidgetId) -> Self

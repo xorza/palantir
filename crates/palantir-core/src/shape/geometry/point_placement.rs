@@ -42,8 +42,4 @@ impl PointPlacement {
             rect.hash_visual(h);
         }
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        self.local_rect.is_some_and(Rect::has_nan)
-    }
 }

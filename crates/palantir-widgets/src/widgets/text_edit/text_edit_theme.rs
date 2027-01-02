@@ -6,7 +6,7 @@ use glam::Vec2;
 use palantir_core::widget::LookPlan;
 use palantir_core::{
     AnimationSpec, Border, Chrome, Corners, Engagement, Metrics, Palette, Response, RgbaF32, Size,
-    SlotDefaults, Spacing, StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
+    SlotDefaults, Spacing, StatefulLook, TextStyleOverrides, WidgetLook,
 };
 
 /// Four-state TextEdit theme: a [`StatefulLook`] where `active` is **focused**, with disabled >
@@ -132,10 +132,10 @@ impl TextEditTheme {
     }
 
     /// What [`Widget::wear`](palantir_core::widget::Widget::wear) takes to dress a field that answers as
-    /// `response`, over the ambient `text`.
+    /// `response`.
     #[inline(always)]
-    pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan {
-        LookPlan::new(self.look(response), (), self.defaults, response, text)
+    pub fn plan(&self, response: &Response) -> LookPlan<'_> {
+        LookPlan::new(self.look(response), (), &self.defaults, response)
     }
 }
 

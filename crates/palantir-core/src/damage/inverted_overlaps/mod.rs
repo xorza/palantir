@@ -1,7 +1,7 @@
 //! Damage for items whose relative paint order flipped.
 
 use crate::common::non_max::NonMaxU32;
-use crate::damage;
+use crate::damage::raw_damage::{PaintPos, RawDamage};
 use crate::primitives::geometry::rect::Rect;
 
 /// For each item, damages where it overlaps the items that painted before it now but after it last
@@ -34,10 +34,16 @@ impl InvertedOverlaps {
         &mut self.extents
     }
 
-    /// Damage into `out` the inversions among items whose last-frame positions are `matched`
-    /// (`None` if absent) and whose extents [`Self::cleared_extents`] was filled with, both in this
-    /// frame's paint order; `reach` is how far a blur reads past its rect.
-    pub(crate) fn push(&mut self, out: &mut Vec<Rect>, matched: &[Option<NonMaxU32>], reach: f32) {
+    /// Damage into `raw`, at `pos`, the inversions among items whose last-frame positions are
+    /// `matched` (`None` if absent) and whose extents [`Self::cleared_extents`] was filled with,
+    /// both in this frame's paint order; `reach` is how far a blur reads past its rect.
+    pub(crate) fn push(
+        &mut self,
+        raw: &mut RawDamage,
+        pos: PaintPos,
+        matched: &[Option<NonMaxU32>],
+        reach: f32,
+    ) {
         debug_assert_eq!(matched.len(), self.extents.len());
         let Some(last) = matched.iter().flatten().map(|pos| pos.get()).max() else {
             return;
@@ -45,15 +51,15 @@ impl InvertedOverlaps {
         let Self { extents, unions } = self;
         unions.clear();
         unions.resize(last as usize + 2, Rect::ZERO);
-        for (&pos, &extent) in matched.iter().zip(extents.iter()) {
-            let Some(pos) = pos else {
+        for (&last_pos, &extent) in matched.iter().zip(extents.iter()) {
+            let Some(last_pos) = last_pos else {
                 continue;
             };
             // Reversed, so items that came later last frame are a prefix.
-            let reversed = (last - pos.get()) as usize;
+            let reversed = (last - last_pos.get()) as usize;
             let flipped = prefix(unions, reversed);
             if !flipped.is_paint_empty() {
-                damage::push_screen(out, extent.clamp_to(flipped.inflated(reach)));
+                raw.push(pos, extent.clamp_to(flipped.inflated(reach)));
             }
             add(unions, reversed, extent);
         }

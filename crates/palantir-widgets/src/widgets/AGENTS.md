@@ -59,7 +59,8 @@ API", hold here too.
   asks and the widget, as CSSOM View
   [scrolls a target into view](https://drafts.csswg.org/cssom-view/#scroll-a-target-into-view).
   Refused: view rects kept in the cascade, which a refresh leaves stale; each scroll's geometry kept
-  from last frame, which was measured from the layout before it.
+  from last frame, which was measured from the layout before it. Cost: it pans stock scrolls alone,
+  as it moves their state; an app's own scroller between two of them stays.
 - **A tab strip pans to its selected chip once, whoever selected it**, so a wheel away from it
   stays. Refused: a reveal tied to the strip's own keys and menu, which leaves a tab the app opened
   out of sight.
@@ -74,8 +75,11 @@ API", hold here too.
   [`InteractiveViewer`](https://api.flutter.dev/flutter/widgets/InteractiveViewer/boundaryMargin.html)
   has; the app's own `set_offset`, which each app must think of.
 - **A scroll key goes to the innermost scroll around focus that can move along its axis**, the one
-  the wheel would reach, as a browser chains both. Refused: the innermost alone, whose keys die
-  where its content fits or lies across them.
+  the wheel would reach, as a browser chains both. Each scroller asks core whose the key is
+  (`Window::scroll_key_target`), an app's own too. Its target holds for the frame, as the wheel's
+  does, so of two Page Downs in one frame the second moves no outer scroll. Refused: the innermost
+  alone, whose keys die where its content fits or lies across them; core handing the key over, which
+  brings each axis's key table into core for one kind of widget.
 - **A value commits a change**, as HTML's `change` event fires: a release commits when it leaves
   the value apart from where its press found it, a key when it moved the value, so a click on the
   spot the value holds and a key at a bound commit nothing, nor does a text left as it was.
@@ -239,6 +243,9 @@ API", hold here too.
   controlled input does, which shows the old value to an app that applies a commit later, as one that
   asks a server; the draft held until the blur, whose next edit writes over a value changed from
   elsewhere.
+- **A value the app puts in place of the draft ends the undo history at once**, and the old text
+  shown again later does not bring it back. Refused: a second copy of the text, compared at each
+  edit.
 - **Left and Right go by the direction of the line**, as cosmic-text's own editor does
   (`Motion::Left` in its
   [`buffer.rs`](https://github.com/pop-os/cosmic-text/blob/main/src/buffer.rs)) and Qt's default

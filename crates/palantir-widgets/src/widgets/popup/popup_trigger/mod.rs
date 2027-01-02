@@ -3,11 +3,13 @@
 use crate::widgets::popup::Popup;
 use crate::widgets::popup::menu_landing::MenuLanding;
 use crate::widgets::popup::popup_theme::PopupTheme;
-use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerOwner};
+use crate::widgets::popup::trigger_row::{Opening, OpensOn, Trigger, TriggerKind};
 use palantir_core::widget::{ConfigureDefaults, Widget};
 use palantir_core::{
     Align, Chrome, Configure, OverlayClose, Recording, Response, UiCommands, WidgetId, Window,
 };
+
+const KIND: TriggerKind = TriggerKind::of::<PopupTrigger<'static>>();
 
 /// A [`Popup`] dropped below a trigger: a click opens it; a second click, an outside press,
 /// Escape or a widget in the body that [closes it](Response::closes_overlay) closes it. The whole
@@ -108,16 +110,16 @@ impl<'a> PopupTrigger<'a> {
         ui: &mut U,
         body: impl FnOnce(&mut U) -> R,
     ) -> Response<OverlayClose, Option<R>> {
-        self.show_as(ui, TriggerOwner::Popup, body)
+        self.show_as(ui, KIND, body)
     }
 
-    /// [`Self::show`] with the open state kept for `owner`, the widget that wraps the trigger,
+    /// [`Self::show`] with the open state kept for `kind`, that of the widget that wraps the trigger,
     /// reached through that widget's own `open`, `close` and `is_open` alone.
     #[track_caller]
     pub(crate) fn show_as<U: Recording, R>(
         mut self,
         ui: &mut U,
-        owner: TriggerOwner,
+        kind: TriggerKind,
         body: impl FnOnce(&mut U) -> R,
     ) -> Response<OverlayClose, Option<R>> {
         let closed = self.popup.configure().idle(ui.recorder());
@@ -125,7 +127,7 @@ impl<'a> PopupTrigger<'a> {
         self.trigger
             .show(
                 ui,
-                owner,
+                kind,
                 closed.id,
                 Some(OpensOn::Click),
                 || self.popup,
@@ -145,17 +147,17 @@ impl PopupTrigger<'_> {
     /// Open the popup of the trigger `trigger`, e.g. from a keyboard shortcut: the first recorded
     /// of several on it. Nothing opens later where the next record shows none.
     pub fn open(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerOwner::Popup.open(commands, trigger, Opening::Below);
+        KIND.open(commands, trigger, Opening::Below);
     }
 
     /// Close the popup of the trigger `trigger`.
     pub fn close(commands: &mut UiCommands, trigger: WidgetId) {
-        TriggerOwner::Popup.close(commands, trigger);
+        KIND.close(commands, trigger);
     }
 
     /// `true` while the popup of the trigger `trigger` is open; allocates no row.
     pub fn is_open(window: &Window, trigger: WidgetId) -> bool {
-        TriggerOwner::Popup.is_open(window, trigger)
+        KIND.is_open(window, trigger)
     }
 }
 

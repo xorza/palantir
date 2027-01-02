@@ -39,11 +39,6 @@ impl BezierGeometry {
         }
         self.placement.hash_into(h);
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        let CubicBezier { p0, p1, p2, p3 } = self.bezier;
-        [p0, p1, p2, p3].iter().any(|p| p.is_nan()) || self.placement.has_nan()
-    }
 }
 
 #[cfg(test)]

@@ -17,6 +17,7 @@ pub use crate::common::counters::Probe;
 pub use crate::common::expiry_wheel::{ExpiryWheel, TicketSeq};
 pub use crate::common::flag_set::flag_set;
 pub use crate::common::hash::Hasher;
+pub use crate::common::load_epochs::LoadEpochs;
 pub use crate::common::sync::{CondvarExt, MutexExt};
 pub use crate::common::tracy::FrameSet;
 pub use crate::common::worker::Worker;
@@ -24,7 +25,6 @@ pub use crate::damage::dirty_backdrops::DirtyBackdrops;
 pub use crate::damage::engine::{DamageEngine, DamageInput};
 pub use crate::damage::frame_baseline::FrameBaseline;
 pub use crate::damage::region::{CollapsedDamage, DAMAGE_RECT_CAP, DamageRegion};
-pub use crate::damage::render_plan::RenderPlan;
 pub use crate::damage::{Damage, DamageBase};
 pub use crate::diagnostics::gpu_pass_stats::{BackdropTimes, GpuSample, PassCounts};
 pub use crate::display::DisplayFacts;
@@ -118,13 +118,13 @@ pub use crate::text::shaped_ref::ShapedTextRef;
 pub use crate::text::shaped_text::ShapedText;
 pub use crate::text::subpixel_origin::SubpixelOrigin;
 pub use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, TEXT_SCALE_STEP};
-pub use crate::ui::commands::{Ask, Command};
+pub use crate::ui::commands::{Ask, Asked, Command};
 pub use crate::ui::frame_asks::{FrameAsks, RecordWake};
 pub use crate::ui::frame_cause::FrameCause;
 pub use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
 pub use crate::ui::host_facts::HostFacts;
 pub use crate::ui::record_pass::RecordPass;
-pub use crate::ui::resources::{LoadEpochs, UiResources};
+pub use crate::ui::resources::UiResources;
 pub use crate::ui::routing::dispatcher::Dispatcher;
 pub use crate::ui::window::window_clock::{MAX_ANIMATION_DT, WindowClock};
 pub use crate::window::ime_area::ImeArea;
@@ -138,7 +138,7 @@ pub use crate::window::window_place::WindowPlace;
 )]
 pub use crate::{
     text::shaper::ShaperParts,
-    ui::{recorder_parts::RecorderParts, ui_parts::UiParts, window::window_parts::WindowParts},
+    ui::{recorder_parts::RecorderParts, window::window_parts::WindowParts},
 };
 
 pub mod antialias {
@@ -154,7 +154,7 @@ pub mod color {
 }
 
 pub mod commands {
-    pub use crate::ui::commands::{next_ask, next_command, take_skip};
+    pub use crate::ui::commands::{next, take_skip};
 }
 
 pub mod contract {
@@ -302,4 +302,8 @@ pub mod window_command {
 
 pub mod window_config {
     pub use crate::window::window_config::assert_valid;
+}
+
+pub mod ui {
+    pub use crate::ui::{of_frame, open, record_pass};
 }

@@ -112,32 +112,26 @@ mod present_mode_tests {
         BackbufferCopy, DirectAdaptive, Retained,
     };
     use glam::UVec2;
+    use palantir_core::Rect;
     use palantir_core::internals::MergePolicy;
-    use palantir_core::parts::{Damage, DamageRegion, RenderPlan};
-    use palantir_core::{Rect, RgbaF32};
+    use palantir_core::parts::{Damage, DamageRegion};
     use palantir_render::parts::Route;
 
     /// 100×100 logical surface (10_000 px²) the partial fixtures collapse against:
     /// a `w×h` rect has `coverage = w·h / 10_000`.
     const SURFACE: Rect = Rect::new(0.0, 0.0, 100.0, 100.0);
 
-    fn full() -> RenderPlan {
-        RenderPlan {
-            clear: RgbaF32::BLACK,
-            damage: Damage::Full,
-        }
+    fn full() -> Damage {
+        Damage::Full
     }
     /// One `Rect` of `w·h` px² built through `collapse_from` against [`SURFACE`].
-    fn partial(w: f32, h: f32) -> RenderPlan {
+    fn partial(w: f32, h: f32) -> Damage {
         let damage = DamageRegion::collapse_from(
             &[Rect::new(0.0, 0.0, w, h)],
             MergePolicy::DEFAULT,
             SURFACE,
         );
-        RenderPlan {
-            clear: RgbaF32::BLACK,
-            damage: Damage::Partial(damage),
-        }
+        Damage::Partial(damage)
     }
     const fn facts(strategy: PresentStrategy, fresh: bool) -> PresentFacts {
         PresentFacts {
@@ -146,11 +140,11 @@ mod present_mode_tests {
             backbuffer_fresh: fresh,
         }
     }
-    fn path(plan: RenderPlan, strategy: PresentStrategy, fresh: bool) -> PaintPath {
-        facts(strategy, fresh).path(plan, || 0.4)
+    fn path(damage: Damage, strategy: PresentStrategy, fresh: bool) -> PaintPath {
+        facts(strategy, fresh).path(damage, || 0.4)
     }
-    fn path_unasked(plan: RenderPlan, strategy: PresentStrategy, fresh: bool) -> PaintPath {
-        facts(strategy, fresh).path(plan, unasked)
+    fn path_unasked(damage: Damage, strategy: PresentStrategy, fresh: bool) -> PaintPath {
+        facts(strategy, fresh).path(damage, unasked)
     }
 
     /// The share of a frame whose path does not hang on it: asking walks every paint row.
@@ -174,10 +168,7 @@ mod present_mode_tests {
         assert_eq!(promote_share(0, 0.5, mpx), 150.0 / 550.0);
     }
 
-    const DIRECT_FULL: PaintPath = PaintPath::direct(RenderPlan {
-        clear: RgbaF32::BLACK,
-        damage: Damage::Full,
-    });
+    const DIRECT_FULL: PaintPath = PaintPath::direct(Damage::Full);
 
     /// A frame that takes a screenshot paints all of the backbuffer, whatever its damage, the
     /// strategy or the backbuffer's freshness.
@@ -206,10 +197,10 @@ mod present_mode_tests {
     fn backbuffer_copy_fills_target_through_backbuffer() {
         // Fresh target each call: paint via the backbuffer (Full or Partial).
         for fresh in [false, true] {
-            for plan in [full(), partial(10.0, 10.0), partial(90.0, 90.0)] {
+            for damage in [full(), partial(10.0, 10.0), partial(90.0, 90.0)] {
                 assert_eq!(
-                    path_unasked(plan, BackbufferCopy, fresh),
-                    PaintPath::through_backbuffer(plan)
+                    path_unasked(damage, BackbufferCopy, fresh),
+                    PaintPath::through_backbuffer(damage)
                 );
             }
         }
@@ -220,8 +211,11 @@ mod present_mode_tests {
     #[test]
     fn retained_paints_every_frame_into_the_target() {
         for fresh in [false, true] {
-            for plan in [full(), partial(10.0, 10.0), partial(90.0, 90.0)] {
-                assert_eq!(path_unasked(plan, Retained, fresh), PaintPath::direct(plan));
+            for damage in [full(), partial(10.0, 10.0), partial(90.0, 90.0)] {
+                assert_eq!(
+                    path_unasked(damage, Retained, fresh),
+                    PaintPath::direct(damage)
+                );
             }
         }
     }
@@ -287,18 +281,20 @@ mod output_validity_tests {
     use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
     use crate::host::window_frames::presenter::tests::{config, spec};
     use crate::host::window_frames::screenshot_lane::PendingScreenshot;
-    use palantir_core::parts::{RenderPlan, ScreenshotId, ScreenshotRequest};
-    use palantir_core::{Rect, RgbaF32, ScreenshotError};
+    use palantir_core::parts::{Damage, ScreenshotId, ScreenshotRequest};
+    use palantir_core::{Rect, ScreenshotError};
     use palantir_render::TargetFormat;
     use palantir_render::internals::headless_test_gpu;
     use palantir_render::parts::{Capture, Frontend, Route};
     use std::ops::Range;
     use std::time::Duration;
 
-    use palantir_core::parts::{Damage, DamageBase};
+    use palantir_core::parts::DamageBase;
 
     use palantir_core::internals::Ui;
-    use palantir_core::parts::{FrameActivity, FrameProcessing, RecordedFrame, UiResources};
+    use palantir_core::parts::{
+        FrameActivity, FrameCause, FrameProcessing, RecordedFrame, UiResources,
+    };
 
     use palantir_core::WindowToken;
 
@@ -341,12 +337,11 @@ mod output_validity_tests {
         assert_eq!(vetoed.listed(), []);
     }
 
-    fn recorded(plan: Option<RenderPlan>) -> RecordedFrame {
+    fn recorded(damage: Option<Damage>) -> RecordedFrame {
         RecordedFrame {
-            asked: None,
             repaint_at: None,
             earliest_repaint_at: None,
-            plan,
+            damage,
             processing: FrameProcessing::SingleLayout,
             leads: None,
             activity: FrameActivity::Changed,
@@ -503,9 +498,9 @@ mod output_validity_tests {
                 frames.presenter.damage_base = DamageBase::Prev;
             }
             let next = frames.record(at, &mut app);
-            assert_eq!(next.plan.is_some(), next_paints, "submitted: {submitted}");
+            assert_eq!(next.damage.is_some(), next_paints, "submitted: {submitted}");
             if next_paints {
-                assert_eq!(next.plan.map(|plan| plan.damage), Some(Damage::Full));
+                assert_eq!(next.damage, Some(Damage::Full));
             }
         }
     }
@@ -525,13 +520,7 @@ mod output_validity_tests {
         );
 
         frames.presenter.damage_base = DamageBase::Prev;
-        let paint = frames.build_alone(
-            &mut frontend,
-            recorded(Some(RenderPlan {
-                clear: RgbaF32::BLACK,
-                damage: Damage::Full,
-            })),
-        );
+        let paint = frames.build_alone(&mut frontend, recorded(Some(Damage::Full)));
         assert_eq!(paint.path().map(|path| path.route), Some(Route::Direct));
         assert!(
             !frames.output_valid(),
@@ -548,10 +537,7 @@ mod output_validity_tests {
             frames.output_valid(),
             "a still frame preserves valid target pixels"
         );
-        assert!(
-            !skip.recorded.repaint_requested(),
-            "a still frame asks for nothing"
-        );
+        assert_eq!(frames.owes(), None, "a still frame asks for nothing");
 
         // A screenshot still on the device keeps the frames coming, as nothing else wakes the
         // host when it lands; a still frame asks for nothing once it has.
@@ -570,13 +556,15 @@ mod output_validity_tests {
             });
         let waiting = frames.build_alone(&mut frontend, recorded(None));
         assert!(waiting.built.is_none());
-        assert!(
-            waiting.recorded.repaint_requested(),
+        assert_eq!(
+            frames.owes(),
+            Some(FrameCause::Driven),
             "a pending screenshot asks for the next frame"
         );
         frames.presenter.screenshots.pending.clear();
         let landed = frames.build_alone(&mut frontend, recorded(None));
-        assert!(!landed.recorded.repaint_requested());
+        assert!(landed.built.is_none());
+        assert_eq!(frames.owes(), None);
 
         frames.presenter.strategy = PresentStrategy::BackbufferCopy;
         let skip_copy = frames.build_alone(&mut frontend, recorded(None));
@@ -1010,7 +998,7 @@ mod cutout_census_tests {
             frames.presenter.damage_base = DamageBase::Prev;
             let path = frame.path().expect("a painting frame");
             assert_eq!(path.route, Route::ViaBackbuffer);
-            path.plan.damage
+            path.damage
         };
         assert!(matches!(damage(3, false), Damage::Full), "the first frame");
         assert!(
@@ -1313,8 +1301,8 @@ mod escalation_tests {
     use crate::internals::recorded_app;
     use glam::UVec2;
     use palantir_core::internals::{MergePolicy, Ui};
-    use palantir_core::parts::{BackdropKey, Damage, DamageRegion, RenderPlan, UiResources};
-    use palantir_core::{Configure, Material, Rect, RgbaF32, Shape, Sizing, WindowToken};
+    use palantir_core::parts::{BackdropKey, Damage, DamageRegion, UiResources};
+    use palantir_core::{Configure, Material, Rect, Shape, Sizing, WindowToken};
     use palantir_render::internals::{AtlasPool, BackdropSource, CutoutPlacements};
     use palantir_render::parts::{CutoutPlacing, FrameScene, Frontend, Route, RowTable};
     use palantir_widgets::Canvas;
@@ -1365,7 +1353,7 @@ mod escalation_tests {
             });
     }
 
-    fn bands(count: u32) -> RenderPlan {
+    fn bands(count: u32) -> Damage {
         let bands: Vec<Rect> = (0..count)
             .map(|i| Rect::new(0.0, 40.0 + 80.0 * i as f32, SIDE, 10.0))
             .collect();
@@ -1374,10 +1362,7 @@ mod escalation_tests {
             MergePolicy::DEFAULT,
             Rect::new(0.0, 0.0, SIDE, SIDE),
         );
-        RenderPlan {
-            clear: RgbaF32::BLACK,
-            damage: Damage::Partial(damage),
-        }
+        Damage::Partial(damage)
     }
 
     fn run(row: Row) -> PaintPath {
@@ -1396,7 +1381,7 @@ mod escalation_tests {
         frames.presenter.target_marks.outlined = row.outlined;
         let mut app = recorded_app(|ui: &mut Ui| bars(ui, row.backdrops));
         let _ = frames.record(spec, &mut app);
-        let plan = bands(row.bands);
+        let damage = bands(row.bands);
         let facts = PresentFacts {
             strategy: row.strategy,
             capturing: false,
@@ -1412,7 +1397,7 @@ mod escalation_tests {
         };
         let dirty = frames.engines.dirty_backdrops();
         let parts = PresentParts::new(&mut frames.ui, dirty);
-        let path = facts.path(plan, || 1.0);
+        let path = facts.path(damage, || 1.0);
         let job = frames
             .presenter
             .build_painted(ctx, parts.frame, path, facts);
@@ -1439,7 +1424,7 @@ mod escalation_tests {
         frames.compose(
             &mut frontend,
             &mut rows,
-            report.plan.expect("a first frame paints"),
+            report.damage.expect("a first frame paints"),
         );
         let keys: Vec<BackdropKey> = FrameScene::of(&frames.ui)
             .backdrops()
@@ -1447,7 +1432,10 @@ mod escalation_tests {
             .collect();
         assert_eq!(keys.len(), 10);
         for &key in &keys[..9] {
-            frames.presenter.backdrop_captures.forget(key);
+            frames
+                .presenter
+                .backdrop_captures
+                .retain(|held| held != key);
         }
 
         frames.compose(&mut frontend, &mut rows, bands(1));
@@ -1602,15 +1590,10 @@ mod escalation_tests {
             },
         ];
         for row in table {
-            let PaintPath { route, plan } = run(row);
+            let PaintPath { route, damage } = run(row);
             let through_backbuffer = route == Route::ViaBackbuffer;
             assert_eq!(through_backbuffer, row.through_backbuffer, "{}", row.what);
-            assert_eq!(
-                matches!(plan.damage, Damage::Full),
-                row.whole,
-                "{}",
-                row.what
-            );
+            assert_eq!(matches!(damage, Damage::Full), row.whole, "{}", row.what);
         }
     }
 }

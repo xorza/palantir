@@ -25,11 +25,14 @@ pub use crate::gpu::pipeline::curve_pipeline::{
 };
 pub use crate::gpu::pipeline::effect_pipeline::backdrop_groups::ResultTexture;
 pub use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
+pub use crate::gpu::pipeline::pipeline_key::PipelineKey;
 pub use crate::gpu::pipeline::quad_pipeline::QuadPipeline;
 pub use crate::gpu::pipeline::quad_pipeline::cutout_placements::CutoutPlacements;
 pub use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
+pub use crate::gpu::pipeline::raster_pipeline::RasterForm;
 pub use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRasterQuad};
 pub use crate::gpu::resource::shader_body::ShaderBody;
+pub use crate::gpu::resource::texture_binding::TextureBinding;
 pub use crate::gpu::test_gpu::{
     TestGpu, headless_test_adapter, headless_test_gpu, isolated_headless_test_gpu,
     isolated_headless_test_gpu_capped,

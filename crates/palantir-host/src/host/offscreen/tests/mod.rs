@@ -207,7 +207,7 @@ fn a_retained_partial_frame_repaints_the_target_in_place() {
     let mut frame = |host: &mut OffscreenHost| host.frame_path(texture.as_target(), &mut app);
     let path = frame(&mut host).expect("the first frame paints");
     assert_eq!(path.route, Route::Direct);
-    assert_eq!(path.plan.damage, Damage::Full);
+    assert_eq!(path.damage, Damage::Full);
     gpu.queue().write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: texture.texture(),
@@ -230,7 +230,7 @@ fn a_retained_partial_frame_repaints_the_target_in_place() {
     color.set(RgbaF32::new(1.0, 0.0, 0.0, 1.0));
     let path = frame(&mut host).expect("a change paints");
     assert_eq!(path.route, Route::Direct);
-    assert!(matches!(path.plan.damage, Damage::Partial(_)));
+    assert!(matches!(path.damage, Damage::Partial(_)));
     let image = texture.read_back();
     assert_eq!(
         image.texel(UVec2::new(1, 1)),
@@ -300,11 +300,7 @@ fn a_retained_target_keeps_no_damage_outline() {
             .expect("each frame changes something");
         let what = format!("frame {frame}: {path:?}");
         assert_eq!(path.route == Route::ViaBackbuffer, via_backbuffer, "{what}");
-        assert_eq!(
-            matches!(path.plan.damage, Damage::Partial(_)),
-            partial,
-            "{what}"
-        );
+        assert_eq!(matches!(path.damage, Damage::Partial(_)), partial, "{what}");
     }
     let reference = gpu.target("palantir.offscreen.unoutlined", UVec2::new(32, 16));
     host(false).frame(reference.as_target(), &mut recorded_app(scene(false)));
@@ -358,11 +354,7 @@ fn a_retained_target_without_copies_captures_through_the_backbuffer() {
             .expect("each frame changes something");
         let what = format!("under {under}, away {away}: {path:?}");
         assert_eq!(path.route == Route::ViaBackbuffer, via_backbuffer, "{what}");
-        assert_eq!(
-            matches!(path.plan.damage, Damage::Partial(_)),
-            partial,
-            "{what}"
-        );
+        assert_eq!(matches!(path.damage, Damage::Partial(_)), partial, "{what}");
     }
 }
 
@@ -435,9 +427,9 @@ fn a_screenshot_request_carries_to_the_frame_that_paints_it() {
         .ask_screenshot(Some(Rect::new(20.0, 10.0, 30.0, 20.0)))
         .expect("the region has pixels in the large window");
     let spec = host.spec(large.as_target());
-    let CpuFrame { recorded, .. } = host.record(spec, &mut scene);
+    let _ = host.record(spec, &mut scene);
     assert!(
-        recorded.repaint_requested(),
+        host.frames_mut().owes().is_some(),
         "the unpainted request asks for a frame"
     );
 

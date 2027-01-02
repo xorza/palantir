@@ -5,7 +5,7 @@ use glam::Vec2;
 use palantir_core::widget::{LookPlan, Selection};
 use palantir_core::{
     Chrome, Corners, Engagement, Metrics, Palette, Response, SlotDefaults, Spacing, StatefulLook,
-    TextStyle, TextStyleOverrides, WidgetLook,
+    TextStyleOverrides, WidgetLook,
 };
 
 /// Four-state row looks for `MenuItem` (`active` = pressed): one pack for a row that is
@@ -105,15 +105,14 @@ impl MenuItemTheme {
     }
 
     /// What [`Widget::wear`](palantir_core::widget::Widget::wear) takes to dress a menu row that answers as
-    /// `response`, over the ambient `text`.
+    /// `response`.
     #[inline(always)]
-    pub fn plan(&self, response: &Response, selection: Selection, text: TextStyle) -> LookPlan {
+    pub fn plan(&self, response: &Response, selection: Selection) -> LookPlan<'_> {
         LookPlan::new(
             self.look(response, selection),
             selection,
-            self.defaults,
+            &self.defaults,
             response,
-            text,
         )
     }
 }

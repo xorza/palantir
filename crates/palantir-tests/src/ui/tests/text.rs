@@ -1,6 +1,8 @@
 //! What a frame reshapes, what it reuses, and what the shared caches keep.
 
+use std::cell::Cell;
 use std::num::NonZeroU32;
+use std::rc::Rc;
 use std::time::Duration;
 
 use glam::UVec2;
@@ -8,14 +10,14 @@ use glam::UVec2;
 use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::{INTER, MONO, Ui, domain, panic_probe};
 use palantir_core::parts::{
-    Clipboard, EffectRegistry, FrameProcessing, ImageRegistry, Plane, RENDERED_RUN_KEEP_FRAMES,
-    ShapeRecord, ShaperParts, UiResources,
+    Clipboard, EffectRegistry, FrameProcessing, ImageRegistry, ImageStore, Plane,
+    RENDERED_RUN_KEEP_FRAMES, ShapeRecord, ShaperParts, TextureId, UiResources,
 };
 use palantir_core::widget::{Leaf, Widget};
 use palantir_core::{
-    Align, ColorScheme, Configure, FontFamily, FontSlant, FontWeight, FramePaint, GlyphFont,
-    InternedStr, Layer, PaintAnimation, PaintCurve, PaintRepeat, RgbaF32, Shape, Size, TextRun,
-    TextShaper, TextStyle, TextWrap, WidgetId,
+    Align, ColorScheme, Configure, FontFamily, FontSlant, FontWeight, FramePaint, GlyphFont, Image,
+    ImageSizeError, ImageState, InternedStr, Layer, PaintAnimation, PaintCurve, PaintRepeat,
+    RgbaF32, Shape, Size, TextRun, TextShaper, TextStyle, TextWrap, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_render::parts::{FrameScene, Frontend};
@@ -378,13 +380,13 @@ fn shared_cache_eviction_preserves_idle_windows_paint_only_text_source() {
         .set_time(HALF * 3)
         .frame_recorded(|_| panic!("PaintOnly must retain the idle window's prior tree"));
     assert_eq!(idle_paint.processing, FrameProcessing::PaintOnly);
-    let plan = idle_paint
-        .plan
-        .expect("the animated text boundary must produce a paint plan");
+    let damage = idle_paint
+        .damage
+        .expect("the animated text boundary must repaint");
     assert!(!idle.ui().shaper().has_cosmic_buffer(idle_key));
 
     let mut frontend = Frontend::for_test();
-    frontend.build_alone(FrameScene::of(idle.frames().ui()), plan);
+    frontend.build_alone(FrameScene::of(idle.frames().ui()), damage);
     let run = frontend
         .buffer()
         .texts
@@ -641,6 +643,69 @@ fn the_text_clock_ticks_once_per_host_frame() {
         start + 5,
         "A's two repeats tick twice, and B's frame not at all"
     );
+}
+
+/// An image store that counts the host frames opened on it.
+#[derive(Debug, Default)]
+struct OpenedFrames(Cell<u32>);
+
+impl ImageStore for OpenedFrames {
+    fn write(&self, _: TextureId, _: &Image) -> Result<(), ImageSizeError> {
+        Ok(())
+    }
+
+    fn stream(&self, _: TextureId, _: Image, _: Rc<Cell<u32>>) {}
+
+    fn open_frame(&self) {
+        self.0.set(self.0.get() + 1);
+    }
+
+    fn is_streaming(&self) -> bool {
+        false
+    }
+
+    fn state(&self, _: TextureId, _: UVec2) -> ImageState {
+        ImageState::Ready
+    }
+
+    fn free(&self, _: TextureId) {}
+}
+
+/// The images of a host move on once in each of its frames, and no frame of another host over the
+/// same shaper counts: windows `a` and `b` frame once each around three frames of the other host's
+/// window, which is one host frame here and three there. Another frame of `a` is the second, which
+/// `b` joins; `b` alone then opens the third, and a window opened in it joins it.
+#[test]
+fn a_hosts_images_move_on_once_in_each_of_its_frames() {
+    let shaper = TextShaper::mono();
+    let host = || {
+        let store = Rc::new(OpenedFrames::default());
+        let resources = UiResources::new(
+            shaper.clone(),
+            Clipboard::memory(),
+            ImageRegistry::new(Rc::clone(&store)),
+            EffectRegistry::default(),
+        );
+        (store, resources)
+    };
+    let (here, resources) = host();
+    let (there, other) = host();
+    let opened = || here.0.get();
+    let mut a = support::ui_with_shared(&resources);
+    let mut b = support::ui_with_shared(&resources);
+    let mut elsewhere = support::ui_with_shared(&other);
+
+    a.frame(|_| {});
+    elsewhere.prime(3, |_| {});
+    b.frame(|_| {});
+    assert_eq!((opened(), there.0.get()), (1, 3));
+    a.frame(|_| {});
+    b.frame(|_| {});
+    assert_eq!(opened(), 2);
+    b.frame(|_| {});
+    assert_eq!(opened(), 3);
+    support::ui_with_shared(&resources).frame(|_| {});
+    assert_eq!(opened(), 3);
 }
 
 /// A load reaches the frame, not only the text caches. Two facts: `response_for`

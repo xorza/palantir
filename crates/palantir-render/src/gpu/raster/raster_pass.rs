@@ -12,8 +12,10 @@ use crate::gpu::atlas::error::AtlasError;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::debug_marker;
 use crate::gpu::pipeline::atlas_binding::ATLAS_GROUP;
+use crate::gpu::pipeline::format_pipelines::PassPipelines;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
-use crate::gpu::pipeline::raster_pipeline::RasterPipelinePair;
+use crate::gpu::pipeline::pipeline_key::PipelineKey;
+use crate::gpu::pipeline::raster_pipeline::RasterForm;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRasterQuad};
 use crate::gpu::raster::raster_atlas::packed_metadata::PackedMetadata;
 use crate::gpu::raster::raster_atlas::{Found, RasterAtlas, RasterRequest, format_of};
@@ -29,45 +31,18 @@ use std::hash::Hash;
 use std::ops::Range;
 use std::slice;
 
-/// The tenants that raster into the pool, each with the names and the first capacity its pass
-/// takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RasterTenant {
-    Glyphs,
-    Icons,
-}
-
-impl RasterTenant {
-    const fn tenant(self) -> Tenant {
-        match self {
-            Self::Glyphs => Tenant::Glyphs,
-            Self::Icons => Tenant::Icons,
-        }
-    }
-
+/// What a tenant that rasters into the pool names its [`RasterPass`] by.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RasterPassSpec {
+    pub(super) tenant: Tenant,
     /// Names the tenant in logs and GPU labels.
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Glyphs => "palantir.text",
-            Self::Icons => "palantir.icon",
-        }
-    }
-
-    /// The flat and the turned quads' buffer labels.
-    const fn buffer_labels(self) -> [&'static str; 2] {
-        match self {
-            Self::Glyphs => ["palantir.text.vertex_buf", "palantir.text.spun_vertex_buf"],
-            Self::Icons => ["palantir.icon.vertex_buf", "palantir.icon.spun_vertex_buf"],
-        }
-    }
-
-    /// Quads the vertex buffer holds before its first growth: a page of text holds thousands.
-    const fn initial_instances(self) -> usize {
-        match self {
-            Self::Glyphs => 4096,
-            Self::Icons => 256,
-        }
-    }
+    pub(super) label: &'static str,
+    /// The buffer label of its flat quads.
+    pub(super) flat_label: &'static str,
+    /// The buffer label of its turned quads.
+    pub(super) spun_label: &'static str,
+    /// Flat quads the vertex buffer holds before its first growth.
+    pub(super) initial_instances: usize,
 }
 
 /// What [`RasterPass::file`] made of a rasterized image: an entry, or the failure a later frame
@@ -221,20 +196,19 @@ pub(crate) struct RasterPass<K> {
 }
 
 impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
-    pub(super) fn new(gpu: &Gpu, tenant: RasterTenant) -> Self {
-        let [vertex_buf, spun_vertex_buf] = tenant.buffer_labels();
+    pub(super) fn new(gpu: &Gpu, spec: RasterPassSpec) -> Self {
         Self {
-            atlas: RasterAtlas::new(tenant.tenant()),
-            uploads: RasterUploads::new(tenant.label()),
+            atlas: RasterAtlas::new(spec.tenant),
+            uploads: RasterUploads::new(spec.label),
             instances: Vec::new(),
             starts: Vec::new(),
-            vertex_buf: DynamicBuffer::vertex(gpu, vertex_buf, tenant.initial_instances()),
+            vertex_buf: DynamicBuffer::vertex(gpu, spec.flat_label, spec.initial_instances),
             spun: Vec::new(),
             cuts: Vec::new(),
             cut_starts: Vec::new(),
             // Turned quads are rare: start the buffer small.
-            spun_vertex_buf: DynamicBuffer::vertex(gpu, spun_vertex_buf, 16),
-            stem: tenant.label(),
+            spun_vertex_buf: DynamicBuffer::vertex(gpu, spec.spun_label, 16),
+            stem: spec.label,
             starved_at: None,
         }
     }
@@ -473,21 +447,15 @@ impl<K: Copy + Eq + Hash + Debug> RasterPass<K> {
         &'a self,
         rec: &mut PassRecorder<'a>,
         batch_idx: usize,
-        pipelines: RasterPipelinePair<'a>,
+        pipelines: PassPipelines<'a>,
     ) {
         for draw in self.draws(batch_idx) {
-            let (pipeline, vertex_buf, span) = match draw {
-                RasterDraw::Flat(span) => (pipelines.flat, &self.vertex_buf.buffer, span),
-                RasterDraw::Spun(span) => (
-                    pipelines
-                        .spun
-                        .expect("a frame that turns a raster builds its spun pipeline"),
-                    &self.spun_vertex_buf.buffer,
-                    span,
-                ),
+            let (form, vertex_buf, span) = match draw {
+                RasterDraw::Flat(span) => (RasterForm::Flat, &self.vertex_buf.buffer, span),
+                RasterDraw::Spun(span) => (RasterForm::Spun, &self.spun_vertex_buf.buffer, span),
             };
-            rec.pipeline(pipeline);
-            rec.group(ATLAS_GROUP, pipelines.atlas);
+            rec.pipeline(pipelines.get(PipelineKey::Raster(form)));
+            rec.group(ATLAS_GROUP, pipelines.atlas());
             rec.vertex(0, vertex_buf);
             rec.draw(0..4, span.start..span.start + span.len);
         }
@@ -543,7 +511,8 @@ mod tests {
     use crate::gpu::atlas::atlas_format::AtlasFormat;
     use crate::gpu::atlas::atlas_textures::AtlasTextures;
     use crate::gpu::raster::raster_atlas::Found;
-    use crate::gpu::raster::raster_pass::{Filed, RasterPass, RasterTenant};
+    use crate::gpu::raster::raster_pass::{Filed, RasterPass};
+    use crate::gpu::raster::text_backend::GLYPH_PASS;
     use crate::gpu::test_gpu::headless_test_gpu;
     use glam::{I16Vec2, IVec2, U16Vec2, UVec2};
     use palantir_core::internals::captured;
@@ -556,7 +525,7 @@ mod tests {
     #[test]
     fn an_image_files_on_a_page_or_as_drawing_nothing() {
         let gpu = headless_test_gpu();
-        let mut pass = RasterPass::<u16>::new(&gpu, RasterTenant::Glyphs);
+        let mut pass = RasterPass::<u16>::new(&gpu, GLYPH_PASS);
         let mut pool = AtlasPool::uniform(32, 32, 0);
         let image = |content, size: UVec2, data| RasterImage {
             content,
@@ -654,7 +623,7 @@ mod tests {
     #[test]
     fn a_purge_drops_what_the_uploads_grew_to() {
         let gpu = headless_test_gpu();
-        let mut pass = RasterPass::<u16>::new(&gpu, RasterTenant::Glyphs);
+        let mut pass = RasterPass::<u16>::new(&gpu, GLYPH_PASS);
         let mut pool = AtlasPool::uniform(32, 32, 0);
         let mut textures = AtlasTextures::new(&gpu);
         let image = RasterImage {
@@ -680,7 +649,7 @@ mod tests {
     fn a_starvation_episode_logs_once_and_ends_with_a_frame_that_starves_none() {
         let gpu = headless_test_gpu();
         let mut pool = AtlasPool::uniform(32, 32, 1 << 20);
-        let mut pass = RasterPass::<u32>::new(&gpu, RasterTenant::Glyphs);
+        let mut pass = RasterPass::<u32>::new(&gpu, GLYPH_PASS);
         let logs = [1, 1, 2, 4].map(|frame| {
             pool.advance_to(frame);
             let ((), logged) = captured(|| pass.note_atlas_starved(&pool));

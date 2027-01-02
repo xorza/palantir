@@ -28,7 +28,6 @@
 //! [`Probe`](crate::common::counters::Probe), so a shipped build skips the per-node push.
 
 use crate::damage::region::CollapsedDamage;
-use crate::primitives::geometry::rect::Rect;
 
 pub(crate) mod backdrop_walk;
 mod counters;
@@ -39,8 +38,8 @@ mod inverted_overlaps;
 pub(crate) mod node_snapshot;
 mod plane_frame;
 mod plane_walk;
+pub(crate) mod raw_damage;
 pub(crate) mod region;
-pub(crate) mod render_plan;
 mod root_order;
 mod row_matcher;
 
@@ -66,7 +65,8 @@ pub enum DamageBase {
 }
 
 /// What the GPU should do with this frame. "Nothing changed" is `None`, not a variant; see
-/// [`Damage::new`]. Clear color is stamped in by [`crate::damage::render_plan::RenderPlan`].
+/// [`Damage::new`]. `Partial` loads what the target or the backbuffer holds and paints inside the
+/// rects, each filled with the clear color first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Damage {
     Full,
@@ -87,16 +87,6 @@ impl Damage {
             return Some(Self::Full);
         }
         Some(Self::Partial(damage))
-    }
-}
-
-/// Push one screen rect into the raw-rect buffer, dropping paint-empty rects (child markers, fully
-/// clipped shapes). A whole paint span goes through `out.extend(paint::screens(rows))`, the same
-/// gate.
-#[inline]
-fn push_screen(out: &mut Vec<Rect>, screen: Rect) {
-    if !screen.is_paint_empty() {
-        out.push(screen);
     }
 }
 

@@ -123,20 +123,6 @@ fn a_radius_past_its_lane_is_refused_where_it_is_built() {
     }
 }
 
-/// A NaN edge is reported per lane: the four share one `u64`, so checking only the first would pass a NaN bottom corner.
-#[test]
-fn a_nan_on_any_corner_is_screened() {
-    assert!(!Corners::all(4.0).has_nan(), "a whole corner set is finite");
-    for lane in 0..4 {
-        let mut lanes = [1.0, 2.0, 3.0, 4.0];
-        lanes[lane] = f32::NAN;
-        assert!(
-            Corners(F16x4::from_lanes(lanes)).has_nan(),
-            "lane {lane} went unseen",
-        );
-    }
-}
-
 /// The bit-trick path in `is_approx_zero`: ±0, sub-EPS, at-EPS, above-EPS and NaN lanes classify correctly.
 #[test]
 fn approx_zero_handles_edge_lane_patterns() {

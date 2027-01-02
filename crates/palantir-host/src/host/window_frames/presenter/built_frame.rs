@@ -32,7 +32,7 @@ pub(crate) struct PaintJob<'f> {
     pub(super) frontend: &'f Frontend,
 }
 
-/// A frame's path, and the scissors fitted to its plan.
+/// A frame's path, and the scissors fitted to its damage.
 #[derive(Debug)]
 pub(super) struct Fitted {
     pub(super) path: PaintPath,

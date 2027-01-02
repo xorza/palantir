@@ -21,15 +21,15 @@ use crate::driver::play;
 use crate::driver::play_step::PlayStep;
 use crate::host::harness::Harness;
 use crate::host::harness::harness_builder::HarnessDepth;
-use crate::host::winit::frame_log::{FrameLog, SentEvent};
+use crate::host::winit::frame_log::SentEvent;
 use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::handle::{EventSender, HostHandle};
 use crate::host::winit::remote::remote_end::RemoteEnd;
 use crate::host::winit::remote::{Remote, Until, WAIT};
 use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use palantir_core::Key;
-use palantir_core::parts::UiParts;
-use palantir_core::parts::thread as threads;
+use palantir_core::parts::ui;
+use palantir_core::parts::{WindowCommands, thread as threads};
 use palantir_core::{
     App, Commands, Configure, Drag, DragPhase, Frame, InputEvent, Modifiers, PointerButton, Rect,
     ScrollInput, Sense, Shortcut, ShortcutMods, WheelDelta, WidgetId, Window, WindowToken,
@@ -110,7 +110,7 @@ impl App for Counter {
     }
 
     fn record(&self, frame: Frame<'_, Did>) {
-        let ui = UiParts::of_frame(frame);
+        let ui = ui::of_frame(frame);
         if self.animating {
             ui.request_repaint();
         }
@@ -146,7 +146,6 @@ struct Loop {
     h: Harness<Did>,
     app: Counter,
     remote: RemoteEnd,
-    frame_log: Arc<FrameLog>,
     start: Instant,
     repaint: bool,
 }
@@ -154,13 +153,14 @@ struct Loop {
 impl Loop {
     fn frame(&mut self) {
         self.h.set_time(self.start.elapsed());
-        let recorded = self.h.frame_app_recorded(&mut self.app);
-        let summary = self.remote.after_frame(self.h.frames(), &recorded);
-        self.repaint = recorded.repaint_requested();
+        self.h.frame_app(&mut self.app);
+        self.repaint = self.h.frames().owes().is_some();
         if self.repaint {
             self.h.wait_for_gpu();
         }
-        self.frame_log.record(WINDOW, summary);
+        // The harness answers each window its frame asks for.
+        let answered = WindowCommands::default();
+        self.remote.after_frame(self.h.frames(), &answered);
     }
 
     /// Serve `events` until a quit: an event of another window is dropped, as no window holds it.
@@ -209,10 +209,7 @@ impl Loop {
                 UserEvent::RunOnMain(task) => {
                     task(&mut self.app);
                 }
-                UserEvent::Quit => {
-                    self.frame_log.remove(WINDOW);
-                    return;
-                }
+                UserEvent::Quit => return,
                 _ => continue,
             }
             self.frame();
@@ -228,18 +225,16 @@ fn serve() -> (HostHandle<Counter>, JoinHandle<()>) {
 
 fn serve_at(depth: HarnessDepth) -> (HostHandle<Counter>, JoinHandle<()>) {
     let (sender, events) = mpsc::channel();
-    let frame_log = Arc::new(FrameLog::default());
-    frame_log.open(WINDOW);
     let handle = HostHandle {
         sender: EventSender::Channel(sender),
-        frame_log: Arc::clone(&frame_log),
+        frame_log: Arc::default(),
     };
+    let remote = handle.open_remote_end(WINDOW);
     let thread = threads::spawn("test-loop", move || {
         let window = Loop {
             h: Harness::builder(SIZE).actions().depth(depth).build(),
             app: Counter::default(),
-            remote: RemoteEnd::default(),
-            frame_log,
+            remote,
             start: Instant::now(),
             repaint: false,
         };

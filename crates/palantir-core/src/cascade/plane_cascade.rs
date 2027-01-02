@@ -4,6 +4,7 @@ use crate::cascade::blur_plan::BlurPlan;
 use crate::cascade::cascade_input_hash::CascadeInputHash;
 use crate::cascade::paint::PaintArena;
 use crate::cascade::plane_backdrop::PlaneBackdrop;
+use crate::cascade::rows::entry_row::EntryRow;
 use crate::common::content_hash::ContentHash;
 use crate::common::non_max::NonMaxU32;
 use crate::layout::inside_stamp::InsideStamp;
@@ -81,27 +82,20 @@ pub struct PlaneCascade {
     /// holds one. Which nodes hold a row is structural, so the incremental walk rewrites a moved
     /// node's row through this.
     pub(super) hit_rows: Vec<Option<NonMaxU32>>,
-    /// Per-node scale of the transform the node's shapes paint under, which a backdrop's blur
-    /// reach scales by; kept for a node the incremental walk skips.
-    pub(super) shape_scales: Vec<f32>,
+    /// Per-node row of what a response answers with, read through
+    /// [`Cascade::entry`](crate::cascade::Cascade::entry).
+    pub(super) entries: Vec<EntryRow>,
     /// The plane's backdrops in paint order, rebuilt after every walk.
     pub backdrops: Vec<PlaneBackdrop>,
     /// The rows of [`Self::backdrops`], sorted, for a search by row: the backdrops are in paint
     /// order, where an ancestor's shape painted after its children has a lower row than theirs.
     pub(crate) backdrop_rows: Vec<u32>,
-    /// Offset of this plane's first `EntryRow` in
-    /// [`Cascade::entries`](crate::cascade::Cascade::entries), fixed for the plane's run. The
-    /// entry index is `entries_base + node.0`, which with the per-pass
-    /// [`Cascade::by_id`](crate::cascade::Cascade::by_id) snapshot gives O(1) `WidgetId → entry`
-    /// without a per-widget hashmap fill.
-    pub(crate) entries_base: u32,
 }
 
 impl PlaneCascade {
-    /// Reset all per-node columns for `node_count` and stamp `entries_base` in one call, so a
-    /// caller cannot reset but forget the offset. Columns are overwritten in place, retaining
+    /// Reset all per-node columns for `node_count`. Columns are overwritten in place, retaining
     /// allocation; `paint_arena` resets by its own sizing rules.
-    pub(super) fn reset_for(&mut self, node_count: usize, entries_base: u32) {
+    pub(super) fn reset_for(&mut self, node_count: usize) {
         self.cascade_inputs
             .resize(node_count, CascadeInputHash::default());
         self.inside.resize(node_count, InsideStamp::default());
@@ -110,8 +104,7 @@ impl PlaneCascade {
         self.paint_arena.reset_for(node_count);
         self.arena_hashes.resize(node_count, ContentHash::default());
         self.hit_rows.resize(node_count, None);
-        self.shape_scales.resize(node_count, 1.0);
-        self.entries_base = entries_base;
+        self.entries.resize(node_count, EntryRow::default());
     }
 
     /// Rebuild [`Self::backdrops`] from the backdrops `tree` recorded, laid out as `layout`, each
@@ -138,7 +131,9 @@ impl PlaneCascade {
             let capture = tree.shapes[entry.shape_idx as usize]
                 .backdrop_capture()
                 .expect("a listed backdrop reads under it");
-            let shape_scale = self.shape_scales[node];
+            let shape_scale = tree
+                .inner_transform(entry.node, layout.rect[node], self.entries[node].transform)
+                .scale();
             let scale = shape_scale * display_scale;
             let plan = BlurPlan::new(capture.sigma * scale);
             let narrowest =
@@ -183,7 +178,7 @@ fn narrowest_side(
     }
     let ShapeRecord::Closed {
         geometry: geometry @ ClosedGeometry::Box(_),
-        paint: ClosedPaint::Fill(paint),
+        paint: ClosedPaint::Fill { paint, .. },
     } = &tree.shapes[entry.shape_idx as usize]
     else {
         return None;
@@ -268,9 +263,7 @@ pub(crate) mod internals {
                 return;
             }
             let rect = layout.rect[node.idx()];
-            let inner = tree
-                .anchored_transform(node, rect)
-                .map_or(transform, |own| transform.compose(own));
+            let inner = tree.inner_transform(node, rect, transform);
             let mut unclipped = Vec::new();
             let _ = PaintRectCtx {
                 tree,

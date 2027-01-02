@@ -10,9 +10,10 @@ use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 
 /// RAII owner of a registered image's GPU texture, from
-/// [`Assets::load_image`](crate::Assets::load_image) or [`Assets::stream_image`](crate::Assets::stream_image); the
-/// texture lives until the last clone drops.
-/// Reference it from [`ImagePaint`](crate::ImagePaint) each frame. Not `Copy`.
+/// [`Assets::load_image`](crate::Assets::load_image) or
+/// [`Assets::stream_image`](crate::Assets::stream_image); the texture lives until the last clone
+/// drops. Reference it from [`ImagePaint`](crate::ImagePaint) each frame, in a window of the host
+/// that loaded it: another's panics. Not `Copy`.
 #[must_use = "hold the ImageHandle to keep its GPU texture alive — \
               discarding it (e.g. ignoring load_image's return) frees \
               the texture, so the image never renders"]
@@ -48,6 +49,12 @@ impl ImageToken {
     #[inline]
     pub fn generation(&self) -> u32 {
         self.generation.get()
+    }
+
+    /// Whether the host of `registry` loaded it.
+    #[inline]
+    pub(crate) fn is_of(&self, registry: &ImageRegistry) -> bool {
+        self.registry.is_of(registry)
     }
 }
 

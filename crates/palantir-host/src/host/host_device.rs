@@ -11,8 +11,7 @@ use crate::host::window_frames::presenter::built_frame::BuiltFrame;
 use palantir_core::parts::TextureLimit;
 use palantir_render::Gpu;
 use palantir_render::parts::{
-    AheadBuilds, BackendResources, FrameTiming, TextureBinding, WgpuBackend, WgpuImageStore,
-    device_requirements,
+    AheadBuilds, BackendResources, FrameTiming, WgpuBackend, WgpuImageStore, device_requirements,
 };
 
 /// The one [`WgpuBackend`] every window of a host renders through, and what each device's backend
@@ -61,10 +60,7 @@ impl HostDevice {
 }
 
 impl BackendSpec {
-    /// The backend on `gpu`, at startup and after a loss alike: the group-0 texture binding is
-    /// made with the device, the image store holds textures on it, the CPU core takes its limit,
-    /// and the backend is built over it. Refused: the binding made by the image store, which
-    /// pipelines took from it only because the store attached first.
+    /// The backend on `gpu`, at startup and after a loss alike, and the CPU core under its limit.
     ///
     /// # Panics
     ///
@@ -75,8 +71,6 @@ impl BackendSpec {
         if let Err(unmet) = device_requirements::met_by(gpu.device()) {
             panic!("a host's device cannot run Palantir: {unmet}");
         }
-        let texture_binding = TextureBinding::new(&gpu);
-        self.image_store.attach(&gpu, texture_binding.clone());
         cpu.attach_device(TextureLimit::from_device(gpu.max_texture_dimension()));
         WgpuBackend::new(
             gpu,
@@ -84,7 +78,6 @@ impl BackendSpec {
                 text: cpu.resources.text(),
                 image_store: &self.image_store,
                 icons: cpu.resources.icons(),
-                texture_binding,
             },
             self.timing,
             self.ahead,

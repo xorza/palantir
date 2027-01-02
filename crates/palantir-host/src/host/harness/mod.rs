@@ -153,15 +153,14 @@ impl WindowLog {
 
     /// Keep `commands`, a frame's, after the call's others, and have `open`, which the app reads,
     /// follow them for every window but the harness's own, which stands in it while the harness
-    /// does. Each open asked is answered through `frames`; whether any was.
+    /// does. Each open asked is answered through `frames`.
     fn file<A: 'static>(
         &mut self,
         commands: &mut WindowCommands<A>,
         open: &WindowDirectory,
         frames: &mut WindowFrames<A>,
-    ) -> bool {
+    ) {
         let own = frames.window().token();
-        let mut answered = false;
         for op in commands.drain() {
             let (map, outcome) = match op {
                 WindowOp::Close(token) => {
@@ -174,9 +173,7 @@ impl WindowLog {
                 }) => (map, self.open(token, *config, open, own)),
             };
             frames.answer(map(outcome));
-            answered = true;
         }
-        answered
     }
 
     fn open(
@@ -336,10 +333,11 @@ impl<A: 'static> Harness<A> {
 
     /// Run one frame of a whole [`App`], as a host does, after the frames held input owes.
     pub fn frame_app(&mut self, app: &mut impl App<Action = A>) -> FrameReport {
-        self.frame_app_recorded(app).report()
+        let recorded = self.frame_app_recorded(app);
+        recorded.report(self.window.frames.owes())
     }
 
-    /// [`Self::frame_app`] with the render plan and the passes behind its report.
+    /// [`Self::frame_app`] with the damage and the passes behind its report.
     pub(crate) fn frame_app_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         self.windows.begin();
         self.frame_after_held(app)
@@ -968,7 +966,7 @@ impl<A: 'static> Harness<A> {
     }
 
     /// The last frame, with the widgets it holds.
-    pub const fn shown(&self) -> ShownFrame<'_> {
+    pub fn shown(&self) -> ShownFrame<'_> {
         self.window.frames.shown()
     }
 
@@ -997,7 +995,7 @@ impl<A: 'static> Harness<A> {
     /// while the device lives.
     fn run_frame(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         let now = self.time;
-        let mut recorded = match &mut self.paint {
+        let recorded = match &mut self.paint {
             HarnessPaint::Cpu { size, rows } => {
                 let target = HarnessPaint::unpainted(*size);
                 match rows {
@@ -1023,9 +1021,7 @@ impl<A: 'static> Harness<A> {
             commands,
             ..
         } = &mut self.window;
-        if self.windows.file(commands, cpu.resources.windows(), frames) {
-            recorded.asked = Some(FrameCause::Driven);
-        }
+        self.windows.file(commands, cpu.resources.windows(), frames);
         self.earliest_repaint_at = recorded.earliest_repaint_at;
         self.repaint_at = recorded.repaint_at;
         recorded
@@ -1045,10 +1041,10 @@ impl<A: 'static> Harness<A> {
         let began = Instant::now();
         let mut asking = 0;
         loop {
-            let asked = self.next_frame(app).asked;
+            self.next_frame(app);
+            let owes = self.window.frames.owes();
             let recorded = play::frames_recorded(first, self.window().record_frame_idx());
-            let screenshots = self.window.frames.has_pending_screenshots();
-            if asked.is_none() && !screenshots && !self.window.is_wake_pending() {
+            if owes.is_none() && !self.window.is_wake_pending() {
                 return Ok(recorded);
             }
             // A lost device lands no screenshot and paints no frame an animation asks for.
@@ -1059,10 +1055,10 @@ impl<A: 'static> Harness<A> {
             if asking == self.pace.settle_frames.get() {
                 return Err(PlayError::Unsettled {
                     frames_recorded: recorded,
-                    asked_from: asked.and_then(FrameCause::asked_from),
+                    asked_from: owes.and_then(FrameCause::asked_from),
                 });
             }
-            if screenshots {
+            if self.window.frames.has_pending_screenshots() {
                 device_answered(self.wait_for_gpu())?;
             }
             let waited = began.elapsed();
@@ -1085,11 +1081,11 @@ impl<A: 'static> Harness<A> {
             && self.time < next_run
         {
             self.time = at.max(self.time + self.pace.frame_dt);
-            let report = self.frame_after_held(app).report();
-            due = if report.repaint_requested {
+            let recorded = self.frame_after_held(app);
+            due = if self.window.frames.owes().is_some() {
                 Some(self.time)
             } else {
-                report.repaint_at
+                recorded.repaint_at
             };
         }
         self.time = self.time.max(next_run);
@@ -1159,7 +1155,7 @@ pub(crate) mod internals {
     use palantir_core::internals::{MergePolicy, Moves};
     use palantir_core::parts::{
         CollapsedDamage, Damage, DamageRegion, Endpoint, NodeId, RecordPass, RecordedFrame,
-        RenderPlan, UiParts, UiResources,
+        UiResources, ui,
     };
     use palantir_core::widget::Animatable;
     use palantir_core::{
@@ -1218,16 +1214,18 @@ pub(crate) mod internals {
             self.window.cpu.frontend.buffer()
         }
 
-        /// Build the draw list of the last frame's scene by `plan`, under the backdrops that frame
+        /// Build the draw list of the last frame's scene by `damage`, under the backdrops that frame
         /// decided, and read it: the encode and compose alone, as a bench times them.
         ///
         /// # Panics
         ///
         /// At [`HarnessDepth::Record`](crate::HarnessDepth::Record), which builds no draw list.
-        pub fn rebuild(&mut self, plan: RenderPlan) -> &RenderBuffer {
-            self.window
-                .frames
-                .rebuild(&mut self.window.cpu.frontend, self.paint.rows_mut(), plan);
+        pub fn rebuild(&mut self, damage: Damage) -> &RenderBuffer {
+            self.window.frames.rebuild(
+                &mut self.window.cpu.frontend,
+                self.paint.rows_mut(),
+                damage,
+            );
             self.window.cpu.frontend.buffer()
         }
 
@@ -1238,13 +1236,11 @@ pub(crate) mod internals {
         ///
         /// At [`HarnessDepth::Record`](crate::HarnessDepth::Record), which builds no draw list.
         pub fn paint_full(&mut self) {
-            let plan = RenderPlan {
-                clear: self.ui().theme().window_bg,
-                damage: Damage::Full,
-            };
-            self.window
-                .frames
-                .compose(&mut self.window.cpu.frontend, self.paint.rows_mut(), plan);
+            self.window.frames.compose(
+                &mut self.window.cpu.frontend,
+                self.paint.rows_mut(),
+                Damage::Full,
+            );
         }
 
         /// The window's pixels as the last frame left them, waited for. See
@@ -1260,7 +1256,7 @@ pub(crate) mod internals {
             target.read_back()
         }
 
-        /// Exactly one frame of a whole [`App`], delivering nothing held, with the render plan and
+        /// Exactly one frame of a whole [`App`], delivering nothing held, with the damage and
         /// the passes behind its report.
         pub fn step_recorded(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
             self.windows.begin();
@@ -1289,7 +1285,8 @@ pub(crate) mod internals {
 
         /// Exactly one frame, delivering nothing held.
         pub fn step(&mut self, record: impl FnMut(&mut Ui<A>)) -> FrameReport {
-            self.with_recorded(record, Self::step_recorded).report()
+            let recorded = self.with_recorded(record, Self::step_recorded);
+            recorded.report(self.window.frames.owes())
         }
 
         /// What the last record of one frame of `record` returned.
@@ -1357,7 +1354,7 @@ pub(crate) mod internals {
             self.with_recorded(record, |h, app| {
                 let recorded = h.window.frames.record(spec, app);
                 h.window.frames.finish_unpainted();
-                recorded.report()
+                recorded.report(h.window.frames.owes())
             })
         }
 
@@ -1494,22 +1491,11 @@ pub(crate) mod internals {
 
         /// What every widget of the last frame drew, by the walk a painted frame takes.
         pub fn drawn_whole(&self) -> Vec<Drawn> {
-            FrameScene::of(self.ui()).drawn_whole(self.plan(Damage::Full))
+            FrameScene::of(self.ui()).drawn_whole(Damage::Full)
         }
 
         fn encode(&self, damage: Damage) -> PaintCapture {
-            Encoder::default().capture(
-                FrameScene::of(self.ui()),
-                self.plan(damage),
-                &mut RowTable::default(),
-            )
-        }
-
-        fn plan(&self, damage: Damage) -> RenderPlan {
-            RenderPlan {
-                clear: self.ui().theme().window_bg,
-                damage,
-            }
+            Encoder::default().capture(FrameScene::of(self.ui()), damage, &mut RowTable::default())
         }
 
         /// Run a frame of an app that shows `state` and moves it by its actions, which are handed
@@ -1649,7 +1635,7 @@ pub(crate) mod internals {
         }
 
         fn record(&self, frame: Frame<'_, A>) {
-            (self.record.borrow_mut())(UiParts::of_frame(frame), &self.state);
+            (self.record.borrow_mut())(ui::of_frame(frame), &self.state);
         }
     }
 

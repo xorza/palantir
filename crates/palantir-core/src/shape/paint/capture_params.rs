@@ -90,14 +90,6 @@ impl CaptureParams {
             CaptureReach::Lens(lens) => h.write_u64(lens.as_u64()),
         }
     }
-
-    pub(crate) const fn has_nan(&self) -> bool {
-        self.sigma.is_nan()
-            || match self.reach {
-                CaptureReach::Px(px) => px.is_nan(),
-                CaptureReach::Lens(lens) => lens.has_nan(),
-            }
-    }
 }
 
 #[cfg(test)]

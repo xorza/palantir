@@ -3,6 +3,7 @@
 use std::array;
 use std::cell::{Cell, RefCell};
 use std::fmt;
+use std::mem;
 use std::rc::Rc;
 use std::time::Duration;
 use std::vec;
@@ -10,14 +11,15 @@ use std::vec;
 use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support;
-use palantir_core::internals::{DRAG_THRESHOLD, panic_probe};
-use palantir_core::parts::{FrameProcessing, UiParts};
+use palantir_core::internals::{DRAG_THRESHOLD, INTER, panic_probe};
+use palantir_core::parts::{FrameProcessing, ui};
 use palantir_core::widget::{HandlerCtx, Leaf, Widget, WidgetInput};
 use palantir_core::{
-    App, Click, Commands, Configure, DragPhase, Frame, InputEvent, Key, KeyFilter, KeyText,
-    Modifiers, OpenEdit, PointerButton, PointerEvent, PointerWake, Rect, Response, Screenshot,
-    ScreenshotError, Sense, Shortcut, Sizing, TabEnd, TextShaper, Ui, UserScale, WheelDelta,
-    WidgetId, Window, WindowCommand, WindowSettings, WindowToken, ZoomFactor,
+    App, Assets, Click, Commands, Configure, DragPhase, EffectName, EffectSource, Frame, Image,
+    ImageHandle, InputEvent, Key, KeyFilter, KeyText, Modifiers, OpenEdit, PointerButton,
+    PointerEvent, PointerWake, Rect, Response, Screenshot, ScreenshotError, Sense, Shortcut,
+    Sizing, TabEnd, TextShaper, Ui, UiCommands, UserScale, WheelDelta, WidgetId, Window,
+    WindowCommand, WindowSettings, WindowToken, ZoomFactor,
 };
 use palantir_host::internals::{MAX_CARRIED_FRAMES, MAX_ROUNDS};
 use palantir_host::{AgentWindow, Harness, HarnessDepth};
@@ -91,7 +93,7 @@ impl<A: 'static, R: Fn(&mut Ui<A>)> App for Scripted<A, R> {
 
     fn record(&self, frame: Frame<'_, A>) {
         self.records.set(self.records.get() + 1);
-        (self.record)(UiParts::of_frame(frame));
+        (self.record)(ui::of_frame(frame));
     }
 }
 
@@ -487,6 +489,131 @@ fn a_drag_hears_of_a_target_the_layout_moved() {
     assert_eq!(frame(&mut h, 90.0), Vec::<String>::new());
     h.release(PointerButton::Left);
     assert_eq!(frame(&mut h, 90.0), ["Stopped true"]);
+}
+
+/// Every frame palantir asks for, from one of `record` on, and what its rows gave in them.
+fn settled(h: &mut Harness<String>, record: impl Fn(&mut Ui<String>)) -> Vec<String> {
+    let mut told = Vec::new();
+    for _ in 0..MAX_CARRIED_FRAMES {
+        let asked = h.frame(&record).repaint_requested;
+        told.extend(h.take_actions());
+        if !asked {
+            return told;
+        }
+    }
+    panic!("the frames do not end: {told:?}");
+}
+
+/// A hover row under a still pointer.
+fn hover_row(ui: &mut Ui<String>, id: WidgetId, name: &'static str, disabled: bool) {
+    Block::new()
+        .id(id)
+        .size(40.0)
+        .sense(Sense::HOVER)
+        .disabled(disabled)
+        .show(ui)
+        .on_hover(ui, move |on| format!("{name} {on}"));
+}
+
+/// Two widgets that change places under a still pointer are told of it once each, and so is a drag
+/// over them of its target, also where a second pass of the frame read the new layout already.
+#[test]
+fn a_layout_tells_of_what_it_moved_under_the_pointer() {
+    for (drags, relayouts) in [(false, false), (false, true), (true, false), (true, true)] {
+        let at = format!("drags {drags}, relayouts {relayouts}");
+        let mut h = harness::<String>();
+        let scene = |ui: &mut Ui<String>, swapped: bool, relayouts: bool| {
+            if relayouts {
+                ui.request_relayout();
+            }
+            Panel::vstack().show(ui, |ui| {
+                let mut pair = [(A, "a"), (B, "b")];
+                if swapped {
+                    pair.reverse();
+                }
+                for (id, name) in pair {
+                    hover_row(ui, id, name, false);
+                }
+                Block::new()
+                    .id(WidgetId::named("dragged"))
+                    .size(40.0)
+                    .sense(Sense::DRAG)
+                    .show(ui)
+                    .on_drag(ui, PointerButton::Left, |d| {
+                        format!("{:?} {}", d.phase, d.over == Some(B))
+                    });
+            });
+        };
+        h.frame(|ui| scene(ui, false, false));
+        if drags {
+            h.press(Vec2::new(10.0, 100.0), PointerButton::Left);
+        }
+        h.hover(INSIDE);
+        let came = settled(&mut h, |ui| scene(ui, false, false));
+        let first = Cell::new(relayouts);
+        let moved = settled(&mut h, |ui| scene(ui, true, first.replace(false)));
+        if drags {
+            assert_eq!(came, ["Started false"], "{at}");
+            assert_eq!(moved, ["Moved true"], "{at}");
+        } else {
+            assert_eq!(came, ["a true"], "{at}");
+            assert_eq!(moved, ["a false", "b true"], "{at}");
+        }
+    }
+}
+
+/// A widget that comes, is disabled and is enabled under a still pointer is told of each once, in the
+/// frames palantir asks for: a cold window's first, whose pointer came before it, too.
+#[test]
+fn a_hover_follows_what_a_record_says_of_a_widget() {
+    let mut h = Harness::builder(SURFACE)
+        .actions::<String>()
+        .shaper(TextShaper::mono())
+        .cold(true)
+        .build();
+    h.hover(INSIDE);
+    for (disabled, want) in [(false, "a true"), (true, "a false"), (false, "a true")] {
+        let told = settled(&mut h, |ui| hover_row(ui, A, "a", disabled));
+        assert_eq!(told, [want], "disabled {disabled}");
+    }
+    assert_eq!(settled(&mut h, |_| ()), ["a false"], "it left");
+}
+
+/// A widget whose own hover row moves it from under the pointer, or has it leave, comes back in the
+/// frame after without end. Nothing else drives those frames, so they count as a hover loop.
+#[test]
+fn a_hover_row_that_moves_its_widget_away_is_a_loop() {
+    for leaves in [false, true] {
+        let away = Rc::new(Cell::new(false));
+        let set = Rc::clone(&away);
+        let mut app = Scripted::new(
+            |ui: &mut Ui<bool>| {
+                if away.get() && leaves {
+                    return;
+                }
+                Panel::vstack().show(ui, |ui| {
+                    if away.get() {
+                        Block::new().id(B).size(40.0).show(ui);
+                    }
+                    Block::new()
+                        .id(A)
+                        .size(40.0)
+                        .sense(Sense::HOVER)
+                        .show(ui)
+                        .on_hover(ui, |on| on);
+                });
+            },
+            move |_, on, _| set.set(on),
+        );
+        let mut h = harness::<bool>();
+        app.frame(&mut h);
+        h.hover(INSIDE);
+        panic_probe::assert_panics_with("a hover loop", || {
+            for _ in 0..3 * MAX_CARRIED_FRAMES {
+                app.frame(&mut h);
+            }
+        });
+    }
 }
 
 /// A modifier that goes down or up while a drag stands still is a step of it, once each; with no
@@ -1219,6 +1346,38 @@ fn commands_run_in_order_in_their_frame() {
     assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
 }
 
+/// An app can take its [`UiCommands`] out, as it derefs to them: what it takes is not done, and
+/// what it sent, before or after, comes back in order with what is left.
+#[test]
+fn commands_taken_out_leave_what_was_sent() {
+    let log = Rc::new(RefCell::new(Vec::<u32>::new()));
+    let kept = Rc::clone(&log);
+    let mut app = Scripted::new(
+        |ui: &mut Ui<u32>| {
+            ui.on_shortcut(Shortcut::ctrl('G'), |_| 0);
+            Block::new().id(A).focusable(true).size(40.0).show(ui);
+        },
+        move |_, action, commands| {
+            if action == 0 {
+                commands.focus(A);
+                commands.commit_edit();
+                commands.send(1);
+                drop(mem::take::<UiCommands>(commands));
+                commands.close_window(WindowToken(3));
+                commands.send(2);
+            }
+            kept.borrow_mut().push(action);
+        },
+    );
+    let mut h = harness::<u32>();
+    app.frame(&mut h);
+    h.key(Shortcut::ctrl('G'));
+    assert_eq!(app.frame(&mut h), (vec![1, 2], 1));
+    assert_eq!(*log.borrow(), [0, 1, 2]);
+    assert_eq!(h.window().focused(), None, "taken out");
+    assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
+}
+
 /// Moves the focus to the last stop under a panel, with no ring, as no key of the panel moved it.
 #[test]
 fn a_command_enters_a_subtree_by_its_last_stop() {
@@ -1363,6 +1522,57 @@ fn a_skip_records_nothing_unless_something_moved() {
     h.key(Shortcut::ctrl('K'));
     h.frames_mut().request_frame();
     assert_eq!(app.frame(&mut h), (vec![1], 1), "a repaint is due");
+}
+
+/// A skip asked in an `update` that changed what the window was recorded under records all the same: a
+/// font or an effect loaded, an image rewritten.
+#[test]
+fn a_skip_records_what_its_update_loaded() {
+    const PLAIN: &str = "fn effect(input: EffectInput) -> EffectOutput {
+        return EffectOutput(vec4<f32>(1.0), vec4<f32>(0.0));
+    }";
+    type Loads = fn(&mut Assets, &ImageHandle, &Image);
+    let image = Image::blank(UVec2::new(2, 2));
+    let loads: [(&str, Loads, u32); 4] = [
+        ("nothing", |_, _, _| (), 0),
+        (
+            "a font",
+            |assets, _, _| {
+                assets.load_font(INTER).unwrap();
+            },
+            1,
+        ),
+        (
+            "an effect",
+            |assets, _, _| {
+                let plain: EffectName<()> = EffectName::named("plain").unwrap();
+                assets.load_effect(plain, EffectSource::new(PLAIN)).unwrap();
+            },
+            1,
+        ),
+        (
+            "an image",
+            |assets, handle, image| assets.update_image(handle, image).unwrap(),
+            1,
+        ),
+    ];
+    for (what, load, records) in loads {
+        let mut h = Harness::builder(SURFACE)
+            .actions::<bool>()
+            .shaper(TextShaper::new())
+            .build();
+        h.frames_mut().trust_skips();
+        let mut assets = h.assets();
+        let handle = assets.load_image(&image).unwrap();
+        let image = image.clone();
+        let mut app = Scripted::new(skipping, move |_, _, commands| {
+            load(&mut assets, &handle, &image);
+            commands.skip_record();
+        });
+        app.frame(&mut h);
+        h.key(Shortcut::ctrl('K'));
+        assert_eq!(app.frame(&mut h), (vec![1], records), "{what}");
+    }
 }
 
 /// The harness records a skipped frame all the same, and finds the one that would have shown

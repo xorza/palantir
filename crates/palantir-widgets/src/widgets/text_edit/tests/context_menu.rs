@@ -402,7 +402,7 @@ impl Fixture {
 
     fn is_open(&self) -> bool {
         match self.kept.holder {
-            Holder::Live | Holder::Committed => TextEdit::in_session(self.h.window(), Self::ID),
+            Holder::Live | Holder::Committed => TextEdit::is_editing(self.h.window(), Self::ID),
             Holder::Label => EditableLabel::is_editing(self.h.window(), Self::ID),
             Holder::Drag => DragValue::is_editing(self.h.window(), Self::ID),
         }
@@ -711,7 +711,7 @@ fn an_apps_menu_on_a_field_replaces_the_fields_own() {
                 EditMenu::menu_id(FIELD)
             };
             assert!(h.window().is_focus_within(menu), "{case}");
-            let held = h.state::<TextEditState>(FIELD).unwrap().held;
+            let held = h.state::<TextEditState>(FIELD).unwrap().in_session();
             assert_eq!(held, !app, "{case}");
 
             h.command(|commands| Menu::close(commands, FIELD));

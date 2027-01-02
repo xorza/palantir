@@ -119,6 +119,14 @@ impl<A> WindowCommands<A> {
         !opens && open.into_iter().all(|token| self.closes(token))
     }
 
+    /// Whether an open that the window `from` asked for waits for its answer.
+    pub fn awaits_answer(&self, from: WindowToken) -> bool {
+        self.ops.iter().any(|op| match op {
+            WindowOp::Open(ask) | WindowOp::Withdrawn(ask) => ask.from == from,
+            WindowOp::Close(_) => false,
+        })
+    }
+
     /// Move `source`'s commands behind these, as if each were called again here; `source` keeps
     /// its capacity.
     pub(crate) fn append(&mut self, source: &mut Self) {
@@ -285,6 +293,9 @@ mod tests {
             let mut once = WindowCommands::default();
             record(&mut once, calls);
             assert_eq!(once.listed(), want, "{label}");
+            let asked = want.iter().any(|op| !matches!(op, ListedOp::Close(_)));
+            assert_eq!(once.awaits_answer(WindowToken(0)), asked, "{label}");
+            assert!(!once.awaits_answer(WindowToken(7)), "{label}: 7 asks none");
 
             for split in 0..=calls.len() {
                 let mut host = WindowCommands::default();

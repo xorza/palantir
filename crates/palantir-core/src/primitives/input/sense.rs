@@ -2,6 +2,7 @@
 //! that decides whether hit-testing considers it at all.
 
 use crate::common::flag_set::flag_set;
+use crate::primitives::layout::axis::Axis;
 
 flag_set! {
     /// Which pointer interactions a widget participates in. `NONE` is
@@ -59,6 +60,14 @@ pub const fn routing(sense: Sense) -> Option<fn(Sense) -> bool> {
         Some(hovers)
     } else {
         None
+    }
+}
+
+/// The scroll along `axis` alone.
+pub(crate) const fn scroll_along(axis: Axis) -> Sense {
+    match axis {
+        Axis::X => Sense::SCROLL_X,
+        Axis::Y => Sense::SCROLL_Y,
     }
 }
 

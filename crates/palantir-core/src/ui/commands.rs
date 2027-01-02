@@ -33,9 +33,18 @@ use crate::window::window_token::WindowToken;
 /// borrow, not returned, so a frame allocates nothing.
 pub struct Commands<A> {
     ui: UiCommands,
-    /// What each [`Command::Ask`] of `ui` stands for, in order.
-    asks: VecDeque<Ask<A>>,
+    /// Each with its place: how many commands of `ui` ran, of all there ever were, as its turn comes.
+    asks: VecDeque<(usize, Ask<A>)>,
+    /// How many commands of `ui` ran.
+    ran: usize,
     skip: bool,
+}
+
+/// The next thing asked for.
+#[derive(Debug)]
+pub enum Asked<A> {
+    Command(Command),
+    Ask(Ask<A>),
 }
 
 /// A command whose outcome is an action.
@@ -72,6 +81,7 @@ impl<A> Default for Commands<A> {
         Self {
             ui: UiCommands::default(),
             asks: VecDeque::new(),
+            ran: 0,
             skip: false,
         }
     }
@@ -83,7 +93,7 @@ impl<A> fmt::Debug for Commands<A> {
             .field("ui", &self.ui)
             .field("asks", &self.asks.len())
             .field("skip", &self.skip)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -103,8 +113,7 @@ impl<A> DerefMut for Commands<A> {
 
 impl<A> Commands<A> {
     fn ask(&mut self, ask: Ask<A>) {
-        self.asks.push_back(ask);
-        self.ui.push(Command::Ask);
+        self.asks.push_back((self.ran + self.ui.list.len(), ask));
     }
 
     /// Hand `action` to `update` again, after what the commands ahead of it bring back.
@@ -195,12 +204,16 @@ pub const fn take_skip<A>(commands: &mut Commands<A>) -> bool {
     mem::replace(&mut commands.skip, false)
 }
 
-pub fn next_command<A>(commands: &mut Commands<A>) -> Option<Command> {
-    commands.ui.next()
-}
-
-pub fn next_ask<A>(commands: &mut Commands<A>) -> Ask<A> {
-    commands.asks.pop_front().expect("each ask has its command")
+/// What was asked for first. An app can take its [`UiCommands`] out, so an ask whose place no command
+/// reaches comes once none is left.
+pub fn next<A>(commands: &mut Commands<A>) -> Option<Asked<A>> {
+    let Commands { ui, asks, ran, .. } = commands;
+    if let Some((_, ask)) = asks.pop_front_if(|(place, _)| *place <= *ran || ui.list.is_empty()) {
+        return Some(Asked::Ask(ask));
+    }
+    let command = ui.next()?;
+    *ran += 1;
+    Some(Asked::Command(command))
 }
 
 /// The commands that name no action: all that a widget's handler and a call such as
@@ -228,8 +241,6 @@ pub enum Command {
     CopyImage(Image),
     PasteInto(WidgetId),
     TypeInto(WidgetId, String),
-    /// The next [`Ask`] of the [`Commands`] around this list.
-    Ask,
 }
 
 /// A move of the keyboard focus, and what it is for.
@@ -270,7 +281,6 @@ impl fmt::Debug for Command {
             Self::CopyImage(_) => "CopyImage",
             Self::PasteInto(_) => "PasteInto",
             Self::TypeInto(..) => "TypeInto",
-            Self::Ask => "Ask",
         })
     }
 }

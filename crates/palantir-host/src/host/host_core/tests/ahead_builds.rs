@@ -7,7 +7,6 @@ use glam::{UVec2, Vec2};
 
 use crate::host::host_core::HostCore;
 use crate::host::host_core::tests::OPTIONS;
-use crate::host::system_preferences::SystemPreferences;
 use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
@@ -52,13 +51,7 @@ struct Rig {
 
 impl Rig {
     fn new(gpu: &TestGpu, ahead: AheadBuilds) -> Self {
-        let mut core = HostCore::new(
-            shaded(gpu),
-            &OPTIONS,
-            TextShaper::mono(),
-            SystemPreferences::NONE,
-            ahead,
-        );
+        let mut core = HostCore::new(shaded(gpu), &OPTIONS, TextShaper::mono(), ahead);
         let mut window = core.open(WindowToken(0), PresentStrategy::BackbufferCopy);
         // The window knows the stock widgets' look, as one that showed a widget does.
         for scheme in ColorScheme::ALL {
@@ -221,7 +214,9 @@ impl Rig {
     }
 
     fn built(&self) -> usize {
-        self.core.device.backend.format_pipelines(FORMAT).built()
+        let pipelines = self.core.device.backend.format_pipelines(FORMAT);
+        let halves = Clipping::ALL.map(|clipping| pipelines.built(clipping).iter().count());
+        halves.iter().sum()
     }
 }
 

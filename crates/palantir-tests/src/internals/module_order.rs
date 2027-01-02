@@ -122,7 +122,7 @@ const UI_ORDER: [&[&str]; 7] = [
 
 /// What records: the recorder, its handles and the `Ui` over it, which sits in the module root. One
 /// concept, so its files name each other.
-const UI_RECORDS: [&str; 15] = [
+const UI_RECORDS: [&str; 14] = [
     "added_shape",
     "app",
     "frame",
@@ -137,14 +137,13 @@ const UI_RECORDS: [&str; 15] = [
     "rows",
     "shown_frame",
     "Ui",
-    "ui_parts",
 ];
 
 /// `host`'s submodules in order: a window's frames name no host that runs them.
 const HOST_ORDER: [&[&str]; 2] = [&["window_frames"], &HOSTS];
 
 /// The hosts, and the parts of a composition root they share.
-const HOSTS: [&str; 12] = [
+const HOSTS: [&str; 11] = [
     "arboard_clipboard",
     "harness",
     "headless_window",
@@ -154,7 +153,6 @@ const HOSTS: [&str; 12] = [
     "host_options",
     "offscreen",
     "realtime_clock",
-    "system_preferences",
     "wake_signal",
     "winit",
 ];

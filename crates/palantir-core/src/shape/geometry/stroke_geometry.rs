@@ -68,12 +68,4 @@ impl StrokeGeometry {
             }
         }
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        match self {
-            Self::Bezier(geometry) => geometry.has_nan(),
-            Self::Arc(geometry) => geometry.has_nan(),
-            Self::Polyline(geometry) => geometry.bbox.has_nan() || geometry.placement.has_nan(),
-        }
-    }
 }

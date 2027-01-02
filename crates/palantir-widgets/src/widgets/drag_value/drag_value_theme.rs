@@ -7,8 +7,7 @@ use crate::widgets::text_edit::text_edit_theme::SELECTION_MAX;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
 use palantir_core::widget::LookPlan;
 use palantir_core::{
-    Engagement, Metrics, Palette, Response, RgbaF32, SlotDefaults, StatefulLook, TextStyle,
-    WidgetLook,
+    Engagement, Metrics, Palette, Response, RgbaF32, SlotDefaults, StatefulLook, WidgetLook,
 };
 
 /// Theme for `DragValue`: one set of `looks` the scrub chip wears and the inline editor
@@ -89,10 +88,10 @@ impl DragValueTheme {
     }
 
     /// What [`Widget::wear`](palantir_core::widget::Widget::wear) takes to dress a chip that answers as
-    /// `response`, over the ambient `text`.
+    /// `response`.
     #[inline(always)]
-    pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan {
-        LookPlan::new(self.look(response), (), self.defaults, response, text)
+    pub fn plan(&self, response: &Response) -> LookPlan<'_> {
+        LookPlan::new(self.look(response), (), &self.defaults, response)
     }
 }
 

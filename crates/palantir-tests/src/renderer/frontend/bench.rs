@@ -10,7 +10,7 @@ use glam::{UVec2, Vec2};
 use crate::bench::scene::{Scene, SceneFrame};
 use palantir_core::internals::Ui;
 use palantir_core::internals::{BENCH_DPR, BENCH_SURFACE};
-use palantir_core::parts::{Damage, DamageRegion, RenderPlan};
+use palantir_core::parts::{Damage, DamageRegion};
 use palantir_core::{
     Brush, Chrome, Configure, CubicBezier, FramePaint, Gradient, Rect, RgbaF32, Shape, Sizing,
     Stroke, TextShaper,
@@ -146,20 +146,17 @@ pub(crate) fn atomic<S: Scene>(c: &mut Criterion) {
             }
             state.tick += 1;
             let recorded = h.step_recorded(&mut state);
-            let plan = if partial {
-                recorded.plan.expect("a tick paints")
+            let damage = if partial {
+                recorded.damage.expect("a tick paints")
             } else {
-                RenderPlan {
-                    clear: h.ui().theme().window_bg,
-                    damage: Damage::Full,
-                }
+                Damage::Full
             };
             assert_eq!(
-                matches!(plan.damage, Damage::Partial(_)),
+                matches!(damage, Damage::Partial(_)),
                 partial,
-                "encode/{label}: the plan"
+                "encode/{label}: the damage"
             );
-            let mut build = || h.rebuild(plan).runs.len();
+            let mut build = || h.rebuild(damage).runs.len();
             let runs = build();
             assert!(runs > 0, "encode/{label}: no run built");
             b.iter(|| black_box(build()));
@@ -188,11 +185,8 @@ fn partial_nodes(group: &mut CaseGroup<'_>) {
                 .build();
             let _ = h.frame(|ui| node_of_cubics(ui, count));
             let damaged = Rect::new(0.0, 0.0, NODE_DAMAGED as f32 * NODE_CELL, NODE_CELL);
-            let plan = RenderPlan {
-                clear: h.ui().theme().window_bg,
-                damage: Damage::Partial(DamageRegion::from_rects(&[damaged]).unmeasured()),
-            };
-            let mut build = || h.rebuild(plan).curves.len();
+            let damage = Damage::Partial(DamageRegion::from_rects(&[damaged]).unmeasured());
+            let mut build = || h.rebuild(damage).curves.len();
             assert!(
                 build() >= NODE_DAMAGED as usize,
                 "encode/partial_node_{count}: a damaged curve is not built"

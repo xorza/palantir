@@ -2,6 +2,7 @@ use crate::widgets::text_edit::history::{
     EditKind, EditParts, History, HistoryStep, SelectionState,
 };
 use crate::widgets::text_edit::tests::*;
+use palantir_core::Shortcut;
 
 #[test]
 fn undo_redo_round_trips_typed_chars() {
@@ -206,60 +207,50 @@ fn rejected_capped_insert_preserves_delete_coalescing() {
     assert_eq!(s, "ab", "both deletes remain one undo group");
 }
 
+/// A value the app puts in place of the draft ends the undo history as it does, one of the same
+/// length too: an undo does not cross it, also once the old text is back, and the edits made after it
+/// have a history of their own. The draft the app adopts is no other text, and keeps it.
 #[test]
-fn external_replacement_discards_unrelated_history() {
-    let mut text = String::new();
-    let mut state = EditState::default();
-    for c in ['a', 'b', 'c'] {
-        apply_key(&mut text, &mut state, press(Key::Char(c)));
-    }
-    assert_eq!(state.history.undo_len(), 1);
-
-    text = String::from("host value");
-    apply_key(&mut text, &mut state, ctrl_press(Key::Char('z')));
-    assert_eq!(text, "host value", "undo must not cross a host replacement");
-    assert_eq!(
-        (state.history.undo_len(), state.history.redo_len()),
-        (0, 0),
-        "the replacement dropped the stale history"
-    );
-
-    apply_key(&mut text, &mut state, press(Key::Char('!')));
-    assert_eq!(text, "hos!t value");
-    apply_key(&mut text, &mut state, ctrl_press(Key::Char('z')));
-    assert_eq!(text, "host value", "new edits start fresh history");
-}
-
-/// The history sees the buffer exactly: each local edit, undo and redo keep its copy equal by the
-/// same splice, a host write of the same bytes is no replacement, and one changed byte, at an
-/// equal length, is.
-#[test]
-fn the_history_sees_the_buffer_exactly() {
-    let mut text = String::new();
-    let mut state = EditState::default();
-    for key in [
-        press(Key::Char('a')),
-        press(Key::Char('b')),
-        press(Key::Backspace),
-        ctrl_press(Key::Char('z')),
-        ctrl_shift_press(Key::Char('z')),
+fn a_value_in_place_of_the_draft_ends_the_history() {
+    let id = WidgetId::from_hash("field");
+    let mut h = harness_kit::mono(SMALL);
+    let frame = |h: &mut Harness, value: &str| {
+        h.frame(|ui| {
+            TextEdit::new(value).id(id).size((180.0, 40.0)).show(ui);
+        });
+    };
+    let draft = |h: &Harness| TextEdit::draft(h.window(), id).map(str::to_owned);
+    frame(&mut h, "");
+    h.focus(id);
+    frame(&mut h, "");
+    for (adopted, values, undone) in [
+        ("ab", &["ab"][..], ""),
+        ("ab", &["ax"], "ax"),
+        ("ab", &["ax", "ab"], "ab"),
     ] {
-        apply_key(&mut text, &mut state, key);
-        assert_eq!(state.seen, text, "after {key:?}");
+        h.key(Key::Char('a'));
+        h.key(Key::Char('b'));
+        frame(&mut h, adopted);
+        for value in values {
+            frame(&mut h, value);
+        }
+        h.key(Shortcut::ctrl('z'));
+        frame(&mut h, undone);
+        assert_eq!(draft(&h).as_deref(), Some(undone), "{values:?}");
+
+        h.key(Key::End);
+        h.key(Key::Char('!'));
+        frame(&mut h, undone);
+        assert_eq!(draft(&h), Some(format!("{undone}!")));
+        h.key(Shortcut::ctrl('z'));
+        frame(&mut h, undone);
+        assert_eq!(
+            draft(&h).as_deref(),
+            Some(undone),
+            "{values:?}, edited anew"
+        );
+        frame(&mut h, "");
     }
-    assert_eq!(text, "a");
-
-    // The same bytes written back by the host: the undo still reaches the redone delete.
-    text = String::from("a");
-    apply_key(&mut text, &mut state, ctrl_press(Key::Char('z')));
-    assert_eq!(text, "ab", "a write of the same bytes keeps the history");
-
-    // One byte changed at the same length is a replacement.
-    apply_key(&mut text, &mut state, press(Key::Char('x')));
-    assert_eq!(text, "abx");
-    text = String::from("aby");
-    apply_key(&mut text, &mut state, ctrl_press(Key::Char('z')));
-    assert_eq!(text, "aby", "an equal-length replacement drops the history");
 }
 
 /// Redo is Ctrl+Shift+Z (Cmd+Shift+Z on macOS), and Ctrl+Y is no chord: the undone "a" stays

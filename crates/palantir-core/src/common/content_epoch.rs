@@ -4,9 +4,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 /// Counts what was rewritten under a name a retained tree draws by: an image updated or freed, a
-/// GPU painter edited. Every clone is the one count of its host, and every window's record baseline
-/// carries it. Refused: a count for each kind, as a window has the same to do for either: record
-/// again.
+/// GPU painter edited, an icon set freed, or all of them gone with a lost device. Every clone is the
+/// one count of its host, and every window's record baseline carries it. Refused: a count for each
+/// kind, as a window has the same to do for any: record again.
 #[derive(Clone, Debug, Default)]
 pub struct ContentEpoch(Rc<Cell<u32>>);
 

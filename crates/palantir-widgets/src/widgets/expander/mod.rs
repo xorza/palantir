@@ -107,7 +107,6 @@ impl<'a> Expander<'a> {
     ) -> Response<Edit<bool>, Option<R>> {
         let theme = ui.recorder().theme_part::<WidgetsTheme>();
         let t = self.style.unwrap_or(&theme.expander);
-        let ambient = ui.recorder().theme().text;
         let Self {
             mut widget,
             label,
@@ -133,7 +132,7 @@ impl<'a> Expander<'a> {
                 .sense(Sense::CLICK)
                 .focusable(true);
             let state = header.activation_response(ui.recorder(), Activation::Button);
-            let plan = t.plan(&state, ambient);
+            let plan = t.plan(&state);
             let look = header.wear(ui.recorder(), plan);
 
             let toggles =

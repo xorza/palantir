@@ -183,13 +183,6 @@ impl Gradient {
     pub const fn is_noop(&self) -> bool {
         self.ramp.is_noop()
     }
-
-    /// Stop offsets and colors are integer-encoded, so the geometry is the only place a NaN can
-    /// hide.
-    #[inline]
-    pub(crate) fn has_nan(&self) -> bool {
-        self.geometry.has_nan()
-    }
 }
 
 /// The kind, interpolation, spread and a lone angle in one word, each point in one more, then the

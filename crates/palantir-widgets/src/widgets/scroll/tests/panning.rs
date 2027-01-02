@@ -1,9 +1,9 @@
 //! What moves the offset, and where it is clamped.
 
 use crate::tests_kit::harness_kit::{self, HarnessKit as _, Ui};
-use glam::{UVec2, Vec2};
-use palantir_core::Response;
-use palantir_core::widget::WidgetLayout;
+use glam::{BVec2, UVec2, Vec2};
+use palantir_core::widget::{HandlerCtx, On, Widget, WidgetInput, WidgetLayout};
+use palantir_core::{Axis, KeyFilter, Layers, Recording as _, Response, Sense};
 use std::convert::Infallible;
 
 use crate::widgets::block::Block;
@@ -53,8 +53,8 @@ fn wheel_delta_advances_offset_with_clamp() {
     for (label, viewport_h, content_h, pushes, expected) in cases {
         let mut h = harness_kit::mono(SURFACE);
         h.frame(|ui| build(ui, *viewport_h, *content_h));
-        // Checked aim: a missed wheel would also leave the non-overflowing rows at zero.
-        h.hover(WidgetId::from_hash("scroll"));
+        // The rows that overflow prove the aim: one that fits takes no wheel to miss.
+        h.on_input(InputEvent::PointerMoved(Vec2::new(50.0, 50.0)));
         for wheel_y in *pushes {
             h.on_input(InputEvent::Scroll(WheelDelta::pixels(Vec2::new(
                 0.0, *wheel_y,
@@ -420,8 +420,8 @@ fn pan_by_composes_with_a_wheel_and_with_itself() {
 }
 
 /// A viewport senses the wheel only on axes it can pan, so the other axis reaches the container
-/// behind. Before its first arrange it claims every axis it declares; a zoomable one always
-/// claims both (its wheel zooms). A row of its wheel hears what it takes and takes no more.
+/// behind, from the frame that first shows it. A zoomable one always claims both (its wheel zooms).
+/// A row of its wheel hears what it takes and takes no more.
 ///
 /// The container is a scroll that pans both ways, so it moves by 30 on each axis left to it.
 #[test]
@@ -430,7 +430,6 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
         &'static str,
         fn(&mut Ui<()>, (f32, f32)) -> Response<Infallible>,
         (f32, f32),
-        [bool; 2],
         [bool; 2],
     );
     fn sensing<L: WidgetLayout>(
@@ -450,41 +449,36 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
     let x_only = [true, false];
     let y_only = [false, true];
     let none = [false, false];
-    // (case, the viewport, its content, the axes it claims after one frame, after two)
+    // (case, the viewport, its content, the axes it claims)
     let cases: [Case; 6] = [
         (
             "vertical, overflowing",
             |ui, content| sensing(ui, Scroll::vertical(), content),
             (100.0, 800.0),
             y_only,
-            y_only,
         ),
         (
             "vertical, fitting",
             |ui, content| sensing(ui, Scroll::vertical(), content),
             (100.0, 100.0),
-            y_only,
             none,
         ),
         (
             "both, wide content",
             |ui, content| sensing(ui, Scroll::both(), content),
             (800.0, 100.0),
-            both,
             x_only,
         ),
         (
             "both, tall content",
             |ui, content| sensing(ui, Scroll::both(), content),
             (100.0, 800.0),
-            both,
             y_only,
         ),
         (
             "both, fitting",
             |ui, content| sensing(ui, Scroll::both(), content),
             (100.0, 100.0),
-            both,
             none,
         ),
         (
@@ -495,12 +489,11 @@ fn a_viewport_senses_the_wheel_only_on_the_axes_it_can_pan() {
             },
             (100.0, 100.0),
             both,
-            both,
         ),
     ];
     let moved = |by: [bool; 2]| Vec2::from(by.map(|moves| if moves { 30.0 } else { 0.0 }));
-    for (label, scroll, (w, h_content), first, settled) in cases {
-        for (frames, claims) in [(1, first), (2, settled)] {
+    for (label, scroll, (w, h_content), claims) in cases {
+        for frames in [1, 2] {
             for has_row in [false, true] {
                 let build = |ui: &mut Ui<()>| {
                     Scroll::both().id(behind).size(300.0).show(ui, |ui| {
@@ -1022,6 +1015,96 @@ fn a_scroll_that_cannot_move_leaves_its_keys_to_the_one_behind() {
             want,
             "{key:?}, wide {wide}, below {below}"
         );
+    }
+}
+
+/// An app's own scroller in a `Scroll`, a widget that pans and takes the wheel, is found as a stock
+/// one is: with focus in it, Page Down moves it alone, and with no room along the axis it leaves the
+/// key to the scroll around it, a page of max(0.875 · 120, 120 − 40) = 105. A canvas between them
+/// that takes the wheel and pans nothing takes no key.
+#[test]
+fn an_apps_own_scroller_in_a_scroll_takes_its_keys() {
+    fn page(
+        id: &mut WidgetId,
+        pages: &mut u32,
+        input: WidgetInput<'_>,
+        ctx: &mut HandlerCtx<'_, Infallible>,
+    ) {
+        if matches!(input, WidgetInput::Key(press) if press.key == Key::PageDown)
+            && ctx.window.scroll_key_target(Axis::Y) == Some(*id)
+        {
+            *pages += 1;
+        }
+    }
+    let [outer, own, inside] = ["outer", "own", "inside"].map(WidgetId::from_hash);
+    let scene = |ui: &mut Ui, room: bool| {
+        let outer = Scroll::vertical().id(outer).bar_mode(BarMode::Hidden);
+        outer.size((220.0, 120.0)).show(ui, |ui| {
+            let canvas = Widget::new().id_salt("canvas").sense(Sense::SCROLL);
+            canvas.show(ui, None, Layers::new(), |ui| {
+                let mut list = Widget::new()
+                    .id(own)
+                    .pans(BVec2::new(false, true))
+                    .sense(Sense::SCROLL);
+                let response = list.response(ui.recorder());
+                response.handle(ui.recorder(), On::Within(KeyFilter::PAGE, own), own, page);
+                if !room {
+                    list.limit_scroll(Sense::NONE);
+                }
+                list.record(ui, None, Layers::new(), |ui| {
+                    let row = Block::new().id(inside).focusable(true);
+                    row.size((200.0, 40.0)).show(ui);
+                });
+            });
+            fixed_block(ui, WidgetId::from_hash("below"), 200.0, 500.0);
+        });
+    };
+    for (room, pages, offset) in [(true, 1, 0.0), (false, 0, 105.0)] {
+        let mut h = harness_kit::mono(SURFACE);
+        h.prime(2, |ui| scene(ui, room));
+        h.focus(inside);
+        h.prime(2, |ui| scene(ui, room));
+        h.key(Key::PageDown);
+        h.prime(2, |ui| scene(ui, room));
+        assert_eq!(h.state::<u32>(own).copied().unwrap_or_default(), pages);
+        assert_eq!(Scroll::offset(h.window(), outer).y, offset, "room {room}");
+    }
+}
+
+/// A scroll whose content fits leaves the wheel and the keys to the page from the frame that first
+/// shows it, as its layout says there is nowhere to go.
+#[test]
+fn a_new_scroll_that_cannot_move_takes_nothing() {
+    let (outer, inside) = (WidgetId::from_hash("outer"), WidgetId::from_hash("inside"));
+    let scene = |ui: &mut Ui, shown: bool| {
+        let outer = Scroll::vertical().id(outer).bar_mode(BarMode::Hidden);
+        outer.size((220.0, 120.0)).show(ui, |ui| {
+            if shown {
+                let inner = Scroll::vertical().id_salt("inner").size((200.0, 60.0));
+                inner.show(ui, |ui| {
+                    let row = Block::new().id(inside).focusable(true).autofocus(true);
+                    row.size((180.0, 40.0)).show(ui);
+                });
+            }
+            fixed_block(ui, WidgetId::from_hash("below"), 200.0, 500.0);
+        });
+    };
+    for wheel in [false, true] {
+        let mut h = harness_kit::mono(SURFACE);
+        h.prime(2, |ui| scene(ui, false));
+        h.frame(|ui| scene(ui, true));
+        let want = if wheel {
+            h.scroll(
+                Vec2::new(50.0, 20.0),
+                WheelDelta::pixels(Vec2::new(0.0, 30.0)),
+            );
+            30.0
+        } else {
+            h.key(Key::PageDown);
+            105.0
+        };
+        h.frame(|ui| scene(ui, true));
+        assert_eq!(Scroll::offset(h.window(), outer).y, want, "wheel {wheel}");
     }
 }
 

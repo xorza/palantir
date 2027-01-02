@@ -32,7 +32,7 @@ use crate::widgets::text_edit::edit_action::EditAction;
 use crate::widgets::text_edit::edit_menu::EditMenu;
 use crate::widgets::text_edit::editor::{EditRules, Editor};
 use crate::widgets::text_edit::field_edit::{Face, FieldEdit, Presence};
-use crate::widgets::text_edit::field_state::TextEditState;
+use crate::widgets::text_edit::field_state::{Session, TextEditState};
 use crate::widgets::text_edit::paint_input::{CaretPaint, FieldIcon, PaintInput};
 use crate::widgets::text_edit::panned_text::PannedText;
 use crate::widgets::text_edit::text_edit_theme::TextEditTheme;
@@ -323,18 +323,55 @@ impl TextEdit<'static> {
             .map(|state| state.draft.as_str())
     }
 
-    /// Whether the field `id` is in an edit session: it holds the focus, or its own menu is open.
-    pub(crate) fn in_session(window: &Window, id: WidgetId) -> bool {
+    fn session(window: &Window, id: WidgetId) -> Session {
         window
             .state::<TextEditState>(id)
-            .is_some_and(|state| state.held)
+            .map_or(Session::Closed, |state| state.session)
+    }
+
+    /// Whether the text of the field `id` is edited, or is from the next record on. Mints no row.
+    pub(crate) fn is_editing(window: &Window, id: WidgetId) -> bool {
+        Self::session(window, id) != Session::Closed
+    }
+
+    /// Whether the session of the field `id` was asked for and has not begun.
+    pub(crate) fn is_asked(window: &Window, id: WidgetId) -> bool {
+        Self::session(window, id) == Session::Asked
+    }
+
+    /// Ask for a session of the field `id`, which begins where its next record has the focus.
+    pub(crate) fn ask(commands: &mut UiCommands, id: WidgetId) {
+        commands.change_state::<TextEditState>(id, |state| {
+            if state.session == Session::Closed {
+                state.session = Session::Asked;
+            }
+        });
+    }
+
+    /// Take back what was [asked](Self::ask) of the field `id`.
+    pub(crate) fn withdraw(commands: &mut UiCommands, id: WidgetId) {
+        commands.change_state::<TextEditState>(id, |state| {
+            if state.session == Session::Asked {
+                state.session = Session::Closed;
+            }
+        });
+    }
+
+    /// Whether the field `id` shows in the place of its widget in this record: it is in a session, or
+    /// one was asked for and the focus came. Mints no row.
+    pub(crate) fn takes_place(window: &Window, id: WidgetId) -> bool {
+        match Self::session(window, id) {
+            Session::Closed => false,
+            Session::Asked => window.focused() == Some(id),
+            Session::Open => true,
+        }
     }
 
     /// Begin the session of the field `id` over `value`, all selected, ahead of its first record: what
     /// is typed until then reaches it through [`Self::stand_by`].
     pub(crate) fn open(commands: &mut UiCommands, id: WidgetId, value: String) {
         commands.change_state::<TextEditState>(id, move |state| {
-            if !state.held {
+            if !state.in_session() {
                 state.open(&value);
             }
         });
@@ -359,13 +396,15 @@ impl TextEdit<'static> {
         editor.handle(ui, On::Input(id), edit, FieldEdit::update);
     }
 
-    /// Drop the session of the field `id` with nothing committed, as its widget stops showing it.
-    /// Mints no row.
-    pub(crate) fn abandon(ui: &mut Recorder, id: WidgetId) {
-        EditMenu::close_now(ui, id);
-        if Self::in_session(ui, id) {
+    /// Drop the session of the field `id`, asked for or open, with nothing committed, as its widget
+    /// shows itself. Whether there was one. Mints no row.
+    pub(crate) fn abandon(ui: &mut Recorder, id: WidgetId) -> bool {
+        let edited = Self::is_editing(ui, id);
+        if edited {
+            EditMenu::close_now(ui, id);
             ui.with_state::<TextEditState, _>(id, |_, state| state.abandon());
         }
+        edited
     }
 }
 
@@ -390,16 +429,16 @@ impl Field<'_> {
         }
         // The focus that came with no edge of this field's, as an app gives it to one it is about to
         // show.
-        if !state.held && !response.disabled && ui.focused() == Some(id) {
+        if !state.in_session() && !response.disabled && ui.focused() == Some(id) {
             state.begin(self.select_all_on_focus);
         }
         // So does a menu the app opens over a field nobody focused.
-        let begun_by_menu = !state.held && !response.disabled && EditMenu::is_open(ui, id);
+        let begun_by_menu = !state.in_session() && !response.disabled && EditMenu::is_open(ui, id);
         if begun_by_menu {
             state.begin(false);
         }
         state.fresh = false;
-        response.focused = state.held;
+        response.focused = state.in_session();
         let mut filter = KeyFilter::TEXT_FIELD;
         filter.set(KeyFilter::ESCAPE, !self.escape_falls_through);
         let keys = KeyScope::new(filter).with_chords(&EditAction::CHORDS);
@@ -411,7 +450,7 @@ impl Field<'_> {
         let caret_width = slot.caret_width;
         let selection_color = slot.selection;
         let placeholder_color = slot.placeholder;
-        let plan = slot.plan(&response, ui.theme().text);
+        let plan = slot.plan(&response);
         let mut look = self.widget.wear(ui, plan);
         // After the look animates, so a per-axis override outranks the theme in every state.
         look.text = self.overrides.apply(&look.text);
@@ -464,7 +503,7 @@ impl Field<'_> {
 
         let cursor = state.composition.roll(ui.ime_preedit(id), self.multiline);
         let composing = cursor.is_some();
-        let in_session = state.held;
+        let in_session = state.in_session();
         let selection = state.edit.selection_range();
 
         let placeholder: &str = match &self.placeholder {

@@ -98,7 +98,7 @@ fn the_scene_decides_how_a_partial_frame_paints() {
     };
     let path = path_of_a_tenth(thin);
     assert_eq!(path.route, Route::Direct);
-    assert_eq!(path.plan.damage, Damage::Full);
+    assert_eq!(path.damage, Damage::Full);
     for screen in [
         Screen {
             filler_count: 400,
@@ -112,7 +112,7 @@ fn the_scene_decides_how_a_partial_frame_paints() {
         let path = path_of_a_tenth(screen);
         assert_eq!(path.route, Route::ViaBackbuffer, "{screen:?}");
         assert!(
-            matches!(path.plan.damage, Damage::Partial(_)),
+            matches!(path.damage, Damage::Partial(_)),
             "{screen:?}: {path:?}"
         );
     }

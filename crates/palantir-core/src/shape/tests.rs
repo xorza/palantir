@@ -192,16 +192,24 @@ fn a_triangle_records_its_gradient_as_a_rect_does() {
     let mut store = RecordStore::default();
     let Some(ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(_),
-        paint: ClosedPaint::Fill(LoweredPaint { fill, .. }),
+        paint:
+            ClosedPaint::Fill {
+                paint: LoweredPaint { fill, .. },
+                ..
+            },
     }) = test_internals::record(&mut store, (triangle, gradient.clone()))
     else {
         panic!("a triangle of a gradient records a triangle quad");
     };
     let Some(ShapeRecord::Closed {
         geometry: ClosedGeometry::Box(_),
-        paint: ClosedPaint::Fill(LoweredPaint {
-            fill: rect_fill, ..
-        }),
+        paint:
+            ClosedPaint::Fill {
+                paint: LoweredPaint {
+                    fill: rect_fill, ..
+                },
+                ..
+            },
     }) = test_internals::record(&mut store, (Shape::rect(), gradient))
     else {
         panic!("a rect of a gradient records a box");
@@ -260,11 +268,10 @@ fn a_triangle_wears_a_material_as_a_rect_does() {
     };
     let ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(_),
-        paint:
-            ClosedPaint::Fill(LoweredPaint {
-                material: Some(material),
-                ..
-            }),
+        paint: ClosedPaint::Fill {
+            material: Some(material),
+            ..
+        },
     } = record
     else {
         panic!("a triangle's material lowers into its quad, got {record:?}");
@@ -272,10 +279,10 @@ fn a_triangle_wears_a_material_as_a_rect_does() {
     let Some(ShapeRecord::Closed {
         geometry: ClosedGeometry::Box(_),
         paint:
-            ClosedPaint::Fill(LoweredPaint {
+            ClosedPaint::Fill {
                 material: Some(rect_material),
                 ..
-            }),
+            },
     }) = lower((Shape::rect(), paint))
     else {
         panic!("a rect of a material records it");
@@ -305,7 +312,7 @@ fn triangle_rounding_keeps_the_edges() {
         let record = test_internals::record(&mut store, (shape, RgbaF32::WHITE));
         let Some(ShapeRecord::Closed {
             geometry: ClosedGeometry::Triangle(geometry),
-            paint: ClosedPaint::Fill(LoweredPaint { .. }),
+            paint: ClosedPaint::Fill { .. },
         }) = record
         else {
             panic!("a triangle lowers to a triangle quad, got {record:?}");
@@ -369,7 +376,7 @@ fn typed_builders_set_the_fields_they_name() {
         .at(Rect::new(10.0, 10.0, 0.0, 0.0));
     let Some(ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(geometry),
-        paint: ClosedPaint::Fill(LoweredPaint { .. }),
+        paint: ClosedPaint::Fill { .. },
     }) = lower((anchored, RgbaF32::WHITE))
     else {
         panic!("a triangle in a rect of no size keeps its record");
@@ -734,7 +741,7 @@ fn a_rect_shapes_bbox_takes_in_its_drop_shadow() {
         let paint = Paint::from(RgbaF32::WHITE).with_shadow(shadow);
         let Some(ShapeRecord::Closed {
             geometry,
-            paint: ClosedPaint::Fill(paint),
+            paint: ClosedPaint::Fill { paint, .. },
         }) = lower((Shape::rect(), paint))
         else {
             panic!("a rect lowers to a fill");
@@ -766,7 +773,7 @@ fn a_rect_of_no_size_casts_its_spread() {
     let line = Rect::new(10.0, 10.0, 0.0, 20.0);
     let Some(ShapeRecord::Closed {
         geometry,
-        paint: ClosedPaint::Fill(paint),
+        paint: ClosedPaint::Fill { paint, .. },
     }) = cast(line, shadow)
     else {
         panic!("a spread shadow records its box");

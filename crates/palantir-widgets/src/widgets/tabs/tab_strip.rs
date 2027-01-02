@@ -617,7 +617,7 @@ impl StripPass<'_> {
             widget = widget.clip(ClipMode::Rounded);
         }
         let state = widget.response(ui.recorder());
-        let plan = t.plan(&state, Selection::from(selected), self.ambient);
+        let plan = t.plan(&state, Selection::from(selected));
         let look = widget.wear(ui.recorder(), plan);
         let chip_chrome = look.chrome;
         // The selected chip lifts its inner top inset by the cap, so height is unchanged; a close

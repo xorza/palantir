@@ -4,7 +4,7 @@ use glam::UVec2;
 use glam::Vec2;
 
 use palantir_core::internals::Ui;
-use palantir_core::parts::{Damage, Libm, Plane, RenderPlan};
+use palantir_core::parts::{Damage, Libm, Plane};
 use palantir_core::{
     ClipMode, Configure, CubicBezier, Rect, RgbaF32, Shape, Stroke, SystemScale, TextShaper,
     TranslateScale, WidgetId,
@@ -193,13 +193,7 @@ fn cascade_screen_rect_matches_composed_quad_under_transform() {
 
     // Surface scale 1, so physical equals logical; the child's rounded rect is the only quad.
     let mut frontend = Frontend::for_test();
-    frontend.build_alone(
-        FrameScene::of(h.frames().ui()),
-        RenderPlan {
-            clear: h.ui().theme().window_bg,
-            damage: Damage::Full,
-        },
-    );
+    frontend.build_alone(FrameScene::of(h.frames().ui()), Damage::Full);
     let buffer = frontend.buffer();
     assert_eq!(
         buffer.quads.len(),

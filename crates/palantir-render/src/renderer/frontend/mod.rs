@@ -17,16 +17,16 @@ use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::row_table::RowTable;
 use palantir_core::WidgetId;
 use palantir_core::parts::{
-    Cascade, Forest, FrameLayout, FrameStamp, PlaneBackdrop, RecorderParts, RenderPlan,
-    TextureLimit, WindowParts, paint, tracy,
+    Cascade, Damage, Forest, FrameLayout, FrameStamp, PlaneBackdrop, RecorderParts, TextureLimit,
+    WindowParts, paint, tracy,
 };
 use palantir_core::widget::Recorder;
 
-/// What a frame builds: the plan it paints by, each backdrop's ticket, planes and backdrops in
+/// What a frame builds: what it repaints, each backdrop's ticket, planes and backdrops in
 /// paint order, and the row table its gradients take rows in.
 #[derive(Debug)]
 pub struct BuildPlan<'a> {
-    pub render: RenderPlan,
+    pub damage: Damage,
     pub backdrops: &'a [Option<BackdropTicket>],
     pub rows: &'a mut RowTable,
 }
@@ -127,9 +127,6 @@ impl Frontend {
                 .begin(scene.stamp, &scene.forest.record_store, &mut self.buffer);
         self.encoder.encode(&scene, plan, &mut sink);
         sink.finish();
-        self.buffer
-            .live_backdrops
-            .clone_from(&scene.cascade.backdrop_keys);
     }
 }
 
@@ -141,7 +138,7 @@ pub(crate) mod internals {
     use crate::renderer::frontend::encoder::Encoder;
     use crate::renderer::frontend::{BuildPlan, FrameScene, Frontend};
     use crate::renderer::row_table::RowTable;
-    use palantir_core::parts::{RenderPlan, TextureLimit};
+    use palantir_core::parts::{Damage, TextureLimit};
     use std::num::NonZeroU32;
 
     /// No `wgpu::Device` to query; 8192 is `wgpu::Limits::default`'s `max_texture_dimension_2d`.
@@ -150,10 +147,10 @@ pub(crate) mod internals {
 
     impl FrameScene<'_> {
         /// What every widget drew, by the walk a painted frame takes.
-        pub fn drawn_whole(self, plan: RenderPlan) -> Vec<Drawn> {
+        pub fn drawn_whole(self, damage: Damage) -> Vec<Drawn> {
             let mut sink =
                 DrawnSink::new(&self.forest.record_store, self.stamp.display.logical_rect());
-            Encoder::default().encode_capturing(self, plan, &mut RowTable::default(), &mut sink);
+            Encoder::default().encode_capturing(self, damage, &mut RowTable::default(), &mut sink);
             sink.into_drawn()
         }
     }
@@ -166,13 +163,13 @@ pub(crate) mod internals {
             frontend
         }
 
-        /// Build `scene` by `render`, which holds no backdrop, its gradients in a row table of
-        /// their own.
-        pub fn build_alone(&mut self, scene: FrameScene<'_>, render: RenderPlan) {
+        /// Build what `damage` paints of `scene`, which holds no backdrop, its gradients in a row
+        /// table of their own.
+        pub fn build_alone(&mut self, scene: FrameScene<'_>, damage: Damage) {
             self.build(
                 scene,
                 BuildPlan {
-                    render,
+                    damage,
                     backdrops: &[],
                     rows: &mut RowTable::default(),
                 },

@@ -8,7 +8,8 @@ use palantir_core::parts::{IconRasterKey, RgbaF16};
 /// One icon draw in physical-pixel space. The composer resolves where and how big; the backend
 /// resolves pixels, rasterizing on an atlas miss, so the icon rasterizes at its true device size.
 ///
-/// No `bounds` field, unlike a text row: one quad, so the group's scissor is all the clipping.
+/// No `bounds` field, unlike a text row: it is one quad, so of the straight clips the group's scissor
+/// is all it needs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconDrawRow {
     /// Which icon at which physical size, already through the raster-size ladder.

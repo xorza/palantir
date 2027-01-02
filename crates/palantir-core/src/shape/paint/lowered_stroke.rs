@@ -60,11 +60,6 @@ impl LoweredStroke {
             h.write_u64(Word::new().u32(on.to_bits()).u32(off.to_bits()).get());
         }
     }
-
-    #[inline]
-    pub(crate) fn has_nan(&self) -> bool {
-        self.width.is_nan() || self.color.has_nan() || self.dash.is_some_and(Dash::has_nan)
-    }
 }
 
 #[cfg(test)]

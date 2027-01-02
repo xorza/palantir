@@ -3,7 +3,7 @@
 use palantir_core::widget::LookPlan;
 use palantir_core::{
     AnimationSpec, Chrome, Corners, Engagement, Metrics, Palette, Response, Size, SlotDefaults,
-    Spacing, StatefulLook, TextStyle, TextStyleOverrides, WidgetLook,
+    Spacing, StatefulLook, TextStyleOverrides, WidgetLook,
 };
 use std::f32::consts::FRAC_PI_2;
 
@@ -88,9 +88,9 @@ impl ExpanderTheme {
     }
 
     /// What [`Widget::wear`](palantir_core::widget::Widget::wear) takes to dress a header that answers as
-    /// `response`, over the ambient `text`.
+    /// `response`.
     #[inline(always)]
-    pub fn plan(&self, response: &Response, text: TextStyle) -> LookPlan {
-        LookPlan::new(self.look(response), (), self.defaults, response, text)
+    pub fn plan(&self, response: &Response) -> LookPlan<'_> {
+        LookPlan::new(self.look(response), (), &self.defaults, response)
     }
 }

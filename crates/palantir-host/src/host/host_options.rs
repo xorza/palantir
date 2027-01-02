@@ -2,10 +2,10 @@
 
 #[cfg(feature = "system-clipboard")]
 use crate::host::arboard_clipboard::ArboardClipboard;
-use palantir_core::parts::Clipboard;
 #[cfg(feature = "system-clipboard")]
 use palantir_core::parts::SystemClipboard;
-use palantir_core::{FontScope, LoopPolicy, TextShaper};
+use palantir_core::parts::{Clipboard, HostFacts};
+use palantir_core::{FontScope, TextShaper};
 use palantir_render::parts::FrameTiming;
 
 /// What a host seals at build beside its device and its own settings. Each builder writes its
@@ -16,22 +16,20 @@ pub(super) struct HostOptions {
     /// Wins over `fonts`, which then loads nothing.
     pub(super) shaper: Option<TextShaper>,
     pub(super) timing: FrameTiming,
-    pub(super) pixel_snap: bool,
-    pub(super) loop_policy: LoopPolicy,
+    /// What the host's windows open with, what its system reported by then included.
+    pub(super) facts: HostFacts,
     #[cfg(feature = "system-clipboard")]
     pub(super) system_clipboard: bool,
 }
 
 impl HostOptions {
-    /// Shaping against `fonts`, untimed, snapped to pixels, on the in-process clipboard; a loop of
-    /// the app's panics.
+    /// Shaping against `fonts`, untimed, on the in-process clipboard.
     pub(super) const fn new(fonts: FontScope) -> Self {
         Self {
             fonts,
             shaper: None,
             timing: FrameTiming::Off,
-            pixel_snap: true,
-            loop_policy: LoopPolicy::Panic,
+            facts: HostFacts::UNREPORTED,
             #[cfg(feature = "system-clipboard")]
             system_clipboard: false,
         }

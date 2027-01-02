@@ -1,8 +1,6 @@
 use crate::device::hidden_fragments::HiddenFragments;
 use crate::gpu::pipeline::quad_pipeline::quad_draw::ShadowEntry;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::{
-    self, DrawInput, QuadDraw, QuadDraws, ShapeCells,
-};
+use crate::gpu::pipeline::quad_pipeline::quad_draw::{self, DrawInput, QuadDraw, ShapeCells};
 use crate::gpu::pipeline::runs::{Run, Runs};
 use crate::renderer::render_buffer::clip_chain::ClipChain;
 use crate::renderer::render_buffer::fill_form::{FillBrush, FillForm};
@@ -50,28 +48,17 @@ fn each_quad_draws_through_its_form_or_its_shadow_entry() {
     ];
     let solid = QuadDraw::Fill(FillForm::BOX_SOLID);
     let quads = rows(&keys.map(|key| (key, QuadInstance::default())));
-    let fill_draws = |draws: &mut Vec<QuadDraw>, shadow_cells| -> QuadDraws {
+    let fill_draws = |draws: &mut Vec<QuadDraw>, shadow_cells| {
         let input = DrawInput {
             quads: &quads,
             entries: &entries,
             shadow_cells,
             hidden: HiddenFragments::Dropped,
         };
-        quad_draw::fill(draws, input)
+        quad_draw::fill(draws, input);
     };
     let mut draws = Vec::new();
-    let taken = fill_draws(&mut draws, ShapeCells::Template);
-    assert_eq!(taken.iter().len(), 4);
-    assert_eq!(
-        taken.iter().collect::<Vec<_>>(),
-        [
-            solid,
-            QuadDraw::Fill(triangle_form),
-            QuadDraw::Shadow(ShadowEntry::Tables),
-            QuadDraw::Shadow(ShadowEntry::TablesWide),
-        ],
-        "each draw taken once, in `QuadDraw::ALL` order"
-    );
+    fill_draws(&mut draws, ShapeCells::Template);
     assert_eq!(
         draws,
         [
@@ -99,12 +86,8 @@ fn each_quad_draws_through_its_form_or_its_shadow_entry() {
         ]
     );
 
-    let taken = fill_draws(&mut draws, ShapeCells::OneQuad);
+    fill_draws(&mut draws, ShapeCells::OneQuad);
     let general = QuadDraw::Shadow(ShadowEntry::General);
-    assert_eq!(
-        taken.iter().collect::<Vec<_>>(),
-        [solid, QuadDraw::Fill(triangle_form), general]
-    );
     assert_eq!(
         draws[1..4],
         [general; 3],
@@ -179,19 +162,21 @@ fn a_large_opaque_box_draws_its_core_apart() {
             shadow_cells: ShapeCells::Template,
             hidden,
         };
-        let taken = quad_draw::fill(&mut draws, input);
-        (draws, taken.iter().any(|draw| draw == QuadDraw::Core))
+        quad_draw::fill(&mut draws, input);
+        draws
     };
-    let (draws, takes_core) = draws_where(HiddenFragments::Shaded);
-    assert_eq!(draws, cases.map(|case| case.2));
-    assert!(!takes_core);
-    let (draws, takes_core) = draws_where(HiddenFragments::Dropped);
-    assert_eq!(draws, cases.map(|case| case.3));
-    assert!(takes_core);
+    assert_eq!(
+        draws_where(HiddenFragments::Shaded),
+        cases.map(|case| case.2)
+    );
+    assert_eq!(
+        draws_where(HiddenFragments::Dropped),
+        cases.map(|case| case.3)
+    );
 }
 
 /// Each draw's index is its place in `ALL`: the four fill forms, the core, then the shadow entries,
-/// so each pipeline slot and each bit of a `QuadDraws` is one draw's.
+/// so each pipeline slot is one draw's.
 #[test]
 fn each_draw_indexes_its_place() {
     for (at, draw) in QuadDraw::ALL.into_iter().enumerate() {

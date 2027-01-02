@@ -47,7 +47,7 @@ use crate::renderer::render_buffer::backdrop_row::BackdropCapture;
 use glam::UVec2;
 use palantir_core::Display;
 use palantir_core::parts::{
-    BackdropKey, BlurPlan, Damage, DirtyBackdrops, PlaneBackdrop, RenderPlan, URect,
+    BackdropKey, BackdropKeys, BlurPlan, Damage, DirtyBackdrops, PlaneBackdrop, URect,
 };
 use rustc_hash::FxHashMap;
 
@@ -101,8 +101,8 @@ pub enum BackdropDamage<'a> {
 }
 
 impl<'a> BackdropDamage<'a> {
-    pub const fn of(plan: RenderPlan, dirty: &'a DirtyBackdrops) -> Self {
-        match plan.damage {
+    pub const fn of(damage: Damage, dirty: &'a DirtyBackdrops) -> Self {
+        match damage {
             Damage::Full => Self::Whole,
             Damage::Partial(_) => Self::Stale(dirty),
         }
@@ -185,9 +185,9 @@ impl BackdropCaptures {
         }
     }
 
-    /// Stop holding backdrop `key`'s capture, whose result the device no longer keeps.
-    pub fn forget(&mut self, key: BackdropKey) {
-        self.held.remove(&key);
+    /// Hold the captures `is_kept` says the device still keeps the result of, and no other.
+    pub fn retain(&mut self, is_kept: impl Fn(BackdropKey) -> bool) {
+        self.held.retain(|&key, _| is_kept(key));
     }
 
     pub fn tickets(&self) -> &[Option<BackdropTicket>] {
@@ -212,10 +212,9 @@ impl BackdropCaptures {
 
     /// Records what the frame `buffer` holds, built from the last tickets, took: each backdrop
     /// that took a new result holds it, each capturing backdrop that took none holds nothing, one
-    /// that kept its capture is watched where it stands now, and a backdrop the frame no longer has
-    /// drops its own.
-    pub fn settle(&mut self, buffer: &RenderBuffer) {
-        let live = &buffer.live_backdrops;
+    /// that kept its capture is watched where it stands now, and a backdrop not in `live`, the
+    /// frame's own, drops its.
+    pub fn settle(&mut self, buffer: &RenderBuffer, live: &BackdropKeys) {
         self.held.retain(|&key, _| live.contains(key));
         let surface = buffer.display.physical_size();
         for ticket in self.tickets.iter().flatten() {

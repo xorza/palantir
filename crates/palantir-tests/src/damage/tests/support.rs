@@ -4,7 +4,7 @@ use glam::UVec2;
 
 use crate::internals::oracle::Oracle;
 use palantir_core::internals::Ui;
-use palantir_core::parts::{Damage, DisplayFacts, RecordedFrame, RenderPlan};
+use palantir_core::parts::{Damage, DisplayFacts, RecordedFrame};
 use palantir_core::{Chrome, Configure, Display, Rect, RgbaF32, SystemScale, UserScale, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel};
@@ -46,11 +46,6 @@ impl Rig {
     /// Run one frame of `f` and return its damage, or `None` when it skips; the previous output is
     /// told valid, so damage is incremental.
     pub(super) fn frame(&mut self, f: impl FnMut(&mut Ui)) -> Option<Damage> {
-        self.frame_plan(f).map(|plan| plan.damage)
-    }
-
-    /// [`Self::frame`] with the whole plan, its clear color too.
-    pub(super) fn frame_plan(&mut self, f: impl FnMut(&mut Ui)) -> Option<RenderPlan> {
         let recorded = self.h.frame_recorded(f);
         self.checked(recorded)
     }
@@ -58,12 +53,12 @@ impl Rig {
     /// [`Self::frame`] with the previous output lost, as after a failed present.
     pub(super) fn frame_without_baseline(&mut self, f: impl FnMut(&mut Ui)) -> Option<Damage> {
         let recorded = self.h.frame_without_baseline(f);
-        self.checked(recorded).map(|plan| plan.damage)
+        self.checked(recorded)
     }
 
-    fn checked(&mut self, recorded: RecordedFrame) -> Option<RenderPlan> {
+    fn checked(&mut self, recorded: RecordedFrame) -> Option<Damage> {
         self.oracle.check_frame(&self.h, &recorded, "the frame");
-        recorded.plan
+        recorded.damage
     }
 }
 

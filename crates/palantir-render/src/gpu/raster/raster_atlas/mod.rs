@@ -159,7 +159,7 @@ impl<K: Copy + Eq + Hash + Debug> RasterAtlas<K> {
         let mut evicted = 0;
         for Evicted { handle, tag } in pool.drain_evicted(self.tenant) {
             let is_gone = |slot: &AtlasSlot| slot.raster().is_some_and(|r| r.handle == handle);
-            if self.entries.remove_slot_if(tag, is_gone).is_some() {
+            if self.entries.remove_slot_if(tag, is_gone) {
                 evicted += 1;
             }
         }

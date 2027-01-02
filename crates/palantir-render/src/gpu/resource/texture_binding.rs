@@ -18,9 +18,9 @@ pub(crate) enum Filtering {
 /// targets, the backbuffer drawn onto a no-copy target, and the layouts of the frame group, an
 /// effect's images and a backdrop's composite.
 ///
-/// Built once per device by the host as it opens the backend, which hands a copy to the image
-/// store. `Clone` shares `wgpu`'s ref-counted handles, so every pipeline composes over one layout
-/// and a group built for one binds in any.
+/// Built once per device by the backend, which hands a copy to the image store. `Clone` shares
+/// `wgpu`'s ref-counted handles, so every pipeline composes over one layout and a group built for
+/// one binds in any.
 #[derive(Clone, Debug)]
 pub struct TextureBinding {
     layout: wgpu::BindGroupLayout,

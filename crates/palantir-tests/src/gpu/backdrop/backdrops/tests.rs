@@ -1,14 +1,14 @@
 use crate::gpu::backdrop::tests::CLEAR;
 use glam::{UVec2, Vec2};
-use palantir_core::parts::{BackdropKey, BlurPlan, RgbaF16, URect};
+use palantir_core::parts::{BackdropKey, BackdropKeys, BlurPlan, RgbaF16, URect};
 use palantir_core::{Display, RgbaF32, SrgbaU8};
 use palantir_render::TargetFormat;
 use palantir_render::internals::{
     AtlasFormat, AtlasPool, AtlasTextures, BackdropFrame, BackdropRow, BackdropSource, Backdrops,
     EXPIRY_FRAMES, Kept, MoveBudget, PageListConfig, PerFormat, PoolConfig, RESULTS, ResultKey,
-    ResultTexture, RowTableConfig, Tenant, TestGpu, headless_test_gpu, held_clear,
+    ResultTexture, RowTableConfig, Tenant, TestGpu, TextureBinding, headless_test_gpu, held_clear,
 };
-use palantir_render::parts::{RenderBuffer, RenderOwnerId, RenderOwners, TextureBinding};
+use palantir_render::parts::{RenderBuffer, RenderOwnerId, RenderOwners};
 
 const SURFACE: UVec2 = UVec2::new(200, 100);
 
@@ -59,9 +59,8 @@ impl Rig {
         let mut buffer = RenderBuffer::default();
         buffer.display = Display::from_physical(SURFACE, 1.0);
         buffer.backdrops.extend_from_slice(rows);
-        buffer
-            .live_backdrops
-            .refill(rows.iter().map(|row| row.capture.key));
+        let mut live = BackdropKeys::default();
+        live.refill(rows.iter().map(|row| row.capture.key));
         let Self {
             gpu,
             backdrops,
@@ -74,6 +73,7 @@ impl Rig {
                 ctx,
                 BackdropFrame {
                     buffer: &buffer,
+                    live: &live,
                     owner,
                     format: TargetFormat::RGBA8_SRGB,
                     clear: RgbaF16::of(CLEAR),
@@ -89,6 +89,11 @@ impl Rig {
 
     const fn skip(&mut self, frames: u64) {
         self.frame += frames;
+    }
+
+    fn holds(&self, owner: RenderOwnerId, i: u32) -> bool {
+        let key = BackdropKey::fixture(i);
+        self.backdrops.holds(ResultKey { owner, key })
     }
 
     fn slot(&self, owner: RenderOwnerId, i: u32) -> Option<(ResultTexture, URect)> {
@@ -220,25 +225,18 @@ fn past_its_budget_the_pool_evicts_before_it_grows() {
 
     rig.skip(1);
     rig.prepare(b, &[captured(0)]);
-    assert_eq!(
-        rig.backdrops.evicted(a).collect::<Vec<_>>(),
-        [BackdropKey::fixture(0)]
-    );
-    assert!(rig.slot(a, 0).is_none(), "a's result went");
+    assert!(!rig.holds(a, 0), "a's result went");
     assert_eq!(rig.slot(b, 0), Some(at_a), "a's texels, freed");
     assert_eq!(rig.page_edge(0), 32);
 
     rig.prepare(b, &[captured(0), captured(1)]);
     assert_eq!(rig.page_edge(0), 64, "grown for the frame's own");
-    assert_eq!(rig.backdrops.evicted(b).count(), 0);
-    assert!(rig.slot(b, 1).is_some());
-
-    rig.backdrops.forget_evicted(a);
-    assert_eq!(rig.backdrops.evicted(a).count(), 0);
+    assert!(rig.holds(b, 0));
+    assert!(rig.holds(b, 1));
 }
 
-/// A held result the pool evicted before its frame shows the clear and is listed for its ledger,
-/// which captures it again: window a's result fills a 32² page; two frames on, window b's first
+/// A held result the pool evicted before its frame shows the clear and holds nothing, so its
+/// ledger captures it again: window a's result fills a 32² page; two frames on, window b's first
 /// result evicts it, past a soft budget of nothing, and its second grows the page; a's next frame
 /// reads it as held.
 #[test]
@@ -249,14 +247,9 @@ fn a_held_result_the_pool_evicted_shows_the_clear() {
     rig.prepare(a, &[captured(0)]);
     rig.skip(1);
     rig.prepare(b, &[captured(0), captured(1)]);
-    rig.backdrops.forget_evicted(a);
     rig.prepare(a, &[row(0, BackdropSource::Held)]);
-    assert!(rig.slot(a, 0).is_none());
     assert_eq!(rig.backdrops.slots[0].lattice, 0.0, "it shows the clear");
-    assert_eq!(
-        rig.backdrops.evicted(a).collect::<Vec<_>>(),
-        [BackdropKey::fixture(0)]
-    );
+    assert!(!rig.holds(a, 0));
 }
 
 /// A result within half a page lands on a page, one past it takes a scratch texture on the
@@ -381,7 +374,7 @@ fn a_result_full_pages_refuse_takes_a_scratch_texture() {
     let pages: Vec<ResultTexture> = (0..16).map(|i| ResultTexture::Page(i / 4)).collect();
     assert_eq!(textures[..16], pages);
     assert!(matches!(textures[16], ResultTexture::Scratch(_)));
-    assert_eq!(rig.backdrops.evicted(owner).count(), 0);
+    assert!((0..17).all(|i| rig.holds(owner, i)));
     assert_eq!(rig.backdrops.blurs(), 17);
     assert_ne!(rig.backdrops.slots[16].lattice, 0.0, "not its clear");
 }
@@ -480,7 +473,7 @@ fn a_held_result_a_drain_moved_shows_where_it_moved() {
 /// A result no texture the device makes holds shows its clear and is kept as one, so its ledger
 /// holds it and no frame captures it again for nothing: on a device of 64 with pages of 64, a
 /// 100 × 40 region past half a page takes scratch, and with its apron passes the device's edge.
-/// It is listed evicted for no ledger, and the next frame, holding it, shows the clear too.
+/// The next frame, holding it, shows the clear too.
 #[test]
 fn a_result_past_the_device_edge_shows_its_clear() {
     let owner = RenderOwners::default().reserve();
@@ -506,7 +499,7 @@ fn a_result_past_the_device_edge_shows_its_clear() {
         }),
         Some(Kept::Clear(_))
     ));
-    assert_eq!(rig.backdrops.evicted(owner).count(), 0);
+    assert!(rig.holds(owner, 0));
     rig.prepare(owner, &[wide.with_source(BackdropSource::Held)]);
     assert_eq!(rig.backdrops.slots[0].lattice, 0.0);
     assert_eq!(rig.backdrops.blurs(), 0);
@@ -515,8 +508,7 @@ fn a_result_past_the_device_edge_shows_its_clear() {
 /// A drain leaves the result filed where an evicted one lay: `a`'s 32² result is evicted for
 /// `b`'s two display frames on, over a soft budget of nothing, and forgotten as a held frame
 /// forgets it; `c`'s result then takes `a`'s freed slot, the page doubling as `b` was drawn this
-/// frame. The eviction's tag names that slot, whose result is `c`'s now, so the drain keeps it
-/// and lists nothing.
+/// frame. The eviction's tag names that slot, whose result is `c`'s now, so the drain keeps it.
 #[test]
 fn a_drain_keeps_the_result_filed_where_an_evicted_one_lay() {
     let mut owners = RenderOwners::default();
@@ -542,5 +534,4 @@ fn a_drain_keeps_the_result_filed_where_an_evicted_one_lay() {
         "c's result kept"
     );
     assert!(rig.backdrops.results.contains(&at(1)));
-    assert_eq!(rig.backdrops.evicted(owner).count(), 0);
 }

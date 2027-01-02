@@ -21,6 +21,7 @@ use crate::primitives::geometry::rect::Rect;
 use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::interaction::response::Response;
+use crate::primitives::layout::axis::Axis;
 use crate::primitives::reduction::Reductions;
 use crate::text::probe::TextProbe;
 use crate::text::run::TextRun;
@@ -301,6 +302,40 @@ impl Window {
     #[inline]
     pub fn is_focus_within(&self, ancestor: WidgetId) -> bool {
         self.parts.input.is_focus_within(ancestor)
+    }
+
+    /// The widget that the keys which scroll along `axis` move, of those no widget on the focus path
+    /// took: the innermost at or around the focus that [pans](crate::Configure::pans) the axis and
+    /// senses the wheel along it, as the last frame recorded it. Each scroller hears the keys
+    /// [within](crate::widget::On::Within) it and acts on them where this is its own id, so of two
+    /// nested ones a single one moves, whoever wrote them. One that has nowhere to go [leaves the
+    /// wheel](crate::widget::Widget::limit_scroll) of the axis, and the keys with it, to the one
+    /// around it.
+    ///
+    /// ```
+    /// use palantir_core::widget::{HandlerCtx, WidgetInput};
+    /// use palantir_core::{Axis, Key, WidgetId};
+    ///
+    /// /// A log that scrolls by pages of ten lines: what it does with a key it hears within itself.
+    /// fn scroll_log(
+    ///     log: &mut WidgetId,
+    ///     first_line: &mut u32,
+    ///     input: WidgetInput<'_>,
+    ///     ctx: &mut HandlerCtx<'_, ()>,
+    /// ) {
+    ///     let WidgetInput::Key(press) = input else { return };
+    ///     if ctx.window.scroll_key_target(Axis::Y) != Some(*log) {
+    ///         return;
+    ///     }
+    ///     match press.key {
+    ///         Key::PageUp => *first_line = first_line.saturating_sub(10),
+    ///         Key::PageDown => *first_line += 10,
+    ///         _ => {}
+    ///     }
+    /// }
+    /// ```
+    pub fn scroll_key_target(&self, axis: Axis) -> Option<WidgetId> {
+        self.parts.input.scroll_key_target(axis)
     }
 
     /// True when the pointer's hover target is `ancestor` or in its subtree. Occlusion-aware,

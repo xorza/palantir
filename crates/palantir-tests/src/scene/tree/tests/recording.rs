@@ -2,7 +2,7 @@
 
 use crate::scene::tree::tests::support::SURFACE;
 use palantir_core::internals::{BoxGeometry, ClosedGeometry};
-use palantir_core::parts::{ClosedPaint, LoweredPaint, NodeId, ShapeRecord};
+use palantir_core::parts::{ClosedPaint, NodeId, ShapeRecord};
 use palantir_core::{Chrome, Configure, Layer, Rect, RectShape, RgbaF32, Shape, WidgetId};
 use palantir_host::Harness;
 use palantir_render::internals::PaintCall;
@@ -87,7 +87,7 @@ fn interleaved_shapes_record_correct_order() {
                         local_rect: Some(rect),
                         ..
                     }),
-                paint: ClosedPaint::Fill(LoweredPaint { .. }),
+                paint: ClosedPaint::Fill { .. },
             } => rect.size.w,
             _ => panic!("unexpected shape variant"),
         })

@@ -17,7 +17,7 @@ use crate::ui::ui_preferences::UiPreferences;
 /// ([`WindowSettings`](crate::ui::window_settings::WindowSettings)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostFacts {
-    /// The scheme the system reports; `None` where it reports none.
+    /// The scheme the system reports; `None` where it reports none, and the fallback shows.
     pub color_scheme: Option<ColorScheme>,
     /// Whether the system asks for less transparency and motion and its power-saver mode is on;
     /// full where nothing reports one.
@@ -33,17 +33,20 @@ pub struct HostFacts {
 
 impl Default for HostFacts {
     fn default() -> Self {
-        Self {
-            color_scheme: None,
-            reductions: Reductions::NONE,
-            double_click: DOUBLE_CLICK_INTERVAL,
-            pixel_snap: true,
-            loop_policy: LoopPolicy::default(),
-        }
+        Self::UNREPORTED
     }
 }
 
 impl HostFacts {
+    /// What a host starts from, before its system reports and its builder sets any.
+    pub const UNREPORTED: Self = Self {
+        color_scheme: None,
+        reductions: Reductions::NONE,
+        double_click: DOUBLE_CLICK_INTERVAL,
+        pixel_snap: true,
+        loop_policy: LoopPolicy::Panic,
+    };
+
     /// The preferences a window runs under, each resolved against the system's report, the one place
     /// they are. A frame resolves as it opens and as its record says its settings, and facts come
     /// between frames, so none mixes two.

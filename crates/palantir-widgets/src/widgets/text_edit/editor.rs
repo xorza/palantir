@@ -1,4 +1,4 @@
-//! One frame's semantic editing session over the host-owned buffer.
+//! One frame's semantic editing session over the draft.
 
 use std::borrow::Cow;
 use std::mem;
@@ -64,7 +64,6 @@ pub(super) struct Editor<'a> {
     state: &'a mut EditState,
     rules: EditRules,
     now: Duration,
-    history_checked: bool,
     /// Set at the mutation choke points so a same-length overwrite still reports.
     edited: bool,
 }
@@ -81,7 +80,6 @@ impl<'a> Editor<'a> {
             state,
             rules,
             now,
-            history_checked: false,
             edited: false,
         }
     }
@@ -196,20 +194,10 @@ impl<'a> Editor<'a> {
         }
     }
 
-    /// Reconcile the history against the buffer once per editor.
-    fn ensure_history_matches(&mut self) {
-        if self.history_checked {
-            return;
-        }
-        self.history_checked = true;
-        self.state.reconcile(self.text);
-    }
-
-    /// The one way a session writes the buffer, keeping what the history saw of it equal.
+    /// The one way a session writes the buffer.
     fn splice(&mut self, range: ops::Range<usize>, replacement: &str) {
-        debug_assert!(self.history_checked, "an edit reconciles the history first");
-        self.text.replace_range(range.clone(), replacement);
-        self.state.saw_splice(range, replacement);
+        self.text.replace_range(range, replacement);
+        self.state.revision += 1;
     }
 
     fn replace_range(&mut self, range: ops::Range<usize>, replacement: &str, kind: EditKind) {
@@ -222,7 +210,6 @@ impl<'a> Editor<'a> {
             self.state.history.break_group();
             return;
         }
-        self.ensure_history_matches();
         let before = self.selection_state();
         // Derived, not read back: the history wants it before the buffer moves.
         let after = SelectionState {
@@ -300,7 +287,6 @@ impl<'a> Editor<'a> {
 
     /// Replace the live selection with `s` under one undo unit of `kind`.
     pub(super) fn replace_selection(&mut self, s: &str, kind: EditKind) {
-        self.ensure_history_matches();
         let fit_len = self.capped_prefix(s).len();
         let fit = &s[..fit_len];
         // Input the cap leaves no room for is dropped whole; an empty one is a delete, which
@@ -354,7 +340,6 @@ impl<'a> Editor<'a> {
         let Cow::Owned(cleaned) = sanitize_single_line(self.text) else {
             return;
         };
-        self.ensure_history_matches();
         self.state.history.clear();
         self.splice(0..self.text.len(), &cleaned);
         self.state.normalize(self.text);
@@ -389,7 +374,6 @@ impl<'a> Editor<'a> {
     }
 
     pub(super) fn step_history(&mut self, step: HistoryStep) {
-        self.ensure_history_matches();
         if let Some(delta) = self.state.history.take(step) {
             self.apply_history(&delta, step);
             self.state.history.stepped(step, delta);

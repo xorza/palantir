@@ -15,7 +15,7 @@ use crate::ui::window::Window;
 /// The closures of a record's rows and of its [maps](crate::Ui::map). Those of one type share one
 /// `Vec`, so a warm frame allocates none. It names no action, as one store serves the `Ui` of each.
 #[derive(Debug, Default)]
-pub struct RowStore {
+pub(crate) struct RowStore {
     rows: TypeSlots<dyn Rows>,
     maps: TypeSlots<dyn Maps>,
     /// The map whose body is recording; `None` outside every one.
@@ -112,7 +112,7 @@ impl<A: 'static, B: 'static, M: Fn(B) -> A + 'static> Maps for Vec<Map<B, M>> {
 
 impl RowStore {
     /// Forget the rows and the maps of the record before.
-    pub(crate) fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         for store in self.rows.iter_mut() {
             store.clear();
         }

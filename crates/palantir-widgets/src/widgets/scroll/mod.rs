@@ -4,7 +4,7 @@
 //! Input moves the offset ahead of the record ([`scroll_moves`]), in the box the last frame
 //! arranged. Every pass resolves against the arranged geometry of the one before
 //! ([`ScrollGeometry`]), and a settled offset its own layout leaves out of reach takes another
-//! ([`Viewport::rests_at`]).
+//! ([`Viewport::fit`]).
 
 pub(crate) mod scrollbar_theme;
 
@@ -541,20 +541,8 @@ impl<'a, L: WidgetLayout> Scroll<'a, L> {
         if let Some(bars) = &bars {
             bars.take_input(ui.recorder(), response, viewport);
         }
-        if state.offset() != Vec2::ZERO {
-            ui.recorder().tracked((viewport, state), Viewport::rests_at);
-        }
-        let pans = if let Some(bounds) = geometry.bounds() {
-            state.wheel_sense(bounds, self.axes, viewport.band())
-        } else {
-            // With no box to tell what overflows, every axis the scroll pans.
-            let mut declared = Sense::NONE;
-            for axis in [Axis::X, Axis::Y] {
-                declared.set(ScrollState::sense_along(axis), self.axes.pans(axis));
-            }
-            declared
-        };
-        self.widget.limit_scroll(pans);
+        let fit = ui.recorder().tracked((viewport, state), Viewport::fit);
+        self.widget.limit_scroll(fit.wheel);
 
         // The frame takes the wheel and holds the viewport beside the bars. The bars' room is the
         // viewport's margin and not the frame's padding, so the bars reach into it.

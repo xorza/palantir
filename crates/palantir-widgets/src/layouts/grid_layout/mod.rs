@@ -4,7 +4,8 @@ pub(crate) mod grid_axis;
 mod grid_cells;
 
 use crate::domain;
-use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges, TrackRangesMut, TrackShares};
+use crate::layouts::axis_share::AxisShare;
+use crate::layouts::grid_layout::grid_axis::{GridAxis, TrackRanges, TrackRangesMut};
 use crate::layouts::grid_layout::grid_cells::{GridCells, SpanRound, TrackCounts};
 use crate::layouts::track::Track;
 use bytemuck::NoUninit;
@@ -53,7 +54,7 @@ struct GridWork {
     rows: AxisWork,
     /// What each child measured to, where a cell of the grid spans tracks.
     measured: Vec<Measured>,
-    shares: TrackShares,
+    share: AxisShare,
 }
 
 /// One axis's tracks, each by its index.
@@ -192,7 +193,7 @@ impl TrackedGrid {
         grid_axis: GridAxis<'_>,
         ranges: TrackRanges<'_>,
         work: &mut AxisWork,
-        shares: &mut TrackShares,
+        share: &mut AxisShare,
         children: &mut MeasuredChildren<'_>,
     ) -> f32 {
         let held = grid_axis.fill_extent(&work.extents);
@@ -207,7 +208,7 @@ impl TrackedGrid {
         if offer.is_infinite() {
             return held;
         }
-        grid_axis.solve(ranges, offer, &mut work.sizes, shares);
+        grid_axis.solve(ranges, offer, &mut work.sizes, share);
         held.min(grid_axis.sum_fill(&work.sizes))
     }
 }
@@ -250,7 +251,7 @@ impl Layout for TrackedGrid {
             cols: col_work,
             rows: row_work,
             measured,
-            shares,
+            share,
         } = work;
         kept.resize(2 * list.len(), 0.0);
         let [mut col_ranges, mut row_ranges] = ranges_mut(kept, cols.tracks.len());
@@ -282,8 +283,8 @@ impl Layout for TrackedGrid {
             for (idx, span) in cells.spans(Axis::X, cols) {
                 let most = children.max_content(idx, Axis::X);
                 let least = children.min_content(idx, Axis::X);
-                cols.distribute_span(span, least, col_ranges.least, &mut shares.fills);
-                cols.distribute_span(span, most, col_ranges.most, &mut shares.fills);
+                cols.distribute_span(span, least, col_ranges.least, &mut share.fills);
+                cols.distribute_span(span, most, col_ranges.most, &mut share.fills);
             }
             GridAxis::settle(col_ranges.least, col_ranges.most);
         }
@@ -294,7 +295,7 @@ impl Layout for TrackedGrid {
         } else {
             line(Axis::X, cols, col_ranges, children)
         };
-        cols.solve(col_ranges, width, &mut col_work.sizes, shares);
+        cols.solve(col_ranges, width, &mut col_work.sizes, share);
 
         rows.known_sizes(&mut row_work.sizes);
         for (grid_axis, work) in [(cols, &mut *col_work), (rows, &mut *row_work)] {
@@ -326,13 +327,13 @@ impl Layout for TrackedGrid {
         }
         for (idx, span) in cells.spans(Axis::Y, rows) {
             let Measured { size, floor } = measured[idx];
-            rows.distribute_span(span, floor.h, row_ranges.least, &mut shares.fills);
-            rows.distribute_span(span, size.h, row_ranges.most, &mut shares.fills);
+            rows.distribute_span(span, floor.h, row_ranges.least, &mut share.fills);
+            rows.distribute_span(span, size.h, row_ranges.most, &mut share.fills);
         }
         GridAxis::settle(row_ranges.least, row_ranges.most);
         let row_ranges = row_ranges.read();
         let height = line(Axis::Y, rows, row_ranges, children);
-        rows.solve(row_ranges, height, &mut row_work.sizes, shares);
+        rows.solve(row_ranges, height, &mut row_work.sizes, share);
 
         let mut extents = [0.0; 2];
         let mut floors = [0.0; 2];
@@ -347,12 +348,12 @@ impl Layout for TrackedGrid {
                 for (idx, span) in cells.spans_in(axis, grid_axis, SpanRound::Flexible) {
                     let need = axis.main(measured[idx].size);
                     let extents = &mut work.extents;
-                    grid_axis.distribute_span(span, need, extents, &mut shares.fills);
+                    grid_axis.distribute_span(span, need, extents, &mut share.fills);
                 }
                 // No less than their least, by which `place` shares: a grid that held less would
                 // take the rest from the Hug tracks its cells were measured at.
                 GridAxis::settle(ranges.least, &mut work.extents);
-                extent += Self::fill_share(own, axis, grid_axis, ranges, work, shares, children);
+                extent += Self::fill_share(own, axis, grid_axis, ranges, work, share, children);
             }
             extent += grid_axis.gaps();
             // Held to the size, as a span over Fill tracks, and the rounding of a fraction times
@@ -386,7 +387,7 @@ impl Layout for TrackedGrid {
             Axis::X => axes.cols,
             Axis::Y => axes.rows,
         };
-        let GridWork { cells, shares, .. } = work;
+        let GridWork { cells, share, .. } = work;
         let asks_most = req == LenReq::MaxContent;
         kept.resize(2 * grid_axis.tracks.len(), 0.0);
         let (least, most) = kept.split_at_mut(grid_axis.tracks.len());
@@ -422,7 +423,7 @@ impl Layout for TrackedGrid {
                 }
             }
             for (idx, span) in cells.spans(axis, grid_axis) {
-                let fills = &mut shares.fills;
+                let fills = &mut share.fills;
                 if asks_most {
                     grid_axis.distribute_span(span, children.max_content(idx, axis), most, fills);
                 }
@@ -457,13 +458,13 @@ impl Layout for TrackedGrid {
         let GridWork {
             cols: col_work,
             rows: row_work,
-            shares,
+            share,
             ..
         } = work;
         let [col_ranges, row_ranges] = ranges(kept, cols.tracks.len());
         let Size { w, h } = size;
-        cols.solve(col_ranges, w, &mut col_work.sizes, shares);
-        rows.solve(row_ranges, h, &mut row_work.sizes, shares);
+        cols.solve(col_ranges, w, &mut col_work.sizes, share);
+        rows.solve(row_ranges, h, &mut row_work.sizes, share);
         cols.offsets(&col_work.sizes, &mut col_work.offsets);
         rows.offsets(&row_work.sizes, &mut row_work.offsets);
         for idx in 0..children.count() {

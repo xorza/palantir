@@ -1,8 +1,6 @@
 //! The dock widget: the split walk, one strip-over-content pane per group, and the drag-docking
 //! gesture.
 
-use std::convert::Infallible;
-
 use crate::domain;
 use crate::theme::widgets_theme::WidgetsTheme;
 use crate::widgets::dock::allowed_splits::AllowedSplits;
@@ -34,10 +32,9 @@ use crate::widgets::tabs::tab_strip::{ChipDrag, TabOverflow, TabStrip};
 use crate::widgets::tabs::tabs_theme::TabsTheme;
 use crate::widgets::text::Text;
 use crate::widgets::valid;
-use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget, WidgetInput};
+use palantir_core::widget::{ConfigureDefaults, HandlerCtx, On, Recorder, Widget};
 use palantir_core::{
-    Configure, CursorIcon, Layer, Layers, PointerButton, Recording, Response, Size, Sizing, Ui,
-    WidgetId,
+    Configure, CursorIcon, Layer, Layers, Recording, Response, Size, Sizing, Ui, WidgetId,
 };
 
 /// The docked pane tree: splits onto [`Splitter`]s, leaves as a [`TabStrip`] over a group-keyed
@@ -181,7 +178,6 @@ impl<'a, T: DockTab> DockView<'a, T> {
         };
         widget.record(ui, None, Layers::new(), |ui| {
             cx.node(ui, DockState::<T>::ROOT, DockPath::ROOT);
-            cx.tab_menu(ui);
             if let Some(CarriedTab { tab, .. }) = carried {
                 ui.set_cursor(CursorIcon::Grabbing);
                 cx.drag_feedback(ui, tab);
@@ -357,45 +353,6 @@ impl<T> Default for StripTabs<T> {
     }
 }
 
-/// The chip whose menu a right-click last opened, kept on the dock's own id: one menu at a time,
-/// since it is modal.
-#[derive(Clone, Copy, Debug)]
-struct TabMenu<T>(Option<TabMenuTarget<T>>);
-
-impl<T> Default for TabMenu<T> {
-    fn default() -> Self {
-        Self(None)
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct TabMenuTarget<T> {
-    tab: T,
-    group: TabGroupId,
-}
-
-impl<T: DockTab> TabMenuTarget<T> {
-    fn chip(&self, dock: WidgetId) -> WidgetId {
-        TabStrip::chip_id(
-            DockView::strip_id(dock, self.group),
-            TabKey::from_hash(self.tab),
-        )
-    }
-}
-
-/// Open the menu of the tab `target` where a right click hits its chip `chip`.
-fn open_tab_menu<T: DockTab>(
-    &mut (target, chip): &mut (TabMenuTarget<T>, WidgetId),
-    menu: &mut TabMenu<T>,
-    input: WidgetInput<'_>,
-    ctx: &mut HandlerCtx<'_, Infallible>,
-) {
-    if let WidgetInput::Click(PointerButton::Right, click) = input {
-        menu.0 = Some(target);
-        Menu::open_at(ctx.commands, chip, click.at);
-    }
-}
-
 /// Give what the strip whose tabs start at `first` does as the dock's own.
 fn operate_strip<T: DockTab>(
     first: &mut usize,
@@ -420,7 +377,6 @@ struct SplitRules {
 
 #[derive(Debug)]
 struct DockCtx<'c, T, D> {
-    /// The dock's own id, which holds the open tab menu's target.
     dock: Response<DockOperation<T>>,
     state: &'c DockState<T>,
     tabs: &'c mut D,
@@ -555,38 +511,12 @@ impl<T: DockTab, D: DockTabs<Tab = T>> DockCtx<'_, T, D> {
         // Only where the app declares a menu, as an empty one would still eat the next click.
         for &tab in &group.tabs {
             if self.tabs.has_tab_menu(tab) {
-                let target = TabMenuTarget {
-                    tab,
-                    group: group.id,
-                };
-                let chip = target.chip(self.dock.id);
-                let dock: Response = self.dock.making();
-                dock.handle(ui, On::Input(chip), (target, chip), open_tab_menu);
+                let chip = TabStrip::chip_id(strip_id, TabKey::from_hash(tab));
+                let chip = ui.response_for(chip);
+                let menu = Menu::context(&chip).style(self.menu_style);
+                menu.show(ui, |ui| self.tabs.tab_menu(ui, tab, group.id));
             }
         }
-    }
-
-    /// The open tab menu, if any: one per dock, recorded once the panes are.
-    fn tab_menu(&mut self, ui: &mut Ui<D::Action>) {
-        let Some(TabMenu(Some(target))) = ui.state::<TabMenu<T>>(self.dock.id).copied() else {
-            return;
-        };
-        let chip = target.chip(self.dock.id);
-        // The app can remove or move the tab while its menu is open; a menu for a chip that is
-        // gone would act on a tab that is not there.
-        if self
-            .state
-            .find_tab(target.tab)
-            .is_none_or(|at| at.group != target.group)
-        {
-            Menu::close_now(ui, chip);
-            ui.with_state::<TabMenu<T>, _>(self.dock.id, |_, menu| *menu = TabMenu(None));
-            return;
-        }
-        let tabs = &mut *self.tabs;
-        Menu::for_id(chip).style(self.menu_style).show(ui, |ui| {
-            tabs.tab_menu(ui, target.tab, target.group);
-        });
     }
 
     /// The drag's tooltip-layer feedback: a wash over the drop region and a ghost chip; a strip

@@ -144,35 +144,38 @@ impl Route {
         Self { on, at, to }
     }
 
-    /// Whether `press` is for this route, by the focus and the scopes `input` holds now.
+    /// Whether `press` is one this waits for with the focus where it is: what has a frame come for it.
+    /// Who it is granted to is settled as it is handed out ([`Self::takes_press`]).
+    pub(super) fn awaits_press(&self, press: KeyPress, input: &Input) -> bool {
+        match self.on {
+            Awaited::Key(on) => {
+                on.matches(press) && on.focus_holder().is_none_or(|id| input.is_focus_within(id))
+            }
+            Awaited::Escape(_) => Shortcut::key(Key::Escape).matches(press),
+            Awaited::Input(id) => input.is_granted_to(Keystroke::Press(press), id),
+            _ => false,
+        }
+    }
+
+    /// Whether `press` is for this route, by the focus and the scopes `input` holds now: none but one
+    /// it [awaits](Self::awaits_press).
     pub(super) fn takes_press(
         &self,
         press: KeyPress,
         readers: KeyReaders,
         input: &mut Input,
     ) -> bool {
+        if !self.awaits_press(press, input) {
+            return false;
+        }
         match self.on {
-            Awaited::Key(on) if on.matches(press) => match on {
-                KeyMatch::Every | KeyMatch::Overheard(_) => input.hears(self.at.plane),
-                KeyMatch::Strike(_, id) => {
-                    input.is_focus_within(id) && input.is_granted(press, self.at)
-                }
-                KeyMatch::Within(_, id) => {
-                    input.is_focus_within(id)
-                        && !input.is_disabled(id)
-                        && input.is_granted(press, self.at)
-                }
-                KeyMatch::Shortcut(..) | KeyMatch::Key(_) => input.is_granted(press, self.at),
-            },
-            Awaited::Escape(overlay) => {
-                Shortcut::key(Key::Escape).matches(press)
-                    && input.is_granted_to(Keystroke::Press(press), overlay)
+            Awaited::Key(KeyMatch::Every | KeyMatch::Overheard(_)) => input.hears(self.at.plane),
+            Awaited::Key(KeyMatch::Within(_, id)) => {
+                !input.is_disabled(id) && input.is_granted(press, self.at)
             }
-            Awaited::Input(id) => {
-                readers == KeyReaders::All
-                    && input.is_granted_to(Keystroke::Press(press), id)
-                    && !input.is_disabled(id)
-            }
+            Awaited::Key(_) => input.is_granted(press, self.at),
+            Awaited::Escape(overlay) => input.is_granted_to(Keystroke::Press(press), overlay),
+            Awaited::Input(id) => readers == KeyReaders::All && !input.is_disabled(id),
             _ => false,
         }
     }

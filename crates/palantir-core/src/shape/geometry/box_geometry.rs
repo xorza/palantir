@@ -32,10 +32,6 @@ impl BoxGeometry {
         local_rect.hash_visual(h);
         outline.hash_into(h);
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        self.local_rect.is_some_and(Rect::has_nan) || self.outline.has_nan()
-    }
 }
 
 /// A box's boundary: a rounded rect, or the largest circle centered in its rect.
@@ -91,13 +87,6 @@ impl BoxOutline {
                     corners: corners::saturating([0.5 * side; 4]),
                 }
             }
-        }
-    }
-
-    pub(crate) const fn has_nan(&self) -> bool {
-        match self {
-            Self::Rect(corners) => corners.has_nan(),
-            Self::Circle => false,
         }
     }
 }

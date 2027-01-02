@@ -1,5 +1,5 @@
 //! A material lowered: the effect it paints through and what it captures, its parameters' words in
-//! the record store and its luminance ceiling and floor; and what a material reads each record.
+//! the record store and its luminance ceiling and floor.
 
 use std::hash::Hasher as _;
 
@@ -7,56 +7,11 @@ use crate::common::hash::Hasher;
 use crate::common::hash::word::Word;
 use crate::common::span::Span;
 use crate::effect::effect_registry::ResolvedMaterial;
-use crate::primitives::color::RgbaF32;
 use crate::primitives::identity::effect_id::EffectId;
 use crate::primitives::math::domain;
 use crate::primitives::packed::half_simd::F16x4;
 use crate::primitives::paint::material::Material;
 use crate::shape::paint::capture_params::{CaptureParams, CaptureReach};
-use crate::shape::record_store::Resolve;
-
-/// What a box's material reads this record, as the reductions decide it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum MaterialRead {
-    /// Its effect over what is painted under the box, captured and blurred, read as far past the
-    /// box as the effect declares from the material's parameters.
-    Capture(ResolvedMaterial),
-    /// Its fallback in place of the box's fill, a plain box with no capture; `theme` where it
-    /// names the theme's surface.
-    Fallback { theme: RgbaF32 },
-}
-
-impl MaterialRead {
-    /// What `material` reads under `resolve`'s reductions: its fallback while transparency is
-    /// reduced, else its effect; `None` where its effect's alternative for reduced motion or power
-    /// is nothing, so the box's fill paints as it is.
-    ///
-    /// # Panics
-    ///
-    /// When no effect is loaded under the material's name, or one no material wears, or one of
-    /// another lane count, whatever is reduced.
-    #[track_caller]
-    pub(crate) fn resolve(material: &Material, resolve: Resolve<'_>) -> Option<Self> {
-        let Resolve {
-            effects,
-            reductions,
-            material_fallback,
-        } = resolve;
-        let resolved = effects.resolve_material(material, reductions);
-        if reductions.transparency.is_reduced() {
-            return Some(Self::Fallback {
-                theme: material_fallback,
-            });
-        }
-        resolved.map(Self::Capture)
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct WornMaterial<'a> {
-    pub material: &'a Material,
-    pub read: MaterialRead,
-}
 
 /// A capturing [`Material`] as a record keeps it, packed. `max_luminance` is the ceiling's f16
 /// bits, rounded down so the material never shows brighter than its author allowed, and 65504 for
@@ -131,12 +86,6 @@ impl LoweredMaterial {
         );
         self.capture.hash_into(h);
         h.write_u64(self.input_hash);
-    }
-
-    pub(crate) const fn has_nan(&self) -> bool {
-        self.capture.has_nan()
-            || half::f16::from_bits(self.max_luminance).is_nan()
-            || half::f16::from_bits(self.min_luminance).is_nan()
     }
 }
 

@@ -5,10 +5,11 @@ use crate::layouts::grid_cell::GridCell;
 use crate::widgets::button::button_face::ButtonFace;
 use crate::widgets::glyph::Glyph;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
-use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection, Widget};
+use crate::widgets::toggle_row::ToggleRow;
+use palantir_core::widget::{Activation, ConfigureDefaults, Lerp, Recorder, Selection};
 use palantir_core::{
     Align, AnimationRequest, AnimationSlot, Axis, Configure, Engagement, Recording, Response,
-    Sense, Sizing, TextInput, TextWrap, WidgetLook,
+    Sizing, TextWrap, WidgetLook,
 };
 
 const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
@@ -20,51 +21,35 @@ const REST_INK: AnimationSlot = AnimationSlot::new("rest_ink");
 /// `1 − |pill − index|` clamped to `[0, 1]`.
 #[derive(Debug)]
 pub(super) struct SegmentOption<'o> {
-    pub(super) widget: Widget,
-    pub(super) label: TextInput<'o>,
-    slot: &'o SegmentedTheme,
-    place: SegmentPlace,
-}
-
-/// Where a segment sits on its track: the track's axis, the segment's index along it, and where
-/// the pill is, in segments from the first, `None` while it draws none.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct SegmentPlace {
+    pub(super) row: ToggleRow<'o>,
+    pub(super) icon: Option<Glyph<'o>>,
+    pub(super) slot: &'o SegmentedTheme,
+    /// The track's.
     pub(super) axis: Axis,
+    /// The segment's place along the track.
     pub(super) idx: u32,
+    /// Where the pill is, in segments from the first; `None` while it draws none.
     pub(super) pill_at: Option<f32>,
+    pub(super) checked: bool,
 }
 
-impl<'o> SegmentOption<'o> {
-    #[track_caller]
-    pub(super) fn new(slot: &'o SegmentedTheme, place: SegmentPlace) -> Self {
-        let mut widget = Widget::new().sense(Sense::CLICK).focusable(true);
-        widget.configure().default_size(Sizing::FILL);
-        Self {
-            widget,
-            label: TextInput::default(),
-            slot,
-            place,
-        }
-    }
-
-    pub(super) fn show(
-        self,
-        ui: &mut Recorder,
-        checked: bool,
-        icon: Option<Glyph<'_>>,
-    ) -> Response {
+impl SegmentOption<'_> {
+    pub(super) fn show(self, ui: &mut Recorder) -> Response {
         let Self {
-            mut widget,
-            label,
+            row: ToggleRow { mut widget, label },
+            icon,
             slot,
-            place: SegmentPlace { axis, idx, pill_at },
+            axis,
+            idx,
+            pill_at,
+            checked,
         } = self;
+        widget.configure().default_size(Sizing::FILL);
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
         let selection = Selection::from(checked);
         let ambient = ui.theme().text;
-        let plan = slot.segment.plan(&response, selection, ambient);
+        let plan = slot.segment.plan(&response, selection);
         let mut look = widget.wear(ui, plan);
         let ink = |look: &WidgetLook| look.text.color.unwrap_or(ambient.color);
         let rest = ink(slot.segment.unselected.pick(&response, Engagement::Pressed));

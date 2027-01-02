@@ -78,9 +78,4 @@ impl Border {
     pub const fn new(color: RgbaF32, width: f32) -> Self {
         Self { color, width }
     }
-
-    #[inline]
-    pub(crate) const fn has_nan(&self) -> bool {
-        self.color.has_nan() || self.width.is_nan()
-    }
 }

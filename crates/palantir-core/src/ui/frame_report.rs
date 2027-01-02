@@ -5,7 +5,6 @@ use std::panic::Location;
 use std::time::Duration;
 
 use crate::damage::Damage;
-use crate::damage::render_plan::RenderPlan;
 use crate::ui::frame_cause::FrameCause;
 
 /// How `WindowFrames::record` resolved this frame: which passes ran. Crate-private; consumers read
@@ -51,16 +50,14 @@ pub struct FrameReport {
     pub paint: FramePaint,
 }
 
-/// One frame as the crate's hosts see it: the [`FrameReport`]'s facts plus the render plan and
-/// passes behind them. The report is derived at the boundary, as a painting host may still widen
-/// the plan after the record.
+/// One frame as the crate's hosts see it: the [`FrameReport`]'s facts plus the damage and passes
+/// behind them. The report is derived at the boundary, as a painting host may still widen the
+/// damage after the record.
 #[derive(Clone, Copy, Debug)]
 pub struct RecordedFrame {
-    /// What asked for the next frame, `None` where nothing did.
-    pub asked: Option<FrameCause>,
     pub repaint_at: Option<Duration>,
     pub earliest_repaint_at: Option<Duration>,
-    pub plan: Option<RenderPlan>,
+    pub damage: Option<Damage>,
     pub processing: FrameProcessing,
     /// The cause the other windows follow this frame for, which ran the app; `None` where they do
     /// not, as it only followed another window's and changed no image.
@@ -84,27 +81,23 @@ pub enum FrameActivity {
 }
 
 impl RecordedFrame {
-    pub const fn repaint_requested(&self) -> bool {
-        self.asked.is_some()
+    /// How much of the output the frame repaints.
+    pub const fn paint(&self) -> FramePaint {
+        match self.damage {
+            None => FramePaint::Skip,
+            Some(Damage::Full) => FramePaint::Full,
+            Some(Damage::Partial(..)) => FramePaint::Partial,
+        }
     }
 
-    /// The frame as its host reports it, without renderer-only damage data.
-    pub const fn report(&self) -> FrameReport {
+    /// The frame as its host reports it, without renderer-only damage data. `owes` is what the
+    /// window owes its next frame for once the host is done with this one.
+    pub const fn report(&self, owes: Option<FrameCause>) -> FrameReport {
         FrameReport {
-            repaint_requested: self.repaint_requested(),
+            repaint_requested: owes.is_some(),
             repaint_at: self.repaint_at,
             earliest_repaint_at: self.earliest_repaint_at,
-            paint: match self.plan {
-                None => FramePaint::Skip,
-                Some(RenderPlan {
-                    damage: Damage::Full,
-                    ..
-                }) => FramePaint::Full,
-                Some(RenderPlan {
-                    damage: Damage::Partial(..),
-                    ..
-                }) => FramePaint::Partial,
-            },
+            paint: self.paint(),
         }
     }
 }
@@ -113,44 +106,32 @@ impl RecordedFrame {
 mod tests {
     use crate::damage::Damage;
     use crate::damage::region::DamageRegion;
-    use crate::damage::render_plan::RenderPlan;
-    use crate::primitives::color::RgbaF32;
     use crate::primitives::geometry::rect::Rect;
     use crate::ui::frame_report::{FrameActivity, FramePaint, FrameProcessing, RecordedFrame};
 
     #[test]
-    fn the_report_classifies_every_render_plan_shape() {
+    fn the_report_classifies_every_damage() {
         let cases = [
             (None, FramePaint::Skip),
+            (Some(Damage::Full), FramePaint::Full),
             (
-                Some(RenderPlan {
-                    clear: RgbaF32::BLACK,
-                    damage: Damage::Full,
-                }),
-                FramePaint::Full,
-            ),
-            (
-                Some(RenderPlan {
-                    clear: RgbaF32::BLACK,
-                    damage: Damage::Partial(
-                        DamageRegion::from(Rect::new(1.0, 2.0, 3.0, 4.0)).unmeasured(),
-                    ),
-                }),
+                Some(Damage::Partial(
+                    DamageRegion::from(Rect::new(1.0, 2.0, 3.0, 4.0)).unmeasured(),
+                )),
                 FramePaint::Partial,
             ),
         ];
 
-        for (plan, expected) in cases {
+        for (damage, expected) in cases {
             let frame = RecordedFrame {
-                asked: None,
                 repaint_at: None,
                 earliest_repaint_at: None,
-                plan,
+                damage,
                 processing: FrameProcessing::SingleLayout,
                 leads: None,
                 activity: FrameActivity::Changed,
             };
-            assert_eq!(frame.report().paint, expected);
+            assert_eq!(frame.paint(), expected);
         }
     }
 }

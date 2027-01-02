@@ -16,9 +16,9 @@ use crate::text::key::{TextShapeKey, WrapBound};
 use crate::text::mono;
 use crate::text::probe::{ProbedShape, TextProbe};
 use crate::text::request::TextShapeRequest;
-use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::run::TextRun;
+use crate::text::shaped_text::ShapedText;
 use crate::text::wrap::{WrapCommit, WrapFloor};
 
 /// Shared, cloneable text shaper: the measurer every window shapes through. Single-threaded
@@ -80,10 +80,10 @@ impl ShaperInner {
         &mut self,
         request: TextShapeRequest<'_>,
         bound: WrapBound,
-    ) -> ResolvedShape {
+    ) -> ShapedText {
         self.measure_calls.edit(|calls| *calls += 1);
         if self.mono {
-            return ResolvedShape {
+            return ShapedText {
                 key: request.key,
                 extent: mono::resolve(request, bound),
             };
@@ -265,7 +265,7 @@ impl ShaperParts {
                 key: Some(unbounded.key),
             },
             WrapCommit::Bound(bound) => {
-                let ResolvedShape { key, extent } = inner.resolve(unbounded, bound);
+                let ShapedText { key, extent } = inner.resolve(unbounded, bound);
                 ProbedShape {
                     size: extent.size,
                     key: Some(key),
@@ -284,7 +284,7 @@ impl ShaperParts {
     }
 
     /// The unbounded `request`'s shape at `bound`, the bounded half of [`Self::root`].
-    pub fn resolve(&self, request: TextShapeRequest<'_>, bound: WrapBound) -> ResolvedShape {
+    pub fn resolve(&self, request: TextShapeRequest<'_>, bound: WrapBound) -> ShapedText {
         self.inner.borrow_mut().resolve(request, bound)
     }
 

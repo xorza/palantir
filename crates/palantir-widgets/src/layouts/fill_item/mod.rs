@@ -14,10 +14,11 @@ pub(crate) struct FillDemand {
     pub(crate) cap: f32,
 }
 
-/// One participant in a Fill distribution; `key` is the caller's handle, carried through untouched.
+/// One participant in a Fill distribution; `idx` is the child's or the track's, carried
+/// through untouched.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct FillItem<K> {
-    pub(crate) key: K,
+pub(crate) struct FillItem {
+    pub(crate) idx: usize,
     pub(crate) size: f32,
     demand: FillDemand,
     /// How far the last clamp moved `size` off the share: positive at the floor, negative at the cap.
@@ -25,10 +26,10 @@ pub(crate) struct FillItem<K> {
     frozen: bool,
 }
 
-impl<K> FillItem<K> {
-    pub(crate) const fn new(key: K, demand: FillDemand) -> Self {
+impl FillItem {
+    pub(crate) const fn new(idx: usize, demand: FillDemand) -> Self {
         Self {
-            key,
+            idx,
             size: 0.0,
             demand,
             violation: 0.0,

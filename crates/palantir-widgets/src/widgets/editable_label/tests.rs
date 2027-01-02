@@ -70,10 +70,10 @@ fn open(h: &mut Harness<Typed>, id: WidgetId) {
 }
 
 /// The label holds its rect across the swap to its editor and back, for the default theme, with
-/// its padding and border, for a flat one, for a padding the caller sets, and for a font size the
-/// caller sets, which reaches the editor too; in the flat one the text sits on the label's leading
-/// edge, where the editor draws it. An empty label is as high as one with text: the stock line,
-/// 19.203125 px, floors both at its 20 px block, inside the padding.
+/// its padding and border, for a flat one, for one with a margin, for a padding the caller sets,
+/// and for a font size the caller sets, which reaches the editor too; in the flat one the text sits
+/// on the label's leading edge, where the editor draws it. An empty label is as high as one with
+/// text: the stock line, 19.203125 px, floors both at its 20 px block, inside the padding.
 #[test]
 fn the_label_and_its_editor_take_one_rect() {
     let flat = {
@@ -86,6 +86,11 @@ fn the_label_and_its_editor_take_one_rect() {
         for look in theme.looks.each_mut() {
             look.chrome = Chrome::NONE;
         }
+        theme
+    };
+    let set_in = {
+        let mut theme = flat.clone();
+        theme.defaults.margin = Spacing::all(4.0);
         theme
     };
     let mut heights = Vec::new();
@@ -101,6 +106,7 @@ fn the_label_and_its_editor_take_one_rect() {
         ),
         ("large", None, None, Some(30.0), None),
         ("placed", None, None, None, Some(Vec2::new(11.0, 13.0))),
+        ("set in", Some(&set_in), None, None, None),
     ] {
         for text in ["Ab", ""] {
             let name = format!("{name} {text:?}");
@@ -122,9 +128,12 @@ fn the_label_and_its_editor_take_one_rect() {
             h.frame(show);
             let idle = h.rect(id).expect("label arranged");
             heights.push(idle.size.h);
-            if let Some(margin) = margin {
-                assert_eq!(idle.min, margin, "{name}: inside its margin");
-            }
+            let themed = style.map_or(0.0, |style| style.defaults.margin.left());
+            assert_eq!(
+                idle.min,
+                margin.unwrap_or_else(|| Vec2::splat(themed)),
+                "{name}: inside its margin"
+            );
             if style.is_some() {
                 let text = h.rect(id.with("label")).expect("text arranged");
                 assert_eq!(text.min.x, idle.min.x, "{name}: text on the leading edge");
@@ -529,6 +538,15 @@ fn a_caller_ends_the_edit_and_the_keys_open_it() {
         stop(&mut h, EditEnd::Canceled);
         frame(&mut h, id, true);
     }
+
+    // One asked for and ended ahead of its first frame never shows.
+    h.command(|commands| {
+        EditableLabel::start_editing(commands, id);
+        EditableLabel::stop_editing(commands, id, EditEnd::Submitted);
+    });
+    assert!(!EditableLabel::is_editing(h.window(), id));
+    assert_eq!(frame(&mut h, id, true), []);
+    assert!(!EditableLabel::is_editing(h.window(), id));
 }
 
 /// A label reopened by the answer to its commit starts from the text: over `Alpha`, `B` and Enter,

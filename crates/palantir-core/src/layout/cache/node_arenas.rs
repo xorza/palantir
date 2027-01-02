@@ -1,7 +1,7 @@
 //! The per-node columns one measure snapshot holds.
 
 use crate::common::bit_set::BitSet;
-use crate::common::span::Span;
+use crate::layout::kept_pool::KeptPool;
 use crate::layout::measure_cols::MeasureCols;
 use crate::layout::nowhere::Nowhere;
 use crate::primitives::geometry::rect::Rect;
@@ -22,8 +22,8 @@ pub struct NodeArenas {
     /// By row, not by node: nothing in one was arranged.
     pub(super) nowhere: Nowhere,
     pub scroll_content: Vec<Size>,
-    /// What each node keeps in the snapshot's kept words.
-    pub(super) kept: Vec<Span>,
+    /// What the panels keep from their measure for their arrange.
+    pub(super) kept: KeptPool,
     /// The containers whose texts were shaped at the width in [`Self::rect`]. One under a hidden
     /// ancestor has a rect and shaped none.
     pub(super) shaped_containers: BitSet,

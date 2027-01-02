@@ -28,9 +28,9 @@ use crate::text::key::{LineAlign, TextShapeKey, WrapBound};
 use crate::text::placed_glyph::{GlyphRasterKey, PlacedGlyph};
 use crate::text::raster_edge_max::RasterEdgeMax;
 use crate::text::request::TextShapeRequest;
-use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::run_placement::RunPlacement;
+use crate::text::shaped_text::ShapedText;
 use crate::text::subpixel_origin::SubpixelOrigin;
 use crate::text::text_cut::{CutEnd, ELLIPSIS, TextCut};
 use crate::text::wrap::{LineFit, WrapFloor};
@@ -378,7 +378,7 @@ impl CosmicMeasure {
         &mut self,
         request: TextShapeRequest<'_>,
         bound: WrapBound,
-    ) -> ResolvedShape {
+    ) -> ShapedText {
         debug_assert!(request.key.is_unbounded(), "a bound shape takes no other");
         match bound.fit() {
             LineFit::Clip | LineFit::Ellipsis | LineFit::EllipsisMiddle => {
@@ -387,7 +387,7 @@ impl CosmicMeasure {
             LineFit::Wrap => {
                 let key = request.key.wrapped(bound);
                 let extent = self.shape(TextShapeRequest { key, ..request });
-                ResolvedShape { key, extent }
+                ShapedText { extent, key }
             }
         }
     }
@@ -664,7 +664,7 @@ impl CosmicMeasure {
     /// Measured and reverted: about 4.9x slower on `text_shape/resize_drag/frame`, since cosmic
     /// must see the whole string to cut and reshapes all of it at every new width. Here a drag
     /// pays the full-string shape once and reshapes only the short prefix.
-    fn resolve_cut(&mut self, request: TextShapeRequest<'_>, bound: WrapBound) -> ResolvedShape {
+    fn resolve_cut(&mut self, request: TextShapeRequest<'_>, bound: WrapBound) -> ShapedText {
         let TextShapeRequest {
             text,
             key: root_key,
@@ -746,7 +746,7 @@ impl CosmicMeasure {
             let extent = self.shape(TextShapeRequest { text, key });
             let is_last = cut == 0 && tail.is_none();
             if is_last || extent.size.w <= width {
-                return ResolvedShape { key, extent };
+                return ShapedText { extent, key };
             }
             let glyphs = &self.cut_glyphs;
             match tail {
@@ -903,7 +903,7 @@ pub(crate) mod test_internals {
             let Some(bound) = bound else {
                 return TestMeasure::new(self.root(request, WrapFloor::Scan), request.key);
             };
-            let ResolvedShape { key, extent } = self.resolve(request, bound);
+            let ShapedText { key, extent } = self.resolve(request, bound);
             TestMeasure {
                 size: extent.size,
                 key: Some(key),

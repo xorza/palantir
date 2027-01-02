@@ -169,13 +169,13 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
 
     let first = frame(&mut h, &start);
     assert_eq!(*first.a(), start);
-    assert!(!first.recorded().repaint_requested());
+    assert_eq!(h.frames().owes(), None);
 
     let tick = Duration::from_millis(16);
     let retarget = frame(h.advance(tick), &target);
     assert_eq!(retarget.a().chrome.paint.fill, gradient);
     assert_ne!(retarget.a().text.color, target.text.color);
-    assert!(retarget.recorded().repaint_requested());
+    assert!(h.frames().owes().is_some());
 
     let last = RefCell::new(None);
     let mut app = recorded_app(|ui: &mut Ui| {
@@ -207,8 +207,9 @@ fn gradient_snap_inside_look_repaints_only_until_numeric_fields_settle() {
 
     let after_settle = frame(h.advance(tick), &target);
     assert_eq!(*after_settle.a(), target);
-    assert!(
-        !after_settle.recorded().repaint_requested(),
+    assert_eq!(
+        h.frames().owes(),
+        None,
         "a settled look must not request a surplus repaint",
     );
 }

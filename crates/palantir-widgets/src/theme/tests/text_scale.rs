@@ -13,8 +13,8 @@ fn disabled_size(theme: &Theme) -> f32 {
         .button
         .unselected
         .disabled
-        .to_animated(theme.base.text)
         .text
+        .apply(&theme.base.text)
         .font_size
 }
 

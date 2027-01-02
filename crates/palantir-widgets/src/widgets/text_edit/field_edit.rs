@@ -275,19 +275,21 @@ impl FieldEdit {
         ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         match input {
-            WidgetInput::Focus(true) if !state.held && self.presence == Presence::Always => {
+            WidgetInput::Focus(true)
+                if !state.in_session() && self.presence == Presence::Always =>
+            {
                 state.begin(self.select_all_on_focus);
                 state.fresh = true;
             }
             WidgetInput::Focus(false)
-                if state.held && !EditMenu::holds_session(ctx.window, self.id) =>
+                if state.in_session() && !EditMenu::holds_session(ctx.window, self.id) =>
             {
                 state.end(EditEnd::Blurred, ctx.events);
             }
             // As browsers and Qt focus a field on the press that opens its menu.
             WidgetInput::Click(PointerButton::Right, _) => ctx.commands.focus(self.id),
-            WidgetInput::Commit if state.held => state.commit(ctx.events),
-            WidgetInput::End(end) if state.held => self.end(end, state, ctx),
+            WidgetInput::Commit if state.in_session() => state.commit(ctx.events),
+            WidgetInput::End(end) if state.in_session() => self.end(end, state, ctx),
             _ => {}
         }
     }
@@ -310,7 +312,7 @@ impl FieldEdit {
                 .map_or(Size::ZERO, |rect| rect.deflated_by(layout.padding).size);
             state.view.wheel += turned.wheel.pan(layout.font.line_height, view);
         }
-        if !state.held {
+        if !state.in_session() {
             return;
         }
         match input {

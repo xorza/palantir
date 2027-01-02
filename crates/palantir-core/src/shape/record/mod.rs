@@ -246,36 +246,18 @@ impl ShapeRecord {
         );
         true
     }
-
-    /// The backstop behind the shape setters' checks: `Tree::push_shape` debug-asserts it on each
-    /// lowered record. An assertion, not a check: by here a gradient sits behind a `GradientId` and
-    /// a triangle's `radius` went through its clamp, so a clean record proves nothing. Bulk inputs
-    /// arrive as a `bbox` under the AABB NaN contract.
-    pub fn has_nan(&self) -> bool {
-        match self {
-            Self::Closed { geometry, paint } => geometry.has_nan() || paint.has_nan(),
-            Self::Stroke { geometry, stroke } => geometry.has_nan() || stroke.has_nan(),
-            Self::Text {
-                local_origin,
-                color,
-                font,
-                ..
-            } => local_origin.is_some_and(Vec2::is_nan) || color.has_nan() || font.has_nan(),
-            Self::Mesh {
-                placement,
-                tint,
-                bbox,
-                ..
-            } => placement.has_nan() || tint.has_nan() || bbox.has_nan(),
-        }
-    }
 }
 
 /// Folds a closed shape's paint into the shape hash, its discriminant first.
 fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
     mem::discriminant(paint).hash(h);
     match paint {
-        ClosedPaint::Fill(paint) => paint.hash_into(h),
+        ClosedPaint::Fill { paint, material } => {
+            paint.hash_into(h);
+            if let Some(material) = material {
+                material.hash_into(h);
+            }
+        }
         // The source's kind and the placement's lead the first word, so a texture draw and a view
         // composite, or a fit and a tile, stay apart.
         ClosedPaint::Image {
@@ -331,8 +313,8 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
                 ImagePlacement::TileSize { size } => size.hash_visual(h),
             }
         }
-        // The handle's `view_box` is constant per `(set, icon)`, and `IconSetId` carries a
-        // generation, so a reused slot never names two artworks. The raster size is not hashed: it
+        // The handle's `view_box` is constant per `(set, icon)`, and no two sets share an
+        // `IconSetId`, so a pair never names two artworks. The raster size is not hashed: it
         // follows from the resolved screen rect and needs a display scale the record lacks.
         ClosedPaint::Icon {
             handle,
@@ -343,7 +325,7 @@ fn hash_closed_paint(paint: &ClosedPaint, h: &mut Hasher) {
             tint.hash(h);
             h.write_u64(
                 Word::new()
-                    .u32(handle.icon.set.bits())
+                    .u32(handle.icon.set.number())
                     .u16(handle.icon.icon.idx())
                     .u8(*fit as u8)
                     .bit(*desaturate)

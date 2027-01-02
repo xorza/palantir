@@ -192,11 +192,11 @@ pub(crate) mod internals {
     use crate::primitives::paint::image::Image;
     use glam::UVec2;
 
-    pub fn image_handle(width: u32) -> ImageHandle {
+    pub fn image_handle(width: u32, registry: &ImageRegistry) -> ImageHandle {
         ImageHandle::new(
             TextureId(1),
             &Image::from_srgba8(UVec2::new(width, 1), vec![0; width as usize * 4]).unwrap(),
-            ImageRegistry::default(),
+            registry.clone(),
         )
     }
 }
@@ -204,6 +204,7 @@ pub(crate) mod internals {
 #[cfg(test)]
 pub(crate) mod test_internals {
     use crate::effect::effect_registry::EffectRegistry;
+    use crate::image_registry::ImageRegistry;
     use crate::primitives::color::RgbaF32;
     use crate::primitives::reduction::Reductions;
     use crate::shape::record::ShapeRecord;
@@ -212,13 +213,21 @@ pub(crate) mod test_internals {
 
     /// The record `shape` and `paint` lower to in `store`, under no reductions, no effects and a
     /// clear theme fallback; `None` where they paint nothing.
-    pub fn record<S: DrawWith<P>, P>(
+    pub fn record<S: DrawWith<P>, P>(store: &mut RecordStore, pair: (S, P)) -> Option<ShapeRecord> {
+        record_on(store, &ImageRegistry::default(), pair)
+    }
+
+    /// [`record`] for a window whose images are in `images`.
+    #[track_caller]
+    pub fn record_on<S: DrawWith<P>, P>(
         store: &mut RecordStore,
+        images: &ImageRegistry,
         (shape, paint): (S, P),
     ) -> Option<ShapeRecord> {
         let effects = EffectRegistry::default();
         let resolve = Resolve {
             effects: &effects,
+            images,
             reductions: Reductions::NONE,
             material_fallback: RgbaF32::TRANSPARENT,
         };

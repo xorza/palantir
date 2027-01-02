@@ -25,7 +25,9 @@ pub enum QuadDraw {
     Shadow(ShadowEntry),
 }
 
-/// The shadow pipeline's entry a shadow draws through; its discriminant follows [`Self::ALL`].
+/// The shadow pipeline's entry a shadow draws through; its discriminant follows [`Self::ALL`]. Each
+/// reads the baked cutouts, the general one for a shadow whose corners mix tabled and untabled; apart
+/// from `fs`, to keep the blur integral out of other quads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShadowEntry {
     General,
@@ -65,10 +67,6 @@ impl QuadDraw {
         }
     }
 
-    const fn bit(self) -> u16 {
-        1 << self.idx()
-    }
-
     pub(crate) const fn batch_kind(self) -> BatchKind {
         match self {
             Self::Fill(_) | Self::Core => BatchKind::Quads,
@@ -76,67 +74,6 @@ impl QuadDraw {
         }
     }
 }
-
-/// A set of [`QuadDraw`]s, the ones a frame's quads take.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct QuadDraws(u16);
-
-impl QuadDraws {
-    #[must_use]
-    pub(crate) const fn with(self, draw: QuadDraw) -> Self {
-        Self(self.0 | draw.bit())
-    }
-
-    pub(crate) const fn iter(self) -> QuadDrawsIter {
-        QuadDrawsIter { left: self.0 }
-    }
-}
-
-impl FromIterator<QuadDraw> for QuadDraws {
-    fn from_iter<T: IntoIterator<Item = QuadDraw>>(draws: T) -> Self {
-        draws.into_iter().fold(Self::default(), Self::with)
-    }
-}
-
-impl<const N: usize> From<[QuadDraw; N]> for QuadDraws {
-    fn from(draws: [QuadDraw; N]) -> Self {
-        draws.into_iter().collect()
-    }
-}
-
-impl IntoIterator for &QuadDraws {
-    type Item = QuadDraw;
-    type IntoIter = QuadDrawsIter;
-
-    fn into_iter(self) -> QuadDrawsIter {
-        self.iter()
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct QuadDrawsIter {
-    left: u16,
-}
-
-impl Iterator for QuadDrawsIter {
-    type Item = QuadDraw;
-
-    fn next(&mut self) -> Option<QuadDraw> {
-        if self.left == 0 {
-            return None;
-        }
-        let at = self.left.trailing_zeros();
-        self.left &= self.left - 1;
-        Some(QuadDraw::ALL[at as usize])
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let left = self.left.count_ones() as usize;
-        (left, Some(left))
-    }
-}
-
-impl ExactSizeIterator for QuadDrawsIter {}
 
 /// How a box, a circle, a triangle or a shadow draws: as its template (`vs_template`,
 /// `vs_shadow`) or as one quad over its bounds that measures each pixel in full, the reference
@@ -177,9 +114,8 @@ fn is_core(quad: &QuadInstance) -> bool {
 }
 
 /// Writes the draw of each quad of `input` into `draws`: a shadow through its entry (the general
-/// one for [`ShapeCells::OneQuad`]), a fill through its form, or as a core. Returns the draws
-/// taken.
-pub(crate) fn fill(draws: &mut Vec<QuadDraw>, input: DrawInput<'_>) -> QuadDraws {
+/// one for [`ShapeCells::OneQuad`]), a fill through its form, or as a core.
+pub(crate) fn fill(draws: &mut Vec<QuadDraw>, input: DrawInput<'_>) {
     let DrawInput {
         quads,
         entries,
@@ -198,7 +134,6 @@ pub(crate) fn fill(draws: &mut Vec<QuadDraw>, input: DrawInput<'_>) -> QuadDraws
             ShapeCells::OneQuad => QuadDraw::Shadow(ShadowEntry::General),
         },
     }));
-    draws.iter().copied().collect()
 }
 
 #[cfg(test)]

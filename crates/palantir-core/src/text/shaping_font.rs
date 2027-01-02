@@ -37,9 +37,4 @@ impl ShapingFont {
     pub(crate) const fn metrics_valid(&self) -> bool {
         GlyphFont::metrics_are_valid(self.font_size, self.line_height)
     }
-
-    /// Only the two metrics can be NaN; the three face axes are integral.
-    pub(crate) const fn has_nan(&self) -> bool {
-        self.font_size.is_nan() || self.line_height.is_nan()
-    }
 }

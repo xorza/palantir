@@ -44,8 +44,8 @@ fn an_eviction_takes_its_own_value_alone() {
     slab.insert('a', 1);
     slab.insert('b', 2);
     slab.remove(&'a');
-    assert_eq!(slab.remove_slot_if(0, |_| true), None, "vacant");
-    assert_eq!(slab.remove_slot_if(9, |_| true), None, "past the last");
+    assert!(!slab.remove_slot_if(0, |_| true), "vacant");
+    assert!(!slab.remove_slot_if(9, |_| true), "past the last");
     let mut slot = None;
     let filed = slab.try_insert_with('c', |at| {
         slot = Some(at);
@@ -55,10 +55,11 @@ fn an_eviction_takes_its_own_value_alone() {
     assert_eq!(slot, Some(0), "the slot freed");
     assert_eq!(slab.get(&'a'), None);
 
-    assert_eq!(slab.remove_slot_if(0, |&value| value == 1), None);
+    assert!(!slab.remove_slot_if(0, |&value| value == 1));
     assert_eq!(entries(&mut slab), [('b', 2), ('c', 3)]);
-    assert_eq!(slab.remove_slot_if(0, |&value| value == 3), Some('c'));
-    assert_eq!(slab.remove_slot_if(1, |&value| value == 2), Some('b'));
+    assert!(slab.remove_slot_if(0, |&value| value == 3));
+    assert_eq!(entries(&mut slab), [('b', 2)]);
+    assert!(slab.remove_slot_if(1, |&value| value == 2));
     assert_eq!(slab.len(), 0);
 }
 

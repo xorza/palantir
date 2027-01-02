@@ -80,9 +80,7 @@ impl<'a> ColorSwatch<'a> {
         } else {
             self.color
         };
-        let plan = theme
-            .chip
-            .plan(&response, Selection::Unselected, ui.theme().text);
+        let plan = theme.chip.plan(&response, Selection::Unselected);
         let look = widget.wear(ui, plan);
         // The frame paints the look over the checker; the widget over it keeps its corners, which the
         // focus ring follows, and draws its presses over both.

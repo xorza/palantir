@@ -17,18 +17,12 @@ use palantir_widgets::{Block, Button, Canvas, Panel};
 /// The magenta outlines the encoder emitted for this frame's explicit-id collisions, in physical
 /// pixels, selected by stroke width, the only 3 px stroke the encoder emits.
 fn collision_outlines(frames: &WindowFrames<Infallible>) -> Vec<Rect> {
-    use palantir_core::parts::{Damage, RenderPlan};
+    use palantir_core::parts::Damage;
     use palantir_render::parts::{FrameScene, Frontend};
 
     // Share Ui's record store so mesh/polyline bytes pushed at record time are visible at compose.
     let mut frontend = Frontend::for_test();
-    frontend.build_alone(
-        FrameScene::of(frames.ui()),
-        RenderPlan {
-            clear: frames.ui().theme().window_bg,
-            damage: Damage::Full,
-        },
-    );
+    frontend.build_alone(FrameScene::of(frames.ui()), Damage::Full);
     frontend
         .buffer()
         .quads
@@ -135,7 +129,7 @@ fn collision_outlines_repaint_whole_until_they_clear() {
                 }
             });
         });
-        report.plan.map(|plan| plan.damage)
+        report.damage
     };
     frame(&mut h, false, 0.1);
     assert!(matches!(

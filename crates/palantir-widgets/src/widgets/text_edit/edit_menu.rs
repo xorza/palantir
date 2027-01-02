@@ -3,13 +3,16 @@
 use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_separator::MenuSeparator;
-use crate::widgets::popup::trigger_row::TriggerOwner;
+use crate::widgets::popup::trigger_row::TriggerKind;
 use crate::widgets::text_edit::edit_action::{ActionAvailability, EditAction};
 use crate::widgets::text_edit::field_edit::FieldEdit;
 use crate::widgets::text_edit::field_state::TextEditState;
 use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::widget::{HandlerCtx, On, Recorder, WidgetInput};
 use palantir_core::{Configure, EditEnd, PointerButton, Response, WidgetId, Window};
+
+/// A menu the field has of its own, which gives way to one an app puts on the field.
+const KIND: TriggerKind = TriggerKind::yielding_to::<Menu<'static>>();
 
 /// The open menu of a field: its rows and the field's own chords act on the field, whose session goes
 /// on under it. As it closes the focus goes back, but not from where the app moved it meanwhile.
@@ -34,7 +37,7 @@ impl EditMenu {
         field: FieldEdit,
     ) {
         let menu = Menu::context(&editor).id(Self::menu_id(editor.id));
-        let menu = menu.show_as(ui, TriggerOwner::EditMenu, |ui| {
+        let menu = menu.show_as(ui, KIND, |ui| {
             for item in EditAction::MENU {
                 if item.separator_before {
                     MenuSeparator::new().show(ui);
@@ -64,12 +67,12 @@ impl EditMenu {
 
     /// Close the menu of the field `id` from its record.
     pub(super) fn close_now(ui: &mut Recorder, id: WidgetId) {
-        TriggerOwner::EditMenu.close_now(ui, id);
+        KIND.close_now(ui, id);
     }
 
     /// Whether the field `id`'s own menu is open. Mints no row.
     pub(super) fn is_open(window: &Window, id: WidgetId) -> bool {
-        TriggerOwner::EditMenu.is_open(window, id)
+        KIND.is_open(window, id)
     }
 
     /// Whether the field `id`'s own menu, open over it, keeps its session from a blur. Mints no
@@ -85,7 +88,7 @@ impl EditMenu {
         ctx: &mut HandlerCtx<'_, TextEvent>,
     ) {
         let window = ctx.window;
-        if !state.held {
+        if !state.in_session() {
             return;
         }
         match input {
@@ -119,7 +122,7 @@ fn run_on_click(
     ctx: &mut HandlerCtx<'_, TextEvent>,
 ) {
     if let WidgetInput::Click(PointerButton::Left, _) = input
-        && state.held
+        && state.in_session()
     {
         field.run(*action, state, ctx);
     }

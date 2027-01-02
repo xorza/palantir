@@ -38,6 +38,10 @@ impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
         self.keys.len()
     }
 
+    pub fn contains(&self, key: &K) -> bool {
+        self.keys.contains_key(key)
+    }
+
     pub fn get(&self, key: &K) -> Option<&V> {
         let &at = self.keys.get(key)?;
         Some(&self.entries.get(at).expect(NAMES_A_VALUE).value)
@@ -83,16 +87,18 @@ impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
         Some(self.entries.remove(at).expect(NAMES_A_VALUE).value)
     }
 
-    /// Remove the value in `slot`, and hand back its key, where `is_gone` says it is the one meant:
-    /// a slot named earlier may be vacant by now, or hold another value.
-    pub fn remove_slot_if(&mut self, slot: u32, is_gone: impl FnOnce(&V) -> bool) -> Option<K> {
-        let entry = self.entries.at(slot as usize)?;
+    /// Remove the value in `slot` where `is_gone` says it is the one meant, and answer whether it
+    /// was: a slot named earlier may be vacant by now, or hold another value.
+    pub fn remove_slot_if(&mut self, slot: u32, is_gone: impl FnOnce(&V) -> bool) -> bool {
+        let Some(entry) = self.entries.at(slot as usize) else {
+            return false;
+        };
         if !is_gone(&entry.value) {
-            return None;
+            return false;
         }
         let key = entry.key;
         self.remove(&key).expect(NAMES_A_VALUE);
-        Some(key)
+        true
     }
 
     /// Keep the values `keep` answers true for.
@@ -114,10 +120,6 @@ pub(crate) mod internals {
     use std::hash::Hash;
 
     impl<K: Copy + Eq + Hash, V> KeyedSlab<K, V> {
-        pub fn contains(&self, key: &K) -> bool {
-            self.keys.contains_key(key)
-        }
-
         pub fn values(&self) -> impl Iterator<Item = &V> {
             self.entries.values().map(|entry| &entry.value)
         }

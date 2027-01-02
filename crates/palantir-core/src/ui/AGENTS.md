@@ -217,6 +217,9 @@ cascade.
 - **What a handler waits for is an enum of its own, `On`**, each case one a widget of an app's can
   use. Refused: one enum with what a route waits for, which shows an app the cases that panic in its
   hands.
+- **A case for a field that holds an edit waits for an app that needs it.** Core goes by the focus
+  and the topmost overlay to find the field whose edit a command ends, and only an app's own field
+  under two overlays that both block is missed.
 - **A handler is made on the whole's `Response`**, so the compiler holds it to the events of the
   whole; a widget known by its id alone gets one through `response_for(id).making()`. Refused: a
   call of the recorder that takes the id, where a wrong event type loses the event with no word.
@@ -348,7 +351,7 @@ What a window is made of, and which part answers for what.
     → {end_event, frame_asks, frame_report, host_facts, resources, window_settings}
     → {window, assets} → {commands, value_event} → routing
     → {recorder, recorder_parts, added_shape, layer_scope, layout_reads, rows, handling, Ui,
-       ui_parts, frame, app, shown_frame, inspected_widget, frame_stats_readout}
+       frame, app, shown_frame, inspected_widget, frame_stats_readout}
   ```
 
   What records is the one group whose files name each other: a recorder, its handles and its `Ui`
@@ -361,10 +364,12 @@ What a window is made of, and which part answers for what.
 - **What a record asks is a value it leaves behind** (`FrameAsks`), read once as the frame closes. A
   warmup's is dropped, so it takes nobody else's ask with it. Refused: a reset before each pass,
   which holds for one order of calls.
-- **What a record routed is one value, handed over whole** (`Routing`), as GPUI's `next_frame`
-  holds its listeners and is swapped in
-  ([window.rs](https://docs.rs/gpui/0.2.1/src/gpui/window.rs.html)). Ours are lent buffers, as the
-  rows before are read once more as the record ends.
+- **What a record routed is one value, handed over whole** (`Routes`, the closures of its rows with
+  it). The recorder and the dispatcher each hold one, and a record ends with a swap, so the recorder
+  then has what the screen showed before, which is read once more for what the record ended. As GPUI
+  keeps a `rendered_frame` and a `next_frame`
+  ([window.rs](https://docs.rs/gpui/0.2.1/src/gpui/window.rs.html)). Refused: the closures apart from
+  the routes, two halves that each clear and swap has to keep together.
 - **What a press goes by travels with it** (`PressRules`), as `Input` would keep a copy that falls
   behind the settings and the host's facts.
 

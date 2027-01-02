@@ -1514,8 +1514,8 @@ impl DockTabs for MenuOn {
 
 /// A right-click opens a menu only on a chip whose tab declares one, and an item there acts on
 /// the right-clicked tab: Main declares none, so its right-click records nothing, while the
-/// Preferences menu closes that tab and then closes itself. A menu whose tab the app removes closes
-/// with it.
+/// Preferences menu closes that tab and then closes itself. A menu closes where its chip goes: as the
+/// app moves the tab to another strip, and as it removes it.
 #[test]
 fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     let mut d = seeded();
@@ -1567,9 +1567,29 @@ fn a_right_click_opens_the_tab_menu_only_where_one_is_declared() {
     h.right_click(at);
     frames(&mut h, &mut d, &mut tabs, 1);
     assert!(Menu::is_open(h.window(), chip(viewer(1))));
+    let group = d.primary().id;
+    split_off(&mut d, viewer(1), group, SplitSide::Right);
+    frames(&mut h, &mut d, &mut tabs, 1);
+    let group = d.find_tab(viewer(1)).expect("the tab moved").group;
+    let moved = TabStrip::chip_id(
+        DockView::strip_id(DOCK, group),
+        TabKey::from_hash(viewer(1)),
+    );
+    for chip in [chip(viewer(1)), moved] {
+        assert!(!Menu::is_open(h.window(), chip));
+    }
+    assert!(
+        h.rect(MenuOn::ITEM_ID).is_none(),
+        "a menu whose tab the app moved closes"
+    );
+
+    let at = h.rect(moved).expect("the moved chip arranged").center();
+    h.right_click(at);
+    frames(&mut h, &mut d, &mut tabs, 1);
+    assert!(Menu::is_open(h.window(), moved));
     d.retain_tabs(|tab| tab != viewer(1));
     frames(&mut h, &mut d, &mut tabs, 1);
-    assert!(!Menu::is_open(h.window(), chip(viewer(1))));
+    assert!(!Menu::is_open(h.window(), moved));
     assert!(
         h.rect(MenuOn::ITEM_ID).is_none(),
         "a menu whose tab the app removed closes"

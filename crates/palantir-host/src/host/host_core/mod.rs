@@ -7,7 +7,6 @@ use std::rc::Rc;
 use crate::host::host_cpu::HostCpu;
 use crate::host::host_device::{BackendSpec, HostDevice};
 use crate::host::host_options::HostOptions;
-use crate::host::system_preferences::SystemPreferences;
 use palantir_core::TextShaper;
 use palantir_core::parts::{EffectRegistry, ImageRegistry, UiResources};
 use palantir_render::Gpu;
@@ -30,7 +29,6 @@ impl HostCore {
         gpu: Gpu,
         options: &HostOptions,
         shaper: TextShaper,
-        preferences: SystemPreferences,
         ahead: AheadBuilds,
     ) -> Self {
         let image_store = Rc::new(WgpuImageStore::default());
@@ -42,7 +40,6 @@ impl HostCore {
                 EffectRegistry::default(),
             ),
             options,
-            preferences,
         );
         let spec = BackendSpec {
             image_store,

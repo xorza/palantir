@@ -2,7 +2,7 @@
 
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use glam::UVec2;
-use palantir_core::parts::{Damage, RenderPlan};
+use palantir_core::parts::Damage;
 use palantir_render::parts::Route;
 
 /// The density at which [`promote_share`] reads one half, in rows that draw on the surface per
@@ -44,25 +44,25 @@ pub fn promote_share(row_count: usize, backdrop_share: f32, physical: UVec2) -> 
     )
 }
 
-/// How a frame that paints reaches its target, with the plan its draw list is built for.
+/// How a frame that paints reaches its target, with the damage its draw list is built for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintPath {
     pub route: Route,
-    pub plan: RenderPlan,
+    pub damage: Damage,
 }
 
 impl PaintPath {
-    pub(super) const fn direct(plan: RenderPlan) -> Self {
+    pub(super) const fn direct(damage: Damage) -> Self {
         Self {
             route: Route::Direct,
-            plan,
+            damage,
         }
     }
 
-    pub(super) const fn through_backbuffer(plan: RenderPlan) -> Self {
+    pub(super) const fn through_backbuffer(damage: Damage) -> Self {
         Self {
             route: Route::ViaBackbuffer,
-            plan,
+            damage,
         }
     }
 }
@@ -76,7 +76,7 @@ pub(super) enum Escalation {
     ThroughBackbuffer,
 }
 
-/// What [`Self::path`] reads beside the plan, fixed for the frame.
+/// What [`Self::path`] reads beside the damage, fixed for the frame.
 #[derive(Clone, Copy, Debug)]
 pub struct PresentFacts {
     pub strategy: PresentStrategy,
@@ -87,42 +87,42 @@ pub struct PresentFacts {
 }
 
 impl PresentFacts {
-    /// How the frame `plan` paints reaches its target. `promote_share` answers [`promote_share`]
+    /// How a frame that paints `damage` reaches its target. `promote_share` answers [`promote_share`]
     /// of the scene; it walks the paint rows, so only the choice that weighs it asks.
-    pub fn path(self, plan: RenderPlan, promote_share: impl FnOnce() -> f32) -> PaintPath {
-        let damage = match plan.damage {
-            Damage::Partial(damage) if !self.capturing => damage,
-            Damage::Partial(_) | Damage::Full => return self.whole(plan.to_full()),
+    pub fn path(self, damage: Damage, promote_share: impl FnOnce() -> f32) -> PaintPath {
+        let partial = match damage {
+            Damage::Partial(partial) if !self.capturing => partial,
+            Damage::Partial(_) | Damage::Full => return self.whole(),
         };
         match self.strategy {
             PresentStrategy::DirectAdaptive => {
-                if damage.coverage > promote_share() {
-                    self.whole(plan.to_full())
+                if partial.coverage > promote_share() {
+                    self.whole()
                 } else if self.backbuffer_fresh {
-                    PaintPath::through_backbuffer(plan)
+                    PaintPath::through_backbuffer(damage)
                 } else {
-                    PaintPath::through_backbuffer(plan.to_full())
+                    PaintPath::through_backbuffer(Damage::Full)
                 }
             }
-            PresentStrategy::BackbufferCopy => PaintPath::through_backbuffer(plan),
-            PresentStrategy::Retained => PaintPath::direct(plan),
+            PresentStrategy::BackbufferCopy => PaintPath::through_backbuffer(damage),
+            PresentStrategy::Retained => PaintPath::direct(damage),
         }
     }
 
     /// The path the strategy gives a whole frame.
-    const fn whole(self, whole: RenderPlan) -> PaintPath {
+    const fn whole(self) -> PaintPath {
         if self.capturing || matches!(self.strategy, PresentStrategy::BackbufferCopy) {
-            PaintPath::through_backbuffer(whole)
+            PaintPath::through_backbuffer(Damage::Full)
         } else {
-            PaintPath::direct(whole)
+            PaintPath::direct(Damage::Full)
         }
     }
 
-    /// The path of `whole`, the plan a partial frame refused by `escalation` paints instead.
-    pub(super) const fn whole_path(self, whole: RenderPlan, escalation: Escalation) -> PaintPath {
+    /// The path of the whole frame that a partial one refused by `escalation` paints instead.
+    pub(super) const fn whole_path(self, escalation: Escalation) -> PaintPath {
         match escalation {
-            Escalation::ByStrategy => self.whole(whole),
-            Escalation::ThroughBackbuffer => PaintPath::through_backbuffer(whole),
+            Escalation::ByStrategy => self.whole(),
+            Escalation::ThroughBackbuffer => PaintPath::through_backbuffer(Damage::Full),
         }
     }
 }

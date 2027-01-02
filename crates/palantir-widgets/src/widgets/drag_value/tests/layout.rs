@@ -5,7 +5,6 @@ use glam::{UVec2, Vec2};
 
 use crate::widgets::canvas::Canvas;
 use crate::widgets::drag_value::DragValue;
-use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::panel::Panel;
 use palantir_core::{Align, Configure, Key, Rect, Size, Sizing, Spacing, TranslateScale, WidgetId};
 use palantir_host::Harness;
@@ -119,10 +118,7 @@ fn entering_edit_mode_preserves_the_callers_node_placement() {
         h.key(Key::Enter);
         h.frame(scene);
         assert!(
-            matches!(
-                h.state::<DragValueState>(id).unwrap(),
-                DragValueState::Editing { .. }
-            ),
+            DragValue::is_editing(h.window(), id),
             "the second frame recorded the editor",
         );
         let editor = h.layout_rect(id).expect("the editor");
@@ -301,10 +297,7 @@ fn entering_edit_mode_keeps_the_glyphs_in_place() {
             h.key(Key::Enter);
             h.prime(2, |ui| render(ui, v));
             assert!(
-                matches!(
-                    h.state::<DragValueState>(id),
-                    Some(DragValueState::Editing { .. })
-                ),
+                DragValue::is_editing(h.window(), id),
                 "{padding:?} {align:?}: the editor shows",
             );
             let editor = glyphs(&h, id);

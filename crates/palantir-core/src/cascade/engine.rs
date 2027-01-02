@@ -3,7 +3,7 @@
 
 use crate::cascade::Cascade;
 use crate::cascade::cascade_input_hash::CascadeInputHash;
-use crate::cascade::cascade_key::{CascadeKey, CascadeReuse};
+use crate::cascade::cascade_key::{CascadeKey, Refresh};
 use crate::cascade::cascade_source::CascadeSource;
 use crate::cascade::counters::CascadeCounters;
 use crate::cascade::paint_rect::{self, PaintRectCtx};
@@ -40,24 +40,12 @@ struct NodeRows {
     node: usize,
     root: bool,
     visible_rect: Rect,
-    transform: TranslateScale,
     disabled: bool,
     invisible: bool,
 }
 
-impl NodeRows {
-    const fn entry(self) -> EntryRow {
-        EntryRow {
-            rect: self.visible_rect,
-            transform: self.transform,
-            disabled: self.disabled,
-            invisible: self.invisible,
-        }
-    }
-}
-
-/// Where one tree's walk puts its per-node rows; a trait so each walk is monomorphized with the
-/// other's branches folded away.
+/// Where one tree's walk puts the rows of the tables all planes share; a trait so each walk is
+/// monomorphized with the other's branches folded away.
 trait RowSink {
     /// Whether the walk repairs a retained cascade in place: only then may it skip a node whose
     /// inputs held, with its subtree (`layout`'s module doc, "A subtree's rects follow from its
@@ -69,7 +57,6 @@ trait RowSink {
 
 #[derive(Debug)]
 struct TreeSink<'a> {
-    entries: &'a mut Vec<EntryRow>,
     hits: &'a mut Vec<HitRow>,
     scopes: &'a mut Vec<ScopeRow>,
     focus_rows: &'a mut Vec<FocusRow>,
@@ -126,6 +113,11 @@ impl RowSink for TreeSink<'_> {
                 rect: rows.visible_rect,
                 widget_id: id,
                 sense,
+                key_scroll: if keyboard_off {
+                    Sense::NONE
+                } else {
+                    attrs.key_scroll()
+                },
                 focusable,
                 disabled: rows.disabled,
             });
@@ -147,34 +139,23 @@ impl RowSink for TreeSink<'_> {
                 claim: attrs.claim(),
             });
         }
-        self.entries.push(rows.entry());
     }
 }
 
-/// The rows a refresh rewrites in place: one plane's block of [`Cascade::entries`] and the hit
-/// table; the key proved every other table unchanged. `INCREMENTAL` patches the plane's paint
-/// arena in place; without it the walk lays the arena out afresh.
+/// The one shared table a refresh rewrites in place, as the key proved every other unchanged.
+/// `INCREMENTAL` patches the plane's paint arena in place; without it the walk lays the arena out
+/// afresh.
 #[derive(Debug)]
 struct TreePatch<'a, const INCREMENTAL: bool> {
-    entries: &'a mut [EntryRow],
     hits: &'a mut [HitRow],
-}
-
-/// How [`CascadeEngine::refresh`] rewrites the paint arena.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Refresh {
-    /// In place, skipping each node whose inputs held, on each plane whose row counts held.
-    Patch,
-    Repack,
 }
 
 impl<const I: bool> RowSink for TreePatch<'_, I> {
     const INCREMENTAL: bool = I;
 
-    /// The entry is rewritten whole, and of the hit row its rect, as the rest of it is structural.
+    /// Of the hit row, the rect alone is rewritten, as the rest of it is structural.
     #[inline]
     fn emit(&mut self, _tree: &Tree, plane_cascade: &mut PlaneCascade, rows: NodeRows) {
-        self.entries[rows.node] = rows.entry();
         if let Some(hit) = plane_cascade.hit_rows[rows.node] {
             self.hits[hit.idx()].rect = rows.visible_rect;
         }
@@ -285,21 +266,14 @@ fn seal(forest: &Forest, key: CascadeKey, cascade: &mut Cascade) {
     );
 }
 
-/// A cascade whose key keeps its structure still has one entry per node and one arena column per
-/// plane, in `forest`'s paint order.
+/// A cascade whose key keeps its structure still has one row per node in each plane's columns.
 fn debug_assert_retained_fits(forest: &Forest, cascade: &Cascade) {
-    debug_assert_eq!(cascade.entries.len(), forest.total_nodes());
-    let mut entries_base = 0u32;
     for (plane, tree) in forest.trees.iter_paint_order() {
-        let n = tree.cur.nodes.len();
-        let plane_cascade = &cascade.planes[plane];
-        debug_assert_eq!(plane_cascade.entries_base, entries_base);
         debug_assert_eq!(
-            plane_cascade.arena_hashes.len(),
-            n,
-            "retained arena column outlived its plane",
+            cascade.planes[plane].entries.len(),
+            tree.cur.nodes.len(),
+            "retained columns outlived their plane",
         );
-        entries_base += n as u32;
     }
 }
 
@@ -322,13 +296,9 @@ impl CascadeEngine {
         if !ran {
             return;
         }
-        match cascade
-            .key
-            .map_or(CascadeReuse::Nothing, |built| built.reuse(&key))
-        {
-            CascadeReuse::Nothing => self.rebuild(source, cascade),
-            CascadeReuse::Structure => self.refresh(source, cascade, Refresh::Repack),
-            CascadeReuse::Rows => self.refresh(source, cascade, Refresh::Patch),
+        match cascade.key.and_then(|built| built.reuse(&key)) {
+            Some(how) => self.refresh(source, cascade, how),
+            None => self.rebuild(source, cascade),
         }
         seal(source.forest, key, cascade);
     }
@@ -346,8 +316,6 @@ impl CascadeEngine {
                 display_scale: source.display.scale_factor(),
             };
             let plane_cascade = &mut cascade.planes[plane];
-            let base = plane_cascade.entries_base as usize;
-            let entries = &mut cascade.entries[base..base + n];
             let counts = tree.fingerprint.paint_counts;
             let patch = how == Refresh::Patch && plane_cascade.paint_counts == counts;
             plane_cascade.paint_counts = counts;
@@ -357,7 +325,6 @@ impl CascadeEngine {
                     tree_source,
                     plane_cascade,
                     &mut TreePatch::<true> {
-                        entries: &mut *entries,
                         hits: &mut cascade.hits,
                     },
                 );
@@ -373,7 +340,6 @@ impl CascadeEngine {
                 tree_source,
                 plane_cascade,
                 &mut TreePatch::<false> {
-                    entries,
                     hits: &mut cascade.hits,
                 },
             );
@@ -387,9 +353,6 @@ impl CascadeEngine {
     fn rebuild(&mut self, source: CascadeSource<'_>, cascade: &mut Cascade) {
         self.counters.full_rebuild();
         let forest = source.forest;
-        let total = forest.total_nodes();
-        cascade.entries.clear();
-        cascade.entries.reserve(total);
         cascade.hits.clear();
         cascade.scopes.clear();
         cascade.focus_rows.clear();
@@ -399,9 +362,8 @@ impl CascadeEngine {
 
         for (plane, tree) in forest.trees.iter_paint_order() {
             let n = tree.cur.nodes.len();
-            let entries_base = cascade.entries.len() as u32;
             let plane_cascade = &mut cascade.planes[plane];
-            plane_cascade.reset_for(n, entries_base);
+            plane_cascade.reset_for(n);
             self.stack.clear();
             let full_complete = self.run_tree(
                 TreeSource {
@@ -409,9 +371,8 @@ impl CascadeEngine {
                     layout: &source.layout[plane],
                     display_scale: source.display.scale_factor(),
                 },
-                &mut cascade.planes[plane],
+                plane_cascade,
                 &mut TreeSink {
-                    entries: &mut cascade.entries,
                     hits: &mut cascade.hits,
                     scopes: &mut cascade.scopes,
                     focus_rows: &mut cascade.focus_rows,
@@ -422,16 +383,10 @@ impl CascadeEngine {
                 },
             );
             debug_assert!(full_complete);
-            let plane_cascade = &mut cascade.planes[plane];
             plane_cascade
                 .arena_hashes
                 .copy_from_slice(&tree.rollups.subtree);
             plane_cascade.paint_counts = tree.fingerprint.paint_counts;
-            debug_assert_eq!(
-                cascade.entries.len() as u32 - entries_base,
-                n as u32,
-                "run_tree must emit one entry per recorded node",
-            );
         }
 
         // `pre_record` clears `cur` before relayout can query the preceding responses. The buffers
@@ -532,10 +487,7 @@ impl CascadeEngine {
             let visible_rect = paint_rect::clip_screen(screen_rect, parent.clip);
             // The transform descendants inherit and direct shapes paint under
             // (`Panel::transform`): `parent ∘ self_anchored`. `compute_paint_rect` reuses it.
-            let desc_transform = match tree.anchored_transform(id, layout_rect) {
-                Some(t) => parent.transform.compose(t),
-                None => parent.transform,
-            };
+            let desc_transform = tree.inner_transform(id, layout_rect, parent.transform);
             let clips = attrs.clip_mode().is_clip();
             // The encoder pushes this inner box as the clip mask before the body; clipping here
             // keeps shape damage and child clips matching what paints (else a TextEdit's tall text
@@ -584,7 +536,12 @@ impl CascadeEngine {
             }
             plane_cascade.cascade_inputs[idx] = cascade_input;
             plane_cascade.inside[idx] = inside;
-            plane_cascade.shape_scales[idx] = desc_transform.scale();
+            plane_cascade.entries[idx] = EntryRow {
+                rect: visible_rect,
+                transform: parent.transform,
+                disabled,
+                invisible,
+            };
             sink.emit(
                 tree,
                 plane_cascade,
@@ -592,7 +549,6 @@ impl CascadeEngine {
                     node: idx,
                     root: self.stack.is_empty(),
                     visible_rect,
-                    transform: parent.transform,
                     disabled,
                     invisible,
                 },

@@ -6,7 +6,6 @@ use glam::{UVec2, Vec2};
 
 use crate::tests_kit::given::Given;
 use crate::widgets::drag_value::DragValue;
-use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::drag_value::tests::support::{Settings, TYPED, deferred_frame, live_frame};
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
@@ -34,10 +33,7 @@ fn a_scrub_focuses_the_chip_and_stays_a_scrub() {
     deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert_eq!(h.window().focused(), Some(id), "the press focused the chip");
     assert!(
-        !matches!(
-            h.state::<DragValueState>(id).unwrap(),
-            DragValueState::Editing(_)
-        ),
+        !DragValue::is_editing(h.window(), id),
         "and opened no editor",
     );
     assert_eq!(canonical, 30.0, "20 px at speed 1");

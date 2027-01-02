@@ -13,8 +13,8 @@ use crate::gpu::pipeline::format_pipelines::PassPipelines;
 use crate::gpu::pipeline::image_pipeline::{ImageBatch, ImageTextures};
 use crate::gpu::pipeline::mesh_pipeline::MeshBatch;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
+use crate::gpu::pipeline::pipeline_key::PipelineKey;
 use crate::gpu::pipeline::quad_pipeline::QuadRun;
-use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::resource::color_pass;
 use crate::gpu::surface::backbuffer::Backbuffer;
@@ -23,7 +23,6 @@ use crate::gpu::surface::render_target::RenderTarget;
 use crate::gpu::wgpu_backend::WgpuBackend;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::draw_run::{DrawRun, Lane};
-use crate::renderer::render_buffer::fill_form::FillForm;
 use crate::renderer::render_buffer::paint_tier::PaintTier;
 use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
 use glam::UVec2;
@@ -266,7 +265,7 @@ impl<'a> FramePainter<'a> {
         let pipelines = self.pipelines.unclipped();
         OverlayDraw {
             quad: &backend.programs.quad,
-            pipeline: pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID)),
+            pipeline: pipelines.get(PipelineKey::BOX_SOLID),
             idxs: &backend.programs.idxs,
             frame_group: backend.frame_group.group(),
             atlas: pipelines.atlas(),
@@ -372,8 +371,6 @@ impl<'a> FramePainter<'a> {
             images: &images,
             targets: &backend.gpu_view_targets,
         };
-        // Read at a raster draw, as a frame that draws none builds no raster pipeline.
-        let raster = move || pipelines.raster();
         let idxs = &backend.programs.idxs;
         // Every family over the main pass's shared layout reads the atlas group or binds it all the
         // same, as its layout takes it; the recorder elides it while it stays bound, which an
@@ -385,7 +382,7 @@ impl<'a> FramePainter<'a> {
                     // Through the recorder, so the viewport is pushed before the draw; else the clear
                     // quad reads stale immediates (zero on a partial pass's first PreClear) and
                     // clears nothing.
-                    let solid = pipelines.quad(QuadDraw::Fill(FillForm::BOX_SOLID));
+                    let solid = pipelines.get(PipelineKey::BOX_SOLID);
                     atlas(ctx.rec);
                     backend.programs.quad.draw_clear(ctx.rec, solid, idxs);
                 }),
@@ -423,7 +420,7 @@ impl<'a> FramePainter<'a> {
                     backend
                         .text
                         .pass
-                        .render_batch(ctx.rec, batch as usize, raster());
+                        .render_batch(ctx.rec, batch as usize, pipelines);
                 }),
                 RenderStep::Draw(DrawRun {
                     lane: Lane::Tier(tier),
@@ -438,7 +435,7 @@ impl<'a> FramePainter<'a> {
                             atlas(ctx.rec);
                             backend.programs.mesh.draw_batch(
                                 ctx.rec,
-                                pipelines.mesh(),
+                                pipelines.get(PipelineKey::Mesh),
                                 MeshBatch {
                                     draws: buffer.meshes.draw(),
                                     items,
@@ -447,7 +444,7 @@ impl<'a> FramePainter<'a> {
                         }
                         PaintTier::Image => backend.programs.image.draw_batch(
                             ctx.rec,
-                            |form| pipelines.image(form),
+                            |form| pipelines.get(PipelineKey::Image(form)),
                             ImageBatch {
                                 ids: buffer.images.id(),
                                 keys: buffer.images.key(),
@@ -460,14 +457,15 @@ impl<'a> FramePainter<'a> {
                             backend
                                 .icon
                                 .pass
-                                .render_batch(ctx.rec, batch as usize, raster());
+                                .render_batch(ctx.rec, batch as usize, pipelines);
                         }
                         PaintTier::Curve => {
                             atlas(ctx.rec);
-                            backend
-                                .programs
-                                .curve
-                                .draw_batch(ctx.rec, pipelines.curve(), items);
+                            backend.programs.curve.draw_batch(
+                                ctx.rec,
+                                pipelines.get(PipelineKey::Curve),
+                                items,
+                            );
                         }
                         PaintTier::Effect => backend.programs.effect.draw_batch(
                             ctx.rec,

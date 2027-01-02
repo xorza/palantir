@@ -30,10 +30,10 @@ fn fields_fill_from_the_low_bits_up() {
 
 #[test]
 fn the_narrow_widths_pack_too() {
-    // 0x3ab_cdef in bits 0..26, 0b10 in 26..28, then a set bit at 28.
+    // 0xbab_cdef in bits 0..28, 0b10 in 28..30, then a set bit at 30.
     assert_eq!(
-        Word::new().u26(0x3ab_cdef).u2(0b10).bit(true).get(),
-        0x1bab_cdef
+        Word::new().u28(0xbab_cdef).u2(0b10).bit(true).get(),
+        0x6bab_cdef
     );
 }
 

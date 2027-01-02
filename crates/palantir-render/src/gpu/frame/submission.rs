@@ -2,8 +2,9 @@
 
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::repaint_scissors::RepaintScissors;
-use palantir_core::parts::GpuSample;
-use palantir_core::parts::{Damage, EffectRegistry, GpuViews, RecordStore, RgbaF16};
+use palantir_core::parts::{
+    BackdropKeys, Damage, EffectRegistry, GpuSample, GpuViews, RecordStore, RgbaF16,
+};
 
 /// What [`WgpuBackend::submit`](crate::gpu::wgpu_backend::WgpuBackend::submit) draws: the frame's
 /// draw list and record store, the scissors it repaints inside, and how it reaches the target.
@@ -14,6 +15,9 @@ pub struct Submission<'a> {
     /// The host's effects; the pipelines take their changes before any pass.
     pub effects: &'a EffectRegistry,
     pub buffer: &'a RenderBuffer,
+    /// Every backdrop of the frame, drawn or not: one that is unchanged keeps its cached blur while
+    /// it stays out of the damage.
+    pub live_backdrops: &'a BackdropKeys,
     pub gpu_views: &'a GpuViews,
     /// The opaque clear ([`RenderBuffer::frame_clear`]).
     pub clear: RgbaF16,

@@ -7,7 +7,7 @@ use glam::Vec2;
 use crate::widgets::scroll::PanZoom;
 use crate::widgets::scroll::scroll_state;
 use crate::widgets::scroll::scroll_state::{ScrollState, ThumbTravel};
-use crate::widgets::scroll::viewports::{Viewport, Viewports};
+use crate::widgets::scroll::viewports::Viewport;
 use crate::widgets::scroll::zoom_config::ZoomModifier;
 use palantir_core::widget::{AxisKeys, HandlerCtx, KeyPair, On, Recorder, Travel, WidgetInput};
 use palantir_core::{
@@ -139,16 +139,12 @@ impl ScrollMoves {
     /// page is Chromium's `ScrollableArea::PageStep`, the larger of 87.5 % of the view and the view
     /// less 40 px. Home and End go sideways only where nothing around focus moves up and down.
     fn key(&self, state: &mut ScrollState, window: &Window, press: KeyPress) {
-        let Some(viewports) = window.singleton::<Viewports>() else {
-            return;
-        };
         let id = self.viewport.id;
         let geometry = self.viewport.frame.measure(window, id, state);
         let Some(bounds) = geometry.bounds() else {
             return;
         };
-        let owner = |axis| viewports.key_owner(window, axis, id, state);
-        let down = owner(Axis::Y);
+        let down = window.scroll_key_target(Axis::Y);
         let sideways = match down {
             Some(_) => SCROLL_X,
             None => SCROLL_X_ALONE,
@@ -157,11 +153,11 @@ impl ScrollMoves {
         let clear = geometry.bars.clear_of(bounds.viewport);
         let line_px = window.theme().text.font().line_height;
         let mut pan = Vec2::ZERO;
-        for (axis, keys, owner) in [
-            (Axis::X, sideways, owner(Axis::X)),
+        for (axis, keys, target) in [
+            (Axis::X, sideways, window.scroll_key_target(Axis::X)),
             (Axis::Y, SCROLL_Y, down),
         ] {
-            if owner != Some(id) {
+            if target != Some(id) {
                 continue;
             }
             let Some(travel) = keys.travel(press) else {

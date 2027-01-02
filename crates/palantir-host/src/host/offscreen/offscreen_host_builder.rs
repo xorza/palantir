@@ -109,20 +109,20 @@ impl<A: 'static> OffscreenHostBuilder<A> {
     /// The color scheme the system reports; none by default, so
     /// [`Preference::System`](palantir_core::Preference::System) shows the fallback.
     pub const fn system_color_scheme(mut self, scheme: ColorScheme) -> Self {
-        self.settings.preferences.color_scheme = Some(scheme);
+        self.settings.options.facts.color_scheme = Some(scheme);
         self
     }
 
     /// The motion, transparency and power the system asks to reduce; [`Reductions::NONE`] by
     /// default.
     pub const fn system_reductions(mut self, reductions: Reductions) -> Self {
-        self.settings.preferences.reductions = reductions;
+        self.settings.options.facts.reductions = reductions;
         self
     }
 
     /// Whether axis-aligned paint edges snap to physical pixels.
     pub const fn pixel_snap(mut self, pixel_snap: bool) -> Self {
-        self.settings.options.pixel_snap = pixel_snap;
+        self.settings.options.facts.pixel_snap = pixel_snap;
         self
     }
 
@@ -144,13 +144,8 @@ impl<A: 'static> OffscreenHostBuilder<A> {
         let options = &self.settings.options;
         let fonts = options.fonts;
         let shaper = options.shaper_or_else(|| TextShaper::with_fonts(fonts));
-        let HostCore { cpu, device } = HostCore::new(
-            self.gpu,
-            options,
-            shaper,
-            self.settings.preferences,
-            AheadBuilds::UpFront,
-        );
+        let HostCore { cpu, device } =
+            HostCore::new(self.gpu, options, shaper, AheadBuilds::UpFront);
         // No size: the host learns its target with the first frame.
         let mut window = HeadlessWindow::open(
             cpu,

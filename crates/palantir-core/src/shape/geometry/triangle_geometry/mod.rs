@@ -119,13 +119,6 @@ impl TriangleGeometry {
         self.radius.hash_visual(h);
         self.placement.hash_into(h);
     }
-
-    /// `radius` is checked apart, as the clamp to the inradius, an `f32::min`, launders a NaN.
-    pub(crate) fn has_nan(&self) -> bool {
-        self.corners.iter().any(|corner| corner.is_nan())
-            || self.radius.is_nan()
-            || self.placement.has_nan()
-    }
 }
 
 /// Whether the placed triangle `corners` paints nothing: twice its area over its longest edge squared, a

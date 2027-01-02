@@ -60,12 +60,6 @@ impl Corners {
         self.0.lanes()
     }
 
-    /// True if any lane is NaN.
-    #[inline]
-    pub(crate) const fn has_nan(self) -> bool {
-        self.0.has_nan()
-    }
-
     /// Each lane raised to zero, where a curve that overshoots left it under, as CSS clamps an
     /// interpolated value into its property's range (CSS Values 4, "Range Checking").
     #[inline]

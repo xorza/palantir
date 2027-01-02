@@ -5,7 +5,6 @@ use glam::{UVec2, Vec2};
 
 use crate::tests_kit::given::Given;
 use crate::widgets::drag_value::DragValue;
-use crate::widgets::drag_value::number_edit::DragValueState;
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
 use palantir_core::widget::Recorder;
@@ -69,10 +68,7 @@ fn a_range_fill_covers_the_values_share() {
         chip(ui, id, value, 0.0..=1.0);
     });
     assert!(
-        matches!(
-            h.state::<DragValueState>(id),
-            Some(DragValueState::Editing { .. })
-        ),
+        DragValue::is_editing(h.window(), id),
         "premise: the editor is open"
     );
     assert_eq!(h.rect(id), Some(chip_rect), "the editor keeps the box");
@@ -142,10 +138,7 @@ fn a_transform_leaves_the_box_and_the_fill_in_place() {
         h.key(Key::Enter);
         h.frame(show);
         assert!(
-            matches!(
-                h.state::<DragValueState>(id),
-                Some(DragValueState::Editing { .. })
-            ),
+            DragValue::is_editing(h.window(), id),
             "premise: the editor is open"
         );
         assert_eq!(h.rect(id), Some(chip), "range fill {range_fill}");

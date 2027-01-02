@@ -20,8 +20,7 @@ pub struct TextEditState {
     /// What a commit is a change from: the draft as it last followed the value or was committed.
     base: String,
     hold: DraftHold,
-    /// The field is in an edit session: it took the focus, and has not lost it but to its own menu.
-    pub(super) held: bool,
+    pub(super) session: Session,
     /// The focus that began the session came in this frame, so a press in it brought it.
     pub(super) fresh: bool,
     pub(super) view: ViewState,
@@ -32,6 +31,18 @@ pub struct TextEditState {
     /// `&mut Recorder`.
     pub(super) placeholder: String,
     pub(super) composition: Composition,
+}
+
+/// Whether the text of a field is being edited.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Session {
+    #[default]
+    Closed,
+    /// It was asked for, of a widget that shows a field only for a session: the next record that
+    /// gives the field the focus begins it, and one that does not drops it.
+    Asked,
+    /// The field took the focus, and has not lost it but to its own menu.
+    Open,
 }
 
 /// What keeps a field's draft from its value.
@@ -71,7 +82,8 @@ impl TextEditState {
         }
     }
 
-    /// Bring the draft to the value. A text selected whole, as a field that selects on focus shows it,
+    /// Bring the draft to the value, the one way anything but an edit changes it, so the undo
+    /// history ends here. A text selected whole, as a field that selects on focus shows it,
     /// is selected anew, so the first key still replaces it.
     fn follow_cur(&mut self) {
         if self.draft == self.cur {
@@ -85,13 +97,18 @@ impl TextEditState {
             self.edit.selection = Some(0);
             self.edit.caret = TextPos::downstream(self.draft.len());
         }
+        self.edit.text_replaced();
         self.edit.normalize(&self.draft);
+    }
+
+    pub(super) fn in_session(&self) -> bool {
+        self.session == Session::Open
     }
 
     /// Begin a session over the value, all of it selected where `select_all` says.
     pub(super) fn begin(&mut self, select_all: bool) {
-        debug_assert!(!self.held, "a session begins once");
-        self.held = true;
+        debug_assert!(!self.in_session(), "a session begins once");
+        self.session = Session::Open;
         self.base.clone_from(&self.draft);
         if select_all {
             self.edit.select_all(&self.draft);
@@ -153,9 +170,10 @@ impl TextEditState {
         events.push(TextEvent::Ended(end));
     }
 
-    /// Drop the session with nothing committed; the next record brings the draft to the value.
+    /// Drop the session, asked for or open, with nothing committed; the next record brings the draft
+    /// to the value.
     pub(super) const fn abandon(&mut self) {
-        self.held = false;
+        self.session = Session::Closed;
         self.fresh = false;
         self.hold = DraftHold::Following;
         self.edit.drag_anchor = None;

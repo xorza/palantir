@@ -3,7 +3,7 @@
 use glam::UVec2;
 use palantir_core::internals::NoopPaint;
 use palantir_core::parts::{
-    ClosedPaint, Damage, DamageRegion, ImageSource, RenderPlan, ShapeRecord, TextureLimit,
+    ClosedPaint, Damage, DamageRegion, ImageSource, ShapeRecord, TextureLimit,
 };
 use palantir_core::{Configure, HAlign, Layer, Rect, VAlign, WidgetId};
 use palantir_host::Harness;
@@ -63,13 +63,9 @@ fn an_attach_moves_the_view_ceiling_in_the_next_build() {
             .size(100.0)
             .show(ui);
     });
-    let plan = RenderPlan {
-        clear: h.ui().theme().window_bg,
-        damage: Damage::Full,
-    };
     let mut frontend = Frontend::for_test();
     let target_size = |frontend: &mut Frontend| {
-        frontend.build_alone(FrameScene::of(h.ui()), plan);
+        frontend.build_alone(FrameScene::of(h.ui()), Damage::Full);
         frontend.buffer().frame_targets[0].full
     };
     assert_eq!(target_size(&mut frontend), UVec2::splat(100));
@@ -79,7 +75,7 @@ fn an_attach_moves_the_view_ceiling_in_the_next_build() {
 
 /// Retention keys on what the frame recorded, painting on what it damaged: a view culled from a
 /// partial repaint keeps its target and `GpuPaint::init` doesn't re-run. One recorded frame
-/// composed twice (a `Full` plan draws it, a distant `Partial` doesn't) must give the same live
+/// composed twice (`Full` draws it, a distant `Partial` doesn't) must give the same live
 /// roster, which the backend reads off the window's views.
 #[test]
 fn the_live_roster_lists_a_view_the_damage_plan_culls() {
@@ -94,17 +90,13 @@ fn the_live_roster_lists_a_view_the_damage_plan_culls() {
     });
 
     let mut frontend = Frontend::for_test();
-    let plan = |damage| RenderPlan {
-        clear: h.ui().theme().window_bg,
-        damage,
-    };
 
     let roster = |h: &Harness| {
         let mut live = Vec::new();
         h.frames().gpu_views().collect_live_targets(&mut live);
         live
     };
-    frontend.build_alone(FrameScene::of(h.frames().ui()), plan(Damage::Full));
+    frontend.build_alone(FrameScene::of(h.frames().ui()), Damage::Full);
     assert_eq!(
         frontend.buffer().frame_targets.len(),
         1,
@@ -119,10 +111,7 @@ fn the_live_roster_lists_a_view_the_damage_plan_culls() {
 
     // Damage confined to the corner opposite the bottom-right view.
     let elsewhere = DamageRegion::from(Rect::new(0.0, 0.0, 20.0, 20.0)).unmeasured();
-    frontend.build_alone(
-        FrameScene::of(h.frames().ui()),
-        plan(Damage::Partial(elsewhere)),
-    );
+    frontend.build_alone(FrameScene::of(h.frames().ui()), Damage::Partial(elsewhere));
     assert!(
         frontend.buffer().frame_targets.is_empty(),
         "the view is outside the damage region, so nothing repaints it",

@@ -90,8 +90,7 @@ impl ToggleRow<'_> {
         let response = widget.activation_response(ui, Activation::Toggle);
         let id = response.id;
 
-        let ambient = ui.theme().text;
-        let plan = theme.plan(&response, Selection::from(checked), ambient);
+        let plan = theme.plan(&response, Selection::from(checked));
         let mut look = widget.wear(ui, plan);
         if let Some(radius) = pill {
             look.chrome.corners = Corners::all(radius);

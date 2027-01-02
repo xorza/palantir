@@ -44,7 +44,7 @@ fn picks(h: &Harness, scheme: ColorScheme) -> WindowSettings {
             color_scheme: Preference::Fixed(scheme),
             ..UiPreferences::default()
         },
-        ..WindowParts::of(h.ui()).look.held_settings()
+        ..WindowParts::of(h.ui()).settings().clone()
     }
 }
 
@@ -165,7 +165,7 @@ fn a_changed_theme_shows_in_the_frame_that_says_it() {
     let mut h = Harness::mono(SURFACE);
     support::set_still_themes(&mut h);
     h.frame(record);
-    let mut settings = WindowParts::of(h.ui()).look.held_settings();
+    let mut settings = WindowParts::of(h.ui()).settings().clone();
     settings.dark = h.assets().load_theme(edited(Dark)).unwrap();
     let mut app = Under { settings, record };
     let report = h.frame_app(&mut app);

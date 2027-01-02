@@ -5,6 +5,7 @@ use crate::primitives::input::key_class::KeyFilter;
 use crate::primitives::input::sense::Sense;
 use crate::primitives::layout::axis::Axis;
 use crate::primitives::layout::clip_mode::ClipMode;
+use glam::BVec2;
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, bytemuck::NoUninit)]
@@ -32,6 +33,10 @@ impl NodeFlags {
     const CLAIM_MASK: u32 = 0b11 << Self::CLAIM_SHIFT;
     /// The widget settled which scroll it takes, so an ask adds no wheel.
     const SCROLL_LIMITED: u32 = 1 << 25;
+    /// The axes the widget pans, X then Y: on this node, or on the body split off it, where the
+    /// input stays with the frame.
+    const PANS_SHIFT: u32 = 26;
+    const PANS_MASK: u32 = 0b11 << Self::PANS_SHIFT;
     const ALL: u32 = Self::SENSE_MASK
         | Self::DISABLED
         | Self::CLIP_MASK
@@ -41,7 +46,8 @@ impl NodeFlags {
         | Self::NOT_TAB_STOP
         | Self::ARROW_MASK
         | Self::CLAIM_MASK
-        | Self::SCROLL_LIMITED;
+        | Self::SCROLL_LIMITED
+        | Self::PANS_MASK;
     pub(crate) const WIDTH: u32 = Self::ALL.bit_width();
 
     #[inline]
@@ -120,6 +126,30 @@ impl NodeFlags {
     pub(crate) const fn limit_scroll(&mut self, to: Sense) {
         self.set_sense(self.sense().difference(Sense::SCROLL.difference(to)));
         self.bits |= Self::SCROLL_LIMITED;
+    }
+
+    #[inline]
+    pub(crate) const fn set_pans(&mut self, axes: BVec2) {
+        let bits = (axes.x as u32) | ((axes.y as u32) << 1);
+        self.bits = (self.bits & !Self::PANS_MASK) | (bits << Self::PANS_SHIFT);
+    }
+
+    /// The scroll axes the widget moves along by key: those it pans and takes the wheel on, so a
+    /// viewport with no room along one leaves both to what is around it.
+    #[inline]
+    pub(crate) const fn key_scroll(self) -> Sense {
+        let pans = (self.bits & Self::PANS_MASK) >> Self::PANS_SHIFT;
+        let sense = self.sense();
+        let mut axes = Sense::NONE;
+        axes.set(
+            Sense::SCROLL_X,
+            pans & 0b01 != 0 && sense.contains(Sense::SCROLL_X),
+        );
+        axes.set(
+            Sense::SCROLL_Y,
+            pans & 0b10 != 0 && sense.contains(Sense::SCROLL_Y),
+        );
+        axes
     }
 
     /// Sense what a row or an overlay asks of the widget too. One that senses some of

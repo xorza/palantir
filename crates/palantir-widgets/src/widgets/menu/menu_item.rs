@@ -120,7 +120,7 @@ impl<'a> MenuItem<'a> {
         let ticked = self.checked || self.selection == Selection::Selected;
         let check = ticked.then_some(item.check_points);
         let check_width = item.check_width;
-        let plan = item.plan(&response, self.selection, ui.theme().text);
+        let plan = item.plan(&response, self.selection);
         let look = self.widget.wear(ui, plan);
         let text_style = look.text;
 

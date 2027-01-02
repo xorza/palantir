@@ -19,6 +19,7 @@ use crate::common::content_hash::ContentHash;
 use crate::common::hash::Hasher;
 use crate::common::span::Span;
 use crate::effect::effect_registry::EffectRegistry;
+use crate::image_registry::ImageRegistry;
 use crate::image_registry::image_handle::{ImageHandle, ImageToken};
 use crate::primitives::brush::Brush;
 use crate::primitives::brush::fill_axis::FillAxis;
@@ -59,7 +60,7 @@ use crate::shape::paint::curve_ramp::CurveRamp;
 use crate::shape::paint::image_source::ImageSource;
 use crate::shape::paint::lowered_border::LoweredBorder;
 use crate::shape::paint::lowered_brush::LoweredBrush;
-use crate::shape::paint::lowered_material::{LoweredMaterial, MaterialRead, WornMaterial};
+use crate::shape::paint::lowered_material::LoweredMaterial;
 use crate::shape::paint::lowered_paint::LoweredPaint;
 use crate::shape::paint::lowered_ring::LoweredRing;
 use crate::shape::paint::lowered_shadow::LoweredShadow;
@@ -112,14 +113,30 @@ pub struct PolylineSpans {
     pub colors: PolylineColorSpan,
 }
 
-/// Where a draw's effect names resolve, what is reduced, and the theme's material fallback.
+/// Where a draw's effect names and images resolve, what is reduced, and the theme's material
+/// fallback.
 #[derive(Clone, Copy, Debug)]
 pub struct Resolve<'a> {
     pub effects: &'a EffectRegistry,
+    pub images: &'a ImageRegistry,
     pub reductions: Reductions,
     /// What a material or backdrop effect with no fallback paints while transparency is reduced
     /// ([`BaseTheme::material_fallback`](crate::BaseTheme::material_fallback)).
     pub material_fallback: RgbaF32,
+}
+
+impl Resolve<'_> {
+    /// What `handle` holds, the one way a record reads it.
+    ///
+    /// # Panics
+    ///
+    /// When another host loaded it, whose texture this one's backend does not hold.
+    #[track_caller]
+    fn image(self, handle: &ImageHandle) -> &ImageToken {
+        let token = ImageToken::of(handle);
+        assert!(token.is_of(self.images), "another host loaded this image");
+        token
+    }
 }
 
 impl RecordStore {
@@ -135,7 +152,8 @@ impl RecordStore {
     ///
     /// # Panics
     ///
-    /// When the draw names an effect nothing loaded, or one of other types.
+    /// When the draw names an effect nothing loaded, or one of other types, or an image of another
+    /// host.
     #[track_caller]
     pub fn record(&mut self, draw: Draw<'_>, resolve: Resolve<'_>) -> Option<ShapeRecord> {
         match draw {
@@ -159,14 +177,16 @@ impl RecordStore {
             ClosedPaintRef::Fill { paint, material } => {
                 self.record_fill(geometry, paint, material, resolve)
             }
-            ClosedPaintRef::Image(paint) => self.record_image(geometry, paint),
+            ClosedPaintRef::Image(paint) => self.record_image(geometry, paint, resolve),
             ClosedPaintRef::Icon(paint) => self.record_icon(geometry, paint),
             ClosedPaintRef::Effect(paint) => self.record_effect(geometry, paint, resolve),
         }?;
         Some(ShapeRecord::Closed { geometry, paint })
     }
 
-    /// The fill of a box or triangle; `None` where it paints nothing.
+    /// The fill of a box or triangle; `None` where it paints nothing. Its material reads what is
+    /// under it through its effect, or while transparency is reduced gives its fallback in place of
+    /// the fill, a plain box; one whose effect's alternative is nothing leaves the fill as it is.
     ///
     /// A triangle's corners keep their placement, resolved where it is drawn
     /// ([`TriangleGeometry::place`](crate::shape::geometry::triangle_geometry::TriangleGeometry::place)),
@@ -180,30 +200,35 @@ impl RecordStore {
         material: Option<&Material>,
         resolve: Resolve<'_>,
     ) -> Option<ClosedPaint> {
-        let worn = material.and_then(|material| {
-            MaterialRead::resolve(material, resolve).map(|read| WornMaterial { material, read })
-        });
-        // A material reading its fallback paints it in place of the fill, as a plain box.
-        let fill_noop = match worn {
-            Some(WornMaterial {
-                material,
-                read: MaterialRead::Fallback { theme },
-            }) => material.fallback.is_noop(theme),
-            _ => paint.fill.is_noop(),
-        };
-        let captures = matches!(
-            worn,
-            Some(WornMaterial {
-                read: MaterialRead::Capture(_),
-                ..
-            })
-        );
-        if (geometry.is_paint_empty() && !geometry.casts(&paint.shadow))
-            || (fill_noop && !captures && paint.border.is_noop() && paint.shadow.is_noop())
-        {
+        let fallback;
+        let mut fill = &paint.fill;
+        let mut captured = None;
+        if let Some(material) = material {
+            // Resolved whatever is reduced, so one that cannot paint panics in every mode.
+            let resolved = resolve
+                .effects
+                .resolve_material(material, resolve.reductions);
+            if resolve.reductions.transparency.is_reduced() {
+                fallback = material.fallback.brush(resolve.material_fallback);
+                fill = &fallback;
+            } else {
+                captured = resolved.map(|resolved| (material, resolved));
+            }
+        }
+        let paints_nothing = fill.is_noop()
+            && captured.is_none()
+            && paint.border.is_noop()
+            && paint.shadow.is_noop();
+        if (geometry.is_paint_empty() && !geometry.casts(&paint.shadow)) || paints_nothing {
             return None;
         }
-        Some(ClosedPaint::Fill(self.lower_paint(paint, worn)))
+        Some(ClosedPaint::Fill {
+            paint: self.lower_paint(paint, fill),
+            material: captured.map(|(material, resolved)| {
+                let params = self.stage_effect_params(material.effect.bytes());
+                LoweredMaterial::lower(material, resolved, params)
+            }),
+        })
     }
 
     /// The points keep their placement ([`BezierGeometry::place`]): a curve of no length paints
@@ -339,7 +364,13 @@ impl RecordStore {
         })
     }
 
-    fn record_image(&self, geometry: ClosedGeometry, paint: &ImagePaint) -> Option<ClosedPaint> {
+    #[track_caller]
+    fn record_image(
+        &self,
+        geometry: ClosedGeometry,
+        paint: &ImagePaint,
+        resolve: Resolve<'_>,
+    ) -> Option<ClosedPaint> {
         let ImagePaint {
             handle,
             placement,
@@ -350,15 +381,17 @@ impl RecordStore {
         } = paint;
         let (placement, min_filter, mag_filter, downsample, tint) =
             (*placement, *min_filter, *mag_filter, *downsample, *tint);
+        // Before the empty test, so the wrong host panics whatever the image covers.
+        let image = resolve.image(handle);
         if geometry.is_paint_empty() || tint.is_noop() {
             return None;
         }
         Some(ClosedPaint::Image {
             tint: RgbaF16::of(tint),
             source: ImageSource::Texture {
-                id: ImageToken::of(handle).id(),
+                id: image.id(),
                 size: handle.size(),
-                generation: ImageToken::of(handle).generation(),
+                generation: image.generation(),
             },
             placement,
             min_filter,
@@ -419,7 +452,11 @@ impl RecordStore {
         // Resolved and checked in every mode and before the empty test, so a logic error panics
         // whatever is reduced and wherever it lies.
         let resolved = resolve.effects.resolve(name, resolve.reductions);
-        let bound = images.iter().flatten().count();
+        let mut bound = 0;
+        for image in images.iter().flatten() {
+            resolve.image(image);
+            bound += 1;
+        }
         assert!(
             bound == usize::from(resolved.image_slots),
             "`{}` paints an effect that binds {} images, and the paint binds {bound}",
@@ -429,13 +466,14 @@ impl RecordStore {
         if let ErasedRead::Backdrop(BackdropRead { fallback, .. }) = read
             && resolve.reductions.transparency.is_reduced()
         {
-            if geometry.is_paint_empty() || fallback.is_noop(resolve.material_fallback) {
+            let paint = Paint::from(fallback.brush(resolve.material_fallback));
+            if geometry.is_paint_empty() || paint.fill.is_noop() {
                 return None;
             }
-            return Some(ClosedPaint::Fill(self.lower_paint(
-                &Paint::from(fallback.brush(resolve.material_fallback)),
-                None,
-            )));
+            return Some(ClosedPaint::Fill {
+                paint: self.lower_paint(&paint, &paint.fill),
+                material: None,
+            });
         }
         let effect = resolved.paints?;
         if geometry.is_paint_empty() {
@@ -456,9 +494,9 @@ impl RecordStore {
         h.write_u32(effect.0);
         h.pod_slice(params);
         // Each image by its id and generation, so an update repaints as an image's does.
-        for image in images.iter().flatten() {
-            h.write_u64(ImageToken::of(image).id().0);
-            h.write_u32(ImageToken::of(image).generation());
+        for image in images.iter().flatten().map(ImageToken::of) {
+            h.write_u64(image.id().0);
+            h.write_u32(image.generation());
         }
         match read {
             RecordedRead::Color { outside: None } => {}
@@ -477,15 +515,11 @@ impl RecordStore {
     }
 
     /// Lower a `Brush`: `Solid` stays inline; a gradient interns here and lowers to a
-    /// `LoweredBrush::Gradient` of its id and content hash.
+    /// `LoweredBrush::Gradient` of its id and content hash. One that paints nothing is the
+    /// transparent color, so a gradient of clear stops takes no row of the atlas.
     pub fn lower_brush(&mut self, b: &Brush) -> LoweredBrush {
-        // A gradient's geometry vanishes behind a `GradientId`, so both callers decide no-op
-        // before interning.
-        debug_assert!(
-            !b.has_nan(),
-            "NaN gradient geometry reached lowering: {b:?}"
-        );
         match b {
+            b if b.is_noop() => LoweredBrush::Solid(RgbaF16::TRANSPARENT),
             Brush::Solid(color) => LoweredBrush::Solid(RgbaF16::of(*color)),
             Brush::Gradient(gradient) => {
                 let kind = FillKind::of(gradient);
@@ -518,67 +552,34 @@ impl RecordStore {
         CurveRamp::Interned { id, hash }
     }
 
-    /// Lowers `paint` over `worn`, the one lowering every box shares. A material reading its
-    /// fallback leaves a plain box: the fallback in place of the fill, and no material.
-    pub fn lower_paint(&mut self, paint: &Paint, worn: Option<WornMaterial<'_>>) -> LoweredPaint {
-        debug_assert!(
-            !paint.has_nan(),
-            "a Paint reaches lowering validated, by `Widget::record` or `Recorder::add_shape`: {paint:?}",
-        );
-        let (fill, material) = match worn {
-            Some(WornMaterial {
-                material,
-                read: MaterialRead::Capture(resolved),
-            }) => {
-                let params = self.stage_effect_params(material.effect.bytes());
-                (
-                    self.lower_brush(&paint.fill),
-                    Some(LoweredMaterial::lower(material, resolved, params)),
-                )
-            }
-            Some(WornMaterial {
-                material,
-                read: MaterialRead::Fallback { theme },
-            }) => (self.lower_brush(&material.fallback.brush(theme)), None),
-            None if paint.is_noop() => (self.lower_brush(&Brush::TRANSPARENT), None),
-            None => (self.lower_brush(&paint.fill), None),
-        };
+    /// Lowers `paint` with `fill` in place of its own, the one lowering every box shares.
+    fn lower_paint(&mut self, paint: &Paint, fill: &Brush) -> LoweredPaint {
         LoweredPaint {
-            fill,
+            fill: self.lower_brush(fill),
             border: LoweredBorder {
                 width: paint.border_inset(),
                 ..LoweredBorder::lower(paint.border)
             },
             shadow: LoweredShadow::lower(paint.shadow),
-            material,
         }
     }
 
     /// Lower a node's `Chrome` to its `ChromeRow`, with the focus `ring` over it.
-    pub fn lower_chrome(&mut self, chrome: &Chrome, ring: LoweredRing) -> ChromeRow {
-        let paint = self.lower_paint(&chrome.paint, None);
-        debug_assert!(paint.material.is_none(), "a chrome wears no material");
+    pub fn lower_chrome(&mut self, chrome: &Chrome, ring: Option<LoweredRing>) -> ChromeRow {
+        let paint = self.lower_paint(&chrome.paint, &chrome.paint.fill);
         let corners = chrome.corners;
         // Fed as whole words from registers: a struct packed for one `write` is stored field by
         // field and read back wider, a load the CPU can't forward.
         let mut h = Hasher::new();
         paint.hash_into(&mut h);
         h.write_u64(corners.as_u64());
-        ring.hash_into(&mut h);
-        let hash = ContentHash::finish(&h);
-        let LoweredPaint {
-            fill,
-            border,
-            shadow,
-            material: _,
-        } = paint;
+        if let Some(ring) = ring {
+            ring.hash_into(&mut h);
+        }
         ChromeRow {
-            fill,
-            border,
+            paint,
             corners,
-            shadow,
-            hash,
-            ring: !ring.is_noop(),
+            hash: ContentHash::finish(&h),
         }
     }
 

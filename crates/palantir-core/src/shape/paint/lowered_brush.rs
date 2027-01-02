@@ -38,15 +38,6 @@ impl LoweredBrush {
             },
         }
     }
-
-    /// Gradient geometry is screened at intern time, so only the solid variant needs testing.
-    #[inline]
-    pub(crate) const fn has_nan(&self) -> bool {
-        match self {
-            Self::Solid(color) => color.has_nan(),
-            Self::Gradient { .. } => false,
-        }
-    }
 }
 
 #[cfg(test)]

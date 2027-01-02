@@ -3,7 +3,7 @@
 use crate::common::non_max::NonMaxU32;
 use crate::damage::inverted_overlaps::{self, InvertedOverlaps};
 use crate::damage::plane_frame::PlaneFrame;
-use crate::primitives::geometry::rect::Rect;
+use crate::damage::raw_damage::{PaintPos, RawDamage};
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::scene::per_plane::PerPlane;
 use crate::scene::tree::Tree;
@@ -25,16 +25,16 @@ pub(super) struct RootOrder {
 }
 
 impl RootOrder {
-    /// Damage into `out` the overlap of every two roots of `frame`'s plane whose order flipped,
-    /// through `inversions`, grown by `reach`, and remember this frame's order. Returns whether any
-    /// did.
+    /// Damage into `raw`, at `pos`, the overlap of every two roots of `frame`'s plane whose order
+    /// flipped, through `inversions`, grown by `reach`, and remember this frame's order.
     pub(super) fn diff(
         &mut self,
         frame: PlaneFrame<'_>,
         inversions: &mut InvertedOverlaps,
-        out: &mut Vec<Rect>,
+        raw: &mut RawDamage,
+        pos: PaintPos,
         reach: f32,
-    ) -> bool {
+    ) {
         let PlaneFrame {
             plane,
             tree,
@@ -44,9 +44,8 @@ impl RootOrder {
         self.prev.ensure(plane);
         let prev = &self.prev[plane];
         if prev.iter().copied().eq(roots(tree)) {
-            return false;
+            return;
         }
-        let mut inverted = false;
         if !prev.is_empty() {
             self.poss.clear();
             self.poss.extend(
@@ -67,13 +66,12 @@ impl RootOrder {
                 self.matched.push(at);
                 extents.push(cascade.subtree_paint_rects[slot.first_node.idx()]);
             }
-            inverted = inverted_overlaps::is_inverted(&self.matched);
-            if inverted {
-                inversions.push(out, &self.matched, reach);
+            if inverted_overlaps::is_inverted(&self.matched) {
+                raw.note_reorder();
+                inversions.push(raw, pos, &self.matched, reach);
             }
         }
         self.remember(frame);
-        inverted
     }
 
     /// Remember `frame`'s root order and damage nothing, for a frame that repaints every root anyway.

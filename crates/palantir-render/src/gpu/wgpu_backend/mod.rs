@@ -55,7 +55,7 @@ use crate::device::gpu::Gpu;
 use crate::device::pass_traffic::PassTraffic;
 use crate::gpu::atlas::page_list::PURGE_ROUNDS_MAX;
 use crate::gpu::atlas::row_texture::RowTexture;
-use crate::gpu::backdrop::backdrops::{BackdropFrame, Backdrops};
+use crate::gpu::backdrop::backdrops::{BackdropFrame, Backdrops, ResultKey};
 use crate::gpu::frame::debug_overlay::{self, DebugOverlay};
 use crate::gpu::frame::frame_passes::{FramePasses, FrameShape};
 use crate::gpu::frame::gpu_timings::{FrameTiming, GpuTimings};
@@ -65,13 +65,13 @@ use crate::gpu::pipeline::clip_variant::{Clipping, VariantTarget};
 use crate::gpu::pipeline::curve_pipeline::CurvePipeline;
 use crate::gpu::pipeline::effect_pipeline::wgpu_effect_store::WgpuEffectStore;
 use crate::gpu::pipeline::effect_pipeline::{EffectPipeline, EffectStores, EffectUpload};
-use crate::gpu::pipeline::format_pipelines::{FormatPipelines, PipelineCensus, Programs};
+use crate::gpu::pipeline::format_pipelines::{FormatPipelines, Programs};
 use crate::gpu::pipeline::image_pipeline::ImagePipeline;
 use crate::gpu::pipeline::mesh_pipeline::{MeshPipeline, MeshUpload};
+use crate::gpu::pipeline::pipeline_key::{PipelineKey, PipelineSet};
 use crate::gpu::pipeline::quad_pipeline::cutout_placements::{CutoutPlacements, CutoutPlacing};
-use crate::gpu::pipeline::quad_pipeline::quad_draw::QuadDraw;
 use crate::gpu::pipeline::quad_pipeline::{self, QuadExtras, QuadPipeline};
-use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline};
+use crate::gpu::pipeline::raster_pipeline::{RasterForm, RasterPipeline};
 use crate::gpu::pipeline::shape_template::TemplateIdxs;
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::raster::icon_backend::IconBackend;
@@ -95,9 +95,7 @@ use crate::gpu::wgpu_backend::render_stream::{RenderStream, StreamPasses};
 use crate::gpu::wgpu_backend::submits_in_flight::SubmitsInFlight;
 use crate::renderer::render_buffer::RenderBuffer;
 use crate::renderer::render_buffer::draw_run::Lane;
-use crate::renderer::render_buffer::fill_form::FillForm;
 use crate::renderer::render_buffer::paint_tier::PaintTier;
-use crate::renderer::render_buffer::shape_form::ShapeForm;
 use crate::renderer::repaint_scissors::{PartialScissors, RepaintScissors};
 use palantir_core::RgbaF32;
 use palantir_core::parts::{BackdropKey, EffectRegistry, RgbaF16, URect, Worker, tracy};
@@ -193,6 +191,10 @@ struct FrameUpload<'s, 'a> {
 }
 
 impl WgpuBackend {
+    /// The backend on `gpu`, at startup and after a loss alike. It makes the texture binding every
+    /// pipeline builds over, and has the image store hold its textures on `gpu` through it.
+    /// Refused: the binding made by the image store, which pipelines took from it only because the
+    /// store attached first.
     pub fn new(
         gpu: Gpu,
         resources: BackendResources<'_>,
@@ -200,8 +202,9 @@ impl WgpuBackend {
         ahead: AheadBuilds,
     ) -> Self {
         let ahead = ahead.on(gpu.pipeline_builds());
+        let texture_binding = TextureBinding::new(&gpu);
         let image_store = Rc::clone(resources.image_store);
-        let texture_binding = resources.texture_binding;
+        image_store.attach(&gpu, texture_binding.clone());
         let effect_store = WgpuEffectStore::new(&gpu, &texture_binding);
         let atlases = Atlases::new(&gpu);
         let gradient = RowTexture::new(&gpu, atlases.pool.rows().capacity());
@@ -432,10 +435,12 @@ impl WgpuBackend {
         );
         self.ensure_pipelines(format, buffer, clipping);
         if submission.dims_undamaged() || outlines_damage {
+            // The overlays name no clip, whatever the frame's draws do.
             self.pipelines[&format].ensure(
                 &self.gpu,
                 &self.programs,
-                &[PipelineCensus::overlays()],
+                PipelineSet::from_iter([PipelineKey::BOX_SOLID]),
+                &[Clipping::Off],
             );
         }
         let effects = self
@@ -514,34 +519,25 @@ impl WgpuBackend {
     /// The pipelines this frame draws through and the set of `format` lacks, built before its
     /// passes borrow it: the pre-clear and a core's rim draw solid quads.
     fn ensure_pipelines(&self, format: TargetFormat, buffer: &RenderBuffer, clipping: Clipping) {
+        let mut keys = self.programs.quad.taken();
+        keys.insert(PipelineKey::BOX_SOLID);
+        if !buffer.meshes.is_empty() {
+            keys.insert(PipelineKey::Mesh);
+        }
+        keys.extend(buffer.images.key().iter().copied().map(PipelineKey::Image));
+        if !buffer.curves.is_empty() {
+            keys.insert(PipelineKey::Curve);
+        }
+        if !buffer.texts.is_empty() || !buffer.icons.is_empty() {
+            keys.insert(PipelineKey::Raster(RasterForm::Flat));
+        }
+        if self.text.pass.turns() || self.icon.pass.turns() {
+            keys.insert(PipelineKey::Raster(RasterForm::Spun));
+        }
         self.pipelines
             .get(&format)
             .expect("a window notes its target's format before it records")
-            .ensure(
-                &self.gpu,
-                &self.programs,
-                &[PipelineCensus {
-                    clipping,
-                    quads: self
-                        .programs
-                        .quad
-                        .taken()
-                        .with(QuadDraw::Fill(FillForm::BOX_SOLID)),
-                    meshes: !buffer.meshes.is_empty(),
-                    images: {
-                        let mut forms = [false; ShapeForm::ALL.len()];
-                        for &form in buffer.images.key() {
-                            forms[form as usize] = true;
-                        }
-                        forms
-                    },
-                    curves: !buffer.curves.is_empty(),
-                    rasters: RasterDraws::of(
-                        !buffer.texts.is_empty() || !buffer.icons.is_empty(),
-                        self.text.pass.turns() || self.icon.pass.turns(),
-                    ),
-                }],
-            );
+            .ensure(&self.gpu, &self.programs, keys, &[clipping]);
     }
 
     fn upload_frame(&mut self, encoder: &mut wgpu::CommandEncoder, upload: FrameUpload<'_, '_>) {
@@ -556,6 +552,7 @@ impl WgpuBackend {
             store,
             effects,
             buffer,
+            live_backdrops,
             gpu_views,
             clear,
             scissors,
@@ -653,6 +650,7 @@ impl WgpuBackend {
             &mut ctx,
             BackdropFrame {
                 buffer,
+                live: live_backdrops,
                 owner,
                 format,
                 clear,
@@ -763,15 +761,10 @@ impl WgpuBackend {
         capture
     }
 
-    /// Hand `owner`'s backdrop ledger, through `forget`, each backdrop whose result the shared
-    /// atlas evicted, before its next frame decides what its backdrops hold.
-    pub fn drain_evicted_backdrops(
-        &mut self,
-        owner: RenderOwnerId,
-        mut forget: impl FnMut(BackdropKey),
-    ) {
-        self.backdrops.evicted(owner).for_each(&mut forget);
-        self.backdrops.forget_evicted(owner);
+    /// Whether the result of `owner`'s backdrop `key` is still kept, which the shared atlas may have
+    /// evicted since its last frame.
+    pub fn holds_backdrop(&self, owner: RenderOwnerId, key: BackdropKey) -> bool {
+        self.backdrops.holds(ResultKey { owner, key })
     }
 
     /// Release what the backend keeps for `stream`'s owner, its `GpuView` targets, backdrop results

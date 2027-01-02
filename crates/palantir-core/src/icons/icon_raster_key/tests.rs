@@ -12,7 +12,7 @@ fn size(w: f32, h: f32) -> U16Vec2 {
     IconRasterKey::for_box(icon(), Vec2::new(w, h)).size()
 }
 
-/// Pins the sizes doc comments quote. Each is the sum of the one below: id = slot + generation,
+/// Pins the sizes doc comments quote. Each is the sum of the one below: id = two halves,
 /// ref = id + icon index, key = ref + `u16` box. Nothing is padded; a key is hashed per icon draw.
 #[test]
 fn the_key_chain_is_as_wide_as_its_docs_claim() {

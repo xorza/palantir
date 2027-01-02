@@ -243,10 +243,8 @@ fn a_look_follows_a_theme_change_and_fades_a_state_change() {
             let mut leaf = Widget::new().id(id).sense(Sense::CLICK).size(40.0);
             let response = leaf.response(ui);
             let theme = ui.theme_part::<WidgetsTheme>();
-            let plan = theme
-                .button
-                .plan(&response, Selection::Unselected, ui.theme().text);
-            let want = look_plan::target(&plan).clone();
+            let plan = theme.button.plan(&response, Selection::Unselected);
+            let want = look_plan::target(&plan, &ui.theme().text);
             let look = leaf.wear(ui, plan);
             leaf.record(ui, Some(&look.chrome), Leaf, |_| {});
             (look, want)

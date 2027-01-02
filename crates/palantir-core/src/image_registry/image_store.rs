@@ -34,10 +34,9 @@ pub trait ImageStore: Debug {
     /// starts again on a device attached meanwhile that takes its size.
     fn stream(&self, id: TextureId, image: Image, generation: Rc<Cell<u32>>);
 
-    /// Open a window's frame, of display frame `frame`, once a display frame however many windows
-    /// open one: hand the device the writes no frame has carried there, then write the next bands of
-    /// the images that stream.
-    fn open_frame(&self, frame: u64);
+    /// Open a frame of the host, once however many windows take part in it: hand the device the
+    /// writes no frame has carried there, then write the next bands of the images that stream.
+    fn open_frame(&self);
 
     /// Whether an image streams that the next frame carries on: none does on a lost device.
     fn is_streaming(&self) -> bool;

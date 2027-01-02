@@ -11,6 +11,7 @@ pub(crate) mod format_pipelines;
 pub(crate) mod image_pipeline;
 pub(crate) mod mesh_pipeline;
 pub(crate) mod pass_recorder;
+pub(crate) mod pipeline_key;
 pub(crate) mod quad_pipeline;
 pub(crate) mod raster_pipeline;
 mod runs;

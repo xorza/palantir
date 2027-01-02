@@ -41,12 +41,14 @@ fn quad_shapes_hash_apart() {
             local_rect: None,
             outline,
         }),
-        paint: ClosedPaint::Fill(LoweredPaint {
-            fill,
-            border: stroke,
-            shadow: LoweredShadow::lower(Shadow::NONE),
+        paint: ClosedPaint::Fill {
+            paint: LoweredPaint {
+                fill,
+                border: stroke,
+                shadow: LoweredShadow::lower(Shadow::NONE),
+            },
             material: None,
-        }),
+        },
     };
     let triangle = ShapeRecord::Closed {
         geometry: ClosedGeometry::Triangle(TriangleGeometry {
@@ -54,12 +56,14 @@ fn quad_shapes_hash_apart() {
             radius: 0.0,
             placement: PointPlacement::NATURAL,
         }),
-        paint: ClosedPaint::Fill(LoweredPaint {
-            fill: LoweredBrush::Solid(RgbaF16::of(RgbaF32::WHITE)),
-            border: stroke,
+        paint: ClosedPaint::Fill {
+            paint: LoweredPaint {
+                fill: LoweredBrush::Solid(RgbaF16::of(RgbaF32::WHITE)),
+                border: stroke,
+                shadow: LoweredShadow::default(),
+            },
             material: None,
-            shadow: LoweredShadow::default(),
-        }),
+        },
     };
     let sharp = BoxOutline::Rect(Corners::ZERO);
     // An effect over the box, which its paint's discriminant keeps apart from the fill.

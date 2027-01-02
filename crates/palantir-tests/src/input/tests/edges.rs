@@ -1,9 +1,9 @@
 use glam::{UVec2, Vec2};
 
-use palantir_core::internals::{Edge, PointerAround, PointerStep, StepKind};
+use palantir_core::internals::{Edge, PointerInput};
 use palantir_core::parts::MAX_HELD;
 use palantir_core::{
-    Configure, InputEvent, Key, Modifiers, PointerButton, PointerKind, Ui, WidgetId,
+    Click, Configure, InputEvent, Key, Modifiers, PointerButton, PointerKind, Ui, WidgetId,
 };
 use palantir_host::Harness;
 use palantir_widgets::Button;
@@ -34,27 +34,24 @@ const fn press(button: PointerButton) -> InputEvent<'static> {
     }
 }
 
-const fn left(id: WidgetId, kind: StepKind) -> Edge {
-    Edge::Pointer(PointerStep {
-        id,
-        button: PointerButton::Left,
-        kind,
-        around: PointerAround {
-            at: ON_BUTTON,
-            over: Some(id),
-            mods: Modifiers::NONE,
-        },
-    })
+/// The `count`th press or click of the button, at the window's corner, where its own space begins.
+const fn nth(count: u8) -> Click {
+    Click {
+        count,
+        at: ON_BUTTON,
+        local: ON_BUTTON,
+        mods: Modifiers::NONE,
+    }
 }
 
-fn names(h: &Harness<()>) -> Vec<Result<Key, StepKind>> {
+fn names(h: &Harness<()>) -> Vec<Result<Key, PointerInput>> {
     h.ui()
         .input()
         .edges
         .order()
         .map(|edge| match edge {
             Edge::Key(press) => Ok(press.key),
-            Edge::Pointer(step) => Err(step.kind),
+            Edge::Pointer(_, input) => Err(input),
             other => panic!("{other:?} is no key and no press"),
         })
         .collect()
@@ -65,7 +62,7 @@ fn names(h: &Harness<()>) -> Vec<Result<Key, StepKind>> {
 fn a_key_and_a_press_of_one_frame_keep_their_order() {
     let down = press(PointerButton::Right);
     let key = InputEvent::key_down(Key::Escape);
-    let pressed = StepKind::Pressed { count: 1 };
+    let pressed = PointerInput::Press(PointerButton::Right, nth(1));
 
     let mut h = shown();
     h.on_input(key);
@@ -99,10 +96,11 @@ fn a_flush_of_two_clicks_gives_both() {
     assert_eq!(
         edges,
         [
-            left(BUTTON, StepKind::Pressed { count: 1 }),
-            left(BUTTON, StepKind::Clicked { count: 1 }),
-            left(BUTTON, StepKind::Pressed { count: 2 }),
-            left(BUTTON, StepKind::Clicked { count: 2 }),
+            PointerInput::Press(PointerButton::Left, nth(1)),
+            PointerInput::Click(PointerButton::Left, nth(1)),
+            PointerInput::Press(PointerButton::Left, nth(2)),
+            PointerInput::Click(PointerButton::Left, nth(2)),
         ]
+        .map(|input| Edge::Pointer(BUTTON, input))
     );
 }

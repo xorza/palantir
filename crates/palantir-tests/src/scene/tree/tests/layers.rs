@@ -9,7 +9,7 @@ use glam::{UVec2, Vec2};
 
 use crate::scene::tree::tests::support::SURFACE;
 use palantir_core::internals::{BoxGeometry, ClosedGeometry, Origin, Placement, Ui};
-use palantir_core::parts::{ClosedPaint, LoweredPaint, Plane, ShapeRecord};
+use palantir_core::parts::{ClosedPaint, Plane, ShapeRecord};
 use palantir_core::{
     Chrome, Configure, Layer, Recording, Rect, RectShape, RgbaF32, Sense, Shape, Sizing, WidgetId,
 };
@@ -254,7 +254,7 @@ fn mid_recording_popup_keeps_trees_independent() {
                         local_rect: Some(r),
                         ..
                     }),
-                paint: ClosedPaint::Fill(LoweredPaint { .. }),
+                paint: ClosedPaint::Fill { .. },
             } => r.size.w as u32,
             _ => panic!("unexpected shape variant"),
         }

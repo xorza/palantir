@@ -1,4 +1,4 @@
-//! [`Viewports`]: the scrolls a pass recorded, by which one scroll finds those nested in it.
+//! [`Viewports`]: the scrolls a pass recorded, by which a reveal pans those nested in one.
 
 use std::collections::VecDeque;
 
@@ -13,7 +13,7 @@ use crate::widgets::scroll::scrollbars_def::PanBand;
 use crate::widgets::scroll::zoom_config::ZoomConfig;
 use crate::widgets::scroll::zoom_config::ZoomPivot;
 use palantir_core::widget::Recorder;
-use palantir_core::{Axis, Recording, Rect, WidgetId, Window};
+use palantir_core::{Axis, Recording, Rect, Sense, WidgetId, Window};
 
 /// Each scroll of the window once, as it was last noted: first those of the last pass that this one
 /// has not reached, then those of this one. A scroll is noted before its body, so an outer one
@@ -40,6 +40,17 @@ pub(super) struct Viewport {
     pub(super) zoom: Option<ZoomConfig>,
 }
 
+/// What a record of a scroll takes from its box, which another layout may change.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ViewportFit {
+    /// Where the offset comes to rest: where it is, unless the box or the content is another than it
+    /// was settled in.
+    offset: Vec2,
+    /// The wheel it takes, and the keys with it: the axes it has room along, or with no box to tell,
+    /// each it pans.
+    pub(super) wheel: Sense,
+}
+
 impl Viewport {
     /// The band this scroll's input pans in.
     pub(super) const fn band(&self) -> PanBand {
@@ -50,14 +61,24 @@ impl Viewport {
         }
     }
 
-    /// Where the offset `state` holds comes to rest in the box `window` gives the scroll: where it
-    /// is, unless the box or the content is another than it was settled in.
-    pub(super) fn rests_at(&(viewport, state): &(Self, ScrollState), window: &Window) -> Vec2 {
-        let geometry = viewport.frame.measure(window, viewport.id, &state);
-        let offset = state.offset();
-        geometry.bounds().map_or(offset, |bounds| {
-            bounds.settled(offset, state.zoom(), viewport.band())
-        })
+    /// What the box `window` gives the scroll makes of the offset and the zoom `state` holds.
+    pub(super) fn fit(&(viewport, state): &(Self, ScrollState), window: &Window) -> ViewportFit {
+        let axes = viewport.frame.axes;
+        let band = viewport.band();
+        let Some(bounds) = viewport.frame.measure(window, viewport.id, &state).bounds() else {
+            let mut wheel = Sense::NONE;
+            for axis in [Axis::X, Axis::Y] {
+                wheel.set(ScrollState::sense_along(axis), axes.pans(axis));
+            }
+            return ViewportFit {
+                offset: state.offset(),
+                wheel,
+            };
+        };
+        ViewportFit {
+            offset: bounds.settled(state.offset(), state.zoom(), band),
+            wheel: state.wheel_sense(bounds, axes, band),
+        }
     }
 
     /// Fold `asked` into the offset and the zoom `state` holds. Order matters: they are brought
@@ -92,17 +113,6 @@ impl Viewport {
         });
         state.settle(bounds, self.band());
     }
-
-    /// Whether the scroll, as last arranged and with the offset and zoom of `state`, has a range to
-    /// move in along `axis`.
-    fn moves_along(self, window: &Window, state: &ScrollState, axis: Axis) -> bool {
-        let geometry = self.frame.measure(window, self.id, state);
-        geometry.bounds().is_some_and(|bounds| {
-            state
-                .wheel_sense(bounds, geometry.bars.axes, self.band())
-                .contains(ScrollState::sense_along(axis))
-        })
-    }
 }
 
 impl Viewports {
@@ -120,33 +130,6 @@ impl Viewports {
             self.rows.remove(at);
         }
         self.rows.push_back(Noted { frame, viewport });
-    }
-
-    /// The innermost scroll around focus that can move along `axis`, as the wheel would reach it,
-    /// which alone takes that axis's keys: a browser scrolls the innermost scroller around focus
-    /// that has somewhere to go. Asked between records by the scroll `own`, whose `state` is lent
-    /// to it.
-    pub(super) fn key_owner(
-        &self,
-        window: &Window,
-        axis: Axis,
-        own: WidgetId,
-        state: &ScrollState,
-    ) -> Option<WidgetId> {
-        self.rows
-            .iter()
-            .rev()
-            .map(|row| row.viewport)
-            .find(|row| {
-                let unmoved = ScrollState::default();
-                let state = if row.id == own {
-                    state
-                } else {
-                    window.state(row.id).unwrap_or(&unmoved)
-                };
-                window.is_focus_within(row.id) && row.moves_along(window, state, axis)
-            })
-            .map(|row| row.id)
     }
 
     /// Pan each scroll that stands between `scroll` and `child`, innermost first, to show `child`,

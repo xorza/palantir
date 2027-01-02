@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use glam::UVec2;
-use wgpu::rwh::HasDisplayHandle;
+use wgpu::wgt::WgpuHasDisplayHandle;
 
 use crate::device::device_floor::DeviceFloor;
 use crate::device::device_requirements::DeviceRequirements;
@@ -38,15 +38,11 @@ pub struct HostGpuConfig {
     pub timing: FrameTiming,
 }
 
-/// The display a windowed instance opens on, kept so a recovery opens a new instance there.
-trait InstanceDisplay: HasDisplayHandle + fmt::Debug + Send + Sync {}
-
-impl<D: HasDisplayHandle + fmt::Debug + Send + Sync> InstanceDisplay for D {}
-
 #[derive(Debug)]
 pub struct SurfaceManager {
-    /// What every instance opens on: a handle to the display alone, as [`FirstWindow::display`].
-    display: Arc<dyn InstanceDisplay>,
+    /// What every instance opens on, kept so a recovery opens a new one there: a handle to the
+    /// display alone, as [`FirstWindow::display`].
+    display: Arc<dyn WgpuHasDisplayHandle>,
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
     /// Sealed at startup, and asked for again by a recovery. Its pacing is app-global; both
@@ -83,7 +79,7 @@ impl SurfaceManager {
         config: HostGpuConfig,
     ) -> Result<SurfaceStartup, SurfaceStartError>
     where
-        D: HasDisplayHandle + fmt::Debug + Send + Sync + 'static,
+        D: WgpuHasDisplayHandle,
         W: wgpu::DisplayAndWindowHandle + fmt::Debug + 'static,
     {
         let FirstWindow {
@@ -91,7 +87,7 @@ impl SurfaceManager {
             window,
             size,
         } = first;
-        let display: Arc<dyn InstanceDisplay> = Arc::new(display);
+        let display: Arc<dyn WgpuHasDisplayHandle> = Arc::new(display);
         let Opened {
             instance,
             surface,
@@ -220,7 +216,7 @@ impl Opened {
     /// that fails drops its surface before the next makes one, as a platform may refuse a second
     /// surface on one window.
     fn on<W>(
-        display: &Arc<dyn InstanceDisplay>,
+        display: &Arc<dyn WgpuHasDisplayHandle>,
         window: &Arc<W>,
         config: HostGpuConfig,
         floor: DeviceFloor,

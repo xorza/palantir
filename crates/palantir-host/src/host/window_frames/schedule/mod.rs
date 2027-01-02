@@ -12,7 +12,7 @@ use std::time::Duration;
 use crate::host::window_frames::schedule::carried_run::{CarriedRun, Carry, MAX_CARRIED_FRAMES};
 use crate::host::window_frames::schedule::wakes::Wakes;
 use palantir_core::parts::{
-    DamageBase, FrameAsks, FrameCause, WindowClock, frame_pacing, loop_policy,
+    DamageBase, FrameAsks, FrameCause, LoadEpochs, WindowClock, frame_pacing, loop_policy,
 };
 use palantir_core::{LoopPolicy, Reduction, Reductions};
 
@@ -53,25 +53,17 @@ impl FramePlan {
     }
 }
 
-/// What a recorded tree was built under besides its authoring: the theme, fonts, effects, icon
-/// sets, images and device. None moves a key a paint-only frame checks, so a move forces a record.
+/// What a recorded tree was built under besides its authoring: the theme, the fonts and the effects,
+/// and what it draws by name. None moves a key a paint-only frame checks, so a move forces a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct RecordBaseline {
     /// Bumped by every write to the shown theme and every change of the shown scheme.
     pub(super) theme_epoch: u32,
-    /// `ShaperParts::font_epoch`, moved by a font load in any window sharing the shaper.
-    pub(super) font_epoch: u32,
-    /// `EffectRegistry::epoch`: retained records name effects by id, and a paint-only frame
+    /// Moved by a load in any window: retained records name effects by id, and a paint-only frame
     /// repaints only what animates.
-    pub(super) effect_epoch: u32,
-    /// `IconRegistry::epoch`, moved by a set freed. Not in the damage baseline, as the pixels on
-    /// screen stay right.
-    pub(super) icon_epoch: u32,
-    /// `UiResources::content_epoch`, moved by an image rewritten or freed and a GPU painter edited.
+    pub(super) loads: LoadEpochs,
+    /// `UiResources::content_epoch`.
     pub(super) content_epoch: u32,
-    /// `SharedDevice::epoch`: a new device makes the app upload its images again in the record,
-    /// as `ImageHandle::state` reads `Lost`.
-    pub(super) device_epoch: u32,
     /// What the system asks to reduce: materials paint their fallback, animations snap, and the
     /// app and effects pick their paint by motion and power.
     pub(super) reductions: Reductions,
@@ -82,6 +74,7 @@ pub(super) struct RecordBaseline {
 pub(super) struct PlanInput<'a> {
     /// Opened for the frame.
     pub(super) clock: &'a WindowClock,
+    /// As the frame opens.
     pub(super) baseline: RecordBaseline,
     pub(super) base: DamageBase,
     /// Input came that a frame has to take.
@@ -95,7 +88,8 @@ pub(super) struct PlanInput<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct RecordEnd {
     pub(super) asks: FrameAsks,
-    /// The record's own layout moved the hover, or a pointer's place.
+    /// The record's own layout moved the hover, or a pointer's place, which another frame shows or
+    /// hands on.
     pub(super) hover_moved: bool,
     /// What the record's own settings may have moved past the plan's.
     pub(super) theme_epoch: u32,
@@ -124,14 +118,12 @@ pub(super) struct FrameEnd<'a> {
 /// What a closed frame owes its host.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FrameOwed {
-    /// What asked for the next frame, the strongest of it.
-    pub(super) asked: Option<FrameCause>,
     pub(super) repaint_at: Option<Duration>,
     /// The Ui time of the next frame's slot on the reduced frame-rate grid; `None` while the frame
     /// rate is full.
     pub(super) earliest_repaint_at: Option<Duration>,
-    /// The images or the GPU painters left the state the last record was planned under, as the app
-    /// changed one in it.
+    /// What windows draw by name changed within the frame, as the app rewrote an image or a GPU
+    /// painter.
     pub(super) content_moved: bool,
     /// A step of a paint animation was due by this frame.
     pub(super) stepped: bool,
@@ -151,6 +143,8 @@ struct FrameOrigin {
     asked_alone: bool,
     /// A step of a paint animation was due by it.
     stepped: bool,
+    /// [`RecordBaseline::content_epoch`] as it opened.
+    content_epoch: u32,
 }
 
 /// Why the window's next frame runs, and when. The host decides only when it can.
@@ -159,7 +153,7 @@ pub(super) struct FrameSchedule {
     /// What asked for the next frame, the strongest of it.
     asked: Option<FrameCause>,
     /// Another window's frame, by its cause, or a change made outside every frame, that may have
-    /// changed the app since this window last recorded. Not part of what a frame reports as owed.
+    /// changed the app since this window last recorded.
     followed: Option<FrameCause>,
     wakes: Wakes,
     /// The frames a last pass's relayout asked for.
@@ -176,6 +170,11 @@ pub(super) struct FrameSchedule {
 }
 
 impl FrameSchedule {
+    /// What the next frame is owed for, the strongest of it; `None` where nothing asked one.
+    pub(super) fn owes(&self) -> Option<FrameCause> {
+        self.asked.max(self.followed)
+    }
+
     /// Ask for a frame from outside one.
     pub(super) const fn ask(&mut self) {
         self.asked = Some(FrameCause::Driven);
@@ -213,16 +212,19 @@ impl FrameSchedule {
             driven: own.max(followed).is_some_and(FrameCause::drives),
             asked_alone: matches!(own, Some(FrameCause::Asked(_))),
             stepped: fired.step,
+            content_epoch: baseline.content_epoch,
         };
-        let baseline_moved = self.recorded != Some(baseline);
-        if !force_full && !baseline_moved && own.is_none() && followed.is_none() && fired.step {
+        if !force_full
+            && self.still_holds(baseline)
+            && own.is_none()
+            && followed.is_none()
+            && fired.step
+        {
             return FramePlan::PaintOnly;
         }
-        self.recorded = Some(baseline);
         FramePlan::FullRecord {
             may_skip: input_asks
                 && !force_full
-                && !baseline_moved
                 && !close_asked
                 && !image_landed
                 && asked.is_none()
@@ -239,6 +241,18 @@ impl FrameSchedule {
                 (own, _) => own.map(FrameCause::followed),
             },
         }
+    }
+
+    /// Whether the record on the screen was made under `now`, so it stands where the frame needs no
+    /// other. Asked for a skip once [`App::update`](palantir_core::App::update) ran, which may load a
+    /// font or edit an image.
+    pub(super) fn still_holds(&self, now: RecordBaseline) -> bool {
+        self.recorded == Some(now)
+    }
+
+    /// Note that the frame's record begins under `now`.
+    pub(super) const fn begin_record(&mut self, now: RecordBaseline) {
+        self.recorded = Some(now);
     }
 
     /// Settle what brings the next frame: the frame's asks, its three loop counts and its slot. The
@@ -267,7 +281,7 @@ impl FrameSchedule {
             // The app asks again for the wake it still needs.
             self.wakes.set_record(record.asks.after);
             // The settings the record said are what it recorded under, not a change of the next frame.
-            let recorded = self.recorded.as_mut().expect("a record was planned");
+            let recorded = self.recorded.as_mut().expect("a record began");
             recorded.theme_epoch = record.theme_epoch;
             recorded.reductions = record.reductions;
         }
@@ -311,12 +325,9 @@ impl FrameSchedule {
         self.take_slot(clock, frame_rate);
         let refresh = frame_pacing::refresh_interval(clock.display().refresh_millihertz());
         FrameOwed {
-            asked: self.asked,
             repaint_at: self.wakes.next(refresh),
             earliest_repaint_at: self.slot,
-            content_moved: self
-                .recorded
-                .is_some_and(|recorded| recorded.content_epoch != content_epoch),
+            content_moved: self.origin.content_epoch != content_epoch,
             stepped: self.origin.stepped,
             asks_itself: self.asks_itself(),
         }

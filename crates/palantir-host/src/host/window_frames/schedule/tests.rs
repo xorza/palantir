@@ -10,8 +10,8 @@ use crate::host::window_frames::schedule::{
     FrameEnd, FrameOwed, FramePlan, FrameSchedule, PlanInput, RecordBaseline, RecordEnd,
 };
 use palantir_core::parts::{
-    DamageBase, DisplayFacts, FrameAsks, FrameCause, FrameProcessing, FrameStamp, RecordWake,
-    WindowClock,
+    DamageBase, DisplayFacts, FrameAsks, FrameCause, FrameProcessing, FrameStamp, LoadEpochs,
+    RecordWake, WindowClock,
 };
 use palantir_core::{Display, LoopPolicy, Reduction, Reductions};
 
@@ -34,12 +34,9 @@ struct Case {
 }
 
 const BASELINE: RecordBaseline = RecordBaseline {
+    loads: LoadEpochs { font: 7, effect: 4 },
     theme_epoch: 3,
-    font_epoch: 7,
-    effect_epoch: 4,
-    icon_epoch: 2,
     content_epoch: 5,
-    device_epoch: 1,
     reductions: Reductions::NONE,
 };
 
@@ -289,7 +286,7 @@ fn frame_classification_covers_external_entry_facts() {
             driven: true,
             followed: Some(FrameCause::Driven),
             recorded: Some(RecordBaseline {
-                font_epoch: 6,
+                loads: LoadEpochs { font: 6, effect: 4 },
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {
@@ -360,7 +357,7 @@ fn frame_classification_covers_external_entry_facts() {
         Case {
             label: "font loaded since the record",
             recorded: Some(RecordBaseline {
-                font_epoch: 6,
+                loads: LoadEpochs { font: 6, effect: 4 },
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {
@@ -373,7 +370,7 @@ fn frame_classification_covers_external_entry_facts() {
         Case {
             label: "effect loaded since the record",
             recorded: Some(RecordBaseline {
-                effect_epoch: 3,
+                loads: LoadEpochs { font: 7, effect: 3 },
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {
@@ -384,20 +381,7 @@ fn frame_classification_covers_external_entry_facts() {
             ..QUIET
         },
         Case {
-            label: "icon set freed since the record",
-            recorded: Some(RecordBaseline {
-                icon_epoch: 0,
-                ..BASELINE
-            }),
-            expected: FramePlan::FullRecord {
-                base: DamageBase::Prev,
-                leads: Some(FrameCause::Driven),
-                may_skip: false,
-            },
-            ..QUIET
-        },
-        Case {
-            label: "image updated since the record",
+            label: "content rewritten since the record",
             recorded: Some(RecordBaseline {
                 content_epoch: 0,
                 ..BASELINE
@@ -448,19 +432,6 @@ fn frame_classification_covers_external_entry_facts() {
                     motion: Reduction::Reduced,
                     ..Reductions::NONE
                 },
-                ..BASELINE
-            }),
-            expected: FramePlan::FullRecord {
-                base: DamageBase::Prev,
-                leads: Some(FrameCause::Driven),
-                may_skip: false,
-            },
-            ..QUIET
-        },
-        Case {
-            label: "device attached since the record",
-            recorded: Some(RecordBaseline {
-                device_epoch: 0,
                 ..BASELINE
             }),
             expected: FramePlan::FullRecord {
@@ -528,14 +499,11 @@ fn frame_classification_covers_external_entry_facts() {
             "{}: none left",
             case.label
         );
-        if actual != FramePlan::PaintOnly {
-            assert_eq!(
-                schedule.recorded,
-                Some(BASELINE),
-                "{}: a record adopts the baseline",
-                case.label
-            );
-        }
+        assert_eq!(
+            schedule.recorded, case.recorded,
+            "{}: a plan records nothing",
+            case.label
+        );
     }
 }
 
@@ -641,6 +609,9 @@ fn run(
         close_asked: false,
         image_landed: false,
     });
+    if plan != FramePlan::PaintOnly {
+        schedule.begin_record(BASELINE);
+    }
     (plan, schedule.close(end(&clock)))
 }
 
@@ -681,29 +652,41 @@ fn a_run_carries_eight_frames_and_starts_again_where_something_else_drives() {
         };
         let whole_run = |schedule: &mut FrameSchedule| {
             for frame in 1..=MAX_CARRIED_FRAMES {
-                let (_, owed) = run(schedule, |clock| leaves(clock, true));
-                assert_eq!(owed.asked, carried, "{label}: frame {frame}");
+                let _ = run(schedule, |clock| leaves(clock, true));
+                assert_eq!(schedule.owes(), carried, "{label}: frame {frame}");
             }
         };
         schedule.ask();
-        let (_, owed) = run(&mut schedule, |clock| leaves(clock, true));
-        assert_eq!(owed.asked, carried, "{label}: the driven frame counts none");
+        let _ = run(&mut schedule, |clock| leaves(clock, true));
+        assert_eq!(
+            schedule.owes(),
+            carried,
+            "{label}: the driven frame counts none"
+        );
         whole_run(&mut schedule);
         for frame in ["the 9th", "one past it"] {
-            let (_, owed) = run(&mut schedule, |clock| leaves(clock, true));
-            assert_eq!(owed.asked, None, "{label}: {frame}");
+            let _ = run(&mut schedule, |clock| leaves(clock, true));
+            assert_eq!(schedule.owes(), None, "{label}: {frame}");
         }
 
-        let (_, owed) = run(&mut schedule, |clock| FrameEnd {
+        let _ = run(&mut schedule, |clock| FrameEnd {
             drives: true,
             ..leaves(clock, true)
         });
-        assert_eq!(owed.asked, driven, "{label}: something drives the next");
-        let (_, owed) = run(&mut schedule, |clock| leaves(clock, true));
-        assert_eq!(owed.asked, carried, "{label}: which counts none itself");
+        assert_eq!(
+            schedule.owes(),
+            driven,
+            "{label}: something drives the next"
+        );
+        let _ = run(&mut schedule, |clock| leaves(clock, true));
+        assert_eq!(
+            schedule.owes(),
+            carried,
+            "{label}: which counts none itself"
+        );
         whole_run(&mut schedule);
-        let (_, owed) = run(&mut schedule, |clock| leaves(clock, false));
-        assert_eq!(owed.asked, None, "{label}: nothing left to carry");
+        let _ = run(&mut schedule, |clock| leaves(clock, false));
+        assert_eq!(schedule.owes(), None, "{label}: nothing left to carry");
         whole_run(&mut schedule);
     }
 }
@@ -730,7 +713,7 @@ fn a_closed_frame_owes_what_its_record_asked() {
     let asked = RecordEnd { asks, ..QUIET_END };
 
     let (_, owed) = run(&mut schedule, |clock| recorded(clock, asked));
-    assert_eq!(owed.asked, Some(FrameCause::Asked(here)));
+    assert_eq!(schedule.owes(), Some(FrameCause::Asked(here)));
     assert_eq!(owed.asks_itself, None, "no ask brought this one");
     let (_, owed) = run(&mut schedule, |clock| recorded(clock, asked));
     assert_eq!(owed.asks_itself, Some(here));
@@ -738,7 +721,7 @@ fn a_closed_frame_owes_what_its_record_asked() {
         drives: true,
         ..recorded(clock, asked)
     });
-    assert_eq!(owed.asked, Some(FrameCause::Driven));
+    assert_eq!(schedule.owes(), Some(FrameCause::Driven));
     assert_eq!(owed.asks_itself, None, "something else brings the next");
 
     let after = RecordEnd {

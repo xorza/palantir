@@ -20,7 +20,7 @@
 //! or encoder in front. Refused: lowering into the rows directly, as egui's tessellator writes
 //! its meshes and vello's encoding its scene, which makes every composer test build a scene and
 //! every composer bench time the encoder too. Cost: the payload types, and the sink the encoder
-//! is generic over, which production monomorphizes once.
+//! is generic over, which a shipped build compiles twice, for `ComposeSession` and `DrawnSink`.
 //!
 //! ## Noop policy
 //!

@@ -88,7 +88,7 @@ where
     /// Whether axis-aligned paint edges snap to physical pixels; on by default. Turn off for
     /// continuous position animation.
     pub const fn pixel_snap(mut self, pixel_snap: bool) -> Self {
-        self.config.options.pixel_snap = pixel_snap;
+        self.config.options.facts.pixel_snap = pixel_snap;
         self
     }
 
@@ -96,7 +96,7 @@ where
     /// [`LoopPolicy::Panic`] by default, in every build: an app that must not end so takes
     /// [`LoopPolicy::Log`].
     pub const fn loop_policy(mut self, policy: LoopPolicy) -> Self {
-        self.config.options.loop_policy = policy;
+        self.config.options.facts.loop_policy = policy;
         self
     }
 
@@ -205,7 +205,7 @@ mod tests {
             (set.timing, unset.timing),
             (FrameTiming::On, FrameTiming::Off)
         );
-        assert!(!set.pixel_snap && unset.pixel_snap);
+        assert!(!set.facts.pixel_snap && unset.facts.pixel_snap);
         assert!(!set.system_clipboard && unset.system_clipboard);
         assert_eq!(builder.config.window.title, "title");
     }

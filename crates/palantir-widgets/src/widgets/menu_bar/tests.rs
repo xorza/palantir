@@ -633,6 +633,19 @@ fn an_arrow_in_a_bar_of_one_title_keeps_focus_in_its_menu() {
     }
 }
 
+/// The bar answers what its own record says, in the frame it is disabled and in the one it is enabled
+/// again, as every widget does.
+#[test]
+fn the_bar_answers_for_the_frame_it_is_recorded_in() {
+    let mut h = harness_kit::mono(SURFACE);
+    for disabled in [false, true, true, false] {
+        h.frame(|ui| {
+            let bar = MenuBar::new().disabled(disabled).show(ui, |_| {});
+            assert_eq!(bar.disabled, disabled);
+        });
+    }
+}
+
 /// In a bar taller than its titles they stand in the middle of what the padding leaves.
 #[test]
 fn a_taller_bar_centers_its_titles() {

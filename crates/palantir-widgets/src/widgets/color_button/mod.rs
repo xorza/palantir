@@ -7,7 +7,7 @@ use crate::widgets::color_picker::color_picker_theme::ColorPickerTheme;
 use crate::widgets::color_swatch::ColorSwatch;
 use crate::widgets::edit::Edit;
 use crate::widgets::popup::popup_trigger::PopupTrigger;
-use crate::widgets::popup::trigger_row::{Opening, TriggerOwner};
+use crate::widgets::popup::trigger_row::{Opening, TriggerKind};
 use crate::widgets::valid;
 use palantir_core::widget::{ConfigureDefaults, Recorder, Widget};
 use palantir_core::{Configure, Recording, Response, RgbaF32, UiCommands, WidgetId, Window};
@@ -15,6 +15,8 @@ use palantir_core::{Configure, Recording, Response, RgbaF32, UiCommands, WidgetI
 /// The picker the panel of a button last showed.
 #[derive(Clone, Copy, Debug, Default)]
 struct OpenPanel(Option<WidgetId>);
+
+const KIND: TriggerKind = TriggerKind::of::<ColorButton<'static>>();
 
 /// A color chip that opens a [`ColorPicker`] popup when clicked.
 ///
@@ -81,12 +83,16 @@ impl<'a> ColorButton<'a> {
             }
             _ => picker.color(),
         };
-        let response = swatch.color(shown).style(slot).default_size(side).show(ui);
+        let response = swatch
+            .color(shown)
+            .style(self.style)
+            .default_size(side)
+            .show(ui);
         let response = response.making();
         PopupTrigger::on(&response)
             .id(ColorButton::panel_id(id))
             .style(&slot.popup)
-            .show_as(ui, TriggerOwner::ColorButton, |ui: &mut Recorder| {
+            .show_as(ui, KIND, |ui: &mut Recorder| {
                 let panel = picker.show(ui);
                 ui.with_state::<OpenPanel, _>(id, |_, open| open.0 = Some(panel.id));
                 response.pass_events(ui, &panel);
@@ -104,17 +110,17 @@ impl ColorButton<'static> {
 
     /// Open the panel of the color button `id`, e.g. from a keyboard shortcut.
     pub fn open(commands: &mut UiCommands, id: WidgetId) {
-        TriggerOwner::ColorButton.open(commands, id, Opening::Below);
+        KIND.open(commands, id, Opening::Below);
     }
 
     /// Close the panel of the color button `id`.
     pub fn close(commands: &mut UiCommands, id: WidgetId) {
-        TriggerOwner::ColorButton.close(commands, id);
+        KIND.close(commands, id);
     }
 
     /// Whether the panel of the color button `id` is open. Allocates no row.
     pub fn is_open(window: &Window, id: WidgetId) -> bool {
-        TriggerOwner::ColorButton.is_open(window, id)
+        KIND.is_open(window, id)
     }
 }
 

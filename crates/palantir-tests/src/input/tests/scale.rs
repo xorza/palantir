@@ -1,6 +1,7 @@
 //! A change of scale under a pointer that stands still: each kept position is said again in the new
 //! layout's logical px.
 
+use std::cell::Cell;
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -133,24 +134,34 @@ fn a_pointers_place_at_a_new_scale_reaches_its_readers() {
 }
 
 /// A new scale is a move to a row of the pointer's moves: physical (100, 100) is (80, 80) at 1.25,
-/// which the frame after the scale's own hands over, once.
+/// which the frame after the scale's own hands over, once, also where a second pass of that one read
+/// the new place already.
 #[test]
 fn a_row_of_moves_hears_the_place_a_new_scale_gives() {
     let mut h = Harness::builder(UVec2::new(300, 300))
         .actions::<PointerEvent>()
         .shaper(TextShaper::mono())
         .build();
+    let relayout = Cell::new(false);
     let frame = |h: &mut Harness<PointerEvent>| {
-        h.frame(|ui| ui.on_pointer(PointerWake::MOVE, |event| event));
+        h.frame(|ui| {
+            if relayout.replace(false) {
+                ui.request_relayout();
+            }
+            ui.on_pointer(PointerWake::MOVE, |event| event);
+        });
         h.take_actions()
     };
     frame(&mut h);
     h.on_input(InputEvent::PointerMoved(Vec2::splat(100.0)));
     assert_eq!(frame(&mut h), [PointerEvent::Moved(Vec2::splat(100.0))]);
-    h.set_system_scale(scale(1.25));
-    assert_eq!(frame(&mut h), []);
-    assert_eq!(frame(&mut h), [PointerEvent::Moved(Vec2::splat(80.0))]);
-    assert_eq!(frame(&mut h), []);
+    for (factor, at, relayouts) in [(1.25, 80.0, false), (2.0, 50.0, true)] {
+        h.set_system_scale(scale(factor));
+        relayout.set(relayouts);
+        assert_eq!(frame(&mut h), []);
+        assert_eq!(frame(&mut h), [PointerEvent::Moved(Vec2::splat(at))]);
+        assert_eq!(frame(&mut h), []);
+    }
 }
 
 /// A held move is said again too, and so is the press a move is measured from: pressed at 10, said

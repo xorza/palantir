@@ -51,7 +51,7 @@ fn hug_items_give_way_in_proportion_to_their_range() {
         ("nothing wanted", &[(0.0, 0.0)], 0.0, &[0.0], 0.0),
     ];
     for &(label, items, budget, shares, wants) in cases {
-        let mut pool: Vec<HugItem<usize>> = items
+        let mut pool: Vec<HugItem> = items
             .iter()
             .enumerate()
             .map(|(idx, &(lo, hi))| HugItem::new(idx, lo, hi))

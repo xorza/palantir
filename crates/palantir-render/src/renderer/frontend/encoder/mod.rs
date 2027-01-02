@@ -39,7 +39,7 @@ impl Encoder {
         out: &mut impl PaintSink,
     ) {
         let BuildPlan {
-            render: plan,
+            damage,
             backdrops: tickets,
             rows,
         } = plan;
@@ -47,8 +47,8 @@ impl Encoder {
         let damage_cull_margin = repaint_scissors::cull_margin(scene.stamp.display.scale_factor());
         // A backdrop that captures reads everything painted under its footprint before it.
         self.footprints.clear();
-        let damage_filter = match &plan.damage {
-            Damage::Partial(damage) => {
+        let damage_filter = match &damage {
+            Damage::Partial(partial) => {
                 self.footprints.extend(
                     scene
                         .backdrops()
@@ -57,7 +57,7 @@ impl Encoder {
                         .map(|(backdrop, _)| backdrop.footprint),
                 );
                 Some(CullRegion {
-                    damage: &damage.region,
+                    damage: &partial.region,
                     footprints: &self.footprints,
                 })
             }
@@ -195,7 +195,7 @@ pub(crate) mod internals {
     use crate::renderer::frontend::{BuildPlan, FrameScene};
     use crate::renderer::row_table::RowTable;
     use palantir_core::internals::heap;
-    use palantir_core::parts::RenderPlan;
+    use palantir_core::parts::Damage;
 
     impl Encoder {
         pub const fn scratch_bytes(&self) -> usize {
@@ -206,24 +206,24 @@ pub(crate) mod internals {
             gradients.scratch_bytes() + heap::vec_bytes(footprints)
         }
 
-        /// Encode `scene` under `plan` into a capture, its gradients registered in `rows`, every
-        /// backdrop capturing, as a fresh window's do.
+        /// Encode what `damage` paints of `scene` into a capture, its gradients registered in
+        /// `rows`, every backdrop capturing, as a fresh window's do.
         pub fn capture(
             &mut self,
             scene: FrameScene<'_>,
-            plan: RenderPlan,
+            damage: Damage,
             rows: &mut RowTable,
         ) -> PaintCapture {
             let mut recorded = PaintCapture::default();
-            self.encode_capturing(scene, plan, rows, &mut recorded);
+            self.encode_capturing(scene, damage, rows, &mut recorded);
             recorded
         }
 
-        /// Encode `scene` under `plan` into `out`, every backdrop capturing.
+        /// Encode what `damage` paints of `scene` into `out`, every backdrop capturing.
         pub(crate) fn encode_capturing(
             &mut self,
             scene: FrameScene<'_>,
-            plan: RenderPlan,
+            damage: Damage,
             rows: &mut RowTable,
             out: &mut impl PaintSink,
         ) {
@@ -236,7 +236,7 @@ pub(crate) mod internals {
             self.encode(
                 &scene,
                 BuildPlan {
-                    render: plan,
+                    damage,
                     backdrops: ledger.tickets(),
                     rows,
                 },

@@ -270,6 +270,7 @@ mod tests {
     use crate::scene::tree::subtree_end::SubtreeEnd;
     use crate::shape::paint::lowered_border::LoweredBorder;
     use crate::shape::paint::lowered_brush::LoweredBrush;
+    use crate::shape::paint::lowered_paint::LoweredPaint;
     use crate::shape::paint::lowered_shadow::LoweredShadow;
 
     /// Two empty passes record equal columns, so only the pairing decides: rollups hold once
@@ -331,12 +332,13 @@ mod tests {
             tree.cur.nodes.push(node);
             tree.cur.transforms.push(TranslateScale::IDENTITY);
             tree.cur.chrome.push(ChromeRow {
-                fill: LoweredBrush::Solid(RgbaF16::TRANSPARENT),
-                border: LoweredBorder::NONE,
+                paint: LoweredPaint {
+                    fill: LoweredBrush::Solid(RgbaF16::TRANSPARENT),
+                    border: LoweredBorder::NONE,
+                    shadow: LoweredShadow::default(),
+                },
                 corners: Corners::ZERO,
-                shadow: LoweredShadow::default(),
                 hash: ContentHash::of(id),
-                ring: false,
             });
         }
         tree.cur.shape_hashes.extend((0..5).map(ContentHash::of));

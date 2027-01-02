@@ -1,7 +1,7 @@
 use crate::layouts::fill_item::{FillDemand, FillItem};
 
 fn distribute(items: &[(f32, f32, f32)], budget: f32) -> Vec<f32> {
-    let mut pool: Vec<FillItem<usize>> = items
+    let mut pool: Vec<FillItem> = items
         .iter()
         .enumerate()
         .map(|(idx, &(weight, floor, cap))| FillItem::new(idx, FillDemand { weight, floor, cap }))

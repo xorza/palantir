@@ -35,7 +35,7 @@ impl Decision {
         Self::Partial(rects)
     }
 
-    /// The plan a host paints this by. Its coverage reads zero, as a present path that promoted
+    /// The damage a host paints this by. Its coverage reads zero, as a present path that promoted
     /// on it would take back what the sweep decided.
     pub(crate) fn damage(&self) -> Damage {
         match self {

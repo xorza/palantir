@@ -252,19 +252,14 @@ impl Widget {
     // 3.9% self-time in the frame bench.
     #[inline(always)]
     #[track_caller]
-    pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan) -> AnimatedLook {
-        let LookPlan {
-            target,
-            key,
-            defaults:
-                SlotDefaults {
-                    padding,
-                    margin,
-                    transition,
-                    press,
-                },
-            press: edge,
-        } = plan;
+    pub fn wear(&mut self, ui: &mut Recorder, plan: LookPlan<'_>) -> AnimatedLook {
+        let SlotDefaults {
+            padding,
+            margin,
+            transition,
+            press,
+        } = *plan.defaults;
+        let edge = plan.press;
         self.configure()
             .default_padding(padding)
             .default_margin(margin);
@@ -291,7 +286,8 @@ impl Widget {
             }
             None => {}
         }
-        let mut request = AnimationRequest::new(id, Self::LOOK_SLOT, target).with_key(key);
+        let target = plan.target(&ui.theme().text);
+        let mut request = AnimationRequest::new(id, Self::LOOK_SLOT, target).with_key(plan.key);
         // Settled or not, the value is in the request; `animate_in_place` owes the repaint.
         let _ = ui.animate_in_place(&mut request, transition);
         request.target

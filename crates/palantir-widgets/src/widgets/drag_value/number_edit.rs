@@ -1,52 +1,53 @@
 //! What a [`DragValue`](crate::DragValue) does with its input, ahead of the record: [`NumberDrag`],
 //! the chip's, and [`TypesNumber`], its open editor's.
 
-use std::mem;
-
 use crate::widgets::bound_num::{Num, Numeric, StoreRule, TravelRule};
 use crate::widgets::edit::Edit;
 use crate::widgets::text_edit::TextEdit;
 use crate::widgets::text_edit::text_event::TextEvent;
 use palantir_core::widget::{AxisKeys, HandlerCtx, WidgetInput};
-use palantir_core::{EditEnd, Key, KeyClass, KeyPress, PointerButton, WidgetId};
+use palantir_core::{DragPhase, EditEnd, Key, KeyClass, KeyPress, PointerButton, WidgetId};
 
 /// How many arrow steps a page is.
 const PAGE_STEPS: f64 = 10.0;
 
-/// One exclusive interaction per [`DragValue`](crate::DragValue) id: a live [`Scrub`], or an open
-/// editor, which shows until its session ends, as [`EditableLabel`](crate::EditableLabel)'s does.
+/// What moves the number of a [`DragValue`](crate::DragValue), one thing at a time. Whether its
+/// editor is open is the [`TextEdit`]'s to say.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) enum DragValueState {
     #[default]
     Idle,
     Scrubbing(Scrub),
-    /// The gesture is `None` until the first edit of the text, and again after a commit the edit goes
-    /// on from: the editor then shows what the app writes and writes nothing itself.
-    Editing(Option<Gesture>),
+    /// What is typed moved it. An open editor is [`Self::Idle`] until the first edit of the text, and
+    /// again after a commit the edit goes on from: it then shows what the app writes and writes
+    /// nothing itself.
+    Typing(Gesture),
 }
 
 impl DragValueState {
-    /// Open the editor. A live scrub ends in it, one gesture with what is typed.
-    pub(super) fn open(&mut self) {
-        *self = match mem::take(self) {
-            Self::Idle => Self::Editing(None),
-            Self::Scrubbing(scrub) => Self::Editing(Some(scrub.gesture)),
-            open @ Self::Editing(_) => open,
-        };
+    /// Have a live scrub end in the editor that took its value over, one gesture with what is typed.
+    /// Not where an edit is asked for, as the chip may open none.
+    pub(super) const fn type_on(&mut self) {
+        if let Self::Scrubbing(scrub) = self {
+            *self = Self::Typing(scrub.gesture);
+        }
     }
 
     /// What the gesture under way reached, which shows in place of the app's value.
     pub(super) const fn reached(&self) -> Option<Num> {
         match self {
-            Self::Scrubbing(Scrub { gesture, .. }) | Self::Editing(Some(gesture)) => {
-                Some(gesture.now)
-            }
-            Self::Idle | Self::Editing(None) => None,
+            Self::Scrubbing(Scrub { gesture, .. }) | Self::Typing(gesture) => Some(gesture.now),
+            Self::Idle => None,
         }
     }
 
-    pub(super) const fn is_editing(&self) -> bool {
-        matches!(self, Self::Editing(_))
+    /// The gesture what is typed made, which ends here.
+    pub(super) const fn take_typed(&mut self) -> Option<Gesture> {
+        let Self::Typing(gesture) = *self else {
+            return None;
+        };
+        *self = Self::Idle;
+        Some(gesture)
     }
 }
 
@@ -83,10 +84,15 @@ impl Gesture {
         }
     }
 
-    /// Give the value it began from back.
-    fn cancel<T: Numeric>(mut self, mut value: T, edits: &mut Vec<Edit<T>>) {
-        value.bind().store(self.start);
-        self.reach(value, edits);
+    /// End it with the edit that made it: a cancel gives the value it began from back.
+    fn end<T: Numeric>(mut self, end: EditEnd, mut value: T, edits: &mut Vec<Edit<T>>) {
+        match end {
+            EditEnd::Canceled => {
+                value.bind().store(self.start);
+                self.reach(value, edits);
+            }
+            EditEnd::Submitted | EditEnd::Blurred => self.commit(value, edits),
+        }
     }
 }
 
@@ -161,12 +167,14 @@ impl<T: Numeric> NumberDrag<T> {
     ) {
         let erases = matches!(press.key, Key::Backspace | Key::Delete);
         match press.class() {
-            _ if state.is_editing() => {}
-            KeyClass::Enter if self.editable && !press.repeat => state.open(),
+            _ if TextEdit::is_editing(ctx.window, self.id) => {}
+            KeyClass::Enter if self.editable && !press.repeat => {
+                TextEdit::ask(ctx.commands, self.id);
+            }
             // A space is its own class, as a spin button doesn't type it.
             KeyClass::Text if self.editable && (erases || !press.text.is_empty()) => {
-                state.open();
-                if let DragValueState::Editing(Some(gesture)) = state {
+                state.type_on();
+                if let DragValueState::Typing(gesture) = state {
                     self.value.bind().store(gesture.now);
                 }
                 TextEdit::open(
@@ -209,7 +217,11 @@ impl<T: Numeric> NumberDrag<T> {
             // move nor commit.
             WidgetInput::Drag(PointerButton::Left, drag) => {
                 let scale = window.arranged_scale();
-                if matches!(state, DragValueState::Idle) && !window.response_for(self.id).disabled {
+                // From its first step alone: one whose scrub an edit took over scrubs no more.
+                if drag.phase == DragPhase::Started
+                    && !matches!(state, DragValueState::Typing(_))
+                    && !window.response_for(self.id).disabled
+                {
                     *state = DragValueState::Scrubbing(Scrub {
                         gesture: Gesture::from(self.value.bind().stored()),
                         travel: 0.0,
@@ -233,20 +245,13 @@ impl<T: Numeric> NumberDrag<T> {
                     *state = DragValueState::Idle;
                 }
             }
-            WidgetInput::Click(PointerButton::Left, _) if self.editable => state.open(),
+            WidgetInput::Click(PointerButton::Left, _) if self.editable => {
+                TextEdit::ask(ctx.commands, self.id);
+            }
             WidgetInput::Key(&press) => self.key(press, state, ctx),
             // The editor was asked for since the last record, and did not show.
-            WidgetInput::End(end) if !TextEdit::in_session(window, self.id) => {
-                if let DragValueState::Editing(gesture) = mem::take(state)
-                    && let Some(gesture) = gesture
-                {
-                    match end {
-                        EditEnd::Canceled => gesture.cancel(self.value, ctx.events),
-                        EditEnd::Submitted | EditEnd::Blurred => {
-                            gesture.commit(self.value, ctx.events);
-                        }
-                    }
-                }
+            WidgetInput::End(_) if TextEdit::is_asked(window, self.id) => {
+                TextEdit::withdraw(ctx.commands, self.id);
             }
             _ => {}
         }
@@ -276,13 +281,13 @@ impl<T: Numeric> TypesNumber<T> {
         event: &TextEvent,
         ctx: &mut HandlerCtx<'_, Edit<T>>,
     ) {
-        let DragValueState::Editing(gesture) = state else {
-            return;
-        };
         match *event {
             TextEvent::Changed => {
+                state.type_on();
                 let mut bound = self.value.bind();
-                let gesture = gesture.get_or_insert(Gesture::from(bound.stored()));
+                let mut gesture = state
+                    .take_typed()
+                    .unwrap_or_else(|| Gesture::from(bound.stored()));
                 bound.store(gesture.now);
                 let text = TextEdit::draft(ctx.window, self.id).unwrap_or_default();
                 match bound.parse(text) {
@@ -290,22 +295,18 @@ impl<T: Numeric> TypesNumber<T> {
                     None => bound.store(gesture.start),
                 };
                 gesture.reach(self.value, ctx.events);
+                *state = DragValueState::Typing(gesture);
             }
             TextEvent::Committed => {
-                if let Some(gesture) = gesture.take() {
+                if let Some(gesture) = state.take_typed() {
                     self.value.bind().store(gesture.now);
                     gesture.commit(self.value, ctx.events);
                 }
             }
             TextEvent::Ended(end) => {
-                match (end, gesture.take()) {
-                    (_, None) => {}
-                    (EditEnd::Canceled, Some(gesture)) => gesture.cancel(self.value, ctx.events),
-                    (EditEnd::Submitted | EditEnd::Blurred, Some(gesture)) => {
-                        gesture.commit(self.value, ctx.events);
-                    }
+                if let Some(gesture) = state.take_typed() {
+                    gesture.end(end, self.value, ctx.events);
                 }
-                *state = DragValueState::Idle;
             }
         }
     }

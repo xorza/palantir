@@ -5,8 +5,9 @@ use glam::{UVec2, Vec2};
 
 use crate::tests_kit::given::Given;
 use crate::widgets::drag_value::DragValue;
-use crate::widgets::drag_value::number_edit::DragValueState;
-use crate::widgets::drag_value::tests::support::{SCRUB, TYPED, deferred_frame, live_frame};
+use crate::widgets::drag_value::tests::support::{
+    SCRUB, Settings, TYPED, deferred_frame, live_frame,
+};
 use crate::widgets::edit::Edit;
 use crate::widgets::text_edit::TextEdit;
 use palantir_core::UiCommands;
@@ -137,10 +138,7 @@ fn focusing_mid_scrub_cannot_overwrite_the_typed_commit() {
     h.focus(id);
     h.key(Key::Enter);
     deferred_frame(&mut h, id, &mut canonical, TYPED);
-    assert!(matches!(
-        h.state::<DragValueState>(id).unwrap(),
-        DragValueState::Editing(_)
-    ));
+    assert!(DragValue::is_editing(h.window(), id));
 
     h.release(PointerButton::Left);
     let s = deferred_frame(&mut h, id, &mut canonical, TYPED);
@@ -208,10 +206,7 @@ fn disabling_mid_edit_discards_the_draft() {
         "disable kicks the editor's focus"
     );
     assert_eq!(canonical, 5.0);
-    assert!(matches!(
-        h.state::<DragValueState>(id).unwrap(),
-        DragValueState::Idle
-    ));
+    assert!(!DragValue::is_editing(h.window(), id));
 
     let s = deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert!(!s.committed() && !s.changed());
@@ -237,10 +232,7 @@ fn toggling_editable_off_mid_edit_cannot_replay_the_draft() {
 
     let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
     assert!(!s.committed(), "read-only frame commits nothing");
-    assert!(matches!(
-        h.state::<DragValueState>(id).unwrap(),
-        DragValueState::Idle
-    ));
+    assert!(!DragValue::is_editing(h.window(), id));
 
     let s = deferred_frame(&mut h, id, &mut canonical, TYPED);
     assert!(!s.committed() && !s.changed(), "no phantom commit of '999'");
@@ -429,19 +421,26 @@ fn an_untouched_editor_follows_the_bound_value() {
     }
 }
 
-/// An editor opened under a held scrub goes on from it, by a typed 7, by Enter or by the caller: 10
-/// dragged by 20 shows 30, all selected, and nothing commits. The 7 replaces it, the release does
-/// nothing, and the edit ends in one commit of the 7, or in none and the 10 on Escape.
+/// An editor opened under a held scrub goes on from it, by a typed 7, by Enter, by Enter with the 7 in
+/// the same frame, or by the caller: 10 dragged by 20 shows 30, all selected, and nothing commits.
+/// The 7 replaces it, the release does nothing, and the edit ends in one commit of the 7, or in none
+/// and the 10 on Escape.
 #[test]
 fn an_editor_opened_in_a_scrub_goes_on_from_it() {
     #[derive(Clone, Copy, Debug)]
     enum Opens {
         Typing,
         Enter,
+        EnterAndTyping,
         Caller,
     }
     let id = WidgetId::from_hash("dv-open-in-scrub");
-    for opens in [Opens::Typing, Opens::Enter, Opens::Caller] {
+    for opens in [
+        Opens::Typing,
+        Opens::Enter,
+        Opens::EnterAndTyping,
+        Opens::Caller,
+    ] {
         for (end, ends) in [
             (Key::Enter, Edit::Committed(7.0)),
             (Key::Escape, Edit::Changed(10.0)),
@@ -456,12 +455,12 @@ fn an_editor_opened_in_a_scrub_goes_on_from_it() {
             assert_eq!(frame(&mut h), [Edit::Changed(30.0)], "{label}: held");
             match opens {
                 Opens::Typing => {}
-                Opens::Enter => {
+                Opens::Enter | Opens::EnterAndTyping => {
                     h.key(Key::Enter);
                 }
                 Opens::Caller => h.command(|commands| DragValue::start_editing(commands, id)),
             }
-            if !matches!(opens, Opens::Typing) {
+            if matches!(opens, Opens::Enter | Opens::Caller) {
                 assert_eq!(frame(&mut h), [], "{label}: opened");
                 assert_eq!(draft(&h, id), "30.0", "{label}");
             }
@@ -474,6 +473,45 @@ fn an_editor_opened_in_a_scrub_goes_on_from_it() {
             h.key(end);
             assert_eq!(frame(&mut h), [ends], "{label}: the end");
             assert!(!DragValue::is_editing(h.window(), id), "{label}");
+        }
+    }
+}
+
+/// A drag whose scrub an edit took over scrubs no more once the edit is gone, as it is one gesture: 10
+/// dragged by 20 shows 30, the edit ends with what it holds, by Enter or as the chip stops being
+/// editable, and 20 px more with the release give nothing.
+#[test]
+fn a_drag_an_edit_took_over_scrubs_no_more() {
+    // (the keys, the chip after them, what they give)
+    type Case = (&'static [Key], Settings, &'static [Edit<f64>]);
+    let id = WidgetId::from_hash("dv-after-edit");
+    let cases: [Case; 3] = [
+        (&[Key::Enter, Key::Enter], TYPED, &[Edit::Committed(30.0)]),
+        (
+            &[Key::Char('7'), Key::Enter],
+            TYPED,
+            &[Edit::Changed(7.0), Edit::Committed(7.0)],
+        ),
+        (&[Key::Char('7')], SCRUB, &[Edit::Changed(7.0)]),
+    ];
+    for (keys, then, given) in cases {
+        for frame in [live_frame, deferred_frame] {
+            let mut h = harness_kit::acting(UVec2::new(300, 100));
+            let mut value = 10.0_f64;
+            frame(&mut h, id, &mut value, TYPED);
+            h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+            h.drag_to(Vec2::new(70.0, 20.0));
+            let held = frame(&mut h, id, &mut value, TYPED);
+            assert_eq!(held.0, [Edit::Changed(30.0)], "{keys:?}");
+            for &key in keys {
+                h.key(key);
+            }
+            assert_eq!(frame(&mut h, id, &mut value, then).0, given, "{keys:?}");
+            assert!(!DragValue::is_editing(h.window(), id), "{keys:?}");
+            h.drag_to(Vec2::new(90.0, 20.0));
+            assert_eq!(frame(&mut h, id, &mut value, then).0, [], "{keys:?}");
+            h.release(PointerButton::Left);
+            assert_eq!(frame(&mut h, id, &mut value, then).0, [], "{keys:?}");
         }
     }
 }

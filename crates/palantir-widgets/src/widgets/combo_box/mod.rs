@@ -16,7 +16,7 @@ use crate::widgets::menu::Menu;
 use crate::widgets::menu::menu_item::MenuItem;
 use crate::widgets::menu::menu_theme::MenuTheme;
 use crate::widgets::popup::menu_landing::MenuLanding;
-use crate::widgets::popup::trigger_row::{Opening, TriggerOwner, TriggerRow};
+use crate::widgets::popup::trigger_row::{Opening, TriggerKind, TriggerRow};
 use crate::widgets::scroll::Scroll;
 use crate::widgets::scroll::bars::BarMode;
 use crate::widgets::text::Text;
@@ -28,6 +28,8 @@ use palantir_core::{
     Configure, Key, KeyFilter, LineCap, LineJoin, PointerButton, Response, Sense, Shape, Shortcut,
     ShortcutMods, Sizing, Stroke, TextInput, UiCommands, VAlign, WidgetId, Window,
 };
+
+const KIND: TriggerKind = TriggerKind::of::<ComboBox<'static, (), (), ()>>();
 
 /// A dropdown selector: a button-styled trigger showing the current choice, opening a [`Menu`]
 /// list on click. A click on a row closes the list and hands that option over, as a change and a
@@ -160,7 +162,7 @@ where
         // Trigger chrome from the button theme, as in `Button`; one handle, as `record` owns `ui`.
         let theme = ui.theme_part::<WidgetsTheme>();
         let slot = self.button_style.unwrap_or(&theme.button);
-        let plan = slot.plan(&response, Selection::Unselected, ui.theme().text);
+        let plan = slot.plan(&response, Selection::Unselected);
         let look = self.widget.wear(ui, plan);
 
         let geometry = self.style.unwrap_or(&theme.combo_box);
@@ -209,7 +211,7 @@ where
             .style(self.menu_style)
             .landing(landing)
             .min_width(trigger_w)
-            .show_as(ui, TriggerOwner::ComboBox, |ui: &mut Recorder| {
+            .show_as(ui, KIND, |ui: &mut Recorder| {
                 Scroll::vertical()
                     .id(list.with("rows"))
                     .width(Sizing::FILL)
@@ -271,17 +273,10 @@ fn open_by_key(
     } else {
         return;
     };
-    let owner = TriggerOwner::ComboBox;
     let frame = ctx.window.record_frame_idx();
-    if !row.is_open(owner, frame) {
+    if !row.is_open(KIND, frame) {
         ctx.commands.focus(*id);
-        row.open(
-            owner,
-            ComboBox::menu_id(*id),
-            frame,
-            Opening::Below,
-            landing,
-        );
+        row.open(KIND, ComboBox::menu_id(*id), frame, Opening::Below, landing);
     }
 }
 
@@ -297,17 +292,17 @@ impl ComboBox<'_, (), (), ()> {
 
     /// Open the list of the combo box `id`.
     pub fn open(commands: &mut UiCommands, id: WidgetId) {
-        TriggerOwner::ComboBox.open(commands, id, Opening::Below);
+        KIND.open(commands, id, Opening::Below);
     }
 
     /// Close the list of the combo box `id`.
     pub fn close(commands: &mut UiCommands, id: WidgetId) {
-        TriggerOwner::ComboBox.close(commands, id);
+        KIND.close(commands, id);
     }
 
     /// `true` while the list of the combo box `id` is open.
     pub fn is_open(window: &Window, id: WidgetId) -> bool {
-        TriggerOwner::ComboBox.is_open(window, id)
+        KIND.is_open(window, id)
     }
 }
 

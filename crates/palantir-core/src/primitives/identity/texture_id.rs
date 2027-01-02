@@ -15,10 +15,9 @@ use crate::common::id_counter::IdCounter;
 pub struct TextureId(pub u64);
 
 impl TextureId {
-    /// The next unused id, from a process-wide counter, not per host: an
-    /// [`ImageHandle`](crate::image_registry::image_handle::ImageHandle) can be carried anywhere
-    /// and the draw resolves it by this number alone, so two per-host counters would hand
-    /// unrelated images one id and a foreign handle would draw the wrong picture.
+    /// The next unused id, from a process-wide counter, not per host, so the number alone names one
+    /// image wherever its [`ImageHandle`](crate::image_registry::image_handle::ImageHandle) is
+    /// carried.
     pub fn reserve() -> Self {
         static NEXT: IdCounter = IdCounter::new();
         Self(NEXT.reserve())

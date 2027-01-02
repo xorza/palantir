@@ -6,13 +6,13 @@
 use crate::cascade::paint::{self, PaintBlocks};
 use crate::common::content_hash::ContentHash;
 use crate::common::span::Span;
-use crate::damage;
 use crate::damage::backdrop_walk::BackdropWalk;
 use crate::damage::counters::DamageCounters;
 use crate::damage::inverted_overlaps::InvertedOverlaps;
 use crate::damage::node_snapshot::NodeSnapshot;
 use crate::damage::plane_frame::PlaneFrame;
-use crate::damage::row_matcher::{NodeRows, PaintsChange, RowMatcher, RowPlaces};
+use crate::damage::raw_damage::{PaintPos, RawDamage};
+use crate::damage::row_matcher::{NodeRows, PaintsChange, RowMatcher};
 use crate::primitives::geometry::rect::Rect;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
 use crate::scene::tree::iter::TreeItem;
@@ -57,7 +57,7 @@ pub(super) struct PlaneWalk<'a> {
     pub(super) prev: &'a mut WidgetIdMap<NodeSnapshot>,
     pub(super) paints: &'a mut PaintBlocks,
     pub(super) matcher: &'a mut RowMatcher,
-    pub(super) raw_rects: &'a mut Vec<Rect>,
+    pub(super) raw: &'a mut RawDamage,
     pub(super) backdrops: &'a mut BackdropWalk,
     /// The plane's place in paint order.
     pub(super) order: usize,
@@ -81,11 +81,6 @@ impl PlaneWalk<'_> {
                 widget_id: self.frame.tree.cur.nodes.widget_id()[i],
                 parent_key: self.parent_key(i),
             };
-            let span = self.frame.cascade.paint_arena.node_spans[i];
-            self.backdrops.mark(
-                self.raw_rects.len(),
-                BackdropWalk::node_pos(self.order, span),
-            );
             let advance = match self.classify(node) {
                 Tier::Untracked => 1,
                 Tier::Added => self.on_added(node),
@@ -97,6 +92,11 @@ impl PlaneWalk<'_> {
             };
             i += advance;
         }
+    }
+
+    /// Where the damage of node `i` stands in paint order.
+    fn pos(&self, i: usize) -> PaintPos {
+        PaintPos::of_node(self.order, self.frame.cascade.paint_arena.node_spans[i])
     }
 
     fn snapshot(&self, i: usize, parent_key: ContentHash, paint_span: Span) -> NodeSnapshot {
@@ -167,7 +167,7 @@ impl PlaneWalk<'_> {
         let rows = self.frame.cascade.paint_arena.rows_of(i);
         let paint_span = self.paints.store(rows);
         if !self.force_full {
-            self.raw_rects.extend(paint::screens(rows));
+            self.raw.push_rows(self.pos(i), rows);
         }
         let snapshot = self.snapshot(i, parent_key, paint_span);
         self.prev.insert(widget_id, snapshot);
@@ -196,10 +196,12 @@ impl PlaneWalk<'_> {
     fn on_evicted(&mut self, node: Visit, prev: NodeSnapshot) -> usize {
         // Rows → rowless: push everything the node was painting, then drop it.
         if prev.parent_key != node.parent_key {
-            self.backdrops.note_reorder();
+            self.raw.note_reorder();
         }
-        self.raw_rects
-            .extend(paint::screens(&self.paints.slots[prev.paint_span.range()]));
+        self.raw.push_rows(
+            self.pos(node.i),
+            &self.paints.slots[prev.paint_span.range()],
+        );
         self.prev.remove(&node.widget_id);
         self.paints.release(prev.paint_span);
         self.counters.mark_dirty(NodeId(node.i as u32));
@@ -218,29 +220,20 @@ impl PlaneWalk<'_> {
             prev: prev.paint_span,
             cur,
         };
-        let span = self.frame.cascade.paint_arena.node_spans[i];
-        let leg = self.matcher.diff_changed_leg(
-            self.paints,
-            self.raw_rects,
-            change,
-            &mut RowPlaces {
-                backdrops: self.backdrops,
-                of: NodeRows {
-                    order: self.order,
-                    span,
-                },
-                backdrop_rows: &self.frame.cascade.backdrop_rows,
-            },
-        );
-        self.backdrops.mark(
-            self.raw_rects.len(),
-            BackdropWalk::node_pos(self.order, span),
-        );
+        let rows = NodeRows {
+            order: self.order,
+            span: self.frame.cascade.paint_arena.node_spans[i],
+            backdrop_rows: &self.frame.cascade.backdrop_rows,
+        };
+        let leg = self
+            .matcher
+            .diff_changed_leg(self.paints, self.raw, change, rows);
+        let pos = self.pos(i);
 
         // Exact-matched rows emit no content damage, but a pair whose paint order inverted still
         // flips its overlap; moved and added rows already cover theirs.
         if leg.order_inverted {
-            self.backdrops.note_reorder();
+            self.raw.note_reorder();
             self.emit_inverted_overlaps(node);
         }
         if let Some(from) = leg.shifted_from {
@@ -252,14 +245,14 @@ impl PlaneWalk<'_> {
         // diff; the union there would re-damage every direct shape.
         if prev.cascade_input != self.frame.cascade.cascade_inputs[i] {
             let union = paint::union_screens(self.frame.cascade.paint_arena.rows_of(i));
-            damage::push_screen(self.raw_rects, union);
+            self.raw.push(pos, union);
         }
 
         // Reparent / plane move at identical content: damage the subtree's current extent.
         if prev.parent_key != parent_key {
-            self.backdrops.note_reorder();
-            let extent = self.frame.cascade.subtree_paint_rects[i];
-            damage::push_screen(self.raw_rects, extent);
+            self.raw.note_reorder();
+            self.raw
+                .push(pos, self.frame.cascade.subtree_paint_rects[i]);
         }
 
         let snapshot = self.snapshot(i, parent_key, leg.span);
@@ -308,11 +301,12 @@ impl PlaneWalk<'_> {
             }
             self.counters.mark_dirty(NodeId(j as u32));
         }
-        damage::push_screen(self.raw_rects, prev_extent);
+        let pos = self.pos(i);
+        self.raw.push(pos, prev_extent);
         // Rolled-up curr extent from the cascade; `Rect::ZERO` for an invisible subtree. The prev
         // half cannot use the column, since last frame's is gone.
-        let cur_extent = self.frame.cascade.subtree_paint_rects[i];
-        damage::push_screen(self.raw_rects, cur_extent);
+        self.raw
+            .push(pos, self.frame.cascade.subtree_paint_rects[i]);
         end - i
     }
 
@@ -320,8 +314,10 @@ impl PlaneWalk<'_> {
     /// behind [`ChangedLeg::order_inverted`](crate::damage::row_matcher::ChangedLeg::order_inverted).
     fn emit_inverted_overlaps(&mut self, node: NodeId) {
         self.build_row_extents(node);
+        let pos = self.pos(node.idx());
         self.inversions.push(
-            self.raw_rects,
+            self.raw,
+            pos,
             self.matcher.matched_poss(),
             self.backdrops.reach(),
         );

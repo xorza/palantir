@@ -1,5 +1,4 @@
-//! Semantic state for the field's draft: caret, selection, undo history, and the
-//! identity that tells a local edit from a host replacement.
+//! Semantic state for the field's draft: caret, selection and undo history.
 
 use std::ops;
 
@@ -25,14 +24,8 @@ pub struct EditState {
     pub(super) history: History,
     /// Counts the edits made in the field, so the view sees one that left the caret in its place.
     pub(super) revision: u64,
-    /// The buffer as the history last saw it, kept equal through every local edit by the same
-    /// splice, so a mismatch is exactly a host replacement. Refused: a hash of the buffer, whose
-    /// collision kept an undo history across a replacement; an edit generation, which needs a
-    /// buffer type of palantir's in place of the host's `String`. An exact copy is what egui's
-    /// `Undoer` compares too.
-    pub(super) seen: String,
     /// The buffer's characters, counted once a cap asks and kept exact by each edit's
-    /// delta; `None` until then and after a host replacement.
+    /// delta; `None` until then and after another text took its place.
     pub(super) char_count: Option<usize>,
 }
 
@@ -52,22 +45,10 @@ impl EditState {
             .map(|goal| goal.x)
     }
 
-    /// Before an edit: wipe the history if the host replaced the buffer since the history last
-    /// saw it, then see the buffer as it is.
-    pub(super) fn reconcile(&mut self, text: &str) {
-        if self.seen != text {
-            self.history.clear();
-            self.char_count = None;
-            self.seen.clear();
-            self.seen.push_str(text);
-        }
-    }
-
-    /// After a local splice of the buffer: the same splice on what the history saw, so the two
-    /// stay equal without a copy of the whole buffer.
-    pub(super) fn saw_splice(&mut self, range: ops::Range<usize>, replacement: &str) {
-        self.seen.replace_range(range, replacement);
-        self.revision += 1;
+    /// Another text stands in place of the one the history is of.
+    pub(super) fn text_replaced(&mut self) {
+        self.history.clear();
+        self.char_count = None;
     }
 
     /// Select from `anchor` to `caret` (a bare caret when empty), keeping the "never
@@ -87,7 +68,7 @@ impl EditState {
         Some(a.min(self.caret.byte)..a.max(self.caret.byte))
     }
 
-    /// Repair persisted byte offsets against the host-owned buffer: clamp to `len`,
+    /// Repair persisted byte offsets against the draft: clamp to `len`,
     /// walk back to a grapheme start, then collapse an empty selection. A caret that moved keeps no
     /// side.
     pub(super) fn normalize(&mut self, text: &str) {

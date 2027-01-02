@@ -7,7 +7,7 @@ use glam::{UVec2, Vec2};
 
 use crate::ui::tests::support::{self, SURFACE};
 use palantir_core::internals::{Ui, Under};
-use palantir_core::parts::{Damage, DisplayFacts, Plane, RenderPlan};
+use palantir_core::parts::{Damage, DisplayFacts, Plane};
 use palantir_core::{
     Chrome, ColorScheme, Configure, Display, PointerButton, Preference, Rect, RgbaF32,
     UiPreferences, UserScale, WidgetId, WindowSettings,
@@ -23,13 +23,7 @@ fn empty_ui_drives_a_frame_safely() {
 
     // Empty first frame has damage `None`; force `Full`.
     let mut frontend = Frontend::for_test();
-    frontend.build_alone(
-        FrameScene::of(h.frames().ui()),
-        RenderPlan {
-            clear: h.ui().theme().window_bg,
-            damage: Damage::Full,
-        },
-    );
+    frontend.build_alone(FrameScene::of(h.frames().ui()), Damage::Full);
     let buffer = frontend.buffer();
     assert!(buffer.quads.is_empty());
     assert!(buffer.texts.is_empty());
@@ -145,13 +139,7 @@ fn cold_start_first_frame_damage_is_full() {
             .show(ui);
     });
     assert!(
-        matches!(
-            report.plan,
-            Some(RenderPlan {
-                damage: Damage::Full,
-                ..
-            })
-        ),
+        matches!(report.damage, Some(Damage::Full)),
         "first frame: prev snapshot empty, every painting node is new ⇒ Full",
     );
 }

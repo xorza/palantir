@@ -1,8 +1,10 @@
 use crate::effect::effect_registry::{EffectRegistry, ResolvedMaterial};
 use crate::effect::effect_source::{EffectSource, ReducedEffect};
+use crate::image_registry::ImageRegistry;
 use crate::internals::panic_probe;
 use crate::internals::panic_probe::assert_panics_with;
 use crate::primitives::color::RgbaF32;
+use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::effect::backdrop_reach::BackdropReach;
 use crate::primitives::effect::effect_kind::BackdropEffect;
 use crate::primitives::effect::effect_name::EffectName;
@@ -14,7 +16,10 @@ use crate::primitives::paint::material::Material;
 use crate::primitives::reduction::{Reduction, Reductions};
 use crate::shape::Shape;
 use crate::shape::paint::capture_params::CaptureReach;
-use crate::shape::paint::lowered_material::{LoweredMaterial, MaterialRead};
+use crate::shape::paint::closed_paint::ClosedPaint;
+use crate::shape::paint::lowered_brush::LoweredBrush;
+use crate::shape::paint::lowered_material::LoweredMaterial;
+use crate::shape::record::ShapeRecord;
 use crate::shape::record_store::{RecordStore, Resolve};
 use crate::shape::sealed::DrawWith;
 use glam::Vec2;
@@ -87,40 +92,58 @@ fn a_material_out_of_its_kinds_panics_where_it_enters() {
 #[test]
 fn a_material_reads_its_fallback_while_transparency_is_reduced() {
     let effects = EffectRegistry::default();
+    let images = ImageRegistry::default();
     let theme = RgbaF32::new(0.1, 0.2, 0.3, 0.75);
-    let resolve = |transparency| Resolve {
-        effects: &effects,
-        reductions: Reductions {
-            transparency,
-            ..Reductions::NONE
-        },
-        material_fallback: theme,
+    let record = |material: &Material, transparency| {
+        let resolve = Resolve {
+            effects: &effects,
+            images: &images,
+            reductions: Reductions {
+                transparency,
+                ..Reductions::NONE
+            },
+            material_fallback: theme,
+        };
+        let shape = Shape::rect();
+        let worn = DrawWith::prepare(&shape, material.clone());
+        let Some(ShapeRecord::Closed {
+            paint: ClosedPaint::Fill { paint, material },
+            ..
+        }) = RecordStore::default().record(DrawWith::<Material>::draw(&shape, &worn), resolve)
+        else {
+            panic!("a rect of a material records its fill");
+        };
+        let LoweredBrush::Solid(fill) = paint.fill else {
+            panic!("neither fill is a gradient");
+        };
+        let worn = material.map(|material| (material.effect(), material.capture.reach));
+        (fill, worn)
     };
     let blur = Material::blur(4.0);
     assert_eq!(
-        MaterialRead::resolve(&blur, resolve(Reduction::Unreduced)),
-        Some(MaterialRead::Capture(ResolvedMaterial {
-            id: EffectId(2),
-            reach: BackdropReach::NONE,
-        }))
+        record(&blur, Reduction::Unreduced),
+        (
+            RgbaF16::TRANSPARENT,
+            Some((EffectId(2), CaptureReach::of(BackdropReach::NONE)))
+        )
     );
     assert_eq!(
-        MaterialRead::resolve(&blur, resolve(Reduction::Reduced)),
-        Some(MaterialRead::Fallback { theme })
+        record(&blur, Reduction::Reduced),
+        (RgbaF16::of(theme), None)
     );
     assert_eq!(
-        MaterialRead::resolve(
-            &Material::glass(Lens::WINDOW_GLASS),
-            resolve(Reduction::Unreduced)
-        ),
-        Some(MaterialRead::Capture(ResolvedMaterial {
-            id: EffectId(3),
-            reach: BackdropReach::Lens(Lens::WINDOW_GLASS),
-        }))
+        record(&Material::glass(Lens::WINDOW_GLASS), Reduction::Unreduced),
+        (
+            RgbaF16::TRANSPARENT,
+            Some((
+                EffectId(3),
+                CaptureReach::of(BackdropReach::Lens(Lens::WINDOW_GLASS))
+            ))
+        )
     );
     let gone = Material::new(EffectName::<(), BackdropEffect>::named("gone").unwrap(), ());
     assert_panics_with("no effect is loaded under `gone`", || {
-        MaterialRead::resolve(&gone, resolve(Reduction::Reduced))
+        record(&gone, Reduction::Reduced)
     });
     let ripple = Material::new(
         EffectName::<(), BackdropEffect>::named("palantir.ripple").unwrap(),
@@ -128,7 +151,7 @@ fn a_material_reads_its_fallback_while_transparency_is_reduced() {
     );
     assert_panics_with(
         "a material over `palantir.ripple` paints effect 0, which is no material's",
-        || MaterialRead::resolve(&ripple, resolve(Reduction::Unreduced)),
+        || record(&ripple, Reduction::Unreduced),
     );
     let short = Material::new(
         EffectName::<(), BackdropEffect>::named("palantir.frosted").unwrap(),
@@ -136,7 +159,7 @@ fn a_material_reads_its_fallback_while_transparency_is_reduced() {
     );
     assert_panics_with(
         "effect `palantir.frosted` takes 2 parameter lanes, and its material holds 0",
-        || MaterialRead::resolve(&short, resolve(Reduction::Unreduced)),
+        || record(&short, Reduction::Unreduced),
     );
 }
 

@@ -6,7 +6,7 @@ use std::mem;
 
 use crate::host::window_frames::screenshot_lane::ScreenshotLane;
 use palantir_core::parts::{
-    Answer, Ask, Command, Dispatcher, OpenAsk, ScreenshotId, WindowParts, commands, tracy,
+    Answer, Ask, Asked, Dispatcher, OpenAsk, ScreenshotId, WindowParts, commands, tracy,
 };
 use palantir_core::{App, Commands, Screenshot, ScreenshotError, Window};
 
@@ -105,14 +105,11 @@ impl<A: 'static> UpdateRounds<A> {
         lane: &mut ScreenshotLane,
     ) -> bool {
         let mut any = false;
-        while let Some(command) = commands::next_command(&mut self.commands) {
+        while let Some(asked) = commands::next(&mut self.commands) {
             any = true;
-            match command {
-                Command::Ask => {
-                    let ask = commands::next_ask(&mut self.commands);
-                    self.run_ask(window, dispatcher, lane, ask);
-                }
-                command => dispatcher.run_command(window, command),
+            match asked {
+                Asked::Command(command) => dispatcher.run_command(window, command),
+                Asked::Ask(ask) => self.run_ask(window, dispatcher, lane, ask),
             }
             dispatcher.answer(window);
         }

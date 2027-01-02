@@ -131,10 +131,9 @@ mod gpu {
         );
     }
 
-    /// A set loaded into a released slot must not inherit its rasters: the generation separates
-    /// them, and the drain unloads before freeing the slot.
+    /// A released set takes its parse and its raster along, and the next one starts with none.
     #[test]
-    fn a_set_reusing_a_freed_slot_rasterizes_from_scratch() {
+    fn a_set_loaded_after_a_release_rasterizes_from_scratch() {
         let gpu = headless_test_gpu();
         let icons = IconRegistry::default();
         let mut backend = icon_backend(&gpu, &icons);
@@ -142,19 +141,13 @@ mod gpu {
         let mut frame = 0u64;
 
         let first = load(&icons);
-        let set_of = |set: &IconSet| IconRef::of(icon_set::handle(set, IconId::new(0))).set;
-        let first_id = set_of(&first);
         draw(&mut backend, &mut pool, &first);
         drop(first);
         tick(&mut backend, &mut pool, &mut frame);
 
         let second = load(&icons);
-        assert_eq!(
-            set_of(&second).slot(),
-            first_id.slot(),
-            "the fixture only proves anything if the slot was reused",
-        );
-        assert_eq!(backend.pass.atlas.cached_len(), 0, "nothing carried over");
+        assert_eq!(backend.rasterizer.parsed_count(), 0, "no parse left");
+        assert_eq!(backend.pass.atlas.cached_len(), 0, "no raster left");
 
         draw(&mut backend, &mut pool, &second);
         assert_eq!(backend.rasterizer.parsed_count(), 1);

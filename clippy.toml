@@ -132,10 +132,10 @@ disallowed-types = [
     { path = "wgpu::VertexFormat", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::VertexState", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::VertexStepMode", reason = "wgpu belongs to `device` and `gpu`" },
-    { path = "wgpu::rwh::HasDisplayHandle", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::util::BufferInitDescriptor", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::util::DeviceExt", reason = "wgpu belongs to `device` and `gpu`" },
     { path = "wgpu::util::StagingBelt", reason = "wgpu belongs to `device` and `gpu`" },
+    { path = "wgpu::wgt::WgpuHasDisplayHandle", reason = "wgpu belongs to `device` and `gpu`" },
 ]
 
 disallowed-methods = [

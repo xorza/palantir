@@ -30,7 +30,7 @@ pub(crate) mod internals {
     impl IconRef {
         pub const fn fixture(set: u16, icon: u16) -> Self {
             Self {
-                set: IconSetId::new(set, 0),
+                set: IconSetId::fixture(set as u32),
                 icon: IconId::new(icon),
             }
         }

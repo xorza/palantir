@@ -3,20 +3,18 @@
 use crate::input::Input;
 use crate::input::key_reader::KeyReader;
 use crate::input::listens::Listens;
-use crate::primitives::input::key_scope::Keystroke;
 use crate::primitives::input::keyboard::key::Key;
 use crate::primitives::input::keyboard::key_press::KeyPress;
 use crate::primitives::input::pointer::PointerEvent;
 use crate::primitives::input::pointer_wake::PointerWake;
-use crate::primitives::input::shortcut::Shortcut;
 use crate::ui::routing::handler_store::HandlerStore;
 use crate::ui::routing::route::{Awaited, KeyMatch, Route, Taker};
+use crate::ui::routing::row_store::RowStore;
 
-/// What a record routed, but for the closures of its rows: kept until the next record, as the tree
-/// is, over paint-only frames too, so an edge meets the frame on the screen. As GPUI calls the
-/// listeners of its `rendered_frame`
-/// ([`window.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/window.rs)). Its buffers keep their
-/// capacity from record to record.
+/// What a record routed, whole: kept until the next record, as the tree is, over paint-only frames
+/// too, so an edge meets the frame on the screen. As GPUI calls the listeners of its
+/// `rendered_frame` ([`window.rs`](https://docs.rs/crate/gpui/0.2.2/source/src/window.rs)). Its
+/// buffers keep their capacity from record to record.
 #[derive(Debug, Default)]
 pub struct Routes {
     /// In record order.
@@ -24,18 +22,15 @@ pub struct Routes {
     /// What the [`Awaited::Pointer`]s of the list take, as each move of the pointer asks.
     pointer: PointerWake,
     pub(crate) handlers: HandlerStore,
+    /// The closures of the rows, and of the maps around them.
+    pub(crate) rows: RowStore,
 }
 
 impl Listens for Routes {
     fn hears_press(&self, press: KeyPress, input: &Input) -> bool {
-        self.list.iter().any(|route| match route.on {
-            Awaited::Key(on) => {
-                on.matches(press) && on.focus_holder().is_none_or(|id| input.is_focus_within(id))
-            }
-            Awaited::Escape(_) => Shortcut::key(Key::Escape).matches(press),
-            Awaited::Input(id) => input.is_granted_to(Keystroke::Press(press), id),
-            _ => false,
-        })
+        self.list
+            .iter()
+            .any(|route| route.awaits_press(press, input))
     }
 
     fn names_press(&self, press: KeyPress) -> bool {
@@ -66,6 +61,7 @@ impl Routes {
         self.list.clear();
         self.pointer = PointerWake::NONE;
         self.handlers.clear();
+        self.rows.clear();
     }
 
     /// Have `to` take what `on` waits for, heard at `at`.

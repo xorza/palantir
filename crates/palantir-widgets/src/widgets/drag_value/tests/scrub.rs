@@ -8,7 +8,7 @@ use crate::widgets::drag_value::DragValue;
 use crate::widgets::drag_value::tests::support::{SCRUB, Settings, deferred_frame, live_frame};
 use crate::widgets::edit::Edit;
 use crate::widgets::panel::Panel;
-use palantir_core::{Configure, InputEvent, PointerButton, Sense, SystemScale, WidgetId};
+use palantir_core::{Configure, EditEnd, InputEvent, PointerButton, Sense, SystemScale, WidgetId};
 use palantir_host::Harness;
 
 #[test]
@@ -86,6 +86,32 @@ fn a_scrub_cut_off_commits_where_it_got_to() {
     let s = deferred_frame(&mut h, id, &mut canonical, SCRUB);
     assert_eq!(s.commits(), 1);
     assert_eq!(canonical, 30.0);
+}
+
+/// Asking a chip that opens no editor for an edit, or ending the one it does not have, is nothing to
+/// its scrub: 20 px from 10 at speed 1 stay 30 over it, and 10 px more with the release commit 40,
+/// one gesture, in an app that takes each value as it comes.
+#[test]
+fn an_edit_that_never_shows_leaves_the_scrub() {
+    let id = WidgetId::from_hash("dv-stop");
+    for end in [None, Some(EditEnd::Canceled), Some(EditEnd::Blurred)] {
+        let mut h = harness_kit::acting(UVec2::new(300, 100));
+        let mut canonical = 10.0_f64;
+        live_frame(&mut h, id, &mut canonical, SCRUB);
+        h.press(Vec2::new(50.0, 20.0), PointerButton::Left);
+        h.drag_to(Vec2::new(70.0, 20.0));
+        live_frame(&mut h, id, &mut canonical, SCRUB);
+        h.command(|commands| match end {
+            None => DragValue::start_editing(commands, id),
+            Some(end) => DragValue::stop_editing(commands, id, end),
+        });
+        let s = live_frame(&mut h, id, &mut canonical, SCRUB);
+        assert_eq!(s.0, [], "{end:?}");
+        h.drag_to(Vec2::new(80.0, 20.0));
+        h.release(PointerButton::Left);
+        let s = live_frame(&mut h, id, &mut canonical, SCRUB);
+        assert_eq!((s.commits(), canonical), (1, 40.0), "{end:?}");
+    }
 }
 
 /// A flick commits where it was let go, not where the last frame saw it: latched at +10 from 0, then

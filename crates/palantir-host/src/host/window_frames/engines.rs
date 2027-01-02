@@ -19,6 +19,8 @@ pub(super) struct Engines {
     pub(super) damage: DamageEngine,
     /// The shared text clock's reading when this window last framed; see [`Self::open_frame`].
     text_frame: Option<u64>,
+    /// The frame of the host this window framed last in ([`UiResources::open_frame`]).
+    host_frame: u64,
     /// What the last frame recorded and where it stood, as the cascade reads it.
     recorded: Option<CascadeKey>,
 }
@@ -38,22 +40,23 @@ impl Engines {
             cascade: CascadeEngine::default(),
             damage: DamageEngine::default(),
             text_frame: None,
+            host_frame: 0,
             recorded: None,
         }
     }
 
-    /// Open the frame of what every window of the host shares: advance the text clock when this
-    /// window frames again on the reading it last framed at, and move the images on to it. A window
-    /// frames at most once per host frame, so framing again on the same reading proves a host frame
-    /// passed; no host can forget the tick ([`ShaperParts::tick_frame`]). Every frame reaches here,
-    /// a paint-only one included.
+    /// Open the frame of what every window shares: of the host's, and of the text clock, which
+    /// advances when this window frames again on the reading it last framed at. A window frames at
+    /// most once per display frame, so framing again on the same reading proves one passed; no host
+    /// can forget the tick ([`ShaperParts::tick_frame`]). Every frame reaches here, a paint-only one
+    /// included.
     pub(super) fn open_frame(&mut self, resources: &UiResources) {
         let text = resources.text();
         if self.text_frame == Some(ShaperParts::of(text).frame()) {
             ShaperParts::of(text).tick_frame();
         }
         self.text_frame = Some(ShaperParts::of(text).frame());
-        resources.images().open_frame(ShaperParts::of(text).frame());
+        resources.open_frame(&mut self.host_frame);
     }
 
     /// Measure, arrange and cascade what a pass recorded into `out`. Stale cache entries cannot match

@@ -11,13 +11,12 @@ use std::time::Duration;
 use crate::host::host_cpu::HostCpu;
 use crate::host::host_device::HostDevice;
 use crate::host::host_options::HostOptions;
-use crate::host::system_preferences::SystemPreferences;
 use crate::host::wake_signal::WakeSignal;
 use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::host::window_frames::presenter::built_frame::CpuFrame;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-use palantir_core::parts::{FrameCause, LoadEpochs, RecordedFrame, WindowCommands};
+use palantir_core::parts::{HostFacts, LoadEpochs, RecordedFrame, WindowCommands};
 use palantir_core::{App, ColorScheme, FontScope, Reductions, SystemScale, WindowToken};
 use palantir_render::parts::{RowTable, gpu};
 use palantir_render::{Gpu, GpuWait, RenderTarget};
@@ -26,7 +25,7 @@ use palantir_render::{Gpu, GpuWait, RenderTarget};
 /// display facts the host reports, and the window commands its last frame recorded. Each frame
 /// runs through [`Self::record_frame`], [`Self::compose_frame`] or [`Self::paint_frame`], so the
 /// two headless hosts keep only their clock and their target. Refused: a field and a method of
-/// each copied into both hosts, which drifted (the window commands, the system's preferences).
+/// each copied into both hosts, which drifted (the window commands, the system's settings).
 #[derive(Debug)]
 pub(super) struct HeadlessWindow<A> {
     pub(super) cpu: HostCpu,
@@ -45,7 +44,6 @@ pub(super) struct HeadlessSettings {
     pub(super) options: HostOptions,
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
-    pub(super) preferences: SystemPreferences,
 }
 
 impl HeadlessSettings {
@@ -54,7 +52,6 @@ impl HeadlessSettings {
             options: HostOptions::new(fonts),
             system_scale: SystemScale::ONE,
             refresh_millihertz: None,
-            preferences: SystemPreferences::NONE,
         }
     }
 
@@ -119,9 +116,9 @@ impl<A: 'static> HeadlessWindow<A> {
     ) -> RecordedFrame {
         self.take_wake();
         let before = self.cpu.resources.load_epochs();
-        let mut recorded = self.frames.record(self.spec(target, now), app);
+        let recorded = self.frames.record(self.spec(target, now), app);
         self.frames.finish_unpainted();
-        self.follow_loads(before, &mut recorded);
+        self.follow_loads(before);
         self.frames.drain_window_output(&mut self.commands);
         recorded
     }
@@ -135,10 +132,10 @@ impl<A: 'static> HeadlessWindow<A> {
     ) -> RecordedFrame {
         let ComposeCanvas { target, rows } = canvas;
         let recorded = self.record_frame(app, target, now);
-        if let Some(plan) = recorded.plan {
+        if let Some(damage) = recorded.damage {
             // With no backend to count display frames, each compose is one.
             rows.advance_to(rows.frame() + 1);
-            self.frames.compose(&mut self.cpu.frontend, rows, plan);
+            self.frames.compose(&mut self.cpu.frontend, rows, damage);
         }
         recorded
     }
@@ -153,25 +150,21 @@ impl<A: 'static> HeadlessWindow<A> {
         self.take_wake();
         let spec = self.spec(TargetKey::of(target), now);
         let before = self.cpu.resources.load_epochs();
-        let CpuFrame {
-            mut recorded,
-            built,
-        } = self.frames.paint(self.cpu.paint_ctx(device), spec, app);
+        let CpuFrame { recorded, built } = self.frames.paint(self.cpu.paint_ctx(device), spec, app);
         if let Some(built) = device.to_submit(built) {
             device.backend.make_room();
             let _ = self.frames.submit(&mut device.backend, target, built);
         }
-        self.follow_loads(before, &mut recorded);
+        self.follow_loads(before);
         self.frames.drain_window_output(&mut self.commands);
         recorded
     }
 
     /// Ask for a frame where the one that ran loaded a font or an effect since `before`, as the
     /// windowed host has every window follow a load.
-    fn follow_loads(&mut self, before: LoadEpochs, recorded: &mut RecordedFrame) {
+    fn follow_loads(&mut self, before: LoadEpochs) {
         if self.cpu.resources.load_epochs() != before {
             self.frames.request_frame();
-            recorded.asked = Some(FrameCause::Driven);
         }
     }
 
@@ -206,30 +199,21 @@ impl<A: 'static> HeadlessWindow<A> {
 
     /// Report `scheme` as the system's; `None` reports none.
     pub(super) fn set_system_color_scheme(&mut self, scheme: Option<ColorScheme>) {
-        self.report(SystemPreferences {
+        self.set_facts(HostFacts {
             color_scheme: scheme,
-            ..self.reported()
+            ..self.cpu.facts()
         });
     }
 
     pub(super) fn set_system_reductions(&mut self, reductions: Reductions) {
-        self.report(SystemPreferences {
+        self.set_facts(HostFacts {
             reductions,
-            ..self.reported()
+            ..self.cpu.facts()
         });
     }
 
-    /// The report that moves nothing.
-    const fn reported(&self) -> SystemPreferences {
-        SystemPreferences {
-            color_scheme: self.cpu.facts.color_scheme,
-            double_click: None,
-            reductions: self.cpu.facts.reductions,
-        }
-    }
-
-    fn report(&mut self, preferences: SystemPreferences) {
-        if let Some(facts) = self.cpu.report(preferences) {
+    fn set_facts(&mut self, facts: HostFacts) {
+        if let Some(facts) = self.cpu.set_facts(facts) {
             self.frames.note_facts(facts);
         }
     }
@@ -256,15 +240,16 @@ mod internals {
     impl<A: 'static> HeadlessWindow<A> {
         /// Move the host's facts as `edit` says and tell the window, as a report does.
         pub fn edit_facts(&mut self, edit: impl FnOnce(&mut HostFacts)) {
-            edit(&mut self.cpu.facts);
-            self.frames.note_facts(self.cpu.facts);
+            let mut facts = self.cpu.facts();
+            edit(&mut facts);
+            self.set_facts(facts);
         }
     }
 }
 
 #[cfg(test)]
 pub(super) mod test_internals {
-    use palantir_core::parts::UiParts;
+    use palantir_core::parts::ui;
     use palantir_core::{App, Commands, Frame, Window, WindowConfig, WindowToken};
     use std::vec::Drain;
 
@@ -310,7 +295,7 @@ pub(super) mod test_internals {
         }
 
         fn record(&self, frame: Frame<'_, Self::Action>) {
-            UiParts::of_frame(frame);
+            ui::of_frame(frame);
         }
     }
 }

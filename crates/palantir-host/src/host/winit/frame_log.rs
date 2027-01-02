@@ -15,7 +15,7 @@ use palantir_core::WindowToken;
 /// window. A [`HostHandle`](crate::HostHandle) reads them on any thread, and a waiter wakes on
 /// each change. A host has a few windows, so a scan of a short list under one lock is enough.
 #[derive(Debug, Default)]
-pub(super) struct FrameLog {
+pub(crate) struct FrameLog {
     windows: Mutex<Windows>,
     /// Signaled on each write, so a [`Remote`](crate::Remote) waits for a frame without a poll.
     changed: Condvar,

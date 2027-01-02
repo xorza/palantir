@@ -1,17 +1,16 @@
-//! The table of loaded icon sets, and the generational ids that stop a released slot from
-//! aliasing the next set loaded into it.
+//! The table of loaded icon sets.
 
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
-use crate::common::id_counter::IdCounter;
+use crate::common::content_epoch::ContentEpoch;
 use crate::icons::icon_set::IconSet;
 use crate::icons::icon_table::IconTable;
 use crate::primitives::identity::icon_set_id::IconSetId;
 
 /// RAII core of an [`IconSet`]: its [`Drop`] is the whole unload path. When the last clone goes
-/// the id is queued, and the next [`IconRegistry::drain_released`] frees the slot and tells the
+/// the id is queued, and the next [`IconRegistry::drain_released`] frees the table and tells the
 /// backend to forget it.
 pub(crate) struct IconSetToken {
     id: IconSetId,
@@ -45,20 +44,11 @@ impl Drop for IconSetToken {
     }
 }
 
-/// One row of the table; `table` is `None` from the drain that freed it until the next load.
-#[derive(Debug)]
-struct Slot {
-    generation: u16,
-    table: Option<Rc<IconTable>>,
-}
-
 #[derive(Debug, Default)]
 struct Inner {
-    slots: Vec<Slot>,
-    free: Vec<u16>,
+    /// Each set until the drain after its release, by rising id, as loads are numbered.
+    tables: Vec<(IconSetId, Rc<IconTable>)>,
     released: Vec<IconSetId>,
-    /// Moved by every drain that frees a set; see [`IconRegistry::epoch`].
-    epoch: u32,
 }
 
 /// The icon sets a host has loaded, shared between the `Ui` and the backend that rasterizes from
@@ -66,48 +56,36 @@ struct Inner {
 ///
 /// The counterpart of [`ImageRegistry`](crate::image_registry::ImageRegistry): **the caller's
 /// handle keeps the resource alive.** [`Self::register`] returns an [`IconSet`]; dropping the last
-/// clone queues the id and [`Self::drain_released`] frees the slot. There is no `unload`.
+/// clone queues the id and [`Self::drain_released`] frees the table. There is no `unload`.
 ///
-/// Unlike a never-reused `TextureId`, an `IconSetId` is a reusable table slot (it must fit beside
-/// an icon index in a cache key), so the table owns the row and stamps a generation, which counts
-/// the loads of the process: two hosts number their slots alike, and a handle of one names no set
-/// of the other. A set's release is also a family of keys found only by walking each backend store,
-/// so it is queued for one batched walk rather than done in `Drop`.
+/// A set's release is a family of keys found only by walking each backend store, so it is queued for
+/// one batched walk rather than done in `Drop`. The release counts at that walk, which runs inside a
+/// submit, after the window closed its frame, so it makes no other window draw.
 #[derive(Clone, Debug, Default)]
 pub struct IconRegistry {
     inner: Rc<RefCell<Inner>>,
+    /// Moved by every drain that frees a set, as a retained tree may draw one freed since, which a
+    /// paint-only frame would look up.
+    epoch: ContentEpoch,
 }
 
 impl IconRegistry {
+    /// A registry whose drains move `epoch`, its host's.
+    pub(crate) fn new(epoch: ContentEpoch) -> Self {
+        Self {
+            inner: Rc::default(),
+            epoch,
+        }
+    }
+
     /// Load `table` and return the [`IconSet`] that keeps it resident. Each load is a set of its
     /// own, as each [`Assets::load_image`](crate::Assets::load_image) is an image, so a caller loads once
-    /// and holds the set. Refused: a scan for a set already loaded, a second owner of a slot that
+    /// and holds the set. Refused: a scan for a set already loaded, a second owner of a table that
     /// a caller holding the set makes needless.
-    ///
-    /// # Panics
-    ///
-    /// Panics past 65 536 sets resident at once.
     pub fn register(&self, table: IconTable) -> IconSet {
-        static LOADS: IdCounter = IdCounter::new();
-        let mut inner = self.inner.borrow_mut();
-        let slot = if let Some(slot) = inner.free.pop() {
-            slot
-        } else {
-            let slot = u16::try_from(inner.slots.len())
-                .expect("more than 65536 icon sets resident at once");
-            inner.slots.push(Slot {
-                generation: 0,
-                table: None,
-            });
-            slot
-        };
-        let generation = LOADS.reserve() as u16;
-        let id = IconSetId::new(slot, generation);
+        let id = IconSetId::reserve();
         let table = Rc::new(table);
-        inner.slots[usize::from(slot)] = Slot {
-            generation,
-            table: Some(Rc::clone(&table)),
-        };
+        self.inner.borrow_mut().tables.push((id, Rc::clone(&table)));
         IconSet::from_token(Rc::new(IconSetToken {
             id,
             table,
@@ -123,48 +101,27 @@ impl IconRegistry {
     /// would hide.
     pub fn get(&self, id: IconSetId) -> Rc<IconTable> {
         let inner = self.inner.borrow();
-        let table = inner
-            .slots
-            .get(usize::from(id.slot()))
-            .filter(|slot| slot.generation == id.generation())
-            .and_then(|slot| slot.table.as_ref());
-        Rc::clone(table.unwrap_or_else(|| {
+        let Ok(at) = inner.tables.binary_search_by_key(&id, |(id, _)| *id) else {
             panic!(
-                "icon set {}.{} is not loaded — an IconHandle outlived every \
+                "icon set {} is not loaded — an IconHandle outlived every \
                  IconSet holding its set, or crossed between hosts",
-                id.slot(),
-                id.generation(),
+                id.number(),
             )
-        }))
+        };
+        Rc::clone(&inner.tables[at].1)
     }
 
-    /// The count of drains that freed a set, wrapping. Every window's record baseline carries it: a
-    /// retained tree may draw a set freed since, which a paint-only frame would look up.
-    pub fn epoch(&self) -> u32 {
-        self.inner.borrow().epoch
-    }
-
-    /// Free released sets' slots, then hand `forget` all their ids at once (the backend walks each
+    /// Free released sets' tables, then hand `forget` all their ids at once (the backend walks each
     /// store in full). Not called when nothing was released. `forget` must not re-enter the
     /// registry, whose borrow is held.
     pub fn drain_released(&self, forget: impl FnOnce(&[IconSetId])) {
         let mut inner = self.inner.borrow_mut();
-        let Inner {
-            slots,
-            free,
-            released,
-            epoch,
-        } = &mut *inner;
+        let Inner { tables, released } = &mut *inner;
         if released.is_empty() {
             return;
         }
-        *epoch = epoch.wrapping_add(1);
-        for &id in released.iter() {
-            let slot = &mut slots[usize::from(id.slot())];
-            debug_assert_eq!(slot.generation, id.generation(), "double release");
-            slot.table = None;
-            free.push(id.slot());
-        }
+        self.epoch.advance();
+        tables.retain(|(id, _)| !released.contains(id));
         forget(released);
         released.clear();
     }
@@ -176,15 +133,11 @@ pub(crate) mod internals {
     use crate::primitives::identity::icon_set_id::IconSetId;
 
     impl IconRegistry {
-        /// The id of every set an [`IconSet`](crate::IconSet) still holds, by slot.
+        /// The id of every set an [`IconSet`](crate::IconSet) still holds, in load order.
         pub fn resident_ids(&self) -> Vec<IconSetId> {
             let inner = self.inner.borrow();
-            (0u16..)
-                .zip(&inner.slots)
-                .filter(|(_, row)| row.table.is_some())
-                .map(|(slot, row)| IconSetId::new(slot, row.generation))
-                .filter(|id| !inner.released.contains(id))
-                .collect()
+            let ids = inner.tables.iter().map(|(id, _)| *id);
+            ids.filter(|id| !inner.released.contains(id)).collect()
         }
     }
 }

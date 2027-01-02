@@ -2,7 +2,7 @@
 //! frame's changes into a region.
 
 use crate::cascade::Cascade;
-use crate::cascade::paint::{self, PaintBlocks};
+use crate::cascade::paint::PaintBlocks;
 use crate::common::tracy;
 use crate::damage::backdrop_walk::BackdropWalk;
 use crate::damage::counters::DamageCounters;
@@ -12,6 +12,7 @@ use crate::damage::inverted_overlaps::InvertedOverlaps;
 use crate::damage::node_snapshot::NodeSnapshot;
 use crate::damage::plane_frame::PlaneFrame;
 use crate::damage::plane_walk::PlaneWalk;
+use crate::damage::raw_damage::{PaintPos, RawDamage};
 use crate::damage::region::{DamageRegion, MergePolicy};
 use crate::damage::root_order::RootOrder;
 use crate::damage::row_matcher::RowMatcher;
@@ -34,13 +35,13 @@ pub struct DamageEngine {
     /// baseline [`Self::prev`] holds per widget.
     presented: Option<FrameBaseline>,
     matcher: RowMatcher,
-    raw_rects: Vec<Rect>,
+    raw: RawDamage,
 
     inversions: InvertedOverlaps,
 
     root_order: RootOrder,
 
-    /// Where the raw rects stand in paint order, the backdrop walk, and the backdrops left stale.
+    /// The backdrop walk, and the backdrops left stale.
     backdrops: BackdropWalk,
 
     counters: DamageCounters,
@@ -96,8 +97,8 @@ impl DamageEngine {
         }
         self.counters.begin_pass();
 
-        // Pass 1: every damage source pushes into `raw_rects` unmerged.
-        self.raw_rects.clear();
+        // Pass 1: every damage source pushes into `raw` unmerged.
+        self.raw.start_frame(&cascade.backdrop_keys);
         self.backdrops.start_frame(cascade);
 
         for (order, (plane, tree)) in forest.trees.iter_paint_order().enumerate() {
@@ -110,7 +111,7 @@ impl DamageEngine {
                 prev: &mut self.prev,
                 paints: &mut self.paints,
                 matcher: &mut self.matcher,
-                raw_rects: &mut self.raw_rects,
+                raw: &mut self.raw,
                 backdrops: &mut self.backdrops,
                 order,
                 inversions: &mut self.inversions,
@@ -123,15 +124,13 @@ impl DamageEngine {
             if force_full {
                 self.root_order.remember(frame);
             } else {
-                self.backdrops
-                    .mark(self.raw_rects.len(), BackdropWalk::pos(order, 0));
-                let reach = self.backdrops.reach();
-                if self
-                    .root_order
-                    .diff(frame, &mut self.inversions, &mut self.raw_rects, reach)
-                {
-                    self.backdrops.note_reorder();
-                }
+                self.root_order.diff(
+                    frame,
+                    &mut self.inversions,
+                    &mut self.raw,
+                    PaintPos::of_row(order, 0),
+                    self.backdrops.reach(),
+                );
             }
         }
 
@@ -147,21 +146,21 @@ impl DamageEngine {
         // Removed-widget eviction tail: every remaining `prev` entry painted last frame, pushed
         // decomposed (chrome plus per-shape) so a multi-shape owner doesn't push the gaps. Its rows
         // have no place this frame, so they stand before every backdrop.
-        self.backdrops
-            .mark(self.raw_rects.len(), BackdropWalk::BEFORE_EVERY);
         #[expect(
             clippy::iter_over_hash_type,
             reason = "a fixed hasher, so the eviction rects repeat from run to run"
         )]
         for widget_id in removed {
             if let Some(snap) = self.prev.remove(widget_id) {
-                self.raw_rects
-                    .extend(paint::screens(&self.paints.slots[snap.paint_span.range()]));
+                self.raw.push_rows(
+                    PaintPos::BEFORE_EVERY,
+                    &self.paints.slots[snap.paint_span.range()],
+                );
                 self.paints.release(snap.paint_span);
             }
         }
 
-        if !self.backdrops.walk(cascade, forest, &mut self.raw_rects) {
+        if !self.backdrops.walk(cascade, forest, &mut self.raw) {
             return self.note_presented(baseline, Some(Damage::Full));
         }
         let damage = self.finish_region(surface);
@@ -187,7 +186,7 @@ impl DamageEngine {
 
     fn finish_region(&self, surface: Rect) -> Option<Damage> {
         Damage::new(DamageRegion::collapse_from(
-            &self.raw_rects,
+            self.raw.rects(),
             MergePolicy::DEFAULT,
             surface,
         ))
@@ -204,12 +203,12 @@ impl DamageEngine {
             Some(input.baseline),
             "a paint-only frame under a moved baseline: the frame plan must have recorded",
         );
-        self.raw_rects.clear();
+        self.raw.start_frame(&input.cascade.backdrop_keys);
         self.backdrops.start_frame(input.cascade);
         self.extend_predamaged(&input);
         if !self
             .backdrops
-            .walk(input.cascade, input.forest, &mut self.raw_rects)
+            .walk(input.cascade, input.forest, &mut self.raw)
         {
             return self.note_presented(input.baseline, Some(Damage::Full));
         }
@@ -247,9 +246,10 @@ impl DamageEngine {
                 let Some(row) = arena.shown_animation_row(e, surface) else {
                     continue;
                 };
-                self.backdrops
-                    .mark(self.raw_rects.len(), BackdropWalk::pos(order, row));
-                self.raw_rects.push(arena.rows[row as usize].screen);
+                self.raw.push(
+                    PaintPos::of_row(order, row),
+                    arena.rows[row as usize].screen,
+                );
             }
         }
     }
@@ -261,14 +261,13 @@ pub(crate) mod internals {
     use crate::damage::counters::DamageCounters;
     use crate::damage::engine::DamageEngine;
     use crate::damage::node_snapshot::NodeSnapshot;
-    use crate::internals::heap;
     use crate::primitives::geometry::rect::Rect;
     use crate::primitives::identity::backdrop_key::BackdropKey;
     use crate::primitives::identity::widget_id::{WidgetId, WidgetIdMap};
 
     impl DamageEngine {
         pub fn raw_rects(&self) -> &[Rect] {
-            &self.raw_rects
+            self.raw.rects()
         }
 
         pub fn force_stale_backdrop(&mut self, key: BackdropKey) {
@@ -298,7 +297,7 @@ pub(crate) mod internals {
                 paints: _,
                 presented: _,
                 matcher,
-                raw_rects,
+                raw,
                 inversions,
                 root_order,
                 backdrops,
@@ -306,7 +305,7 @@ pub(crate) mod internals {
             } = self;
             matcher.scratch_bytes()
                 + backdrops.scratch_bytes()
-                + heap::vec_bytes(raw_rects)
+                + raw.scratch_bytes()
                 + inversions.scratch_bytes()
                 + root_order.scratch_bytes()
         }

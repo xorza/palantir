@@ -69,10 +69,6 @@ impl Dash {
         domain::length(self.on);
         domain::length(self.off);
     }
-
-    pub(crate) const fn has_nan(self) -> bool {
-        self.on.is_nan() || self.off.is_nan()
-    }
 }
 
 pub const fn is_solid(dash: Dash) -> bool {

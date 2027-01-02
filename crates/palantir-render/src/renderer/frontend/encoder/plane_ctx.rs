@@ -28,10 +28,10 @@ use crate::renderer::render_buffer::image_flags::ImageFlags;
 use glam::Vec2;
 use palantir_core::parts::{
     BackdropKey, ClosedPaint, CurveRamp, FitRect, IconRef, ImageSource, LoweredBorder,
-    LoweredBrush, LoweredMaterial, LoweredPaint, LoweredRing, LoweredShadow, LoweredStroke, NodeId,
-    PaintAnimationCursor, PlacedBox, PlacedClosed, PlacedStroke, PlaneCascade, PlaneLayout,
-    PolylineGeometry, RecordedRead, RgbaF16, ShapeRecord, ShapedTextRef, StrokeGeometry,
-    TextAnchor, Tree, TreeItem, color, fit, spacing,
+    LoweredMaterial, LoweredPaint, LoweredRing, LoweredStroke, NodeId, PaintAnimationCursor,
+    PlacedBox, PlacedClosed, PlacedStroke, PlaneCascade, PlaneLayout, PolylineGeometry,
+    RecordedRead, RgbaF16, ShapeRecord, ShapedTextRef, StrokeGeometry, TextAnchor, Tree, TreeItem,
+    color, fit, spacing,
 };
 use palantir_core::widget::domain::is_invisible;
 use palantir_core::{Corners, ImageDownsample, ImageFilter, Rect};
@@ -98,9 +98,7 @@ struct StrokeItem {
 #[derive(Clone, Copy, Debug)]
 struct FillItem {
     geometry: PlacedClosed,
-    fill: LoweredBrush,
-    border: LoweredBorder,
-    shadow: LoweredShadow,
+    paint: LoweredPaint,
     backdrop: Option<BackdropLook>,
     animation: DrawAnimation,
 }
@@ -154,9 +152,12 @@ impl PlaneCtx<'_, '_> {
     fn paint_fill(&mut self, item: FillItem, out: &mut impl PaintSink) {
         let FillItem {
             geometry,
-            fill,
-            border,
-            shadow,
+            paint:
+                LoweredPaint {
+                    fill,
+                    border,
+                    shadow,
+                },
             backdrop,
             animation,
         } = item;
@@ -340,12 +341,6 @@ impl PlaneCtx<'_, '_> {
             idx: shape_idx,
             record: shape,
         } = item;
-        // Shape setters check every input, so nothing non-finite reaches here. No "not a no-op"
-        // assert: that needs resolved geometry, which first exists in `Draw*Payload::is_noop`.
-        debug_assert!(
-            !shape.has_nan(),
-            "a NaN reached the encoder past the shape setters' checks: {shape:?}",
-        );
         let paint_mod = self
             .paint_animation_cursor
             .sample(shape_idx, self.frame.now);
@@ -367,20 +362,12 @@ impl PlaneCtx<'_, '_> {
                     shape_idx,
                 };
                 match paint {
-                    ClosedPaint::Fill(paint) => {
-                        let LoweredPaint {
-                            fill,
-                            border,
-                            shadow,
-                            material,
-                        } = *paint;
-                        let backdrop = self.backdrop_look(site, material);
+                    ClosedPaint::Fill { paint, material } => {
+                        let backdrop = self.backdrop_look(site, *material);
                         self.paint_fill(
                             FillItem {
                                 geometry: placed,
-                                fill,
-                                border,
-                                shadow,
+                                paint: *paint,
                                 backdrop,
                                 animation,
                             },
@@ -597,9 +584,7 @@ impl PlaneCtx<'_, '_> {
             self.paint_fill(
                 FillItem {
                     geometry,
-                    fill: chrome.fill,
-                    border: chrome.border,
-                    shadow: chrome.shadow,
+                    paint: chrome.paint,
                     backdrop: None,
                     animation: DrawAnimation::STILL,
                 },
@@ -640,10 +625,10 @@ impl PlaneCtx<'_, '_> {
         entered.leave(out);
 
         if let Some(chrome) = chrome
-            && chrome.ring
+            && let Some(ring) = tree.ring_over(id)
         {
             out.painter(tree, id);
-            self.paint_ring(rect, chrome.corners, out);
+            self.paint_ring(ring, rect, chrome.corners, out);
         }
     }
 
@@ -689,8 +674,14 @@ impl PlaneCtx<'_, '_> {
     }
 
     /// Paint the focus ring at the edge of a node's `rect`, its inner band inside its outer one.
-    fn paint_ring(&self, rect: Rect, corners: Corners, out: &mut impl PaintSink) {
-        let LoweredRing { outer, inner } = self.tree.focus_ring;
+    fn paint_ring(
+        &self,
+        ring: LoweredRing,
+        rect: Rect,
+        corners: Corners,
+        out: &mut impl PaintSink,
+    ) {
+        let LoweredRing { outer, inner } = ring;
         let inset = spacing::saturating([outer.width; 4]);
         for (band, rect, corners) in [
             (outer, rect, corners),

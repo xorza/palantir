@@ -24,9 +24,7 @@ use crate::host::window_frames::presenter::present_facts::{
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use crate::host::window_frames::screenshot_lane::ScreenshotLane;
 use palantir_core::DebugOverlayConfig;
-use palantir_core::parts::{
-    Damage, DamageBase, EffectRegistry, FrameCause, RecordedFrame, RenderPlan, tracy,
-};
+use palantir_core::parts::{Damage, DamageBase, EffectRegistry, RecordedFrame, tracy};
 use palantir_render::parts::{
     BackdropCaptures, BackdropDamage, BuildPlan, Census, FrameOverlay, Frontend, PresentDamage,
     RenderBuffer, RenderOwnerId, RenderStream, RepaintScissors, Route, RowTable, Settled,
@@ -143,7 +141,7 @@ impl Presenter {
         self.damage_base = DamageBase::Prev;
     }
 
-    /// Build the draw list of `plan` under the backdrops it captures, its gradients in `rows`, as a
+    /// Build the draw list of `damage` under the backdrops it captures, its gradients in `rows`, as a
     /// painted frame builds it, for no target. A partial frame whose captures overflow its
     /// scissors builds whole.
     pub(super) fn compose(
@@ -151,15 +149,16 @@ impl Presenter {
         frontend: &mut Frontend,
         rows: &mut RowTable,
         frame: FinishedFrame<'_>,
-        plan: RenderPlan,
+        damage: Damage,
     ) {
-        let mut plan = plan;
-        if self.decide_backdrops(frame, plan) == Settled::Overflow {
-            plan = plan.to_full();
-            self.decide_backdrops(frame, plan);
+        let mut damage = damage;
+        if self.decide_backdrops(frame, damage) == Settled::Overflow {
+            damage = Damage::Full;
+            self.decide_backdrops(frame, damage);
         }
-        self.encode(frontend, rows, frame, plan);
-        self.backdrop_captures.settle(frontend.buffer());
+        self.encode(frontend, rows, frame, damage);
+        self.backdrop_captures
+            .settle(frontend.buffer(), &frame.scene.cascade.backdrop_keys);
     }
 
     /// Ready the device ahead of a frame that paints: build the pipelines of its target's `format`,
@@ -173,8 +172,9 @@ impl Presenter {
     ) {
         backend.prepare_format(format, effects);
         self.screenshots.land(backend.gpu());
-        let ledger = &mut self.backdrop_captures;
-        backend.drain_evicted_backdrops(self.stream.owner(), |key| ledger.forget(key));
+        let owner = self.stream.owner();
+        self.backdrop_captures
+            .retain(|key| backend.holds_backdrop(owner, key));
     }
 
     /// Decide how the frame `recorded` reaches its target, and build its draw list. Seals the
@@ -205,18 +205,15 @@ impl Presenter {
         tracy::zone!();
         let capturing = self.screenshots.is_capturing();
         if capturing {
-            recorded.plan = Some(RenderPlan {
-                clear: frame.clear,
-                damage: Damage::Full,
-            });
+            recorded.damage = Some(Damage::Full);
         }
-        let built = if let Some(plan) = recorded.plan {
+        let built = if let Some(damage) = recorded.damage {
             let facts = PresentFacts {
                 strategy: self.strategy,
                 capturing,
                 backbuffer_fresh: self.stream.is_backbuffer_fresh(),
             };
-            let path = facts.path(plan, || {
+            let path = facts.path(damage, || {
                 let scene = frame.scene;
                 promote_share(
                     scene.visible_row_count(),
@@ -225,7 +222,7 @@ impl Presenter {
                 )
             });
             let job = self.build_painted(ctx, frame, path, facts);
-            recorded.plan = Some(job.fitted.path.plan);
+            recorded.damage = Some(job.fitted.path.damage);
             Some(BuiltFrame::Paint(job))
         } else if self.strategy == PresentStrategy::BackbufferCopy {
             Some(BuiltFrame::CopyBackbuffer)
@@ -240,10 +237,6 @@ impl Presenter {
         if built.is_some() {
             self.damage_base = DamageBase::Discarded;
         }
-        // In the report, as an offscreen caller has no other sign that the window owes a frame.
-        if self.screenshots.owes_frame() {
-            recorded.asked = Some(FrameCause::Driven);
-        }
         CpuFrame { recorded, built }
     }
 
@@ -256,28 +249,28 @@ impl Presenter {
         facts: PresentFacts,
     ) -> PaintJob<'f> {
         ctx.placing.pool.advance_to(ctx.display_frame);
-        let mut fitted = if matches!(first.plan.damage, Damage::Full) {
-            self.build_whole(&mut ctx, frame, first.plan);
+        let mut fitted = if matches!(first.damage, Damage::Full) {
+            self.build_whole(&mut ctx, frame);
             Fitted::whole(first)
         } else {
             match self.try_partial(&mut ctx, frame, first, facts) {
                 Ok(fitted) => fitted,
                 Err(escalation) => {
-                    let whole = first.plan.to_full();
-                    self.build_whole(&mut ctx, frame, whole);
-                    Fitted::whole(facts.whole_path(whole, escalation))
+                    self.build_whole(&mut ctx, frame);
+                    Fitted::whole(facts.whole_path(escalation))
                 }
             }
         };
-        self.backdrop_captures.settle(ctx.frontend.buffer());
+        self.backdrop_captures
+            .settle(ctx.frontend.buffer(), &frame.scene.cascade.backdrop_keys);
         fitted.path = self.capture_path(fitted.path, ctx.frontend.buffer());
         debug_assert!(
             matches!(
-                (fitted.path.plan.damage, &fitted.scissors),
+                (fitted.path.damage, &fitted.scissors),
                 (Damage::Full, RepaintScissors::Full)
                     | (Damage::Partial(_), RepaintScissors::Partial(_))
             ),
-            "the scissors are fitted to the frame's plan"
+            "the scissors are fitted to the frame's damage"
         );
         PaintJob {
             fitted,
@@ -295,29 +288,29 @@ impl Presenter {
         path: PaintPath,
         facts: PresentFacts,
     ) -> Result<Fitted, Escalation> {
-        let plan = path.plan;
+        let damage = path.damage;
         // More backdrops capture than the repaint holds scissors for.
-        if self.decide_backdrops(frame, plan) == Settled::Overflow {
+        if self.decide_backdrops(frame, damage) == Settled::Overflow {
             return Err(Escalation::ByStrategy);
         }
         let path = if self.loses_kept_pixels(path.route) {
             if !facts.backbuffer_fresh {
                 return Err(Escalation::ThroughBackbuffer);
             }
-            PaintPath::through_backbuffer(plan)
+            PaintPath::through_backbuffer(damage)
         } else {
             path
         };
         // The disjoint scissors outgrow their cap.
         let display = frame.scene.stamp.display;
         let Some(scissors) = RepaintScissors::new(
-            plan.damage,
+            damage,
             &display,
             self.backdrop_captures.capture_footprints(),
         ) else {
             return Err(Escalation::ByStrategy);
         };
-        self.encode(ctx.frontend, ctx.placing.pool.rows_mut(), frame, plan);
+        self.encode(ctx.frontend, ctx.placing.pool.rows_mut(), frame, damage);
         // The pixels this partial frame keeps show a cutout form the frame no longer picks. The
         // one refusal after a build, as the census reads what the frame draws.
         let census = self
@@ -329,22 +322,21 @@ impl Presenter {
         Ok(Fitted { path, scissors })
     }
 
-    /// Build the whole frame `plan` paints. A whole frame captures every backdrop and keeps no
-    /// pixel, so nothing can refuse it.
-    fn build_whole(
-        &mut self,
-        ctx: &mut BuildCtx<'_, '_>,
-        frame: FinishedFrame<'_>,
-        plan: RenderPlan,
-    ) {
-        debug_assert!(matches!(plan.damage, Damage::Full));
-        let settled = self.decide_backdrops(frame, plan);
+    /// Build the whole frame. It captures every backdrop and keeps no pixel, so nothing can refuse
+    /// it.
+    fn build_whole(&mut self, ctx: &mut BuildCtx<'_, '_>, frame: FinishedFrame<'_>) {
+        let settled = self.decide_backdrops(frame, Damage::Full);
         debug_assert_eq!(
             settled,
             Settled::Fits,
             "a whole frame has no scissors to fit"
         );
-        self.encode(ctx.frontend, ctx.placing.pool.rows_mut(), frame, plan);
+        self.encode(
+            ctx.frontend,
+            ctx.placing.pool.rows_mut(),
+            frame,
+            Damage::Full,
+        );
         let census = self.stream.plan_cutouts(
             ctx.frontend.buffer(),
             &RepaintScissors::Full,
@@ -353,28 +345,28 @@ impl Presenter {
         debug_assert_eq!(census, Census::Cur, "a full repaint keeps no pixel");
     }
 
-    /// The ledger's tickets for a frame painted by `plan`.
-    fn decide_backdrops(&mut self, frame: FinishedFrame<'_>, plan: RenderPlan) -> Settled {
+    /// The ledger's tickets for a frame that paints `damage`.
+    fn decide_backdrops(&mut self, frame: FinishedFrame<'_>, damage: Damage) -> Settled {
         self.backdrop_captures.decide(
             frame.scene.backdrops(),
             frame.scene.stamp.display,
-            BackdropDamage::of(plan, frame.dirty),
+            BackdropDamage::of(damage, frame.dirty),
         )
     }
 
-    /// Encode and compose the frame `plan` paints, under the ledger's tickets, its gradients in
+    /// Encode and compose a frame that paints `damage`, under the ledger's tickets, its gradients in
     /// `rows`.
     pub(super) fn encode(
         &self,
         frontend: &mut Frontend,
         rows: &mut RowTable,
         frame: FinishedFrame<'_>,
-        plan: RenderPlan,
+        damage: Damage,
     ) {
         frontend.build(
             frame.scene,
             BuildPlan {
-                render: plan,
+                damage,
                 backdrops: self.backdrop_captures.tickets(),
                 rows,
             },
@@ -405,7 +397,7 @@ impl Presenter {
         let target = self
             .target
             .expect("a frame that captures has noted its target");
-        if matches!(path.plan.damage, Damage::Partial(_)) {
+        if matches!(path.damage, Damage::Partial(_)) {
             debug_assert!(
                 target.gives_copy,
                 "a partial frame's captures copy out of it"
@@ -414,7 +406,7 @@ impl Presenter {
         }
         let surface = u64::from(target.physical.x) * u64::from(target.physical.y);
         if !target.gives_copy || captured >= surface {
-            PaintPath::through_backbuffer(path.plan)
+            PaintPath::through_backbuffer(path.damage)
         } else {
             path
         }
@@ -482,7 +474,7 @@ impl Presenter {
         let PaintJob {
             fitted:
                 Fitted {
-                    path: PaintPath { route, plan },
+                    path: PaintPath { route, damage },
                     scissors,
                 },
             frontend,
@@ -496,18 +488,18 @@ impl Presenter {
         debug_assert!(
             self.strategy == PresentStrategy::Retained
                 || route != Route::Direct
-                || matches!(plan.damage, Damage::Full),
+                || matches!(damage, Damage::Full),
             "a direct partial frame loads the target, which only a retained one keeps: a \
              swapchain image holds nothing at acquire"
         );
         let buffer = frontend.buffer();
         let debug = frame.debug;
         let was_outlined = mem::replace(&mut self.target_marks.outlined, debug.damage_rect);
-        self.target_marks.dimmed = matches!(plan.damage, Damage::Partial(_))
+        self.target_marks.dimmed = matches!(damage, Damage::Partial(_))
             && (self.target_marks.dimmed || debug.dim_undamaged);
         let overlay = FrameOverlay {
             dim_undamaged: debug.dim_undamaged,
-            damage: debug.damage_rect.then_some(plan.damage),
+            damage: debug.damage_rect.then_some(damage),
         };
         backend.submit(
             &mut self.stream,
@@ -517,8 +509,9 @@ impl Presenter {
                 store: &frame.scene.forest.record_store,
                 effects: frame.effects,
                 buffer,
+                live_backdrops: &frame.scene.cascade.backdrop_keys,
                 gpu_views: frame.gpu_views,
-                clear: buffer.frame_clear(plan.clear),
+                clear: buffer.frame_clear(frame.clear),
                 scissors: &scissors,
                 route,
                 overlay,

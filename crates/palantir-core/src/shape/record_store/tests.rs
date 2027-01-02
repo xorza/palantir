@@ -1,3 +1,4 @@
+use crate::image_registry::ImageRegistry;
 use crate::primitives::color::RgbaF32;
 use crate::primitives::color::rgba_f16::RgbaF16;
 use crate::primitives::geometry::rect::Rect;
@@ -95,7 +96,12 @@ fn polyline_color_cardinality_is_enforced_at_the_setter() {
                 let mut store = RecordStore::default();
                 let stored = points_len >= 2;
                 assert_eq!(
-                    add(&mut shapes, (shape, Stroke::new(tint, 1.0)), &mut store),
+                    add(
+                        &mut shapes,
+                        (shape, Stroke::new(tint, 1.0)),
+                        &mut store,
+                        &ImageRegistry::default()
+                    ),
                     stored.then_some(0)
                 );
                 assert_eq!(shapes.len(), usize::from(stored));
@@ -140,28 +146,19 @@ fn polyline_color_cardinality_is_enforced_at_the_setter() {
 #[test]
 fn image_dimensions_above_u16_survive_lowering() {
     const WIDTH: u32 = u16::MAX as u32 + 1;
-    let mut shapes = Vec::new();
     let mut store = RecordStore::default();
+    let images = ImageRegistry::default();
+    let paint = ImagePaint::new(internals::image_handle(WIDTH, &images));
 
-    assert_eq!(
-        add(
-            &mut shapes,
-            (
-                Shape::rect(),
-                ImagePaint::new(internals::image_handle(WIDTH))
-            ),
-            &mut store
-        ),
-        Some(0)
-    );
-    let ShapeRecord::Closed {
+    let record = test_internals::record_on(&mut store, &images, (Shape::rect(), paint));
+    let Some(ShapeRecord::Closed {
         paint:
             ClosedPaint::Image {
                 source: ImageSource::Texture { size, .. },
                 ..
             },
         ..
-    } = shapes[0]
+    }) = record
     else {
         panic!("image lowered to another record variant or source");
     };
@@ -180,11 +177,15 @@ fn an_image_keeps_the_shape_that_clips_it() {
 
     let mut shapes = Vec::new();
     let mut store = RecordStore::default();
-    let paint_of = |side| ImagePaint::new(internals::image_handle(side));
+    let images = ImageRegistry::default();
+    let paint_of = |side| ImagePaint::new(internals::image_handle(side, &images));
     let rounded = Shape::rect().corners(Corners::new(1.0, 2.0, 3.0, 4.0));
     let paint = paint_of(4);
     let _ = DrawWith::prepare(&rounded, paint.clone());
-    assert_eq!(add(&mut shapes, (rounded, paint), &mut store), Some(0));
+    assert_eq!(
+        add(&mut shapes, (rounded, paint), &mut store, &images),
+        Some(0)
+    );
     let ShapeRecord::Closed {
         geometry,
         paint: ClosedPaint::Image { .. },
@@ -205,7 +206,7 @@ fn an_image_keeps_the_shape_that_clips_it() {
     let triangle = Shape::triangle(corners[0], corners[1], corners[2]).radius(1.0);
     let _ = DrawWith::prepare(&triangle, paint_of(4));
     assert_eq!(
-        add(&mut shapes, (triangle, paint_of(4)), &mut store),
+        add(&mut shapes, (triangle, paint_of(4)), &mut store, &images),
         Some(1)
     );
     let ShapeRecord::Closed {
@@ -224,12 +225,18 @@ fn an_image_keeps_the_shape_that_clips_it() {
         })
     );
     let flat = Shape::triangle(Vec2::ZERO, Vec2::X, Vec2::new(2.0, 0.0));
-    assert_eq!(add(&mut shapes, (flat, paint_of(4)), &mut store), None);
+    assert_eq!(
+        add(&mut shapes, (flat, paint_of(4)), &mut store, &images),
+        None
+    );
     // A circle takes an image as a round box; one at a rect of no size paints nothing.
     let at = Rect::new(1.0, 2.0, 8.0, 4.0);
     let circle = Shape::circle().at(at);
     let _ = DrawWith::prepare(&circle, paint_of(4));
-    assert_eq!(add(&mut shapes, (circle, paint_of(4)), &mut store), Some(2));
+    assert_eq!(
+        add(&mut shapes, (circle, paint_of(4)), &mut store, &images),
+        Some(2)
+    );
     let ShapeRecord::Closed {
         geometry,
         paint: ClosedPaint::Image { .. },
@@ -245,15 +252,19 @@ fn an_image_keeps_the_shape_that_clips_it() {
         })
     );
     let empty = Shape::circle().at(Rect::new(1.0, 2.0, 0.0, 4.0));
-    assert_eq!(add(&mut shapes, (empty, paint_of(4)), &mut store), None);
+    assert_eq!(
+        add(&mut shapes, (empty, paint_of(4)), &mut store, &images),
+        None
+    );
 }
 
 fn add<S: DrawWith<P>, P>(
     shapes: &mut Vec<ShapeRecord>,
     pair: (S, P),
     store: &mut RecordStore,
+    images: &ImageRegistry,
 ) -> Option<u32> {
-    test_internals::record(store, pair).map(|record| {
+    test_internals::record_on(store, images, pair).map(|record| {
         shapes.push(record);
         shapes.len() as u32 - 1
     })

@@ -67,11 +67,6 @@ impl RgbaF16 {
     pub(crate) const fn as_u64(self) -> u64 {
         self.0.as_u64()
     }
-
-    #[inline]
-    pub(crate) const fn has_nan(self) -> bool {
-        self.0.has_nan()
-    }
 }
 
 /// `v`, or zero when it is negative; a NaN is kept, where `f32::max` would drop it.

@@ -4,7 +4,7 @@ use glam::UVec2;
 
 use crate::damage::tests::support::{BLUE, DISPLAY, RED, Rig, one_frame};
 use palantir_core::internals::{CascadeInputHash, Ui};
-use palantir_core::parts::{Damage, Hasher, RenderPlan};
+use palantir_core::parts::{Damage, Hasher};
 use palantir_core::{Chrome, Configure, Rect, RgbaF32, SystemScale, UserScale, WidgetId};
 use palantir_host::Harness;
 use palantir_widgets::{Block, Panel};
@@ -167,13 +167,9 @@ fn a_new_clear_color_forces_full_damage() {
 
     rig.h.ui_mut().theme_mut().window_bg = RED;
     assert_eq!(
-        rig.frame_plan(|ui| one_frame(ui, BLUE)),
-        Some(RenderPlan {
-            clear: RED,
-            damage: Damage::Full,
-        }),
-        "a clear color reaches the screen through a full repaint or not \
-         at all, and the repaint clears to the color it escalated for",
+        rig.frame(|ui| one_frame(ui, BLUE)),
+        Some(Damage::Full),
+        "a clear color reaches the screen through a full repaint or not at all",
     );
 
     assert!(

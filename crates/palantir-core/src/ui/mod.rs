@@ -30,7 +30,6 @@ pub(crate) mod routing;
 mod rows;
 pub(crate) mod shown_frame;
 pub(crate) mod texel_surface;
-pub(crate) mod ui_parts;
 pub(crate) mod ui_preferences;
 pub(crate) mod value_event;
 pub(crate) mod window;
@@ -41,10 +40,21 @@ use std::ops::{Deref, DerefMut};
 
 use bytemuck::TransparentWrapper;
 
+use crate::common::tracy;
+use crate::primitives::identity::widget_id::WidgetId;
+use crate::primitives::layout::align::Align;
+use crate::primitives::layout::node_layout::NodeLayout;
+use crate::scene::id_recipe::IdRecipe;
+use crate::scene::node::Node;
+use crate::ui::app::App;
+use crate::ui::frame::Frame;
+use crate::ui::record_pass::RecordPass;
 use crate::ui::recorder::Recorder;
+use crate::ui::recorder_parts::RecorderParts;
 use crate::ui::routing::row_store::MapAt;
 use crate::ui::routing::to_action::ToAction;
-use crate::ui::ui_parts::Held;
+use crate::ui::window::Window;
+use crate::ui::window::window_parts::WindowParts;
 
 /// A record in progress whose rows give an `A`: the app's [action](crate::App::Action), or that of a
 /// page under a [map](Self::map). An app names the type once, in an alias:
@@ -64,6 +74,47 @@ pub struct Ui<A> {
     held: Held,
     /// What the rows give, which nothing held names.
     action: PhantomData<fn() -> A>,
+}
+
+/// The recorder as a [`Ui`] wraps it. Crate-private, so that no app makes a `Ui` of another action
+/// through the `Ui`'s [`TransparentWrapper`].
+#[derive(Debug)]
+pub(crate) struct Held(Recorder);
+
+pub fn open<A>(window: Window) -> Ui<A> {
+    Ui {
+        held: Held(RecorderParts::open(window)),
+        action: PhantomData,
+    }
+}
+
+/// Open the record of `frame` under the settings its window holds, for an app with none of its own.
+pub const fn of_frame<A>(Frame(ui): Frame<'_, A>) -> &mut Ui<A> {
+    ui
+}
+
+/// One pass of `app`'s record in `ui`: open it, run it under the viewport's node, and seal the tree.
+pub fn record_pass<T: App>(ui: &mut Ui<T::Action>, app: &T, pass: RecordPass) {
+    tracy::zone!("ui::record_pass");
+    ui.parts.open_pass(pass);
+    // Synthetic viewport root for Layer::Main; else the first user node becomes the root and
+    // layout forces its rect to the surface, overriding its `Sizing` / `Sense`.
+    let viewport_id = ui.resolve_ident(IdRecipe::Verbatim(WidgetId::VIEWPORT));
+    ui.open_node(
+        viewport_id,
+        &Node::viewport(),
+        NodeLayout::Layers(Align::default()),
+        None,
+    );
+    {
+        tracy::zone!("App::record");
+        app.record(Frame(ui));
+    }
+    if WindowParts::of(ui).settings().debug_overlay.frame_stats {
+        frame_stats_readout::record(ui);
+    }
+    ui.close_node();
+    ui.parts.forest.post_record();
 }
 
 impl<A: 'static> Ui<A> {
@@ -94,7 +145,7 @@ impl<A: 'static> Ui<A> {
         body: impl FnOnce(&mut Ui<B>) -> R,
     ) -> R {
         let held = Self::peel_mut(self);
-        let outer = held.0.rows.open_map(map);
+        let outer = held.0.parts.routes.rows.open_map(map);
         let open = OpenMap { held, outer };
         body(Ui::wrap_mut(open.held))
     }
@@ -110,7 +161,7 @@ struct OpenMap<'a> {
 
 impl Drop for OpenMap<'_> {
     fn drop(&mut self) {
-        self.held.0.rows.close_map(self.outer);
+        self.held.0.parts.routes.rows.close_map(self.outer);
     }
 }
 
@@ -119,14 +170,14 @@ impl<A> Deref for Ui<A> {
 
     #[inline]
     fn deref(&self) -> &Recorder {
-        &self.held.0.recorder
+        &self.held.0
     }
 }
 
 impl<A> DerefMut for Ui<A> {
     #[inline]
     fn deref_mut(&mut self) -> &mut Recorder {
-        &mut self.held.0.recorder
+        &mut self.held.0
     }
 }
 

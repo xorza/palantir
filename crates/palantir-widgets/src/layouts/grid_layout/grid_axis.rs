@@ -1,10 +1,11 @@
 //! [`GridAxis`]: one axis of one grid as the track solve reads it, and every predicate over its
 //! tracks.
 
+use crate::layouts::axis_share::AxisShare;
 use crate::layouts::fill_item::{FillDemand, FillItem};
+use crate::layouts::gaps;
 use crate::layouts::hug_item::HugItem;
 use crate::layouts::track::Track;
-use crate::layouts::{axis_share, gaps};
 use palantir_core::Span;
 
 /// One grid axis as the solve reads it: its tracks, and the gap between them.
@@ -36,14 +37,6 @@ impl TrackRangesMut<'_> {
             most: self.most,
         }
     }
-}
-
-/// The lists a line of tracks is shared through, kept for their capacity.
-#[derive(Debug, Default)]
-pub(crate) struct TrackShares {
-    /// The tracks that give way: the Hug ones, and the Fixed ones that [yield](Track::yields).
-    hugs: Vec<HugItem<usize>>,
-    pub(crate) fills: Vec<FillItem<usize>>,
 }
 
 impl GridAxis<'_> {
@@ -169,7 +162,7 @@ impl GridAxis<'_> {
         span: Span,
         need: f32,
         extents: &mut [f32],
-        fills: &mut Vec<FillItem<usize>>,
+        fills: &mut Vec<FillItem>,
     ) {
         let Self { tracks, gap } = self;
         let range = span.range();
@@ -198,7 +191,7 @@ impl GridAxis<'_> {
             }
             FillItem::distribute(fills, need - held);
             for item in fills.iter() {
-                extents[item.key] = item.size;
+                extents[item.idx] = item.size;
             }
             return;
         }
@@ -287,11 +280,9 @@ impl GridAxis<'_> {
         ranges: TrackRanges<'_>,
         total: f32,
         sizes: &mut Vec<f32>,
-        shares: &mut TrackShares,
+        share: &mut AxisShare,
     ) {
-        let TrackShares { hugs, fills } = shares;
-        hugs.clear();
-        fills.clear();
+        share.clear();
         sizes.clear();
         let mut taken = self.gaps();
         for (i, t) in self.tracks.iter().enumerate() {
@@ -303,16 +294,16 @@ impl GridAxis<'_> {
                     floor: t.content_floor(least),
                     cap: t.max(),
                 };
-                fills.push(FillItem::new(i, demand));
+                share.fills.push(FillItem::new(i, demand));
             } else if t.sizing().is_hug() {
-                hugs.push(HugItem::new(
+                share.hugs.push(HugItem::new(
                     i,
                     t.content_floor(least),
                     hug_most(t, least, most),
                 ));
             } else if let Some(fixed) = t.fixed_size() {
                 if t.yields() {
-                    hugs.push(HugItem::new(i, t.min(), fixed));
+                    share.hugs.push(HugItem::new(i, t.min(), fixed));
                 } else {
                     size = fixed;
                     taken += fixed;
@@ -320,12 +311,9 @@ impl GridAxis<'_> {
             }
             sizes.push(size);
         }
-        axis_share::solve(hugs, fills, total - taken);
-        for item in hugs.iter() {
-            sizes[item.key] = item.size;
-        }
-        for item in fills.iter() {
-            sizes[item.key] = item.size;
+        share.solve(total - taken);
+        for (i, size) in share.sizes() {
+            sizes[i] = size;
         }
     }
 

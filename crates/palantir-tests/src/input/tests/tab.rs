@@ -532,10 +532,7 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     let rings = |h: &Harness| {
         ["a", "b"].map(|name| {
             let node = h.node_of(id(name)).expect("recorded").node;
-            h.ui()
-                .tree(Layer::Main)
-                .chrome(node)
-                .is_some_and(|row| row.ring)
+            h.ui().tree(Layer::Main).ring_over(node).is_some()
         })
     };
     let padding = |h: &Harness| {
@@ -551,7 +548,10 @@ fn the_focus_ring_shows_only_for_keyboard_focus() {
     assert_eq!(rings(&h), [true, false], "Tab rings the stop it reaches");
     let theme = &h.ui().theme().focus_ring;
     assert_eq!(
-        h.ui().tree(Layer::Main).focus_ring,
+        h.ui()
+            .tree(Layer::Main)
+            .focus_ring
+            .map(|ringed| ringed.ring),
         LoweredRing::lower(Border::new(theme.color, theme.width), theme.inner),
     );
     assert_eq!(padding(&h), unringed, "the ring moves no layout");

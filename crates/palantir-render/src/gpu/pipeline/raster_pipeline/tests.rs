@@ -9,9 +9,11 @@ use crate::gpu::atlas::row_texture::RowTexture;
 use crate::gpu::atlas::tenant::Tenant;
 use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, AtlasGroup};
 use crate::gpu::pipeline::clip_variant::{Clipping, VariantTarget};
+use crate::gpu::pipeline::format_pipelines::FormatPipelines;
 use crate::gpu::pipeline::pass_recorder::PassRecorder;
+use crate::gpu::pipeline::pipeline_key::PipelineKey;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::RasterQuad;
-use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
+use crate::gpu::pipeline::raster_pipeline::{RasterForm, RasterPipeline};
 use crate::gpu::pipeline::viewport_push::ViewportPush;
 use crate::gpu::resource::color_pass;
 use crate::gpu::resource::frame_group::FrameGroup;
@@ -89,20 +91,14 @@ fn a_quad_reads_its_page_by_every_read() {
     let frame = FrameGroup::new(&gpu, binding, RowTexture::new(&gpu, 1).row_view());
     let size = UVec2::new(u32::from(SIDE) * MAX_PAGES as u32, 4 * u32::from(SIDE));
     let target = gpu.target("palantir.test.raster.pages", size);
-    let variants = RasterVariants::default();
+    let format = target.texture().format();
+    let pipelines = FormatPipelines::new(format);
     let built = VariantTarget {
-        format: target.texture().format(),
+        format,
         clipping: Clipping::Off,
     };
-    program.ensure(&variants, &gpu, built, RasterDraws::Flat);
-    let pair = variants.pair(Clipping::Off, group.group());
-    assert!(
-        pair.spun.is_none(),
-        "a frame that turns no raster builds no spun pipeline"
-    );
-    program.ensure(&variants, &gpu, built, RasterDraws::FlatAndSpun);
-    let pair = variants.pair(Clipping::Off, group.group());
-    assert!(pair.spun.is_some());
+    program.ensure(&pipelines, &gpu, built, RasterForm::Flat);
+    let pipelines = pipelines.for_frame(Clipping::Off, &[], group.group());
 
     let rows = [
         (ContentType::Mask, SIDE),
@@ -150,8 +146,8 @@ fn a_quad_reads_its_page_by_every_read() {
             },
         );
         rec.group(wgsl::FRAME_GROUP, frame.group());
-        rec.pipeline(pair.flat);
-        rec.group(ATLAS_GROUP, group.group());
+        rec.pipeline(pipelines.get(PipelineKey::Raster(RasterForm::Flat)));
+        rec.group(ATLAS_GROUP, pipelines.atlas());
         rec.vertex(0, &instances);
         rec.draw(0..4, 0..quads.len() as u32);
     });
@@ -170,14 +166,4 @@ fn a_quad_reads_its_page_by_every_read() {
             );
         }
     }
-}
-
-/// A frame with no text or icon draws no raster pipeline, whatever it turns; one with some draws
-/// the flat one, and the spun one too where an animation turns one.
-#[test]
-fn a_frame_draws_the_spun_pipeline_only_where_it_turns_a_raster() {
-    assert_eq!(RasterDraws::of(false, false), RasterDraws::None);
-    assert_eq!(RasterDraws::of(false, true), RasterDraws::None);
-    assert_eq!(RasterDraws::of(true, false), RasterDraws::Flat);
-    assert_eq!(RasterDraws::of(true, true), RasterDraws::FlatAndSpun);
 }

@@ -51,12 +51,6 @@ impl ArcGeometry {
             ArcExtent::Closed => h.write_u8(1),
         }
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        self.local_rect.is_some_and(Rect::has_nan)
-            || self.start_angle.is_nan()
-            || self.extent.sweep().is_nan()
-    }
 }
 
 #[cfg(test)]

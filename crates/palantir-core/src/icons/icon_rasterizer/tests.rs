@@ -127,16 +127,12 @@ fn forgetting_a_set_drops_its_parses_and_leaves_its_neighbors() {
     }
     assert_eq!(r.parsed_count(), 4, "two icons in each of two sets");
 
-    r.forget_sets(&[IconSetId::new(0, 0)]);
+    r.forget_sets(&[IconSetId::fixture(0)]);
     assert_eq!(r.parsed_count(), 2, "only set 0's parses go");
 
-    r.forget_sets(&[IconSetId::new(1, 1)]);
-    assert_eq!(
-        r.parsed_count(),
-        2,
-        "a different generation is a different set"
-    );
-    r.forget_sets(&[IconSetId::new(1, 0)]);
+    r.forget_sets(&[IconSetId::fixture(2)]);
+    assert_eq!(r.parsed_count(), 2, "another set's id drops none of them");
+    r.forget_sets(&[IconSetId::fixture(1)]);
     assert_eq!(r.parsed_count(), 0);
 }
 
@@ -150,7 +146,7 @@ fn forgetting_a_batch_drops_exactly_its_members() {
     }
     assert_eq!(r.parsed_count(), 3);
 
-    r.forget_sets(&[IconSetId::new(0, 0), IconSetId::new(2, 0)]);
+    r.forget_sets(&[IconSetId::fixture(0), IconSetId::fixture(2)]);
     assert_eq!(r.parsed_count(), 1, "both named sets go, in one pass");
     r.forget_sets(&[in_set(1, SOLID_ID).icon.set]);
     assert_eq!(r.parsed_count(), 0);

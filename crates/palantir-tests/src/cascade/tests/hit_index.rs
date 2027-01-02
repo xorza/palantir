@@ -224,3 +224,57 @@ fn hit_rows_carry_the_entry_rect() {
         );
     }
 }
+
+/// The scroll keys of an axis go to the innermost widget at or around the focus that pans it and
+/// senses the wheel along it: not to one that only pans, nor to one that only takes the wheel. Of a
+/// widget split into a frame and a body it is the frame, which has the input. A disabled scroller
+/// takes none, and neither does one on another layer than the focus.
+#[test]
+fn scroll_keys_go_to_the_innermost_widget_that_pans_and_has_room() {
+    use glam::BVec2;
+    use palantir_core::widget::Widget;
+    use palantir_core::{Axis, Layers};
+    use palantir_widgets::Block;
+
+    let ids @ [outer, _, inner, view, leaf, shut, popped] =
+        ["outer", "canvas", "inner", "view", "leaf", "shut", "popped"].map(WidgetId::from_hash);
+    let scroller = |id: WidgetId, pans: BVec2, sense: Sense| {
+        Widget::new().id(id).pans(pans).sense(sense).focusable(true)
+    };
+    let mut h = Harness::mono(UVec2::splat(100));
+    h.frame(|ui| {
+        let outer = scroller(ids[0], BVec2::new(false, true), Sense::SCROLL);
+        outer.show(ui, None, Layers::new(), |ui| {
+            let canvas = scroller(ids[1], BVec2::FALSE, Sense::SCROLL);
+            canvas.show(ui, None, Layers::new(), |ui| {
+                let mut inner = scroller(ids[2], BVec2::TRUE, Sense::SCROLL_X);
+                let body = inner.split_body(view);
+                inner.show(ui, None, Layers::new(), |ui| {
+                    body.show(ui, None, Layers::new(), |ui| {
+                        Block::new().id(leaf).focusable(true).show(ui);
+                    });
+                });
+            });
+        });
+        let shut = scroller(shut, BVec2::TRUE, Sense::SCROLL).disabled(true);
+        shut.show(ui, None, Layers::new(), |_| {});
+        ui.layer(Layer::Popup).show(|ui| {
+            Block::new().id(popped).focusable(true).show(ui);
+        });
+    });
+    for (focused, want) in [
+        (leaf, [Some(inner), Some(outer)]),
+        (inner, [Some(inner), Some(outer)]),
+        (ids[1], [None, Some(outer)]),
+        (outer, [None, Some(outer)]),
+        (popped, [None, None]),
+    ] {
+        h.ui_mut().focus(focused);
+        let targets = [Axis::X, Axis::Y].map(|axis| h.window().scroll_key_target(axis));
+        assert_eq!(targets, want, "{focused:?} holds the focus");
+    }
+    let cascade = h.ui().cascade();
+    let row = cascade.hits.iter().find(|row| row.widget_id == shut);
+    let row = row.expect("a disabled scroller still takes the wheel");
+    assert_eq!((row.sense, row.key_scroll), (Sense::SCROLL, Sense::NONE));
+}

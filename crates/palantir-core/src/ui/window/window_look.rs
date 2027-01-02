@@ -15,8 +15,7 @@ use crate::ui::window_settings::WindowSettings;
 /// [`Self::follow`], so no part falls behind another.
 #[derive(Debug)]
 pub struct WindowLook {
-    /// What the last record said of its window. Its themes are read from [`Self::theme`], which
-    /// knows what the window shows of each.
+    /// What the last record said of its window. What it shows of the themes is [`Self::theme`]'s.
     pub(crate) settings: WindowSettings,
     /// The preferences the frame runs under, resolved as it opens and as its record says its
     /// settings.
@@ -50,11 +49,13 @@ impl WindowLook {
         let mut moved = held != preferences
             || settings.user_scale != self.settings.user_scale
             || settings.debug_overlay != self.settings.debug_overlay;
-        for (scheme, theme) in [
-            (ColorScheme::Light, &settings.light),
-            (ColorScheme::Dark, &settings.dark),
+        for (scheme, held, theme) in [
+            (ColorScheme::Light, &self.settings.light, &settings.light),
+            (ColorScheme::Dark, &self.settings.dark, &settings.dark),
         ] {
-            moved |= self.theme.set(scheme, theme, motion);
+            if !held.is_same(theme) {
+                moved |= self.theme.set(scheme, theme, motion);
+            }
         }
         self.theme.adopt(preferences.scheme, motion);
         self.settings = settings;
@@ -69,15 +70,6 @@ impl WindowLook {
         let motion = self.theme_motion(clock.render_frame_idx() - 1, clock);
         self.theme.advance(clock.dt(), motion);
         self.theme.adopt(self.preferences.scheme, motion);
-    }
-
-    /// The settings the window holds.
-    pub fn held_settings(&self) -> WindowSettings {
-        WindowSettings {
-            light: self.theme.given(ColorScheme::Light).clone(),
-            dark: self.theme.given(ColorScheme::Dark).clone(),
-            ..self.settings.clone()
-        }
     }
 
     /// Whether a change of the shown theme made in render frame `changed_in`, or after it and before
@@ -100,5 +92,29 @@ impl WindowLook {
     pub(crate) const fn motion_snaps(&self, role: MotionRole, clock: &WindowClock) -> bool {
         clock.is_shown_again()
             || (matches!(role, MotionRole::Decorative) && self.preferences.transitions.is_reduced())
+    }
+}
+
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::theme::loaded_theme::LoadedTheme;
+    use crate::theme::theme_part::ThemePart;
+    use crate::theme::theme_set::ThemeSet;
+    use crate::ui::window::window_look::WindowLook;
+
+    impl WindowLook {
+        /// [`WindowTheme::edit`](crate::ui::window::window_theme::WindowTheme), of a window that
+        /// counts as given the theme, so the next one set, the stock one among them, ends the edit.
+        pub(crate) fn edit_theme(&mut self) -> &mut ThemeSet {
+            let scheme = self.theme.scheme();
+            *self.settings.theme_mut(scheme) = LoadedTheme::new(self.theme.get(scheme).clone());
+            self.theme.edit()
+        }
+
+        /// The shown theme's `T`, as [`Self::edit_theme`].
+        pub(crate) fn edit_part<T: ThemePart>(&mut self) -> &mut T {
+            self.theme.part::<T>();
+            self.edit_theme().part_mut()
+        }
     }
 }

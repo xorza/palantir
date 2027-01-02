@@ -17,7 +17,7 @@ use crate::widgets::edit::Edit;
 use crate::widgets::glyph::Glyph;
 use crate::widgets::radio_group::pip_look::PipLook;
 use crate::widgets::radio_group::radio_theme::RadioTheme;
-use crate::widgets::radio_group::segment_option::{SegmentOption, SegmentPlace};
+use crate::widgets::radio_group::segment_option::SegmentOption;
 use crate::widgets::radio_group::segment_track::SegmentTrack;
 use crate::widgets::radio_group::segmented_theme::SegmentedTheme;
 use crate::widgets::toggle_row;
@@ -385,26 +385,10 @@ impl<'g, T> RadioOptions<'g, T> {
     /// The next option, checked while the group's value equals `value`.
     #[track_caller]
     pub fn option(&mut self, value: T) -> RadioOption<'_, 'g, T> {
-        let widget = match self.look {
-            OptionLook::Pip(slot) => OptionWidget::Pip {
-                row: ToggleRow::new(),
-                slot,
-            },
-            OptionLook::Segment {
-                slot,
-                pill_at,
-                axis,
-            } => {
-                let idx =
-                    u32::try_from(self.options.len()).expect("a group holds under 2^32 options");
-                let place = SegmentPlace { axis, idx, pill_at };
-                OptionWidget::Segment(SegmentOption::new(slot, place))
-            }
-        };
         RadioOption {
             options: self,
             value,
-            widget,
+            row: ToggleRow::new(),
             icon: None,
         }
     }
@@ -417,35 +401,14 @@ impl<'g, T> RadioOptions<'g, T> {
 pub struct RadioOption<'o, 'g, T> {
     options: &'o mut RadioOptions<'g, T>,
     value: T,
-    widget: OptionWidget<'o>,
+    row: ToggleRow<'o>,
     icon: Option<Glyph<'o>>,
-}
-
-#[derive(Debug)]
-enum OptionWidget<'o> {
-    Pip {
-        row: ToggleRow<'o>,
-        slot: &'o RadioTheme,
-    },
-    Segment(SegmentOption<'o>),
-}
-
-impl OptionWidget<'_> {
-    const fn node(&mut self) -> &mut Widget {
-        match self {
-            Self::Pip { row, .. } => &mut row.widget,
-            Self::Segment(segment) => &mut segment.widget,
-        }
-    }
 }
 
 impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
     /// Label text.
     pub fn label(mut self, label: impl Into<TextInput<'o>>) -> Self {
-        match &mut self.widget {
-            OptionWidget::Pip { row, .. } => row.label = label.into(),
-            OptionWidget::Segment(segment) => segment.label = label.into(),
-        }
+        self.row.label = label.into();
         self
     }
 
@@ -463,20 +426,21 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
         let Self {
             options,
             value,
-            mut widget,
+            mut row,
             icon,
         } = self;
         let idx = u32::try_from(options.options.len()).expect("a group holds under 2^32 options");
-        let node = widget.node();
-        node.configure()
+        row.widget
+            .configure()
             .default_id(option_id(options.group.id, idx));
-        let id = node.resolve(ui);
+        let id = row.widget.resolve(ui);
         options.options.push(id);
         let checked = *options.selected == value;
-        node.configure()
+        row.widget
+            .configure()
             .tab_stop(checked || options.entry == Some(idx));
-        let shown = match widget {
-            OptionWidget::Pip { row, slot } => {
+        let shown = match options.look {
+            OptionLook::Pip(slot) => {
                 let pip = toggle_row::box_side(&slot.toggle);
                 let face = ToggleFace {
                     pill: Some(pip * 0.5),
@@ -495,7 +459,22 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
                     }
                 })
             }
-            OptionWidget::Segment(segment) => segment.show(ui, checked, icon),
+            OptionLook::Segment {
+                slot,
+                pill_at,
+                axis,
+            } => {
+                let segment = SegmentOption {
+                    row,
+                    icon,
+                    slot,
+                    axis,
+                    idx,
+                    pill_at,
+                    checked,
+                };
+                segment.show(ui)
+            }
         };
         options
             .group
@@ -510,7 +489,7 @@ impl<'o, T: PartialEq + Clone + 'static> RadioOption<'o, '_, T> {
 impl<T> Configure for RadioOption<'_, '_, T> {
     #[inline]
     fn configure(&mut self) -> &mut Widget {
-        self.widget.node()
+        self.row.widget.configure()
     }
 }
 

@@ -12,7 +12,7 @@ pub enum Clipping {
 }
 
 impl Clipping {
-    pub(crate) const ALL: [Self; 2] = [Self::Off, Self::On];
+    pub const ALL: [Self; 2] = [Self::Off, Self::On];
 
     /// The recipe of the half of a [`ClipVariant`] this binds, whose recipe is `recipe` but for the
     /// clips; the clipping half is labeled `{label}.clipped`.

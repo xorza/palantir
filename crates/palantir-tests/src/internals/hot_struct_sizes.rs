@@ -53,12 +53,12 @@ const fn pin<T>(name: &'static str, want_size: usize, want_align: usize) -> Pin 
 
 /// Expected `size_of::<Ui>()` under `cfg(test)`, one value for both profiles: the scene's
 /// `cfg(debug_assertions)` check fields sit on each plane's `Tree`, which `Forest` heap-allocates.
-const UI_SIZE: usize = 3840;
+const UI_SIZE: usize = 3816;
 
 /// Expected `size_of::<WindowFrames>()` under `cfg(test)`, the only build this module compiles
 /// in. Test-only and bench-only cells are zero-sized in release, so read it as a drift tripwire,
 /// not the shipped footprint.
-const WINDOW_FRAMES_SIZE: usize = 7880;
+const WINDOW_FRAMES_SIZE: usize = 7608;
 
 /// The per-frame hot-struct inventory, one `pin::<Type>(name, size, align)` per row, driving
 /// [`print_hot_struct_sizes`] (`#[ignore]`; prints the live table) and
@@ -83,7 +83,7 @@ const PINS: &[Pin] = &[
     // A rect's shadow and material, 18 and 40 of them, set the row's size.
     pin::<ShapeRecord>("shape::ShapeRecord", 144, 8),
     pin::<RecordedText>("shapes::RecordedText", 16, 8),
-    // No material: a node wears one as a shape (`MaterialPaint`).
+    // A paint, its corners and its hash.
     pin::<ChromeRow>("scene::ChromeRow", 64, 8),
     pin::<LoweredBorder>("shape::LoweredBorder", 12, 4),
     pin::<LoweredShadow>("shape::LoweredShadow", 18, 2),
@@ -109,10 +109,10 @@ const PINS: &[Pin] = &[
     pin::<IconPaint>("shape::IconPaint", 36, 4),
     // What `add_shape` hands the record store, matched once a shape.
     pin::<Draw<'static>>("shape::Draw", 184, 8),
-    pin::<LoweredPaint>("shape::LoweredPaint", 88, 8),
+    pin::<LoweredPaint>("shape::LoweredPaint", 48, 8),
     // A look, its plan and what it wears, each built or copied per themed widget a frame.
     pin::<WidgetLook>("theme::WidgetLook", 236, 4),
-    pin::<LookPlan>("theme::LookPlan", 360, 8),
+    pin::<LookPlan<'_>>("theme::LookPlan", 40, 8),
     pin::<AnimatedLook>("theme::AnimatedLook", 220, 4),
     pin::<TextStyle>("theme::TextStyle", 92, 4),
     pin::<FontFamily>("text::FontFamily", 64, 1),
@@ -162,7 +162,7 @@ const PINS: &[Pin] = &[
     pin::<MenuItem<'static>>("widgets::MenuItem", 184, 8),
     pin::<ShapedText>("layout::ShapedText", 48, 8),
     pin::<TextShapeKey>("text::TextShapeKey", 32, 8),
-    pin::<MeasureSnapshot>("layout::MeasureSnapshot", 448, 8),
+    pin::<MeasureSnapshot>("layout::MeasureSnapshot", 424, 8),
     pin::<AnimationRow<AnimatedLook>>("animation::AnimationRow<AnimatedLook>", 256, 8),
     pin::<ContentHash>("common::ContentHash", 8, 8),
     pin::<CascadeInputHash>("cascade::CascadeInputHash", 8, 8),

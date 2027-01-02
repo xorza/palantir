@@ -3,7 +3,8 @@
 use crate::device::device_floor::DeviceFloor;
 use crate::device::error::GpuRequestError;
 use std::fmt::Debug;
-use wgpu::rwh::HasDisplayHandle;
+use std::sync::Arc;
+use wgpu::wgt::WgpuHasDisplayHandle;
 
 /// A wgpu instance and the least device its search takes.
 #[derive(Debug)]
@@ -61,20 +62,19 @@ impl GpuInstance {
     /// `display` its windows live on. GLES picks its EGL display from the handle; without it the
     /// adapter comes from a surfaceless display and is rejected as incompatible with the window's
     /// surface. Other backends ignore it.
-    pub(crate) fn windowed<D, T, E>(
-        display: &D,
+    pub(crate) fn windowed<T, E>(
+        display: &Arc<dyn WgpuHasDisplayHandle>,
         floor: DeviceFloor,
         open: impl FnMut(Self) -> Result<Option<T>, E>,
     ) -> Result<Option<T>, E>
     where
-        D: HasDisplayHandle + Clone + Debug + Send + Sync + 'static,
         E: From<GpuRequestError> + Debug,
     {
         Self::search(
             || {
-                wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
-                    display.clone(),
-                ))
+                wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(Arc::clone(
+                    display,
+                )))
             },
             floor,
             open,

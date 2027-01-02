@@ -1,9 +1,9 @@
 //! The one `Sizing::HUG` sharer: when content-sized siblings want more than the container has, each gives way from what it wants toward its floor, in proportion to how far it can give. Shared by the stack's non-Fill children and the grid's Hug tracks. A rigid item (floor = extent) keeps its size and overflows.
 
-/// One participant in a Hug share. `key` is the caller's handle (child `NodeId` or track index), carried through untouched.
+/// One participant in a Hug share. `idx` is the child's or the track's, carried through untouched.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct HugItem<K> {
-    pub(crate) key: K,
+pub(crate) struct HugItem {
+    pub(crate) idx: usize,
     /// The share once [`Self::share`] returns.
     pub(crate) size: f32,
     /// What the item cannot go below.
@@ -12,14 +12,14 @@ pub(crate) struct HugItem<K> {
     hi: f32,
 }
 
-impl<K> HugItem<K> {
-    pub(crate) fn new(key: K, lo: f32, hi: f32) -> Self {
+impl HugItem {
+    pub(crate) fn new(idx: usize, lo: f32, hi: f32) -> Self {
         debug_assert!(
             lo <= hi,
             "a Hug item's floor {lo} exceeds what it wants, {hi}"
         );
         Self {
-            key,
+            idx,
             size: 0.0,
             lo,
             hi,

@@ -112,13 +112,6 @@ impl ClosedGeometry {
             }
         }
     }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        match self {
-            Self::Box(geometry) => geometry.has_nan(),
-            Self::Triangle(geometry) => geometry.has_nan(),
-        }
-    }
 }
 
 #[cfg(test)]

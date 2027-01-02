@@ -3,7 +3,7 @@
 use glam::Vec2;
 
 use crate::input::Input;
-use crate::input::frame_edges::Edge;
+use crate::input::frame_edges::{Edge, PointerInput};
 use crate::input::listens::internals::NoOne;
 use crate::primitives::identity::widget_id::WidgetId;
 use crate::primitives::input::input_event::InputEvent;
@@ -33,7 +33,7 @@ fn turned(state: &Input) -> Vec<(WidgetId, WheelDelta, ZoomFactor)> {
         .edges
         .order()
         .map(|edge| match edge {
-            Edge::Scroll(step) => (step.id, step.wheel, step.zoom),
+            Edge::Pointer(id, PointerInput::Scroll(scroll)) => (id, scroll.wheel, scroll.zoom),
             edge => panic!("{edge:?} is no turn"),
         })
         .collect()

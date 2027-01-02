@@ -315,6 +315,7 @@ impl InputQueue {
         }
     }
 
+    /// Forget what this frame's events changed, as the next begins.
     pub(super) const fn next_frame(&mut self) {
         self.buttons = [false; PointerButton::ALL.len()];
         self.traveled = [false; PointerButton::ALL.len()];

@@ -2,11 +2,13 @@
 //! and effect registries, clipboard and window directory, so recorders in two windows resolve the
 //! same font and texture.
 
+use std::cell::Cell;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use crate::clipboard::Clipboard;
 use crate::common::content_epoch::ContentEpoch;
+use crate::common::load_epochs::LoadEpochs;
 use crate::effect::effect_registry::EffectRegistry;
 use crate::icons::icon_registry::IconRegistry;
 use crate::image_registry::ImageRegistry;
@@ -16,10 +18,7 @@ use crate::image_registry::texture_limit::TextureLimit;
 use crate::primitives::identity::texture_id::TextureId;
 use crate::primitives::paint::image::Image;
 use crate::text::shaper::{ShaperParts, TextShaper};
-use crate::ui::resources::shared_device::SharedDevice;
 use crate::window::window_directory::WindowDirectory;
-
-mod shared_device;
 
 /// One `Rc` over what a host shares, cloned onto each window's `Ui`. Refused: a `HostCpu` that owns
 /// them, as `&mut Recorder` has no lifetime and lending them needs `Ui<'res>` at every widget's signature;
@@ -36,20 +35,13 @@ struct SharedResources {
     images: ImageRegistry,
     icons: IconRegistry,
     effects: EffectRegistry,
-    /// The ceiling a registered image is measured against (`Assets::max_image_dimension`) and the
-    /// attach epoch; no ceiling until a device attaches.
-    device: SharedDevice,
+    /// The ceiling a registered image is measured against (`Assets::max_image_dimension`), of the
+    /// device attached last; none until one attaches.
+    texture_limit: Cell<TextureLimit>,
     clipboard: Clipboard,
     windows: WindowDirectory,
-}
-
-/// How many font and effect loads the host's shaper and registry took. A host that reads another
-/// count than it last read has every window follow the load. Refused: a signal the shaper and the
-/// registry raise, a second source beside the epochs a frame's baseline reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoadEpochs {
-    pub font: u32,
-    pub effect: u32,
+    /// The frames opened so far ([`UiResources::open_frame`]).
+    frame: Cell<u64>,
 }
 
 impl UiResources {
@@ -60,15 +52,32 @@ impl UiResources {
         images: ImageRegistry,
         effects: EffectRegistry,
     ) -> Self {
+        let icons = IconRegistry::new(images.content_epoch().clone());
         Self(Rc::new(SharedResources {
             text,
             images,
-            icons: IconRegistry::default(),
+            icons,
             effects,
-            device: SharedDevice::default(),
+            texture_limit: Cell::default(),
             clipboard,
             windows: WindowDirectory::default(),
+            frame: Cell::default(),
         }))
+    }
+
+    /// Open a frame of the host for the window that framed last in `framed`, `0` for none, or join
+    /// the one that is open. A window frames once at most in a frame of its host, so one that frames
+    /// again in the same has passed it, and no host counts its frames itself.
+    ///
+    /// Apart from the shaper's clock ([`ShaperParts::tick_frame`]), which the hosts over one shaper
+    /// move together.
+    pub fn open_frame(&self, framed: &mut u64) {
+        let frame = &self.0.frame;
+        if *framed == frame.get() {
+            frame.set(frame.get() + 1);
+            self.0.images.open_frame();
+        }
+        *framed = frame.get();
     }
 
     pub fn text(&self) -> &TextShaper {
@@ -79,8 +88,7 @@ impl UiResources {
         &self.0.images
     }
 
-    /// The count every window's record baseline carries: an image rewritten or freed, a GPU painter
-    /// edited.
+    /// The count every window's record baseline carries.
     pub fn content_epoch(&self) -> &ContentEpoch {
         self.0.images.content_epoch()
     }
@@ -93,14 +101,17 @@ impl UiResources {
         &self.0.icons
     }
 
-    pub fn device(&self) -> &SharedDevice {
-        &self.0.device
+    /// The ceiling for any texture palantir allocates or accepts on the attached device.
+    pub fn texture_limit(&self) -> TextureLimit {
+        self.0.texture_limit.get()
     }
 
     /// The recorders' side of a device attach, at startup and after a loss: note the device's
-    /// `texture_limit` in a new epoch.
+    /// `texture_limit`, and have every window record again, as [`ImageHandle::state`] reads `Lost`
+    /// and the app uploads its images anew.
     pub fn attach_device(&self, texture_limit: TextureLimit) {
-        self.0.device.attach(texture_limit);
+        self.0.texture_limit.set(texture_limit);
+        self.content_epoch().advance();
     }
 
     pub fn load_epochs(&self) -> LoadEpochs {
@@ -119,11 +130,11 @@ impl UiResources {
     }
 
     pub(crate) fn max_image_dimension(&self) -> Option<NonZeroU32> {
-        self.0.device.texture_limit().max_dimension()
+        self.texture_limit().max_dimension()
     }
 
     pub fn load_image(&self, image: &Image) -> Result<ImageHandle, ImageSizeError> {
-        self.0.device.texture_limit().accepts(image.size)?;
+        self.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::new(
             TextureId::reserve(),
             image,
@@ -132,7 +143,7 @@ impl UiResources {
     }
 
     pub(crate) fn stream_image(&self, image: Image) -> Result<ImageHandle, ImageSizeError> {
-        self.0.device.texture_limit().accepts(image.size)?;
+        self.texture_limit().accepts(image.size)?;
         Ok(ImageHandle::stream(
             TextureId::reserve(),
             image,

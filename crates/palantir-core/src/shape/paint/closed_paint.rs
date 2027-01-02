@@ -18,9 +18,12 @@ use crate::shape::paint::lowered_paint::LoweredPaint;
 /// [`ShapeRecord::Closed`]: crate::shape::record::ShapeRecord::Closed
 #[derive(Clone, Debug)]
 pub enum ClosedPaint {
-    /// A box's or a triangle's fill, border, shadow and material. A capturing material makes the
-    /// shape a backdrop over the pixels painted before it.
-    Fill(LoweredPaint),
+    /// A box's or a triangle's fill, border and shadow, through the material it wears, which makes
+    /// the shape a backdrop over the pixels painted before it.
+    Fill {
+        paint: LoweredPaint,
+        material: Option<LoweredMaterial>,
+    },
     /// A registered image or a `GpuView` target, per [`ImageSource`], fit to the shape's rect and
     /// clipped to the shape. `tint` multiplies in linear-RGB premultiplied space.
     Image {
@@ -82,39 +85,15 @@ impl ClosedPaint {
     /// effect's, each where it captures.
     pub(crate) const fn backdrop_capture(&self) -> Option<CaptureParams> {
         match self {
-            Self::Fill(LoweredPaint {
+            Self::Fill {
                 material: Some(material),
                 ..
-            }) => Some(material.capture),
+            } => Some(material.capture),
             Self::Effect {
                 read: RecordedRead::Backdrop { capture },
                 ..
             } => Some(*capture),
             _ => None,
-        }
-    }
-
-    pub(crate) fn has_nan(&self) -> bool {
-        match self {
-            Self::Fill(LoweredPaint {
-                fill,
-                border,
-                shadow,
-                material,
-            }) => {
-                fill.has_nan()
-                    || border.has_nan()
-                    || shadow.has_nan()
-                    || material.as_ref().is_some_and(LoweredMaterial::has_nan)
-            }
-            Self::Image {
-                tint, placement, ..
-            } => tint.has_nan() || placement.has_nan(),
-            Self::Icon { tint, .. } => tint.has_nan(),
-            Self::Effect { read, .. } => match read {
-                RecordedRead::Color { outside } => outside.is_some_and(f32::is_nan),
-                RecordedRead::Backdrop { capture } => capture.has_nan(),
-            },
         }
     }
 }

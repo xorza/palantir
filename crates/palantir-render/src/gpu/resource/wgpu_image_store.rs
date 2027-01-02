@@ -21,8 +21,8 @@ use std::rc::Rc;
 /// from. They share one `Rc`, so the device side sits behind a `RefCell`; a draw takes
 /// one `Self::read` per pass.
 ///
-/// Built before any device, as the registry every recorder clones holds it from the start; the
-/// host [attaches](Self::attach) each device it draws with, before any image registers.
+/// Built before any device, as the registry every recorder clones holds it from the start; a
+/// backend attaches it to its device as it is made, before any image registers.
 #[derive(Debug)]
 pub struct WgpuImageStore {
     /// `None` until the first attach.
@@ -45,19 +45,12 @@ struct AttachedStore {
     staged: Vec<SrgbaU8>,
     /// The images still landing, the oldest first. Each is one the app holds a handle of.
     streams: VecDeque<ImageStream>,
-    share: FrameShare,
+    /// What the images that stream may still write in the host's frame, of [`FRAME_SHARE_BYTES`]:
+    /// one share for every window, whose frames share the store.
+    frame_bytes_left: u32,
     /// What the writes since the queue's last submit staged, which wgpu holds until the next.
     unsubmitted_bytes: u64,
     uploads: Probe<u32>,
-}
-
-/// What display frame `frame` may still write of the images that stream, of [`FRAME_SHARE_BYTES`]:
-/// one share for every window, whose frames share the store.
-#[derive(Debug)]
-struct FrameShare {
-    /// `None` until a frame opens on the device: what an app streams before its first.
-    frame: Option<u64>,
-    left: u32,
 }
 
 /// An image on its way to the device, a band of rows a frame.
@@ -117,7 +110,7 @@ impl WgpuImageStore {
     /// Hold textures on `gpu` from now on, bound through `binding`, the device's. The textures
     /// of an earlier device drop: every image paints nothing until its next write, but one that was
     /// streaming, which starts again where `gpu` takes its size.
-    pub fn attach(&self, gpu: &Gpu, binding: TextureBinding) {
+    pub(crate) fn attach(&self, gpu: &Gpu, binding: TextureBinding) {
         let mut attached = self.attached.borrow_mut();
         let mut streams = attached
             .take()
@@ -135,10 +128,7 @@ impl WgpuImageStore {
             effect_groups: EffectImageGroups::default(),
             staged: Vec::new(),
             streams,
-            share: FrameShare {
-                frame: None,
-                left: FRAME_SHARE_BYTES,
-            },
+            frame_bytes_left: FRAME_SHARE_BYTES,
             unsubmitted_bytes: 0,
             uploads: Probe::default(),
         });
@@ -291,11 +281,11 @@ impl AttachedStore {
         while let Some(stream) = self.streams.front_mut() {
             let size = stream.image.size();
             let row_bytes = size.x * 4;
-            let rows = (self.share.left / row_bytes).min(size.y - stream.rows_written);
+            let rows = (self.frame_bytes_left / row_bytes).min(size.y - stream.rows_written);
             if rows == 0 {
                 return;
             }
-            self.share.left -= rows * row_bytes;
+            self.frame_bytes_left -= rows * row_bytes;
             let texture = stream.texture.get_or_insert_with(|| {
                 create(&self.gpu, &self.binding, stream.id, size, BAND_USAGE)
             });
@@ -365,15 +355,9 @@ impl ImageStore for WgpuImageStore {
         }
     }
 
-    fn open_frame(&self, frame: u64) {
+    fn open_frame(&self) {
         let mut attached = self.attached_mut();
-        if attached.share.frame == Some(frame) {
-            return;
-        }
-        attached.share = FrameShare {
-            frame: Some(frame),
-            left: FRAME_SHARE_BYTES,
-        };
+        attached.frame_bytes_left = FRAME_SHARE_BYTES;
         if attached.gpu.is_lost() {
             return;
         }
@@ -614,11 +598,11 @@ mod tests {
         drop(dropped);
         assert!(!store.is_streaming());
 
-        store.open_frame(1);
+        store.open_frame();
         let written = image_handle::stream(TextureId(2), image.clone(), registry);
         assert_eq!(written.state(), ImageState::Streaming);
         image_handle::update(&written, &image).unwrap();
-        for frame in 2..4 {
+        for _ in 0..2 {
             assert!(!store.is_streaming());
             assert_eq!(written.state(), ImageState::Ready);
             assert_eq!(
@@ -626,16 +610,15 @@ mod tests {
                 1,
                 "the write alone counts"
             );
-            store.open_frame(frame);
+            store.open_frame();
         }
         assert_eq!(store.resident(), 1);
     }
 
-    /// The windows of one display frame write one share together: a row of a 4096² image is 16 KiB,
-    /// so a frame writes 8 MiB / 16 KiB = 512 rows, the first as the stream begins, and a second
-    /// window opening the same frame adds none.
+    /// A row of a 4096² image is 16 KiB, so a frame writes 8 MiB / 16 KiB = 512 rows, the first as
+    /// the stream begins.
     #[test]
-    fn a_display_frame_writes_one_share_over_its_windows() {
+    fn a_frame_writes_one_share() {
         let gpu = test_gpu::headless_test_gpu();
         let store = Rc::new(WgpuImageStore::default());
         store.attach(&gpu, TextureBinding::new(&gpu));
@@ -644,18 +627,18 @@ mod tests {
         let image = Image::blank(UVec2::splat(4096));
         let _image = image_handle::stream(TextureId(1), image, registry);
         assert_eq!(written(), 512);
-        for (frame, rows) in [(1, 1024), (1, 1024), (2, 1536)] {
-            store.open_frame(frame);
-            assert_eq!(written(), rows, "frame {frame}");
+        for rows in [1024, 1536] {
+            store.open_frame();
+            assert_eq!(written(), rows);
         }
     }
 
-    /// The next display frame submits what was written since the last submit, whoever wrote it: two
-    /// writes of 1024 × 300 texels stage 2 · 1024 · 300 · 4 = 2,457,600 bytes, and a frame leaves
-    /// none. A second window of the same display frame submits nothing, and neither does a frame of
-    /// its own bands: an image of two shares keeps one staged until that frame's submit.
+    /// The next frame submits what was written since the last submit, whoever wrote it: two writes of
+    /// 1024 × 300 texels stage 2 · 1024 · 300 · 4 = 2,457,600 bytes, and a frame leaves none. It
+    /// submits none of its own bands: an image of two shares keeps one staged until that frame's
+    /// submit.
     #[test]
-    fn the_next_display_frame_submits_what_was_written() {
+    fn the_next_frame_submits_what_was_written() {
         let gpu = test_gpu::headless_test_gpu();
         let store = Rc::new(WgpuImageStore::default());
         store.attach(&gpu, TextureBinding::new(&gpu));
@@ -664,23 +647,21 @@ mod tests {
             store.write(TextureId(1), &image).unwrap();
         }
         assert_eq!(store.unsubmitted_bytes(), 2_457_600);
-        store.open_frame(1);
+        store.open_frame();
         assert_eq!(store.unsubmitted_bytes(), 0);
         store.write(TextureId(1), &image).unwrap();
-        store.open_frame(1);
         assert_eq!(store.unsubmitted_bytes(), 1_228_800);
         store.note_submitted();
         assert_eq!(store.unsubmitted_bytes(), 0);
 
-        store.open_frame(2);
+        store.open_frame();
         let registry = ImageRegistry::new(Rc::clone(&store));
         let streamed = Image::blank(UVec2::splat(2048));
         let streamed = image_handle::stream(TextureId(2), streamed, registry);
-        for frame in 3..5 {
+        for landed in [ImageState::Streaming, ImageState::Ready] {
             assert_eq!(store.unsubmitted_bytes(), u64::from(FRAME_SHARE_BYTES));
-            let landed = [ImageState::Streaming, ImageState::Ready][frame as usize - 3];
             assert_eq!(streamed.state(), landed);
-            store.open_frame(frame);
+            store.open_frame();
         }
         assert_eq!(store.unsubmitted_bytes(), 0);
     }
@@ -706,7 +687,7 @@ mod tests {
         store.attach(&next, TextureBinding::new(&next));
         assert!(store.is_streaming());
         assert_eq!(states(), [ImageState::Streaming, ImageState::TooLarge]);
-        store.open_frame(1);
+        store.open_frame();
         assert_eq!(states(), [ImageState::Ready, ImageState::TooLarge]);
         assert!(!store.is_streaming());
 

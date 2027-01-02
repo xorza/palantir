@@ -7,93 +7,24 @@ pub(crate) mod raster_quad;
 
 use crate::device::gpu::Gpu;
 use crate::gpu::pipeline::atlas_binding::{ATLAS_GROUP, ATLAS_PAGES};
-use crate::gpu::pipeline::clip_variant::{ClipVariant, Clipping, VariantTarget};
+use crate::gpu::pipeline::clip_variant::VariantTarget;
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{
     FLAG_COLOR, FLAG_DESATURATE, FLAG_MASK, FLAG_PAGE, U_BITS, V_SHIFT,
 };
 use crate::gpu::pipeline::raster_pipeline::raster_quad::{RasterQuad, SpunRasterQuad};
-use crate::gpu::resource::pipeline_recipe::{Pipeline, PipelineRecipe};
+use crate::gpu::resource::pipeline_recipe::PipelineRecipe;
 use crate::gpu::resource::shader_body::{ShaderBody, ShaderConstant};
 use palantir_core::parts::wgsl;
 
-/// The two pipelines one swapchain format draws raster quads with.
-#[derive(Debug, Default)]
-pub(crate) struct RasterVariants {
-    /// Unturned quads, drawn texel for texel.
-    flat: ClipVariant,
-    /// [`SpunRasterQuad`]s, turned and filtered.
-    spun: ClipVariant,
-}
-
-impl RasterVariants {
-    pub(crate) const fn variant(&self, form: RasterForm) -> &ClipVariant {
-        match form {
-            RasterForm::Flat => &self.flat,
-            RasterForm::Spun => &self.spun,
-        }
-    }
-
-    /// The pair a frame of `clipping` binds, which its census built, the spun half where it turns a
-    /// raster, drawing through `atlas`, the pool's atlas group.
-    pub(crate) fn pair<'a>(
-        &'a self,
-        clipping: Clipping,
-        atlas: &'a wgpu::BindGroup,
-    ) -> RasterPipelinePair<'a> {
-        RasterPipelinePair {
-            flat: self.flat.get(clipping),
-            spun: self.spun.cell(clipping).get(),
-            atlas,
-        }
-    }
-}
-
 /// One raster pipeline: of unturned quads, or of the [`SpunRasterQuad`]s a paint animation turns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RasterForm {
+pub enum RasterForm {
     Flat,
     Spun,
 }
 
-/// Which raster pipelines a frame draws through. A turned raster is a raster, so a frame that
-/// draws the spun pipeline draws the flat one too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RasterDraws {
-    /// No text or icon.
-    None,
-    /// Text or icons, none turned.
-    Flat,
-    /// Text or icons, a paint animation turning one.
-    FlatAndSpun,
-}
-
-impl RasterDraws {
-    pub(crate) const fn of(rasters: bool, turned: bool) -> Self {
-        match (rasters, turned) {
-            (false, _) => Self::None,
-            (true, false) => Self::Flat,
-            (true, true) => Self::FlatAndSpun,
-        }
-    }
-
-    /// The forms, the spun one only where a frame turns a raster.
-    pub(crate) const fn forms(self) -> &'static [RasterForm] {
-        match self {
-            Self::None => &[],
-            Self::Flat => &[RasterForm::Flat],
-            Self::FlatAndSpun => &[RasterForm::Flat, RasterForm::Spun],
-        }
-    }
-}
-
-/// The pipelines and the atlas group one raster draw binds.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct RasterPipelinePair<'a> {
-    pub(crate) flat: &'a Pipeline,
-    /// `None` in a frame that turns no raster, which builds no spun pipeline.
-    pub(crate) spun: Option<&'a Pipeline>,
-    /// The pool's [`AtlasGroup`](crate::gpu::pipeline::atlas_binding::AtlasGroup).
-    pub(crate) atlas: &'a wgpu::BindGroup,
+impl RasterForm {
+    pub(crate) const COUNT: usize = 2;
 }
 
 /// Shader and pipeline layout, built once for every raster tenant.
@@ -160,23 +91,22 @@ const SHADER_CONSTANTS: &[ShaderConstant] = &[
 pub(crate) mod internals {
     use crate::device::gpu::Gpu;
     use crate::gpu::pipeline::clip_variant::VariantTarget;
-    use crate::gpu::pipeline::raster_pipeline::{RasterDraws, RasterPipeline, RasterVariants};
+    use crate::gpu::pipeline::format_pipelines::FormatPipelines;
+    use crate::gpu::pipeline::pipeline_key::PipelineKey;
+    use crate::gpu::pipeline::raster_pipeline::{RasterForm, RasterPipeline};
 
     impl RasterPipeline {
-        /// Builds what `variants` lacks of `draws`, with no backend around it.
+        /// Builds `form` into `pipelines` where it lacks it, with no backend around it.
         pub(crate) fn ensure(
             &self,
-            variants: &RasterVariants,
+            pipelines: &FormatPipelines,
             gpu: &Gpu,
             target: VariantTarget,
-            draws: RasterDraws,
+            form: RasterForm,
         ) {
-            for &form in draws.forms() {
-                variants
-                    .variant(form)
-                    .cell(target.clipping)
-                    .get_or_build(|| self.recipe(target, form).build(gpu));
-            }
+            pipelines
+                .cell(PipelineKey::Raster(form), target.clipping)
+                .get_or_build(|| self.recipe(target, form).build(gpu));
         }
     }
 }

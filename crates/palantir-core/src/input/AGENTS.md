@@ -72,6 +72,13 @@ command key its only substitution.
   no place in the document. Whether the last frame held a widget is `layout_rect`'s to answer.
   Refused: the last frame's answer for the widget itself, by which one just focused is not where the
   focus is.
+- **A row is told by what it last heard, a look by what its record read.** The input keeps both, as a
+  frame's second pass reads a layout that no row heard of yet. Flutter compares with what it last told
+  after each frame too
+  ([`updateAllDevices`](https://api.flutter.dev/flutter/rendering/MouseTracker/updateAllDevices.html)).
+  A hover the record's own layout moved is told as the record ends, and its frame counts toward a
+  hover loop, as does one where the hovered widget left. Refused: one memory for both, which loses
+  the hover of a relayout, of a cold first frame and of a widget enabled under the pointer.
 - **A drag cut off is not a release.** The surface losing focus, the widget leaving the tree, a lost
   release and a touch the system takes back (`InputEvent::PointerCanceled`) end a drag as
   `DragPhase::Cut`. A widget whose value moved with the drag commits where it got to; a gesture that

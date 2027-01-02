@@ -25,7 +25,6 @@ use crate::host::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
 use crate::host::winit::frame_clock::FrameClock;
 use crate::host::winit::frame_pace::FramePace;
 use crate::host::winit::frame_present::FramePresent;
-use crate::host::winit::frame_summary::FrameSummary;
 use crate::host::winit::input;
 use crate::host::winit::input::translator::Translator;
 use crate::host::winit::native_window::applied_levels::{AppliedLevels, ImeChange};
@@ -116,7 +115,8 @@ pub(super) struct NativeWindow<A> {
 }
 
 /// What a [`NativeWindow`] opens with: its native half, its surface and frames, its decorations'
-/// scheme, and the placement and the logical content size its config asked for.
+/// scheme, the placement and the logical content size its config asked for, and what its remotes
+/// read.
 #[derive(Debug)]
 pub(super) struct OpenedWindow<A> {
     pub(super) window: Arc<WinitWindow>,
@@ -125,6 +125,7 @@ pub(super) struct OpenedWindow<A> {
     pub(super) decorations: ColorScheme,
     pub(super) placement: WindowPlacement,
     pub(super) inner_size: Option<Size>,
+    pub(super) remote: RemoteEnd,
 }
 
 impl<A: 'static> NativeWindow<A> {
@@ -136,6 +137,7 @@ impl<A: 'static> NativeWindow<A> {
             decorations,
             placement,
             inner_size,
+            remote,
         } = opened;
         let system_scale = system_scale::from_platform(window.scale_factor());
         let mut window = Self {
@@ -154,7 +156,7 @@ impl<A: 'static> NativeWindow<A> {
             input_epoch: Instant::now(),
             frame_set: FrameSet::claim(),
             facts: SystemFacts::new(placement, inner_size),
-            remote: RemoteEnd::default(),
+            remote,
         };
         window.ask_frame();
         window
@@ -293,7 +295,7 @@ impl<A: 'static> NativeWindow<A> {
 
     /// Physical pixels per logical pixel as the app sees them (platform times app), the
     /// app's as its last record said it.
-    const fn effective_scale(&self) -> f32 {
+    fn effective_scale(&self) -> f32 {
         user_scale::applied_to(
             WindowParts::of(self.frames.window()).settings().user_scale,
             self.system_scale,
@@ -309,12 +311,12 @@ impl<A: 'static> NativeWindow<A> {
         self.window.id()
     }
 
-    pub(super) const fn token(&self) -> WindowToken {
+    pub(super) fn token(&self) -> WindowToken {
         self.frames.window().token()
     }
 
     /// The last frame the window showed.
-    pub(super) const fn shown(&self) -> ShownFrame<'_> {
+    pub(super) fn shown(&self) -> ShownFrame<'_> {
         self.frames.shown()
     }
 
@@ -396,14 +398,14 @@ impl<A: 'static> NativeWindow<A> {
 
     /// Run one application/UI frame for `turn`, present it unless the turn is a close request's,
     /// then drain window-host output into `commands`. Stores the schedule on [`Self::pace`]. Returns
-    /// the frame's [`RanFrame`], or `None` for a turn [skipped](FrameTurn::runs).
+    /// what the frame is to the other windows, or `None` for a turn [skipped](FrameTurn::runs).
     pub(super) fn frame<T: App<Action = A>>(
         &mut self,
         turn: FrameTurn,
         core: &mut HostCore,
         app: &mut T,
         commands: &mut WindowCommands<A>,
-    ) -> Option<RanFrame> {
+    ) -> Option<FrameEffect> {
         tracy::zone!("NativeWindow::frame");
 
         if turn == FrameTurn::Redraw {
@@ -451,13 +453,12 @@ impl<A: 'static> NativeWindow<A> {
                 now: self.clock.at(now),
                 shown_again: self.visibility.take_shown_again(),
             };
-            let loops = core.cpu.facts.loop_policy;
+            let loops = core.cpu.facts().loop_policy;
             let HostCore { cpu, device } = core;
             let frame = self.frames.paint(cpu.paint_ctx(device), spec, app);
             let RecordedFrame {
                 leads, activity, ..
             } = frame.recorded;
-            let summary = self.remote.after_frame(&self.frames, &frame.recorded);
             self.idle_run.note(activity, spec.now, loops);
             let slack = frame_pacing::reduced_frame_slack(facts.refresh_millihertz);
             self.pace.earliest_redraw_at = frame
@@ -469,12 +470,9 @@ impl<A: 'static> NativeWindow<A> {
                 refresh_millihertz: facts.refresh_millihertz,
             };
             self.present(turn, device, frame, started);
-            Some(RanFrame {
-                summary,
-                effect: FrameEffect {
-                    leads,
-                    changed: activity == FrameActivity::Changed,
-                },
+            Some(FrameEffect {
+                leads,
+                changed: activity == FrameActivity::Changed,
             })
         } else {
             self.pace.rest();
@@ -486,6 +484,16 @@ impl<A: 'static> NativeWindow<A> {
         // Tracy would report slices of as whole frames. Marked past every exit.
         self.frame_set.mark();
         ran
+    }
+
+    /// Tell the window's remotes of the frame that ran, its commands now among the host's.
+    pub(super) fn log_frame(&mut self, commands: &WindowCommands<A>) {
+        self.remote.after_frame(&self.frames, commands);
+    }
+
+    /// Tell the window's remotes whether it is hidden.
+    pub(super) fn log_visibility(&self) {
+        self.remote.set_hidden(self.visibility.is_hidden());
     }
 
     /// Present `frame` unless `turn` is a close request's, and settle [`Self::pace`] on what came of
@@ -519,7 +527,7 @@ impl<A: 'static> NativeWindow<A> {
             started.refresh_millihertz,
         );
         let asked = match decision.next {
-            NextFrame::Asked if recorded.repaint_requested() => FramePresent::Immediate,
+            NextFrame::Asked if self.frames.owes().is_some() => FramePresent::Immediate,
             NextFrame::Asked => recorded
                 .repaint_at
                 .and_then(|due| self.clock.deadline(due))
@@ -688,15 +696,8 @@ struct FrameStart {
     refresh_millihertz: Option<NonZeroU32>,
 }
 
-/// A frame a window ran: its summary, and what the other windows learn of it.
+/// What a window's frame is to the other windows.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct RanFrame {
-    pub(super) summary: FrameSummary,
-    pub(super) effect: FrameEffect,
-}
-
-/// What a window's frame is to the other windows; the default is a skipped one's.
-#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct FrameEffect {
     /// [`RecordedFrame::leads`].
     pub(super) leads: Option<FrameCause>,

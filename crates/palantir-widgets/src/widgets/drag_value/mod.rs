@@ -203,15 +203,13 @@ impl<'a, T: Numeric> DragValue<'a, T> {
         self.widget.configure().sense(sense);
         let response = self.widget.response(ui);
         let id = response.id;
-        if DragValue::is_editing(ui, id) {
-            // An editor that no session goes with never had one, as where another widget took its
-            // opening focus.
-            let edits = self.editable && !response.disabled;
-            if edits && (ui.focused() == Some(id) || TextEdit::in_session(ui, id)) {
-                return self.show_editing(ui, response.making());
-            }
-            ui.with_state::<DragValueState, _>(id, |_, state| *state = DragValueState::Idle);
-            TextEdit::abandon(ui, id);
+        if self.editable && !response.disabled && TextEdit::takes_place(ui, id) {
+            ui.with_state(id, |_, state: &mut DragValueState| state.type_on());
+            return self.show_editing(ui, response.making());
+        }
+        if TextEdit::abandon(ui, id) {
+            // What was typed moved the number, and goes with the edit; a scrub is none of it.
+            ui.with_state(id, |_, state: &mut DragValueState| state.take_typed());
         }
         self.show_chip(ui, response.making())
     }
@@ -246,7 +244,7 @@ impl<'a, T: Numeric> DragValue<'a, T> {
 
         let theme = ui.theme_part::<WidgetsTheme>();
         let style = self.style.unwrap_or(&theme.drag_value);
-        let plan = style.plan(&response.making(), ui.theme().text);
+        let plan = style.plan(&response.making());
         let caret_width = style.caret_width;
         let fill_color = if response.disabled {
             style.range_fill_disabled
@@ -421,7 +419,7 @@ impl DragValue<'static, f64> {
     /// value, all selected. A drag value that is not [editable](DragValue::editable) or is disabled
     /// stays a chip.
     pub fn start_editing(commands: &mut UiCommands, id: WidgetId) {
-        commands.change_state(id, DragValueState::open);
+        TextEdit::ask(commands, id);
         commands.focus(id);
     }
 
@@ -435,9 +433,7 @@ impl DragValue<'static, f64> {
     /// Whether the drag value `id` shows its editor, or opens it on its next show. Allocates no
     /// row.
     pub fn is_editing(window: &Window, id: WidgetId) -> bool {
-        window
-            .state::<DragValueState>(id)
-            .is_some_and(DragValueState::is_editing)
+        TextEdit::is_editing(window, id)
     }
 }
 

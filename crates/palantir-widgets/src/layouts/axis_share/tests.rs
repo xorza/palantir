@@ -1,4 +1,4 @@
-use crate::layouts::axis_share;
+use crate::layouts::axis_share::AxisShare;
 use crate::layouts::fill_item::{FillDemand, FillItem};
 use crate::layouts::hug_item::HugItem;
 
@@ -11,18 +11,21 @@ fn fill_floors_come_first_then_hug_then_fill() {
         ("roomy", 500.0, [30.0, 400.0], 70.0),
     ];
     for (label, budget, hug_shares, fill_share) in cases {
-        let mut hugs = [HugItem::new(0, 30.0, 30.0), HugItem::new(1, 0.0, 400.0)];
-        let mut fills = [FillItem::new(
-            2,
-            FillDemand {
-                weight: 1.0,
-                floor: 20.0,
-                cap: f32::INFINITY,
-            },
-        )];
-        axis_share::solve(&mut hugs, &mut fills, budget);
-        assert_eq!(hugs.map(|item| item.size), hug_shares, "{label}");
-        assert_eq!(fills[0].size, fill_share, "{label}");
+        let demand = FillDemand {
+            weight: 1.0,
+            floor: 20.0,
+            cap: f32::INFINITY,
+        };
+        let mut share = AxisShare {
+            hugs: vec![HugItem::new(0, 30.0, 30.0), HugItem::new(2, 0.0, 400.0)],
+            fills: vec![FillItem::new(1, demand)],
+        };
+        share.solve(budget);
+        let [rigid, scroll] = hug_shares;
+        assert!(
+            share.sizes().eq([(0, rigid), (2, scroll), (1, fill_share)]),
+            "{label}: {share:?}"
+        );
     }
 }
 
@@ -37,11 +40,13 @@ fn a_budget_under_zero_leaves_the_fills_what_a_pulled_item_gives_back() {
         (0.0, 5.0, [-10.0, 15.0]),
         (30.0, 26.0, [-10.0, 6.0]),
     ] {
-        let mut hugs = [HugItem::new(0, hug, hug)];
-        let fill = |key, weight, floor, cap| FillItem::new(key, FillDemand { weight, floor, cap });
-        let mut fills = [fill(1, 3.0, -10.0, -10.0), fill(2, 1.0, 0.0, f32::INFINITY)];
-        axis_share::solve(&mut hugs, &mut fills, budget);
-        let sizes = fills.map(|item| item.size);
+        let fill = |idx, weight, floor, cap| FillItem::new(idx, FillDemand { weight, floor, cap });
+        let mut share = AxisShare {
+            hugs: vec![HugItem::new(0, hug, hug)],
+            fills: vec![fill(1, 3.0, -10.0, -10.0), fill(2, 1.0, 0.0, f32::INFINITY)],
+        };
+        share.solve(budget);
+        let sizes: Vec<f32> = share.fills.iter().map(|item| item.size).collect();
         assert_eq!(sizes, want, "{budget} past a hug of {hug}");
     }
 }

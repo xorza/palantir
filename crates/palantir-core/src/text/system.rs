@@ -26,11 +26,9 @@ use crate::primitives::geometry::size::Size;
 use crate::primitives::identity::widget_id::{WidgetId, WidgetIdSet};
 use crate::primitives::layout::align::HAlign;
 use crate::primitives::layout::offer;
-use crate::text::extent::TextExtent;
 use crate::text::key::{TextShapeKey, WrapBound};
 use crate::text::recorded_run::{RecordedRun, TextRunSlot};
 use crate::text::request::TextShapeRequest;
-use crate::text::resolved_shape::ResolvedShape;
 use crate::text::root::TextRoot;
 use crate::text::shaped_text::ShapedText;
 use crate::text::shaper::{ShaperParts, TextShaper};
@@ -177,9 +175,9 @@ impl TextSystem {
         if !wrap_policy.truncates() {
             entry.natural.supersede(shaper);
         }
-        let measured = |key, extent: TextExtent, stable_from_w| RunMeasure {
-            shaped: ShapedText { extent, key },
-            size: wrap_policy.content_size(extent.size),
+        let measured = |shaped: ShapedText, stable_from_w| RunMeasure {
+            shaped,
+            size: wrap_policy.content_size(shaped.extent.size),
             stable_from_w,
         };
 
@@ -197,7 +195,8 @@ impl TextSystem {
                 } else {
                     stable_from_w
                 };
-                return measured(request.key, extent, stable_from_w);
+                let key = request.key;
+                return measured(ShapedText { extent, key }, stable_from_w);
             }
             WrapCommit::Bound(bound) => bound,
         };
@@ -207,8 +206,7 @@ impl TextSystem {
         } else {
             &mut entry.wrap
         };
-        let ResolvedShape { key, extent } = slot.resolve(shaper, request, bound);
-        measured(key, extent, stable_from_w)
+        measured(slot.resolve(shaper, request, bound), stable_from_w)
     }
 
     /// The reuse row of `run`, reshaped if it answers a different one, as of `layout_run`. Takes
@@ -333,7 +331,7 @@ struct BoundSlot(Option<BoundAnswer>);
 #[derive(Clone, Copy, Debug)]
 struct BoundAnswer {
     bound: WrapBound,
-    shape: ResolvedShape,
+    shape: ShapedText,
 }
 
 impl BoundSlot {
@@ -344,7 +342,7 @@ impl BoundSlot {
         shaper: &TextShaper,
         request: TextShapeRequest<'_>,
         bound: WrapBound,
-    ) -> ResolvedShape {
+    ) -> ShapedText {
         if let Some(answer) = &self.0
             && answer.bound == bound
         {

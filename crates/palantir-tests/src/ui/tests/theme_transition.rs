@@ -332,7 +332,7 @@ fn a_scheme_picked_in_the_first_frame_lands() {
     };
     for by_system in [false, true] {
         let mut h = fresh();
-        let mut settings = WindowParts::of(h.ui()).look.held_settings();
+        let mut settings = WindowParts::of(h.ui()).settings().clone();
         if !by_system {
             pick(&mut settings);
         }
@@ -350,7 +350,7 @@ fn a_scheme_picked_in_the_first_frame_lands() {
     let mut h = fresh();
     h.frame(record);
     let [dark, light] = [Dark, Light].map(|scheme| h.ui().scheme_theme(scheme).clone());
-    let mut settings = WindowParts::of(h.ui()).look.held_settings();
+    let mut settings = WindowParts::of(h.ui()).settings().clone();
     pick(&mut settings);
     let report = h
         .advance(QUARTER)
