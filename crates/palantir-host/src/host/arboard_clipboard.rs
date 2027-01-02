@@ -1,7 +1,8 @@
 //! [`ArboardClipboard`]: the OS clipboard, through `arboard`.
 
 use glam::UVec2;
-use palantir_core::parts::{ClipboardError, Content, SystemClipboard};
+use palantir_core::ClipboardError;
+use palantir_core::parts::{Content, SystemClipboard};
 use palantir_core::{Image, ImageDataError};
 use std::borrow::Cow;
 use std::error::Error;
@@ -88,8 +89,8 @@ fn image_or_none(image: Result<Image, ImageDataError>) -> Result<Option<Image>, 
 mod tests {
     use crate::host::arboard_clipboard;
     use glam::UVec2;
+    use palantir_core::ClipboardError;
     use palantir_core::Image;
-    use palantir_core::parts::ClipboardError;
 
     #[test]
     fn a_read_without_text_answers_empty() {

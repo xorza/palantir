@@ -143,9 +143,19 @@ fn an_edge_takes_one_record() {
     }
 }
 
-/// What a pass drew to a widget's center records again where the layout puts it elsewhere in its base:
-/// a place not known yet, and a port that moved in its node. A node that moves with its port records
-/// once, also far out, where its corner and the port's round apart, and so does a widget that is gone.
+/// Whether the port stands `kept` from its node's corner, as far as an `f32` holds both far out.
+fn stands_at(&(port, node, kept): &(WidgetId, WidgetId, Option<Vec2>), window: &Window) -> bool {
+    let rects = window.layout_rect(port).zip(window.layout_rect(node));
+    rects.is_none_or(|(port, node)| {
+        let now = port.center() - node.min;
+        kept.is_some_and(|kept| (now - kept).abs().max_element() <= 1.0 / 32.0)
+    })
+}
+
+/// What a pass drew to a place it keeps records again where the layout puts it elsewhere: a place
+/// not known yet, and a port that moved in its node. A node that moves with its port records once,
+/// also far out, where its corner and the port's round apart, and so does a widget that is gone, and
+/// a place the scene never fills in, once it was asked.
 #[test]
 fn a_center_taken_elsewhere_records_again() {
     let (node, port) = (WidgetId::from_hash("node"), WidgetId::from_hash("port"));
@@ -156,7 +166,7 @@ fn a_center_taken_elsewhere_records_again() {
             let rects = ui.layout_rect(port).zip(ui.layout_rect(node));
             kept = rects.map(|(port, node)| port.center() - node.min).or(kept);
             drawn.push(kept.map(|at| at.x));
-            ui.expect_center(port, node, kept);
+            ui.tracked((port, node, kept), stands_at);
             Canvas::new().size(Sizing::FILL).show(ui, |canvas| {
                 canvas.at((node_x, 0.0), |ui| {
                     Canvas::new().id(node).size(60.0).show(ui, |canvas| {
@@ -181,6 +191,17 @@ fn a_center_taken_elsewhere_records_again() {
     // 50,000.3 holds in an `f32` to 1/256 px, which the center in the node is then off by.
     let far = passes(&mut h, 50_000.3, Some(30.1));
     assert_eq!(far.len(), 1);
+
+    let mut h = Harness::mono(UVec2::new(200, 100));
+    for want in [2, 1, 1] {
+        let mut count = 0;
+        h.step(|ui| {
+            count += 1;
+            ui.tracked((port, port, None), stands_at);
+            Block::new().id(port).size(10.0).show(ui);
+        });
+        assert_eq!(count, want);
+    }
 }
 
 /// A tracked size is the widget's in the same frame: its first and one that resizes it record twice,

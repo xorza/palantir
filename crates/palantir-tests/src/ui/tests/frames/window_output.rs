@@ -2,14 +2,14 @@
 
 use std::convert::Infallible;
 
-use glam::IVec2;
+use glam::{IVec2, UVec2};
 
 use crate::ui::tests::support::SURFACE;
 use palantir_core::internals::Ui;
 use palantir_core::parts::{ImeArea, RecorderParts, WindowParts, WindowPlace};
 use palantir_core::{
-    Configure, Size, SystemScale, TextShaper, UserScale, WidgetId, WindowCommand, WindowGeometry,
-    WindowPlacement, WindowToken,
+    Configure, Image, Size, SystemScale, TextShaper, UserScale, WidgetId, WindowCommand,
+    WindowGeometry, WindowPlacement, WindowToken,
 };
 use palantir_host::Harness;
 use palantir_widgets::Panel;
@@ -130,6 +130,11 @@ fn the_window_reads_the_hosts_facts_and_the_shared_clipboard() {
 
     h.command(|commands| commands.copy_text("through a command"));
     assert_eq!(h.clipboard_text().as_deref(), Some("through a command"));
+    assert_eq!(h.clipboard_image(), None);
+    let image = Image::from_srgba8(UVec2::ONE, vec![1, 2, 3, 4]).unwrap();
+    h.command(|commands| commands.copy_image(image.clone()));
+    assert_eq!(h.clipboard_image(), Some(image));
+    assert_eq!(h.clipboard_text(), None);
 }
 
 /// `window_geometry` answers in the window manager's logical pixels, so a persisted geometry

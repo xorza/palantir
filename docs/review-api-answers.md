@@ -1,6 +1,6 @@
 # The API answers, built
 
-Seven changes to the public API, each answering a question the API audit left open. They share one
+Changes to the public API, each answering a question the API audit left open. They share one
 aim: what an app gets wrong today without hearing of it, it can no longer write, or it is told.
 
 ## What is wrong
@@ -18,11 +18,7 @@ aim: what an app gets wrong today without hearing of it, it can no longer write,
   segments. `Scroll::zoom_config` and `RadioOption::show_with` panic in the wrong mode. The audit
   missed two: `Scroll::gap` does nothing on a scroll of both axes, and `decimals` nothing on a
   `DragValue` or a `Slider` of integers.
-- **A second pass can be asked outright.** `expect_center` with `None` records a still frame twice,
-  each frame.
 - **An icon beside a label is placed by hand**, by a padding and a rectangle that must agree.
-- **A test forces a frame by a command that does nothing**, and reads a copied image, or on an
-  `OffscreenHost` copied text, through an app written for it.
 
 ## Target
 
@@ -350,56 +346,6 @@ would be cut away. With one, the text and its clip move into a node of their own
 `Button::show_with` stays. It paints over the whole face, which is another job. Darkroom's toolbar
 chips keep it, as their icon has a size of its own.
 
-### No `expect_center`
-
-Darkroom asks whether each port stands where its wire was drawn, through `tracked`:
-
-```rust
-// darkroom, canvas_geometry/mod.rs
-#[derive(Clone, Copy)]
-struct Taken { widget: WidgetId, within: WidgetId, center: Option<Vec2> }
-
-/// Two places on a large canvas round apart by less than this.
-const PLACE_SLACK: f32 = 1.0 / 32.0;
-
-impl Taken {
-    /// A widget the layout does not hold stands nowhere else.
-    fn holds(&self, window: &Window) -> bool {
-        let rects = window.layout_rect(self.widget).zip(window.layout_rect(self.within));
-        rects.is_none_or(|(widget, within)| {
-            let now = widget.center() - within.min;
-            self.center.is_some_and(|taken| (now - taken).abs().max_element() <= PLACE_SLACK)
-        })
-    }
-}
-
-ui.tracked(taken, Taken::holds);
-```
-
-`CanvasGeometry::rebuild` opens each pass by reading every place the last layout holds, so the
-answer starts at `true`. A layout that puts a port elsewhere, or a new node anywhere, turns it to
-`false`, and the frame records again. An app that never fills its place in gets `false` both times,
-and no second pass. The cost is one more read a port as it records, two hash lookups.
-
-`LayoutReads::centers`, `CenterRead` and core's `PLACE_SLACK` go.
-
-### Test hosts
-
-```rust
-impl<A> Harness<A> {
-    /// The window owes a frame that runs the app.
-    pub fn request_repaint(&mut self) -> &mut Self;
-    pub fn clipboard_image(&self) -> Option<Image>;
-}
-impl<A> OffscreenHost<A> {
-    pub fn request_repaint(&mut self) -> &mut Self;
-    pub fn clipboard_text(&self) -> Result<Option<String>, ClipboardError>;
-    pub fn clipboard_image(&self) -> Result<Option<Image>, ClipboardError>;
-}
-```
-
-An `OffscreenHost` may read the system's clipboard, which can refuse. A `Harness` reads its own.
-
 ## Decisions
 
 - **A painter's resources hang on a handle, not on its type.** iced keeps one pipeline for each
@@ -435,10 +381,6 @@ An `OffscreenHost` may read the system's clipboard, which can refuse. A `Harness
 Each batch leaves both gates green. Darkroom follows in the same round, and `cargo surface` shows
 only what the batch names.
 
-1. **`tracked` alone, and the test hosts.** Darkroom's tests hold a wire to its port as a node
-   resizes, appears by an undo, and in a window's first frame. If one fails after the change, the
-   batch stops and `expect_center` stays. Core's test of a center moves to `tracked` and gains the
-   place never filled in: one pass a frame. Darkroom's empty commands become `request_repaint`.
 2. **Image states.** One table: loaded, streaming, landed, device lost, lost under a stream, a
    smaller device.
 3. **Failures.** A paste of text, of nothing and refused. A window opened, open already, withdrawn

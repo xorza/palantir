@@ -9,7 +9,6 @@ pub use crate::cascade::engine::CascadeEngine;
 pub use crate::cascade::plane_backdrop::PlaneBackdrop;
 pub use crate::cascade::plane_cascade::PlaneCascade;
 pub use crate::clipboard::Clipboard;
-pub use crate::clipboard::error::ClipboardError;
 pub use crate::clipboard::system_clipboard::{Content, SystemClipboard};
 pub use crate::common::bit_set::BitSet;
 pub use crate::common::block_arena::BlockArena;

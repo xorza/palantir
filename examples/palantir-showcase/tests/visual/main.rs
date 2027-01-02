@@ -40,10 +40,13 @@ fn readback_returns_clear_color_for_empty_scene() {
     let passes = Cell::new(0);
     let scene = |ui: &mut Ui| {
         passes.set(passes.get() + 1);
-        // A place not known yet, which each layout answers by another pass.
+        // Another size each pass, which the layout answers by one more.
         let blank = WidgetId::from_hash("blank");
-        Panel::zstack().id(blank).show(ui, |_| {});
-        ui.expect_center(blank, blank, None);
+        ui.tracked_size(blank);
+        Panel::zstack()
+            .id(blank)
+            .size(passes.get() as f32)
+            .show(ui, |_| {});
     };
     let first = h.clear(clear).frame(scene);
     assert_eq!(first.paint, FramePaint::Full);

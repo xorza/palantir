@@ -448,7 +448,8 @@ fn a_new_device_makes_each_window_record_once() {
     assert_eq!(a.assets().max_image_dimension(), Some(limit));
 }
 
-/// A repaint request beside a due animation wake records (`SingleLayout`) instead of `PaintOnly`.
+/// A repaint request beside a due animation wake records (`SingleLayout`) instead of `PaintOnly`,
+/// asked by the record or from outside it.
 #[test]
 fn paint_only_skipped_when_widget_requested_repaint() {
     fn body(ui: &mut Ui, half: Duration) {
@@ -473,6 +474,11 @@ fn paint_only_skipped_when_widget_requested_repaint() {
 
     let r1 = h.set_time(half).frame_recorded(|ui| body(ui, half));
     assert_eq!(r1.processing, FrameProcessing::SingleLayout);
+    let r2 = h.set_time(half * 2).frame_recorded(|ui| body(ui, half));
+    assert_eq!(r2.processing, FrameProcessing::PaintOnly);
+    h.request_repaint();
+    let r3 = h.set_time(half * 3).frame_recorded(|ui| body(ui, half));
+    assert_eq!(r3.processing, FrameProcessing::SingleLayout);
 }
 
 /// A window whose blink runs forever paints each due step without the app. A follow of another

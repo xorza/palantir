@@ -408,6 +408,26 @@ impl Recorder {
     /// }
     /// # }
     /// ```
+    ///
+    /// What is drawn to a place the caller keeps, as a wire to a port of a node, asks whether that
+    /// place still holds: a yes or no, with the slack the caller allows.
+    ///
+    /// ```
+    /// # use palantir_core::{WidgetId, Window};
+    /// # use palantir_core::glam::Vec2;
+    /// # use palantir_core::widget::Recorder;
+    /// /// Whether `port` stands `kept` from the corner of `node`, which it moves with.
+    /// fn holds(&(port, node, kept): &(WidgetId, WidgetId, Option<Vec2>), window: &Window) -> bool {
+    ///     let rects = window.layout_rect(port).zip(window.layout_rect(node));
+    ///     rects.is_none_or(|(port, node)| {
+    ///         kept.is_some_and(|kept| (port.center() - node.min).distance(kept) < 0.03)
+    ///     })
+    /// }
+    ///
+    /// # fn record(ui: &mut Recorder, port: WidgetId, node: WidgetId, kept: Option<Vec2>) {
+    /// ui.tracked((port, node, kept), holds);
+    /// # }
+    /// ```
     pub fn tracked<P: 'static, T: Copy + PartialEq + 'static>(
         &mut self,
         props: P,
@@ -416,29 +436,6 @@ impl Recorder {
         let value = read(&props, &self.parts.window);
         self.parts.layout_reads.track(props, read, value);
         value
-    }
-
-    /// Say that this pass drew something to the center of the widget `id`, taken to stand `center` from
-    /// the corner of the widget `within`: a wire to a port of a node. Where this frame's layout puts it
-    /// elsewhere, the frame records again, so the wire is on its port in the frame the port moves.
-    /// `None` is a place not known yet, which any layout of the widget answers. `within` is what the
-    /// place moves with, as a dragged node carries its ports and nothing records twice; the widget
-    /// itself tracks its size. The place is the caller's to keep, for a node that is out of view and
-    /// not recorded too: ask only about a widget this pass records.
-    ///
-    /// ```
-    /// # use palantir_core::WidgetId;
-    /// # use palantir_core::glam::Vec2;
-    /// # use palantir_core::widget::Recorder;
-    /// # fn record(ui: &mut Recorder, node: WidgetId, port: WidgetId, kept: Option<Vec2>) {
-    /// let center = |id| ui.layout_rect(id).map(|rect| rect.center());
-    /// let corner = ui.layout_rect(node).map(|rect| rect.min);
-    /// let at = center(port).zip(corner).map(|(at, corner)| at - corner).or(kept);
-    /// ui.expect_center(port, node, at);
-    /// # }
-    /// ```
-    pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>) {
-        self.parts.layout_reads.center(id, within, center);
     }
 
     /// Where this pass resolved its newest id, which a read of a widget most often follows.

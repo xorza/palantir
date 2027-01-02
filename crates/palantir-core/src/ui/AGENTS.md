@@ -384,7 +384,7 @@ Why a frame runs, and what may read one.
   out again where `applyContentDimensions` returns false
   ([docs](https://api.flutter.dev/flutter/widgets/ScrollPosition/applyContentDimensions.html)).
   - An app that places a popup at a rect names the widget the rect came from (`Popup::beside`), and
-    one that draws to a center says where it took it to be (`Recorder::expect_center`).
+    one that draws to a place it keeps tracks whether that place holds.
   - Refused: a method for each kind of read, which an app's widget cannot add to; clamping in the
     cascade, which leaves the state, the bars and the hit test on another offset; resolving an
     anchor in layout, as a trigger's screen rect holds the scroll and zoom the cascade works out
@@ -431,11 +431,10 @@ Why a frame runs, and what may read one.
   of `update`, which would have to know what each window shows to stop a hidden spinner's frames;
   iced's [`window::frames`](https://docs.rs/iced/latest/iced/window/fn.frames.html), a subscription
   whose each frame is a message, an action with nothing to do for a view that only reads the clock.
-- **Another pass is asked by what was read, never outright** (`Recorder::tracked`,
-  `Recorder::expect_center`), by an app or by a widget of palantir's, so it comes only where the
-  value moved. What only a recorded body tells, as a radio group's options, is a read of the
+- **Another pass is asked by what was read, never outright** (`Recorder::tracked`), by an app or by
+  a widget of palantir's, so it comes only where the value moved. What only a recorded body tells, as a radio group's options, is a read of the
   widget's own state. Refused: a public `request_relayout`, as egui's `request_discard`, which asks
-  whether or not anything moved.
+  whether or not anything moved; a call for a place drawn to, which asks outright for one not known.
 - **A frame that runs the app drops the delayed repaints asked before it**; the app asks again in
   each record that still needs one, so a poll that asks in every record is one wake. egui resets
   its delay to `Duration::MAX` as a pass begins and keeps the least ask of the pass

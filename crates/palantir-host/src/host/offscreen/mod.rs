@@ -24,8 +24,8 @@ use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
 use palantir_core::parts::assets;
 use palantir_core::{
-    App, Assets, ColorScheme, FontScope, FrameReport, InputDelta, InputEvent, Reductions,
-    SystemScale, UiCommands, Window, WindowCommand, WindowToken,
+    App, Assets, ClipboardError, ColorScheme, FontScope, FrameReport, Image, InputDelta,
+    InputEvent, Reductions, SystemScale, UiCommands, Window, WindowCommand, WindowToken,
 };
 use palantir_render::{Gpu, GpuWait, RenderTarget};
 
@@ -105,6 +105,31 @@ impl<A: 'static> OffscreenHost<A> {
     /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.
     pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
         self.window.frames.command(ask);
+    }
+
+    /// Have the next frame run the app, also where it would only step an animation, as a
+    /// [`Waker`](palantir_core::Waker) does.
+    pub const fn request_repaint(&mut self) -> &mut Self {
+        self.window.frames.request_frame();
+        self
+    }
+
+    /// The text on this host's clipboard, `None` when it holds none.
+    ///
+    /// # Errors
+    ///
+    /// When the system refuses the read, on a host that uses the desktop's clipboard.
+    pub fn clipboard_text(&self) -> Result<Option<String>, ClipboardError> {
+        self.window.cpu.resources.clipboard().text()
+    }
+
+    /// The image on this host's clipboard, `None` when it holds none, as after a copy of text.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::clipboard_text`].
+    pub fn clipboard_image(&self) -> Result<Option<Image>, ClipboardError> {
+        self.window.cpu.resources.clipboard().image()
     }
 
     /// Delivers one input event to the window and reports whether it asks for a repaint,

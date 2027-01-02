@@ -15,8 +15,8 @@ use crate::internals::recorded_app;
 use palantir_core::internals::{Ui, panic_probe};
 use palantir_core::parts::{Damage, HostFacts, UiResources, WindowCommands};
 use palantir_core::{
-    Chrome, Configure, CursorIcon, DebugOverlayConfig, Material, Rect, RgbaF32, Screenshot,
-    ScreenshotError, Shape, Sizing, SrgbaU8, TextShaper, Waker, WindowConfig,
+    Chrome, Configure, CursorIcon, DebugOverlayConfig, Material, PaintAnimation, PaintRepeat, Rect,
+    RgbaF32, Screenshot, ScreenshotError, Shape, Sizing, SrgbaU8, TextShaper, Waker, WindowConfig,
 };
 use palantir_render::internals::{GroupCloses, headless_test_gpu};
 use palantir_render::parts::{RenderOwners, Route};
@@ -131,6 +131,51 @@ fn a_frame_records_its_window_commands_and_the_next_replaces_them() {
 
     record_window_commands(&mut host, &mut commands);
     assert!(commands.as_slice().is_empty(), "{commands:?}");
+}
+
+/// A frame asked for runs the app where the next would only step an animation, and the host reads what the app copied: one
+/// thing at a time, as a clipboard holds.
+#[test]
+fn a_frame_is_asked_for_and_the_clipboard_read() {
+    let gpu = headless_test_gpu();
+    let mut host = OffscreenHost::builder(gpu.handles())
+        .shaper(TextShaper::mono())
+        .time(OffscreenTime::Manual)
+        .build();
+    let texture = gpu.target("palantir.offscreen.asked", UVec2::new(8, 8));
+    let half = Duration::from_millis(500);
+    let records = Cell::new(0);
+    let mut app = recorded_app(|ui: &mut Ui| {
+        records.set(records.get() + 1);
+        ui.add_shape(Shape::rect(), RgbaF32::WHITE).animate(
+            PaintAnimation::alpha(0.0, 1.0)
+                .with_period(half * 2)
+                .with_steps(NonZeroU32::new(2).unwrap())
+                .with_repeat(PaintRepeat::Settle {
+                    started_at: Duration::ZERO,
+                    after: Duration::MAX,
+                }),
+        );
+    });
+    for (step, asked) in [(0, false), (1, false), (2, true), (3, false)] {
+        records.set(0);
+        host.set_time(half * step);
+        if asked {
+            host.request_repaint();
+        }
+        host.frame(texture.as_target(), &mut app);
+        assert_eq!(records.get() > 0, asked || step == 0, "step {step}");
+    }
+
+    assert_eq!(host.clipboard_text(), Ok(None));
+    assert_eq!(host.clipboard_image(), Ok(None));
+    host.command(|commands| commands.copy_text("words"));
+    assert_eq!(host.clipboard_text(), Ok(Some("words".to_owned())));
+    assert_eq!(host.clipboard_image(), Ok(None));
+    let image = Image::from_srgba8(UVec2::ONE, vec![1, 2, 3, 4]).unwrap();
+    host.command(|commands| commands.copy_image(image.clone()));
+    assert_eq!(host.clipboard_text(), Ok(None));
+    assert_eq!(host.clipboard_image(), Ok(Some(image)));
 }
 
 /// The host has no window lifecycle: what a painted frame opens and closes is there for the app to

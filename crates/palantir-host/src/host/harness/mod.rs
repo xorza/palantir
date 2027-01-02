@@ -78,10 +78,10 @@ use palantir_core::parts::{
     assets, inspected_widget, pointer_kind, sense, shortcut, window_command,
 };
 use palantir_core::{
-    App, Assets, ColorScheme, FrameReport, InputDelta, InputEvent, InspectedWidget, Modifiers,
-    PointerButton, PointerKind, Rect, Reductions, Shortcut, ShortcutMods, ShownFrame, SystemScale,
-    Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings, WindowToken,
-    ZoomFactor,
+    App, Assets, ColorScheme, FrameReport, Image, InputDelta, InputEvent, InspectedWidget,
+    Modifiers, PointerButton, PointerKind, Rect, Reductions, Shortcut, ShortcutMods, ShownFrame,
+    SystemScale, Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings,
+    WindowToken, ZoomFactor,
 };
 use palantir_render::parts::{FrameScene, OwnedTarget, RowTable, render_target};
 use palantir_render::{Drawn, Gpu, GpuWait, TargetFormat};
@@ -793,6 +793,20 @@ impl<A: 'static> Harness<A> {
             .expect("the harness clipboard is in memory")
     }
 
+    /// The image on the window's clipboard, `None` when it holds none, as after a copy of text.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::clipboard_text`].
+    pub fn clipboard_image(&self) -> Option<Image> {
+        self.window
+            .cpu
+            .resources
+            .clipboard()
+            .image()
+            .expect("the harness clipboard is in memory")
+    }
+
     /// Put `text` on the window's clipboard, for a paste to come.
     pub fn set_clipboard_text(&mut self, text: &str) -> &mut Self {
         self.window.cpu.resources.clipboard().set_text(text);
@@ -915,6 +929,13 @@ impl<A: 'static> Harness<A> {
     /// Carry out what `ask` asks for at once, as an [`App::update`] does ahead of its frame.
     pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands)) {
         self.window.frames.command(ask);
+    }
+
+    /// Have the next frame run the app, also where it would only step an animation, as a
+    /// [`Waker`](palantir_core::Waker) does.
+    pub const fn request_repaint(&mut self) -> &mut Self {
+        self.window.frames.request_frame();
+        self
     }
 
     /// The window as its last frame left it.

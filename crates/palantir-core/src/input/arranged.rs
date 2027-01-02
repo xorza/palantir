@@ -1,7 +1,5 @@
 //! [`Arranged`]: the latest arranged frame, which an input event means something against.
 
-use glam::Vec2;
-
 use crate::cascade::Cascade;
 use crate::layout::frame_layout::FrameLayout;
 use crate::primitives::geometry::rect::Rect;
@@ -23,16 +21,6 @@ impl Arranged {
         self.cascade
             .endpoint(id)
             .map(|at| self.layout.arranged_rect(at).size)
-    }
-
-    /// The center of `id` from the corner of `within`, each as laid out; `None` where that pass does
-    /// not hold both.
-    pub(crate) fn center_in(&self, id: WidgetId, within: WidgetId) -> Option<Vec2> {
-        let rect = |id| {
-            let at = self.cascade.endpoint(id)?;
-            Some(self.layout.arranged_rect(at))
-        };
-        Some(rect(id)?.center() - rect(within)?.min)
     }
 
     /// Where `local`, from the origin of `id`'s layout rect, stands on the surface, unclipped;

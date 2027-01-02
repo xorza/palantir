@@ -331,6 +331,9 @@ ClipMode
         Rounded = 2
         pub const fn is_clip(self) -> bool
 
+ClipboardError
+    struct ClipboardError: Clone, Copy, Debug, Display, Eq, Error, PartialEq
+
 CloseShown
     enum CloseShown: Clone, Copy, Debug, Default, Deserialize<'de>, Eq, PartialEq, Serialize, ThemeSlots
         Always
@@ -1292,6 +1295,7 @@ Harness
             pub fn state<S: 'static>(&self, id: WidgetId) -> Option<&S>
             pub fn window_commands(&self) -> &[WindowCommand]
             pub fn clipboard_text(&self) -> Option<String>
+            pub fn clipboard_image(&self) -> Option<Image>
             pub fn set_clipboard_text(&mut self, text: &str) -> &mut Self
             pub fn wait_for_gpu(&self) -> GpuWait
             pub fn wait_for_wake(&self, timeout: Duration) -> bool
@@ -1302,6 +1306,7 @@ Harness
             pub fn edit_settings(&mut self, edit: impl FnOnce(&mut WindowSettings)) -> &mut Self
             pub fn assets(&self) -> Assets
             pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
+            pub const fn request_repaint(&mut self) -> &mut Self
             pub fn window(&self) -> &Window
             pub const fn shown(&self) -> ShownFrame<'_>
         impl<A: Debug> Debug for Harness<A>
@@ -1906,6 +1911,9 @@ OffscreenHost
             pub fn assets(&self) -> Assets
             pub fn window(&self) -> &Window
             pub fn command(&mut self, ask: impl FnOnce(&mut UiCommands))
+            pub const fn request_repaint(&mut self) -> &mut Self
+            pub fn clipboard_text(&self) -> Result<Option<String>, ClipboardError>
+            pub fn clipboard_image(&self) -> Result<Option<Image>, ClipboardError>
             pub fn on_input(&mut self, event: InputEvent<'_>) -> InputDelta
             pub fn advance(&mut self, dt: Duration) -> &mut Self
             pub fn set_time(&mut self, time: Duration) -> &mut Self
@@ -3985,7 +3993,6 @@ widget::Recorder
         pub fn response_for(&self, id: WidgetId) -> Response
         pub fn tracked_size(&mut self, id: WidgetId) -> Option<Size>
         pub fn tracked<P: 'static, T: Copy + PartialEq + 'static>(&mut self, props: P, read: fn(&P, &Window) -> T) -> T
-        pub fn expect_center(&mut self, id: WidgetId, within: WidgetId, center: Option<Vec2>)
         pub fn animate<V: Animatable>(&mut self, request: AnimationRequest<V>, spec: AnimationSpec) -> Animated<V>
         pub const fn drop_target(&self) -> Option<WidgetId>
         pub fn probe_text<'a>(&'a mut self, run: TextRun<'a>) -> TextProbe<'a>
