@@ -259,6 +259,10 @@ Facts and sources: `docs/research/2026-11-12-atlas-pools.md` and
   flash in a frame late; a buffer of the whole image copied at its end, which moves the cost to the
   last frame; a part of an image painted as it lands; a thread that writes the queue, whose copies
   the next submit waits for.
+- **A streamed image's pixels are freed on the frame its stream ends**, which can be one late frame
+  for a large image, once, as it appears (`docs/research/2027-01-02-image-free.md`). Refused: the
+  host's worker frees them, which takes a handle to it in the image store and the host's constructor,
+  as an app drops images between frames too: more wiring than one late frame is worth.
 - **A read-back is one buffer, and the device takes the adapter's largest buffer size.** One past
   the limit panics with its size, as the caller chose it. Refused: bands across several buffers, a
   map state each on every capture for a rare target; a `ScreenshotError` for it, a public case for a
