@@ -116,7 +116,7 @@ pub use crate::text::shaped_ref::ShapedTextRef;
 pub use crate::text::shaped_text::ShapedText;
 pub use crate::text::subpixel_origin::SubpixelOrigin;
 pub use crate::text::{RENDERED_RUN_KEEP_FRAMES, RENDERED_RUN_KEEP_SPREAD_MASK, TEXT_SCALE_STEP};
-pub use crate::ui::commands::{Answer, Ask, Command};
+pub use crate::ui::commands::{Ask, Command};
 pub use crate::ui::frame_asks::{FrameAsks, RecordWake};
 pub use crate::ui::frame_cause::FrameCause;
 pub use crate::ui::frame_report::{FrameActivity, FrameProcessing, RecordedFrame};
@@ -127,7 +127,7 @@ pub use crate::ui::routing::dispatcher::Dispatcher;
 pub use crate::ui::window::window_clock::{MAX_ANIMATION_DT, WindowClock};
 pub use crate::window::ime_area::ImeArea;
 pub use crate::window::screenshot::{MAX_PENDING_SCREENSHOTS, ScreenshotId, ScreenshotRequest};
-pub use crate::window::window_commands::WindowCommands;
+pub use crate::window::window_commands::{Answer, OpenAsk, WindowCommands, WindowOp};
 pub use crate::window::window_directory::WindowDirectory;
 pub use crate::window::window_place::WindowPlace;
 #[expect(

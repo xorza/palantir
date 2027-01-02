@@ -428,9 +428,15 @@ impl<A: 'static> WindowFrames<A> {
         }
     }
 
+    /// Hand `action` to the next frame's `update`: what came of something a frame asked its host for.
+    pub(crate) fn answer(&mut self, action: A) {
+        self.dispatcher.actions.push(action);
+        self.schedule.ask();
+    }
+
     /// Move the frame's window commands into `commands` and return whether the window outlives a
     /// close request; see `WindowOutbox::drain`.
-    pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands) -> bool {
+    pub(crate) fn drain_window_output(&mut self, commands: &mut WindowCommands<A>) -> bool {
         let token = self.window().token();
         self.dispatcher.outbox.drain(token, commands)
     }

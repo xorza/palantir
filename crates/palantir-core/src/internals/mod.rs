@@ -100,6 +100,7 @@ pub use crate::ui::window::state::LENT_ROW;
 pub use crate::ui::window_settings::internals::Under;
 pub use crate::widget_core::press_list::PressList;
 pub use crate::widget_core::widget::internals::{claim_layer, id_recipe};
+pub use crate::window::window_commands::internals::ListedOp;
 
 pub mod color {
     pub use crate::primitives::color::CHANNEL_RULE;

@@ -48,7 +48,7 @@ pub struct Dispatcher<A> {
     pub actions: Vec<A>,
     /// What the widgets' handlers ask for, empty between edges.
     commands: UiCommands,
-    pub outbox: WindowOutbox,
+    pub outbox: WindowOutbox<A>,
     /// A widget's handler ran this frame, which may have changed what it shows.
     pub handled: bool,
     /// How many wholes the event on its way has gone out through, 0 between edges.
@@ -447,9 +447,6 @@ impl<A: 'static> Dispatcher<A> {
             }
             Command::CloseOverlay(id, how) => {
                 self.deliver_input(window, id, WidgetInput::Close(how));
-            }
-            Command::OpenWindow(token, config) => {
-                self.outbox.commands.open(token, *config);
             }
             Command::CloseWindow(token) => {
                 self.outbox.commands.close(token);

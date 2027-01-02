@@ -9,8 +9,6 @@ aim: what an app gets wrong today without hearing of it, it can no longer write,
   into a shared painter and says by hand when to repaint. A forgotten `repaint(true)` shows nothing
   wrong but the picture. `init` runs once a view, so four views of one scene build its pipelines and
   upload its meshes four times, and a view that closes and opens again does both again.
-- **A failure stays in the log, or nowhere.** An empty clipboard and a refused one look alike, a
-  window that fails to open is a log line, and the closure that builds the app has to panic.
 - **Some setters do nothing, or panic.** `RadioGroup::gap` and `child_align` do nothing on
   segments. `Scroll::zoom_config` and `RadioOption::show_with` panic in the wrong mode. The audit
   missed two: `Scroll::gap` does nothing on a scroll of both axes, and `decimals` nothing on a
@@ -156,101 +154,6 @@ GpuViewTargets::paint_gpu_views ─▶ ViewPaint::paint
 
 `ViewContent`, `GpuView::repaint` and `GpuViewTargets`' `initialized` go.
 
-### Failures reach the app
-
-```rust
-// palantir-core, ui/commands.rs
-impl<A> Commands<A> {
-    pub fn paste_text(
-        &mut self,
-        map: impl FnOnce(Result<Option<String>, ClipboardError>) -> A + 'static,
-    );
-    pub fn paste_image(
-        &mut self,
-        map: impl FnOnce(Result<Option<Image>, ClipboardError>) -> A + 'static,
-    );
-    pub fn open_window(
-        &mut self,
-        token: WindowToken,
-        config: WindowConfig,
-        map: impl FnOnce(Result<(), OpenWindowError>) -> A + 'static,
-    );
-}
-
-pub enum Ask<A> {
-    /* Send, Screenshot as today */
-    PasteText(Answer<Result<Option<String>, ClipboardError>, A>),
-    PasteImage(Answer<Result<Option<Image>, ClipboardError>, A>),
-    OpenWindow(Box<OpenAsk<A>>),
-}
-
-// window/window_commands.rs
-/// A window to open, with the action its outcome becomes. `Answer` moves beside it.
-pub struct OpenAsk<A> {
-    /// The window that asked.
-    pub from: WindowToken,
-    pub token: WindowToken,
-    pub config: WindowConfig,
-    pub map: Answer<Result<(), OpenWindowError>, A>,
-}
-
-pub enum WindowOp<A> {
-    Open(Box<OpenAsk<A>>),
-    /// An open that a later close took back: it only answers.
-    Withdrawn(Box<OpenAsk<A>>),
-    Close(WindowToken),
-}
-
-/// In the order they came, so `WindowOutbox<A>` and the runtime's queue take the parameter too.
-pub struct WindowCommands<A> { ops: Vec<WindowOp<A>> }
-
-// window/error.rs
-#[derive(Debug)]
-pub enum OpenWindowError {
-    /// The window is open already; the ask changed nothing.
-    AlreadyOpen,
-    /// A later command closed it before it opened.
-    Withdrawn,
-    /// The system or the device gave no window; its source says why.
-    Refused { source: Box<dyn Error + Send + Sync> },
-    /// An `OffscreenHost` opens none. Its owner reads the ask in `window_commands`.
-    NoWindows,
-}
-
-// palantir-host, winit/winit_host_builder.rs
-pub fn build(
-    self,
-    create_app: impl FnOnce(Assets, HostHandle<T>) -> Result<T, Box<dyn Error + Send + Sync>>
-        + 'static,
-) -> Result<WinitHost<T>, WinitHostError>;
-
-// winit/error/mod.rs, WinitHostError
-CreateApp { source: Box<dyn Error + Send + Sync> },
-```
-
-A window opens after the frame that asked, so its answer comes in a later one:
-
-```
-update ─▶ Commands::open_window ─▶ UpdateRounds ─▶ WindowOutbox<A> ─▶ the runtime's queue
-WinitRuntime::drain_window_requests, each op in turn
-   Open      ─▶ spawn_window ─▶ Ok, AlreadyOpen or Refused
-   Withdrawn ─▶ Withdrawn
-   Close     ─▶ close_window
-   each ask  ─▶ (ask.map)(outcome) ─▶ WindowFrames::answer(action) on the window `from`
-                                       which owes a frame, whose `update` takes the action
-```
-
-- **An ask carries its own answer**, a `FnOnce`, so it is answered once and no table matches the
-  two. An answer to a window that closed goes with it, as a screenshot's does.
-- **Two opens of one token each run.** The second finds the window open and hears `AlreadyOpen`, as
-  it does a frame later. Today the second replaces the first's config, in one frame alone.
-- **A `Harness` answers `Ok`**, or `AlreadyOpen`, and an `OffscreenHost` `NoWindows`. What they list
-  in `window_commands` stays as it is.
-- **`UiCommands::open_window` goes**, with its `Command::OpenWindow`.
-- **`build` takes one error type**, so `?` works on any error and a closure that cannot fail ends in
-  `Ok(app)`. A type parameter would leave that closure's error for the app to name. eframe's
-  [`AppCreator`](https://docs.rs/eframe/latest/src/eframe/epi.rs.html) is the same.
-
 ### Modes are types
 
 ```rust
@@ -327,8 +230,6 @@ chips keep it, as their icon has a size of its own.
   keep two open scenes apart. egui's
   [`CallbackResources`](https://docs.rs/egui-wgpu/latest/egui_wgpu/trait.CallbackTrait.html) is one
   store for all callbacks, where two scenes need keys of their own.
-- **An empty clipboard is no error.** It is a normal answer to a paste, so it is `Ok(None)`, as the
-  clipboard itself answers.
 - **One `icon` takes a registry icon or a drawn one.** Darkroom draws each of its icons with shapes,
   and Compose's
   [`leadingIcon`](https://developer.android.com/reference/kotlin/androidx/compose/material3/TextField.composable)
@@ -342,9 +243,6 @@ chips keep it, as their icon has a size of its own.
   forgets to raise.
 - **Images and painters share one epoch.** A window has the same to do for either: record again, as
   something it draws by name was rewritten.
-- **Opening a window is the app's alone.** Its answer is an action, so it sits on `Commands` and not
-  on the `UiCommands` a widget's handler gets. Refused: one without an answer there, a second route
-  that fails unheard.
 - **How a pick read back from the GPU reaches the app stays open** (`docs/ISSUES.md`, "Decide").
 - **A radio group keeps its look as a value.** Refused: the look as a type parameter, as for
   `Scroll`. An app may choose the look at run time, which a type cannot.
@@ -354,10 +252,6 @@ chips keep it, as their icon has a size of its own.
 Each batch leaves both gates green. Darkroom follows in the same round, and `cargo surface` shows
 only what the batch names.
 
-3. **Failures.** A paste of text, of nothing and refused. A window opened, open already, withdrawn
-   in the same update, and refused. Two windows that ask for one token: one `Ok`, one `AlreadyOpen`.
-   The tests that open a window through `Harness::command` ask in an `update`. An app that fails to
-   build ends `run` with `CreateApp`.
 4. **Modes and icons.** The wrong combinations no longer compile, so their panic tests go, each for
    a `compile_fail` doc example. The icons of Darkroom's start page take their label's line height,
    where they are 18 px today. New tests hold an iconed button's and field's layout to exact places,

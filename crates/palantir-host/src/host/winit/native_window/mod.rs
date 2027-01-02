@@ -174,6 +174,13 @@ impl<A: 'static> NativeWindow<A> {
         self.pace.ask_for_app();
     }
 
+    /// Hand the app `action`, what came of something a frame of the window asked the host for, in a
+    /// frame as soon as the app may have one.
+    pub(super) fn answer(&mut self, action: A) {
+        self.frames.answer(action);
+        self.pace.ask_for_app();
+    }
+
     /// Take the host's facts, which moved, and ask for the frame that shows them, as soon as the app
     /// may have one.
     pub(super) fn note_facts(&mut self, facts: HostFacts) {
@@ -395,7 +402,7 @@ impl<A: 'static> NativeWindow<A> {
         turn: FrameTurn,
         core: &mut HostCore,
         app: &mut T,
-        commands: &mut WindowCommands,
+        commands: &mut WindowCommands<A>,
     ) -> Option<RanFrame> {
         tracy::zone!("NativeWindow::frame");
 
@@ -578,7 +585,7 @@ impl<A: 'static> NativeWindow<A> {
     /// request becomes this window's close command), push the cursor, IME area and decorations'
     /// scheme, and apply a vsync change. A window the app keeps open against a close request comes
     /// before the person ([`Recall`]).
-    fn finish(&mut self, commands: &mut WindowCommands) {
+    fn finish(&mut self, commands: &mut WindowCommands<A>) {
         let kept_open = self.frames.drain_window_output(commands);
         let cursor = self.frames.shown().cursor();
         if self.levels.set_cursor(cursor) {

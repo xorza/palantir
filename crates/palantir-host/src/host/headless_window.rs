@@ -34,9 +34,8 @@ pub(super) struct HeadlessWindow<A> {
     wake: Arc<WakeSignal>,
     pub(super) system_scale: SystemScale,
     pub(super) refresh_millihertz: Option<NonZeroU32>,
-    /// The window commands of the last frame, in the order called, which a headless host applies
-    /// none of.
-    pub(super) commands: WindowCommands,
+    /// What the last frame asked its host to do with windows, which the host drains after each.
+    pub(super) commands: WindowCommands<A>,
 }
 
 /// What a headless host's builder seals besides its device and its own settings, which both
@@ -123,7 +122,7 @@ impl<A: 'static> HeadlessWindow<A> {
         let mut recorded = self.frames.record(self.spec(target, now), app);
         self.frames.finish_unpainted();
         self.follow_loads(before, &mut recorded);
-        record_window_commands(&mut self.frames, &mut self.commands);
+        self.frames.drain_window_output(&mut self.commands);
         recorded
     }
 
@@ -163,7 +162,7 @@ impl<A: 'static> HeadlessWindow<A> {
             let _ = self.frames.submit(&mut device.backend, target, built);
         }
         self.follow_loads(before, &mut recorded);
-        record_window_commands(&mut self.frames, &mut self.commands);
+        self.frames.drain_window_output(&mut self.commands);
         recorded
     }
 
@@ -249,17 +248,6 @@ impl<A: 'static> HeadlessWindow<A> {
     }
 }
 
-/// Drain a frame's window output into `commands` on a host with no window lifecycle, which keeps
-/// one frame's: levels (cursor, vsync) stay with the recorder and are inert here, and the opens
-/// and closes are kept for the app to read.
-pub(super) fn record_window_commands<A: 'static>(
-    frames: &mut WindowFrames<A>,
-    commands: &mut WindowCommands,
-) {
-    commands.clear();
-    frames.drain_window_output(commands);
-}
-
 #[cfg(feature = "internals")]
 mod internals {
     use crate::host::headless_window::HeadlessWindow;
@@ -270,6 +258,59 @@ mod internals {
         pub fn edit_facts(&mut self, edit: impl FnOnce(&mut HostFacts)) {
             edit(&mut self.cpu.facts);
             self.frames.note_facts(self.cpu.facts);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) mod test_internals {
+    use palantir_core::parts::UiParts;
+    use palantir_core::{App, Commands, Frame, Window, WindowConfig, WindowToken};
+    use std::vec::Drain;
+
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) enum WindowAsk {
+        Open(u64),
+        Close(u64),
+    }
+
+    /// An app that opens and closes windows as told, and keeps what it hears of each open.
+    #[derive(Debug, Default)]
+    pub(crate) struct Windows {
+        pub(crate) asks: Vec<WindowAsk>,
+        pub(crate) heard: Vec<(u64, String)>,
+    }
+
+    impl Windows {
+        pub(crate) fn config() -> WindowConfig {
+            WindowConfig::new("Inspector")
+        }
+    }
+
+    impl App for Windows {
+        type Action = (u64, String);
+
+        fn update(
+            &mut self,
+            _: &Window,
+            actions: Drain<'_, Self::Action>,
+            commands: &mut Commands<Self::Action>,
+        ) {
+            self.heard.extend(actions);
+            for ask in self.asks.drain(..) {
+                match ask {
+                    WindowAsk::Open(token) => {
+                        commands.open_window(WindowToken(token), Self::config(), move |outcome| {
+                            (token, format!("{outcome:?}"))
+                        });
+                    }
+                    WindowAsk::Close(token) => commands.close_window(WindowToken(token)),
+                }
+            }
+        }
+
+        fn record(&self, frame: Frame<'_, Self::Action>) {
+            UiParts::of_frame(frame);
         }
     }
 }

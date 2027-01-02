@@ -8,7 +8,7 @@ use crate::primitives::paint::image::Image;
 use crate::window::window_geometry::WindowGeometry;
 use crate::window::window_placement::WindowPlacement;
 
-/// Per-window options for [`UiCommands::open_window`](crate::UiCommands::open_window) and the first
+/// Per-window options for [`Commands::open_window`](crate::Commands::open_window) and the first
 /// window of `WinitHostBuilder`. Sizes are [`Size`] in logical pixels.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[must_use]
@@ -104,7 +104,7 @@ impl WindowConfig {
 }
 
 /// Every size this config holds, checked where the config enters a host: the fields are plain
-/// data. [`UiCommands::open_window`](crate::UiCommands::open_window) and the bootstrap window's
+/// data. [`Commands::open_window`](crate::Commands::open_window) and the bootstrap window's
 /// builder.
 ///
 /// # Panics

@@ -5,21 +5,20 @@ use std::cell::Cell;
 use super::*;
 use glam::UVec2;
 
-use crate::host::headless_window::record_window_commands;
+use crate::host::headless_window::test_internals::{WindowAsk, Windows};
 use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use crate::host::window_frames::presenter::built_frame::{BuiltFrame, CpuFrame};
 use crate::host::window_frames::presenter::present_facts::PaintPath;
-use crate::host::window_frames::window_spec::WindowSpec;
 use crate::internals::recorded_app;
 use palantir_core::internals::{Ui, panic_probe};
-use palantir_core::parts::{Damage, HostFacts, UiResources, WindowCommands};
+use palantir_core::parts::Damage;
 use palantir_core::{
-    Chrome, Configure, CursorIcon, DebugOverlayConfig, Material, PaintAnimation, PaintRepeat, Rect,
-    RgbaF32, Screenshot, ScreenshotError, Shape, Sizing, SrgbaU8, TextShaper, Waker, WindowConfig,
+    Chrome, Configure, DebugOverlayConfig, Material, PaintAnimation, PaintRepeat, Rect, RgbaF32,
+    Screenshot, ScreenshotError, Shape, Sizing, SrgbaU8, TextShaper,
 };
 use palantir_render::internals::{GroupCloses, headless_test_gpu};
-use palantir_render::parts::{RenderOwners, Route};
+use palantir_render::parts::Route;
 use palantir_widgets::{Block, Canvas};
 
 impl OffscreenHost {
@@ -72,69 +71,8 @@ impl OffscreenHost {
     }
 }
 
-/// The frames of this host's one window as it opens them, over `shared`, on a stream with no
-/// device.
-fn frames(token: WindowToken, shared: &UiResources) -> WindowFrames<Infallible> {
-    let spec = WindowSpec {
-        token,
-        owner: RenderOwners::default().reserve(),
-        strategy: PresentStrategy::BackbufferCopy,
-        opens_at: None,
-        facts: HostFacts::default(),
-        waker: Waker::idle(),
-    };
-    WindowFrames::new(spec, shared)
-}
-
-/// A host with no window lifecycle keeps the *levels* the recorder reads back over a quiet frame,
-/// and records no command.
-#[test]
-fn a_quiet_frame_records_no_command_and_keeps_the_cursor() {
-    let shared = UiResources::isolated_mono();
-    let mut quiet = frames(WindowToken(1), &shared);
-    quiet.ui_mut().set_cursor(CursorIcon::Text);
-    let mut commands = WindowCommands::default();
-
-    record_window_commands(&mut quiet, &mut commands);
-
-    assert!(commands.as_slice().is_empty());
-    assert_eq!(
-        quiet.ui().cursor(),
-        CursorIcon::Text,
-        "a level the host cannot apply is still the one the app set",
-    );
-}
-
-/// A frame's opens and closes are recorded in the order called, and the next frame's replace
-/// them: a quiet frame after leaves none.
-#[test]
-fn a_frame_records_its_window_commands_and_the_next_replaces_them() {
-    let shared = UiResources::isolated_mono();
-    let mut host = frames(WindowToken(1), &shared);
-    let mut commands = WindowCommands::default();
-    host.command(|commands| {
-        commands.open_window(WindowToken(9), WindowConfig::new("other"));
-        commands.close_window(WindowToken(4));
-    });
-
-    record_window_commands(&mut host, &mut commands);
-    assert_eq!(
-        commands.as_slice(),
-        [
-            WindowCommand::Open {
-                token: WindowToken(9),
-                config: WindowConfig::new("other"),
-            },
-            WindowCommand::Close(WindowToken(4))
-        ]
-    );
-
-    record_window_commands(&mut host, &mut commands);
-    assert!(commands.as_slice().is_empty(), "{commands:?}");
-}
-
-/// A frame asked for runs the app where the next would only step an animation, and the host reads what the app copied: one
-/// thing at a time, as a clipboard holds.
+/// A frame asked for runs the app where the next would only step an animation, and the host reads what
+/// the app copied: one thing at a time, as a clipboard holds.
 #[test]
 fn a_frame_is_asked_for_and_the_clipboard_read() {
     let gpu = headless_test_gpu();
@@ -178,30 +116,40 @@ fn a_frame_is_asked_for_and_the_clipboard_read() {
     assert_eq!(host.clipboard_image(), Ok(Some(image)));
 }
 
-/// The host has no window lifecycle: what a painted frame opens and closes is there for the app to
-/// read after it.
+/// The host has no window lifecycle: what a painted frame opens and closes is there for its owner to
+/// read after it, and the app hears in the next frame that no window opens.
 #[test]
 fn a_painted_frame_leaves_its_window_commands_to_read() {
+    use WindowAsk::{Close, Open};
     let gpu = headless_test_gpu();
     let mut host = OffscreenHost::builder(gpu.handles())
         .shaper(TextShaper::mono())
+        .actions()
         .build();
     let texture = gpu.target("palantir.offscreen.commands", UVec2::new(8, 8));
-    host.frames_mut().command(|commands| {
-        commands.open_window(WindowToken(1), WindowConfig::new("other"));
-        commands.close_window(WindowToken(2));
-    });
-    host.frame(texture.as_target(), &mut recorded_app(|_: &mut Ui| {}));
+    let mut app = Windows {
+        asks: vec![Open(1), Close(2), Open(3), Close(3)],
+        ..Windows::default()
+    };
+    assert!(host.frame(texture.as_target(), &mut app).repaint_requested);
     assert_eq!(
         host.window_commands(),
         [
             WindowCommand::Open {
                 token: WindowToken(1),
-                config: WindowConfig::new("other"),
+                config: Windows::config(),
             },
-            WindowCommand::Close(WindowToken(2))
+            WindowCommand::Close(WindowToken(2)),
+            WindowCommand::Close(WindowToken(3)),
         ]
     );
+    assert!(!host.frame(texture.as_target(), &mut app).repaint_requested);
+    let heard = [(1, "Err(NoWindows)"), (3, "Err(Withdrawn)")];
+    assert_eq!(
+        app.heard,
+        heard.map(|(token, outcome)| (token, outcome.to_owned()))
+    );
+    assert_eq!(host.window_commands(), []);
 }
 
 /// A manual host stamps each frame with the time it was moved to: a wake asked for 1 s on

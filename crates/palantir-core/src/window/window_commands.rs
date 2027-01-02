@@ -1,17 +1,19 @@
 //! Window lifecycle commands a recorder defers to the host.
 
+use std::fmt;
+use std::mem;
 use std::vec::Drain;
 
+use crate::window::error::OpenWindowError;
 use crate::window::window_config::WindowConfig;
 use crate::window::window_token::WindowToken;
 
-/// One window opened or closed by [`UiCommands::open_window`](crate::UiCommands::open_window) or
-/// [`UiCommands::close_window`](crate::UiCommands::close_window). `WinitHost`
-/// applies it after the frame; a `Harness` and an
-/// `OffscreenHost`, with one window, record it.
+/// One window opened or closed by [`Commands::open_window`](crate::Commands::open_window) or
+/// [`UiCommands::close_window`](crate::UiCommands::close_window), as a `Harness` and an
+/// `OffscreenHost`, with one window each, list it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WindowCommand {
-    /// Open the window `token`; a host ignores it, with a warning, where `token` is open.
+    /// Open the window `token`.
     Open {
         /// The window.
         token: WindowToken,
@@ -28,35 +30,79 @@ pub const fn token(command: &WindowCommand) -> WindowToken {
     }
 }
 
-/// Deferred window lifecycle commands transferred from recorders to the host, in the order the
-/// host applies them against its live windows.
-///
-/// Each token holds at most a close and then an open, so the last call per token wins: a close
-/// drops a pending open, and an open after a close recreates a live window.
-#[derive(Debug, Default)]
-pub struct WindowCommands {
-    ops: Vec<WindowCommand>,
+/// The action that what a command brings back becomes.
+pub type Answer<T, A> = Box<dyn FnOnce(T) -> A>;
+
+/// A window to open, and the action its outcome becomes.
+pub struct OpenAsk<A> {
+    /// The window that asked.
+    pub from: WindowToken,
+    pub token: WindowToken,
+    pub config: Box<WindowConfig>,
+    pub map: Answer<Result<(), OpenWindowError>, A>,
 }
 
-impl WindowCommands {
-    /// Open `token` with `config`; a pending open of `token` takes the new config in place.
-    pub(crate) fn open(&mut self, token: WindowToken, config: WindowConfig) {
-        let pending = self.ops.iter_mut().find_map(|op| match op {
-            WindowCommand::Open { token: t, config } if *t == token => Some(config),
-            WindowCommand::Open { .. } | WindowCommand::Close(_) => None,
-        });
-        match pending {
-            Some(pending) => *pending = config,
-            None => self.ops.push(WindowCommand::Open { token, config }),
+impl<A> fmt::Debug for OpenAsk<A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OpenAsk")
+            .field("from", &self.from)
+            .field("token", &self.token)
+            .field("config", &self.config)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One step a host takes with its windows.
+pub enum WindowOp<A> {
+    Open(OpenAsk<A>),
+    /// An open that a later close took back: it only answers.
+    Withdrawn(OpenAsk<A>),
+    Close(WindowToken),
+}
+
+impl<A> fmt::Debug for WindowOp<A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Open(ask) => f.debug_tuple("Open").field(ask).finish(),
+            Self::Withdrawn(ask) => f.debug_tuple("Withdrawn").field(ask).finish(),
+            Self::Close(token) => f.debug_tuple("Close").field(token).finish(),
         }
     }
+}
 
-    /// Close `token`, dropping a pending open of it, as the window it would build is not wanted.
+/// Deferred window lifecycle commands transferred from recorders to the host, in the order the
+/// host applies them against its live windows. A close withdraws the opens of its token before it,
+/// as the windows they would build are not wanted, and an open after a close recreates a live
+/// window.
+pub struct WindowCommands<A> {
+    ops: Vec<WindowOp<A>>,
+}
+
+impl<A> Default for WindowCommands<A> {
+    fn default() -> Self {
+        Self { ops: Vec::new() }
+    }
+}
+
+impl<A> fmt::Debug for WindowCommands<A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(&self.ops).finish()
+    }
+}
+
+impl<A> WindowCommands<A> {
+    pub(crate) fn open(&mut self, ask: OpenAsk<A>) {
+        self.ops.push(WindowOp::Open(ask));
+    }
+
     pub(crate) fn close(&mut self, token: WindowToken) {
-        self.ops
-            .retain(|op| self::token(op) != token || matches!(op, WindowCommand::Close(_)));
+        let ops = mem::take(&mut self.ops).into_iter().map(|op| match op {
+            WindowOp::Open(ask) if ask.token == token => WindowOp::Withdrawn(ask),
+            op => op,
+        });
+        self.ops = ops.collect();
         if !self.closes(token) {
-            self.ops.push(WindowCommand::Close(token));
+            self.ops.push(WindowOp::Close(token));
         }
     }
 
@@ -64,15 +110,12 @@ impl WindowCommands {
     pub(crate) fn closes(&self, token: WindowToken) -> bool {
         self.ops
             .iter()
-            .any(|op| matches!(op, WindowCommand::Close(t) if *t == token))
+            .any(|op| matches!(op, WindowOp::Close(t) if *t == token))
     }
 
     /// Whether no window is left of those `open` once these apply.
     pub fn leave_none(&self, open: impl IntoIterator<Item = WindowToken>) -> bool {
-        let opens = self
-            .ops
-            .iter()
-            .any(|op| matches!(op, WindowCommand::Open { .. }));
+        let opens = self.ops.iter().any(|op| matches!(op, WindowOp::Open(_)));
         !opens && open.into_iter().all(|token| self.closes(token))
     }
 
@@ -81,25 +124,58 @@ impl WindowCommands {
     pub(crate) fn append(&mut self, source: &mut Self) {
         for op in source.drain() {
             match op {
-                WindowCommand::Open { token, config } => self.open(token, config),
-                WindowCommand::Close(token) => self.close(token),
+                WindowOp::Close(token) => self.close(token),
+                op => self.ops.push(op),
             }
         }
     }
 
     /// The commands in the order to apply them, leaving the buffer empty with its capacity.
-    pub fn drain(&mut self) -> Drain<'_, WindowCommand> {
+    pub fn drain(&mut self) -> Drain<'_, WindowOp<A>> {
         self.ops.drain(..)
     }
+}
 
-    /// The commands in the order to apply them.
-    pub fn as_slice(&self) -> &[WindowCommand] {
-        &self.ops
+#[cfg(feature = "internals")]
+pub(crate) mod internals {
+    use crate::window::window_commands::{OpenAsk, WindowCommands, WindowOp};
+    use crate::window::window_config::WindowConfig;
+    use crate::window::window_token::WindowToken;
+
+    /// A [`WindowOp`] by the window and the title it names, to compare.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum ListedOp {
+        Open(u64, String),
+        Withdrawn(u64, String),
+        Close(u64),
     }
 
-    /// Drop every command, keeping the capacity.
-    pub fn clear(&mut self) {
-        self.ops.clear();
+    impl<A> OpenAsk<A> {
+        /// An ask of window 0 for `token`, whose outcome becomes an action of `map`.
+        pub fn titled(token: u64, title: &str, map: fn() -> A) -> Self
+        where
+            A: 'static,
+        {
+            Self {
+                from: WindowToken(0),
+                token: WindowToken(token),
+                config: Box::new(WindowConfig::new(title)),
+                map: Box::new(move |_| map()),
+            }
+        }
+    }
+
+    impl<A> WindowCommands<A> {
+        pub fn listed(&self) -> Vec<ListedOp> {
+            let listed = self.ops.iter().map(|op| match op {
+                WindowOp::Open(ask) => ListedOp::Open(ask.token.0, ask.config.title.clone()),
+                WindowOp::Withdrawn(ask) => {
+                    ListedOp::Withdrawn(ask.token.0, ask.config.title.clone())
+                }
+                WindowOp::Close(token) => ListedOp::Close(token.0),
+            });
+            listed.collect()
+        }
     }
 }
 
@@ -107,7 +183,7 @@ impl WindowCommands {
 pub(crate) mod test_internals {
     use crate::window::window_commands::WindowCommands;
 
-    impl WindowCommands {
+    impl<A> WindowCommands<A> {
         pub(crate) const fn capacity(&self) -> usize {
             self.ops.capacity()
         }
@@ -116,9 +192,8 @@ pub(crate) mod test_internals {
 
 #[cfg(test)]
 mod tests {
-    use crate::primitives::geometry::size::Size;
-    use crate::window::window_commands::{WindowCommand, WindowCommands};
-    use crate::window::window_config::WindowConfig;
+    use crate::window::window_commands::internals::ListedOp;
+    use crate::window::window_commands::{OpenAsk, WindowCommands};
     use crate::window::window_token::WindowToken;
 
     #[derive(Clone, Copy, Debug)]
@@ -127,19 +202,17 @@ mod tests {
         Close(u64),
     }
 
-    fn record(commands: &mut WindowCommands, calls: &[Call]) {
+    fn record(commands: &mut WindowCommands<()>, calls: &[Call]) {
         for call in calls {
             match *call {
-                Call::Open(token, title) => {
-                    commands.open(WindowToken(token), WindowConfig::new(title));
-                }
+                Call::Open(token, title) => commands.open(OpenAsk::titled(token, title, || ())),
                 Call::Close(token) => commands.close(WindowToken(token)),
             }
         }
     }
 
     /// With windows 7 and 8 open: both must close, and an open keeps the app, of a window that closes
-    /// too, unless a close drops it.
+    /// too, unless a close withdraws it.
     #[test]
     fn no_window_is_left_once_each_closes_and_none_opens() {
         use Call::{Close, Open};
@@ -158,78 +231,60 @@ mod tests {
         }
     }
 
-    /// The last of two opens of a window wins whole: with one title and two sizes, its size.
+    /// Each open stays, to be answered: a close withdraws those of its token before it, and one
+    /// close is enough however often it is asked. A split of each sequence over two recorders joined
+    /// by `append` comes to the same commands.
     #[test]
-    fn the_last_open_brings_its_whole_config() {
-        let config = |w| WindowConfig::new("a").with_inner_size(Size::new(w, 300.0));
-        let token = WindowToken(7);
-        let mut commands = WindowCommands::default();
-        commands.open(token, config(400.0));
-        commands.open(token, config(500.0));
-        let open = |w| WindowCommand::Open {
-            token,
-            config: config(w),
-        };
-        assert_eq!(commands.as_slice(), [open(500.0)]);
-        assert_ne!(commands.as_slice(), [open(400.0)]);
-    }
-
-    /// The last call per token wins, and a token holds at most a close and then an open. Each
-    /// sequence also replays twice to the same commands, as does a split of it over two recorders
-    /// joined by `append`.
-    #[test]
-    fn the_last_call_per_token_wins_in_order() {
+    fn a_close_withdraws_the_opens_before_it() {
         use Call::{Close, Open};
-        let t = WindowToken;
-        let opened = |token, title| WindowCommand::Open {
-            token: t(token),
-            config: WindowConfig::new(title),
-        };
+        let opened = |token, title: &str| ListedOp::Open(token, title.to_owned());
+        let withdrawn = |token, title: &str| ListedOp::Withdrawn(token, title.to_owned());
         for (label, calls, want) in [
             ("open", &[Open(7, "a")][..], &[opened(7, "a")][..]),
             (
-                "the last config wins",
+                "each open is answered",
                 &[Open(7, "a"), Open(7, "b")],
-                &[opened(7, "b")],
+                &[opened(7, "a"), opened(7, "b")],
             ),
             (
                 "one close per token",
                 &[Close(7), Close(7)],
-                &[WindowCommand::Close(t(7))],
+                &[ListedOp::Close(7)],
             ),
             (
-                "a close drops the open",
-                &[Open(7, "a"), Close(7)],
-                &[WindowCommand::Close(t(7))],
+                "a close withdraws the opens",
+                &[Open(7, "a"), Open(7, "b"), Close(7)],
+                &[withdrawn(7, "a"), withdrawn(7, "b"), ListedOp::Close(7)],
             ),
             (
                 "an open after a close recreates",
                 &[Close(7), Open(7, "a")],
-                &[WindowCommand::Close(t(7)), opened(7, "a")],
+                &[ListedOp::Close(7), opened(7, "a")],
             ),
             (
                 "a close after the recreate keeps one close",
                 &[Close(7), Open(7, "a"), Close(7)],
-                &[WindowCommand::Close(t(7))],
+                &[ListedOp::Close(7), withdrawn(7, "a")],
+            ),
+            (
+                "an open stays withdrawn",
+                &[Open(7, "a"), Close(7), Open(7, "b")],
+                &[withdrawn(7, "a"), ListedOp::Close(7), opened(7, "b")],
             ),
             (
                 "tokens keep their own order",
                 &[Open(7, "a"), Close(8), Open(9, "c"), Close(7)],
                 &[
-                    WindowCommand::Close(t(8)),
+                    withdrawn(7, "a"),
+                    ListedOp::Close(8),
                     opened(9, "c"),
-                    WindowCommand::Close(t(7)),
+                    ListedOp::Close(7),
                 ],
             ),
         ] {
             let mut once = WindowCommands::default();
             record(&mut once, calls);
-            assert_eq!(once.as_slice(), want, "{label}");
-
-            let mut replayed = WindowCommands::default();
-            record(&mut replayed, calls);
-            record(&mut replayed, calls);
-            assert_eq!(replayed.as_slice(), want, "{label}: replayed");
+            assert_eq!(once.listed(), want, "{label}");
 
             for split in 0..=calls.len() {
                 let mut host = WindowCommands::default();
@@ -238,11 +293,8 @@ mod tests {
                 record(&mut recorder, &calls[split..]);
                 let capacity = recorder.capacity();
                 host.append(&mut recorder);
-                assert_eq!(host.as_slice(), want, "{label}: split at {split}");
-                assert!(
-                    recorder.as_slice().is_empty(),
-                    "{label}: split at {split}, moved"
-                );
+                assert_eq!(host.listed(), want, "{label}: split at {split}");
+                assert_eq!(recorder.listed(), [], "{label}: split at {split}, moved");
                 assert_eq!(
                     recorder.capacity(),
                     capacity,

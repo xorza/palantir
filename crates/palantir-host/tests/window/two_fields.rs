@@ -175,7 +175,7 @@ pub(crate) fn run(check: fn(Desk)) {
             handle
                 .run_on_main(move |_| send.send(opened).unwrap())
                 .unwrap();
-            TwoFields::default()
+            Ok(TwoFields::default())
         })
         .unwrap()
         .run()

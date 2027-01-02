@@ -4,12 +4,12 @@ use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
 use palantir::{
-    BatchKind, Button, Checkbox, ColorButton, ColorPicker, Configure, FontWeight, Justify, Modal,
-    Panel, ProgressBar, RgbaF32, Sizing, Text, TextEdit, TextWrap, UiCommands, Waker, WindowConfig,
-    fmt,
+    BatchKind, Button, Checkbox, ColorButton, ColorPicker, Commands, Configure, ErrorChain,
+    FontWeight, Justify, Modal, Panel, ProgressBar, RgbaF32, Sizing, Text, TextEdit, TextWrap,
+    UiCommands, Waker, WindowConfig, fmt,
 };
 
-use crate::app::{INSPECTOR_WINDOW, MAIN_WINDOW};
+use crate::app::{Action, INSPECTOR_WINDOW, MAIN_WINDOW};
 use crate::demo::{Demo, Source, note, readout, row};
 use crate::job::Job;
 use crate::look::Look;
@@ -32,6 +32,8 @@ pub(crate) struct State {
     has_changes: bool,
     /// The question at the close of the window is up.
     is_asking: bool,
+    /// Why the other window did not open, the last time it was asked to.
+    refused: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -40,6 +42,8 @@ pub enum Edit {
     Note(String),
     Color(RgbaF32),
     OpenInspector,
+    /// What came of it: why it did not open.
+    InspectorOpened(Option<String>),
     CloseInspector,
     /// Start the work, whose thread wakes the window by this.
     Start(Waker),
@@ -62,19 +66,25 @@ impl Default for State {
             job: None,
             has_changes: false,
             is_asking: false,
+            refused: None,
         }
     }
 }
 
 impl State {
-    pub(crate) fn update(&mut self, edit: Edit, commands: &mut UiCommands) {
+    pub(crate) fn update(&mut self, edit: Edit, commands: &mut Commands<Action>) {
         match edit {
             Edit::Count(by) => self.count += by,
             Edit::Note(note) => self.note = note,
             Edit::Color(color) => self.color = color,
             Edit::OpenInspector => {
-                commands.open_window(INSPECTOR_WINDOW, WindowConfig::new("inspector"));
+                let config = WindowConfig::new("inspector");
+                commands.open_window(INSPECTOR_WINDOW, config, |opened| {
+                    let refused = opened.err().map(|error| ErrorChain(&error).to_string());
+                    Action::Windows(Edit::InspectorOpened(refused))
+                });
             }
+            Edit::InspectorOpened(refused) => self.refused = refused,
             Edit::CloseInspector => commands.close_window(INSPECTOR_WINDOW),
             Edit::Start(waker) => self.job = Some(Job::start(waker)),
             Edit::HasChanges(on) => self.has_changes = on,
@@ -127,6 +137,10 @@ pub(crate) fn show(ui: &mut Ui, state: &State) {
             .show(ui)
             .on_click(ui, move |_| toggle_inspector(is_open));
             note(ui, "Or press F8.");
+            if let Some(why) = &state.refused {
+                let why = ui.intern(why);
+                Text::new(why).show(ui);
+            }
         },
     );
     JOB.show(ui, |ui| job(ui, state));

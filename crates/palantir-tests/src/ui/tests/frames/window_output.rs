@@ -9,7 +9,7 @@ use palantir_core::internals::Ui;
 use palantir_core::parts::{ImeArea, RecorderParts, WindowParts, WindowPlace};
 use palantir_core::{
     Configure, Image, Size, SystemScale, TextShaper, UserScale, WidgetId, WindowCommand,
-    WindowGeometry, WindowPlacement, WindowToken,
+    WindowConfig, WindowGeometry, WindowPlacement,
 };
 use palantir_host::Harness;
 use palantir_widgets::Panel;
@@ -19,38 +19,11 @@ fn place_mut(h: &mut Harness) -> &mut WindowPlace {
     &mut WindowParts::of_mut(&mut RecorderParts::of_mut(h.ui_mut()).window).place
 }
 
-/// `open_window` / `close_window` requests reach the host after the frame that filed them, once:
-/// the harness drains them as a host does, and a quiet frame files nothing more.
+/// A window reads its size and where it sits, as its host says them, and a config made of the two
+/// opens the next one so.
 #[test]
-fn window_requests_reach_the_host_after_the_frame() {
-    use palantir_core::WindowConfig;
-
+fn a_window_reads_the_geometry_its_host_says() {
     let mut h = Harness::mono(SURFACE);
-    let open = WindowToken(7);
-    let close = WindowToken(3);
-
-    h.command(|commands| {
-        commands.open_window(open, WindowConfig::new("inspector"));
-        commands.close_window(close);
-    });
-    h.frame(|_| {});
-    let filed = [
-        WindowCommand::Open {
-            token: open,
-            config: WindowConfig::new("inspector"),
-        },
-        WindowCommand::Close(close),
-    ];
-    assert_eq!(h.window_commands(), filed);
-    h.frame(|_| {});
-    assert!(
-        h.window_commands().is_empty(),
-        "a quiet frame files nothing"
-    );
-
-    assert!(h.ui().is_window_open(open));
-    assert!(!h.ui().is_window_open(close), "only `open` is live");
-
     let placed = WindowPlacement {
         desktop_pos: Some(IVec2::new(-120, 48)),
         maximized: true,

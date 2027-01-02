@@ -6,7 +6,7 @@ use std::mem;
 
 use crate::host::window_frames::screenshot_lane::ScreenshotLane;
 use palantir_core::parts::{
-    Answer, Ask, Command, Dispatcher, ScreenshotId, WindowParts, commands, tracy,
+    Answer, Ask, Command, Dispatcher, OpenAsk, ScreenshotId, WindowParts, commands, tracy,
 };
 use palantir_core::{App, Commands, Screenshot, ScreenshotError, Window};
 
@@ -110,7 +110,7 @@ impl<A: 'static> UpdateRounds<A> {
             match command {
                 Command::Ask => {
                     let ask = commands::next_ask(&mut self.commands);
-                    self.run_ask(window, &mut dispatcher.actions, lane, ask);
+                    self.run_ask(window, dispatcher, lane, ask);
                 }
                 command => dispatcher.run_command(window, command),
             }
@@ -122,21 +122,22 @@ impl<A: 'static> UpdateRounds<A> {
     fn run_ask(
         &mut self,
         window: &Window,
-        actions: &mut Vec<A>,
+        dispatcher: &mut Dispatcher<A>,
         lane: &mut ScreenshotLane,
         ask: Ask<A>,
     ) {
         let clipboard = WindowParts::of(window).resources.clipboard();
+        let actions = &mut dispatcher.actions;
         match ask {
             Ask::Send(action) => actions.push(action),
-            Ask::PasteText(map) => {
-                let text = clipboard.text().ok().flatten();
-                actions.extend(text.map(map));
-            }
-            Ask::PasteImage(map) => {
-                let image = clipboard.image().ok().flatten();
-                actions.extend(image.map(map));
-            }
+            Ask::PasteText(map) => actions.push(map(clipboard.text())),
+            Ask::PasteImage(map) => actions.push(map(clipboard.image())),
+            Ask::OpenWindow { token, config, map } => dispatcher.outbox.open(OpenAsk {
+                from: window.token(),
+                token,
+                config,
+                map,
+            }),
             Ask::Screenshot { region, map } => {
                 match lane.ask(region, window.display().logical_rect()) {
                     Ok(id) => {

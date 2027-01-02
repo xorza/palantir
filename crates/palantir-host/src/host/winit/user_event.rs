@@ -17,7 +17,7 @@ pub(super) type MainTask<T> = Box<dyn FnOnce(&mut T) + Send>;
 
 /// Events delivered through [`HostHandle`](crate::HostHandle) to the event loop. Generic over `T`
 /// so [`Self::RunOnMain`] carries a typed closure. A window opens and closes by a frame's update
-/// ([`UiCommands::open_window`](palantir_core::UiCommands::open_window)), so a background thread
+/// ([`Commands::open_window`](palantir_core::Commands::open_window)), so a background thread
 /// wanting a window pokes a `Repaint`.
 pub(crate) enum UserEvent<T> {
     /// Wakes the loop for one redraw of the named window; one in flight a window, which the

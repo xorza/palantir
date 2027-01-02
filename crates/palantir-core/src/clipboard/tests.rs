@@ -39,7 +39,10 @@ fn memory_clipboards_roundtrip_and_are_isolated() {
 #[test]
 fn unavailable_reports_itself_as_an_error() {
     let boxed: Box<dyn error::Error> = Box::new(ClipboardError);
-    assert_eq!(boxed.to_string(), "no clipboard backend could answer");
+    assert_eq!(
+        boxed.to_string(),
+        "the system's clipboard could not be read"
+    );
 }
 
 fn primary(text: &str) -> Rc<RefCell<ScriptedState>> {

@@ -1,5 +1,6 @@
 //! [`WinitHostBuilder`]: what a [`WinitHost`] starts with, and the event loop it opens.
 
+use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -42,7 +43,7 @@ where
     ///
     /// # Panics
     ///
-    /// As [`UiCommands::open_window`](palantir_core::UiCommands::open_window).
+    /// As [`Commands::open_window`](palantir_core::Commands::open_window).
     #[track_caller]
     pub fn window(mut self, window: WindowConfig) -> Self {
         window_config::assert_valid(&window);
@@ -107,14 +108,16 @@ where
     }
 
     /// Create the event loop and runtime host; `create_app` runs on the first active callback, with
-    /// what the app loads through, which it keeps.
+    /// what the app loads through, which it keeps. Its error ends [`WinitHost::run`] as
+    /// [`WinitHostError::CreateApp`].
     ///
     /// # Errors
     ///
     /// Returns an error when winit cannot create the event loop.
     pub fn build(
         self,
-        create_app: impl FnOnce(Assets, HostHandle<T>) -> T + 'static,
+        create_app: impl FnOnce(Assets, HostHandle<T>) -> Result<T, Box<dyn Error + Send + Sync>>
+        + 'static,
     ) -> Result<WinitHost<T>, WinitHostError> {
         let mut event_loop_builder = EventLoop::<UserEvent<T>>::with_user_event();
         platform::configure_event_loop(&mut event_loop_builder);

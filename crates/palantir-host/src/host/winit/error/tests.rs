@@ -51,6 +51,15 @@ fn host_errors_preserve_sources_and_explain_capability_failures() {
         Some(GpuRequestError::NoBackend.to_string()),
     );
 
+    let no_app = WinitHostError::CreateApp {
+        source: "no settings".into(),
+    };
+    assert_eq!(no_app.to_string(), "the app could not be created");
+    assert_eq!(
+        no_app.source().map(ToString::to_string),
+        Some("no settings".to_owned()),
+    );
+
     let kept_lost = WinitHostError::DeviceKeptLost;
     assert_eq!(
         kept_lost.to_string(),

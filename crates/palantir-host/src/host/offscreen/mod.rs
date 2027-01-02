@@ -1,9 +1,10 @@
 //! [`OffscreenHost`]: the headless peer of [`WinitHost`](crate::WinitHost), rendering into a
 //! caller-supplied [`RenderTarget`] with no winit and no swapchain.
 //!
-//! **One window, no window lifecycle.** An [`open_window`](UiCommands::open_window) or a
-//! [`close_window`](UiCommands::close_window) of the app leaves the command in
-//! [`OffscreenHost::window_commands`] for the caller.
+//! **One window, no window lifecycle.** An [`open_window`](palantir_core::Commands::open_window) or
+//! a [`close_window`](UiCommands::close_window) of the app leaves the command in
+//! [`OffscreenHost::window_commands`] for the caller, and the open hears
+//! [`OpenWindowError::NoWindows`].
 //! Window *settings*
 //! ([`Recorder::set_cursor`](palantir_core::widget::Recorder::set_cursor),
 //! [`WindowSettings::vsync`](palantir_core::WindowSettings::vsync)) are accepted but inert.
@@ -22,10 +23,11 @@ use crate::host::host_device::HostDevice;
 use crate::host::offscreen::offscreen_host_builder::OffscreenHostBuilder;
 use crate::host::realtime_clock::RealtimeClock;
 use crate::host::window_frames::presenter::present_strategy::PresentStrategy;
-use palantir_core::parts::assets;
+use palantir_core::parts::{FrameCause, WindowOp, assets};
 use palantir_core::{
     App, Assets, ClipboardError, ColorScheme, FontScope, FrameReport, Image, InputDelta,
-    InputEvent, Reductions, SystemScale, UiCommands, Window, WindowCommand, WindowToken,
+    InputEvent, OpenWindowError, Reductions, SystemScale, UiCommands, Window, WindowCommand,
+    WindowToken,
 };
 use palantir_render::{Gpu, GpuWait, RenderTarget};
 
@@ -35,6 +37,8 @@ pub struct OffscreenHost<A = Infallible> {
     window: HeadlessWindow<A>,
     device: HostDevice,
     time: HostTime,
+    /// The window commands of the last frame.
+    commands: Vec<WindowCommand>,
 }
 
 /// What an [`OffscreenHost`]'s frames and input are stamped with.
@@ -195,10 +199,11 @@ impl<A: 'static> OffscreenHost<A> {
         self.window.is_wake_pending()
     }
 
-    /// The windows the last frame opened and closed with [`UiCommands::open_window`] and
+    /// The windows the last frame opened and closed with
+    /// [`Commands::open_window`](palantir_core::Commands::open_window) and
     /// [`UiCommands::close_window`], in call order. This host has one window and applies none.
     pub fn window_commands(&self) -> &[WindowCommand] {
-        self.window.commands.as_slice()
+        &self.commands
     }
 
     /// Whether the device this host draws with is lost, to a GPU reset, a driver update or a
@@ -259,16 +264,43 @@ impl<A: 'static> OffscreenHost<A> {
         app: &mut impl App<Action = A>,
     ) -> FrameReport {
         let now = self.time.now();
-        self.window
-            .paint_frame(
-                app,
-                HeadlessCanvas {
-                    device: &mut self.device,
-                    target,
-                },
-                now,
-            )
-            .report()
+        let mut recorded = self.window.paint_frame(
+            app,
+            HeadlessCanvas {
+                device: &mut self.device,
+                target,
+            },
+            now,
+        );
+        if self.list_window_commands() {
+            recorded.asked = Some(FrameCause::Driven);
+        }
+        recorded.report()
+    }
+
+    /// List the window commands of the frame that ran, and answer each open asked; whether any was.
+    fn list_window_commands(&mut self) -> bool {
+        self.commands.clear();
+        let mut answered = false;
+        for op in self.window.commands.drain() {
+            let (map, outcome) = match op {
+                WindowOp::Close(token) => {
+                    self.commands.push(WindowCommand::Close(token));
+                    continue;
+                }
+                WindowOp::Withdrawn(ask) => (ask.map, OpenWindowError::Withdrawn),
+                WindowOp::Open(ask) => {
+                    self.commands.push(WindowCommand::Open {
+                        token: ask.token,
+                        config: *ask.config,
+                    });
+                    (ask.map, OpenWindowError::NoWindows)
+                }
+            };
+            self.window.frames.answer(map(Err(outcome)));
+            answered = true;
+        }
+        answered
     }
 }
 

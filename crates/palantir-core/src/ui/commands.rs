@@ -6,6 +6,7 @@ use std::fmt;
 use std::mem;
 use std::ops::{Deref, DerefMut};
 
+use crate::clipboard::error::ClipboardError;
 use crate::input::Input;
 use crate::input::focus::FocusCause;
 use crate::primitives::geometry::rect::Rect;
@@ -15,8 +16,9 @@ use crate::primitives::paint::image::Image;
 use crate::ui::edit_end::EditEnd;
 use crate::ui::overlay_close::OverlayClose;
 use crate::ui::window::Window;
-use crate::window::error::ScreenshotError;
+use crate::window::error::{OpenWindowError, ScreenshotError};
 use crate::window::screenshot::Screenshot;
+use crate::window::window_commands::Answer;
 use crate::window::window_config::{self, WindowConfig};
 use crate::window::window_token::WindowToken;
 
@@ -36,14 +38,16 @@ pub struct Commands<A> {
     skip: bool,
 }
 
-/// What a read of the app's own brings back, as an action.
-pub type Answer<T, A> = Box<dyn FnOnce(T) -> A>;
-
 /// A command whose outcome is an action.
 pub enum Ask<A> {
     Send(A),
-    PasteText(Answer<String, A>),
-    PasteImage(Answer<Image, A>),
+    PasteText(Answer<Result<Option<String>, ClipboardError>, A>),
+    PasteImage(Answer<Result<Option<Image>, ClipboardError>, A>),
+    OpenWindow {
+        token: WindowToken,
+        config: Box<WindowConfig>,
+        map: Answer<Result<(), OpenWindowError>, A>,
+    },
     Screenshot {
         region: Option<Rect>,
         map: Answer<Result<Screenshot, ScreenshotError>, A>,
@@ -56,6 +60,7 @@ impl<A> fmt::Debug for Ask<A> {
             Self::Send(_) => "Send",
             Self::PasteText(_) => "PasteText",
             Self::PasteImage(_) => "PasteImage",
+            Self::OpenWindow { .. } => "OpenWindow",
             Self::Screenshot { .. } => "Screenshot",
         };
         f.debug_struct(name).finish_non_exhaustive()
@@ -107,15 +112,50 @@ impl<A> Commands<A> {
         self.ask(Ask::Send(action));
     }
 
-    /// Read the clipboard's text and hand it back; nothing where it holds none or refuses the read.
-    pub fn paste_text(&mut self, map: impl FnOnce(String) -> A + 'static) {
+    /// Read the clipboard's text and hand it back: `None` where it holds none, and an error where
+    /// the system refuses the read.
+    pub fn paste_text(
+        &mut self,
+        map: impl FnOnce(Result<Option<String>, ClipboardError>) -> A + 'static,
+    ) {
         self.ask(Ask::PasteText(Box::new(map)));
     }
 
-    /// Read the clipboard's image and hand it back; nothing where it holds none or refuses the
-    /// read.
-    pub fn paste_image(&mut self, map: impl FnOnce(Image) -> A + 'static) {
+    /// [`Self::paste_text`] for the clipboard's image.
+    pub fn paste_image(
+        &mut self,
+        map: impl FnOnce(Result<Option<Image>, ClipboardError>) -> A + 'static,
+    ) {
         self.ask(Ask::PasteImage(Box::new(map)));
+    }
+
+    /// Open a window addressed by `token`, unique among live windows, and hear what came of it. The
+    /// host applies every window's opens and closes after the frame, in the order asked, so the
+    /// answer is an action of a later frame of this window; it goes with the window where that
+    /// closed meanwhile.
+    ///
+    /// A `Harness` opens it in name alone: it lists the command in its `window_commands` and
+    /// answers `Ok`, and [`Window::is_window_open`] says `true` from the next frame on, though no
+    /// frame of that window runs. An `OffscreenHost` lists it and answers
+    /// [`OpenWindowError::NoWindows`].
+    ///
+    /// # Panics
+    ///
+    /// Unless each size `config` holds is positive on both axes, as
+    /// [`WindowConfig::with_inner_size`] asks.
+    #[track_caller]
+    pub fn open_window(
+        &mut self,
+        token: WindowToken,
+        config: WindowConfig,
+        map: impl FnOnce(Result<(), OpenWindowError>) -> A + 'static,
+    ) {
+        window_config::assert_valid(&config);
+        self.ask(Ask::OpenWindow {
+            token,
+            config: Box::new(config),
+            map: Box::new(map),
+        });
     }
 
     /// Take an image of this frame, or of the next that paints: the whole window for `None`, else
@@ -183,7 +223,6 @@ pub enum Command {
     EndEdit(WidgetId, EditEnd),
     Click(WidgetId),
     CloseOverlay(WidgetId, OverlayClose),
-    OpenWindow(WindowToken, Box<WindowConfig>),
     CloseWindow(WindowToken),
     CopyText(String),
     CopyImage(Image),
@@ -226,7 +265,6 @@ impl fmt::Debug for Command {
             Self::EndEdit(..) => "EndEdit",
             Self::Click(_) => "Click",
             Self::CloseOverlay(..) => "CloseOverlay",
-            Self::OpenWindow(..) => "OpenWindow",
             Self::CloseWindow(_) => "CloseWindow",
             Self::CopyText(_) => "CopyText",
             Self::CopyImage(_) => "CopyImage",
@@ -316,26 +354,8 @@ impl UiCommands {
         })));
     }
 
-    /// Open a window addressed by `token`, unique among live windows. The host applies every
-    /// window's opens and closes after the frame, in the order asked, the last for each token
-    /// winning. An open of a live `token` is ignored with a warning. A window the platform or the
-    /// GPU cannot open is logged and stays closed, so [`Window::is_window_open`] answers `false`. A
-    /// `Harness` keeps the command in its `window_commands` and answers `true`
-    /// from the next frame on, though it runs no frame of that window; an
-    /// `OffscreenHost` keeps the command alone.
-    ///
-    /// # Panics
-    ///
-    /// Unless each size `config` holds is positive on both axes, as
-    /// [`WindowConfig::with_inner_size`] asks.
-    #[track_caller]
-    pub fn open_window(&mut self, token: WindowToken, config: WindowConfig) {
-        window_config::assert_valid(&config);
-        self.push(Command::OpenWindow(token, Box::new(config)));
-    }
-
-    /// Close the window addressed by `token`, applied as [`Self::open_window`] is. Nothing for an
-    /// unknown `token`.
+    /// Close the window addressed by `token`, after the frame, as [`Commands::open_window`] opens
+    /// one. Nothing for an unknown `token`.
     pub fn close_window(&mut self, token: WindowToken) {
         self.push(Command::CloseWindow(token));
     }

@@ -77,7 +77,9 @@ impl<A: App + 'static> Program<A> {
         match Mode::of(&self.pages, args)? {
             Mode::Window { page } => {
                 let open = self.open;
-                let host = self.host.build(move |assets, _handle| open(page, assets));
+                let host = self
+                    .host
+                    .build(move |assets, _handle| Ok(open(page, assets)));
                 Ok(host.and_then(WinitHost::run)?)
             }
             Mode::Shot {

@@ -474,8 +474,9 @@ ComboBoxTheme
 Commands
     struct Commands<A>: Debug, Default, Deref, DerefMut
         pub fn send(&mut self, action: A)
-        pub fn paste_text(&mut self, map: impl FnOnce(String) -> A + 'static)
-        pub fn paste_image(&mut self, map: impl FnOnce(Image) -> A + 'static)
+        pub fn paste_text(&mut self, map: impl FnOnce(Result<Option<String>, ClipboardError>) -> A + 'static)
+        pub fn paste_image(&mut self, map: impl FnOnce(Result<Option<Image>, ClipboardError>) -> A + 'static)
+        pub fn open_window(&mut self, token: WindowToken, config: WindowConfig, map: impl FnOnce(Result<(), OpenWindowError>) -> A + 'static)
         pub fn screenshot(&mut self, region: Option<Rect>, map: impl FnOnce(Result<Screenshot, ScreenshotError>) -> A + 'static)
         pub const fn skip_record(&mut self)
 
@@ -1965,6 +1966,13 @@ OpenEdit
         Commit
         Keep
 
+OpenWindowError
+    enum OpenWindowError: Debug, Display, Error
+        AlreadyOpen
+        Withdrawn
+        Refused { source: Box<dyn Error + Send + Sync> }
+        NoWindows
+
 OverlayClose
     enum OverlayClose: Clone, Copy, Debug, Eq, PartialEq
         Dismissed
@@ -3431,7 +3439,6 @@ UiCommands
         pub fn type_into(&mut self, id: WidgetId, text: &str)
         pub fn end_edit(&mut self, id: WidgetId, end: EditEnd)
         pub fn change_state<S: Default + 'static>(&mut self, id: WidgetId, change: impl FnOnce(&mut S) + 'static)
-        pub fn open_window(&mut self, token: WindowToken, config: WindowConfig)
         pub fn close_window(&mut self, token: WindowToken)
         pub fn copy_text(&mut self, text: impl Into<String>)
         pub fn copy_image(&mut self, image: Image)
@@ -3647,13 +3654,14 @@ WinitHostBuilder  [features: winit]
             pub const fn pixel_snap(self, pixel_snap: bool) -> Self
             pub const fn loop_policy(self, policy: LoopPolicy) -> Self
             pub const fn system_clipboard(self, system_clipboard: bool) -> Self
-            pub fn build(self, create_app: impl FnOnce(Assets, HostHandle<T>) -> T + 'static) -> Result<WinitHost<T>, WinitHostError>
+            pub fn build(self, create_app: impl FnOnce(Assets, HostHandle<T>) -> Result<T, Box<dyn Error + Send + Sync>> + 'static) -> Result<WinitHost<T>, WinitHostError>
 
 WinitHostError  [features: winit]
     #[non_exhaustive]
     enum WinitHostError: Debug, Display, Error
         CreateEventLoop { source: EventLoopError }
         RunEventLoop { source: EventLoopError }
+        CreateApp { source: Box<dyn Error + Send + Sync> }
         CreateWindow { token: WindowToken, source: OsError }
         Gpu { source: GpuRequestError }
         DeviceLost { source: GpuRequestError }

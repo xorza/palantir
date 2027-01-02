@@ -309,29 +309,27 @@ mod output_validity_tests {
     #[cfg(feature = "winit")]
     #[test]
     fn frame_drain_collects_commands_and_applies_close_veto() {
-        use palantir_core::parts::WindowCommands;
-        use palantir_core::{CursorIcon, WindowCommand, WindowConfig};
+        use palantir_core::CursorIcon;
+        use palantir_core::internals::ListedOp;
+        use palantir_core::parts::{OpenAsk, WindowCommands};
 
         let shared = UiResources::isolated_mono();
         let token = WindowToken(17);
         let mut frames = frames(token, &shared);
-        let opened = WindowToken(18);
         let mut commands = WindowCommands::default();
 
-        frames.command(|commands| commands.open_window(opened, WindowConfig::new("inspector")));
+        let ask = OpenAsk::titled(18, "inspector", || unreachable!("no host answers"));
+        frames.dispatcher.outbox.open(ask);
         frames.ui.set_cursor(CursorIcon::Pointer);
         frames.request_close();
 
         assert!(!frames.drain_window_output(&mut commands), "it closes");
         assert_eq!(frames.ui.cursor(), CursorIcon::Pointer);
         assert_eq!(
-            commands.as_slice(),
+            commands.listed(),
             [
-                WindowCommand::Open {
-                    token: opened,
-                    config: WindowConfig::new("inspector"),
-                },
-                WindowCommand::Close(token),
+                ListedOp::Open(18, "inspector".to_owned()),
+                ListedOp::Close(17),
             ],
             "an un-vetoed close becomes this window's own close command"
         );
@@ -340,7 +338,7 @@ mod output_validity_tests {
         frames.dispatcher.outbox.veto_close();
         let mut vetoed = WindowCommands::default();
         assert!(frames.drain_window_output(&mut vetoed), "it stays open");
-        assert!(vetoed.as_slice().is_empty());
+        assert_eq!(vetoed.listed(), []);
     }
 
     fn recorded(plan: Option<RenderPlan>) -> RecordedFrame {

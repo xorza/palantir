@@ -72,16 +72,18 @@ use crate::host::harness::harness_session::HarnessSession;
 use crate::host::harness::recorded::Recorded;
 use crate::host::headless_window::{ComposeCanvas, HeadlessCanvas, HeadlessWindow};
 use crate::host::host_device::HostDevice;
+use crate::host::window_frames::WindowFrames;
 use crate::host::window_frames::frame_spec::{FrameSpec, TargetKey};
 use palantir_core::parts::{
-    FrameCause, MAX_ANIMATION_DT, RecordedFrame, RecorderParts, WindowDirectory, WindowParts,
-    assets, inspected_widget, pointer_kind, sense, shortcut, window_command,
+    FrameCause, MAX_ANIMATION_DT, OpenAsk, RecordedFrame, RecorderParts, WindowCommands,
+    WindowDirectory, WindowOp, WindowParts, assets, inspected_widget, pointer_kind, sense,
+    shortcut, window_command,
 };
 use palantir_core::{
     App, Assets, ColorScheme, FrameReport, Image, InputDelta, InputEvent, InspectedWidget,
-    Modifiers, PointerButton, PointerKind, Rect, Reductions, Shortcut, ShortcutMods, ShownFrame,
-    SystemScale, Ui, UiCommands, WheelDelta, WidgetId, Window, WindowCommand, WindowSettings,
-    WindowToken, ZoomFactor,
+    Modifiers, OpenWindowError, PointerButton, PointerKind, Rect, Reductions, Shortcut,
+    ShortcutMods, ShownFrame, SystemScale, Ui, UiCommands, WheelDelta, WidgetId, Window,
+    WindowCommand, WindowConfig, WindowSettings, WindowToken, ZoomFactor,
 };
 use palantir_render::parts::{FrameScene, OwnedTarget, RowTable, render_target};
 use palantir_render::{Drawn, Gpu, GpuWait, TargetFormat};
@@ -150,50 +152,72 @@ impl WindowLog {
     }
 
     /// Keep `commands`, a frame's, after the call's others, and have `open`, which the app reads,
-    /// follow them for every window but `own`, the harness's, which stands in it while the harness
-    /// does. A window closes once a call, however
-    /// many of its frames say it, until an open of it follows. The next call keeps its close again:
-    /// the harness's own window can close and come back with no open, as an app launched again in
-    /// it does.
-    fn file(
+    /// follow them for every window but the harness's own, which stands in it while the harness
+    /// does. Each open asked is answered through `frames`; whether any was.
+    fn file<A: 'static>(
         &mut self,
-        commands: impl IntoIterator<Item = WindowCommand>,
+        commands: &mut WindowCommands<A>,
+        open: &WindowDirectory,
+        frames: &mut WindowFrames<A>,
+    ) -> bool {
+        let own = frames.window().token();
+        let mut answered = false;
+        for op in commands.drain() {
+            let (map, outcome) = match op {
+                WindowOp::Close(token) => {
+                    self.close(token, open, own);
+                    continue;
+                }
+                WindowOp::Withdrawn(ask) => (ask.map, Err(OpenWindowError::Withdrawn)),
+                WindowOp::Open(OpenAsk {
+                    token, config, map, ..
+                }) => (map, self.open(token, *config, open, own)),
+            };
+            frames.answer(map(outcome));
+            answered = true;
+        }
+        answered
+    }
+
+    fn open(
+        &mut self,
+        token: WindowToken,
+        config: WindowConfig,
         open: &WindowDirectory,
         own: WindowToken,
-    ) {
-        for command in commands {
-            let token = window_command::token(&command);
-            let repeats = |last: fn(&WindowCommand) -> bool| {
-                self.commands
-                    .iter()
-                    .rfind(|held| window_command::token(held) == token)
-                    .is_some_and(last)
-            };
-            match &command {
-                WindowCommand::Open { .. } if token == own => {
-                    if !mem::take(&mut self.own_closed) {
-                        continue;
-                    }
-                }
-                WindowCommand::Open { .. } => {
-                    if open.contains(token) {
-                        continue;
-                    }
-                    open.add(token);
-                }
-                WindowCommand::Close(_) => {
-                    if repeats(|last| matches!(last, WindowCommand::Close(_))) {
-                        continue;
-                    }
-                    if token == own {
-                        self.own_closed = true;
-                    } else if open.contains(token) {
-                        open.remove(token);
-                    }
-                }
-            }
-            self.commands.push(command);
+    ) -> Result<(), OpenWindowError> {
+        let is_open = if token == own {
+            !mem::take(&mut self.own_closed)
+        } else {
+            open.contains(token)
+        };
+        if is_open {
+            return Err(OpenWindowError::AlreadyOpen);
         }
+        if token != own {
+            open.add(token);
+        }
+        self.commands.push(WindowCommand::Open { token, config });
+        Ok(())
+    }
+
+    /// A window closes once a call, however many of its frames say it, until an open of it follows.
+    /// The next call keeps its close again: the harness's own window can close and come back with no
+    /// open, as an app launched again in it does.
+    fn close(&mut self, token: WindowToken, open: &WindowDirectory, own: WindowToken) {
+        let last = self
+            .commands
+            .iter()
+            .rfind(|held| window_command::token(held) == token);
+        if matches!(last, Some(WindowCommand::Close(_))) {
+            return;
+        }
+        if token == own {
+            self.own_closed = true;
+        } else if open.contains(token) {
+            open.remove(token);
+        }
+        self.commands.push(WindowCommand::Close(token));
     }
 }
 
@@ -973,7 +997,7 @@ impl<A: 'static> Harness<A> {
     /// while the device lives.
     fn run_frame(&mut self, app: &mut impl App<Action = A>) -> RecordedFrame {
         let now = self.time;
-        let recorded = match &mut self.paint {
+        let mut recorded = match &mut self.paint {
             HarnessPaint::Cpu { size, rows } => {
                 let target = HarnessPaint::unpainted(*size);
                 match rows {
@@ -993,9 +1017,15 @@ impl<A: 'static> Harness<A> {
                 now,
             ),
         };
-        let own = self.window.frames.window().token();
-        let open = self.window.cpu.resources.windows();
-        self.windows.file(self.window.commands.drain(), open, own);
+        let HeadlessWindow {
+            cpu,
+            frames,
+            commands,
+            ..
+        } = &mut self.window;
+        if self.windows.file(commands, cpu.resources.windows(), frames) {
+            recorded.asked = Some(FrameCause::Driven);
+        }
         self.earliest_repaint_at = recorded.earliest_repaint_at;
         self.repaint_at = recorded.repaint_at;
         recorded

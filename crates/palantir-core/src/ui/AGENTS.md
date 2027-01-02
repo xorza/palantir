@@ -45,6 +45,12 @@ cascade.
   its
   [`clipboardData`](https://developer.mozilla.org/en-US/docs/Web/API/ClipboardEvent/clipboardData).
   Refused: a handle from `Window`, with which a record could wait on another program.
+- **What a command may fail at comes back with it**, so no failure is a line in the log alone. An
+  empty clipboard is no failure: it is a normal answer to a paste, `Ok(None)`.
+- **Opening a window is the app's alone.** Its answer is an action, so it sits on `Commands` and not
+  on the `UiCommands` a widget's handler gets. The ask carries its answer, so a window that is open,
+  taken back or refused is told once, in a later frame. Refused: an open without an answer on
+  `UiCommands`, a second route that fails unheard.
 - **`record` takes `&self`**, the other half of the rule: with `&mut self` nothing would hold the
   record off the app. A cache a record fills is a widget's state or the `update`'s. A harness
   takes a `FnMut`, which it holds in a cell. Refused: `&mut self`, as

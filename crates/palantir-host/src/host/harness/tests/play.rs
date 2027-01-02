@@ -15,6 +15,7 @@ use crate::driver::play_step::PlayStep;
 use crate::host::harness::harness_builder::HarnessDepth;
 use crate::host::harness::internals::Taking;
 use crate::host::harness::{Harness, device_answered};
+use crate::host::headless_window::test_internals::{WindowAsk, Windows};
 use crate::internals::recorded_app;
 use palantir_core::internals::{Ui, panic_probe};
 use palantir_core::parts::{MAX_PENDING_SCREENSHOTS, UiParts, thread as threads};
@@ -100,87 +101,72 @@ fn a_composing_window_evicts_its_idle_rows() {
     assert_eq!(rows.capacity(), SOFT_ROWS);
 }
 
-/// Each frame shows the windows it opened and closed, in order, and the next frame its own: an
-/// open of a window an earlier frame left open shows nothing, and every close shows, as the
-/// harness's own window closes, and closes again once an app launched again in it quits. That
-/// window is open from the start.
+/// Each frame lists the windows it opened and closed, in order, and the next frame its own: an open
+/// of a window that is open lists nothing, and every close is listed, as the harness's own window
+/// closes, and closes again once an app launched again in it quits. That window is open from the
+/// start. The app hears of each open in the next frame, which the one that asked asks for, and reads
+/// the window as open from then on.
 #[test]
-fn each_frame_shows_the_window_commands_it_filed() {
-    let mut h = Harness::mono(UVec2::new(64, 32));
-    let inspector = || WindowConfig::new("Inspector");
+fn a_frame_lists_its_window_commands_and_the_next_answers_them() {
+    use WindowAsk::{Close, Open};
+    const OK: &str = "Ok(())";
+    const OPEN: &str = "Err(AlreadyOpen)";
+    const WITHDRAWN: &str = "Err(Withdrawn)";
     let opened = |token| WindowCommand::Open {
-        token,
-        config: inspector(),
+        token: WindowToken(token),
+        config: Windows::config(),
     };
-    h.command(|commands| commands.open_window(Harness::WINDOW, inspector()));
-    h.frame(|_| {});
-    assert!(h.window_commands().is_empty(), "its own window is open");
-    h.command(|commands| {
-        commands.open_window(WindowToken(3), inspector());
-        commands.close_window(WindowToken(5));
-    });
-    h.frame(|_| {});
-    assert_eq!(
-        h.window_commands(),
-        [opened(WindowToken(3)), WindowCommand::Close(WindowToken(5)),]
-    );
-    h.command(|commands| commands.open_window(WindowToken(3), inspector()));
-    h.frame(|_| {});
-    assert!(h.window_commands().is_empty(), "already open: nothing new");
-    h.frame(|_: &mut Ui| {});
-    assert!(
-        h.window_commands().is_empty(),
-        "a quiet frame files nothing"
-    );
-    h.command(|commands| commands.close_window(WindowToken(3)));
-    h.frame(|_| {});
-    assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(3))]);
-    h.command(|commands| commands.open_window(WindowToken(3), inspector()));
-    h.frame(|_| {});
-    assert_eq!(
-        h.window_commands(),
-        [opened(WindowToken(3))],
-        "closed, so it opens again"
-    );
-    for _ in 0..2 {
-        h.command(|commands| commands.close_window(WindowToken(0)));
-        h.frame(|_| {});
-        assert_eq!(h.window_commands(), [WindowCommand::Close(WindowToken(0))]);
+    let closed = |token| WindowCommand::Close(WindowToken(token));
+    let mut app = Windows::default();
+    let mut h = Harness::acting(UVec2::new(64, 32));
+    h.frame_app(&mut app);
+    // (asked, listed, heard, windows 3 and 4 are open after)
+    for (asks, listed, heard, open) in [
+        (&[Open(0)][..], vec![], &[(0, OPEN)][..], [false, false]),
+        (
+            &[Open(3), Close(5)],
+            vec![opened(3), closed(5)],
+            &[(3, OK)],
+            [true, false],
+        ),
+        (&[Open(3)], vec![], &[(3, OPEN)], [true, false]),
+        (&[], vec![], &[], [true, false]),
+        (&[Close(3)], vec![closed(3)], &[], [false, false]),
+        (&[Open(3)], vec![opened(3)], &[(3, OK)], [true, false]),
+        (
+            &[Open(4), Open(4), Close(4)],
+            vec![closed(4)],
+            &[(4, WITHDRAWN), (4, WITHDRAWN)],
+            [true, false],
+        ),
+        (
+            &[Open(4), Open(4)],
+            vec![opened(4)],
+            &[(4, OK), (4, OPEN)],
+            [true, true],
+        ),
+        (&[Close(0)], vec![closed(0)], &[], [true, true]),
+        (&[Close(0)], vec![closed(0)], &[], [true, true]),
+        (&[Open(0)], vec![opened(0)], &[(0, OK)], [true, true]),
+        (&[Open(0)], vec![], &[(0, OPEN)], [true, true]),
+    ] {
+        app.asks.extend(asks);
+        app.heard.clear();
+        let report = h.frame_app(&mut app);
+        assert_eq!(h.window_commands(), listed, "{asks:?}");
+        assert_eq!(app.heard, [], "{asks:?}: not in the frame that asks");
+        assert_eq!(report.repaint_requested, !heard.is_empty(), "{asks:?}");
+        let report = h.frame_app(&mut app);
+        let heard: Vec<_> = heard
+            .iter()
+            .map(|&(token, outcome)| (token, outcome.to_owned()))
+            .collect();
+        assert_eq!(app.heard, heard, "{asks:?}");
+        assert!(!report.repaint_requested, "{asks:?}: told once");
+        assert_eq!(h.window_commands(), [], "{asks:?}: a quiet frame");
+        let reads = [3, 4].map(|token| h.window().is_window_open(WindowToken(token)));
+        assert_eq!(reads, open, "{asks:?}");
     }
-    for want in [&[opened(Harness::WINDOW)][..], &[]] {
-        h.command(|commands| commands.open_window(Harness::WINDOW, inspector()));
-        h.frame(|_| {});
-        assert_eq!(h.window_commands(), want, "opened once");
-    }
-}
-
-/// An app that toggles a window by whether it is open opens it, closes it and opens it again, as on
-/// the desktop: the window it opened is open to it from the next frame on, and gone from the one
-/// after its close.
-#[test]
-fn a_window_the_app_opened_is_open_until_it_closes_it() {
-    let mut h = Harness::mono(UVec2::new(64, 32));
-    let window = WindowToken(3);
-    let mut seen = Vec::new();
-    let inspector = || WindowConfig::new("Inspector");
-    let opened = || WindowCommand::Open {
-        token: window,
-        config: inspector(),
-    };
-    for want in [opened(), WindowCommand::Close(window), opened()] {
-        let open = h.window().is_window_open(window);
-        seen.push(open);
-        h.command(|commands| {
-            if open {
-                commands.close_window(window);
-            } else {
-                commands.open_window(window, inspector());
-            }
-        });
-        h.frame(|_| {});
-        assert_eq!(h.window_commands(), [want]);
-    }
-    assert_eq!(seen, [false, true, false]);
 }
 
 /// An app takes the window's close request as the action its Quit chord gives, and closes the
@@ -269,17 +255,16 @@ fn a_call_keeps_the_window_commands_of_all_its_frames() {
     let windows = [("A", WindowToken(3)), ("B", WindowToken(4))];
     let mut app = Taking::new(
         (),
-        |(),
-         (title, token): (&'static str, WindowToken),
-         _: &Window,
-         commands: &mut Commands<_>| {
-            commands.open_window(token, WindowConfig::new(title));
+        |(), asked: Option<(&'static str, WindowToken)>, _: &Window, commands: &mut Commands<_>| {
+            if let Some((title, token)) = asked {
+                commands.open_window(token, WindowConfig::new(title), |_| None);
+            }
         },
         |ui, ()| {
             Panel::hstack().auto_id().show(ui, |ui| {
                 for (label, token) in windows {
                     let button = Button::new(label).id(WidgetId::from_hash(label));
-                    button.show(ui).on_click(ui, move |_| (label, token));
+                    button.show(ui).on_click(ui, move |_| Some((label, token)));
                 }
             });
         },

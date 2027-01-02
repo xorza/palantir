@@ -25,9 +25,10 @@ use crate::host::winit::user_event::{CountedEvent, UserEvent};
 use crate::host::winit::window_set::{WindowSet, WindowSlot};
 use crate::host::winit::{Bootstrap, native};
 use palantir_core::parts::{
-    FontScan, LoadEpochs, WindowCommands, WindowPlace, Worker, assets, system_scale, tracy,
+    FontScan, LoadEpochs, WindowCommands, WindowOp, WindowPlace, Worker, assets, system_scale,
+    tracy,
 };
-use palantir_core::{App, ColorScheme, WindowCommand, WindowConfig, WindowToken};
+use palantir_core::{App, ColorScheme, OpenWindowError, WindowConfig, WindowToken};
 use palantir_render::parts::{
     AheadBuilds, DeviceFloor, FirstWindow, SurfaceManager, SurfaceStartError, SurfaceStartup,
     WindowSurface,
@@ -42,7 +43,7 @@ pub(super) struct WinitRuntime<T: App + 'static> {
     surfaces: SurfaceManager,
     core: HostCore,
     windows: WindowSet<NativeWindow<T::Action>>,
-    pending_commands: WindowCommands,
+    pending_commands: WindowCommands<T::Action>,
     recovery: RecoveryBackoff,
     /// The font and effect loads every window has followed.
     loads: LoadEpochs,
@@ -108,9 +109,10 @@ impl<T: App + 'static> WinitRuntime<T> {
         let shaper =
             options.shaper_or_else(|| scan.expect("a scan runs when no shaper is set").join());
         let mut core = HostCore::new(gpu, options, shaper, system.held(), AheadBuilds::OnWorker);
+        let inner_size = config.window.inner_size;
         let place = WindowPlace {
             placement,
-            restored_size: config.window.inner_size,
+            restored_size: inner_size,
         };
         // Ahead of the app's factory, which can hand a handle to a thread that reads the window.
         let frames = Self::open_frames(
@@ -120,17 +122,8 @@ impl<T: App + 'static> WinitRuntime<T> {
             opening_spec(&window, &first_surface),
             place,
         );
-        let create_app = bootstrap
-            .create_app
-            .take()
-            .expect("bootstrap app factory already consumed");
-        let pending_tasks = mem::take(&mut bootstrap.pending_tasks);
-
         let own_handle = handle.clone();
-        let mut app = create_app(assets::new(core.cpu.resources.clone()), handle);
-        for task in pending_tasks {
-            task(&mut app);
-        }
+        let app = bootstrap.create_app(assets::new(core.cpu.resources.clone()), handle)?;
 
         let loads = core.cpu.resources.load_epochs();
         let mut windows = WindowSet::default();
@@ -140,7 +133,7 @@ impl<T: App + 'static> WinitRuntime<T> {
             frames,
             decorations,
             placement,
-            inner_size: config.window.inner_size,
+            inner_size,
         }));
         let runtime = Self {
             app,
@@ -405,19 +398,25 @@ impl<T: App + 'static> WinitRuntime<T> {
         Ok(true)
     }
 
-    /// Apply every window's queued commands in order. A window that fails to open is logged and
-    /// left closed.
+    /// Apply every window's queued commands in order, and tell the window that asked for each open
+    /// what came of it, where it still stands.
     fn drain_window_requests(&mut self, event_loop: &ActiveEventLoop) {
         // Taken out so the creates below can borrow `self`; put back to keep the buffer.
         let mut commands = mem::take(&mut self.pending_commands);
-        for command in commands.drain() {
-            match command {
-                WindowCommand::Close(token) => self.close_window(token),
-                WindowCommand::Open { token, config } => {
-                    if let Err(error) = self.spawn_window(event_loop, token, &config) {
-                        log::error!("open_window {token:?} failed: {error}");
-                    }
+        for op in commands.drain() {
+            let (ask, outcome) = match op {
+                WindowOp::Close(token) => {
+                    self.close_window(token);
+                    continue;
                 }
+                WindowOp::Withdrawn(ask) => (ask, Err(OpenWindowError::Withdrawn)),
+                WindowOp::Open(ask) => {
+                    let outcome = self.spawn_window(event_loop, ask.token, &ask.config);
+                    (ask, outcome)
+                }
+            };
+            if let Some(win) = self.windows.by_token(ask.from) {
+                win.answer((ask.map)(outcome));
             }
         }
         self.pending_commands = commands;
@@ -523,10 +522,9 @@ impl<T: App + 'static> WinitRuntime<T> {
         event_loop: &ActiveEventLoop,
         token: WindowToken,
         config: &WindowConfig,
-    ) -> Result<(), WinitHostError> {
+    ) -> Result<(), OpenWindowError> {
         if self.windows.slot_of_token(token).is_some() {
-            log::warn!("open_window: token {token:?} already in use, ignoring");
-            return Ok(());
+            return Err(OpenWindowError::AlreadyOpen);
         }
         // The scheme of a window that shows: a new one says its own in its first record.
         let decorations = self
@@ -535,11 +533,11 @@ impl<T: App + 'static> WinitRuntime<T> {
             .next()
             .map_or(ColorScheme::FALLBACK, NativeWindow::scheme);
         let CreatedWindow { window, placement } =
-            native::create_window(event_loop, token, config, decorations)?;
+            native::create_window(event_loop, token, config, decorations).map_err(refused)?;
         let surface = self
             .surfaces
             .make_surface(&window, native::physical_size(&window))
-            .map_err(|source| WinitHostError::Surface { token, source })?;
+            .map_err(|source| refused(WinitHostError::Surface { token, source }))?;
         let place = WindowPlace {
             placement,
             restored_size: config.inner_size,
@@ -573,6 +571,12 @@ impl<T: App + 'static> WinitRuntime<T> {
     fn retire(&mut self, win: NativeWindow<T::Action>) {
         self.handle.frame_log.remove(win.token());
         win.close(&mut self.core.device.backend);
+    }
+}
+
+fn refused(error: WinitHostError) -> OpenWindowError {
+    OpenWindowError::Refused {
+        source: error.into(),
     }
 }
 

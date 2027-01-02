@@ -168,6 +168,7 @@ impl<A: 'static> OffscreenHostBuilder<A> {
             window,
             device,
             time,
+            commands: Vec::new(),
         }
     }
 }

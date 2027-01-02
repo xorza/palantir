@@ -16,7 +16,8 @@ use crate::host::winit::quit_answer::{QuitAnswer, QuitReply};
 use crate::host::winit::system_report::WatchEvent;
 use crate::host::winit::user_event::UserEvent;
 use crate::host::winit::wake_latch::WakeLatch;
-use crate::host::winit::{Bootstrap, HostPhase, finish_run, platform};
+use crate::host::winit::{AppFactory, Bootstrap, HostPhase, finish_run, platform};
+use palantir_core::parts::{UiResources, assets};
 use palantir_core::{Ui, WindowToken};
 use palantir_render::GpuRequestError;
 use palantir_render::parts::{
@@ -120,13 +121,26 @@ fn a_host_with_no_window_keeps_tasks_and_ends_at_a_quit() {
     }
     phase.on_user_event(UserEvent::Watch(WatchEvent::LowMemory));
     assert!(lowers_latch(&mut phase));
-    let HostPhase::Bootstrap(Bootstrap { pending_tasks, .. }) = &mut phase else {
+    let HostPhase::Bootstrap(kept) = &mut phase else {
         panic!("no window opened, and none was asked to close: {phase:?}");
     };
-    let mut app = Still::new(|_| {}, Vec::new());
-    for task in pending_tasks.drain(..) {
-        task(&mut app);
-    }
+    let mut made = |create: AppFactory<Still>| {
+        kept.create_app = Some(create);
+        let (events, _) = mpsc::channel();
+        let handle = HostHandle {
+            sender: EventSender::Channel(events),
+            frame_log: Arc::default(),
+        };
+        kept.create_app(assets::new(UiResources::isolated_mono()), handle)
+    };
+    let failed = made(Box::new(|_, _| Err("no settings".into())))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(&failed, WinitHostError::CreateApp { source } if source.to_string() == "no settings")
+    );
+    assert_eq!(order.try_iter().count(), 0, "no app, so no task ran");
+    made(Box::new(|_, _| Ok(Still::new(|_| {}, Vec::new())))).unwrap();
     assert_eq!(order.try_iter().collect::<Vec<_>>(), [1, 2]);
 
     phase.on_user_event(UserEvent::Quit);

@@ -1,8 +1,8 @@
 use std::vec;
 
 use palantir::{
-    App, Assets, Button, Commands, Frame, HostHandle, Panel, Text, Window, WindowSettings,
-    WindowToken, WinitHost, WinitHostError, fmt,
+    App, Button, Commands, Frame, Panel, Text, Window, WindowSettings, WindowToken, WinitHost,
+    WinitHostError, fmt,
 };
 
 #[derive(Debug)]
@@ -13,12 +13,6 @@ struct Counter {
 #[derive(Debug)]
 enum Action {
     Count,
-}
-
-impl Counter {
-    fn new(_assets: Assets, _handle: HostHandle<Self>) -> Self {
-        Self { clicks: 0 }
-    }
 }
 
 impl App for Counter {
@@ -47,6 +41,6 @@ impl App for Counter {
 fn main() -> Result<(), WinitHostError> {
     WinitHost::builder(WindowToken(0))
         .title("counter")
-        .build(Counter::new)?
+        .build(|_assets, _host| Ok(Counter { clicks: 0 }))?
         .run()
 }

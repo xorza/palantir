@@ -377,7 +377,7 @@ pub use ui::window_settings::WindowSettings;
 pub use widget_core::click_outside::ClickOutside;
 pub use widget_core::configure::Configure;
 pub use window::cursor_icon::CursorIcon;
-pub use window::error::ScreenshotError;
+pub use window::error::{OpenWindowError, ScreenshotError};
 pub use window::screenshot::Screenshot;
 pub use window::vsync::Vsync;
 pub use window::waker::Waker;

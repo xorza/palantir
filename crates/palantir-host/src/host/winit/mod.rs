@@ -48,8 +48,8 @@
 //!     .title("title")
 //!     .build(|mut assets, _handle| {
 //!         let theme = Theme::from_parts(&Palette::DARK, &Metrics::DEFAULT);
-//!         let theme = assets.load_theme(theme).expect("it names no effect of the app's");
-//!         MyApp { assets, theme }
+//!         let theme = assets.load_theme(theme)?;
+//!         Ok(MyApp { assets, theme })
 //!     })?
 //!     .run()
 //! # }
@@ -104,6 +104,7 @@ mod wake_latch;
 mod window_set;
 pub(crate) mod winit_host_builder;
 
+use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
 use std::mem;
@@ -126,7 +127,8 @@ use crate::host::winit::user_event::{MainTask, UserEvent};
 use crate::host::winit::winit_host_builder::WinitHostBuilder;
 use palantir_core::{App, Assets, WindowToken};
 
-type AppFactory<T> = Box<dyn FnOnce(Assets, HostHandle<T>) -> T>;
+type AppFactory<T> =
+    Box<dyn FnOnce(Assets, HostHandle<T>) -> Result<T, Box<dyn Error + Send + Sync>>>;
 
 /// What [`WinitHostBuilder::build`] stashes for the first `resumed`: the bootstrap window's token
 /// and config, and the app factory. Window, GPU and app construction wait for winit's event loop.
@@ -135,6 +137,27 @@ struct Bootstrap<T: 'static> {
     config: WinitHostConfig,
     create_app: Option<AppFactory<T>>,
     pending_tasks: Vec<MainTask<T>>,
+}
+
+impl<T: 'static> Bootstrap<T> {
+    /// Make the app, and run on it what was scheduled before it was there.
+    ///
+    /// # Errors
+    ///
+    /// [`WinitHostError::CreateApp`] with what its factory reported.
+    ///
+    /// # Panics
+    ///
+    /// The second time.
+    fn create_app(&mut self, assets: Assets, handle: HostHandle<T>) -> Result<T, WinitHostError> {
+        let create = self.create_app.take().expect("an app is made once");
+        let mut app =
+            create(assets, handle).map_err(|source| WinitHostError::CreateApp { source })?;
+        for task in self.pending_tasks.drain(..) {
+            task(&mut app);
+        }
+        Ok(app)
+    }
 }
 
 impl<T: 'static> fmt::Debug for Bootstrap<T> {
@@ -293,8 +316,9 @@ where
     /// # Errors
     ///
     /// Returns event-loop failures, and the first window's window, surface, adapter or device
-    /// failures. A window [`UiCommands::open_window`](palantir_core::UiCommands::open_window) opens
-    /// later logs its failure and stays closed.
+    /// failures. [`WinitHostError::CreateApp`] where the app could not be made. What a window opened
+    /// later fails with is the app's to hear, from
+    /// [`Commands::open_window`](palantir_core::Commands::open_window).
     ///
     /// A lost device is replaced before the next frame: every window keeps its UI state and paints
     /// whole, and every registered image is

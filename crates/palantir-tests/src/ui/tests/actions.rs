@@ -1186,7 +1186,7 @@ fn commands_run_in_order_in_their_frame() {
                 commands.focus(A);
                 commands.copy_text("four");
                 commands.paste_into(A);
-                commands.paste_text(|text| format!("pasted {text}"));
+                commands.paste_text(|text| format!("pasted {text:?}"));
                 commands.commit_edit();
                 commands.change_state(B, |count: &mut u32| *count = 7);
                 commands.focus(B);
@@ -1207,7 +1207,7 @@ fn commands_run_in_order_in_their_frame() {
             "first",
             "focus true",
             "count 4",
-            "pasted four",
+            "pasted Ok(Some(\"four\"))",
             "count 100",
             "focus false",
             "focus true",

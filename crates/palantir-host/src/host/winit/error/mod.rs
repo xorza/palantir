@@ -41,6 +41,11 @@ pub enum WinitHostError {
         /// What winit reported.
         source: error::EventLoopError,
     },
+    /// The closure given to [`WinitHostBuilder::build`](crate::WinitHostBuilder::build) made no app.
+    CreateApp {
+        /// What it reported.
+        source: Box<dyn Error + Send + Sync>,
+    },
     /// The operating system could not create a native window.
     CreateWindow {
         /// The window that failed to open.
@@ -78,6 +83,7 @@ impl Display for WinitHostError {
         match self {
             Self::CreateEventLoop { .. } => f.write_str("failed to create event loop"),
             Self::RunEventLoop { .. } => f.write_str("event loop failed"),
+            Self::CreateApp { .. } => f.write_str("the app could not be created"),
             Self::CreateWindow { token, .. } => write!(f, "failed to create window {token:?}"),
             Self::Gpu { source } => Display::fmt(source, f),
             Self::DeviceLost { .. } => {
@@ -95,6 +101,7 @@ impl Error for WinitHostError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::CreateEventLoop { source } | Self::RunEventLoop { source } => Some(source),
+            Self::CreateApp { source } => Some(&**source),
             Self::CreateWindow { source, .. } => Some(source),
             // Skips the request error itself, which adds no words to the `Display` it forwards.
             Self::Gpu { source } => source.source(),

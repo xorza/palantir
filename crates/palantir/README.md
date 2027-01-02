@@ -142,7 +142,7 @@ impl App for Counter {
 fn main() -> Result<(), WinitHostError> {
     WinitHost::builder(WindowToken(0))
         .title("counter")
-        .build(|_assets, _host| Counter { clicks: 0 })?
+        .build(|_assets, _host| Ok(Counter { clicks: 0 }))?
         .run()
 }
 ```

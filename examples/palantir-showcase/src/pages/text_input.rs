@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 
 use palantir::{
-    Button, Commands, Configure, EditEnd, EditableLabel, FontFamily, HAlign, Panel, Sizing, Switch,
-    Text, TextEdit, VAlign, WidgetId,
+    Button, ClipboardError, Commands, Configure, EditEnd, EditableLabel, FontFamily, HAlign, Panel,
+    Sizing, Switch, Text, TextEdit, VAlign, WidgetId,
 };
 
 use crate::app::Action;
@@ -56,6 +56,8 @@ pub enum Edit {
     To(String),
     Copy,
     Paste,
+    /// What the clipboard gave.
+    Pasted(Result<Option<String>, ClipboardError>),
     Layer(String),
     /// Turn the label into a field.
     Rename,
@@ -95,7 +97,10 @@ impl State {
             Edit::From(text) => self.from = text,
             Edit::To(text) => self.to = text,
             Edit::Copy => commands.copy_text(self.from.as_str()),
-            Edit::Paste => commands.paste_text(|text| Action::TextInput(Edit::To(text))),
+            Edit::Paste => commands.paste_text(|text| Action::TextInput(Edit::Pasted(text))),
+            Edit::Pasted(Ok(Some(text))) => self.to = text,
+            Edit::Pasted(Ok(None)) => self.to = String::from("No text to paste"),
+            Edit::Pasted(Err(error)) => self.to = error.to_string(),
             Edit::Layer(name) => self.layer = name,
             Edit::Rename => EditableLabel::start_editing(commands, LAYER_ID),
             Edit::Logged(text) => {
