@@ -32,10 +32,10 @@ reading alone.
 
 ### What a record routes has two owners
 
-The routes sit in `RecorderParts` and the closures of their rows in `UiParts`. Two clears, two
-swaps and four double borrows keep the halves together, and `UiParts` exists for the second half
-alone. The split had a reason: the rows named the app's action, which a `Recorder` may not. Since
-`Ui::map` they name none.
+The routes sit in `RecorderParts` and the closures of their rows in `UiParts`. Two clears, two swaps
+and four double borrows keep the halves together, and `UiParts` exists for the second half alone.
+The split had a reason: the rows named the app's action, which a `Recorder` may not. Since `Ui::map`
+they name none.
 
 ```
 before                                     after
@@ -85,18 +85,19 @@ dispatcher translates. The edge holds the public value from the start.
 ### What a frame was made under is read too early, and spelled three times
 
 A skipped record keeps the old tree, which is right only while the fonts and effects are the ones it
-was recorded under. They are read before `App::update`, which may load some. The schedule grants the
-skip instead, from a reading made then.
+was recorded under. They are read before `App::update`, which may load some. So the schedule asks
+again after `update`, and keeps what the record then begins under, not what the frame was planned
+under.
 
 The same facts have several spellings. `LoadEpochs` names a font and an effect count, and both
 baselines copy its fields. Icons and the device each keep a count that says "record again", which
-`ContentEpoch` already says and its doc refuses to count by kind.
+`ContentEpoch` already says and whose doc refuses a count for each kind.
 
 ```
 before                                          after
-ImageRegistry ── owns ContentEpoch              SharedResources ── owns ContentEpoch
-GpuPainter    ── shares it                      images, icons, painters ── share it
-IconRegistry  ── owns an epoch of its own       attach_device ── advances it
+ImageRegistry ── makes ContentEpoch             ImageRegistry ── makes ContentEpoch
+GpuPainter    ── shares it                      painters, icons ── share it
+IconRegistry  ── owns an epoch of its own       attach_device   ── advances it
 SharedDevice  ── owns an epoch of its own
 RecordBaseline{7 fields}                        RecordBaseline{loads, theme, content, reductions}
 FrameBaseline{font, effect, ..}                 FrameBaseline{loads, ..}
@@ -113,10 +114,14 @@ misses two of those corrections, so its `Remote` reads a stale answer.
 
 ```
 before                                          after
-schedule.asked ─copy→ RecordedFrame.asked       host: run frame → answer opens → follow loads
+schedule.asked ─copy→ RecordedFrame.asked       host: run frame → follow loads
                       ↑ presenter, headless,          → WindowFrames::owes() → report, log, pace
                         offscreen, harness patch
 ```
+
+The winit host opens windows only once its loop is idle, after the frame is logged. Until then the
+queue of window commands holds the open, so the log asks the queue too: a window whose open has no
+answer yet is not settled.
 
 The remote's log has the same trouble. The runtime opens, updates and removes each window's entry,
 and `RanFrame` exists to carry the summary to it. `RemoteEnd` owns the entry and removes it on drop.
@@ -131,14 +136,14 @@ them.
 ```
 before                                          after
 key → every On::Within route                    Window::scroll_key_target(axis)
-    → Viewports::key_owner (stock only)           the innermost around focus that pans, from the
-                                                  cascade, as the wheel's target is
+    → Viewports::key_owner (stock only)           the innermost around focus that pans and has room
+                                                  along it, from the cascade, as for the wheel
 enum TriggerOwner{5 widgets}                    struct TriggerKind{calls, yields}, a const beside
                                                   each widget
 ```
 
-Flutter looks up from the focus the same way, for any scrollable
-([`ScrollAction`](https://api.flutter.dev/flutter/widgets/ScrollAction-class.html)).
+Flutter looks up the same way: the nearest scrollable around a widget, in the axis asked for
+([`Scrollable.maybeOf`](https://api.flutter.dev/flutter/widgets/Scrollable/maybeOf.html)).
 
 ### Widgets copy state that another owner holds
 
@@ -180,8 +185,8 @@ Flutter looks up from the focus the same way, for any scrollable
   the label forgets the margin. A menu bar reads its response anew by id, which answers from the
   last frame. Both use what the first reading gave.
 - **A handle of another host is silent for images alone.** Painters and icons panic, so images do.
-- **A lent state row returns only on a normal exit.** `Ui::map` closes on a caught panic and says
-  so; `with_state` does the same.
+- **A lent state row returns only on a normal exit.** What else a record leaves open, the next pass
+  clears. The row outlives the pass, so it alone needs a guard that returns it.
 - **The system's settings are held and folded twice** on their way to `HostFacts`. Each report
   applies to `HostFacts` itself.
 - **An icon set's id is a reused slot and a 16-bit stamp**, so a stale handle can one day draw a
@@ -208,9 +213,8 @@ pub struct RecorderParts {
 pub struct Ui<A> { held: Held, action: PhantomData<fn() -> A> }
 pub(crate) struct Held(Recorder);
 // palantir-core/src/parts.rs, module `ui`: what `UiParts` did, as functions.
+// A `Ui` derefs to its `Recorder`, so nothing reaches for that here.
 pub fn open<A>(window: Window) -> Ui<A>;
-pub const fn recorder<A>(ui: &Ui<A>) -> &Recorder;
-pub const fn recorder_mut<A>(ui: &mut Ui<A>) -> &mut Recorder;
 pub const fn of_frame<A>(frame: Frame<'_, A>) -> &mut Ui<A>;
 pub fn record_pass<T: App>(ui: &mut Ui<T::Action>, app: &T, pass: RecordPass);
 
@@ -226,27 +230,43 @@ impl<A> Dispatcher<A> {
 // none is left.
 pub struct Commands<A> { ui: UiCommands, asks: VecDeque<(usize, Ask<A>)>, skip: bool }
 
-// palantir-core/src/input/mod.rs
+// palantir-core/src/input/mod.rs: `read` is set as a pass opens, `told` as an edge is pushed or a
+// row told. `told.pos` moves with each event, heard or not, so a new listener hears no old move.
 struct PointerSeen { hovered: Option<WidgetId>, drop_target: Option<WidgetId>, pos: Option<Vec2> }
-// palantir-core/src/input/frame_edges.rs: local points are computed as the edge is pushed.
+// palantir-core/src/input/mod.rs: whether another frame must show or hand on what the pointer's new
+// place changed, by `read` or by `told`.
+impl Input { pub fn settle(&mut self, listeners: &dyn Listens) -> bool; }
+// palantir-core/src/input/frame_edges.rs: local points are computed as the edge is pushed. `input`
+// may not name `WidgetInput`, which is of `ui`, so that one has a `From<PointerInput>`.
 pub enum PointerInput {
     Press(PointerButton, Click), Click(PointerButton, Click),
     Release(PointerButton), Drag(PointerButton, Drag), Scroll(ScrollInput),
 }
 
-// palantir-core/src/ui/resources/mod.rs: the one "record again" count of a host.
-struct SharedResources { content_epoch: ContentEpoch, texture_limit: Cell<TextureLimit>, .. }
+// palantir-core/src/ui/resources/mod.rs: `icons` takes a clone of the images' ContentEpoch.
+struct SharedResources {
+    images: ImageRegistry, icons: IconRegistry, texture_limit: Cell<TextureLimit>, ..
+}
+// palantir-core/src/common/load_epochs.rs: moved from `ui::resources`, which `damage` may not name.
+pub struct LoadEpochs { pub font: u32, pub effect: u32 }
 // palantir-core/src/damage/frame_baseline.rs
 pub struct FrameBaseline { clear: RgbaF32, loads: LoadEpochs, collision_overlay: bool }
 // palantir-core/src/ui/frame_report.rs: no `asked` and no `plan`.
 pub struct RecordedFrame { damage: Option<Damage>, .. }
+impl RecordedFrame { pub const fn report(&self, owes: Option<FrameCause>) -> FrameReport; }
+// palantir-core/src/window/window_commands.rs: whether an open that `from` asked is unanswered.
+impl<A> WindowCommands<A> { pub fn awaits_answer(&self, from: WindowToken) -> bool; }
 
 // palantir-host/src/host/window_frames/schedule/mod.rs
 struct RecordBaseline {
     loads: LoadEpochs, theme_epoch: u32, content_epoch: u32, reductions: Reductions,
 }
-impl FrameSchedule { fn grants_skip(&self, now: RecordBaseline) -> bool; }
-// palantir-host/src/host/window_frames/mod.rs: the one answer to "does it need another frame".
+impl FrameSchedule {
+    fn still_holds(&self, now: RecordBaseline) -> bool;     // the record on the screen, for a skip
+    fn begin_record(&mut self, now: RecordBaseline);        // the one place a baseline is kept
+}
+// palantir-host/src/host/window_frames/mod.rs: the one answer to "does it need another frame": what
+// the schedule was asked, a window it follows, a screenshot on its way.
 impl<A> WindowFrames<A> { pub fn owes(&self) -> Option<FrameCause>; }
 // palantir-host/src/host/winit/remote/log_entry.rs: dropping it removes the window from the log.
 struct LogEntry { log: Arc<FrameLog>, token: WindowToken }
@@ -274,7 +294,7 @@ main
 └─ WinitHost → WinitRuntime
    ├─ owns HostCore
    │  ├─ HostCpu{Frontend, HostFacts}
-   │  │  └─ shared Rc UiResources → ContentEpoch, text, images, icons, effects, clipboard
+   │  │  └─ shared Rc UiResources → text, images{ContentEpoch}, icons, effects, clipboard
    │  └─ HostDevice → WgpuBackend → pipelines[PipelineKey], atlases, backdrops (the truth of "held")
    ├─ owns Vec<NativeWindow>
    │  ├─ RemoteEnd → LogEntry ── shared Arc FrameLog ══ other threads
@@ -295,8 +315,9 @@ WindowFrames::record(spec, app)
 ├─ open_frame → FrameSchedule::plan(baseline) -> FramePlan
 ├─ UpdateRounds::run → Dispatcher::dispatch → App::update
 │  └─ carry_out: a command, or the ask whose place has come
-├─ on a skip: FrameSchedule::grants_skip(baseline read now) -> bool
-├─ record_frame
+├─ a skip stands where FrameSchedule::still_holds(baseline read now)
+├─ else record_frame
+│  ├─ FrameSchedule::begin_record(baseline read now)
 │  ├─ ui::record_pass → open_pass clears `routes` → App::record     ×1..3
 │  ├─ Engines::arrange
 │  ├─ Dispatcher::take(&mut recorder.routes)
@@ -305,8 +326,9 @@ WindowFrames::record(spec, app)
 └─ close_frame -> RecordedFrame{damage, ..}
 
 each host after a frame
-├─ answer opens, follow loads                 asks the schedule
-└─ WindowFrames::owes() -> Option<FrameCause> → report | LogEntry::record | pace
+├─ follow loads; answer opens where the host can at once        both ask the schedule
+├─ WindowFrames::owes() -> Option<FrameCause> → report | pace
+└─ winit: owes(), or Driven where WindowCommands::awaits_answer(token) → LogEntry::record
 
 Presenter::open    → BackdropCaptures keeps each key where WgpuBackend::holds_backdrop
 Presenter::submit  → WgpuBackend::submit{buffer, clear, live backdrops lent by the cascade}   [GPU]
@@ -333,16 +355,18 @@ Every `Rc` and `Arc` was judged, and each has holders whose lifetimes really ove
 - **`WgpuImageStore`**: the registry writes between frames, before there is a device.
 - **Every `Arc`**: it crosses a thread, a wgpu callback or the system.
 
-### Guards that go
+### Guards
 
-| Guard | What holds it now |
+| Guard that goes | What holds it now |
 |---|---|
 | `unreachable!` and `expect` on `Command::Ask` | No marker exists |
 | Assert "a chrome wears no material" | The type has no field for one |
-| Assert in `compute_paint_only` | Stays, as a check of `grants_skip` |
 | `EditState::seen` compared at each edit | `follow_cur`, the one writer, clears the history |
 | `Menu::close_now` in the dock | The trigger row closes a popup not recorded |
-| `Backdrops`' `Held` fallback | Stays: another window can evict after the question |
+| The eviction list of `Backdrops` | A result that went is not in the table the window asks |
+
+Two stay. The assert in `compute_paint_only` checks `still_holds`. A backdrop that finds its result
+gone still shows the clear, as another window can evict after the question.
 
 ## Decisions
 
@@ -351,10 +375,20 @@ Every `Rc` and `Arc` was judged, and each has holders whose lifetimes really ove
   to hold two others.
 - **`UiParts` becomes functions, not a unit type.** A handle whose fields only its own crate reads
   has no parts type, as the root `AGENTS.md` says.
+- **A hover told at the end of a record counts as the record's own move.** The frame it asks for
+  stays in the run that ends a hover loop. Refused: counting it as an outside cause, as a focus told
+  there is, which starts that run again each time and lets such a loop draw forever.
+- **Key scrolling holds its target for a frame, as the wheel does.** Of two Page Downs in one frame,
+  the second does not move on to the outer scroll.
+- **Showing a widget still pans stock scrolls alone.** `Viewports` stays for that, as it moves their
+  state. An app's scroller between two of them waits for an app that has one.
+- **A panic an app catches may cost its record, never the state.** Refused: a guard on each scope a
+  record opens, for what the next pass clears anyway.
 - **An icon set's release counts at the drain, not at the drop.** The drain runs inside the submit,
   after the window closed its frame, so it makes no other window draw.
-- **Undo is lost where an app sets another value and then sets the first one back.** The text was
-  replaced twice. Today it survives only because the copy happens to match.
+- **A value the app puts in place of the draft ends the undo history at once.** The old text shown
+  again later does not bring it back. Refused: a second copy of the text, compared at each edit,
+  which was right while the buffer was the app's own.
 - **Four handle types stay four.** An image is freed alone, icon sets in batches, an effect never,
   and a painter is edited. One generic handle would need a flag for each.
 - **The encoder and the composer stay two.** Merging them removes only the payload types, which
@@ -369,16 +403,20 @@ Every `Rc` and `Arc` was judged, and each has holders whose lifetimes really ove
 - **`window_frames` may name the `winit` feature.** Only the sentence in the host's `AGENTS.md` is
   wrong. A feature for a fourth host waits for one.
 
-### Waits for a go-ahead: changes to the public API
+### Changes to the public API
 
-- **`Window::scroll_key_target`** is new. Without it an app's scroller cannot be as able as
-  `Scroll`.
-- **`LookPlan` borrows, and seven `plan` methods lose `text`.** A widget can then pass no other
-  ambient text; none does.
-- **Painting another host's image panics.** It draws nothing today.
-- **`On::CommitEdit`** would let a field say that it holds an edit, where core now guesses by focus
-  and the topmost overlay. Only an app's field with two blocking overlays meets the gap, so my pick
-  is to wait for one.
+- **Each scroller asks who takes a scroll key**, by `Window::scroll_key_target`. Refused: core
+  handing the key to its one target, which brings the key tables of each axis into core for one kind
+  of widget.
+- **A `LookPlan` borrows its look, and `wear` reads the text style from the `Ui`.** A look taken
+  straight from `ui.theme()` can't be worn then, as the plan would hold the `Ui`: a widget holds its
+  theme part first, as the stock ones do. If the button bench gets slower, the plan keeps its copy
+  and only the text parameter goes.
+- **Painting another host's image panics**, in every build, as a painter's and an icon's do.
+  Refused: a placeholder, by which one of three like handles differs.
+- **`On::CommitEdit` waits for an app that needs it.** It would let a field say that it holds an
+  edit, where core now guesses by the focus and the topmost overlay. Only an app's field under two
+  blocking overlays meets the gap.
 
 ## Plan
 
@@ -392,8 +430,8 @@ Each batch leaves the gate green. A batch whose inside is still open starts by d
   `the_label_and_its_editor_take_one_rect`.
 - [ ] `MenuBar::show` returns the response it took first, its `focused` refreshed. Test: `disabled`
   in the frame it changes, both ways.
-- [ ] `with_state` gives the row back on a caught panic. Check `with_child_data`,
-  `LayerScope::show`, `OverlayScope::record` and `Widget::record` for the same.
+- [ ] `with_state` gives the row back as it drops, so on a caught panic too. Test: the next frame
+  reads the row and records.
 - [ ] PUBLIC: an image of another host panics where it is recorded, for paints and effect images.
 
 ### 2. One record, one value
@@ -412,26 +450,27 @@ Each batch leaves the gate green. A batch whose inside is still open starts by d
 `input/`, `ui/routing/dispatcher.rs`
 
 - [ ] Design `settle`, `read` and `told`. Outcome: a row hears each change once, by the next frame.
-- [ ] `end_record` tells the hover as it tells the focus. Tests: a relayout, a cold first frame, a
-  widget enabled and disabled under the pointer, a drag over a moved target.
+- [ ] `end_record` tells the hover, and `settle` asks the frame for it, so the loop guard holds.
+  Tests: a row that moves itself from under the pointer ends at the guard; a relayout, a cold first
+  frame, a widget enabled and disabled under the pointer, a drag over a moved target.
 - [ ] Edges hold `PointerInput`; drop `PointerStep`, `StepKind`, `PointerAround`, `ScrollStep`.
 - [ ] One frame boundary: `clear_edges` resets the queue's flags, and `settle` cuts through
   `cut_gesture`. `an_evicted_capture_and_a_held_press_never_share_a_frame` guards it.
-- [ ] `Scopes` reads the cascade's rows in place of its copy, unless a caller between two frames
-  needs the old ones.
 
 ### 4. What a frame was made under, and what it owes
 
 `ui/resources/`, `icons/`, `damage/`, `window_frames/`, `harness/`, `offscreen/`, `winit/`
 
-- [ ] Design the order after a frame in each host. The winit log cannot move to `about_to_wait`,
-  which does not run while Windows drags a window.
-- [ ] `grants_skip` from a fresh baseline. Test: a font and an effect loaded in an `update` that
-  skips.
+- [ ] `still_holds` and `begin_record`, each from a baseline read after `update`; `content_moved`
+  keeps comparing with the count the frame opened at. Tests: a font and an effect loaded in an
+  `update` that skips.
+- [ ] Move `LoadEpochs` to `common/`, on its own.
 - [ ] `LoadEpochs` whole in both baselines; icons and the device advance `ContentEpoch`; drop
   `SharedDevice`.
-- [ ] `owes()` in place of `RecordedFrame.asked` and its four patches. Test: a `Remote` click that
-  opens a window settles after the answer, in the runtime's own order.
+- [ ] `owes()` in place of `RecordedFrame.asked` and its four patches. The winit host follows loads
+  at the end of each frame, before it logs, as `about_to_wait` does not run while Windows drags a
+  window. Test: a `Remote` click that opens a window settles after the answer, in the runtime's own
+  order.
 - [ ] `LogEntry` in `RemoteEnd`; drop `RanFrame`.
 - [ ] `RecordedFrame.damage` in place of `RenderPlan`. Wide and mechanical, 22 files: a commit of
   its own.
@@ -455,8 +494,9 @@ Each batch leaves the gate green. A batch whose inside is still open starts by d
   lapses.
 - [ ] Drop `EditState::seen` and its checks. Its two tests move to the field.
 - [ ] `EditableLabel` and `DragValue` read the session; drop `EditableLabelState` and both repairs.
-- [ ] `Menu::context` for each tab with a menu; drop `TabMenu`, `TabMenuTarget`, `Menu::close_now`.
-  Check the menu's layer and `cargo gate-test tab_menu`.
+- [ ] `Menu::for_id` for each tab with a menu, closed at the price of two lookups, its chip's
+  handler opening it; drop `TabMenu`, `TabMenuTarget`, `Menu::close_now`. Check the menu's layer and
+  `cargo gate-test tab_menu`.
 - [ ] `RadioOption` holds one `ToggleRow`; drop `OptionWidget` and `SegmentPlace`.
 
 ### 7. Looks and themes
@@ -507,7 +547,8 @@ Each batch leaves the gate green. A batch whose inside is still open starts by d
 
 ### 11. Small ends
 
-- [ ] Icon set ids that are never reused, stored as `[u16; 2]` so no row grows.
+- [ ] Icon set ids that are never reused, stored as `[u16; 2]` so no row grows. They stay numbered
+  across the process, as now, so another host's set still panics.
 - [ ] `ShapedText` in place of `ResolvedShape`, its twin.
 - [ ] A frame count of the host's own for image streaming, which now runs on the shaper's clock.
 - [ ] Stale docs: `paint_sink/mod.rs` (one encoder instance), `icon_draw_row.rs` (a group's
